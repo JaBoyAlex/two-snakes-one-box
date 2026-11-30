@@ -994,6 +994,22 @@ The pinned generator's indexed dispatch option emitted 96 chunks in two runs at 
 
 Four order-reversed 28-second Ocelot replays used the same 1× offscreen Vulkan settings as the smaller-chunk trial. Across the 21.188 guest seconds common to all runs, process CPU cost was 1,276.8 versus 1,269.6 ms per guest second with the control first, and 1,261.5 versus 1,257.3 ms with the indexed module first. The candidate's overall game speed was 77.8–78.7%, and the controls measured 76.2–79.1%. Guest DSP matched for 24.851 and 25.607 seconds in the two pairs. All four runs shut down normally. Easy Setup continues to use linear dispatch.
 
+### Cache-loop routing in Ocelot and Tower A
+
+A private profile redirected just the three-instruction bodies of four data-cache loops in the verified boot module. Whole-routine routing had previously saved CPU time in Tower A and worsened pacing in the Underground Passage flashback. This narrower approach kept the entry and exit code eligible for native execution. Both checkpoints used 28-second offscreen Vulkan captures at 1×, with warm shaders, unbound host input, shared threads and the same runner in both test orders.
+
+Across 21.505 guest seconds common to all four Ocelot replays, CPU cost went from 1,253 to 1,279 ms per guest second in the first pair and from 1,222 to 1,205 ms in reverse order. The full sessions, including boot, recorded 11.0 million native instruction fallback calls in each control and 3.6–3.7 million in each trial. Overall speed remained about 78–80%. Guest DSP matched for 25.627 and 25.898 seconds in the paired captures.
+
+Across 26.159 matched guest seconds in Tower A, CPU cost increased from 1,026 to 1,043 ms per guest second in the first pair and from 997 to 1,038 ms in reverse order. The number of samples below 95% speed rose from 31 to 45 and from 26 to 66, out of 112 per run. The trial executed about 22 million interpreter steps per session, including boot. Entering these ranges directly from native code still uses the interpreter. Paired guest DSP matched for 31.095 and 30.613 seconds. All eight replays exited normally. The narrow routing stayed private.
+
+### Native cache-loop batching
+
+A private x64 runner batched verified iterations of the same four cache loops within the current CPU timing slice. It skipped only lines with an instruction BAT mapping and no overlap with native code or cached JIT blocks. It preserved the separate cycle charges already used by generated instructions and the cache hook. A local check confirmed the emitted instruction shape for all four routines and matched 114,861 modeled timing and counter cases. The runtime comparison used the same executable with batching enabled or disabled, with the order reversed for the second pair.
+
+Over 24.558 matched guest seconds in Tower A, CPU cost fell from 1,078 to 1,024 ms per guest second in the first pair and rose from 1,052 to 1,091 ms in the reverse pair. Samples below 95% fell from 84 to 34 in the first pair and rose from 84 to 86 in reverse order, out of 112 per run. Paired guest DSP matched for 29.318 and 29.750 seconds. Both candidate runs exercised the batching code, and all four runs exited normally.
+
+Over 20.304 matched guest seconds in Ocelot, CPU cost rose from 1,326 to 1,352 ms per guest second in the first pair and fell from 1,330 to 1,318 ms in the reverse pair. Both candidates sustained 74–75% of normal game speed, and both controls sustained about 76%. Paired guest DSP matched for 24.136 and 24.711 seconds, and all four runs exited normally. Other desktop applications used CPU time during the test session. The batching trial stayed private because the CPU gain failed to repeat in either scene. Generated code and the native-to-JIT transitions remain the next targets for the Ocelot slowdown.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.

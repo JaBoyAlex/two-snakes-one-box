@@ -2,6 +2,8 @@
 
 Work through the gates in order. Runtime fixes and installer tests can overlap once they can use the same pinned build. [STATUS.md](STATUS.md) tracks the latest evidence.
 
+Use the existing checkpoints to reproduce and fix runtime faults during stabilization. If a story route stalls on gameplay inputs, keep its last verified card save and return to the route during the continuous playthrough gate.
+
 | Order | Work | Exit evidence |
 | --- | --- | --- |
 | Now | Stabilize the Windows runtime at original timing. Use the Ocelot introduction and Tower A to measure sustained CPU cost, then replay the affected gameplay and dialogue checkpoints with normal audio. Investigate intermittent long gaps and the earlier guest CPU fault. | Repeatable speed and pacing results on both discs, with crash and timing findings resolved for the release profile. |
