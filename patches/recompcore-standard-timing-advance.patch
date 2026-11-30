@@ -1,0 +1,33 @@
+diff --git a/Source/Core/Core/CoreTiming.cpp b/Source/Core/Core/CoreTiming.cpp
+--- a/Source/Core/Core/CoreTiming.cpp
++++ b/Source/Core/Core/CoreTiming.cpp
+@@ -353,6 +353,29 @@
+   auto& power_pc = m_system.GetPowerPC();
+   auto& ppc_state = power_pc.GetPPCState();
+ 
++  if (ppc_state.downcount > 0 && ppc_state.downcount <= MAX_SLICE_LENGTH &&
++      m_globals.last_OC_factor_inverted == 1.0f && m_config_oc_factor == 1.0f &&
++      m_config_oc_inv_factor == 1.0f)
++  {
++    // At the standard CPU clock, integer arithmetic gives the same downcount.
++    // Rebase normally so both the timer and future cross-thread events keep the same reference.
++    const s64 current_time =
++        m_globals.global_timer + (m_globals.slice_length - ppc_state.downcount);
++    const s64 until_event =
++        m_event_queue.empty() ? MAX_SLICE_LENGTH : m_event_queue.front().time - current_time;
++    if (until_event > 0)
++    {
++      const int next_slice = static_cast<int>(std::min<s64>(until_event, MAX_SLICE_LENGTH));
++      m_globals.global_timer = current_time;
++      m_last_oc_factor = m_config_oc_factor;
++      m_globals.slice_length = next_slice;
++      m_is_global_timer_sane = false;
++      ppc_state.downcount = next_slice;
++      power_pc.CheckExternalExceptions();
++      return;
++    }
++  }
++
+   int cyclesExecuted = m_globals.slice_length - DowncountToCycles(ppc_state.downcount);
+   m_globals.global_timer += cyclesExecuted;
+   m_last_oc_factor = m_config_oc_factor;

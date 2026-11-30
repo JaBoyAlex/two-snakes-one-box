@@ -1010,6 +1010,18 @@ Over 24.558 matched guest seconds in Tower A, CPU cost fell from 1,078 to 1,024 
 
 Over 20.304 matched guest seconds in Ocelot, CPU cost rose from 1,326 to 1,352 ms per guest second in the first pair and fell from 1,330 to 1,318 ms in the reverse pair. Both candidates sustained 74–75% of normal game speed, and both controls sustained about 76%. Paired guest DSP matched for 24.136 and 24.711 seconds, and all four runs exited normally. Other desktop applications used CPU time during the test session. The batching trial stayed private because the CPU gain failed to repeat in either scene. Generated code and the native-to-JIT transitions remain the next targets for the Ocelot slowdown.
 
+### Timing updates at native-to-JIT transitions
+
+The x64 fallback JIT advances the scheduler on entry from the native module. A trial preserved the timer rebase and interrupt check, and used an integer update when the CPU clock was at its standard rate, the old cycle budget was positive, and the next event was still in the future. The scheduler still processes configuration changes and queued events before choosing the path. A local model matched 180,018 timing and boundary cases, including expired events and clock settings that take the existing path.
+
+Four Ocelot replays compared the same executable with this path enabled and disabled in both orders. Across 21.672 matched guest seconds, CPU time fell from 1,252 to 1,183 ms per guest second in the first pair and from 1,237 to 1,202 ms in reverse order. Overall guest speed rose from about 78% to 82–83%. Paired guest DSP matched for 25.553 and 25.665 seconds. These 28-second measurements used offscreen Vulkan at 1× with shared CPU and video threads, unbound host input and a seeded shader cache.
+
+Across 26.326 matched guest seconds in Tower A with the same settings, CPU time fell from 994 to 976 ms per guest second in the first pair and rose from 1,006 to 1,023 ms in reverse order. Paired guest DSP matched for 32.049 and 31.130 seconds. All eight replays exited normally.
+
+The source-built runtime advanced startup on both discs in headless hybrid mode at 99.9–100.0% median guest speed. Both runs recorded native dispatch and exited normally. A Disc 1 JIT-only startup control reached 100.0% median speed and also exited normally. All three observed a 486 MHz guest throttle limit.
+
+The source-built runtime and the previous runner also completed one 28-second windowed pair per scene at 1× Vulkan on Display 2 with Cubeb and a private 5% test volume. In Ocelot, CPU cost fell from 1,290 to 1,266 ms per guest second over 22.239 matched guest seconds. The longest vertical blank gap fell from 106.53 to 88.42 ms, and overall speed rose from 80.0% to 80.6%. In Tower A, CPU cost moved from 1,101 to 1,096 ms per guest second over 26.443 matched guest seconds. The longest vertical blank gap rose from 63.06 to 76.32 ms, and overall speed rose from 95.0% to 96.3%. Paired guest DSP matched for 25.948 and 31.051 seconds, respectively. Each Windows capture recorded zero audio packet discontinuities or valid timestamp gaps above 2 ms. The timing path is part of the source build. Sustained slowdown in Ocelot and long pacing gaps remain open.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.
