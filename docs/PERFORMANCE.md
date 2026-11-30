@@ -1048,6 +1048,20 @@ After the upstream build finished, four order-reversed 25-second Ocelot replays 
 
 The release disables its higher-rate option because game logic follows the original cadence. Its Windows runtime also opts out of process power throttling. The local Windows host accepted and reported the two opt-outs on an isolated process. Their effect on the game's timing still needs a focus and background replay. [Frame-rate guard](https://github.com/gminustwo/mgs-snakes/blob/v1.0.0/src/runtime/settings.h) · [Windows startup](https://github.com/gminustwo/mgs-snakes/blob/v1.0.0/src/runtime/main.cpp) · [Windows QoS behavior](https://learn.microsoft.com/en-us/windows/win32/procthread/quality-of-service)
 
+### Portable Windows compilation trial
+
+The pinned native recompiler regenerated all 97 C++ translation units from the local USA disc in 6.02 seconds. Generated C++ and headers matched the earlier build byte for byte. The bundled LLVM-MinGW compiler targeted the Windows x64 Microsoft ABI and compiled all 97 units in 227.6 seconds with six workers. The compile used Clang's resource headers and small freestanding C++ wrappers, with Visual Studio and Windows SDK paths removed.
+
+The first executable linked those portable objects to the reference host using the developer machine's SDK libraries. With graphics and audio disabled, both discs reached native gameplay module initialization. The harness stopped both processes after observing the link.
+
+The next build separated the host executable from the locally compiled game DLL. The host retained 55 runtime exports and imported six generated data tables. Bundled Clang and LLD compiled and linked all 97 game units without Visual Studio or Windows SDK headers or link libraries. The DLL imports the host executable and Windows' Universal CRT. On a system-only `PATH`, the Windows loader resolved the paired binaries and both discs again reached native gameplay module initialization with graphics and audio disabled.
+
+The split build also loaded the shared Armory South memory-card save in offscreen Direct3D 12 with Windows audio enabled. The last eight seconds reported 57.9–60.0 FPS, a longest frame interval of 37.99 ms and zero audio underruns or dropped blocks. Compiler work overlapped the run. This was a gameplay smoke test. Measure the split build at the Ocelot introduction and Tower A under matched conditions before deciding whether to integrate it with Easy Setup.
+
+An x86-64-v3 variant used the upstream instruction target and disabled floating-point contraction. Its 97 game units compiled in 223.9 seconds with six workers. Both discs reached native module initialization. The same Armory South route reached 59.9–60.0 FPS in its final eight seconds, with a 22.68 ms longest frame interval and zero audio underruns or dropped blocks. The two runs used different CPU targets and background loads, so they establish smoke-test coverage.
+
+A private save-state guard checked the loaded DLL's executable bytes and mapped address along with the host. A title-screen state restored in the same process. One cross-restart attempt succeeded and another was rejected with different recorded build fingerprints. The guard also rejected a state with the alternate DLL under the byte-identical host. Reliable save-state restore across restarts remains open. The memory-card save loaded in both gameplay tests.
+
 ### Shared Armory South memory-card replay
 
 Both runtimes loaded the same Armory South save from the game's title menu. The native reference imported the original 24,576-byte payload into a disposable raw card. The dev.71 hybrid build read an isolated copy of the same GCI. Both confirmed the `area06b` gameplay stage and ran with the character idle. The private reference executable included an input diagnostic for issuing menu presses and used the upstream D3D12 renderer. Dev.71 used Vulkan and shared threads. Both used Display 2 and a private 5% test volume.
