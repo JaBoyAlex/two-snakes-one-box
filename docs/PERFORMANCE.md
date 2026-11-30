@@ -1060,6 +1060,17 @@ Four 25-second replays repeated the Ocelot comparison on the packaged dev.71 run
 
 One 30-second windowed pair ran on Display 2 at a private 5% volume. Separate threads first sustained 98.8% of normal speed. The shared run sustained 81.8% and included a 471.49 ms vertical blank gap. The separate run's longest gap was 48.15 ms. Over 20.387 matched guest seconds, process CPU cost rose from 1,170 to 1,685 ms per guest second. The two replays matched 26.146 seconds of guest DSP and reported zero Windows audio packet discontinuities or valid timestamp gaps above 2 ms. Both exited normally. The manifest exposes the separate profile as an advanced setting and defaults to shared threading.
 
+### Dev.71 flashback thread split
+
+Two 38-second windowed replays loaded the Disc 1 Underground Passage flashback at 4× Direct3D 11 with the same shader cache and Cubeb settings. Both ran on Display 2 at a private 5% volume. The separate profile ran first in the measured pair. An earlier shared run overlapped a separate game process and was excluded.
+
+| CPU and video threads | Overall guest speed | Samples below 95% | Worst sampled speed | Longest VBlank | Longest new-draw interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Shared | 97.8% | 35/152 | 69.0% | 43.69 ms | 90.67 ms |
+| Separate | 99.6% | 6/152 | 89.5% | 87.94 ms | 133.87 ms |
+
+Over 36.970 matched guest seconds, both runs drew about 32.38 frames per guest second. Process CPU cost rose from 1,010 to 1,210 ms per guest second, and the replays matched 42.674 seconds of guest DSP. Each Windows loopback capture reported zero packet discontinuities and no valid timestamp gaps above 2 ms. Both runs exited normally. This pair shows fewer slow samples alongside longer worst-case gaps. Shared threading remains the default.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.
