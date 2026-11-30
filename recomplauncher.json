@@ -261,6 +261,31 @@
       ]
     },
     {
+      "id": "cpu_video_threads",
+      "label": "CPU and video threading",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Separate threads can improve game speed in demanding scenes and use more CPU. Restart the game after changing this setting.",
+      "defaults": {
+        "Core/CPUThread": "False"
+      },
+      "choices": [
+        {
+          "label": "Shared thread",
+          "set": {
+            "Core/CPUThread": "False"
+          }
+        },
+        {
+          "label": "Separate threads",
+          "set": {
+            "Core/CPUThread": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "photo_capture",
       "label": "Codec and Photo Album accuracy",
       "group": "Video",

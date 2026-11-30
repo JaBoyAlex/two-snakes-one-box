@@ -1048,6 +1048,18 @@ After the upstream build finished, four order-reversed 25-second Ocelot replays 
 
 The release disables its higher-rate option because game logic follows the original cadence. Its Windows runtime also opts out of process power throttling. The local Windows host accepted and reported the two opt-outs on an isolated process. Their effect on the game's timing still needs a focus and background replay. [Frame-rate guard](https://github.com/gminustwo/mgs-snakes/blob/v1.0.0/src/runtime/settings.h) · [Windows startup](https://github.com/gminustwo/mgs-snakes/blob/v1.0.0/src/runtime/main.cpp) · [Windows QoS behavior](https://learn.microsoft.com/en-us/windows/win32/procthread/quality-of-service)
 
+### Shared Armory South memory-card replay
+
+Both runtimes loaded the same Armory South save from the game's title menu. The native reference imported the original 24,576-byte payload into a disposable raw card. The dev.71 hybrid build read an isolated copy of the same GCI. Both confirmed the `area06b` gameplay stage and ran with the character idle. The private reference executable included an input diagnostic for issuing menu presses and used the upstream D3D12 renderer. Dev.71 used Vulkan and shared threads. Both used Display 2 and a private 5% test volume.
+
+The native reference reported 59.9–60.0 FPS across its last 12 seconds of frame summaries. Its process used 8.359 CPU seconds across a separate 15.600-second interval in the room, about 536 ms per host second. The hybrid run drew 60.0 FPS over 21.836 seconds, advanced the guest clock at 100.1%, used 780 ms of process CPU time per host second and exited normally. These single runs compare complete runtimes with different rendering paths. The measurements establish a common gameplay checkpoint. The cost of native REL execution during the Ocelot introduction remains open.
+
+### Dev.71 Ocelot thread split
+
+Four 25-second replays repeated the Ocelot comparison on the packaged dev.71 runner and shared native module. They used 1× offscreen Vulkan, a common shader cache seed and unbound host input. Separate CPU and video threads sustained 98.5–98.7% of normal guest speed, compared with 85.3–89.0% on the shared thread. Samples below 95% fell from 76 to 13 and from 83 to eight, out of 100 in each run. Over 20.437 matched guest seconds, process CPU time rose from 1,086 to 1,601 ms per guest second and from 1,136 to 1,585 ms in reverse order. The guest DSP matched for 26.178 and 25.177 seconds in the paired captures. All four exited normally.
+
+One 30-second windowed pair ran on Display 2 at a private 5% volume. Separate threads first sustained 98.8% of normal speed. The shared run sustained 81.8% and included a 471.49 ms vertical blank gap. The separate run's longest gap was 48.15 ms. Over 20.387 matched guest seconds, process CPU cost rose from 1,170 to 1,685 ms per guest second. The two replays matched 26.146 seconds of guest DSP and reported zero Windows audio packet discontinuities or valid timestamp gaps above 2 ms. Both exited normally. The manifest exposes the separate profile as an advanced setting and defaults to shared threading.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.
