@@ -63,6 +63,7 @@
   "patches/recompcore-jit-analysis-ranges.patch",
   "patches/recompcore-jit-move-ranges.patch",
   "patches/recompcore-llvm-region-check.patch",
+  "patches/recompcore-paired-single-sse2.patch",
   "patches/recompcore-register-sync.patch",
   "patches/recompcore-savestate-disc-check.patch",
   "patches/recompcore-savestate-load-result.patch",

@@ -1022,6 +1022,20 @@ The source-built runtime advanced startup on both discs in headless hybrid mode 
 
 The source-built runtime and the previous runner also completed one 28-second windowed pair per scene at 1× Vulkan on Display 2 with Cubeb and a private 5% test volume. In Ocelot, CPU cost fell from 1,290 to 1,266 ms per guest second over 22.239 matched guest seconds. The longest vertical blank gap fell from 106.53 to 88.42 ms, and overall speed rose from 80.0% to 80.6%. In Tower A, CPU cost moved from 1,101 to 1,096 ms per guest second over 26.443 matched guest seconds. The longest vertical blank gap rose from 63.06 to 76.32 ms, and overall speed rose from 95.0% to 96.3%. Paired guest DSP matched for 25.948 and 31.051 seconds, respectively. Each Windows capture recorded zero audio packet discontinuities or valid timestamp gaps above 2 ms. The timing path is part of the source build. Sustained slowdown in Ocelot and long pacing gaps remain open.
 
+### Paired-single SIMD
+
+A private x64 module uses SSE2 for finite paired-single addition, subtraction and multiplication. The original helpers handle nonfinite operands. The candidate preserves the guest's rounding and non-IEEE flush behavior. It matched both result lanes, guest FPSCR and host MXCSR on 2,621,440 synthetic cases that exercised the five changed operations, including all rounding modes and the host denormal controls. The ABI coverage and chunk hash tables were byte-identical, and disassembly showed packed arithmetic and conversion in the modified helpers.
+
+The first four module comparisons used the source-built scheduler update above, the same generated code, and 28-second headless Ocelot replays at 1× Vulkan. Over 21.855 matched guest seconds, CPU cost rose from 1,225 to 1,229 ms per guest second in the first pair and fell from 1,199 to 1,192 ms in the reverse pair. Paired guest DSP matched for 25.992 and 26.995 seconds. All four runs exited normally.
+
+Four Tower A replays used the same settings. Over 26.059 matched guest seconds, CPU cost fell from 1,035 to 1,003 ms per guest second in the first pair and from 998 to 991 ms in the reverse pair. Samples below 95% speed fell from 49 to 13 and from 24 to 14. Paired guest DSP matched for 30.945 and 32.115 seconds, and all four runs exited normally.
+
+Two 32-second pairs ran at 4× internal resolution on Display 2 with Cubeb at a private 5% volume. In Vulkan Tower A, CPU cost fell from 1,144 to 1,067 ms per guest second over 28.045 matched guest seconds, and overall game speed rose from 88.0% to 92.1%. In the Direct3D 11 flashback, CPU cost fell from 1,059 to 956 ms per guest second over 29.663 matched guest seconds, and overall game speed rose from 93.6% to 97.9%. The longest VBlank gap fell from 108.37 to 68.77 ms in Tower A and rose from 60.91 to 76.60 ms in the flashback. The four captures had zero Windows audio packet discontinuities or valid timestamp gaps above 2 ms and exited normally. Paired guest DSP matched for 32.879 and 34.325 seconds, respectively. Each scene had one windowed pair.
+
+The source SDK now compiles these operations with SSE2 on x64. A local Easy Setup run with the desktop launch protocol and a system-only `PATH` reused both verified disc extractions and rebuilt the shared native module in 58.36 seconds. The compiled code section matched the module used in the timed replays byte for byte.
+
+The staged launcher advanced at least 80 headless presentations on each disc with native dispatch and normal shutdown. Card saves and settings remained byte-identical, and all 11,573 indexed package files matched their hashes.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.

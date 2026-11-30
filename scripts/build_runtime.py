@@ -129,6 +129,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-throttle-clock.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-standard-timing-advance.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-f64-classification.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-paired-single-sse2.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-fallback-fastmem.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-fixed-dispatch-bounds.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-fixed-fallback-lookup.patch')
