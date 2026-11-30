@@ -1090,6 +1090,25 @@ A private 65-second shared-thread trace measured a 117.52 ms VBlank gap with 15.
 
 A 42-second repeat sampled thread scheduling from startup. Its longest measured VBlank was 37.87 ms, with 31.25 ms charged to the combined CPU and video thread in the corresponding trace interval. Four of 13 scheduler snapshots showed the thread ready to run. The repeat had 17 of 168 speed samples below 95%, zero reported audio packet discontinuities and normal shutdown. The 117 ms gap did not recur.
 
+### Dev.71 Tower A graphics backend comparison
+
+Two order-reversed pairs used the same Disc 2 checkpoint, 4× internal scale, accurate framebuffer copies, shared CPU and video threads, normal process priority, and six seconds of warmup after restore. Each 35-second windowed replay used a shader-cache seed for its backend and Cubeb at a private 5% volume on Display 2.
+
+| Backend and order | Overall guest speed | Samples below 95% | Longest VBlank | Process CPU ms per guest second |
+| --- | ---: | ---: | ---: | ---: |
+| Vulkan, first | 99.4% | 11/140 | 42.60 ms | 1,013 |
+| Direct3D 11, second | 100.4% | 1/140 | 27.85 ms | 1,061 |
+| Direct3D 11, first | 99.6% | 17/140 | 48.43 ms | 1,068 |
+| Vulkan, second | 100.2% | 12/140 | 24.82 ms | 998 |
+
+All four runs recorded about 59.9 new draws per guest second across the same 34.585 guest seconds. The pairs matched 41.246 and 41.424 seconds of guest DSP. All four Windows audio captures reported zero packet discontinuities and the runners exited normally. The pacing advantage reversed with run order. Vulkan used less process CPU in both pairs and remains the default. The intermittent long hitch was absent during these captures, so they leave its backend dependence open.
+
+### Contiguous texture hash trial
+
+A private x64 runtime specialized the four SSE4.2 CRC lanes for contiguous input while retaining the original sample selection and output. It matched the existing function across 294,912 cases spanning sizes, alignment offsets and sample counts. A synthetic 1,280-byte hash took 12–14% less time in two run orders. Full-frame buffers of 573,440 and 675,840 bytes were within about 1% of the reference.
+
+Two order-reversed 25-second Ocelot pairs used the same shader cache and 1× offscreen Vulkan with shared threads and normal process priority. Across 22.139 matched guest seconds, the candidate used 1,095 versus 1,069 process CPU ms per guest second in the first pair and 1,070 versus 1,070 in reverse order. All four replays ran at 90.4–91.2% of original guest speed, paired guest DSP matched for 26.869 and 26.710 seconds, and all four exited normally. The texture hash trial remains private.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.
