@@ -988,6 +988,12 @@ Reducing the code generator's chunk size from 1,024 to 512 instructions split th
 
 Four 28-second Ocelot introduction replays used the rebuilt runner, 1× offscreen Vulkan, shared CPU and video threads, unbound host input and the same shader cache seed. Across 22.472 guest seconds common to all runs, the first pair used 1,205 ms of process CPU time per guest second for each module. In reverse order, the control used 1,134 ms and the trial used 1,166 ms. Minimum sampled speed fell from 65.6% to 61.9% in the first pair and from 68.8% to 55.0% in the reverse pair. Guest DSP matched for 26.563 and 27.017 seconds. Each run exited normally.
 
+### Indexed native dispatch
+
+The pinned generator's indexed dispatch option emitted 96 chunks in two runs at the regular chunk size. A private module-table parser accepted those ranges and produced byte-identical ABI coverage, self-modifying-code and chunk hash tables. A lookup test matched the two dispatchers at 1,393,216 addresses spanning each byte around the covered region and random addresses elsewhere.
+
+Four order-reversed 28-second Ocelot replays used the same 1× offscreen Vulkan settings as the smaller-chunk trial. Across the 21.188 guest seconds common to all runs, process CPU cost was 1,276.8 versus 1,269.6 ms per guest second with the control first, and 1,261.5 versus 1,257.3 ms with the indexed module first. The candidate's overall game speed was 77.8–78.7%, and the controls measured 76.2–79.1%. Guest DSP matched for 24.851 and 25.607 seconds in the two pairs. All four runs shut down normally. Easy Setup continues to use linear dispatch.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.
