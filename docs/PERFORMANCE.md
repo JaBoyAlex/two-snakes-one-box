@@ -1071,6 +1071,25 @@ Two 38-second windowed replays loaded the Disc 1 Underground Passage flashback a
 
 Over 36.970 matched guest seconds, both runs drew about 32.38 frames per guest second. Process CPU cost rose from 1,010 to 1,210 ms per guest second, and the replays matched 42.674 seconds of guest DSP. Each Windows loopback capture reported zero packet discontinuities and no valid timestamp gaps above 2 ms. Both runs exited normally. This pair shows fewer slow samples alongside longer worst-case gaps. Shared threading remains the default.
 
+### Dev.71 Tower A thread split and Windows power policy
+
+Two order-reversed 33-second pairs replayed the Disc 2 Tower A checkpoint at 4× Vulkan. All four runs used the same preseeded shader cache, below-normal process priority, Cubeb and Display 2 at a private 5% volume.
+
+| Run order | Overall guest speed | Samples below 95% | Longest VBlank | Process CPU ms per guest second |
+| --- | ---: | ---: | ---: | ---: |
+| Shared, first | 93.5% | 14/132 | 246.69 ms | 1,000 |
+| Separate, second | 100.2% | 0/132 | 33.99 ms | 1,562 |
+| Separate, first | 100.2% | 0/132 | 23.77 ms | 1,576 |
+| Shared, second | 100.2% | 0/132 | 30.93 ms | 995 |
+
+The CPU comparison covers 30.714 guest seconds common to the four runs. The earliest shared run spent about 0.69 process CPU seconds over 2.28 host seconds late in its slowdown, advancing roughly 0.30 guest seconds. Both pairs matched portions of guest DSP output (25.868 and 38.526 seconds respectively). The four Windows loopback captures reported zero packet discontinuities and all runners exited normally. The large slowdown occurred in one replay.
+
+The pinned RecompCore timer initialization already opts out of Windows execution-speed throttling and timer-resolution suppression. A startup experiment initially used an incomplete control mask. The running control and trial processes both reported version 1, control mask 5 and state mask 0 after guest startup, confirming both opt-outs during playback. The project retains the existing timer initialization. [Microsoft process power policy](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation)
+
+A private 65-second shared-thread trace measured a 117.52 ms VBlank gap with 15.62 ms of combined CPU and video thread time. It recorded no overlapping Vulkan waits, shader compile delays, timing-log writes above 2 ms, or throttle oversleeps above 5 ms. The scheduling sampler joined after that gap. During a later 42.49 ms gap, the Vulkan texture readback waited 15.01 ms in the driver. The CPU and video thread was also ready to run in six of ten snapshots within the gap. The trace identifies two contributors to the shorter gap and leaves the longer gap unresolved. The replay reported zero Windows audio packet discontinuities and exited normally.
+
+A 42-second repeat sampled thread scheduling from startup. Its longest measured VBlank was 37.87 ms, with 31.25 ms charged to the combined CPU and video thread in the corresponding trace interval. Four of 13 scheduler snapshots showed the thread ready to run. The repeat had 17 of 168 speed samples below 95%, zero reported audio packet discontinuities and normal shutdown. The 117 ms gap did not recur.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.
