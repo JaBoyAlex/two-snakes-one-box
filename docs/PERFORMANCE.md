@@ -982,6 +982,12 @@ The comparison repeated the two order-reversed pairs in each scene with the same
 
 Ocelot's minimum rose from 66.8% to 75.1% in the first pair and from 66.0% to 73.7% in the second. The trial still averaged about 90% game speed for the sampled scene. Tower A's samples below 95% rose from zero to six out of 112 in the first pair and fell from ten to zero in the second. CPU cost varied within roughly 2% on both scenes.
 
+### Smaller native code chunks
+
+Reducing the code generator's chunk size from 1,024 to 512 instructions split the boot executable's 97,360 covered positions into 191 chunks, up from 96. Both modules had identical code and self-modifying-code ranges. The trial's Windows code section grew by 17,344 bytes.
+
+Four 28-second Ocelot introduction replays used the rebuilt runner, 1× offscreen Vulkan, shared CPU and video threads, unbound host input and the same shader cache seed. Across 22.472 guest seconds common to all runs, the first pair used 1,205 ms of process CPU time per guest second for each module. In reverse order, the control used 1,134 ms and the trial used 1,166 ms. Minimum sampled speed fell from 65.6% to 61.9% in the first pair and from 68.8% to 55.0% in the reverse pair. Guest DSP matched for 26.563 and 27.017 seconds. Each run exited normally.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.
