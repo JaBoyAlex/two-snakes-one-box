@@ -112,12 +112,14 @@ class BenchmarkTests(unittest.TestCase):
             })
 
     def test_sustained_speed_check_uses_tick_rate_and_requires_constant_throttle(self):
-        for rate, throttle, expected in ((99, 100, 'passed'), (85, 100, 'failed'),
-                                         (99, 0, 'unavailable'), (99, None, 'unavailable')):
-            with self.subTest(rate=rate, throttle=throttle):
-                self.check_sustained_speed(rate, throttle, expected)
+        cases = ((99, 100, None, 'passed'), (85, 100, None, 'failed'),
+                 (99, 0, None, 'unavailable'), (99, None, None, 'unavailable'),
+                 (100, 100, 1.05, 'passed'), (120, 100, 1.05, 'failed'))
+        for rate, throttle, maximum, expected in cases:
+            with self.subTest(rate=rate, throttle=throttle, maximum=maximum):
+                self.check_sustained_speed(rate, throttle, maximum, expected)
 
-    def check_sustained_speed(self, rate, throttle, expected):
+    def check_sustained_speed(self, rate, throttle, maximum, expected):
         with TemporaryDirectory() as directory:
             work = Path(directory)
             elapsed = 0.0
@@ -140,11 +142,12 @@ class BenchmarkTests(unittest.TestCase):
                 process.returncode = 0
                 succeeded = benchmark_boot.benchmark('aot', 'runner', 'disc', 'module',
                                                      work, False, 'Null', 2, None, False,
-                                                     min_guest_speed=0.95)
+                                                     min_guest_speed=0.95, max_guest_speed=maximum)
 
             summary = json.loads((work / 'summary.json').read_text())
             self.assertEqual(summary['median_speed'], 1.0)
             self.assertEqual(summary['min_guest_speed'], 0.95)
+            self.assertEqual(summary.get('max_guest_speed'), maximum)
             self.assertEqual(summary['guest_speed_check'], expected)
             self.assertEqual(summary['completed'], expected == 'passed')
             self.assertEqual(succeeded, expected == 'passed')

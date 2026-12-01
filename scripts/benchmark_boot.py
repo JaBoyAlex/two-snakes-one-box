@@ -144,7 +144,8 @@ def compare_aligned_cpu(runs):
 def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load_state, dispatch_samples,
               *, dual_core=None, frame_times=False, internal_scale=1, fullscreen=False,
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
-              sample_cpu=False, max_video_pause=None, min_guest_speed=None, min_new_frame_rate=None):
+              sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
+              min_new_frame_rate=None):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -319,9 +320,15 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     sustained_speed = summary.get('sustained_guest_speed')
     if min_guest_speed is not None:
         summary['min_guest_speed'] = min_guest_speed
+    if max_guest_speed is not None:
+        summary['max_guest_speed'] = max_guest_speed
+    check_guest_speed = min_guest_speed is not None or max_guest_speed is not None
+    if check_guest_speed:
         speed_check = 'unavailable'
         if sustained_speed is not None:
-            speed_check = 'passed' if sustained_speed >= min_guest_speed else 'failed'
+            minimum = min_guest_speed if min_guest_speed is not None else 0
+            maximum = max_guest_speed if max_guest_speed is not None else math.inf
+            speed_check = 'passed' if minimum <= sustained_speed <= maximum else 'failed'
         summary['guest_speed_check'] = speed_check
     if len(samples) > 1:
         elapsed = sample_end[0] - sample_start[0]
@@ -339,7 +346,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['min_new_frame_rate'] = min_new_frame_rate
         summary.setdefault('new_frame_rate_check', 'unavailable')
     completed = (completed and replay_advanced and not video_pause_exceeded and
-                 (min_guest_speed is None or summary['guest_speed_check'] == 'passed') and
+                 (not check_guest_speed or summary['guest_speed_check'] == 'passed') and
                  (min_new_frame_rate is None or summary['new_frame_rate_check'] == 'passed'))
     summary['completed'] = completed
     if load_state:
@@ -397,6 +404,8 @@ def main():
                         help='Fail if new draws or presents stop advancing for this long during sampling')
     parser.add_argument('--min-guest-speed', type=float, metavar='RATIO',
                         help='Require a sustained guest tick rate of at least this fraction of the throttle clock')
+    parser.add_argument('--max-guest-speed', type=float, metavar='RATIO',
+                        help='Require a sustained guest tick rate no higher than this multiple of the throttle clock')
     parser.add_argument('--min-new-frame-rate', type=float, metavar='FPS',
                         help='Require this many new framebuffers per host second, excluding repeated presents')
     threading = parser.add_mutually_exclusive_group()
@@ -430,6 +439,9 @@ def main():
         parser.error('--max-video-pause must be between 0.5 and --seconds')
     if args.min_guest_speed is not None and not 0 < args.min_guest_speed <= 1:
         parser.error('--min-guest-speed must be greater than 0 and at most 1')
+    if args.max_guest_speed is not None and (
+            not math.isfinite(args.max_guest_speed) or args.max_guest_speed < 1):
+        parser.error('--max-guest-speed must be finite and at least 1')
     if args.min_new_frame_rate is not None and (
             not math.isfinite(args.min_new_frame_rate) or args.min_new_frame_rate <= 0):
         parser.error('--min-new-frame-rate must be finite and greater than 0')
@@ -523,6 +535,7 @@ def main():
                                   shader_cache_seed=shader_cache_seed, xfb_copies=args.xfb_copies,
                                   window_position=args.window_position, sample_cpu=args.process_cpu,
                                   max_video_pause=args.max_video_pause, min_guest_speed=args.min_guest_speed,
+                                  max_guest_speed=args.max_guest_speed,
                                   min_new_frame_rate=args.min_new_frame_rate))
     if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
