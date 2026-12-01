@@ -1184,6 +1184,35 @@ The Windows RecompCore LLVM path now returns through generated function frames s
 
 The module linked against the SDK from a fresh runtime staging run. On the same runner without the debugger, the early gameplay checkpoint measured `0.718` median speed with C and `0.486` with the experimental LLVM boot module. The later cutscene reached `0.727` median speed with LLVM. Each headless replay completed 29 samples and shut down normally. The LLVM gameplay run logged more than nine million native dispatches. The regular launcher selects the C build.
 
+## November 30 stability replays
+
+The Windows dev.71 package replayed Ocelot at 1× offscreen Vulkan, Tower A at 4× offscreen Vulkan and the Underground Passage flashback at 4× offscreen Direct3D 11. Each scene had two runs per threading mode in reversed order. Host controller input was unbound. Sustained speed uses the actual guest tick rate divided by the 486 MHz throttle rate. CPU cost uses the guest-clock interval common to all four runs in each scene.
+
+| Scene | Sustained speed, shared | Sustained speed, separate | Samples below 95%, shared → separate | Process CPU cost, shared → separate |
+| --- | ---: | ---: | ---: | ---: |
+| Ocelot, 15 s per run | 86.5–90.7% | 99.9–100.0% | 109/122 → 6/122 | 1,100–1,154 → 1,624–1,699 ms per guest second |
+| Tower A, 25 s per run | 99.7–99.8% | 99.5% | 4/202 → 0/202 | 917–926 → 1,476–1,509 ms per guest second |
+| Flashback, 25 s per run | 96.9–98.9% | 99.6% | 29/202 → 0/202 | 1,009–1,052 → 1,303–1,314 ms per guest second |
+
+All 12 runs advanced guest draws and presents and shut down normally. The Tower A and flashback runs passed the 95% sustained speed and two-second sampled video pause checks. Ocelot provides the strongest evidence for separate threads, which cost more process CPU in all three scenes. These offscreen runs did not measure audible playback.
+
+A separate 1× Vulkan comparison replayed the later Escape Route state from progress 345 for 15 seconds per run. Both hybrid runs reported a 100% median. One sustained 93.6% of normal speed, dipped to 59.2%, and had 20 of 61 samples below 95%. Both JIT-only runs stayed within 1% of normal sustained speed, with zero of 122 samples below 95%. The short controlled replay measures early pursuit pacing. It does not verify an ending or a continuous run.
+
+## November 30 upstream graphics fix review
+
+The four merged fixes target the Aurora renderer used by `gminustwo/mgs-snakes`. Two Snakes, One Box uses the Dolphin-derived renderer in RecompCore. The review used the exact RecompCore revision in `dependencies.lock.json`.
+
+| Upstream change | Result for Two Snakes, One Box |
+| --- | --- |
+| [Codec backdrop #15](https://github.com/gminustwo/mgs-snakes/pull/15) | Already verified through our XFB-to-guest-memory default, including the 4× Vulkan and Direct3D 11 captures. Aurora's addressed XFB bridge also handles its own widescreen and ultrawide output. [Measurements](#codec-framebuffer-copies) |
+| [Bump mapping #17](https://github.com/gminustwo/mgs-snakes/pull/17) | The pinned renderer computes TEV indirect S/T offsets from the selected texture coordinates before testing whether the stage samples a texture. It also handles the accumulated coordinate for later stages. This addresses Aurora's dropped-offset case in source. A dedicated gameplay visual comparison remains open. [RecompCore shader generator](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoCommon/PixelShaderGen.cpp#L1136-L1399) |
+| [Environment maps #19](https://github.com/gminustwo/mgs-snakes/pull/19) | The pinned renderer applies the GX scissor-box offset to both scissor bounds and viewport coordinates. The merged report uses Dolphin as its visual reference. Matching the Tank Hangar and character lighting in gameplay remains open. [RecompCore scissor and viewport](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoCommon/BPFunctions.cpp#L100-L225) |
+| [CRT gamma #18](https://github.com/gminustwo/mgs-snakes/pull/18) | Optional color treatment. RecompCore already has separate gamma controls. Leave the current profile as the comparison baseline. |
+
+The first-person snow slowdown fix eliminates repeated sweeps in Aurora's widescreen HUD placement table. Our renderer has no equivalent table. [Aurora HUD patch](https://github.com/gminustwo/mgs-snakes/commit/781d61329d472c3d373b698b0cc8000fb6264baf)
+
+The native register-local optimization is a lead for generator work. That emitter can retain registers across its own instruction sequences. Our native/JIT transitions must still synchronize guest state when handing execution back to RecompCore. [Upstream emitter change](https://github.com/gminustwo/mgs-snakes/commit/73372c40c2c60e14905337855c8865bce8a7fa31)
+
 ## Frame-rate investigation
 
 The pinned runtime derives game speed from emulated CPU ticks and wall time. `VideoInterface` counts vertical blanks, and `Core::Callback_FramePresented` counts host presentations, including repeated frames when enabled. The audio interface schedules samples using the emulated CPU clock. To measure game work directly, a private JIT probe recorded function entries and indirect calls against emulated CPU ticks. The task scheduler ran at a median 29.95 Hz over 346 passes in a dialogue replay and 59.96 Hz over 677 passes in gameplay. These passes dispatched 53 and 115 distinct callbacks, respectively. Both replays maintained the original guest clock. Map camera, animation, and draw callbacks before changing their rates. [PAL task scheduler analysis](https://github.com/alphanu1/msg-twinsnakes-recomp/blob/d1fbfec2281042d2eaef43dbb20afedb0ae1d364/config/symbols/mgso_pal.rel.symbols.txt)

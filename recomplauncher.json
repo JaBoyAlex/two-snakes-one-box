@@ -266,9 +266,9 @@
       "group": "Video",
       "in": "window",
       "advanced": true,
-      "help": "Separate threads can improve game speed in demanding scenes and use more CPU. Restart the game after changing this setting.",
+      "help": "Separate threads help maintain original game speed in demanding scenes. Shared uses less CPU. Restart the game after changing this setting.",
       "defaults": {
-        "Core/CPUThread": "False"
+        "Core/CPUThread": "True"
       },
       "choices": [
         {

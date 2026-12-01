@@ -1,0 +1,16 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -694,6 +694,12 @@
+   }
+   impl->platform->SetTitle(impl->title);
+ 
++#ifdef _WIN32
++  // The shared thread cannot sustain the original speed in some Twin Snakes scenes.
++  if (!s_external_ui_common && impl->metadata.disc_id == "GGSEA4" &&
++      !Config::GetAsString(Config::MAIN_CPU_THREAD.GetLocation()))
++    Config::SetBase(Config::MAIN_CPU_THREAD, true);
++#endif
+   Config::SetBase(Config::MAIN_CPU_CORE, SelectCPUCore());
+   if (!impl->config.graphics.backend.empty())
+     Config::SetBase(Config::MAIN_GFX_BACKEND, impl->config.graphics.backend);

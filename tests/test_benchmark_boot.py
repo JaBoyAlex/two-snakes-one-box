@@ -38,13 +38,14 @@ class BenchmarkTests(unittest.TestCase):
             runner.touch()
             (work / 'prepared.json').write_text(json.dumps({'discs': [{'root': 'disc', 'module': 'module'}]}))
             argv = ['benchmark_boot', '--data', directory, '--runner', str(runner), '--output', directory,
-                    '--windowed', 'Vulkan', '--internal-scale', '1', '--compare-scale', '4']
+                    '--windowed', 'Vulkan', '--internal-scale', '1', '--compare-scale', '4', '--shared-thread']
             with (patch.object(sys, 'argv', argv), patch.object(benchmark_boot, 'benchmark', return_value=True) as run,
                   patch('builtins.print')):
                 self.assertEqual(benchmark_boot.main(), 0)
             self.assertEqual([call.args[4].name for call in run.call_args_list],
                              ['1x-first', '4x-second', '4x-first', '1x-second'])
             self.assertEqual([call.kwargs['internal_scale'] for call in run.call_args_list], [1, 4, 4, 1])
+            self.assertTrue(all(call.kwargs['dual_core'] is False for call in run.call_args_list))
             self.assertTrue(all(call.args[6] == 'Vulkan' and call.args[0] == 'aot' for call in run.call_args_list))
 
     def test_xfb_override_keeps_frame_interval_logging(self):
@@ -69,6 +70,11 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual(summary['xfb_copies_requested'], mode)
 
     def test_reports_ending_draw_pause_while_duplicate_presents_continue(self):
+        for limit, expected_success in ((None, True), (1.5, True), (1.0, False)):
+            with self.subTest(limit=limit):
+                self.check_ending_draw_pause(limit, expected_success)
+
+    def check_ending_draw_pause(self, limit, expected_success):
         with TemporaryDirectory() as directory:
             work = Path(directory)
             elapsed = 0.0
@@ -89,15 +95,59 @@ class BenchmarkTests(unittest.TestCase):
                 process = launch.return_value
                 process.poll.return_value = None
                 process.returncode = 0
-                benchmark_boot.benchmark('jit', 'runner', 'disc', 'module',
-                                         work, True, 'D3D', 2, None, False)
+                succeeded = benchmark_boot.benchmark('jit', 'runner', 'disc', 'module',
+                                                     work, True, 'D3D', 2, None, False,
+                                                     max_video_pause=limit)
 
             summary = json.loads((work / 'summary.json').read_text())
+            self.assertEqual(succeeded, expected_success)
+            self.assertEqual(summary['completed'], expected_success)
+            if limit is not None:
+                self.assertEqual(summary['max_video_pause_seconds'], limit)
+                self.assertEqual(summary['video_pause_exceeded'], not expected_success)
             self.assertTrue(summary['drawn_frames_advanced'])
             self.assertEqual(summary['counter_pauses'], {
                 'drawn_frames': {'longest_seconds': 1.0, 'ending_seconds': 1.0},
                 'presents': {'longest_seconds': 0.0, 'ending_seconds': 0.0},
             })
+
+    def test_sustained_speed_check_uses_tick_rate_and_requires_constant_throttle(self):
+        for rate, throttle, expected in ((99, 100, 'passed'), (85, 100, 'failed'),
+                                         (99, 0, 'unavailable'), (99, None, 'unavailable')):
+            with self.subTest(rate=rate, throttle=throttle):
+                self.check_sustained_speed(rate, throttle, expected)
+
+    def check_sustained_speed(self, rate, throttle, expected):
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            elapsed = 0.0
+
+            def poll_status(interval):
+                nonlocal elapsed
+                elapsed += interval
+                frame = int(elapsed * 60)
+                clock = f'throttle_clock_hz={throttle if throttle is not None else frame}\n'
+                (work / 'control/status.txt').write_text(
+                    f'booted=1\nstate=running\nspeed=1\nframe_count={frame}\n'
+                    f'present_count={frame}\nguest_ticks={int(elapsed * rate)}\n' + clock)
+
+            with (patch.object(benchmark_boot.subprocess, 'Popen') as launch,
+                  patch.object(benchmark_boot.time, 'monotonic', side_effect=lambda: elapsed),
+                  patch.object(benchmark_boot.time, 'sleep', side_effect=poll_status),
+                  patch('builtins.print')):
+                process = launch.return_value
+                process.poll.return_value = None
+                process.returncode = 0
+                succeeded = benchmark_boot.benchmark('aot', 'runner', 'disc', 'module',
+                                                     work, False, 'Null', 2, None, False,
+                                                     min_guest_speed=0.95)
+
+            summary = json.loads((work / 'summary.json').read_text())
+            self.assertEqual(summary['median_speed'], 1.0)
+            self.assertEqual(summary['min_guest_speed'], 0.95)
+            self.assertEqual(summary['guest_speed_check'], expected)
+            self.assertEqual(summary['completed'], expected == 'passed')
+            self.assertEqual(succeeded, expected == 'passed')
 
     def test_distinguishes_new_frames_from_duplicate_presents(self):
         for advancing, reset_clock in ((False, False), (True, False), (True, True)):

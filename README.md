@@ -2,7 +2,7 @@
 
 A work-in-progress native recompilation project for **Metal Gear Solid: The Twin Snakes** on GameCube, with local-disc setup and RecompLauncher integration.
 
-**Development status.** The Windows prototype uses a locally compiled native boot module and JIT fallback for the main gameplay module. Codec and Photo Album accuracy is on by default. The regular launcher uses shared CPU and video threads. RecompLauncher beta 68 passed desktop Easy Setup, Play, repair and a managed update using a private loopback catalog. The dev.42 candidate reuses verified disc extractions across compatible runner updates and passed the Disc 1 to Disc 2 story transition. A complete playthrough, hosted delivery and a clean Windows account install remain release gates.
+**Development status.** The Windows prototype uses a locally compiled native boot module and JIT fallback for the main gameplay module. Codec and Photo Album accuracy is on by default. RecompLauncher beta 68 passed desktop Easy Setup, Play, repair and a managed update using a private loopback catalog. The dev.42 candidate reuses verified disc extractions across compatible runner updates and passed the Disc 1 to Disc 2 story transition. A complete playthrough, hosted delivery and a clean Windows account install remain release gates.
 
 The dev.21 Windows build adds Direct3D 11 under **Game Settings → Graphics backend**. Its first launch may spend time compiling shaders.
 
@@ -39,7 +39,7 @@ Windows x64 is the first target. Linux and macOS packaging will follow verified 
 
 In RecompLauncher, open **Game Settings → Video → Monitor** to choose where the game opens. **Default display** uses the Windows primary display. Your selection applies on the next launch. [Display settings guide](docs/BUILDING.md)
 
-Under **Game Settings → Show Advanced Options**, choose **CPU and video threading**. **Separate threads** can improve pacing in demanding scenes and increases CPU usage. Restart the game after changing this setting. [Threading measurements](docs/PERFORMANCE.md#dev71-ocelot-thread-split)
+New Windows profiles default to **Separate threads** for CPU and video. This improved Ocelot's pacing and increased CPU usage. Existing profiles keep their saved setting. To choose **Shared thread**, open **Game Settings → Show Advanced Options → CPU and video threading** and restart the game. [Threading measurements](docs/PERFORMANCE.md#november-30-stability-replays)
 
 The development build offers higher internal render scales and borderless fullscreen at the monitor's desktop resolution. The display tests still need broader monitor, DPI, HUD and effects coverage. Uncapped rendering follows baseline stability and must preserve movement speed, animation, physics, audio and cutscene timing. NVIDIA Reflex, DLSS and DLAA follow the renderer work. [Performance measurements and tool comparisons](docs/PERFORMANCE.md)
 

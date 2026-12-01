@@ -119,6 +119,7 @@ def main():
     apply_patch(source, 'moderngekko-automation-load-result.patch')
     apply_patch(source, 'moderngekko-automation-present-count.patch')
     apply_patch(source, 'moderngekko-automation-pad-sequence.patch')
+    apply_patch(source, 'moderngekko-twin-snakes-threading-default.patch')
     apply_patch(source, 'moderngekko-twin-snakes-xfb-default.patch')
     apply_patch(source, 'moderngekko-automation-throttle-clock.patch')
     apply_patch(source, 'moderngekko-automation-live-input-status.patch')

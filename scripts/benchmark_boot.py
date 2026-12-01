@@ -144,7 +144,7 @@ def compare_aligned_cpu(runs):
 def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load_state, dispatch_samples,
               *, dual_core=None, frame_times=False, internal_scale=1, fullscreen=False,
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
-              sample_cpu=False):
+              sample_cpu=False, max_video_pause=None, min_guest_speed=None):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -283,18 +283,22 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     presentation_advanced = sample_start is not None and sample_end[2] > sample_start[2]
     drawn_frames_advanced = sample_start is not None and sample_end[1] > sample_start[1]
     replay_advanced = presentation_advanced and drawn_frames_advanced
-    completed = completed and replay_advanced
+    counter_pauses = {
+        'drawn_frames': summarize_counter_pauses(samples, 'frame_count'),
+        'presents': summarize_counter_pauses(samples, 'present_count'),
+    } if samples else {}
+    video_pause_exceeded = max_video_pause is not None and any(
+        pause['longest_seconds'] >= max_video_pause for pause in counter_pauses.values())
     summary = {'cpu': mode, 'graphics': backend, 'headless': not windowed, 'exit_code': process.returncode,
-               'completed': completed, 'forced_stop': forced_stop,
+               'forced_stop': forced_stop,
                'presentation_advanced': presentation_advanced, 'drawn_frames_advanced': drawn_frames_advanced,
                'startup_seconds': round(booted_at - start, 2) if booted_at is not None else None,
                'sample_count': len(samples), 'samples': samples,
                'internal_scale_requested': internal_scale, 'fullscreen_requested': fullscreen}
+    if max_video_pause is not None:
+        summary.update(max_video_pause_seconds=max_video_pause, video_pause_exceeded=video_pause_exceeded)
     if samples:
-        summary['counter_pauses'] = {
-            'drawn_frames': summarize_counter_pauses(samples, 'frame_count'),
-            'presents': summarize_counter_pauses(samples, 'present_count'),
-        }
+        summary['counter_pauses'] = counter_pauses
         if 'guest_ticks' in samples[0] and 'guest_ticks' in samples[-1]:
             summary['guest_tick_range'] = {
                 'start': samples[0]['guest_ticks'], 'end': samples[-1]['guest_ticks'],
@@ -307,6 +311,21 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         throttle_clocks = {sample['throttle_clock_hz'] for sample in samples if 'throttle_clock_hz' in sample}
         if throttle_clocks:
             summary['throttle_clocks_hz'] = sorted(throttle_clocks)
+        clock = samples[0].get('throttle_clock_hz')
+        actual_rate = summary.get('guest_ticks_per_host_second')
+        if actual_rate is not None and clock and clock > 0 and all(
+                sample.get('throttle_clock_hz') == clock for sample in samples):
+            summary['sustained_guest_speed'] = actual_rate / clock
+    sustained_speed = summary.get('sustained_guest_speed')
+    if min_guest_speed is not None:
+        summary['min_guest_speed'] = min_guest_speed
+        speed_check = 'unavailable'
+        if sustained_speed is not None:
+            speed_check = 'passed' if sustained_speed >= min_guest_speed else 'failed'
+        summary['guest_speed_check'] = speed_check
+    completed = (completed and replay_advanced and not video_pause_exceeded and
+                 (min_guest_speed is None or summary['guest_speed_check'] == 'passed'))
+    summary['completed'] = completed
     if load_state:
         summary['checkpoint_ready_seconds'] = round(began_sampling - start, 2) if began_sampling is not None else None
         if began_sampling is None:
@@ -315,7 +334,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['dual_core_requested'] = dual_core
     if xfb_copies:
         summary['xfb_copies_requested'] = xfb_copies
-    if frame_times and completed:
+    if frame_times and interval_end:
         summary['frame_intervals_ms'] = {
             name: summarize_intervals(path, interval_start[name], interval_end[name])
             for name, path in interval_logs.items()
@@ -362,8 +381,15 @@ def main():
     parser.add_argument('--output', type=Path,
                         help='Directory for isolated profiles and logs (default: system temporary directory)')
     parser.add_argument('--seconds', type=int, default=20)
-    parser.add_argument('--dual-core', action='store_true', default=None,
-                        help='Test separate CPU and video threads in the isolated profile')
+    parser.add_argument('--max-video-pause', type=float, metavar='SECONDS',
+                        help='Fail if new draws or presents stop advancing for this long during sampling')
+    parser.add_argument('--min-guest-speed', type=float, metavar='RATIO',
+                        help='Require a sustained guest tick rate of at least this fraction of the throttle clock')
+    threading = parser.add_mutually_exclusive_group()
+    threading.add_argument('--dual-core', action='store_true', default=None,
+                           help='Test separate CPU and video threads in the isolated profile')
+    threading.add_argument('--shared-thread', dest='dual_core', action='store_false',
+                           help='Test a shared CPU and video thread in the isolated profile')
     parser.add_argument('--shader-cache-seed', type=Path, metavar='CACHE_DIR',
                         help='Copy a local Cache directory into every isolated profile before launch')
     parser.add_argument('--frame-times', action='store_true', help='Record render and video update intervals in windowed mode')
@@ -386,14 +412,18 @@ def main():
     args = parser.parse_args()
     if not 5 <= args.seconds <= 300:
         parser.error('--seconds must be between 5 and 300')
+    if args.max_video_pause is not None and not 0.5 <= args.max_video_pause <= args.seconds:
+        parser.error('--max-video-pause must be between 0.5 and --seconds')
+    if args.min_guest_speed is not None and not 0 < args.min_guest_speed <= 1:
+        parser.error('--min-guest-speed must be greater than 0 and at most 1')
     if not 1 <= args.internal_scale <= 12:
         parser.error('--internal-scale must be between 1 and 12')
     if args.compare_module and args.mode not in (None, 'aot'):
         parser.error('--compare-module requires AOT mode')
     if args.compare_runner and args.mode == 'both':
         parser.error('--compare-runner requires a single CPU mode')
-    if args.compare_threading and (args.dual_core or args.mode == 'both'):
-        parser.error('--compare-threading requires a single CPU mode and cannot be combined with --dual-core')
+    if args.compare_threading and (args.dual_core is not None or args.mode == 'both'):
+        parser.error('--compare-threading requires a single CPU mode and no explicit thread override')
     if args.compare_cpu and args.mode not in (None, 'both'):
         parser.error('--compare-cpu uses both CPU modes')
     if args.process_cpu and os.name != 'nt':
@@ -474,8 +504,9 @@ def main():
                                   frame_times=args.frame_times, internal_scale=scale,
                                   fullscreen=args.fullscreen, alternate_disc=alternate_disc,
                                   shader_cache_seed=shader_cache_seed, xfb_copies=args.xfb_copies,
-                                  window_position=args.window_position, sample_cpu=args.process_cpu))
-    if args.process_cpu and all(outcomes) and len(cases) > 1:
+                                  window_position=args.window_position, sample_cpu=args.process_cpu,
+                                  max_video_pause=args.max_video_pause, min_guest_speed=args.min_guest_speed))
+    if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
                 for case in cases}
         aligned = compare_aligned_cpu(runs)

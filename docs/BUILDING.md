@@ -51,6 +51,8 @@ RecompLauncher checks the GameCube disc ID before setup. The setup program check
 
 The Windows dev.21 runtime reads the Direct3D 11 choice from RecompLauncher’s Game Settings. For a standalone development build, the same choice is `backend = D3D` in `user/config.ini`. The first run with a new backend builds its shader cache.
 
+New Windows profiles default to separate CPU and video threads for the supported USA game. RecompLauncher exposes both modes under **Game Settings → Show Advanced Options → CPU and video threading**. For standalone, add `CPUThread = False` under `[Core]` in `user/Config/Dolphin.ini` to use a shared thread. Restart to apply the setting.
+
 Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to select a starting point on the Windows desktop. Monitors to the left of or above the primary display use negative coordinates. With `--fullscreen`, the runner uses the bounds of the monitor containing that point.
 
 In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Automatic** (`fullscreen=auto`). Big Picture opens borderless fullscreen and desktop mode opens a window. **Window** and **Borderless fullscreen** apply the selected mode in either launcher view.
@@ -82,5 +84,7 @@ step.3.y=1
 ```
 
 The automation status reports `guest_ticks` and `throttle_clock_hz` from emulated video fields. The throttle clock is the active limit in guest cycles per host second. A value of zero after fields have advanced means the limiter is disabled. A save-state load restores the guest clock, so `guest_ticks` can decrease across a load. For comparable replays, start from the same checkpoint and align the benchmark samples by `guest_ticks`. The benchmark keeps host time, new draws and presentation callbacks in each sample, and includes the throttle rate when the runner reports it. For a continuous guest clock, it also reports `guest_ticks_per_host_second` over the sampled interval. Normal GameCube progression is about 486 million ticks per host second.
+
+For a compatibility replay expected to draw continuously, add `--min-guest-speed 0.95 --max-video-pause 2`. The speed check divides measured guest tick progression by the runtime's constant, positive throttle clock. The video check fails if either counter stops advancing for at least two sampled seconds. Use a checkpoint that stays in the intended scene and omit the video limit for replays with deliberate still frames. Both options retain the replay summaries on failure. When comparing runners with different defaults, pass `--shared-thread` or `--dual-core` to use the same thread mode for both.
 
 Dev.37 enables **Codec and Photo Album accuracy** by default for standalone and RecompLauncher profiles without a saved choice. If you previously turned it off, turn it back on under the launcher's advanced video settings and restart. For standalone profiles with an explicit override, the matching value is `XFBToTextureEnable = False` under `[Hacks]` in the data folder’s `user/Config/GFX.ini`. On dev.35 and earlier, the option is called **Photo Album capture**. Take a new photo after enabling the setting if a previous capture was incorrect.
