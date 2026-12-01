@@ -36,7 +36,8 @@ def summarize_intervals(path, start, end):
     if not intervals:
         return None
     intervals.sort()
-    return {'count': len(intervals), 'median': round(statistics.median(intervals), 3),
+    return {'count': len(intervals), 'p05': round(intervals[math.ceil(len(intervals) * 0.05) - 1], 3),
+            'median': round(statistics.median(intervals), 3),
             'p95': round(intervals[math.ceil(len(intervals) * 0.95) - 1], 3),
             'maximum': round(intervals[-1], 3),
             'intervals_over_50ms': sum(interval > 50 for interval in intervals)}
