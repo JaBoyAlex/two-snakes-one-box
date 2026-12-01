@@ -144,6 +144,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-x64-condition-register.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-shader-progress.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-submit.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-present-gap.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-mount-log.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-fst-capacity.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-disc-check.patch')

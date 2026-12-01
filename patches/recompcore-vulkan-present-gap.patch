@@ -1,0 +1,113 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.h b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.h
+--- a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.h
++++ b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.h
+@@ -4,6 +4,7 @@
+ #pragma once
+ 
+ #include <array>
++#include <chrono>
+ #include <functional>
+ #include <memory>
+ #include <vector>
+@@ -101,7 +102,7 @@
+ 
+   void WaitForCommandBufferCompletion(u32 command_buffer_index);
+   void SubmitCommandBuffer(u32 command_buffer_index, VkSwapchainKHR present_swap_chain,
+-                           u32 present_image_index);
++                           u32 present_image_index, bool on_submit_worker = false);
+   void BeginCommandBuffer();
+ 
+   VkDescriptorPool CreateDescriptorPool(u32 descriptor_sizes);
+@@ -157,6 +158,9 @@
+   Common::Flag m_last_present_failed;
+   VkResult m_last_present_result = VK_SUCCESS;
+   bool m_use_threaded_submission = false;
++  std::chrono::milliseconds m_present_gap;
++  // Accessed only by the submission worker when pacing is enabled.
++  std::chrono::steady_clock::time_point m_last_paced_present{};
+   u32 m_descriptor_set_count = DESCRIPTOR_SETS_PER_POOL;
+ };
+ 
+diff --git a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+--- a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
++++ b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+@@ -4,7 +4,11 @@
+ #include "VideoBackends/Vulkan/CommandBufferManager.h"
+ 
+ #include <array>
++#include <charconv>
+ #include <cstdint>
++#include <cstdlib>
++#include <string_view>
++#include <thread>
+ 
+ #include "Common/Assert.h"
+ #include "Common/MsgHandler.h"
+@@ -15,8 +19,27 @@
+ 
+ namespace Vulkan
+ {
++namespace
++{
++std::chrono::milliseconds ReadPresentGap()
++{
++  const char* setting = std::getenv("TWIN_SNAKES_VULKAN_PRESENT_GAP_MS");
++  if (!setting)
++    return {};
++
++  const std::string_view value(setting);
++  int milliseconds = 0;
++  const auto* end = value.data() + value.size();
++  const auto result = std::from_chars(value.data(), end, milliseconds);
++  if (result.ec != std::errc{} || result.ptr != end || milliseconds < 1 || milliseconds > 16)
++    return {};
++
++  return std::chrono::milliseconds(milliseconds);
++}
++}  // namespace
++
+ CommandBufferManager::CommandBufferManager(bool use_threaded_submission)
+-    : m_use_threaded_submission(use_threaded_submission)
++    : m_use_threaded_submission(use_threaded_submission), m_present_gap(ReadPresentGap())
+ {
+ }
+ 
+@@ -232,7 +255,7 @@
+ {
+   m_submit_thread.Reset("VK submission thread", [this](PendingCommandBufferSubmit submit) {
+     SubmitCommandBuffer(submit.command_buffer_index, submit.present_swap_chain,
+-                        submit.present_image_index);
++                        submit.present_image_index, true);
+     CmdBufferResources& resources = m_command_buffers[submit.command_buffer_index];
+     resources.waiting_for_submit.store(false, std::memory_order_release);
+   });
+@@ -391,11 +414,11 @@
+ 
+ void CommandBufferManager::SubmitCommandBuffer(u32 command_buffer_index,
+                                                VkSwapchainKHR present_swap_chain,
+-                                               u32 present_image_index)
++                                               u32 present_image_index, bool on_submit_worker)
+ {
+   CmdBufferResources& resources = m_command_buffers[command_buffer_index];
+ 
+-  // This may be executed on the worker thread, so don't modify any state of the manager class.
++  // This may be executed on the worker thread. Keep state updates confined to the submission path.
+   uint32_t wait_bits = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+   VkSubmitInfo submit_info = {VK_STRUCTURE_TYPE_SUBMIT_INFO,
+                               nullptr,
+@@ -448,7 +471,15 @@
+                                      &present_image_index,
+                                      nullptr};
+ 
++    // Submit rendering first so the GPU can work while the worker waits to present.
++    const bool pace = on_submit_worker && m_present_gap.count() > 0;
++    if (pace && m_last_paced_present != std::chrono::steady_clock::time_point{})
++      std::this_thread::sleep_until(m_last_paced_present + m_present_gap);
++    const auto queued = pace ? std::chrono::steady_clock::now() :
++                               std::chrono::steady_clock::time_point{};
+     m_last_present_result = vkQueuePresentKHR(g_vulkan_context->GetPresentQueue(), &present_info);
++    if (pace && (m_last_present_result == VK_SUCCESS || m_last_present_result == VK_SUBOPTIMAL_KHR))
++      m_last_paced_present = queued;
+     if (m_last_present_result != VK_SUCCESS)
+     {
+       // VK_ERROR_OUT_OF_DATE_KHR is not fatal, just means we need to recreate our swap chain.

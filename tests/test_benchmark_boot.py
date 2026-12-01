@@ -210,6 +210,7 @@ class BenchmarkTests(unittest.TestCase):
     def test_isolates_host_input_and_inherited_fallback_ranges(self):
         ranges = dict.fromkeys(('STATICRECOMP_FALLBACK_RANGES',
                                'STATICRECOMP_PROFILE_FALLBACK_RANGES'), '100-200')
+        ranges['TWIN_SNAKES_VULKAN_PRESENT_GAP_MS'] = '6'
         with (TemporaryDirectory() as directory, patch.dict(os.environ, ranges),
               patch.object(benchmark_boot.subprocess, 'Popen') as launch, patch('builtins.print')):
             process = launch.return_value
@@ -223,3 +224,16 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual((config / 'GCPadNew.ini').read_text(encoding='ascii').splitlines(),
                              [line for port in range(1, 5)
                               for line in (f'[GCPad{port}]', 'Device = Replay/0/Unbound')])
+
+    def test_passes_explicit_vulkan_worker_spacing_to_the_runner(self):
+        with (TemporaryDirectory() as directory,
+              patch.object(benchmark_boot.subprocess, 'Popen') as launch, patch('builtins.print')):
+            process = launch.return_value
+            process.poll.return_value = 0
+            process.returncode = 0
+            work = Path(directory)
+            benchmark_boot.benchmark('jit', 'runner', 'disc', 'module', work,
+                                     True, 'Vulkan', 1, None, False, vulkan_present_gap_ms=6)
+            self.assertEqual(launch.call_args.kwargs['env']['TWIN_SNAKES_VULKAN_PRESENT_GAP_MS'], '6')
+            summary = json.loads((work / 'summary.json').read_text())
+            self.assertEqual(summary['vulkan_present_gap_ms_requested'], 6)

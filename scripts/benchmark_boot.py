@@ -146,7 +146,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               *, dual_core=None, frame_times=False, internal_scale=1, fullscreen=False,
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
-              min_new_frame_rate=None):
+              min_new_frame_rate=None, vulkan_present_gap_ms=None):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -190,6 +190,9 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     env.pop('STATICRECOMP_TRACE_FILE', None)
     env.pop('STATICRECOMP_FALLBACK_RANGES', None)
     env.pop('STATICRECOMP_PROFILE_FALLBACK_RANGES', None)
+    env.pop('TWIN_SNAKES_VULKAN_PRESENT_GAP_MS', None)
+    if vulkan_present_gap_ms is not None:
+        env['TWIN_SNAKES_VULKAN_PRESENT_GAP_MS'] = str(vulkan_present_gap_ms)
     if alternate_disc is not None:
         env['MODERNGEKKO_ALTERNATE_DISC'] = str(alternate_disc)
     if dispatch_samples and mode == 'aot':
@@ -356,6 +359,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
             summary['checkpoint_error'] = checkpoint_error or 'No successful load acknowledgement from the runtime'
     if dual_core is not None:
         summary['dual_core_requested'] = dual_core
+    if vulkan_present_gap_ms is not None:
+        summary['vulkan_present_gap_ms_requested'] = vulkan_present_gap_ms
     if xfb_copies:
         summary['xfb_copies_requested'] = xfb_copies
     if frame_times and interval_end:
@@ -417,6 +422,8 @@ def main():
     parser.add_argument('--shader-cache-seed', type=Path, metavar='CACHE_DIR',
                         help='Copy a local Cache directory into every isolated profile before launch')
     parser.add_argument('--frame-times', action='store_true', help='Record render and video update intervals in windowed mode')
+    parser.add_argument('--vulkan-present-gap-ms', type=int, metavar='MS',
+                        help='Request an experimental 1–16 ms minimum gap on the Vulkan submission worker')
     parser.add_argument('--xfb-copies', choices=('guest-memory', 'texture-only'),
                         help='Override framebuffer copies in the isolated profile')
     parser.add_argument('--internal-scale', type=int, default=1, metavar='N',
@@ -446,6 +453,11 @@ def main():
     if args.min_new_frame_rate is not None and (
             not math.isfinite(args.min_new_frame_rate) or args.min_new_frame_rate <= 0):
         parser.error('--min-new-frame-rate must be finite and greater than 0')
+    if args.vulkan_present_gap_ms is not None:
+        if not 1 <= args.vulkan_present_gap_ms <= 16:
+            parser.error('--vulkan-present-gap-ms must be between 1 and 16')
+        if args.windowed != 'Vulkan' or args.compare_backend is not None:
+            parser.error('--vulkan-present-gap-ms requires windowed Vulkan without a backend comparison')
     if not 1 <= args.internal_scale <= 12:
         parser.error('--internal-scale must be between 1 and 12')
     if args.compare_module and args.mode not in (None, 'aot'):
@@ -537,7 +549,8 @@ def main():
                                   window_position=args.window_position, sample_cpu=args.process_cpu,
                                   max_video_pause=args.max_video_pause, min_guest_speed=args.min_guest_speed,
                                   max_guest_speed=args.max_guest_speed,
-                                  min_new_frame_rate=args.min_new_frame_rate))
+                                  min_new_frame_rate=args.min_new_frame_rate,
+                                  vulkan_present_gap_ms=args.vulkan_present_gap_ms))
     if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
                 for case in cases}
