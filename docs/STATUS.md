@@ -267,6 +267,6 @@ The maintainer waived the full-playthrough gate for this development prerelease.
 
 RecompLauncher beta 68 downloaded and installed the exact dev.73 Windows archive from a local test catalog on a clean Windows 11 standard account. No system compiler, CMake, Ninja or Python was on the account's path. Easy Setup accepted both USA revision 0 RVZ inputs, compiled the native module and reached **Ready to Play**. Play rendered the opening sequence using Direct3D 11. This clean-account check used a local VM. Its graphics speed was insufficient for performance measurements. Native Windows performance is recorded in [PERFORMANCE.md](PERFORMANCE.md#frame-rate-investigation).
 
-GitHub now serves the Windows x64 prerelease, its matching source companion and both SHA-256 files. RecompLauncher handles the public catalog review after publication. [Windows prerelease](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-dev.73-codec)
+GitHub now serves dev.73 as its latest Windows x64 development release, with the matching source companion and both SHA-256 files. RecompLauncher handles the public catalog review after publication. [Windows prerelease](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-dev.73-codec)
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
