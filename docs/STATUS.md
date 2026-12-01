@@ -251,4 +251,10 @@ The staged dev.72 capture source companion contains the 94 public project files 
 
 The installed dev.72 capture runner restored the late Disc 2 pursuit and ran four isolated third-person input trials at the original clock rate. The longest held fire for 3,780 game video fields. Three shorter trials exercised horizontal aim in both directions. Captures showed the gun firing and the chase continuing. All four stopped normally with native dispatch, and story progress stayed at 345. Clearing the pursuit and reaching the ending, credits and cleared-game save remain open.
 
+## December 1 Codec graphics compatibility
+
+The dev.72 Vulkan replay at the Heliport showed a solid blue Codec backdrop with a saved `XFBToTextureEnable = True` setting. A fresh profile displayed the dark tinted scene. The dev.73 Codec candidate enables XFB copies to guest memory in the USA revision 0 game profile, which takes precedence over the legacy setting. The backdrop rendered at 1×, 4× and 6× on Vulkan and at 4× on Direct3D 11 with the legacy setting still present. The launcher removes the switch that disabled the required copies.
+
+A private Vulkan trace measured a 2048 × 1792 GPU framebuffer and a 512 × 448 Codec texture at 4×. A prototype sampled the high-resolution GPU copy and produced a 2048 × 1792 Codec texture in the Heliport replay. It selected the most recent cached framebuffer and still needs to identify the exact guest source buffer, honor scripted black backdrops and validate save-state restores. The packaged fix uses the game's native capture and scales it to the output.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

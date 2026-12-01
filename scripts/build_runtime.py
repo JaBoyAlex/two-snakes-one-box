@@ -67,6 +67,7 @@ PATCH_PREREQUISITES = {
     'recompcore-trim-native-chunk-lookup.patch': ('recompcore-verified-virtual-code.patch',),
     'recompcore-fixed-fallback-lookup.patch': ('recompcore-trim-native-chunk-lookup.patch',),
     'recompcore-cache-bat-translation.patch': ('recompcore-cache-instruction-hook.patch',),
+    'recompcore-twin-snakes-xfb-compatibility.patch': ('recompcore-twin-snakes-idle.patch',),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
 }
 
@@ -150,6 +151,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-fifo.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-windows-fst-rename-retry.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-idle.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-xfb-compatibility.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-llvm-region-check.patch')
     apply_patch(source / 'vendor/dolphin/DolRecomp', 'dolrecomp-win64-llvm-returns.patch')
     apply_patch(source / 'vendor/dolphin/DolRecomp', 'dolrecomp-windows-reproducible-link.patch')

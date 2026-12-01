@@ -89,15 +89,6 @@
       }
     },
     {
-      "id": "graphics",
-      "format": "ini",
-      "file": [
-        {
-          "path": "{data}/user/Config/GFX.ini"
-        }
-      ]
-    },
-    {
       "id": "window",
       "format": "ini",
       "file": [
@@ -281,31 +272,6 @@
           "label": "Separate threads",
           "set": {
             "Core/CPUThread": "True"
-          }
-        }
-      ]
-    },
-    {
-      "id": "photo_capture",
-      "label": "Codec and Photo Album accuracy",
-      "group": "Video",
-      "in": "graphics",
-      "advanced": true,
-      "help": "Uses framebuffer copies to guest memory for the Codec backdrop and Photo Album. Restart the game after changing it.",
-      "defaults": {
-        "Hacks/XFBToTextureEnable": "False"
-      },
-      "choices": [
-        {
-          "label": "Off",
-          "set": {
-            "Hacks/XFBToTextureEnable": "True"
-          }
-        },
-        {
-          "label": "On",
-          "set": {
-            "Hacks/XFBToTextureEnable": "False"
           }
         }
       ]

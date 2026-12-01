@@ -4,7 +4,7 @@ A work-in-progress native recompilation project for **Metal Gear Solid: The Twin
 
 The GitHub repository dates to November 23, 2026. The same day, the project [documented Windows gameplay](https://github.com/JaBoyAlex/two-snakes-one-box/blob/de536bf88ef011991535e214ee790a4ab5424762/docs/STATUS.md). The [gminustwo/mgs-snakes repository](https://github.com/gminustwo/mgs-snakes) was created five days later.
 
-**Development status.** The Windows prototype uses a locally compiled native boot module and JIT fallback for the main gameplay module. Codec and Photo Album accuracy is on by default. RecompLauncher beta 68 passed desktop Easy Setup, Play, repair and a managed update using a private loopback catalog. The dev.42 candidate reuses verified disc extractions across compatible runner updates and passed the Disc 1 to Disc 2 story transition. A complete playthrough, hosted delivery and a clean Windows account install remain release gates.
+**Development status.** The Windows prototype uses a locally compiled native boot module and JIT fallback for the main gameplay module. The game profile enables the framebuffer copies required by the Codec and Photo Album. RecompLauncher beta 68 passed desktop Easy Setup, Play, repair and a managed update using a private loopback catalog. The dev.42 candidate reuses verified disc extractions across compatible runner updates and passed the Disc 1 to Disc 2 story transition. A complete playthrough, hosted delivery and a clean Windows account install remain release gates.
 
 The dev.21 Windows build adds Direct3D 11 under **Game Settings → Graphics backend**. Its first launch may spend time compiling shaders.
 
