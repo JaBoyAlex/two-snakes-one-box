@@ -261,6 +261,12 @@ The dev.73 archive and its 11,573 indexed files passed their SHA-256 checks. In 
 
 RecompLauncher beta 68's managed update installed the dev.73 ZIP over dev.72 from a loopback server. It verified 11,573 installed files, preserved the prepared marker, settings and two card saves, and cleared its transaction. The updated runner then replayed the Heliport Codec at 4× Vulkan from existing prepared data in an isolated profile. The tinted backdrop rendered with the old texture-only switch still saved.
 
-The maintainer waived the full-playthrough gate for this development prerelease. A portable verifier run using the package's own Python and a system-only `PATH` passed both native boots and cache repair in an empty profile. Fresh setup took 98.8 seconds and repair took 12.0 seconds. The verifier is ready for the separate clean Windows account check, which remains open.
+The maintainer waived the full-playthrough gate for this development prerelease. A portable verifier run using the package's own Python and a system-only `PATH` passed both native boots and cache repair in an empty profile. Fresh setup took 98.8 seconds and repair took 12.0 seconds.
+
+## December 1 Windows prerelease
+
+RecompLauncher beta 68 downloaded and installed the exact dev.73 Windows archive from a local test catalog on a clean Windows 11 standard account. No system compiler, CMake, Ninja or Python was on the account's path. Easy Setup accepted both USA revision 0 RVZ inputs, compiled the native module and reached **Ready to Play**. Play rendered the opening sequence using Direct3D 11. This clean-account check used a local VM. Its graphics speed was insufficient for performance measurements. Native Windows performance is recorded in [PERFORMANCE.md](PERFORMANCE.md#frame-rate-investigation).
+
+GitHub now serves the Windows x64 prerelease, its matching source companion and both SHA-256 files. RecompLauncher handles the public catalog review after publication. [Windows prerelease](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-dev.73-codec)
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
