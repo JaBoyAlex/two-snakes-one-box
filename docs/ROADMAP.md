@@ -41,6 +41,7 @@ Use the existing checkpoints to reproduce and fix runtime faults during stabiliz
 ## 4. Display improvements
 
 - Fullscreen output follows the selected monitor's desktop resolution.
+- Add widescreen and ultrawide support. Validate 16:9, 21:9 and 32:9 in gameplay, codec calls, menus and cutscenes. Check camera framing, HUD placement and effects. Keep the original display mode available.
 - Higher internal resolution preserves aspect ratio, HUD placement, movies and effects.
 - Measure GPU cost and test more than one graphics backend.
 
@@ -63,5 +64,8 @@ Read-only timing traces can run alongside baseline testing. The first private pr
 - Evaluate DLSS Super Resolution and DLAA if the renderer can supply scene color before the HUD, depth, motion vectors, jitter and frame history resets. Check camera cuts, HUD, movies and effects for ghosting. Keep a baseline display path for other GPUs.
 
 ## 7. Other platforms and extras
+
+- Add Discord Rich Presence with an on/off setting.
+- Add in-game button prompt presets for Xbox, PlayStation, Nintendo and GameCube controllers. Select a preset from the detected controller and let players override it manually.
 
 Linux/Steam Deck and macOS need native builds and hardware validation. Recomp Achievements is a later integration once reliable gameplay events are known.
