@@ -235,10 +235,14 @@ The verified JaBoyAlex developer account submitted Two Snakes, One Box for revie
 
 ## December 1 Windows installation checks
 
-- The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present. The corresponding-source release audit remains open.
+- The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
 - A headless test of RecompLauncher beta 68's installer selected the Windows x64 ZIP from a local release fixture, downloaded it over loopback, verified its SHA-256, staged it and installed it into an empty folder. All 11,573 installed files matched the package inventory, and RecompLauncher found the Easy Setup manifest.
 - Fresh Easy Setup used an empty profile and temp directory, a system-only `PATH`, and non-ASCII paths for the installation, data and both RVZ inputs. It verified both discs and built one shared native module in 131.8 seconds on the existing Windows account. Repeat Setup reused the module in 7.6 seconds. Reversing the discs returned exit code 20 and preserved the setup marker.
 - Both discs booted through the manifest's Play command with headless diagnostics. Each recorded native dispatch, advanced at least 80 presents and shut down normally. A one-byte change to the cached Disc 2 gameplay module made Play return code 27 and moved the setup marker aside. Easy Setup repaired that cache in 20.3 seconds and preserved the native module, save and settings byte for byte. Disc 2 booted successfully again after repair.
 - An install on a separate clean Windows account and a complete run through the ending and credits remain open before a playable release.
+
+## December 1 Windows source verification
+
+The staged dev.72 capture source companion contains the 94 public project files at `af5bc0eab6996b8c07e485b967d3d86ab3d43dba`, build instructions, and pinned source locations. Reapplying 63 patches to the three upstream Git indexes reproduced the contents of all 55 changed files in the local build checkouts. The 37 other source checkouts matched their recorded submodule pins and had clean tracked contents. All four packaged project executables matched their staged build outputs by SHA-256. GitHub served the exact project commit and the three main upstream pins without authentication. The Windows ZIP and source companion are staged privately. Their source directions still need to accompany the Windows download when published.
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
