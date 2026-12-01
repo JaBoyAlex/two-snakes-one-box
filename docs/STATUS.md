@@ -261,6 +261,6 @@ The dev.73 archive and its 11,573 indexed files passed their SHA-256 checks. In 
 
 RecompLauncher beta 68's managed update installed the dev.73 ZIP over dev.72 from a loopback server. It verified 11,573 installed files, preserved the prepared marker, settings and two card saves, and cleared its transaction. The updated runner then replayed the Heliport Codec at 4× Vulkan from existing prepared data in an isolated profile. The tinted backdrop rendered with the old texture-only switch still saved.
 
-The maintainer waived the full-playthrough gate for this development prerelease. The separate clean Windows account check remains open.
+The maintainer waived the full-playthrough gate for this development prerelease. A portable verifier run using the package's own Python and a system-only `PATH` passed both native boots and cache repair in an empty profile. Fresh setup took 98.8 seconds and repair took 12.0 seconds. The verifier is ready for the separate clean Windows account check, which remains open.
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
