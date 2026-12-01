@@ -39,7 +39,7 @@ Windows x64 is the first target. Linux and macOS packaging will follow verified 
 
 In RecompLauncher, open **Game Settings → Video → Monitor** to choose where the game opens. **Default display** uses the Windows primary display. Your selection applies on the next launch. [Display settings guide](docs/BUILDING.md)
 
-New Windows profiles default to **Separate threads** for CPU and video. This improved Ocelot's pacing and increased CPU usage. Existing profiles keep their saved setting. To choose **Shared thread**, open **Game Settings → Show Advanced Options → CPU and video threading** and restart the game. [Threading measurements](docs/PERFORMANCE.md#november-30-stability-replays)
+Fresh game profiles on Windows default to **Separate threads** for CPU and video. This improved Ocelot's pacing and increased CPU usage. Existing profiles keep their saved setting. To choose **Shared thread**, open **Game Settings → Show Advanced Options → CPU and video threading** and restart the game. [Threading measurements](docs/PERFORMANCE.md#november-30-stability-replays)
 
 The development build offers higher internal render scales and borderless fullscreen at the monitor's desktop resolution. The display tests still need broader monitor, DPI, HUD and effects coverage. Uncapped rendering follows baseline stability and must preserve movement speed, animation, physics, audio and cutscene timing. NVIDIA Reflex, DLSS and DLAA follow the renderer work. [Performance measurements and tool comparisons](docs/PERFORMANCE.md)
 

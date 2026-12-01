@@ -51,7 +51,7 @@ RecompLauncher checks the GameCube disc ID before setup. The setup program check
 
 The Windows dev.21 runtime reads the Direct3D 11 choice from RecompLauncher’s Game Settings. For a standalone development build, the same choice is `backend = D3D` in `user/config.ini`. The first run with a new backend builds its shader cache.
 
-New Windows profiles default to separate CPU and video threads for the supported USA game. RecompLauncher exposes both modes under **Game Settings → Show Advanced Options → CPU and video threading**. For standalone, add `CPUThread = False` under `[Core]` in `user/Config/Dolphin.ini` to use a shared thread. Restart to apply the setting.
+Fresh game profiles on Windows default to separate CPU and video threads for the supported USA game. RecompLauncher exposes both modes under **Game Settings → Show Advanced Options → CPU and video threading**. For standalone, add `CPUThread = False` under `[Core]` in `user/Config/Dolphin.ini` to use a shared thread. Restart to apply the setting.
 
 Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to select a starting point on the Windows desktop. Monitors to the left of or above the primary display use negative coordinates. With `--fullscreen`, the runner uses the bounds of the monitor containing that point.
 
@@ -68,6 +68,8 @@ New Twin Snakes save states record the disc mounted at save time. Load a state w
 The runtime’s debug automation reports `load_state` as processed after the CPU completes the load. Wait for that result before measuring or sending dependent input. A rejected load appears in the failed command directory and `last_error`.
 
 Reopen and close `status.txt` on each poll. A Windows reader that holds the file open can delay publication of the next complete snapshot.
+
+For `command=screenshot`, the processed command acknowledges the request. The video thread takes it on the next presentation. Wait for the PNG before requesting another screenshot. A request made during a pause can complete after resuming.
 
 For timing comparisons with a source-built runner, `command=pad_fields` holds controller input for the requested number of emulated video fields. Supply `port`, `fields` and any controls you want to hold. The hold starts at the next field boundary, and the command completes after the last field. `pad_frames` remains available for scripts timed to newly drawn frames.
 

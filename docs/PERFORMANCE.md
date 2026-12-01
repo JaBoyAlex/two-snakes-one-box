@@ -1194,9 +1194,13 @@ The Windows dev.71 package replayed Ocelot at 1× offscreen Vulkan, Tower A at 4
 | Tower A, 25 s per run | 99.7–99.8% | 99.5% | 4/202 → 0/202 | 917–926 → 1,476–1,509 ms per guest second |
 | Flashback, 25 s per run | 96.9–98.9% | 99.6% | 29/202 → 0/202 | 1,009–1,052 → 1,303–1,314 ms per guest second |
 
-All 12 runs advanced guest draws and presents and shut down normally. The Tower A and flashback runs passed the 95% sustained speed and two-second sampled video pause checks. Ocelot provides the strongest evidence for separate threads, which cost more process CPU in all three scenes. These offscreen runs did not measure audible playback.
+All 12 runs advanced guest draws and presents and shut down normally. The Tower A and flashback runs passed the 95% sustained speed and two-second sampled video pause checks. Separate threads used more process CPU in all three scenes. The runs used offscreen rendering with host audio disabled.
 
-A separate 1× Vulkan comparison replayed the later Escape Route state from progress 345 for 15 seconds per run. Both hybrid runs reported a 100% median. One sustained 93.6% of normal speed, dipped to 59.2%, and had 20 of 61 samples below 95%. Both JIT-only runs stayed within 1% of normal sustained speed, with zero of 122 samples below 95%. The short controlled replay measures early pursuit pacing. It does not verify an ending or a continuous run.
+A separate 1× Vulkan comparison replayed the later Escape Route state from progress 345 for 15 seconds per run. Both hybrid runs reported a 100% median. One sustained 93.6% of normal speed, dipped to 59.2%, and had 20 of 61 samples below 95%. Both JIT-only runs stayed within 1% of normal sustained speed, with zero of 122 samples below 95%. The ending and continuous playthrough remain open.
+
+The freshly built dev.72 candidate replayed Ocelot for 75 seconds with the new threading default, 1× windowed Vulkan and Cubeb audio. It sustained 99.7% of normal guest speed and recorded six of 300 samples below 95%. Its longest VBlank interval was 31.23 ms. New draws averaged 53.82 per host second across the mixed-cadence scene. The same candidate replayed the final pursuit for 35 seconds at 4× offscreen Vulkan and sustained 99.9% of normal guest speed with zero of 141 samples below 95%. Both replays passed the sustained speed and video pause checks, recorded native dispatch and shut down normally.
+
+A scripted pursuit test then reproduced a stall while issuing repeated input and screenshot commands with separate threads. The eleventh capture missed a four-second deadline. During the wait, the guest clock advanced about 0.30 seconds and the runner reported eight more presents. The shared-thread control completed all 30 captures. Moving screenshot submission to the video presentation callback removes the CPU and FIFO pause from that command. The rebuilt runner completed two 30-capture runs in each thread mode, including a queued screenshot after resume in each run. All four runs stopped normally.
 
 ## November 30 upstream graphics fix review
 

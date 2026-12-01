@@ -9,7 +9,7 @@ diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
  #include <mutex>
  #include <stop_token>
  #include <thread>
-@@ -337,8 +338,24 @@
+@@ -337,6 +338,22 @@
      State::SaveAs(system, command.path.string());
      break;
    case automation::CommandType::LoadState:
@@ -34,5 +34,3 @@ diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
 +    break;
 +  }
    case automation::CommandType::Screenshot:
-     SaveAutomationScreenshot(NormalizeScreenshotPath(command.path));
-     break;
