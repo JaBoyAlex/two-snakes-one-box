@@ -1202,6 +1202,8 @@ The freshly built dev.72 candidate replayed Ocelot for 75 seconds with the new t
 
 A scripted pursuit test then reproduced a stall while issuing repeated input and screenshot commands with separate threads. The eleventh capture missed a four-second deadline. During the wait, the guest clock advanced about 0.30 seconds and the runner reported eight more presents. The shared-thread control completed all 30 captures. Moving screenshot submission to the video presentation callback removes the CPU and FIFO pause from that command. The rebuilt runner completed two 30-capture runs in each thread mode, including a queued screenshot after resume in each run. All four runs stopped normally.
 
+With the corrected capture path and separate threads, a longer input-driven attempt from pursuit progress 345 completed 450 successive screenshots and reached the Game Over menu. Story progress stayed at 345. The runner shut down normally. The pursuit clear and ending remain open.
+
 ## November 30 upstream graphics fix review
 
 The four merged fixes target the Aurora renderer used by `gminustwo/mgs-snakes`. Two Snakes, One Box uses the Dolphin-derived renderer in RecompCore. The review used the exact RecompCore revision in `dependencies.lock.json`.
