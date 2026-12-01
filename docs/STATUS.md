@@ -245,4 +245,8 @@ The verified JaBoyAlex developer account submitted Two Snakes, One Box for revie
 
 The staged dev.72 capture source companion contains the 94 public project files at `af5bc0eab6996b8c07e485b967d3d86ab3d43dba`, build instructions, and pinned source locations. Reapplying 63 patches to the three upstream Git indexes reproduced the contents of all 55 changed files in the local build checkouts. The 37 other source checkouts matched their recorded submodule pins and had clean tracked contents. All four packaged project executables matched their staged build outputs by SHA-256. GitHub served the exact project commit and the three main upstream pins without authentication. The Windows ZIP and source companion are staged privately. Their source directions still need to accompany the Windows download when published.
 
+## December 1 final pursuit check
+
+The installed dev.72 capture runner restored the late Disc 2 pursuit and ran four isolated third-person input trials at the original clock rate. The longest held fire for 3,780 game video fields. Three shorter trials exercised horizontal aim in both directions. Captures showed the gun firing and the chase continuing. All four stopped normally with native dispatch, and story progress stayed at 345. Clearing the pursuit and reaching the ending, credits and cleared-game save remain open.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
