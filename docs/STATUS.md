@@ -231,7 +231,7 @@ The Windows prototype reaches the title screen with a native boot module. The US
 
 ## December 1 RecompLauncher submission
 
-The verified JaBoyAlex developer account submitted Two Snakes, One Box for review as a Coming Soon listing. The form accepted the original project icon and two screenshots from the running recomp. The submitted notes identify the staged Windows build as a local development candidate and request a listing without a downloadable release. Review and a public project URL are pending. [RecompLauncher catalog](https://recomplauncher.com/soon)
+The verified JaBoyAlex developer account submitted Two Snakes, One Box for review as a Coming Soon listing. The form accepted the original project icon and two screenshots from the running recomp. RecompLauncher replied that it will recheck the submission automatically once the GitHub repository has a public release with a downloadable build. The project has no public catalog URL yet. [RecompLauncher catalog](https://recomplauncher.com/soon)
 
 ## December 1 Windows installation checks
 
@@ -258,5 +258,9 @@ The dev.72 Vulkan replay at the Heliport showed a solid blue Codec backdrop with
 A private Vulkan trace measured a 2048 × 1792 GPU framebuffer and a 512 × 448 Codec texture at 4×. A prototype sampled the high-resolution GPU copy and produced a 2048 × 1792 Codec texture in the Heliport replay. It selected the most recent cached framebuffer and still needs to identify the exact guest source buffer, honor scripted black backdrops and validate save-state restores. The packaged fix uses the game's native capture and scales it to the output.
 
 The dev.73 archive and its 11,573 indexed files passed their SHA-256 checks. In an empty profile on the existing Windows account, the packaged manifest completed Easy Setup in 83.2 seconds and reused the build in 5.7 seconds. Reversed discs returned code 20. Both discs passed 80 headless presents with native dispatch. Repair restored the damaged Disc 2 cache in 9.3 seconds, preserved the save and settings, and booted Disc 2 again. The Windows and matching source archives are staged in a private GitHub draft.
+
+RecompLauncher beta 68's managed update installed the dev.73 ZIP over dev.72 from a loopback server. It verified 11,573 installed files, preserved the prepared marker, settings and two card saves, and cleared its transaction. The updated runner then replayed the Heliport Codec at 4× Vulkan from existing prepared data in an isolated profile. The tinted backdrop rendered with the old texture-only switch still saved.
+
+The maintainer waived the full-playthrough gate for this development prerelease. The separate clean Windows account check remains open.
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
