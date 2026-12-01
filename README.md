@@ -4,22 +4,20 @@ A work-in-progress native recompilation project for **Metal Gear Solid: The Twin
 
 The GitHub repository dates to November 23, 2026. The same day, the project [documented Windows gameplay](https://github.com/JaBoyAlex/two-snakes-one-box/blob/de536bf88ef011991535e214ee790a4ab5424762/docs/STATUS.md). The [gminustwo/mgs-snakes repository](https://github.com/gminustwo/mgs-snakes) was created five days later.
 
-**Development status.** The Windows prototype uses a locally compiled native boot module and JIT fallback for the main gameplay module. The game profile enables the framebuffer copies required by the Codec and Photo Album. RecompLauncher beta 68 passed desktop Easy Setup, Play, repair and a managed update using a private loopback catalog. The dev.42 candidate reuses verified disc extractions across compatible runner updates and passed the Disc 1 to Disc 2 story transition. A complete playthrough, hosted delivery and a clean Windows account install remain release gates.
-
-The dev.21 Windows build adds Direct3D 11 under **Game Settings → Graphics backend**. Its first launch may spend time compiling shaders.
+**Windows release status.** The dev.73 candidate passed fresh setup, native boot on both discs, cache repair and a RecompLauncher beta 68 managed update in local tests. The GitHub download is pending a separate clean Windows account check. RecompLauncher will recheck the submission once the download is public. [Validation details](docs/STATUS.md#december-1-codec-graphics-compatibility)
 
 Players will provide both **USA revision 0** discs matching `supported-builds.json`. Commercial game data and generated game code are never included in this repository or release downloads.
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-## Intended player experience
+## Windows setup
 
-1. Install the Windows package from GitHub Releases or RecompLauncher once a tested build is available.
-2. Select **Disc 1** and **Disc 2** separately. ISO, RVZ and GCZ are the target formats.
-3. Setup validates the disc pair and recompiles the game locally.
-4. Press Play. The same `TwinSnakes.exe` handles setup and playing; settings, builds and saves live in one movable data folder.
+1. When the Windows build is available, install it in RecompLauncher or extract the Windows x64 ZIP from [GitHub Releases](https://github.com/JaBoyAlex/two-snakes-one-box/releases).
+2. Open **Easy Setup** in RecompLauncher, or run `TwinSnakes.exe` from the extracted folder. Select **Disc 1** and **Disc 2** in order. RVZ, GCZ, ISO and GCM files are accepted.
+3. Wait for setup to validate the discs and compile the game locally.
+4. Press **Play** in RecompLauncher or reopen `TwinSnakes.exe`. Keep the data folder to retain your settings and saves.
 
-To import a local build in RecompLauncher beta 68, open Settings and choose **Bring Your Games**, **Pick a Folder**, **Go Through Them**, then **Add Without Updates**. Catalog availability follows the release gates.
+To import an existing local build in RecompLauncher beta 68, open Settings and choose **Bring Your Games**, **Pick a Folder**, **Go Through Them**, then **Add Without Updates**.
 
 ## Approach
 
