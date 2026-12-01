@@ -257,4 +257,6 @@ The dev.72 Vulkan replay at the Heliport showed a solid blue Codec backdrop with
 
 A private Vulkan trace measured a 2048 × 1792 GPU framebuffer and a 512 × 448 Codec texture at 4×. A prototype sampled the high-resolution GPU copy and produced a 2048 × 1792 Codec texture in the Heliport replay. It selected the most recent cached framebuffer and still needs to identify the exact guest source buffer, honor scripted black backdrops and validate save-state restores. The packaged fix uses the game's native capture and scales it to the output.
 
+The dev.73 archive and its 11,573 indexed files passed their SHA-256 checks. In an empty profile on the existing Windows account, the packaged manifest completed Easy Setup in 83.2 seconds and reused the build in 5.7 seconds. Reversed discs returned code 20. Both discs passed 80 headless presents with native dispatch. Repair restored the damaged Disc 2 cache in 9.3 seconds, preserved the save and settings, and booted Disc 2 again. The Windows and matching source archives are staged in a private GitHub draft.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
