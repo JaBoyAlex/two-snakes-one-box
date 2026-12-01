@@ -1206,11 +1206,11 @@ With the corrected capture path and separate threads, a longer input-driven atte
 
 ## November 30 upstream graphics fix review
 
-The four merged fixes target the Aurora renderer used by `gminustwo/mgs-snakes`. Two Snakes, One Box uses the Dolphin-derived renderer in RecompCore. The review used the exact RecompCore revision in `dependencies.lock.json`.
+These graphics fixes target the Aurora renderer used by `gminustwo/mgs-snakes`. Two Snakes, One Box uses the Dolphin-derived renderer in RecompCore. The review used the exact RecompCore revision in `dependencies.lock.json`.
 
 | Upstream change | Result for Two Snakes, One Box |
 | --- | --- |
-| [Codec backdrop #15](https://github.com/gminustwo/mgs-snakes/pull/15) | Already verified through our XFB-to-guest-memory default, including the 4× Vulkan and Direct3D 11 captures. Aurora's addressed XFB bridge also handles its own widescreen and ultrawide output. [Measurements](#codec-framebuffer-copies) |
+| [Codec backdrop #15](https://github.com/gminustwo/mgs-snakes/pull/15) | The guest-memory copy restores the backdrop in dev.73 even with a legacy texture-only preference. Vulkan passed at 1×, 4× and 6×, and Direct3D 11 passed at 4×. An addressed GPU capture that retains higher-resolution detail remains experimental. [Candidate results](STATUS.md#december-1-codec-graphics-compatibility) |
 | [Bump mapping #17](https://github.com/gminustwo/mgs-snakes/pull/17) | The pinned renderer computes TEV indirect S/T offsets from the selected texture coordinates before testing whether the stage samples a texture. It also handles the accumulated coordinate for later stages. This addresses Aurora's dropped-offset case in source. A dedicated gameplay visual comparison remains open. [RecompCore shader generator](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoCommon/PixelShaderGen.cpp#L1136-L1399) |
 | [Environment maps #19](https://github.com/gminustwo/mgs-snakes/pull/19) | The pinned renderer applies the GX scissor-box offset to both scissor bounds and viewport coordinates. The merged report uses Dolphin as its visual reference. Matching the Tank Hangar and character lighting in gameplay remains open. [RecompCore scissor and viewport](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoCommon/BPFunctions.cpp#L100-L225) |
 | [CRT gamma #18](https://github.com/gminustwo/mgs-snakes/pull/18) | Optional color treatment. RecompCore already has separate gamma controls. Leave the current profile as the comparison baseline. |
@@ -1218,6 +1218,12 @@ The four merged fixes target the Aurora renderer used by `gminustwo/mgs-snakes`.
 The first-person snow slowdown fix eliminates repeated sweeps in Aurora's widescreen HUD placement table. Our renderer has no equivalent table. [Aurora HUD patch](https://github.com/gminustwo/mgs-snakes/commit/781d61329d472c3d373b698b0cc8000fb6264baf)
 
 The native register-local optimization is a lead for generator work. That emitter can retain registers across its own instruction sequences. Our native/JIT transitions must still synchronize guest state when handing execution back to RecompCore. [Upstream emitter change](https://github.com/gminustwo/mgs-snakes/commit/73372c40c2c60e14905337855c8865bce8a7fa31)
+
+### December 1 v1.0.1 follow-up
+
+The upstream post-credits crash was reproduced with its accelerated DVD reads enabled. RecompCore's `FastDiscSpeed` defaults to false, and the dev.73 manifest and bundled Twin Snakes game settings do not enable it. With this default, reads use the emulated drive's seek, buffer and transfer timing. A full ending-to-score-screen run remains an open check for our build. Any future fast-loading mode should keep streaming reads at the emulated drive's original timing. [Upstream issue #23](https://github.com/gminustwo/mgs-snakes/issues/23) [RecompCore DVD read timing](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/Core/HW/DVD/DVDInterface.cpp#L1043-L1130)
+
+Three packaged dev.73 Vulkan replays advanced the Tank Hangar, Ocelot introduction and Heliport checkpoints and produced four screenshots each. These confirm scene rendering and progression. A matched comparison against a reference for jacket and face bump detail and the Tank Hangar environment-map alignment remains open.
 
 ## Frame-rate investigation
 
