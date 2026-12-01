@@ -150,8 +150,9 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(succeeded, expected == 'passed')
 
     def test_distinguishes_new_frames_from_duplicate_presents(self):
-        for advancing, reset_clock in ((False, False), (True, False), (True, True)):
-            with self.subTest(advancing=advancing, reset_clock=reset_clock), TemporaryDirectory() as directory:
+        cases = ((False, False, 100), (True, False, 100), (True, True, 100), (True, False, 30))
+        for advancing, reset_clock, threshold in cases:
+            with self.subTest(advancing=advancing, reset_clock=reset_clock, threshold=threshold), TemporaryDirectory() as directory:
                 work = Path(directory)
                 elapsed = 0.0
 
@@ -166,7 +167,7 @@ class BenchmarkTests(unittest.TestCase):
                              f'throttle_clock_hz={486_000_000 if elapsed < 4.0 else 0}\n') if advancing else ''
                     (work / 'control/status.txt').write_text(
                         f'booted=1\nstate=running\nspeed=1\nvps=60\nfps=30\n'
-                        f'frame_count={frame}\npresent_count={int(elapsed * 60)}\n{clock}')
+                        f'frame_count={frame}\npresent_count={int(elapsed * 120)}\n{clock}')
 
                 with (patch.object(benchmark_boot.subprocess, 'Popen') as launch,
                       patch.object(benchmark_boot.time, 'monotonic', side_effect=lambda: elapsed),
@@ -176,13 +177,19 @@ class BenchmarkTests(unittest.TestCase):
                     process.poll.return_value = None
                     process.returncode = 0
                     succeeded = benchmark_boot.benchmark('jit', 'runner', 'disc', 'module',
-                                                         work, True, 'D3D', 1, None, False)
+                                                         work, True, 'D3D', 1, None, False,
+                                                         min_new_frame_rate=threshold)
 
                 summary = json.loads((work / 'summary.json').read_text())
                 self.assertTrue(summary['presentation_advanced'])
                 self.assertEqual(summary['drawn_frames_advanced'], advancing)
-                self.assertEqual(summary['completed'], advancing)
-                self.assertEqual(succeeded, advancing)
+                passed = threshold == 30
+                self.assertEqual(summary['completed'], passed)
+                self.assertEqual(succeeded, passed)
+                self.assertEqual(summary['new_frame_rate_check'], 'passed' if passed else 'failed')
+                self.assertEqual(summary['presents_per_second'], 120)
+                self.assertEqual(summary['drawn_fps'], 30 if advancing else 0)
+                self.assertGreater(summary['estimated_repeat_presents'], 0)
                 self.assertEqual('median_speed' in summary, advancing)
                 self.assertEqual('guest_ticks' in summary['samples'][0], advancing)
                 self.assertEqual('guest_ticks_per_host_second' in summary, advancing and not reset_clock)
