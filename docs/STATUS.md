@@ -233,4 +233,12 @@ The Windows prototype reaches the title screen with a native boot module. The US
 
 The verified JaBoyAlex developer account submitted Two Snakes, One Box for review as a Coming Soon listing. The form accepted the original project icon and two screenshots from the running recomp. The submitted notes identify the staged Windows build as a local development candidate and request a listing without a downloadable release. Review and a public project URL are pending. [RecompLauncher catalog](https://recomplauncher.com/soon)
 
+## December 1 Windows installation checks
+
+- The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present. The corresponding-source release audit remains open.
+- A headless test of RecompLauncher beta 68's installer selected the Windows x64 ZIP from a local release fixture, downloaded it over loopback, verified its SHA-256, staged it and installed it into an empty folder. All 11,573 installed files matched the package inventory, and RecompLauncher found the Easy Setup manifest.
+- Fresh Easy Setup used an empty profile and temp directory, a system-only `PATH`, and non-ASCII paths for the installation, data and both RVZ inputs. It verified both discs and built one shared native module in 131.8 seconds on the existing Windows account. Repeat Setup reused the module in 7.6 seconds. Reversing the discs returned exit code 20 and preserved the setup marker.
+- Both discs booted through the manifest's Play command with headless diagnostics. Each recorded native dispatch, advanced at least 80 presents and shut down normally. A one-byte change to the cached Disc 2 gameplay module made Play return code 27 and moved the setup marker aside. Easy Setup repaired that cache in 20.3 seconds and preserved the native module, save and settings byte for byte. Disc 2 booted successfully again after repair.
+- An install on a separate clean Windows account and a complete run through the ending and credits remain open before a playable release.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
