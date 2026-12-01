@@ -229,4 +229,8 @@ The Windows prototype reaches the title screen with a native boot module. The US
 - The Codec backdrop already passed visual checks. The pinned renderer implements the indirect texture-coordinate and scissor-offset behavior behind the merged bump-map and environment-map fixes. [Upstream review](PERFORMANCE.md#november-30-upstream-graphics-fix-review)
 - One shared-thread hybrid pursuit replay sustained 93.6% of normal guest speed while its reported median remained 100%. The separate-thread candidate sustained 99.9% in a 35-second replay. The ending, credits and cleared-game save remain open. The benchmark can now enforce sustained guest speed and continued video progress independently of the reported median.
 
+## December 1 RecompLauncher submission
+
+The verified JaBoyAlex developer account submitted Two Snakes, One Box for review as a Coming Soon listing. The form accepted the original project icon and two screenshots from the running recomp. The submitted notes identify the staged Windows build as a local development candidate and request a listing without a downloadable release. Review and a public project URL are pending. [RecompLauncher catalog](https://recomplauncher.com/soon)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
