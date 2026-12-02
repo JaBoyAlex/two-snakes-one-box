@@ -154,7 +154,6 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-load-result.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-fifo.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-windows-fst-rename-retry.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-idle.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-xfb-compatibility.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-llvm-region-check.patch')
     apply_patch(source / 'vendor/dolphin/DolRecomp', 'dolrecomp-win64-llvm-returns.patch')
