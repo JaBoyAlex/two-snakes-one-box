@@ -260,6 +260,16 @@ In a private Vulkan trial, suppressing untextured orthographic draws left the ac
 
 The source-built Windows runner returned to the title on both USA revision 0 discs after approximately four seconds in the startup movie with the setting enabled. Both replays used empty profiles and needed no tester input. With the setting off, the movie was still playing after seven seconds. All three used the original 486 MHz throttle clock and exited normally. The option is off by default and only applies during a fresh boot. It is disabled during deterministic input playback and after loading a save state.
 
+## Windows dev.75 display candidate
+
+The Windows x64 candidate packages the Vulkan client-size fallback, render scale descriptions and startup movie option. The audit matched 40 pinned source checkouts against the expected patch stack and verified the four staged executable hashes. The corresponding source ZIP contains 100 allowlisted project files and identifies the exact Windows archive. The first incremental build retained diagnostic objects from earlier experiments. The candidate rebuilt those objects and the runner passed the diagnostic-marker check. All 11,574 indexed Windows files and the ZIP checksum matched after extraction.
+
+On native Windows 11, the extracted ZIP completed Easy Setup in 113.4 seconds with an isolated profile, non-ASCII paths and a system-only `PATH`. Repeat setup took 6.0 seconds. Reversed discs returned code 20. Both discs booted with native dispatch and at least 80 presents. A damaged Disc 2 cache caused Play to request repair, and Easy Setup repaired it in 11.6 seconds. The settings and one card save matched byte for byte, and Disc 2 booted again after repair. A separate RecompLauncher beta 68 installer component test installed the same ZIP from a local catalog and discovered the Easy Setup manifest.
+
+Applying the startup movie choice from the packaged manifest and invoking its Play entry point returned Disc 1 to the title 3.88 seconds after the movie started, with the original 486 MHz throttle clock and a normal shutdown.
+
+The beta 68 managed-update component installed the candidate over the exact public dev.74 ZIP through a local catalog. It replaced the runner, verified all 11,574 installed files, cleared its update transaction, and preserved the prepared marker, settings and two card saves byte for byte. The candidate is staged locally. Public distribution and verification on the original Vulkan reporter's machine remain open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
