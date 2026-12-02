@@ -1332,6 +1332,14 @@ The next private build continued dispatching deferred save jobs and waited for t
 
 The same build passed another six pause, save, load and resume cycles with routed hybrid and separate threads. It produced 151–157 framebuffers and advanced 1.518–1.535 guest seconds during each 1.5-second sample after resuming. The final save followed by stop wrote a file and exited normally.
 
+### Serial hybrid reloads with synchronized GPU execution
+
+On released dev.74, the older 12 paired saves from running gameplay reproduced the stall on the second load in two default Vulkan hybrid runs with separate CPU and video threads. In one six-second observation, the guest clock advanced 5.97 seconds and the present count advanced by one. Explicitly pausing before loading passed once and hit the stall once. A source-built runner with a CPU and FIFO probe passed the older sequence. Its system files and runtime DLLs matched the packaged runner byte for byte, but the executables differed, and the probe did not capture a failing load. A newer set of 12 pause saves passed two runs in each executable.
+
+Adding `SyncGPU = True` under `[Core]` to the released runner's isolated profile passed all 12 of the older saves in two separate-thread hybrid runs. The shared-thread control passed all 12 as well. Synchronization is a tested mitigation for that sequence, and the exact cause of the stall remains unverified.
+
+A nine-second headless Dock comparison used the same private hybrid renderer, native boot module, and checkpoint at 1× Vulkan with separate threads. The default profile sustained 99.58% of the guest clock at 108.77 new framebuffers per second. Continuous synchronization measured 94.03% and 102.87 new framebuffers per second. Both exited normally. The synchronized trial missed the 95% guest-speed threshold, so this setting remains a diagnostic for the unlocked renderer. Synchronization scoped to the load and early resume is still untested.
+
 ### Further rendering validation
 
 Repeated model-matrix uploads also need more than the upload address for identity. In the existing Dock trace the tuple of caller, matrix address and GPU slot had a median of 12 distinct values for 78 position-matrix uploads. The flashback had seven for 20. Upload order matched between 624 of 625 consecutive Dock copies and 594 of 601 flashback copies. This supports collecting an ordered diagnostic sample, but a reusable rendering path needs model and instance identity when the draw order changes.
