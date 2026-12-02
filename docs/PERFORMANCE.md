@@ -1376,6 +1376,23 @@ The next 11.8-second trace assigned the waits to their callers. With the compati
 
 The texture-only control removed sampled staging flushes, but descriptor-pool reuse waited for 2.60 seconds on Vulkan frame fences. It reached 77.5 new framebuffers/s at 71.3% guest speed. These are individual windowed runs with variable display timing. They identify two places to protect the original schedule, copy completion and frame-resource reuse. All three runners shut down normally and the shipped Codec-compatible policy remains in use.
 
+#### Adaptive extra draws
+
+A private Dock variant sampled guest-clock progression against wall time every half second. It reduced the extra-draw quota when speed dropped below 97.5%, and raised it after two consecutive windows at or above 99.5%. All replays used the same Windows Vulkan build, checkpoint, 1× scale and compatible framebuffer copies. Results cover the matched sampling intervals of about 19.8 seconds each.
+
+| Draw schedule | New framebuffers/s | Sustained guest speed | Speed samples below 95% |
+| --- | ---: | ---: | ---: |
+| Original cadence | 59.9 | 99.9% | 0 of 80 |
+| Unrestricted extra draws | 75.0 | 68.9% | 80 of 80 |
+| Fixed one-in-six limit | 59.9 | 85.6% | 61 of 80 |
+| Adaptive, two runs | 60.2–61.1 | 97.0–99.7% | 14 and 2 of 80 |
+
+The adaptive quota was zero in 24 and 28 of the 45 decision windows across the entire Dock portion of each run. Windows process audio reported zero packet discontinuities and all runs shut down normally. Driver display feedback varied significantly between windows, including sparse feedback in the original control, so this comparison establishes guest timing and rendering throughput only. The guest-clock rule can back off under load. Achieving a sustained gain requires a more direct measure of renderer headroom and a check that the extra draws preserve camera motion when the quota changes.
+
+The original-cadence replay spent 5.69 seconds in measured core throttle sleeps. The adaptive runs spent 1.95 and 2.45 seconds there. The fixed-limit and unrestricted runs had no sampled throttle sleeps above 0.1 ms. The fixed limit accumulated 1.18 seconds of sampled Vulkan fence waits, comparable to the adaptive runs, even as the guest clock fell to 85.6%. These measurements support testing a quota based on actual throttle headroom alongside renderer pressure.
+
+The adaptive variant failed the headless Vulkan pause/save/load cycle on two attempts. The first five cycles in one attempt resumed within the expected window. Its sixth advanced 0.17 guest seconds in 1.5 host seconds. The repeat advanced 0.03 guest seconds on the first resume and logged an invalid guest instruction. The fixed one-in-six variant passed all six cycles in a separate run with the same executable and wrote its shutdown save. All 27 states across these runs contained the original instructions and empty diagnostic scratch memory. The live guest resume path needs a safe point for quota changes before further pacing work can be validated.
+
 Repeated model-matrix uploads also need more than the upload address for identity. In the existing Dock trace the tuple of caller, matrix address and GPU slot had a median of 12 distinct values for 78 position-matrix uploads. The flashback had seven for 20. Upload order matched between 624 of 625 consecutive Dock copies and 594 of 601 flashback copies. This supports collecting an ordered diagnostic sample, but a reusable rendering path needs model and instance identity when the draw order changes.
 
 The source-built diagnostic runner can hold scripted input by emulated video fields. In the opening movie, a 120-field hold completed in 2.10 seconds and the draw counter advanced by 62. The Dock control completed in 2.18 seconds and advanced by 120 draws. The elapsed time includes polling for the completion result. Both commands were also tested against a paused core and returned an error. This lets future comparisons vary the render cadence while keeping the input hold length on the original video clock.
