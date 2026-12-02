@@ -1551,6 +1551,8 @@ Caching the two inverse transposes per joint for each added draw reduced the com
 
 Two diagnostic offsets targeted groups of smaller indexed tables identified in the added command stream. The group with multiple entries per table moved Snake’s breathing hose. The group with one entry per table moved visible waist equipment. Applying the same offset to both groups and the body table moved the pieces together in the sampled idle pose. Each run preserved all eight preceding ordinary images byte for byte, finished the route and exited normally at 101.5–102.3% sustained guest speed. These probes identify draw groups for the visible attachments. The attachment-to-joint relationship during a moving pose still needs validation.
 
+The complete 222-load body signature also occurred in a second table in eight ordinary intervals of the same trace. Both tables appeared in each of those intervals, with the same display-list order, indices and destinations. A cache keyed only by this signature could mix the two histories. An actor or render-pass owner is needed to disambiguate the repeated draws.
+
 #### Remaining validation
 
 Prototype rendering directly from camera and animation evaluated at the presentation cadence, where the game's data supports it. Start with a known gameplay replay and an in-engine dialogue scene. Keep the original physics and script update schedule and audio clock, and verify motion, camera cuts, and dialogue timing with repeatable input. A higher simulation rate would require validating each frame-dependent update and callback. Keep the original guest speed limit during these experiments.
