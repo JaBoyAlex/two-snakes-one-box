@@ -272,6 +272,14 @@ Applying the startup movie choice from the packaged manifest and invoking its Pl
 
 The beta 68 managed-update component installed the candidate over the exact public dev.74 ZIP through a local catalog. It replaced the runner, verified all 11,574 installed files, cleared its update transaction, and preserved the prepared marker, settings and two card saves byte for byte. The candidate is staged locally. Public distribution and verification on the original Vulkan reporter's machine remain open.
 
+## Windows dev.76 framing candidate
+
+The Windows x64 candidate adds the opt-in cutscene framing setting to the dev.75 changes. The staged runner matched the verified framing build byte for byte and passed the diagnostic-marker check. The staged Play entry point read both choices from the manifest's `GFX.ini` target using isolated copies of previously prepared data. At 1× on Vulkan, Original framing kept the flashback picture between rows 32 and 351 of 448. Full height revealed picture across all 448 rows. Both launches shut down normally.
+
+The source audit verified 40 pinned checkouts and four packaged executables. The matching source archive contains 101 allowlisted files. The Windows ZIP and all 11,574 indexed files matched their checksums. RecompLauncher beta 68's managed update installed that ZIP over the public dev.74 archive through a local catalog and preserved the prepared marker, settings and two card saves byte for byte.
+
+Fresh Easy Setup from that ZIP completed in 78.9 seconds on native Windows 11 with an isolated profile and system-only `PATH`. Repeat setup took 5.6 seconds and reversed discs returned code 20. Both discs reached 80 or more presents with native dispatch. Repair restored the damaged Disc 2 cache in 9.5 seconds, preserved settings and a card save, and booted Disc 2 again. The candidate and corresponding source are staged locally.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
