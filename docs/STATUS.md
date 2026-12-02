@@ -242,6 +242,12 @@ On Windows 11, seven native Vulkan launches passed. A stale profile opened as a 
 
 Dev.74 is published as a Windows x64 development update. The archived build verified all 11,574 indexed files and passed fresh Easy Setup in 47.4 seconds, repeat setup in 4.3 seconds, reversed-disc rejection and cache repair in 6.8 seconds. Both discs booted with native dispatch before repair and Disc 2 booted again afterward. The repair preserved the existing setting file and memory-card save. Four launches through the packaged manifest entry point honored explicit Window and Borderless fullscreen and both desktop and Big Picture Automatic modes. On the secondary display, both backends reached a 1600 × 900 borderless client area at a negative desktop X coordinate. Vulkan advanced the guest clock there. The Direct3D 11 guest still did not advance in that isolated probe. [Dev.74 release](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-dev.74-fullscreen)
 
+The December 2 follow-up inspected the Vulkan swapchain as well as the Windows client area. A diagnostic build followed the live F11 and Alt+Enter transition from 900 × 617 to 2560 × 1440 and back while the core ran. Vulkan used the monitor-native extent on explicit fullscreen startup and Big Picture Automatic on the test machine. The player still reports a Vulkan fullscreen failure on their setup. The two environments need comparison before this report can be closed.
+
+## Widescreen Dock trial
+
+The unmodified renderer produced configured 4:3 and 16:9 captures from the same Dock checkpoint. A private wide-render trial also scaled orthographic projections to preserve the HUD shape at 16:9 and 21:9. The trial widened the scene, but the radar clipping region did not follow its overlay and the Dock's side geometry showed discontinuities. The display option needs matching clipping and scene checks before it reaches RecompLauncher.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.

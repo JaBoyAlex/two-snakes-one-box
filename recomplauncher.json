@@ -180,37 +180,37 @@
       "id": "resolution",
       "label": "Internal resolution",
       "group": "Video",
-      "help": "Choose a fixed GameCube render scale or let it follow the window size in whole steps.",
+      "help": "Each multiplier scales both dimensions of the GameCube's 640 × 528 internal framebuffer. Higher scales sharpen 3D rendering and use more GPU power. Automatic picks a whole-number scale for the output area. Display mode controls the window and fullscreen size separately.",
       "defaults": {
         "resolution": "640x528"
       },
       "choices": [
         {
-          "label": "Original (1\u00d7)",
+          "label": "1× Original (640 × 528)",
           "set": {
             "resolution": "640x528"
           }
         },
         {
-          "label": "2\u00d7",
+          "label": "2× (1280 × 1056)",
           "set": {
             "resolution": "1280x720"
           }
         },
         {
-          "label": "3\u00d7",
+          "label": "3× (1920 × 1584)",
           "set": {
             "resolution": "1920x1080"
           }
         },
         {
-          "label": "4\u00d7",
+          "label": "4× (2560 × 2112)",
           "set": {
             "resolution": "2560x1440"
           }
         },
         {
-          "label": "6\u00d7",
+          "label": "6× (3840 × 3168)",
           "set": {
             "resolution": "3840x2160"
           }

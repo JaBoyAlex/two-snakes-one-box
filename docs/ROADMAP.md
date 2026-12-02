@@ -68,5 +68,6 @@ Read-only timing traces can run alongside baseline testing. The first private pr
 
 - Add Discord Rich Presence with an on/off setting in both standalone setup and RecompLauncher.
 - Add in-game button prompt presets for Xbox, PlayStation, Nintendo and GameCube controllers. Select a preset from the detected controller and let players override it in standalone setup or RecompLauncher.
+- Add a RecompLauncher option to skip the intro movie. Verify that the game reaches the intended menu and plays the subsequent story sequences normally.
 
 Linux/Steam Deck and macOS need native builds and hardware validation. Recomp Achievements is a later integration once reliable gameplay events are known.
