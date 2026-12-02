@@ -278,7 +278,9 @@ The Windows x64 candidate adds the opt-in cutscene framing setting to the dev.75
 
 The source audit verified 40 pinned checkouts and four packaged executables. The matching source archive contains 101 allowlisted files. The Windows ZIP and all 11,574 indexed files matched their checksums. RecompLauncher beta 68's managed update installed that ZIP over the public dev.74 archive through a local catalog and preserved the prepared marker, settings and two card saves byte for byte.
 
-Fresh Easy Setup from that ZIP completed in 78.9 seconds on native Windows 11 with an isolated profile and system-only `PATH`. Repeat setup took 5.6 seconds and reversed discs returned code 20. Both discs reached 80 or more presents with native dispatch. Repair restored the damaged Disc 2 cache in 9.5 seconds, preserved settings and a card save, and booted Disc 2 again. The candidate and corresponding source are staged locally.
+Fresh Easy Setup from that ZIP completed in 78.9 seconds on native Windows 11 with an isolated profile and system-only `PATH`. Repeat setup took 5.6 seconds and reversed discs returned code 20. Both discs reached 80 or more presents with native dispatch. Repair restored the damaged Disc 2 cache in 9.5 seconds, preserved settings and a card save, and booted Disc 2 again.
+
+GitHub published dev.76 as a Windows development release on December 2. GitHub's asset digests matched both local archives and both checksum files. [Dev.76 release](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-dev.76-framing)
 
 ## December 1 Windows installation checks
 
