@@ -1651,6 +1651,20 @@ A separate pair on the 75 Hz display sampled an unobscured crop of the game wind
 
 These results verify the paced flashback path on one high-refresh display. A monitor-aware quota and broader gameplay, transition and graphics-backend tests are still needed for the unlocked-framerate setting.
 
+#### Moving Dock replay and framebuffer delivery
+
+A 546-field Dock route ran on native Windows with the same private effect scope and deterministic FIFO in separate-thread Vulkan hybrid AOT. With the default video-interface presentation path, the original-cadence controls rendered 59.28–59.35 frames/s and maintained 98.9–99.0% guest speed. The per-field trial rendered 65.83 frames/s at 95.3% guest speed and had 10 of 49 samples below 95%. On a common 11.44 guest seconds, it decoded the same 686 ordinary copies as the controls plus 380 extra copies. All routes finished.
+
+The extra copies used the expected color layout and reached the host presenter. The ordinary copies were being lost after decoding in the default video-interface presentation path. With Immediate XFB enabled in the private profile, the probe's per-field replay presented 88.79 frames/s versus 65.99 without Immediate XFB. Both configurations ran at about 95.2% guest speed and recorded speed dips. The result identifies a presentation dependency for this prototype.
+
+The trial allowing an extra draw every second field reached 86.58 frames/s with Immediate XFB, completed the input route and then exited with a Windows access violation. The benchmark report now marks a crash or forced stop as incomplete even when the input sequence and sampling finish.
+
+The private cleanup now releases scoped texture entries and saved bindings while the global texture cache is live. Two 546-field replays with the cleanup exited normally. The every-fourth-field trial rendered 72.21 offscreen frames/s and the every-second-field trial rendered 86.74, both at 98.9% guest speed with no samples below 95%. Over the matched window, the every-second-field trial kept 687 ordinary copies and decoded 317 extras. Its previous-pose validity check rejected all 20,891 sampled joint requests. The every-fourth-field run recorded 20 added copies with changed poses.
+
+Four shorter replays with the cleanup also exited normally. A separate shutdown test deliberately left one texture in the scope and in its saved bindings. The cleanup released both references and the runtime exited normally. Two short every-second-field runs reached 86.89 and 87.09 offscreen frames/s at 98.2–98.4% guest speed, with two of 29 samples below 95% in each. The two per-field trials reached 88.61–89.03 frames/s at 93.7–94.4% guest speed. The extra rate still has to respond to workload.
+
+In the every-second-field trace, the render callback alternated between a full ordinary draw and a display copy without indexed draws. Each empty copy invalidated the previous pose immediately before the next added draw. This identifies a case where the pose history can discard the last rendered state even though the game submitted another display copy.
+
 #### Remaining validation
 
 Prototype rendering directly from camera and animation evaluated at the presentation cadence, where the game's data supports it. Start with a known gameplay replay and an in-engine dialogue scene. Keep the original physics and script update schedule and audio clock, and verify motion, camera cuts, and dialogue timing with repeatable input. A higher simulation rate would require validating each frame-dependent update and callback. Keep the original guest speed limit during these experiments.

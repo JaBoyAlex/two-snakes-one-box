@@ -74,9 +74,10 @@ class BenchmarkTests(unittest.TestCase):
                 summary = json.loads((work / 'summary.json').read_text())
                 self.assertEqual(summary['xfb_copies_requested'], mode)
 
-    def test_pad_sequence_requires_completion_during_sampling(self):
-        for outcome in ('completed', 'rejected', 'pending'):
+    def test_reports_input_completion_separately_from_replay_success(self):
+        for outcome in ('completed', 'rejected', 'pending', 'crashed-after-input', 'forced-after-input'):
             with self.subTest(outcome=outcome), TemporaryDirectory() as directory:
+                input_completed = outcome not in ('rejected', 'pending')
                 work = Path(directory)
                 control = work / 'control'
                 command = control / 'commands/benchmark-pad-sequence.txt'
@@ -90,7 +91,7 @@ class BenchmarkTests(unittest.TestCase):
                     elapsed += interval
                     if command.is_file() and not requests:
                         requests.append((elapsed, command.read_text()))
-                        if outcome == 'completed':
+                        if input_completed:
                             processed = control / 'processed'
                             processed.mkdir()
                             command.rename(processed / command.name)
@@ -107,7 +108,9 @@ class BenchmarkTests(unittest.TestCase):
                       patch('builtins.print')):
                     process = launch.return_value
                     process.poll.return_value = None
-                    process.returncode = 0
+                    process.returncode = 0xc0000005 if outcome == 'crashed-after-input' else 0
+                    if outcome == 'forced-after-input':
+                        process.wait.side_effect = [benchmark_boot.subprocess.TimeoutExpired('runner', 20), 0]
                     succeeded = benchmark_boot.benchmark(
                         'aot', 'runner', 'disc', 'module', work, False, 'Vulkan', 2,
                         'checkpoint', False, pad_sequence=sequence)
@@ -115,7 +118,9 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual(requests, [(3.5, sequence)])
                 summary = json.loads((work / 'summary.json').read_text())
                 self.assertEqual(succeeded, outcome == 'completed')
-                self.assertEqual(summary['pad_sequence_completed'], succeeded)
+                self.assertEqual(summary['completed'], succeeded)
+                self.assertEqual(summary['pad_sequence_completed'], input_completed)
+                self.assertEqual(summary['forced_stop'], outcome == 'forced-after-input')
                 if outcome == 'rejected':
                     self.assertEqual(summary['pad_sequence_error'], 'invalid test input')
                 elif outcome == 'pending':

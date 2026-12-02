@@ -365,7 +365,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['pad_sequence_completed'] = sequence_completed
         if not sequence_completed:
             summary['pad_sequence_error'] = sequence_error or 'The runtime did not finish the pad sequence during sampling'
-    completed = (completed and replay_advanced and not video_pause_exceeded and
+    completed = (completed and process.returncode == 0 and not forced_stop and
+                 replay_advanced and not video_pause_exceeded and
                  (pad_sequence is None or sequence_completed) and
                  (not check_guest_speed or summary['guest_speed_check'] == 'passed') and
                  (min_new_frame_rate is None or summary['new_frame_rate_check'] == 'passed'))
@@ -392,7 +393,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary.update(summarize_speed(sample['speed'] for sample in samples))
     (work / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
     print(json.dumps({key: value for key, value in summary.items() if key != 'samples'}), flush=True)
-    return process.returncode == 0 and completed and not forced_stop and bool(samples)
+    return completed
 
 
 def main():
