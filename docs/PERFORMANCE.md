@@ -1561,6 +1561,22 @@ A private GX queue marker carried the model identity into each display-list call
 
 A second prototype emitted the instance marker when the game bound the position table, then retained that owner until the next position-table binding or framebuffer copy. Compared with tagging each display-list call, it reduced markers from 50,473 to 16,232 across 180 matched copy intervals, a 68% reduction. Both shared-thread runs attributed all 37,320 loads from the four tested allocations correctly, reproduced all 16 matched ordinary and added images and sustained 101.5% guest speed. The separate-thread binding run attributed all 32,214 loads from those allocations correctly across 168 intervals and sustained 97.9% guest speed. All three completed the route and exited normally. This comparison measures marker traffic and associations. The CPU-time and display-pacing effects remain open.
 
+#### Pose history keyed by model instance
+
+A private Windows Vulkan JIT build selected the 95-entry position and normal layout from the tagged bindings and stored the history by model instance. The shared-thread Dock replay collected 140 complete ordinary poses for the primary model and eight for the second model. The two histories remained distinct in every copy interval where both models appeared, even though each model alternated its table allocation. An absent or incomplete ordinary pose invalidates that instance’s prior sample. The trial still uses this checkpoint’s layout and time window.
+
+The primary model evaluated 1,995 intermediate joint matrices and paired all 4,662 normal uploads across 21 added draws. The owner-keyed trial reproduced the fixed-address prototype’s 12 ordinary and 12 added images, byte for byte at matched guest ticks. The 12 ordinary images also matched the control with pose evaluation disabled. All three replays completed the route and exited normally at 101.2–101.8% sustained guest speed. These measurements verify table rotation and simultaneous ownership in this scene. An instance-generation check is still needed when the game reuses a pointer for a replacement model.
+
+#### Clearing pose history across state restores
+
+The private build starts a new pose-history generation when the runtime reads a state. The decoder discards its cached owners, joint samples and queued normal association before processing resumed commands. Two paused save-and-restore cycles with shared Vulkan threads and two with separate threads each cleared both live model histories. Added pose changes for each model resumed only after that model supplied a complete ordinary pose in the new generation. Both runs exited normally.
+
+All four saved states contained the original guest instructions and empty diagnostic scratch memory. The unmodified packaged dev.76 runner loaded one save from each thread mode and completed the 546-field controller route in Vulkan JIT mode. It drew 60.46 framebuffers/s with shared threads and 58.38 with separate threads at 100.9% and 98.8% sustained guest speed. Both replays exited normally without a framebuffer stall over one second. This checks the tested states and route on Disc 1.
+
+#### Joint counts from the model asset
+
+The Dock fixture snapshot supplied readable paired position and normal table pointers for 35 models seen in the binding trace. For all 70 eligible pairs, the distance between the table bases equaled the model asset’s joint count times the 48-byte position stride. The 18 represented assets included models with 1–99 joints. The two instances of the 95-entry character model shared the asset pointer and carried their own tables. This provides a candidate for qualifying palette layout and detecting asset replacement. The live prototype still uses the fixed 95-entry layout.
+
 #### Remaining validation
 
 Prototype rendering directly from camera and animation evaluated at the presentation cadence, where the game's data supports it. Start with a known gameplay replay and an in-engine dialogue scene. Keep the original physics and script update schedule and audio clock, and verify motion, camera cuts, and dialogue timing with repeatable input. A higher simulation rate would require validating each frame-dependent update and callback. Keep the original guest speed limit during these experiments.
