@@ -37,8 +37,12 @@ class BenchmarkTests(unittest.TestCase):
             runner = work / 'runner'
             runner.touch()
             (work / 'prepared.json').write_text(json.dumps({'discs': [{'root': 'disc', 'module': 'module'}]}))
+            sequence = work / 'sequence.txt'
+            sequence_text = 'command=pad_sequence\nport=0\nstep.1.fields=10\n'
+            sequence.write_text(sequence_text, encoding='utf-8-sig')
             argv = ['benchmark_boot', '--data', directory, '--runner', str(runner), '--output', directory,
-                    '--windowed', 'Vulkan', '--internal-scale', '1', '--compare-scale', '4', '--shared-thread']
+                    '--windowed', 'Vulkan', '--internal-scale', '1', '--compare-scale', '4', '--shared-thread',
+                    '--pad-sequence', str(sequence)]
             with (patch.object(sys, 'argv', argv), patch.object(benchmark_boot, 'benchmark', return_value=True) as run,
                   patch('builtins.print')):
                 self.assertEqual(benchmark_boot.main(), 0)
@@ -46,6 +50,7 @@ class BenchmarkTests(unittest.TestCase):
                              ['1x-first', '4x-second', '4x-first', '1x-second'])
             self.assertEqual([call.kwargs['internal_scale'] for call in run.call_args_list], [1, 4, 4, 1])
             self.assertTrue(all(call.kwargs['dual_core'] is False for call in run.call_args_list))
+            self.assertTrue(all(call.kwargs['pad_sequence'] == sequence_text for call in run.call_args_list))
             self.assertTrue(all(call.args[6] == 'Vulkan' and call.args[0] == 'aot' for call in run.call_args_list))
 
     def test_xfb_override_keeps_frame_interval_logging(self):
@@ -68,6 +73,53 @@ class BenchmarkTests(unittest.TestCase):
                               'RenderWindowMonitor = last\n', dolphin)
                 summary = json.loads((work / 'summary.json').read_text())
                 self.assertEqual(summary['xfb_copies_requested'], mode)
+
+    def test_pad_sequence_requires_completion_during_sampling(self):
+        for outcome in ('completed', 'rejected', 'pending'):
+            with self.subTest(outcome=outcome), TemporaryDirectory() as directory:
+                work = Path(directory)
+                control = work / 'control'
+                command = control / 'commands/benchmark-pad-sequence.txt'
+                sequence = 'command=pad_sequence\nport=0\nstep.1.fields=30\nstep.1.main_x=0.5\n'
+                elapsed = 0.0
+                requests = []
+                error = ''
+
+                def poll_status(interval):
+                    nonlocal elapsed, error
+                    elapsed += interval
+                    if command.is_file() and not requests:
+                        requests.append((elapsed, command.read_text()))
+                        if outcome == 'completed':
+                            processed = control / 'processed'
+                            processed.mkdir()
+                            command.rename(processed / command.name)
+                        elif outcome == 'rejected':
+                            error = f'{command.name}: invalid test input'
+                    frame = int(elapsed * 60)
+                    (control / 'status.txt').write_text(
+                        f'booted=1\nstate=running\nspeed=1\nframe_count={frame}\n'
+                        f'present_count={frame}\nlast_command=load-checkpoint.txt\nlast_error={error}\n')
+
+                with (patch.object(benchmark_boot.subprocess, 'Popen') as launch,
+                      patch.object(benchmark_boot.time, 'monotonic', side_effect=lambda: elapsed),
+                      patch.object(benchmark_boot.time, 'sleep', side_effect=poll_status),
+                      patch('builtins.print')):
+                    process = launch.return_value
+                    process.poll.return_value = None
+                    process.returncode = 0
+                    succeeded = benchmark_boot.benchmark(
+                        'aot', 'runner', 'disc', 'module', work, False, 'Vulkan', 2,
+                        'checkpoint', False, pad_sequence=sequence)
+
+                self.assertEqual(requests, [(3.5, sequence)])
+                summary = json.loads((work / 'summary.json').read_text())
+                self.assertEqual(succeeded, outcome == 'completed')
+                self.assertEqual(summary['pad_sequence_completed'], succeeded)
+                if outcome == 'rejected':
+                    self.assertEqual(summary['pad_sequence_error'], 'invalid test input')
+                elif outcome == 'pending':
+                    self.assertIn('did not finish', summary['pad_sequence_error'])
 
     def test_reports_ending_draw_pause_while_duplicate_presents_continue(self):
         for limit, expected_success in ((None, True), (1.5, True), (1.0, False)):

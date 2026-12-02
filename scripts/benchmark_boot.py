@@ -146,7 +146,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               *, dual_core=None, frame_times=False, internal_scale=1, fullscreen=False,
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
-              min_new_frame_rate=None, vulkan_present_gap_ms=None):
+              min_new_frame_rate=None, vulkan_present_gap_ms=None, pad_sequence=None):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -203,6 +203,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     if not windowed:
         command.append('--headless')
     checkpoint_command = 'load-checkpoint.txt'
+    sequence_command = 'benchmark-pad-sequence.txt'
 
     with (work / 'runtime.log').open('wb') as log:
         start = time.monotonic()
@@ -210,6 +211,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         booted_at = None
         began_sampling = None
         checkpoint_error = None
+        sequence_error = None
+        sequence_completed = False
         sample_start = None
         sample_end = None
         samples = []
@@ -233,11 +236,16 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                 except (OSError, ValueError, KeyError):
                     continue
                 now = time.monotonic()
+                command_error = state.get('last_error', '')
                 if load_state and began_sampling is None:
-                    command_error = state.get('last_error', '')
                     if command_error.startswith(checkpoint_command + ':'):
                         checkpoint_error = command_error.split(':', 1)[1].strip()
                         break
+                if pad_sequence is not None and sample_start is not None and not sequence_completed:
+                    if command_error.startswith(sequence_command + ':'):
+                        sequence_error = command_error.split(':', 1)[1].strip()
+                        break
+                    sequence_completed = (control / 'processed' / sequence_command).is_file()
                 if (state.get('booted') != '1' or state.get('state') != 'running' or not frame
                         or not math.isfinite(speed)):
                     continue
@@ -255,6 +263,10 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     if not samples:
                         sample_start = now, frame, presents
                         interval_start = {name: log_size(path) for name, path in interval_logs.items()}
+                        if pad_sequence is not None:
+                            pending = control / 'benchmark-pad-sequence.tmp'
+                            pending.write_text(pad_sequence, encoding='utf-8')
+                            pending.rename(command_dir / sequence_command)
                     sample_end = now, frame, presents
                     sample = {'seconds_since_boot': round(now - booted_at, 2), 'speed': speed,
                               'frame_count': frame, 'present_count': presents}
@@ -349,7 +361,12 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     if min_new_frame_rate is not None:
         summary['min_new_frame_rate'] = min_new_frame_rate
         summary.setdefault('new_frame_rate_check', 'unavailable')
+    if pad_sequence is not None:
+        summary['pad_sequence_completed'] = sequence_completed
+        if not sequence_completed:
+            summary['pad_sequence_error'] = sequence_error or 'The runtime did not finish the pad sequence during sampling'
     completed = (completed and replay_advanced and not video_pause_exceeded and
+                 (pad_sequence is None or sequence_completed) and
                  (not check_guest_speed or summary['guest_speed_check'] == 'passed') and
                  (min_new_frame_rate is None or summary['new_frame_rate_check'] == 'passed'))
     summary['completed'] = completed
@@ -400,6 +417,8 @@ def main():
     parser.add_argument('--disc', type=int, choices=[1, 2], default=1,
                         help='Boot the selected prepared disc (default: 1)')
     parser.add_argument('--load-state', type=Path, help='Replay a local save state for the selected disc')
+    parser.add_argument('--pad-sequence', type=Path, metavar='FILE',
+                        help='Submit a local pad_sequence command at the start of sampling')
     parser.add_argument('--dispatch-samples', action='store_true', help='Log the busiest native dispatch sites on shutdown')
     parser.add_argument('--process-cpu', action='store_true',
                         help='Sample Windows process CPU time and compare matching guest clock intervals')
@@ -493,6 +512,17 @@ def main():
         output_root = output if output else Path(tempfile.gettempdir()).resolve()
         if output_root.is_relative_to(shader_cache_seed):
             parser.error('benchmark output must be outside the shader cache seed')
+    pad_sequence = None
+    if args.pad_sequence is not None:
+        try:
+            pad_sequence = args.pad_sequence.read_text(encoding='utf-8-sig')
+        except (OSError, UnicodeError) as error:
+            parser.error(f'Could not read --pad-sequence ({error})')
+        command_values = [value.strip() for key, _, value in
+                          (line.partition('=') for line in pad_sequence.splitlines())
+                          if key.strip() == 'command']
+        if command_values != ['pad_sequence']:
+            parser.error('--pad-sequence requires exactly one command=pad_sequence line')
     data = args.data.resolve()
     prepared = json.loads((data / 'prepared.json').read_text())
     discs = prepared['discs']
@@ -550,7 +580,7 @@ def main():
                                   max_video_pause=args.max_video_pause, min_guest_speed=args.min_guest_speed,
                                   max_guest_speed=args.max_guest_speed,
                                   min_new_frame_rate=args.min_new_frame_rate,
-                                  vulkan_present_gap_ms=args.vulkan_present_gap_ms))
+                                  vulkan_present_gap_ms=args.vulkan_present_gap_ms, pad_sequence=pad_sequence))
     if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
                 for case in cases}

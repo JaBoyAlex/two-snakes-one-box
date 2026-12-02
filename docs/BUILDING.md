@@ -59,6 +59,8 @@ Fresh game profiles on Windows default to separate CPU and video threads for the
 
 Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to select a starting point on the Windows desktop. Monitors to the left of or above the primary display use negative coordinates. With `--fullscreen`, the runner uses the bounds of the monitor containing that point.
 
+Use `--load-state` with `--pad-sequence FILE` to measure repeatable gameplay input. The file uses the runtime command format with `command=pad_sequence`, `port=0` and numbered `step.N.fields` and control values. The benchmark submits the sequence when samples begin after the warmup, and fails if the runtime does not finish the sequence within `--seconds`. Keep checkpoints and replay files in private storage.
+
 Use `--windowed Vulkan --vulkan-present-gap-ms 6` with a source-built runner to reproduce the experimental presentation-worker wait. Compare a run without the flag using the same checkpoint. The flag accepts 1–16 ms and applies to Vulkan presentations submitted on the worker. It leaves the guest clock and render cadence controls alone. [Pacing measurements](PERFORMANCE.md#frame-rate-investigation)
 
 In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Automatic** (`fullscreen=auto`). Big Picture opens borderless fullscreen and desktop mode opens a window. **Window** and **Borderless fullscreen** apply the selected mode in either launcher view.
