@@ -1,0 +1,14 @@
+diff --git a/Source/Core/Core/PowerPC/PowerPC.cpp b/Source/Core/Core/PowerPC/PowerPC.cpp
+--- a/Source/Core/Core/PowerPC/PowerPC.cpp
++++ b/Source/Core/Core/PowerPC/PowerPC.cpp
+@@ -393,6 +393,10 @@
+ 
+ void PowerPCManager::RunLoop()
+ {
++  // At a run-loop boundary, pc is the instruction to resume. The core can service an
++  // interrupt before executing it, so the interrupt return address must start there too.
++  m_ppc_state.npc = m_ppc_state.pc;
++
+   m_cpu_core_base->Run();
+   Host_UpdateDisasmDialog();
+ }

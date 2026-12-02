@@ -50,6 +50,7 @@
   "patches/recompcore-cache-bat-translation.patch",
   "patches/recompcore-cache-dispatch.patch",
   "patches/recompcore-cache-instruction-hook.patch",
+  "patches/recompcore-cpu-resume-address.patch",
   "patches/recompcore-disc-fst-capacity.patch",
   "patches/recompcore-disc-mount-log.patch",
   "patches/recompcore-empty-gamepad-config.patch",
