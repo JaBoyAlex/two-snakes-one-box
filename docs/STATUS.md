@@ -232,7 +232,7 @@ The Windows prototype reaches the title screen with a native boot module. The US
 
 ## December 1 RecompLauncher submission
 
-The verified JaBoyAlex developer account submitted Two Snakes, One Box for review as a Coming Soon listing. The form accepted the original project icon and two screenshots from the running recomp. RecompLauncher replied that it will recheck the submission automatically once the GitHub repository has a public release with a downloadable build. The project has no public catalog URL yet. [RecompLauncher catalog](https://recomplauncher.com/soon)
+The verified JaBoyAlex developer account submitted Two Snakes, One Box with the original project icon and gameplay screenshots. RecompLauncher published the Windows x64 dev.73 listing on December 1. The public catalog identifies the release ZIP and reports a clean scan. [Public RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box)
 
 ## December 1 Windows installation checks
 
