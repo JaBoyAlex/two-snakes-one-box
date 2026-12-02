@@ -1352,6 +1352,20 @@ The same private variant also passed six Dock pause, save, load and resume cycle
 
 ### Further rendering validation
 
+#### Live Dock performance on Windows 11
+
+The private return-address build replayed the same Dock checkpoint at 1× with hybrid dispatch and separate CPU and video threads. The window occupied the 2560 × 1440 primary display configured at 165 Hz. Vulkan's driver timing probe matched completed first-pixel-out reports to submission IDs over the same 11.8-second sample as the guest clock. A completed report can contain a zero timestamp. The rates below count distinct nonzero timestamps, which are driver-reported display events on this setup.
+
+| Vulkan run | New framebuffers/s | Guest clock | Driver display events/s | 95th-percentile display gap |
+| --- | ---: | ---: | ---: | ---: |
+| Original cadence, two runs | 59.2–60.4 | 98.9–100.8% | 29.8–32.0 | 66.77 ms |
+| Extra draws, two runs | 75.3 | 69.3–69.5% | 36.0–36.8 | 40.06 ms |
+| Extra draws with 6 ms worker wait, two runs | 73.9–75.4 | 68.0–69.3% | 36.1–36.2 | 40.06 ms |
+
+Without timing queries, Vulkan still ran at 68.2% guest speed and 74.1 new framebuffers/s. Direct3D 11 ran at 69.1% and 75.1 new framebuffers/s with extra draws, versus 100.6% and 60.3 in its original-cadence control. Windows process audio captured no packet discontinuities in these runs. The unlocked runs produced fewer seconds of guest DSP audio over the same measurement interval. The slowdown reproduced at an 800 × 600 outer window size. Enabling Vulkan VSync in that window reduced guest speed to 45.8% and produced 28 render intervals over 50 ms. All runs shut down normally.
+
+A private variant admitted an extra draw every four, six or eight guest video fields. Without the worker wait, the four-field trial drew 74.2 framebuffers/s at 99.0% guest speed with nine of 48 samples below 95%. The eight-field trial drew 67.7 at 100.4% with zero of 48 below 95%. Two six-field trials drew 70.5–70.7 at 100.9–101.2% with one and three of 48 samples below 95%. Driver-reported display rates in those two trials were 30.8 and 34.3 events/s, with gaps as long as 106.8 ms. Adding the worker wait to the six-field variant reduced the 95th-percentile `vkQueuePresentKHR` call duration from about 5.4 ms to under 0.5 ms in the first pair. The two paced runs sustained 94.7% and 100.9% guest speed, with 34.5 and 32.2 display events/s. A fixed extra-draw limit restored sustained guest speed in several runs. Consistent display pacing and handling backpressure without slowing normal frames remain open.
+
 Repeated model-matrix uploads also need more than the upload address for identity. In the existing Dock trace the tuple of caller, matrix address and GPU slot had a median of 12 distinct values for 78 position-matrix uploads. The flashback had seven for 20. Upload order matched between 624 of 625 consecutive Dock copies and 594 of 601 flashback copies. This supports collecting an ordered diagnostic sample, but a reusable rendering path needs model and instance identity when the draw order changes.
 
 The source-built diagnostic runner can hold scripted input by emulated video fields. In the opening movie, a 120-field hold completed in 2.10 seconds and the draw counter advanced by 62. The Dock control completed in 2.18 seconds and advanced by 120 draws. The elapsed time includes polling for the completion result. Both commands were also tested against a paused core and returned an error. This lets future comparisons vary the render cadence while keeping the input hold length on the original video clock.
