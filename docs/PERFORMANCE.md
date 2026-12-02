@@ -1407,6 +1407,36 @@ The first failed instruction fetch followed a guest function return that used ze
 
 The runtime now initializes the next-instruction register from the current instruction on CPU run-loop entry, before the core can service interrupts. With the original files, the candidate restored the affected checkpoint and three companion checkpoints in JIT-only and hybrid runs on offscreen Vulkan and Direct3D 11. The affected checkpoint also resumed in shared-thread Vulkan JIT and with Immediate XFB enabled in separate-thread Vulkan hybrid. The original Dock checkpoint passed as a control. Each restore advanced 60 new frames at at least 95% of the original clock. The experimental renderer was disabled for this matrix.
 
+Separate original-cadence Vulkan runs loaded Disc 1 Heliport in JIT-only mode and Disc 2 Tower A with hybrid dispatch. Each confirmed the expected room and advanced 60 new frames at the original clock within the same tolerance. A direct headless Disc 2 startup on Direct3D 11 failed to reach the five-frame boot threshold within 24 seconds in both the patched runner and the published dev.76 control. A shared-thread run with the patch reached the same timeout. Tower A restore on Direct3D 11 remains open.
+
+With adaptive extra draws enabled, one post-fix Vulkan run completed six pause, save, load and resume cycles and wrote its shutdown save. Two other runs fell short of the resume timing threshold, advancing 0.48 and 0.82 guest seconds in their first 1.5-second samples after the affected loads. The first run overlapped the end of the restore matrix. Both saved checkpoints resumed in fresh Vulkan JIT-only and hybrid runs at original cadence. The post-fix experiment still has a pacing problem after some restores.
+
+#### Throttle headroom trial
+
+A private 1× windowed Vulkan replay measured how much time the guest CPU spent sleeping to stay at the original cadence. Each half-second it used the previous window's measured sleep and guest speed to admit at most one extra draw per four, six or eight fields. Original cadence, the sleep-based rule and the previous speed-only rule drew 59.5, 59.5 and 59.7 new framebuffers per second respectively over matched windows of about 15.8 seconds. Their sustained guest speeds were 99.2%, 95.6% and 97.8%. The sleep-based rule disabled extra draws in 27 of 37 decision windows across the Dock portion. Driver reports showed 29–31 display events per second, with a 66.8 ms 95th-percentile gap in all three runs. Windows audio recorded zero packet discontinuities and the runners exited normally. This comparison found no useful live gain from the throttle headroom rule.
+
+#### GPU-only presentation for added frames
+
+A private Dock build presented the added camera frames from host GPU textures. Ordinary game copies still followed the compatible framebuffer path. Three windowed Vulkan runs used separate CPU and video threads, hybrid dispatch and 1× internal rendering. Each row covers a matched sampling interval of about 13.8 seconds.
+
+| Added-frame path | New framebuffers/s | Sustained guest speed | Staging readback waits | Frame-pool waits |
+| --- | ---: | ---: | ---: | ---: |
+| Compatible copies, unrestricted | 73.9 | 82.2% | 5.03 s | 0.00 s |
+| GPU-only copies, unrestricted | 75.2 | 83.6% | 3.28 s | 1.88 s |
+| GPU-only copies, once per six fields | 62.7 | 89.6% | 0.89 s | 0.00 s |
+
+The unrestricted GPU-only path lowered staging readback waits by 35%. Total Vulkan fence wait time remained about five seconds across the two unrestricted samples as frame-resource reuse began to block. All 56 speed samples in each unrestricted run fell below 95%, as did 43 of 56 samples in the six-field run. Windows audio recorded zero packet discontinuities. All three runs exited normally.
+
+The private six-field build completed six offscreen pause, save, load and resume cycles on Vulkan with Immediate XFB. It also completed six cycles per backend on Vulkan and Direct3D 11 with standard presentation. Each run wrote a shutdown save and exited normally. All 39 saved files passed the instruction and scratch-memory checks. These runs cover Dock save behavior under both presentation modes. The windowed pacing and additional scenes still need validation.
+
+#### Third Vulkan frame-resource slot
+
+The GPU-only build with three Vulkan frame-resource slots reached 86.5 new framebuffers/s at 96.1% guest speed in its first unrestricted Dock run. Its repeat reached 74.2 at 82.6%. The corresponding two-slot runs reached 68.7–75.2 at 76.5–83.6%. The first three-slot run recorded no frame-pool waits above the 0.1 ms sampling threshold, compared with 1.88 seconds in its two-slot control. The unrestricted pacing gain varied between runs.
+
+With one extra draw per six fields, the three-slot build drew 70.5 new framebuffers/s at about 100.8% sustained guest speed in both windowed runs, with zero and two of 56 speed samples below 95%. Both runs reported zero audio packet discontinuities and exited normally. The driver returned nonzero display timestamps for 20 of 965 and 24 of 968 completed presents. That coverage leaves the displayed cadence unverified.
+
+Windows Graphics Capture sampled the isolated game window over matched wall-clock intervals in a separate control and six-field run. It recorded 36.1 and 42.7 window updates per second, but the sampled center region changed only two and three times respectively. The six-field game clock ran at 77.9% during capture, compared with about 100.8% in the runs without capture. System tracing access for a PresentMon comparison was unavailable. These captures establish compositor updates on this setup. Distinct added frames at the display and their spacing still need validation. [Window capture API](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow)
+
 Repeated model-matrix uploads also need more than the upload address for identity. In the existing Dock trace the tuple of caller, matrix address and GPU slot had a median of 12 distinct values for 78 position-matrix uploads. The flashback had seven for 20. Upload order matched between 624 of 625 consecutive Dock copies and 594 of 601 flashback copies. This supports collecting an ordered diagnostic sample, but a reusable rendering path needs model and instance identity when the draw order changes.
 
 The source-built diagnostic runner can hold scripted input by emulated video fields. In the opening movie, a 120-field hold completed in 2.10 seconds and the draw counter advanced by 62. The Dock control completed in 2.18 seconds and advanced by 120 draws. The elapsed time includes polling for the completion result. Both commands were also tested against a paused core and returned an error. This lets future comparisons vary the render cadence while keeping the input hold length on the original video clock.
