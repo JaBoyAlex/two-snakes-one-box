@@ -1671,6 +1671,28 @@ With direct framebuffer capture active, all five paired ordinary images matched 
 
 With image capture off, the adaptive draw budget and the history rule completed two 546-field Dock replays at 78.44 and 79.36 offscreen frames/s. Both sustained 99.0–99.2% guest speed, had zero samples below 95%, and exited normally. Each decoded 714 ordinary copies over 11.93 matched guest seconds, plus 228 and 242 added copies. The pose path changed 13 and 12 of the added copies. The adaptive variant is the current candidate for windowed Dock testing.
 
+#### Windowed Dock gameplay
+
+Three 15-second replays on the 165 Hz display used hybrid AOT, deterministic FIFO, Vulkan at 1× and Immediate XFB. Each completed the same 546-field route. The paced version used the six-millisecond minimum submission interval on the Vulkan worker. The comparison matched present IDs to first-pixel-out reports.
+
+| Trial | Newly rendered images/s | Submissions with a first-pixel-out timestamp | First-pixel-out events/s | 95th-percentile first-pixel interval | Guest speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original cadence | 59.91 | 888 / 888 | 59.98 | 18.18 ms | 99.95% |
+| Adaptive extra draws | 82.82 | 1,028 / 1,228 | 69.50 | 30.30 ms | 100.05% |
+| Adaptive extra draws with worker spacing | 82.27 | 1,207 / 1,218 | 81.59 | 24.24 ms | 99.81% |
+
+Over 14.61 matched guest seconds, each run entered the ordinary render callback 876 times. The trace counted 876 ordinary copies in the control and 875 in each extra-draw run, plus 324–336 extra copies. All three exited normally, with zero speed samples below 95% and no discontinuities or timestamp gaps above 2 ms in the Windows audio output. The raw DSP samples differed across runs. The controller sequence was queued after a wall-clock warmup, so these captures do not establish exact audio parity at identical input times. An earlier shorter pass missed the route deadline in the unpaced extra-draw run and showed speed dips in the control.
+
+A repeat queued the input early and started both 546-field sequences on the same guest video field. The original-cadence and paced runs then decoded the same 881 ordinary copies over 14.70 matched guest seconds. The paced run also decoded 282 extra copies and reached 78.41 first-pixel-out events/s at 99.58% guest speed. The control reached 59.97 events/s at 99.71%. The DSP streams matched sample for sample over 14.80 aligned seconds. Both DTK tracks were silent. Windows audio reported no discontinuities, and both replays completed the input route and exited normally.
+
+#### Dock and Heliport checkpoint changes
+
+One hybrid AOT process restored the Dock, then a Heliport gameplay checkpoint, then the Dock again with the adaptive renderer enabled. The first switch cleared 32 tracked model histories. Heliport advanced 184 frames over three guest seconds without any interpolated poses recorded. The returned Dock advanced 206 frames and recorded modified poses only after the current history epoch had captured an ordinary pose from the same model owner. The run exited normally. This verifies a checkpoint round trip. The separate scripted elevator approach remained in the Dock in both the control and the candidate.
+
+#### Direct3D 11 Dock gameplay
+
+On separate threads with deterministic FIFO and Immediate XFB, a headless hybrid AOT pair completed the same 546-field input sequence at 99.0% sustained guest speed without sampling any speed below 95%. The adaptive candidate reached 76.20 new framebuffers/s versus 59.35 in the control. Each entered the ordinary render callback 714 times in the common 11.91 guest seconds. The candidate decoded 204 added copies, including 12 with changed poses. Both exited normally. Display pacing on Direct3D 11 still needs validation.
+
 #### Remaining validation
 
 Prototype rendering directly from camera and animation evaluated at the presentation cadence, where the game's data supports it. Start with a known gameplay replay and an in-engine dialogue scene. Keep the original physics and script update schedule and audio clock, and verify motion, camera cuts, and dialogue timing with repeatable input. A higher simulation rate would require validating each frame-dependent update and callback. Keep the original guest speed limit during these experiments.
