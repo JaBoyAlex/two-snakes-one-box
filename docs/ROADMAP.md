@@ -74,3 +74,7 @@ Read-only timing traces can run alongside baseline testing. The first private pr
 - Add RecompLauncher achievement support after the core release work, once gameplay events are reliable. Verify that unlocks appear in RecompLauncher and that reloading a save or replaying an event does not award them twice. [Recomp Achievements integration guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#achievements)
 
 Linux/Steam Deck and macOS need native builds and hardware validation.
+
+## 8. Older hardware compatibility
+
+- After the Windows stability and unlocked frame-rate milestones, evaluate older x64 CPUs and graphics backends. Establish the minimum CPU instruction set and graphics API requirements from hardware tests. Verify installation, both-disc boot, and representative gameplay at original timing on the supported configurations. Publish the tested requirements and backend limitations.
