@@ -1,0 +1,163 @@
+diff --git a/Source/Core/VideoCommon/VideoConfig.h b/Source/Core/VideoCommon/VideoConfig.h
+--- a/Source/Core/VideoCommon/VideoConfig.h
++++ b/Source/Core/VideoCommon/VideoConfig.h
+@@ -198,6 +198,7 @@
+   bool bVSync = false;
+   bool bVSyncActive = false;
+   bool bWidescreenHack = false;
++  bool bTwinSnakesFullHeightCutscenes = false;
+   AspectMode aspect_mode{};
+   int custom_aspect_width = 1;
+   int custom_aspect_height = 1;
+diff --git a/Source/Core/VideoCommon/VideoConfig.cpp b/Source/Core/VideoCommon/VideoConfig.cpp
+--- a/Source/Core/VideoCommon/VideoConfig.cpp
++++ b/Source/Core/VideoCommon/VideoConfig.cpp
+@@ -40,6 +40,9 @@
+     s_config_changed_callback_id = std::nullopt;
+ static Common::EventHook s_check_config_event;
+ 
++static const Config::Info<bool> TWIN_SNAKES_FULL_HEIGHT_CUTSCENES{
++    {Config::System::GFX, "Settings", "TwinSnakesFullHeightCutscenes"}, false};
++
+ static bool IsVSyncActive(bool enabled)
+ {
+   // Vsync is disabled when the throttler is disabled by the tab key.
+@@ -86,6 +89,9 @@
+   iUsePresentDrawable = Config::Get(Config::GFX_MTL_USE_PRESENT_DRAWABLE);
+ 
+   bWidescreenHack = Config::Get(Config::GFX_WIDESCREEN_HACK);
++  const auto& game = SConfig::GetInstance();
++  bTwinSnakesFullHeightCutscenes = Config::Get(TWIN_SNAKES_FULL_HEIGHT_CUTSCENES) &&
++                                  game.GetGameID() == "GGSEA4" && game.GetRevision() == 0;
+   aspect_mode = Config::Get(Config::GFX_ASPECT_RATIO);
+   custom_aspect_width = Config::Get(Config::GFX_CUSTOM_ASPECT_RATIO_WIDTH);
+   custom_aspect_height = Config::Get(Config::GFX_CUSTOM_ASPECT_RATIO_HEIGHT);
+diff --git a/Source/Core/VideoCommon/VertexLoaderManager.cpp b/Source/Core/VideoCommon/VertexLoaderManager.cpp
+--- a/Source/Core/VideoCommon/VertexLoaderManager.cpp
++++ b/Source/Core/VideoCommon/VertexLoaderManager.cpp
+@@ -4,6 +4,8 @@
+ #include "VideoCommon/VertexLoaderManager.h"
+ 
+ #include <algorithm>
++#include <cmath>
++#include <cstring>
+ #include <iterator>
+ #include <memory>
+ #include <mutex>
+@@ -379,6 +381,99 @@
+   }
+ }
+ 
++namespace
++{
++enum class CutsceneMaskEdge
++{
++  Neither,
++  Top,
++  Bottom
++};
++
++CutsceneMaskEdge GetCutsceneMaskEdge(const PortableVertexDeclaration& format, const u8* vertices)
++{
++  std::array<float, 4> x;
++  std::array<float, 4> y;
++  const auto& projection = xfmem.projection.rawProjection;
++  for (size_t i = 0; i < x.size(); ++i)
++  {
++    const u8* vertex = vertices + i * format.stride;
++    const u8* color = vertex + format.colors[0].offset;
++    if (color[0] != 0 || color[1] != 0 || color[2] != 0)
++      return CutsceneMaskEdge::Neither;
++
++    float position[3]{};
++    std::memcpy(position, vertex + format.position.offset,
++                sizeof(float) * format.position.components);
++    const u32 matrix_index = format.posmtx.enable ? vertex[format.posmtx.offset] & 63 :
++                                                    xfmem.MatrixIndexA.PosNormalMtxIdx.Value();
++    if (matrix_index * 4 + 7 >= std::size(xfmem.posMatrices))
++      return CutsceneMaskEdge::Neither;
++    const float* matrix = xfmem.posMatrices + matrix_index * 4;
++    x[i] = (matrix[0] * position[0] + matrix[1] * position[1] + matrix[2] * position[2] +
++            matrix[3]) * projection[0] + projection[1];
++    y[i] = (matrix[4] * position[0] + matrix[5] * position[1] + matrix[6] * position[2] +
++            matrix[7]) * projection[2] + projection[3];
++    if (!std::isfinite(x[i]) || !std::isfinite(y[i]))
++      return CutsceneMaskEdge::Neither;
++  }
++
++  const auto [min_x, max_x] = std::ranges::minmax(x);
++  const auto [min_y, max_y] = std::ranges::minmax(y);
++  constexpr float tolerance = 0.005f;
++  if (std::abs(min_x + 1.f) > tolerance || std::abs(max_x - 1.f) > tolerance ||
++      max_y - min_y <= 2.f * tolerance)
++  {
++    return CutsceneMaskEdge::Neither;
++  }
++
++  // Each corner must occur once. This excludes a pair of arbitrary triangles
++  // with the same bounds as the masks.
++  unsigned int corners = 0;
++  for (size_t i = 0; i < x.size(); ++i)
++  {
++    const bool left = std::abs(x[i] - min_x) <= tolerance;
++    const bool right = std::abs(x[i] - max_x) <= tolerance;
++    const bool bottom = std::abs(y[i] - min_y) <= tolerance;
++    const bool top = std::abs(y[i] - max_y) <= tolerance;
++    if ((!left && !right) || (!bottom && !top))
++      return CutsceneMaskEdge::Neither;
++    corners |= 1u << ((right ? 1 : 0) + (top ? 2 : 0));
++  }
++  if (corners != 0b1111)
++    return CutsceneMaskEdge::Neither;
++
++  if (std::abs(max_y - 1.f) <= tolerance && min_y > 0.3f)
++    return CutsceneMaskEdge::Top;
++  if (std::abs(min_y + 1.f) <= tolerance && max_y < -0.3f)
++    return CutsceneMaskEdge::Bottom;
++  return CutsceneMaskEdge::Neither;
++}
++
++bool IsTwinSnakesCutsceneMask(OpcodeDecoder::Primitive primitive, int count,
++                             const PortableVertexDeclaration& format, const u8* vertices)
++{
++  const auto& blend = bpmem.blendmode;
++  if (count != 8 || xfmem.projection.type != ProjectionType::Orthographic ||
++      (primitive != OpcodeDecoder::Primitive::GX_DRAW_QUADS &&
++       primitive != OpcodeDecoder::Primitive::GX_DRAW_QUADS_2) ||
++      !blend.blend_enable || !blend.color_update || blend.subtract ||
++      blend.src_factor != SrcBlendFactor::SrcAlpha || blend.dst_factor != DstBlendFactor::InvSrcAlpha ||
++      !format.colors[0].enable || format.colors[0].type != ComponentFormat::UByte ||
++      format.colors[0].components != 4 || format.position.type != ComponentFormat::Float ||
++      (format.position.components != 2 && format.position.components != 3))
++  {
++    return false;
++  }
++
++  const auto first = GetCutsceneMaskEdge(format, vertices);
++  if (first == CutsceneMaskEdge::Neither)
++    return false;
++  const auto second = GetCutsceneMaskEdge(format, vertices + 4 * format.stride);
++  return second != CutsceneMaskEdge::Neither && first != second;
++}
++}  // namespace
++
+ static bool CanSplit(OpcodeDecoder::Primitive primitive)
+ {
+   // Splitting is currently only implemented for the easy cases (individual lines/points/triangles)
+@@ -455,6 +550,16 @@
+       const int num_loaded = loader->RunVertices(src, dst.GetPointer(), run);
+       src += loader->m_vertex_size * max_vertices;
+ 
++      if (g_ActiveConfig.bTwinSnakesFullHeightCutscenes &&
++          IsTwinSnakesCutsceneMask(primitive, num_loaded, loader->m_native_vtx_decl,
++                                  dst.GetPointer()))
++      {
++        // Keep the guest draw in the batch but give the two masks zero area.
++        // This preserves vertex offsets and the render state of adjacent draws.
++        for (int i = 1; i < num_loaded; ++i)
++          std::memcpy(dst.GetPointer() + i * stride, dst.GetPointer(), stride);
++      }
++
+       if (can_cpu_cull && !cullall)
+       {
+         const bool all_culled =

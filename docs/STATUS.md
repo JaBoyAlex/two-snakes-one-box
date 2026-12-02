@@ -252,9 +252,11 @@ The unmodified renderer produced configured 4:3 and 16:9 captures from the same 
 
 ### Cutscene framing
 
-The Underground Passage flashback and the Dock gameplay control both used a 512 × 448 framebuffer copy and a full-height perspective viewport with a matching scissor. In the flashback, the active picture occupied rows 96–1055 of the 1344-row captures in 4:3, 16:9 and raw-pixel output. The Dock used all 1344 rows. The flashback bars are already present when the game copies the frame for display. The exact masking operation remains unidentified. A full-screen mode needs to target that step while preserving the original camera, subtitles and fades. [Related implementation in mgs-snakes](https://github.com/gminustwo/mgs-snakes#whats-in-it)
+The Underground Passage flashback and the Dock gameplay control both used a 512 × 448 framebuffer copy and a full-height perspective viewport with a matching scissor. In the flashback, the active picture occupied rows 96–1055 of the 1344-row captures in 4:3, 16:9 and raw-pixel output. The Dock used all 1344 rows. The flashback bars are already present when the game copies the frame for display. [Related implementation in mgs-snakes](https://github.com/gminustwo/mgs-snakes#whats-in-it)
 
-In a private Vulkan trial, suppressing untextured orthographic draws left the active picture at rows 96–1055 in two captures. Suppressing all orthographic draws exposed scene content across rows 0–1343 in both captures. This identifies the orthographic pass to inspect for the masks. The broad suppression also removes other overlays and is limited to diagnosis.
+The GX trace identified the masks as a paired draw of two black orthographic quads. The USA revision 0 renderer can make that pair zero area while keeping the game camera, render state and other draws in place. The RecompLauncher setting reads from `GFX.ini` and defaults to Original framing.
+
+In source-built Windows tests, the default flashback capture retained rows 96–1055. Full height revealed picture across rows 0–1343 at 4:3 on Vulkan and Direct3D 11. Ocelot's introduction also filled the render area at 16:9 with readable dialogue subtitles on Vulkan. The original framing choice restored the bars there. The Dock still filled the frame with the option on. The final build repeated both flashback choices on Vulkan with native dispatch and normal shutdown. Further fade and event-camera coverage remains open.
 
 ## Startup movie option
 

@@ -75,6 +75,7 @@
   "patches/recompcore-throttle-clock.patch",
   "patches/recompcore-twin-snakes-controller-port.patch",
   "patches/recompcore-twin-snakes-idle.patch",
+  "patches/recompcore-twin-snakes-cutscene-framing.patch",
   "patches/recompcore-twin-snakes-skip-intro.patch",
   "patches/recompcore-twin-snakes-xfb-compatibility.patch",
   "patches/recompcore-vulkan-win32-client-extent.patch",

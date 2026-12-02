@@ -67,6 +67,8 @@ In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Au
 
 **Game Settings → Gameplay → Skip startup movie** is off by default. It uses the game's Start shortcut during the first startup movie, after the logos and memory card check. The standalone setting is `SkipTwinSnakesIntro = True` under `[Core]` in `user/Config/Dolphin.ini`.
 
+**Game Settings → Video → Real-time cutscene framing** defaults to **Original framing**. Choose **Full height** to reveal the picture behind the black bars in supported scenes. The game keeps its camera and subtitle positions. The standalone setting is `TwinSnakesFullHeightCutscenes = True` under `[Settings]` in `user/Config/GFX.ini`. Changes apply on the next launch.
+
 **Internal resolution** scales both dimensions of the GameCube's 640 × 528 embedded framebuffer. Game Settings shows the resulting framebuffer dimensions beside each scale. The `resolution=auto` option chooses an integer scale from the output area. Existing values such as `2560x1440` remain supported as setting keys. That value selects 4×, which uses a 2560 × 2112 embedded framebuffer. The game can draw into a smaller region of that buffer. Display mode and aspect ratio determine the size and shape on your screen.
 
 The launcher allows one visible game per user across package folders. Setup and headless diagnostics use the lock for their own data directory. Close a running game before opening another package for interactive play.

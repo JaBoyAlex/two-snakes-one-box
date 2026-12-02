@@ -96,6 +96,15 @@
           "path": "{data}/user/Config/Dolphin.ini"
         }
       ]
+    },
+    {
+      "id": "graphics",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/user/Config/GFX.ini"
+        }
+      ]
     }
   ],
   "settings": [
@@ -247,6 +256,30 @@
           "label": "Direct3D 11",
           "set": {
             "backend": "D3D"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cutscene_framing",
+      "label": "Real-time cutscene framing",
+      "group": "Video",
+      "in": "graphics",
+      "help": "Full height reveals the scene behind the black bars in supported real-time cutscenes. Applies on the next launch.",
+      "defaults": {
+        "Settings/TwinSnakesFullHeightCutscenes": "False"
+      },
+      "choices": [
+        {
+          "label": "Original framing",
+          "set": {
+            "Settings/TwinSnakesFullHeightCutscenes": "False"
+          }
+        },
+        {
+          "label": "Full height",
+          "set": {
+            "Settings/TwinSnakesFullHeightCutscenes": "True"
           }
         }
       ]
