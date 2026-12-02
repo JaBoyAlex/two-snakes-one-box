@@ -1635,6 +1635,22 @@ The deterministic FIFO pair also completed with hybrid AOT dispatch. Both runs e
 
 The reverse-order hybrid pair decoded 393 ordinary copies in each run and 390 added copies in the trial. All 19 ordinary captures matched pixel for pixel when paired by video field. Each run produced one unmatched capture. The trial sustained 99.3% guest speed and 92.26 new offscreen framebuffers/s. These results cover one scene and a private runtime. Windowed pacing and general gameplay remain open.
 
+#### Windowed delivery with deterministic FIFO
+
+The flashback ran on native Windows with separate CPU and video threads, hybrid AOT, deterministic FIFO and Vulkan at 1× on the 165 Hz display. The renderer kept the scoped effect-texture cache active for added draws. All three runs presented in FIFO mode. The paced variant used the existing six-millisecond minimum interval between submissions on the Vulkan worker. The trace paired each submission ID with the driver's first-pixel-out feedback. This stage records the image leaving the presentation engine for the display hardware. [Vulkan present stages](https://docs.vulkan.org/refpages/latest/refpages/source/VkPresentStageFlagBitsEXT.html)
+
+| Trial | Newly rendered images/s | Submissions with a first-pixel-out timestamp | First-pixel-out events/s | 95th-percentile first-pixel interval | Guest speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original cadence | 50.52 | 388 / 388 | 49.88 | 36.36 ms | 99.73% |
+| Added draws | 99.19 | 454 / 769 | 58.41 | 36.36 ms | 99.80% |
+| Added draws with worker spacing | 98.90 | 764 / 771 | 98.26 | 24.24 ms | 99.77% |
+
+Over 7.56 matched guest seconds, all three trials entered the guest render callback 380 times and decoded 381 ordinary copies. Both added-draw trials decoded 378 extra copies, including 131 with modified poses. The DSP output matched the original-cadence run sample for sample over 7.90 aligned seconds in each comparison. No sampled game speed fell below 95%, Windows audio capture reported no discontinuities or timestamp gaps above 2 ms, and all runs exited normally.
+
+A separate pair on the 75 Hz display sampled an unobscured crop of the game window using DXGI Desktop Duplication. The crop changed 49.65 times per second at original cadence and 96.97 times per second with added draws. These are Windows desktop image updates. The Vulkan driver reported too few first-pixel-out timestamps on that display to verify scanout. [DXGI desktop frame information](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/ns-dxgi1_2-dxgi_outdupl_frame_info)
+
+These results verify the paced flashback path on one high-refresh display. A monitor-aware quota and broader gameplay, transition and graphics-backend tests are still needed for the unlocked-framerate setting.
+
 #### Remaining validation
 
 Prototype rendering directly from camera and animation evaluated at the presentation cadence, where the game's data supports it. Start with a known gameplay replay and an in-engine dialogue scene. Keep the original physics and script update schedule and audio clock, and verify motion, camera cuts, and dialogue timing with repeatable input. A higher simulation rate would require validating each frame-dependent update and callback. Keep the original guest speed limit during these experiments.
