@@ -1665,6 +1665,12 @@ Four shorter replays with the cleanup also exited normally. A separate shutdown 
 
 In the every-second-field trace, the render callback alternated between a full ordinary draw and a display copy without indexed draws. Each empty copy invalidated the previous pose immediately before the next added draw. This identifies a case where the pose history can discard the last rendered state even though the game submitted another display copy.
 
+Keeping history across empty copies restored changed poses in 38 and 40 added copies in a four-run comparison. Both controls recorded zero. Each run decoded 410 ordinary copies over 6.84 matched guest seconds and exited normally after completing the same 216-field input route. The change kept the existing history age limit and the invalidation rules for incomplete populated palettes. The candidate rendered 85.91–87.24 offscreen frames/s at 97.3–98.9% guest speed. Two and five of 29 clock samples fell below 95% in the two candidate replays.
+
+With direct framebuffer capture active, all five paired ordinary images matched pixel for pixel with the history rule on or off. The corresponding added images differed by 696–5,104 pixels. Each run decoded 349 ordinary and 165 added copies over 5.82 matched guest seconds, completed the input route and exited normally. The capture run with the history rule sustained 96.8% guest speed and recorded four of 25 samples below 95%. This verifies visible changes in the added Dock images. Present pacing and the cost of the added draws still need work.
+
+With image capture off, the adaptive draw budget and the history rule completed two 546-field Dock replays at 78.44 and 79.36 offscreen frames/s. Both sustained 99.0–99.2% guest speed, had zero samples below 95%, and exited normally. Each decoded 714 ordinary copies over 11.93 matched guest seconds, plus 228 and 242 added copies. The pose path changed 13 and 12 of the added copies. The adaptive variant is the current candidate for windowed Dock testing.
+
 #### Remaining validation
 
 Prototype rendering directly from camera and animation evaluated at the presentation cadence, where the game's data supports it. Start with a known gameplay replay and an in-engine dialogue scene. Keep the original physics and script update schedule and audio clock, and verify motion, camera cuts, and dialogue timing with repeatable input. A higher simulation rate would require validating each frame-dependent update and callback. Keep the original guest speed limit during these experiments.
