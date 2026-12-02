@@ -1,0 +1,110 @@
+diff --git a/Source/Core/DolphinNoGUI/PlatformWin32.cpp b/Source/Core/DolphinNoGUI/PlatformWin32.cpp
+--- a/Source/Core/DolphinNoGUI/PlatformWin32.cpp
++++ b/Source/Core/DolphinNoGUI/PlatformWin32.cpp
+@@ -44,6 +44,8 @@
+ constexpr UINT ID_LOAD_STATE_FIRST = 41100;
+ constexpr UINT ID_LOAD_STATE_LAST = 41199;
+ constexpr UINT WM_UPDATE_WINDOW_TITLE = WM_APP + 1;
++constexpr LONG MIN_RENDER_WINDOW_WIDTH = 320;
++constexpr LONG MIN_RENDER_WINDOW_HEIGHT = 240;
+ 
+ const Config::Info<std::string> RENDER_WINDOW_MONITOR{
+     {Config::System::Main, "Display", "RenderWindowMonitor"}, "primary"};
+@@ -120,6 +122,7 @@
+   LONG m_windowed_style = 0;
+   LONG m_windowed_ex_style = 0;
+   RECT m_windowed_rect{};
++  bool m_restore_maximized = false;
+   std::optional<RECT> m_last_normal_rect;
+ };
+ 
+@@ -180,6 +183,13 @@
+   LONG y = CW_USEDEFAULT;
+   LONG width = Config::Get(Config::MAIN_RENDER_WINDOW_WIDTH);
+   LONG height = Config::Get(Config::MAIN_RENDER_WINDOW_HEIGHT);
++  const bool saved_size_valid =
++      width >= MIN_RENDER_WINDOW_WIDTH && height >= MIN_RENDER_WINDOW_HEIGHT;
++  if (!saved_size_valid)
++  {
++    width = Config::MAIN_RENDER_WINDOW_WIDTH.GetDefaultValue();
++    height = Config::MAIN_RENDER_WINDOW_HEIGHT.GetDefaultValue();
++  }
+   MONITORINFO monitor{};
+   monitor.cbSize = sizeof(monitor);
+   if (GetMonitorInfo(display, &monitor))
+@@ -187,7 +197,7 @@
+     const RECT& work = monitor.rcWork;
+     width = std::clamp(width, 1L, std::max(1L, work.right - work.left));
+     height = std::clamp(height, 1L, std::max(1L, work.bottom - work.top));
+-    if (saved_monitor == display)
++    if (saved_size_valid && saved_monitor == display)
+     {
+       x = std::clamp(saved.x, work.left, std::max(work.left, work.right - width));
+       y = std::clamp(saved.y, work.top, std::max(work.top, work.bottom - height));
+@@ -337,6 +347,8 @@
+                m_windowed_rect.right - m_windowed_rect.left,
+                m_windowed_rect.bottom - m_windowed_rect.top,
+                SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_NOZORDER);
++  if (m_restore_maximized)
++    ShowWindow(m_hwnd, SW_MAXIMIZE);
+ }
+ 
+ bool PlatformWin32::FitToMonitor(HMONITOR display)
+@@ -360,6 +372,11 @@
+     return;
+   }
+ 
++  const auto display = MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST);
++  // Startup show flags can minimize or maximize this window before we set its borderless bounds.
++  m_restore_maximized = IsZoomed(m_hwnd);
++  if (m_restore_maximized || IsIconic(m_hwnd))
++    ShowWindow(m_hwnd, SW_RESTORE);
+   if (!GetWindowRect(m_hwnd, &m_windowed_rect))
+     return;
+ 
+@@ -370,7 +387,7 @@
+   SetMenu(m_hwnd, nullptr);
+   SetWindowLong(m_hwnd, GWL_STYLE, m_windowed_style & ~WS_OVERLAPPEDWINDOW);
+   SetWindowLong(m_hwnd, GWL_EXSTYLE, m_windowed_ex_style & ~WS_EX_CLIENTEDGE);
+-  if (!FitToMonitor(MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST)))
++  if (!FitToMonitor(display))
+   {
+     RestoreWindowed();
+   }
+@@ -437,8 +454,11 @@
+     return;
+ 
+   RECT rc = {};
+-  if (GetWindowRect(m_hwnd, &rc))
++  if (GetWindowRect(m_hwnd, &rc) && rc.right - rc.left >= MIN_RENDER_WINDOW_WIDTH &&
++      rc.bottom - rc.top >= MIN_RENDER_WINDOW_HEIGHT)
++  {
+     m_last_normal_rect = rc;
++  }
+ }
+ 
+ void PlatformWin32::SaveWindowGeometry()
+@@ -550,7 +570,8 @@
+     }
+     else if (wParam == VK_F11)
+     {
+-      platform->ToggleFullscreen();
++      if ((static_cast<ULONG_PTR>(lParam) & (1u << 30)) == 0)
++        platform->ToggleFullscreen();
+       return 0;
+     }
+     else if (wParam == VK_ESCAPE && platform->IsWindowFullscreen())
+@@ -579,9 +600,10 @@
+     break;
+ 
+   case WM_SYSKEYDOWN:
+-    if (wParam == VK_RETURN && (GetKeyState(VK_MENU) & 0x8000) != 0)
+-    {
+-      platform->ToggleFullscreen();
++    if (wParam == VK_RETURN && (static_cast<ULONG_PTR>(lParam) & (1u << 29)) != 0)
++    {
++      if ((static_cast<ULONG_PTR>(lParam) & (1u << 30)) == 0)
++        platform->ToggleFullscreen();
+       return 0;
+     }
+     return DefWindowProc(hwnd, msg, wParam, lParam);

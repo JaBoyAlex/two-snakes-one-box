@@ -234,6 +234,12 @@ The Windows prototype reaches the title screen with a native boot module. The US
 
 The verified JaBoyAlex developer account submitted Two Snakes, One Box with the original project icon and gameplay screenshots. RecompLauncher published the Windows x64 dev.73 listing on December 1. The public catalog identifies the release ZIP and reports a clean scan. [Public RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box)
 
+## Windows 11 fullscreen recovery
+
+The dev.73 runner reproduced a 136 × 39 outer window at the top left with a stale 1 × 1 saved window size. Dev.73 also stayed minimized when the process started minimized and the game requested borderless fullscreen. A source-built fix discards unusable saved dimensions, restores a minimized or maximized window before fitting it to the selected monitor, and ignores repeated fullscreen hotkey events.
+
+On Windows 11, seven native Vulkan launches passed. A stale profile opened as a centered 1556 × 934 window. Borderless mode used the full 2560 × 1440 client area, including launches that started minimized or maximized and Big Picture Automatic with an unavailable monitor selection. A valid 920 × 680 window placement was preserved. F11 entered fullscreen, repeated F11 kept it active, and Alt+Enter restored the exact window bounds. Each launch advanced the guest clock and stopped normally. The Direct3D 11 window geometry matched its explicit Window setting, but the guest did not advance in that probe on either dev.73 or the fix. The original player's profile and monitor setup have not been inspected.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
