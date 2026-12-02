@@ -65,6 +65,8 @@ In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Au
 
 **Game Settings → Video → Monitor** preselects **Default display**, which uses the Windows primary display. Choose a numbered display or select **Last used display** to restore the last windowed position on a connected monitor. Changes take effect the next time you launch the game. If the chosen display is unavailable at startup, the game opens on the primary display and keeps your selection. Borderless fullscreen uses the desktop resolution of the display it occupies.
 
+**Game Settings → Gameplay → Skip startup movie** is off by default. It uses the game's Start shortcut during the first startup movie, after the logos and memory card check. The standalone setting is `SkipTwinSnakesIntro = True` under `[Core]` in `user/Config/Dolphin.ini`.
+
 **Internal resolution** scales both dimensions of the GameCube's 640 × 528 embedded framebuffer. Game Settings shows the resulting framebuffer dimensions beside each scale. The `resolution=auto` option chooses an integer scale from the output area. Existing values such as `2560x1440` remain supported as setting keys. That value selects 4×, which uses a 2560 × 2112 embedded framebuffer. The game can draw into a smaller region of that buffer. Display mode and aspect ratio determine the size and shape on your screen.
 
 The launcher allows one visible game per user across package folders. Setup and headless diagnostics use the lock for their own data directory. Close a running game before opening another package for interactive play.

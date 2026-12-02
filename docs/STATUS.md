@@ -244,6 +244,8 @@ Dev.74 is published as a Windows x64 development update. The archived build veri
 
 The December 2 follow-up inspected the Vulkan swapchain as well as the Windows client area. A diagnostic build followed the live F11 and Alt+Enter transition from 900 × 617 to 2560 × 1440 and back while the core ran. Vulkan used the monitor-native extent on explicit fullscreen startup and Big Picture Automatic on the test machine. The player still reports a Vulkan fullscreen failure on their setup. The two environments need comparison before this report can be closed.
 
+When Vulkan asks the application to pick the swapchain size, the source fix uses the current Win32 client size. The previous fallback could reuse the saved window size at startup or the previous backbuffer after a fullscreen toggle. A fault-injection build exercised this branch on Windows 11 and created 900 × 617, 2560 × 1440, and 900 × 617 swapchains through F11 and Alt+Enter with the guest running. The uninstrumented build passed seven Vulkan startup and window-mode checks, including Big Picture and minimized or maximized startup. The reported dev.74 failure has yet to be reproduced on the player's configuration.
+
 ## Widescreen Dock trial
 
 The unmodified renderer produced configured 4:3 and 16:9 captures from the same Dock checkpoint. A private wide-render trial also scaled orthographic projections to preserve the HUD shape at 16:9 and 21:9. The trial widened the scene, but the radar clipping region did not follow its overlay and the Dock's side geometry showed discontinuities. The display option needs matching clipping and scene checks before it reaches RecompLauncher.
@@ -251,6 +253,12 @@ The unmodified renderer produced configured 4:3 and 16:9 captures from the same 
 ### Cutscene framing
 
 The Underground Passage flashback and the Dock gameplay control both used a 512 × 448 framebuffer copy and a full-height perspective viewport with a matching scissor. In the flashback, the active picture occupied rows 96–1055 of the 1344-row captures in 4:3, 16:9 and raw-pixel output. The Dock used all 1344 rows. The flashback bars are already present when the game copies the frame for display. The exact masking operation remains unidentified. A full-screen mode needs to target that step while preserving the original camera, subtitles and fades. [Related implementation in mgs-snakes](https://github.com/gminustwo/mgs-snakes#whats-in-it)
+
+In a private Vulkan trial, suppressing untextured orthographic draws left the active picture at rows 96–1055 in two captures. Suppressing all orthographic draws exposed scene content across rows 0–1343 in both captures. This identifies the orthographic pass to inspect for the masks. The broad suppression also removes other overlays and is limited to diagnosis.
+
+## Startup movie option
+
+The source-built Windows runner returned to the title on both USA revision 0 discs after approximately four seconds in the startup movie with the setting enabled. Both replays used empty profiles and needed no tester input. With the setting off, the movie was still playing after seven seconds. All three used the original 486 MHz throttle clock and exited normally. The option is off by default and only applies during a fresh boot. It is disabled during deterministic input playback and after loading a save state.
 
 ## December 1 Windows installation checks
 

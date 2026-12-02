@@ -1,0 +1,114 @@
+diff --git a/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp b/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
+--- a/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
++++ b/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
+@@ -2,14 +2,19 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "Core/HW/SI/SI_DeviceGCController.h"
++
++#include <cstring>
+ 
+ #include "Common/ChunkFile.h"
+ #include "Common/CommonTypes.h"
+ #include "Common/Logging/Log.h"
+ #include "Common/MsgHandler.h"
++#include "Core/Config/ConfigManager.h"
+ #include "Core/Config/MainSettings.h"
++#include "Core/Core.h"
+ #include "Core/CoreTiming.h"
+ #include "Core/HW/GCPad.h"
++#include "Core/HW/Memmap.h"
+ #include "Core/HW/ProcessorInterface.h"
+ #include "Core/HW/SI/SI.h"
+ #include "Core/HW/SI/SI_Device.h"
+@@ -21,10 +26,16 @@
+ 
+ namespace SerialInterface
+ {
++namespace
++{
++const Config::Info<bool> SKIP_TWIN_SNAKES_INTRO{
++    {Config::System::Main, "Core", "SkipTwinSnakesIntro"}, false};
++}
+ // --- standard GameCube controller ---
+ CSIDevice_GCController::CSIDevice_GCController(Core::System& system, SIDevices device,
+                                                int device_number)
+-    : ISIDevice(system, device, device_number)
++    : ISIDevice(system, device, device_number),
++      m_skip_twin_snakes_intro(device_number == 0 && Config::Get(SKIP_TWIN_SNAKES_INTRO))
+ {
+   // Here we set origin to perfectly centered values.
+   // This purposely differs from real hardware which sets origin to current input state.
+@@ -160,6 +171,38 @@
+   return pad_status;
+ }
+ 
++void CSIDevice_GCController::ApplyTwinSnakesIntroSkip(GCPadStatus& pad_status)
++{
++  const auto& game = SConfig::GetInstance();
++  const u64 ticks = m_system.GetCoreTiming().GetTicks();
++  const u64 clock = m_system.GetSystemTimers().GetTicksPerSecond();
++  if (game.GetGameID() != "GGSEA4" || game.GetRevision() != 0 || Core::WantsDeterminism() ||
++      ticks >= 55 * clock)
++  {
++    m_skip_twin_snakes_intro = false;
++    return;
++  }
++
++  // Both stage slots contain the startup movie name once the transition is complete.
++  constexpr char intro[] = "demo50a";
++  const auto stage_is_intro = [&](u32 address) {
++    const u8* name = m_system.GetMemory().GetPointerForRange(address, sizeof(intro));
++    return name && std::memcmp(name, intro, sizeof(intro)) == 0;
++  };
++  const bool intro_active = stage_is_intro(0x805a1928) && stage_is_intro(0x805a348c);
++  if (!intro_active)
++  {
++    if (m_twin_snakes_intro_seen)
++      m_skip_twin_snakes_intro = false;
++    return;
++  }
++
++  m_twin_snakes_intro_seen = true;
++  // Pulse Start to let the game take its own early exit from the movie.
++  if (ticks % (clock / 2) < clock / 12)
++    pad_status.button |= PAD_BUTTON_START;
++}
++
+ // GetData
+ 
+ // Return true on new data (max 7 Bytes and 6 bits ;)
+@@ -175,6 +218,9 @@
+ 
+   if (HandleButtonCombos(pad_status) == COMBO_ORIGIN)
+     pad_status.button |= PAD_GET_ORIGIN;
++
++  if (m_skip_twin_snakes_intro)
++    ApplyTwinSnakesIntroSkip(pad_status);
+ 
+   hi = MapPadStatus(pad_status);
+ 
+@@ -331,6 +377,8 @@
+   p.Do(m_mode);
+   p.Do(m_timer_button_combo_start);
+   p.Do(m_last_button_combo);
++  if (p.IsReadMode())
++    m_skip_twin_snakes_intro = false;
+ }
+ 
+ CSIDevice_TaruKonga::CSIDevice_TaruKonga(Core::System& system, SIDevices device, int device_number)
+diff --git a/Source/Core/Core/HW/SI/SI_DeviceGCController.h b/Source/Core/Core/HW/SI/SI_DeviceGCController.h
+--- a/Source/Core/Core/HW/SI/SI_DeviceGCController.h
++++ b/Source/Core/Core/HW/SI/SI_DeviceGCController.h
+@@ -87,6 +87,11 @@
+ 
+ protected:
+   void SetOrigin(const GCPadStatus& pad_status);
++
++private:
++  void ApplyTwinSnakesIntroSkip(GCPadStatus& pad_status);
++  bool m_skip_twin_snakes_intro;
++  bool m_twin_snakes_intro_seen = false;
+ };
+ 
+ // "TaruKonga", the DK Bongo controller

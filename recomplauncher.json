@@ -252,6 +252,30 @@
       ]
     },
     {
+      "id": "skip_intro_movie",
+      "label": "Skip startup movie",
+      "group": "Gameplay",
+      "in": "window",
+      "help": "Go to the title screen when the startup movie begins. Memory card prompts and story cutscenes play as usual. Applies on the next launch.",
+      "defaults": {
+        "Core/SkipTwinSnakesIntro": "False"
+      },
+      "choices": [
+        {
+          "label": "Play startup movie",
+          "set": {
+            "Core/SkipTwinSnakesIntro": "False"
+          }
+        },
+        {
+          "label": "Skip startup movie",
+          "set": {
+            "Core/SkipTwinSnakesIntro": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "cpu_video_threads",
       "label": "CPU and video threading",
       "group": "Video",

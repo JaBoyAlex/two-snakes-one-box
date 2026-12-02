@@ -1,0 +1,24 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -329,6 +329,20 @@ bool SwapChain::CreateSwapChain()
+                                Config::Get(Config::MAIN_RENDER_WINDOW_WIDTH);
+     size.height = g_presenter ? std::max(g_presenter->GetBackbufferHeight(), 1) :
+                                 Config::Get(Config::MAIN_RENDER_WINDOW_HEIGHT);
++#if defined(VK_USE_PLATFORM_WIN32_KHR)
++    // When the surface delegates sizing to the application, the previous
++    // backbuffer and the saved window size can both predate a fullscreen toggle.
++    if (m_wsi.type == WindowSystemType::Windows)
++    {
++      RECT client{};
++      if (GetClientRect(static_cast<HWND>(m_wsi.render_surface), &client) &&
++          client.right > client.left && client.bottom > client.top)
++      {
++        size.width = static_cast<uint32_t>(client.right - client.left);
++        size.height = static_cast<uint32_t>(client.bottom - client.top);
++      }
++    }
++#endif
+   }
+   size.width = std::clamp(size.width, surface_capabilities.minImageExtent.width,
+                           surface_capabilities.maxImageExtent.width);

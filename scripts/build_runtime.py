@@ -130,6 +130,8 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-gamepad-bindings.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-empty-gamepad-config.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-recovery.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-win32-client-extent.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-skip-intro.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-throttle-clock.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-standard-timing-advance.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-f64-classification.patch')
