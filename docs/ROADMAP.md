@@ -71,4 +71,6 @@ Read-only timing traces can run alongside baseline testing. The first private pr
 - Add in-game button prompt presets for Xbox, PlayStation, Nintendo and GameCube controllers. Select a preset from the detected controller and let players override it in standalone setup or RecompLauncher.
 - Add a RecompLauncher option to skip the intro movie. Verify that the game reaches the intended menu and plays the subsequent story sequences normally.
 
-Linux/Steam Deck and macOS need native builds and hardware validation. Recomp Achievements is a later integration once reliable gameplay events are known.
+- Add RecompLauncher achievement support after the core release work, once gameplay events are reliable. Verify that unlocks appear in RecompLauncher and that reloading a save or replaying an event does not award them twice. [Recomp Achievements integration guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#achievements)
+
+Linux/Steam Deck and macOS need native builds and hardware validation.
