@@ -1579,6 +1579,18 @@ The Dock fixture snapshot supplied readable paired position and normal table poi
 
 The Underground Passage flashback snapshot matched the same model fields for 26 of 54 table bases inferred from the 48-byte stride. The matches covered 13 model instances, with 1–59 joints, and 30,092 of 603,208 candidate loads. This comparison joins a single checkpoint snapshot to a runtime trace. Live metadata is needed to determine how much of the remaining stream has the same layout.
 
+#### Live palette metadata in gameplay and the flashback
+
+A private Windows Vulkan JIT prototype sent the model owner, asset and joint count with the position-table binding. The decoder checked both table strides, the position-to-normal table distance and the joint index. In the two Dock replays the check covered all 180,881 sampled indexed position loads per run, across 53 model owners and 33 assets. Counts ranged from 1 to 99 joints. Limiting pose evaluation to the 95-joint character reproduced the earlier 12 ordinary and 12 added images byte for byte.
+
+Evaluating all eligible models changed 9,849 joint matrices across 47 owners and 21 added draws. The 12 ordinary images still matched. Compared with the character-only run, 11 added images differed by 262–1,056 pixels. The idle and running comparisons showed changes in the breathing hose and waist equipment, and one sample also changed pixels away from the character. The broad test matched 21,253 normal uploads and rejected 18. Both Dock replays finished the route and exited normally at 98.2–101.8% sustained guest speed. Attachment alignment across a continuous sequence still needs validation.
+
+With pose evaluation disabled in the Underground Passage flashback, the first binding probe verified 4,744 of 130,598 sampled indexed position loads across 215 complete copy intervals. A CPU and FIFO trace showed that the other loads used the same binding routine. One model had 290 joints and alternated two table allocations. Every index from 0 through 289 appeared and the asset metadata agreed with the table spacing. The first marker encoded only eight bits of joint count and omitted that model.
+
+Encoding nine count bits in the same marker payload verified all 130,598 loads in the matched flashback window, including 125,854 for the 290-joint model. The offscreen replay ran at the original simulation cadence, sustained 101.6% guest speed, and shut down normally. This verifies the metadata path. Added flashback pose rendering and camera cuts still need a separate test.
+
+The widened prototype sized each history buffer to the model’s joint count and swapped the completed and previous pose buffers after ordinary draws. Across the 53 observed Dock owners, this uses 681 joint slots per history buffer instead of 6,784 slots with the fixed 128-entry buffers. It also preserved the original normal for 35 uploads whose position changed and basis stayed identical. The earlier 18 normal rejections did not recur. The new replay reproduced all 24 captures from the preceding all-model trial byte for byte, completed the route at 101.5% guest speed and exited normally. These checks measured storage, matching and pixels. CPU-time and display-pacing effects remain open.
+
 #### Remaining validation
 
 Prototype rendering directly from camera and animation evaluated at the presentation cadence, where the game's data supports it. Start with a known gameplay replay and an in-engine dialogue scene. Keep the original physics and script update schedule and audio clock, and verify motion, camera cuts, and dialogue timing with repeatable input. A higher simulation rate would require validating each frame-dependent update and callback. Keep the original guest speed limit during these experiments.
