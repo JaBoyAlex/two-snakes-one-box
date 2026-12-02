@@ -1312,6 +1312,20 @@ A private follow-up queued loads behind a pending save and waited for the existi
 
 The same 12 states completed serial loads in the shipped dev.73 runner with Vulkan JIT and separate CPU/video threads, and with hybrid AOT and shared threads. In hybrid AOT with separate threads, both Vulkan and Direct3D 11 stalled after loading the second state with default graphics settings. With immediate XFB presentation it stalled on the eleventh, and with the experimental math and copy routing it stalled on the ninth. A source-built runner with the opt-in pacing patch inactive passed all 12 in one run, and a diagnostic rebuild from the same source passed two more. These results narrow the reproduced stall to the shipped hybrid/separate-thread path and leave the reason for the build difference unverified.
 
+### Pause and save during experimental draws
+
+The first pause test stopped the guest during an extra Dock draw. The following save did not produce a file while the guest stayed paused. The same private runner with extra draws disabled completed six paused save/load cycles. A revised private runner holds new extra draws on a pause request and checks from the video-field callback that the current draw has returned and any deferred save has left the queue before pausing the core.
+
+Headless Vulkan JIT with separate CPU and video threads completed six pause, save, load, and resume cycles on the revised runner. The guest clock stayed fixed while paused. After resuming, the framebuffer counter advanced by 131–155 over each 1.5-second sample. A save followed immediately by stop also finished and the process exited normally. All seven saves contained both original render instructions and empty diagnostic scratch memory.
+
+A second Vulkan JIT run queued a save before each pause and requested another after the pause took effect. All six cycles completed. The first 1.5 seconds after a resume advanced 1.235–1.501 guest seconds and 118–149 framebuffers. All 13 output saves passed the instruction and scratch-memory checks. The short post-resume windows include slowdown and do not establish sustained pacing.
+
+The publicly packaged dev.73 runtime loaded all seven files from the first run serially and advanced at the original clock after each load. The replay passed in both Vulkan JIT and hybrid mode with separate threads. This covers these pause and shutdown saves. The earlier repeat-load stall involved a different set of saves captured while running.
+
+The same runner in routed hybrid mode completed the first cycle when a new save was queued immediately before pause. The second pause exceeded its readiness timeout with separate CPU and video threads. With shared threads, the first resume advanced less than one guest second in the 1.5-second sample. The stock-timing hybrid control with separate threads completed all six cycles. The readiness and guest-speed failures keep the hybrid prototype experimental.
+
+### Further rendering validation
+
 Repeated model-matrix uploads also need more than the upload address for identity. In the existing Dock trace the tuple of caller, matrix address and GPU slot had a median of 12 distinct values for 78 position-matrix uploads. The flashback had seven for 20. Upload order matched between 624 of 625 consecutive Dock copies and 594 of 601 flashback copies. This supports collecting an ordered diagnostic sample, but a reusable rendering path needs model and instance identity when the draw order changes.
 
 The source-built diagnostic runner can hold scripted input by emulated video fields. In the opening movie, a 120-field hold completed in 2.10 seconds and the draw counter advanced by 62. The Dock control completed in 2.18 seconds and advanced by 120 draws. The elapsed time includes polling for the completion result. Both commands were also tested against a paused core and returned an error. This lets future comparisons vary the render cadence while keeping the input hold length on the original video clock.

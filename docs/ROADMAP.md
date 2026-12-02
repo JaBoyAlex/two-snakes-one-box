@@ -42,6 +42,7 @@ Use the existing checkpoints to reproduce and fix runtime faults during stabiliz
 
 - Fullscreen output follows the selected monitor's desktop resolution.
 - Add widescreen and ultrawide support. Validate 16:9, 21:9 and 32:9 in gameplay, codec calls, menus and cutscenes. Check camera framing, HUD placement and effects. Keep the original display mode available.
+- Expose the validated aspect ratio choices in RecompLauncher Game Settings.
 - Higher internal resolution preserves aspect ratio, HUD placement, movies and effects.
 - Measure GPU cost and test more than one graphics backend.
 
@@ -65,7 +66,7 @@ Read-only timing traces can run alongside baseline testing. The first private pr
 
 ## 7. Other platforms and extras
 
-- Add Discord Rich Presence with an on/off setting.
-- Add in-game button prompt presets for Xbox, PlayStation, Nintendo and GameCube controllers. Select a preset from the detected controller and let players override it manually.
+- Add Discord Rich Presence with an on/off setting in both standalone setup and RecompLauncher.
+- Add in-game button prompt presets for Xbox, PlayStation, Nintendo and GameCube controllers. Select a preset from the detected controller and let players override it in standalone setup or RecompLauncher.
 
 Linux/Steam Deck and macOS need native builds and hardware validation. Recomp Achievements is a later integration once reliable gameplay events are known.
