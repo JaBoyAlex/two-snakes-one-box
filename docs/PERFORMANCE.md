@@ -1577,6 +1577,8 @@ All four saved states contained the original guest instructions and empty diagno
 
 The Dock fixture snapshot supplied readable paired position and normal table pointers for 35 models seen in the binding trace. For all 70 eligible pairs, the distance between the table bases equaled the model asset’s joint count times the 48-byte position stride. The 18 represented assets included models with 1–99 joints. The two instances of the 95-entry character model shared the asset pointer and carried their own tables. This provides a candidate for qualifying palette layout and detecting asset replacement. The live prototype still uses the fixed 95-entry layout.
 
+The Underground Passage flashback snapshot matched the same model fields for 26 of 54 table bases inferred from the 48-byte stride. The matches covered 13 model instances, with 1–59 joints, and 30,092 of 603,208 candidate loads. This comparison joins a single checkpoint snapshot to a runtime trace. Live metadata is needed to determine how much of the remaining stream has the same layout.
+
 #### Remaining validation
 
 Prototype rendering directly from camera and animation evaluated at the presentation cadence, where the game's data supports it. Start with a known gameplay replay and an in-engine dialogue scene. Keep the original physics and script update schedule and audio clock, and verify motion, camera cuts, and dialogue timing with repeatable input. A higher simulation rate would require validating each frame-dependent update and callback. Keep the original guest speed limit during these experiments.
