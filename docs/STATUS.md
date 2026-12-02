@@ -248,6 +248,10 @@ The December 2 follow-up inspected the Vulkan swapchain as well as the Windows c
 
 The unmodified renderer produced configured 4:3 and 16:9 captures from the same Dock checkpoint. A private wide-render trial also scaled orthographic projections to preserve the HUD shape at 16:9 and 21:9. The trial widened the scene, but the radar clipping region did not follow its overlay and the Dock's side geometry showed discontinuities. The display option needs matching clipping and scene checks before it reaches RecompLauncher.
 
+### Cutscene framing
+
+The Underground Passage flashback and the Dock gameplay control both used a 512 × 448 framebuffer copy and a full-height perspective viewport with a matching scissor. In the flashback, the active picture occupied rows 96–1055 of the 1344-row captures in 4:3, 16:9 and raw-pixel output. The Dock used all 1344 rows. The flashback bars are already present when the game copies the frame for display. The exact masking operation remains unidentified. A full-screen mode needs to target that step while preserving the original camera, subtitles and fades. [Related implementation in mgs-snakes](https://github.com/gminustwo/mgs-snakes#whats-in-it)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.

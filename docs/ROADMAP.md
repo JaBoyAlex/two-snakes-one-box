@@ -42,6 +42,7 @@ Use the existing checkpoints to reproduce and fix runtime faults during stabiliz
 
 - Fullscreen output follows the selected monitor's desktop resolution.
 - Add widescreen and ultrawide support. Validate 16:9, 21:9 and 32:9 in gameplay, codec calls, menus and cutscenes. Check camera framing, HUD placement and effects. Keep the original display mode available.
+- Add an optional full-screen framing mode for real-time cutscenes. Verify camera cuts, subtitles and fades at each supported aspect ratio. Keep original framing available and preserve prerecorded movies at their source aspect ratio.
 - Expose the validated aspect ratio choices in RecompLauncher Game Settings.
 - Higher internal resolution preserves aspect ratio, HUD placement, movies and effects.
 - Measure GPU cost and test more than one graphics backend.
