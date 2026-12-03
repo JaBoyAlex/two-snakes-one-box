@@ -2215,6 +2215,32 @@ The next offscreen comparison skipped explicit framebuffer readback for the 77 p
 
 An aligned wait trace compared native framebuffer capture with the complete three-renderer workload. Original capture held 100.00% guest speed. The full workload held 92.25% and took 671 ms longer to finish the same 480 frames. Measured native GPU fence waits rose from 341 to 376 ms, including waits inside readback. The original capture logged 1,389 ms in throttle sleeps of at least 0.1 ms, and the full workload logged zero sleeps above that threshold. These are overlapping timing scopes from one pair. They identify the loss of frame headroom and leave most of the slowdown outside the measured native GPU fence waits. Both runs matched all 480 native checksums, 555 player samples and 18.19 seconds of aligned DSP audio.
 
+#### Appending contiguous GX commands in the decoder
+
+A separately instrumented 480-frame run recorded a median of 37,168 command callbacks and 933 copy batches per frame after excluding the bootstrap and shutdown. This showed that most callbacks only extended a batch that was already open. Per-callback timing reduced guest speed to 87.59%, so the speed comparison ran without that instrumentation.
+
+The private recorder now tries to extend the existing byte span inside the live decoder. The original recorder handles gaps, display-list boundaries and frame transitions. Both the ordinary and inline paths used reusable command and image slots and the same full-image and packet digest checks.
+
+| Command path | Guest speed over 480 frames | Guest speed after the first 60 |
+| --- | ---: | ---: |
+| Recorder call for each command | 92.20–94.34% | 94.05–96.05% |
+| Extend contiguous spans in the decoder | 93.99–96.10% | 95.75–97.92% |
+
+The inline path improved capture speed by 1.76–1.79 percentage points in the two opposite-order pairs. All four runs started on the same guest tick and matched the 1,440 full-image hashes, 479 command packet digests, all sampled replay timestamps, 555 player samples and at least 18.17 seconds of aligned DSP audio. This measures offscreen throughput on the Dock replay.
+
+#### Recycling the producer's command buffers
+
+The private capture worker returns each command buffer after publishing its packet. The producer can use that buffer on a later frame. Both candidate captures reused a buffer 477 times and grew a buffer in the handoff path once. The change was compared on top of inline command span recording.
+
+| Producer command buffers | Guest speed over 480 frames | Guest speed after the first 60 |
+| --- | ---: | ---: |
+| Ordinary handoff | 95.25–95.61% | 97.21–97.22% |
+| Return and reuse | 96.80–96.89% | 98.46–98.55% |
+
+The two opposite-order comparisons improved capture speed by 1.19–1.64 percentage points. The four same-start runs matched all 1,440 full-image hashes, 479 command packet digests, every sampled replay timestamp, 555 player samples and at least 18.36 seconds of aligned DSP audio. The workload still ran offscreen. Its startup and the remaining slowdown need evaluation on the live display path and through scene changes.
+
+A final same-start pair disabled the full-image and packet hashing instrumentation. Inline span recording and buffer reuse together raised overall guest speed from 95.41% to 97.26%. After the first 60 frames the comparison was 97.14% and 98.94%. The runs matched all 480 sampled framebuffer checksums per lane, replay timing, 555 player samples and 18.52 seconds of aligned DSP audio. This pair still ran offscreen and preserves the separate requirement to measure physical 165 Hz output at normal game speed.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
