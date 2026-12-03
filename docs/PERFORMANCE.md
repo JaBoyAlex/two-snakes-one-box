@@ -2019,6 +2019,14 @@ The two delayed runs completed all 60 readbacks per renderer. Reading and copyin
 
 The delayed handoff did not give a repeatable gain in submission rate. It also increased the reported age of the images, which the delayed path timestamps when the copy enters the queue and the synchronous path timestamps after readback. These timings measure software submissions. Guest speed during the active capture window remains well below real time.
 
+#### Comparing only writable parts of vertex ranges
+
+The private recorder previously compared an entire vertex range when any page in it was writable. This variant compares consecutive writable bytes and skips protected pages already verified against the shadow copy. When it finds a change, it still records the full original update at the same command position. In two 60-frame Dock runs, the variant compared 275–276 MB of the 3.56 GB of ranges it handled. This count excludes the full-page checks used to arm protection and the short ranges that still use the original path. A separate audit compared 747,208 ranges judged equal against the full byte range and found no mismatch. All 133 armed pages were restored when capture ended.
+
+Two order-reversed pairs used the 165 Hz monitor with the same 1× Vulkan producer and both pose renderers. The variant sustained 68.71–69.69% guest speed during capture and submitted 137.52–138.91 presents/s. The original range check sustained 67.80–69.38% and submitted 135.39–138.51 presents/s. The ranges overlap, and the trial stays private. Both pairs matched all 555 sampled player states and at least 18.63 aligned seconds of DSP audio. The same-start pair matched all 59 command packets and all 60 framebuffer checksums in all three lanes. Across the other runs, the first shared pose frame could differ with capture startup. The original framebuffer checksums and the later common pose checksums matched.
+
+In a profiled pair with the pose processes removed, median dependency memory time fell from 13.61 to 12.50 million timestamp-counter ticks per frame. Time inside the page tracker rose from 2.28 to 3.00 million ticks. The profile timed individual comparisons and measured 62.13% and 64.89% guest speed for the original and updated paths, respectively. All 58 common original framebuffer checksums matched.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
