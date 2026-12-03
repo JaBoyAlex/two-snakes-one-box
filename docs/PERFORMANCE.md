@@ -1827,6 +1827,16 @@ Two offscreen 1× Vulkan passes ran the same Hangar input at original cadence an
 
 The reverse-order pass matched all 555 player state samples, 576 ordinary render calls over 9.61 guest seconds and at least 9.03 aligned seconds of DSP audio at every target. The 60 Hz target added zero renders over that span. The 75 Hz and 90 Hz targets added 116 and 158 draws with changed poses, respectively. All runs finished the route and shut down normally. These are offscreen frame counts. Display delivery and pacing at those targets remain open.
 
+#### Pose history across room loads
+
+The private renderer now assigns a new identifier when the CPU observes a change in scene eligibility and puts it in the graphics command stream. The video thread clears the old model poses when it receives the identifier. A scene that requires fresh poses becomes eligible for extra draws when two consecutive ordinary copies contain poses under that same identifier. A room boundary also cancels any extra draw the CPU previously admitted.
+
+At the Tank Hangar checkpoint, the updated build matched all 555 player state samples and all 29 ordinary images against original cadence. All three sampled extra images changed by 217–314 pixels. The two runs matched 8.77 aligned seconds of DSP samples, completed the controller sequence and exited normally. The Hangar elevator route remains open. The live boundary check uses the established Dock-to-Heliport replay.
+
+The offscreen hybrid Vulkan pair replayed 5,746 controller fields through the live Dock elevator change and the Heliport Codec. Both decoded 1,204 ordinary copies between the Dock and Heliport scene markers and another 239 during the later ineligible section. The adaptive run decoded zero extra copies in both sections. Every added draw after either Heliport marker followed two consecutive ordinary copies containing poses under the new identifier. Across the two Heliport intervals, 53 of 54 added copies contained changed poses.
+
+The runs matched all 357 player samples with identical guest ticks, including all 90 fields of the final walk, and matched 95.39 seconds of aligned DSP audio sample for sample. Four player samples per run had different ticks and were excluded. Both used the same executable and controller sequence, and both exited normally. The Dock path still has its original eligibility rule, which can admit an extra before two poses during initial boot or restore.
+
 #### Dock with explicit GPU synchronization
 
 A Vulkan hybrid Dock pair then used `SyncGPU=True` with the 546-field route. Both decoded 713 ordinary copies over 11.90 matched guest seconds. The adaptive trial decoded 80 extras and reached 66.83 new offscreen framebuffers/s versus 60.35 in the control. Both sustained about 100.5% guest speed and exited normally. The adaptive run recorded one of 49 speed samples below 95%. Its process CPU cost was 1,548 ms per guest second compared with 1,518 for its control. The earlier deterministic-FIFO adaptive pair used 926–927 ms per guest second and reached 78.44–79.36 offscreen frames/s. The synchronization mode trades throughput for compatibility in these samples.
