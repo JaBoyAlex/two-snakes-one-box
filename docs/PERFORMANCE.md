@@ -2282,6 +2282,28 @@ Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5
 
 The original and adaptive runs finished the route. The fixed-cadence run missed the end of the input sequence in the measurement window. It recorded 6.78 seconds waiting on GPU fences in a 13.80-second window, compared with 0.90 seconds in 13.85 seconds at original cadence and 1.18 seconds in 17.81 seconds for the adaptive run. The mixed background workload prevents attributing that slowdown to the draw policy alone. The low per-process GPU utilization alongside long synchronization waits shows why aggregate utilization cannot identify the limiting step. The main-monitor target is 165 new frames per second at the original game clock, with approximately 6.06 ms between displayed frames.
 
+#### Dock command capture and renderer thread cost
+
+In a private four-run comparison at 1× Vulkan, compiling the snapshot loop without the optional equality caches took 2.00–2.04 seconds to resolve reads over 480 source frames. The ordinary loop took 1.89–2.05 seconds in the two controls, with the same 12.34 million precise comparisons. Starting at frame 60, the specialized loop took 513–564 ms of modeled buffering at 165 Hz and the control took 192–515 ms. The baseline keeps the ordinary loop. All four runs matched the 479 command packet digests, all 1,440 full-image hashes, replay timing, 555 player samples and at least 18.14 aligned seconds of DSP audio.
+
+A separate run with original framebuffer capture alone held 100.01% guest speed after frame 60 and used 0.94 logical CPUs. With recording and both pose renderers active, four replays held 90.87–91.61% in the same guest interval. Windows reported 1.25–1.31 logical CPUs of producer work, including 0.35–0.38 for the video thread and 0.23–0.26 for the snapshot worker. Each pose process used 0.25–0.30 logical CPUs. Lowering pose process priority moved the two guest-speed results in opposite directions relative to the paired controls. All four replays matched packet digests, full-image hashes, replay timing, sampled player state and at least 18.06 aligned seconds of DSP audio. The game clock slowed while this pipeline used less than two logical CPUs in aggregate.
+
+For those four runs, the 95th-percentile delay from frame production to reader observation was 14.69–15.16 ms across the three lanes. The capture reader sleeps for 1 ms when it finds no ready frame, and the measured delays exceed two 165 Hz refresh intervals. Those observation timestamps enter the deadline model along with the slowdown of the producer.
+
+#### Waking the compositor when a frame is published
+
+The private shared-image producer now signals a Windows auto-reset event after storing a frame and publishing its sequence number. The compositor checks all three lanes before waiting again. A single signal can cover several available frames. The delayed-reader, 165 Hz frame selection and reader-shutdown checks all passed with reusable slots and event wakeups.
+
+In two opposite-order pairs on the same 1× Vulkan build, the 95th-percentile delay from frame production to reader observation fell from 14.63–15.25 ms across the three lanes to 0.17–0.20 ms. The event runs ran at 91.12–92.61% guest speed after frame 60 and the polling controls ran at 92.61–92.80%. All four runs matched 479 command packet digests, 1,440 full-image hashes, replay timing, 555 player samples and 18.16 aligned seconds of DSP audio.
+
+The modeled buffer for all Dock refresh deadlines at 165 Hz was 582–709 ms with the event and 581–592 ms with polling. The producer's sustained time deficit was larger than the compositor delay that the event removed. These were offscreen captures, with no hardware scanout measurement.
+
+#### Isolating the Dock command recorder from pose rendering
+
+Two 480-frame captures ran without pose renderers, with one full-pipeline replay between them. The capture-only harness reserves a fixed slot for each packet and commits only the pages it writes. The full pipeline reuses slots after the pose readers retire them, so this comparison includes the transport difference. Both capture-only runs produced 479 matching command digests at 94.16–94.38% guest speed after frame 60. The full pipeline measured 90.96%. All three runs matched the 480 native framebuffer checksums, 555 player samples and at least 18.19 aligned seconds of DSP audio.
+
+The capture-only runs used 0.37–0.39 logical CPUs on the producer's video thread and 0.26–0.30 on its snapshot worker. In the original-framebuffer run, the video thread used 0.21 and the game held 100.01% guest speed. The gap is present with no pose rendering, which puts recorder work on the critical path for the Dock benchmark.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
