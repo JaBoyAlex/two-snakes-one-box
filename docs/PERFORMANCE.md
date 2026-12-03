@@ -1986,6 +1986,26 @@ A version that retries unavailable pages on the next field verified 443,749 reus
 
 A diagnostic rebuilt the guest's address mappings during capture. The cache restored all 86 protected pages before the rebuild and the native runner finished the route using byte comparisons. Of the three paired packet replays, the initial cache and the retry variant matched all 59 and 60 common 512 × 448 frames pixel for pixel. The rebuild trial matched all 58 common frames. All three matched the control's 555 player-state samples and 18.01 seconds of aligned DSP audio. The private result covers the scripted Dock route. Live original-speed capture and stable 165 Hz delivery remain open.
 
+#### Capture dependencies from the live GX decoder
+
+The private recorder now has a path that takes indexed loads and vertex layout information from the live GX decoder. It captures memory updates at the same command positions, copies the original command bytes, and uses the hardware-facing CP state to identify the source arrays. The comparison kept layout caching and write-aware page reuse enabled in both modes.
+
+Across two order-reversed comparisons, the live decoder sustained 68.52% and 69.81% of the original guest speed during the 60-frame capture. The controls that decoded commands a second time sustained 61.86% and 63.57%. The pair that started on the same guest tick produced 59 byte-identical streamed packets. Every packet matched in command bytes, memory update positions and data.
+
+A separate variant captured the actual matrix bytes returned by the deterministic GPU FIFO. It invalidated the vertex cache if recording those bytes changed a protected region in the recorder's shadow. The two trials sustained 62.68% and 48.08% during capture. The single-pass run between them reached 67.20%. Both matrix-source trials produced the same packets for all 59 common timestamps. Recording the consumed bytes verified a source for exact transform capture, with higher overhead in these trials.
+
+A follow-up rearmed vertex pages after a write on the next frame. The audit verified 462,803 candidate ranges with no mismatch. Rearming brought the count of tracked write faults from 52 to 898–934 over 60 frames. The additional reuse failed to exceed the best single-pass runs.
+
+An offscreen control separated synchronous XFB readback from the capture cost. Four consecutive runs alternated direct Vulkan texture copies, synchronous readback twice, and a return to texture copies. With the decoder and vertex cache enabled in each run, capture without CPU pixel transfer sustained 82.34–83.45% guest speed. Synchronous readback sustained 77.39–79.68%. The timing-only run used a placeholder for the compositor input and measured the native producer. GPU-only frame handoff and live 165 Hz delivery remain open.
+
+#### Cache lookup overhead with both renderers active
+
+On the 75 Hz secondary monitor, the compositor delivered roughly 14 presents/s in repeated runs with write tracking enabled. The single-pass decoder without write tracking delivered 60.77 presents/s and the repeat-decoder control reached 57.85. Profiling the protected cache measured a median 189 million timestamp-counter ticks per captured frame. The cache repeatedly queried an unset diagnostic environment variable while checking protected pages.
+
+Reading that setting once reduced the median cache time to 2.41–2.44 million timestamp-counter ticks per frame. The two instrumented reruns reached 53.67–54.41 successful present calls/s while the game ran at 62.47–62.95% during capture. The previous profiled run reached 13.39 presents/s at 16.82% game speed. Both fixed runs matched all 555 sampled player states and at least 18.48 seconds of DSP audio against their controls. Each of the three render lanes matched the prior profiled run's framebuffer checksums at the common source ticks after its first shared frame. Capture startup differed by one or two source frames.
+
+An uninstrumented pair on the same 75 Hz display kept the single-pass decoder enabled. With the fixed cache, the compositor delivered 59.87 present calls/s, missed 28 input deadlines and sustained 68.06% guest speed during capture. With the cache disabled, it delivered 55.05 calls/s, missed 35 input deadlines and sustained 63.37% guest speed. This pair measures the private three-process prototype and software submission cadence. Stable 165 Hz needs substantially lower capture overhead and verified scanout on the primary display.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
