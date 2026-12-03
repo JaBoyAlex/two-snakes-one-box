@@ -1928,6 +1928,16 @@ A private replay mode ran each complete command span directly through the graphi
 
 After warmup, the slowest 120-frame blocks in the two direct runs averaged 183.31 and 176.19 frames/s. On the secondary 75 Hz display, four tagged 2389 × 1792 images matched pixel for pixel across two standard shared-thread runs and two direct runs. The measurements establish headroom for this recorded sequence. Live independent draws still need a way to own the scene data, stay isolated from gameplay writes, and present consistently on the 165 Hz display.
 
+#### Live graphics handoff during the Dock route
+
+The native runner captured 60 ordinary 1× Vulkan Dock command packets and transferred their contents to a separate Vulkan process. A bounded producer queue passed each finished packet to a writer thread. The consumer applied the ordered memory updates in its own address space and decoded the commands without executing the game's PowerPC code.
+
+Starting the consumer after capture began put it about seven seconds behind. Starting it first with an initialized graphics context let it consume the packets as the game produced them. The median time from capture to the end of direct decoding was 16.51 ms over 59 streamed packets. Packet 1 took 117.54 ms. Across packets 7–59 the median was 16.31 ms, with a 19.62 ms 95th percentile. The native run completed the route at 98.87% sustained guest speed, compared with 99.81% in its control. All 555 player samples and 14.07 seconds of aligned DSP audio were identical.
+
+A windowed variant transferred ownership of its completed command buffer and kept only the bootstrap frame in the recorder's archive. On the 75 Hz secondary monitor, the consumer decoded all 60 packets and reported 58 new presenter frames. Four tagged 597 × 448 images matched pixel for pixel against offline replay of the same packets. The test completed the route with 555 matching player samples and 10.36 seconds of identical DSP audio. The median handoff took 22.92 ms. The producer sustained 78.64% guest speed, compared with 90.97% in its control, under variable host load. The multiple graphics processes and the presentation costs were combined in that comparison. One earlier attempt stopped on a packet read failure even though the completed file validated afterward. The current prototype allows a bounded retry and its completed run needed none.
+
+The live tests establish ordered ownership and rendering of ordinary frames across the process boundary. Generating additional poses in live gameplay and scheduling them with low enough overhead for 165 Hz remain open.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
