@@ -1807,6 +1807,18 @@ On the primary 165 Hz display, the original-cadence Heliport title read 59.9–6
 
 The Windows x64 runner built from the public patch stack also completed a nine-second Vulkan Heliport route and exited normally. All 36 title samples read 59.9 or 60.0 Render FPS at 100% displayed game speed.
 
+#### Tank Hangar balcony
+
+The standard Windows runner loaded the first-visit Tank Hangar card save, left the duct and reached the balcony. Both offscreen Vulkan trials restored the resulting checkpoint and started the same 372-field controller sequence on the same guest tick. They completed the route and exited normally. Snake moved about 2,986 world units. Both trials matched player identity, both sampled position records, life and the sampled render-state word bit for bit at all 555 guest ticks.
+
+All 29 paired ordinary frames matched pixel for pixel at 1×. The three sampled extra frames differed from their corresponding ordinary frames by 217–314 pixels. Both runs decoded 581 ordinary copies over 9.69 matched guest seconds. The adaptive run added 82 copies with changed poses. Their DSP output matched across 9.81 aligned seconds.
+
+On the primary 165 Hz display, windowed Vulkan reported **77.86 first-pixel-out events/s** from 996 of 1,002 adaptive submissions versus 59.90 from 766 of 766 at original cadence. The runs matched 765 ordinary copies in the shared interval and 12.71 aligned seconds of DSP audio. The adaptive run added 235 changed-pose copies. Both sustained approximately 100% guest speed and recorded no Windows audio discontinuity or timestamp gap above 2 ms. The longest reported display interval was 36.36 ms with extra draws and 24.24 ms at original cadence.
+
+An offscreen Direct3D 11 pair ran in reverse order and also matched all 555 player samples and all 29 ordinary images. Both sampled extra images differed from their corresponding ordinary images. The runs matched 582 ordinary copies and 9.92 aligned seconds of DSP samples. The adaptive run added 75 changed-pose copies. Both runs logged native dispatch and exited normally.
+
+A windowed Vulkan pair at 4× on the same display reached 85.60 first-pixel-out events/s from 1,095 of 1,103 adaptive submissions, compared with 59.96 events/s from 767 of 767 control submissions. Both sustained approximately 100% guest speed and matched 766 ordinary copies and 12.78 aligned seconds of DSP audio. The adaptive run added 336 changed-pose copies. The longest reported display interval was 36.36 ms versus 30.30 ms. Neither run recorded a Windows audio discontinuity or gap above 2 ms. The 1× and 4× pairs ran in opposite orders, so the difference between adaptive rates does not establish a throughput improvement from raising resolution. Other Hangar viewpoints and a live room transition remain open.
+
 #### Dock with explicit GPU synchronization
 
 A Vulkan hybrid Dock pair then used `SyncGPU=True` with the 546-field route. Both decoded 713 ordinary copies over 11.90 matched guest seconds. The adaptive trial decoded 80 extras and reached 66.83 new offscreen framebuffers/s versus 60.35 in the control. Both sustained about 100.5% guest speed and exited normally. The adaptive run recorded one of 49 speed samples below 95%. Its process CPU cost was 1,548 ms per guest second compared with 1,518 for its control. The earlier deterministic-FIFO adaptive pair used 926–927 ms per guest second and reached 78.44–79.36 offscreen frames/s. The synchronization mode trades throughput for compatibility in these samples.
