@@ -2065,6 +2065,19 @@ In two order-reversed pairs with shared-memory command transport, this variant r
 
 The audit found zero mismatches in 749,017 full-range comparisons and restored all 246 armed pages. In the same-start comparison all 59 packets and all 60 framebuffer checksums per lane matched. Both performance pairs matched 555 player samples and at least 18.48 seconds of aligned DSP audio. The broader protection stays out of the working prototype.
 
+#### Batching contiguous commands during capture
+
+The private live recorder now copies contiguous command spans from the deterministic graphics decoder. It flushes at display-list and decoder buffer boundaries and before handing off a finished frame. Memory updates retain their position in the full command stream, including bytes waiting to be copied.
+
+| Command copying | Guest speed during capture | Observed display IDs/s | 95th-percentile display interval |
+| --- | ---: | ---: | ---: |
+| One copy per command | 66.61–66.76% | 125.33–127.61 | 18.18 ms |
+| Contiguous spans | 68.43–69.52% | 132.50–132.68 | 12.12–13.64 ms |
+
+Four order-reversed 1× Dock runs used both Vulkan pose renderers, the shared-memory handoff and the 165 Hz main monitor. The same-start comparison matched all 59 command packets and all 60 framebuffer checksums in each render lane. All four runs matched all 555 sampled player states and at least 18.64 seconds of aligned DSP audio. After the first six streamed packets, every packet reached both rendered poses within 11 ms in these runs.
+
+In a separate profiled pair, the median number of command-buffer copies per frame fell from 37,180 to about 943. Measured copy time fell from 2.09 million to 0.59 million timestamp-counter ticks per frame. The timers measure the copies themselves. Dependency memory checks still used 12.82 million ticks per frame in the batched run. The private deterministic capture path retains batching for further tests.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
