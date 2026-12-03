@@ -49,6 +49,7 @@ WINDOWS_INLINE_NOTICES = (
     'FreeSurround/source/KissFFT.cpp',
 )
 PATCH_PREREQUISITES = {
+    'moderngekko-title-render-fps.patch': ('moderngekko-title-game-speed.patch',),
     'moderngekko-windows-per-monitor-dpi.patch': ('moderngekko-windows-utf8-paths.patch',),
     'moderngekko-skip-duplicate-game-inspection.patch': ('moderngekko-disc-pair.patch',),
     'moderngekko-cache-asset-relative-paths.patch': ('moderngekko-windows-asset-hash.patch',),
@@ -117,7 +118,6 @@ def main():
     apply_patch(source, 'moderngekko-skip-duplicate-game-inspection.patch')
     apply_patch(source, 'moderngekko-automatic-display.patch')
     apply_patch(source, 'moderngekko-direct3d11-settings.patch')
-    apply_patch(source, 'moderngekko-title-game-speed.patch')
     apply_patch(source, 'moderngekko-title-render-fps.patch')
     apply_patch(source, 'moderngekko-windows-per-monitor-dpi.patch')
     apply_patch(source, 'moderngekko-create-shader-cache.patch')
