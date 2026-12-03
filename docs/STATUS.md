@@ -320,6 +320,14 @@ GitHub published dev.76 as a Windows development release on December 2. GitHub's
 
 RecompLauncher's live release feed lists dev.76 first. Its Windows download URL points to the GitHub release asset and its SHA-256 matches the archive tested above. The public listing is reachable. [RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box)
 
+## Windows dev.77 setup and display candidate
+
+A dev.76 portable setup report showed a 251-character CMake compiler-probe object directory. Ninja failed to create the response file before the compiler could run. A 110-character installation path on the local Windows 11 machine produced the same type of CMake warning. That machine had Windows long-path support enabled and the original setup still completed.
+
+For a deep install, setup now uses a per-run temporary workspace for the generated code and CMake build. It copies the linked module into the existing cache and verifies the cache on subsequent runs. In the same nested portable install, the CMake binary path fell from 192 to 52 characters. A forced rebuild completed in 90.5 seconds without the CMake path warning, and repeat setup reused the module in 6.2 seconds. No system settings were edited.
+
+The packaged Play entry point received both desktop and Big Picture launcher settings. Desktop Borderless and Big Picture Automatic used a 2560 × 1440 Vulkan swapchain. Desktop Automatic and Big Picture Window reopened the saved 1366 × 768 outer window and matched its 1346 × 705 client size. The packaged window title showed Render FPS. The Back/View shortcut produced the intended Start+A combination in a virtual SDL controller test with the option enabled, and neither button with it disabled. Testing on the original Vulkan reporter's display and with a physical controller remains open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
