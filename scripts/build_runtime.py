@@ -135,6 +135,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-codec-shortcut.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-count-new-render-fps.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-recovery.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-win32-local-rtc.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-win32-client-extent.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-diagnostics.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-skip-intro.patch')
