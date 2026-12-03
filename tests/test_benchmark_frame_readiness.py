@@ -40,3 +40,24 @@ class FrameReadinessTests(unittest.TestCase):
             capture.write_text('image,0,0,2,1,4,a\nready,0,1,8,10,12\n', encoding='ascii')
             with self.assertRaisesRegex(ValueError, 'cover different frames'):
                 read_frames(capture)
+
+    def test_timing_only_counts_misses_without_image_change_metrics(self):
+        with TemporaryDirectory() as temporary:
+            capture = Path(temporary) / 'timing.csv'
+            capture.write_text(
+                'ready,0,0,0,0,0\n'
+                'ready,1,1,1,0,5000\n'
+                'ready,2,1,2,0,3000\n'
+                'ready,0,1,3,0,3000\n',
+                encoding='ascii',
+            )
+            frames = read_frames(capture, timing_only=True)
+            selected = schedule(frames, 0, 1000, 1000)
+            self.assertEqual(evaluate(selected, 1000, [1, 4], 0), {
+                'selected_refreshes': 4,
+                'required_start_buffer_ms': 4,
+                'buffers': [
+                    {'buffer_ms': 1, 'missed_input_deadlines': 1},
+                    {'buffer_ms': 4, 'missed_input_deadlines': 0},
+                ],
+            })

@@ -17,10 +17,10 @@ class Frame:
     guest_tick: int
     source_us: int
     observed_us: int
-    image_key: tuple[int, int, int, str]
+    image_key: tuple[int, int, int, str] | None
 
 
-def read_frames(path):
+def read_frames(path, *, timing_only=False):
     images = {}
     times = {}
     with path.open(newline='', encoding='ascii') as source:
@@ -28,6 +28,8 @@ def read_frames(path):
             if not row or row[0] not in ('image', 'ready'):
                 continue
             kind, lane, sequence, *values = row
+            if timing_only and kind == 'image':
+                continue
             key = int(lane), int(sequence)
             records = images if kind == 'image' else times
             if key in records:
@@ -37,14 +39,14 @@ def read_frames(path):
                 records[key] = (int(width), int(height), int(stride), digest)
             else:
                 records[key] = tuple(map(int, values))
-    if images.keys() != times.keys():
+    if not timing_only and images.keys() != times.keys():
         raise ValueError('image checksums and readiness records cover different frames')
     frames = {}
     for key, (tick, source, observed) in times.items():
         if observed < source:
             raise ValueError(f'observation precedes image production for {key}')
         # Distinguish changes in image dimensions even if the sample hashes agree.
-        frames[key] = Frame(*key, tick, source, observed, images[key])
+        frames[key] = Frame(*key, tick, source, observed, images.get(key))
     return frames
 
 
@@ -87,7 +89,7 @@ def evaluate(selected, refresh_hz, buffers_ms, margin_ms):
     period_us = 1_000_000 / refresh_hz
     deadlines = [origin_us + i * period_us - margin_ms * 1000 for i in range(len(selected))]
     complete = [frame.observed_us - deadline for frame, deadline in zip(selected, deadlines)]
-    expected_changes = sum(left.image_key != right.image_key for left, right in zip(selected, selected[1:]))
+    with_images = all(frame.image_key is not None for frame in selected)
 
     def simulate(delay_ms):
         misses = 0
@@ -100,19 +102,26 @@ def evaluate(selected, refresh_hz, buffers_ms, margin_ms):
             if previous is not None and frame.image_key != previous:
                 changes += 1
             previous = frame.image_key
-        return {'buffer_ms': delay_ms, 'missed_input_deadlines': misses, 'image_changes': changes}
+        report = {'buffer_ms': delay_ms, 'missed_input_deadlines': misses}
+        if with_images:
+            report['image_changes'] = changes
+        return report
 
-    return {
+    report = {
         'selected_refreshes': len(selected),
-        'ideal_image_changes': expected_changes,
         'required_start_buffer_ms': round(max(0, max(complete)) / 1000, 3),
         'buffers': [simulate(delay) for delay in buffers_ms],
     }
+    if with_images:
+        report['ideal_image_changes'] = sum(
+            left.image_key != right.image_key for left, right in zip(selected, selected[1:]))
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('capture', type=Path, help='CSV with image hashes and reader readiness timestamps')
+    parser.add_argument('capture', type=Path, help='capture CSV with reader readiness timestamps')
+    parser.add_argument('--timing-only', action='store_true', help='measure deadlines without image hashes')
     parser.add_argument('--refresh-hz', type=int, default=165)
     parser.add_argument('--guest-tick-hz', type=int, default=486_000_000)
     parser.add_argument('--first-sequence', type=int, default=0, help='first native frame to schedule')
@@ -125,7 +134,8 @@ def main():
     if any(not math.isfinite(delay) or delay < 0 for delay in [args.margin_ms, *buffers]):
         parser.error('margin and buffers must be finite and nonnegative')
     try:
-        selected = schedule(read_frames(args.capture), args.first_sequence, args.refresh_hz, args.guest_tick_hz)
+        frames = read_frames(args.capture, timing_only=args.timing_only)
+        selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms)

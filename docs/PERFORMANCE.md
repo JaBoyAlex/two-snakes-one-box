@@ -2257,6 +2257,8 @@ The frame-readiness benchmark uses the native XFB guest ticks for the original t
 
 Run `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --first-sequence 60 --refresh-hz 165 --buffer-ms 50` against a private compositor trace. Its records are `image,LANE,SEQUENCE,WIDTH,HEIGHT,STRIDE,HASH` and `ready,LANE,SEQUENCE,GUEST_TICK,SOURCE_US,OBSERVED_US`. The timestamps share a monotonic host clock. Lane 0 is the native image, and lanes 1 and 2 contain the two renders leading up to that source frame.
 
+Add `--timing-only` for a trace with readiness records alone. This measures missed input deadlines and the required buffer while leaving out image-change counts.
+
 | Offscreen replay | Modeled buffer for every 165 Hz deadline | Buffer when the model starts at frame 60 | Image changes after frame 60 with all input ready |
 | --- | ---: | ---: | ---: |
 | Dock movement | 494.45 ms | 312.42 ms | 1,136 of 1,153 intervals |
@@ -2315,6 +2317,25 @@ With both pose renderers and full-image audits active, guest speed was 92.19% wi
 Two further paired runs collected the reader's observation timestamps with the packet and full-image audits disabled. Compact records raised guest speed from 91.19% to 92.83% and from 90.28% to 92.95% after frame 60. The 165 Hz model's required buffer fell from 699–777 ms to 557–564 ms. The four replays matched all 1,440 sampled image checksums and replay timestamps, 555 player samples and at least 17.93 aligned seconds of DSP audio. The production deficit still exceeds the model's 50 ms test buffer.
 
 At Heliport, the ordinary and compact layouts held 100.15% and 100.11% guest speed after frame 60, respectively. Both met all 1,154 modeled 165 Hz refresh deadlines with a 50 ms buffer. The minimum modeled buffer grew from 26.23 to 41.43 ms in this pair. All 479 packets, 1,440 full-image hashes, replay timestamps, 555 player samples and 17.08 aligned seconds of DSP audio matched. The compact layout is available in the private benchmark. These offscreen results leave physical 165 Hz output and longer gameplay coverage open.
+
+#### Expiring cached snapshot comparisons by generation
+
+The private snapshot worker tested advancing a generation when an immediate read can replace bytes in the replay shadow. Each cache key contains its generation and the full range. The worker clears the table before reusing a generation. The previous cache cleared the table after every immediate update.
+
+In five capture-only Dock runs, the generation cache avoided the same 3.51 million repeat comparisons as the previous cache. Total resolve time over 479 packets was 1.80–1.85 seconds with generations, 2.52 seconds when clearing on every immediate update, and 1.90–1.91 seconds with no cache. The two generation runs held 98.77% and 100.99% guest speed after frame 60. The no-cache runs held 99.96–100.50%, so the worker savings did not establish a repeatable game-speed gain. All five runs matched 479 packet digests, 480 native framebuffer checksums, 555 player samples and at least 18.59 aligned seconds of DSP audio.
+
+#### Recording vertex dependencies together for each primitive
+
+The private recorder now has a path that reads the current graphics registers and command position once per primitive. It appends the ordered vertex dependencies directly to the compact pending-read buffer. This path applies to the cached vertex layout when the dependencies all use the frame-boundary snapshot. The existing path handles sparse index ranges, display-list bounds reuse and instrumentation.
+
+Two opposite-order pairs used the same executable and checkpoint with both pose renderers at 1× Vulkan. All four runs matched 479 command packet digests, 1,440 full-image hashes, replay timestamps, 555 player samples and at least 18.05 aligned seconds of DSP audio.
+
+| Recorder | Guest speed after frame 60 | Required buffer for all modeled 165 Hz deadlines |
+| --- | ---: | ---: |
+| Per-component recording | 90.21–90.44% | 763–783 ms |
+| Per-primitive recording | 93.34–93.60% | 504–530 ms |
+
+The matching Heliport pair held 100.27% and 100.31% game speed after frame 60. Both met all 1,154 modeled 165 Hz deadlines with a 50 ms buffer. The pair matched 479 command packets, 1,440 full-image hashes, replay timing, 555 player samples and 17.04 aligned seconds of DSP audio. The Dock's measured frame supply still fell behind the original game clock. These results measure the offscreen pipeline and frame readiness.
 
 #### Tank Hangar display pacing under host load
 
