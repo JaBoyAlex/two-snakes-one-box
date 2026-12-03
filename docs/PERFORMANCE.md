@@ -2109,6 +2109,23 @@ Both sparse runs started on the same guest tick as the original capture control 
 
 A follow-up sent whole changed pages at packet start. One run reduced worker time to 709 ms and raised streamed bytes from 279 to 334 MB over the capture window. The game sustained 88.08% guest speed and the compositor submitted 153.17 presents/s. Offline replay matched all 240 complete framebuffers at both pose fractions. The reordered path changed 238 of 240 replay tick stamps in each lane. The ordered sparse path retains its original replay timing and the higher measured throughput.
 
+#### Reusing comparisons in the snapshot worker
+
+The private worker tried caching the exact ranges it had already compared and recording which 64-byte blocks differed within each page. The latter reduced exact range comparisons from 6.38 million to about 5.43 million per 239 packets. Its two runs spent 944–996 ms resolving updates, versus 1,022–1,070 ms without either cache. The exact-range cache avoided about 1.85 million repeated lookups but raised the total worker time to 1,399 ms. Using both caches took 1,319 ms.
+
+The block cache submitted 150.27–153.72 presents/s at 86.20–88.23% guest speed. The controls submitted 151.26–154.61 at 86.71–88.38%. Within the same-start comparisons, all 239 packets and all 240 framebuffer checksums per lane matched. The different-start repeat matched all common native images and all later common pose checksums after its first shared frame. All six runs matched 555 player samples and at least 18.19 seconds of aligned DSP audio. The prototype keeps the simpler comparison path.
+
+#### Writing resolved updates directly into shared packets
+
+The private worker wrote each resolved update into the mapped packet as soon as it determined the bytes had changed. The readers still received only finished packets in the original format. In the same-start comparison, the two direct runs spent 1,153–1,159 ms resolving and publishing 239 packets, versus 1,193 ms with the temporary copy. Both matched all 239 packet payloads and all 240 framebuffer checksums in each lane. All four runs matched 555 player samples and at least 18.03 seconds of aligned DSP audio.
+
+| Packet output | Guest speed during capture | Successful present calls/s | Input deadlines missed |
+| --- | ---: | ---: | ---: |
+| Temporary update buffer | 82.91–86.81% | 144.50–151.29 | 170–210 |
+| Direct mapped writes | 87.56–87.91% | 152.52–152.85 | 145–154 |
+
+One control began capture three guest frames later. The same-start comparison puts the gain at 1.23–1.56 present calls/s. The worker still needs to resolve dependencies before each packet is ready. DXGI returned no usable display IDs in the paired runs, and a follow-up desktop-duplication trace opened the primary output but observed no desktop frames during its sampling window.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
