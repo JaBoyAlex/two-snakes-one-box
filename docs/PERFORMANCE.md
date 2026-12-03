@@ -2094,6 +2094,21 @@ An offline replay of the same 239 streamed packets moved the vertex updates to t
 
 A separate live 240-frame audit compared the recorded update data with native memory at frame handoff. All 22,350 vertex and 318,624 transform updates matched. This checks the recorded ranges in the sampled Dock route. An independent snapshot producer still needs to collect the bytes, deliver them on time and preserve output across scene transitions.
 
+#### Resolving vertex dependencies from frame-boundary snapshots
+
+The private producer kept dependency addresses and their command positions, and copied the source bytes at frame handoff. A worker compared the snapshot with the previous replay state and emitted the ordered updates. Texture data and other reads that still needed the current bytes were copied at their original command positions. The two live controls using the original capture path sustained 82.53–84.29% guest speed. The first full-memory worker comparison reproduced the later packets and roughly doubled the packet-to-pose latency.
+
+Two order-reversed pairs reused the same worker and compared copying all of GameCube main memory with copying only its referenced pages. Each of the 239 streamed snapshots used 24 MiB in the full path and averaged 1.05 MiB in the sparse path. The native producer's total time acquiring those snapshots fell from 345–357 ms to about 38 ms. The worker still spent about 1.0 second per capture resolving individual ranges.
+
+| Snapshot source | Guest speed during capture | Successful present calls/s | Input deadlines missed |
+| --- | ---: | ---: | ---: |
+| Full main memory | 81.65–82.15% | 142.79–143.73 | 202–206 |
+| Referenced pages | 88.95–89.26% | 154.98–155.31 | 155 |
+
+Both sparse runs started on the same guest tick as the original capture control and matched all 239 command packets and all 240 framebuffer checksums in each of the three render lanes. The native path also matched the 555 player samples and 18.05 aligned seconds of DSP audio. The primary monitor was configured at 165 Hz. DXGI returned no usable display IDs in these runs, so the rates measure software submissions. The sparse worker remains private while the remaining cost and scene coverage are evaluated.
+
+A follow-up sent whole changed pages at packet start. One run reduced worker time to 709 ms and raised streamed bytes from 279 to 334 MB over the capture window. The game sustained 88.08% guest speed and the compositor submitted 153.17 presents/s. Offline replay matched all 240 complete framebuffers at both pose fractions. The reordered path changed 238 of 240 replay tick stamps in each lane. The ordered sparse path retains its original replay timing and the higher measured throughput.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
