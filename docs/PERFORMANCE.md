@@ -1869,6 +1869,19 @@ Four separate 4× Tank Hangar replays used a 680 × 548 window on the 165 Hz pri
 
 A 4× Vulkan camera replay on the primary display loaded a Cargo Dock checkpoint with the Camera equipped, took a photo, and saved it to a copied memory card. The captured image and save screens matched pixel for pixel, and the two 24,640-byte photo files matched byte for byte. Vulkan queued a present during 658 of 669 guest-memory readback waits with the reordered path and during none of the 669 waits with the original path. Both runs recorded native dispatch and shut down normally.
 
+#### Tank Hangar scheduling and render headroom
+
+Repeats at 4× on the 165 Hz primary monitor compared the earlier below-normal benchmark process priority with the normal priority used by the launcher. Changing priority alone produced no repeatable improvement. The normal-priority runs rendered 69.18–70.18 frames/s at 97.87–99.69% guest speed, and the below-normal runs rendered 69.38–71.32 at 98.62–99.75%. All four matched 555 player samples and 10.57 seconds of DSP audio. The rate of nonzero Vulkan display timestamps ranged from 47% to 50% of submissions, so this series measures rendering and guest speed.
+
+Four further normal-priority replays alternated adaptive and fixed extra draws on the same executable, with compatible framebuffer readback and a 90 FPS target. Another game stayed active throughout both series.
+
+| Extra draw admission | Rendered frames/s | Guest speed | Samples below 95% guest speed per run |
+| --- | ---: | ---: | ---: |
+| Adaptive | 67.15–72.27 | 97.64–98.03% | 7–8 of 48 |
+| Every second field | 76.98–80.57 | 88.69–92.54% | 15–36 of 48 |
+
+All four matched the same 555 player samples and at least 8.67 seconds of aligned DSP audio. Windows loopback reported no discontinuity or timestamp gap above 2 ms. Display timestamp coverage varied from 47% to 96%. In the better-covered fixed-cadence run, Vulkan reported 45 display gaps above 30 ms. In 44 of them the two corresponding submissions were already more than 24 ms apart. Some presentation IDs inside those gaps were missing from driver feedback. The fixed cadence increased rendering work at the expense of guest speed and stays out of the release profile.
+
 #### Dock with explicit GPU synchronization
 
 A Vulkan hybrid Dock pair then used `SyncGPU=True` with the 546-field route. Both decoded 713 ordinary copies over 11.90 matched guest seconds. The adaptive trial decoded 80 extras and reached 66.83 new offscreen framebuffers/s versus 60.35 in the control. Both sustained about 100.5% guest speed and exited normally. The adaptive run recorded one of 49 speed samples below 95%. Its process CPU cost was 1,548 ms per guest second compared with 1,518 for its control. The earlier deterministic-FIFO adaptive pair used 926–927 ms per guest second and reached 78.44–79.36 offscreen frames/s. The synchronization mode trades throughput for compatibility in these samples.
