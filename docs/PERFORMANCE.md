@@ -1743,6 +1743,18 @@ A windowed pair with Vulkan worker spacing decoded 766 ordinary copies in each r
 
 The fixed-period image audit also passed on offscreen Direct3D 11. All 38 ordinary captures matched their control fields, and all six sampled added frames differed from their ordinary companions by 305–30,364 pixels. Both hybrid runs completed the same route at about 98.8% guest speed and exited normally. The added-draw run reached 73.47 offscreen frames/s with readbacks active.
 
+#### Heliport gameplay-state comparison
+
+Two original-cadence and two adaptive hybrid Vulkan runs started the same 372-field input sequence on exactly the same guest tick. All four completed the route and exited normally. At 19 matching video fields over 9.01 guest seconds, the sampled 8 KiB of Snake's actor record matched byte for byte in all four runs. The adaptive runs decoded 365 and 251 extra copies with changed poses within the state-audit interval.
+
+Both adaptive runs changed the same two floating-point coordinates in eight of the 19 samples outside the largest contiguous changed block. A diagnostic that kept the host copy but skipped the extra guest draw eliminated those two differences. Tracing around the extra guest callback showed that it updated the coordinates directly. Restoring their values after that callback matched all 19 actor samples and the remaining 724 KiB of the sampled global region outside that block. The restore trial still decoded 136 changed-pose extra copies in the audit interval.
+
+With the restoration enabled, offscreen image comparisons matched all 38 ordinary frames on Vulkan and all 38 on Direct3D 11. All six sampled extra frames on each backend differed from their corresponding ordinary frames. All four replays completed the route and exited normally.
+
+A windowed Vulkan repeat on the primary 165 Hz display reached 93.38 first-pixel-out events/s from 1,194 of 1,201 submissions with restoration active. The original-cadence run reached 59.91 events/s from 766 of 766 submissions. The runs matched 764 ordinary copies and 12.74 aligned seconds of DSP samples. The adaptive run submitted 428 additional changed-pose copies. Both sustained 99.69% or better guest speed, completed the route and recorded no Windows audio discontinuity or timestamp gap above 2 ms.
+
+Three full guest RAM samples still differed across a contiguous 251-page block and eight to ten other pages per sample. The saved graphics command processor and CPU interface agreed on the FIFO bounds, which covered the contiguous block apart from two changing pointer fields in its header. All 70 sampled FIFO writes from a repeat fell inside those bounds. The block also changed when the extra guest draw was disabled and the host copy was retained. Some other changed pages contained guest thread records. The remaining changes and the role of the two coordinates in gameplay still need to be classified.
+
 #### Heliport display delivery
 
 Repeating the windowed pair with a visible 680 × 548 test window on the 165 Hz display restored driver timing coverage. The isolated benchmark window stayed above other windows without taking keyboard focus. At 1× internal resolution on Vulkan, driver first-pixel-out timestamps covered 1,364 of 1,380 submissions with extra draws and 767 of 767 at original cadence.
