@@ -2057,6 +2057,14 @@ The private Dock recorder publishes each completed command packet to a Windows s
 
 Both renderers completed all 60 frames in each run on the 165 Hz test monitor. All four runs matched 555 player samples and at least 17.96 aligned seconds of DSP audio. At common guest ticks, the payload and pose checksums differed only at the first shared frame in comparisons that began capture at different ticks. A separate headless Vulkan replay fed the exact same packets through both transports. For each of the two pose fractions, all 60 full 512 × 448 YUYV framebuffers matched byte for byte at identical replay ticks. The mapping reduced handoff delay and had overlapping display rates with the file controls. Capture still slows the game during this route.
 
+#### Protecting partially captured vertex pages
+
+A private variant armed pages even when some bytes still differed from the recorder's shadow. It certified only exact ranges after a byte comparison and invalidated those checks on writes to overlapping page groups. A separate three-alias test confirmed invalidation after two writes, including one to a range that crossed a group boundary. It also tested a shadow update and restored every armed page before a mapping change.
+
+In two order-reversed pairs with shared-memory command transport, this variant reused 472,574–475,418 fully verified ranges per 60 frames, compared with 284,550 in each control. It armed 246 pages and handled 127 write faults per run, versus 133 pages and 51 faults in the controls. Game speed during capture fell to 64.00–65.20% from 67.99–68.37%. On the 165 Hz monitor, observed display IDs fell to 119.72–123.17 per second from 131.67–132.16 in the controls. The extra protection cost more time than it saved in these runs.
+
+The audit found zero mismatches in 749,017 full-range comparisons and restored all 246 armed pages. In the same-start comparison all 59 packets and all 60 framebuffer checksums per lane matched. Both performance pairs matched 555 player samples and at least 18.48 seconds of aligned DSP audio. The broader protection stays out of the working prototype.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
