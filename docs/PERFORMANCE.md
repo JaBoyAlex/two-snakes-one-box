@@ -2304,6 +2304,18 @@ Two 480-frame captures ran without pose renderers, with one full-pipeline replay
 
 The capture-only runs used 0.37–0.39 logical CPUs on the producer's video thread and 0.26–0.30 on its snapshot worker. In the original-framebuffer run, the video thread used 0.21 and the game held 100.01% guest speed. The gap is present with no pose rendering, which puts recorder work on the critical path for the Dock benchmark.
 
+#### Packing the Dock recorder's pending reads
+
+The compact recorder stores each pending read in 16 bytes instead of 20. It keeps the original address, command position and immediate offset. The remaining word stores the size and update flags. The existing main-RAM bounds check still rejects oversized reads. A standalone check preserved the fields and range decisions across the boundary cases and one million randomized inputs.
+
+Two opposite-order capture-only pairs used the same 480-frame Dock replay at 1× Vulkan. After frame 60, compact records held 95.83% and 94.72% guest speed, compared with 94.71% and 93.11% for the paired controls. Worker resolve time fell by 18–20 ms per capture. The four runs matched all 479 packet digests, 480 native framebuffer checksums, 555 player samples and 18.28 aligned seconds of DSP audio.
+
+With both pose renderers and full-image audits active, guest speed was 92.19% with compact records and 92.20% with the ordinary layout. The pair matched all 1,440 full-image hashes, packet digests, replay timestamps, player samples and 18.05 aligned seconds of DSP audio.
+
+Two further paired runs collected the reader's observation timestamps with the packet and full-image audits disabled. Compact records raised guest speed from 91.19% to 92.83% and from 90.28% to 92.95% after frame 60. The 165 Hz model's required buffer fell from 699–777 ms to 557–564 ms. The four replays matched all 1,440 sampled image checksums and replay timestamps, 555 player samples and at least 17.93 aligned seconds of DSP audio. The production deficit still exceeds the model's 50 ms test buffer.
+
+At Heliport, the ordinary and compact layouts held 100.15% and 100.11% guest speed after frame 60, respectively. Both met all 1,154 modeled 165 Hz refresh deadlines with a 50 ms buffer. The minimum modeled buffer grew from 26.23 to 41.43 ms in this pair. All 479 packets, 1,440 full-image hashes, replay timestamps, 555 player samples and 17.08 aligned seconds of DSP audio matched. The compact layout is available in the private benchmark. These offscreen results leave physical 165 Hz output and longer gameplay coverage open.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
