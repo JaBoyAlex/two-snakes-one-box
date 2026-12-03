@@ -1976,6 +1976,16 @@ The private trial that reused the earlier exact range reached 63.80% guest speed
 
 A separate Windows test verified that write-watch detects writes to a private allocation. Both views of a shared mapping rejected that API, even when a write through one view was visible through the other. Write protection detected the first writes through three views of one shared mapping, including after re-arming. Across 100 synthetic batches, arming 160 pages across all three views took 0.230 ms median, and handling 160 tracked writes took 0.375 ms median. These timings cover the standalone harness. A separate native Dock trace ran with fastmem enabled and recorded no mapping changes during capture. Runtime integration still has to invalidate cached pages on guest remapping and cover all views that can write to them.
 
+#### Write-aware vertex page reuse on Windows
+
+The private recorder can use Windows page protection on all three active fastmem views of Dock geometry. It arms a page after its full contents match the recorder's shadow. A write makes that page ineligible for further reuse and restores the original mapping permissions. The recorder keeps its per-command byte comparison for ineligible pages. An address-map change disarms the cache before the runtime changes any views.
+
+The audit logged 52 write faults across 86 protected pages, including a same-value diagnostic store through a guest logical alias. It verified 435,452 subsequent reuse checks against live memory without a mismatch and logged all 86 pages restored. The bounded-range control sustained 60.32% guest speed during the capture interval. The two trials that used the protected cache sustained 67.22% and 67.23%, bypassing about 2.31 GB of redundant comparisons over each 60-frame capture.
+
+A version that retries unavailable pages on the next field verified 443,749 reuse checks with zero differences. Its two reuse runs sustained 63.75% and 65.37% guest speed, with a 63.27% control. That version showed no clear additional speed gain under the sampled conditions.
+
+A diagnostic rebuilt the guest's address mappings during capture. The cache restored all 86 protected pages before the rebuild and the native runner finished the route using byte comparisons. Of the three paired packet replays, the initial cache and the retry variant matched all 59 and 60 common 512 × 448 frames pixel for pixel. The rebuild trial matched all 58 common frames. All three matched the control's 555 player-state samples and 18.01 seconds of aligned DSP audio. The private result covers the scripted Dock route. Live original-speed capture and stable 165 Hz delivery remain open.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
