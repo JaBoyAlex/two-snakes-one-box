@@ -2126,6 +2126,49 @@ The private worker wrote each resolved update into the mapped packet as soon as 
 
 One control began capture three guest frames later. The same-start comparison puts the gain at 1.23–1.56 present calls/s. The worker still needs to resolve dependencies before each packet is ready. DXGI returned no usable display IDs in the paired runs, and a follow-up desktop-duplication trace opened the primary output but observed no desktop frames during its sampling window.
 
+#### Tracking byte differences in the snapshot worker
+
+The private worker built a byte mask for each referenced page on its first comparison. It cleared mask bits as it copied the corresponding updates and invalidated a page when an immediate update could change the replay state. A standalone check matched `memcmp` in 120,000 randomized comparisons, including edits, copies and ranges crossing page boundaries.
+
+Four 1× Vulkan Dock runs alternated the mask and the ordinary comparisons. They started on the same guest tick and matched all 239 shared packets, all 240 framebuffer checksums in each render lane, 555 player samples and at least 18.25 seconds of aligned DSP audio.
+
+| Snapshot comparison | Worker resolve and publish time | Guest speed during capture | Successful present calls/s | Input deadlines missed |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary ranges | 1,157–1,163 ms | 87.38–87.66% | 152.01–152.82 | 147–168 |
+| Byte masks | 958–982 ms | 85.82–87.33% | 149.13–151.85 | 166–182 |
+
+The masks reduced precise byte comparisons from 6.38 million to 347,482 and shortened the worker stage by 181–205 ms. Both pose buffers arrived about 0.6–0.9 ms sooner at the median. The complete pipeline still missed more input deadlines overall. DXGI returned no usable displayed-frame IDs. The private live benchmark continues with ordinary comparisons to measure playback overhead independently.
+
+#### Servicing only due timing events in pose replay
+
+The private pose renderers tested skipping the scheduler after a graphics command group while its countdown still had time remaining. They continued to service due events and synchronize at packet end. The one candidate that started on the same guest tick as both controls matched all 239 packets, all 240 framebuffer checksums per lane and all 240 timing stamps in each pose lane. The other candidate started one guest frame earlier. All four runs matched 555 player samples and 18.12 seconds of aligned DSP audio.
+
+| Pose replay scheduler | Guest speed during capture | Successful present calls/s | Observed display IDs/s | 95th-percentile display interval |
+| --- | ---: | ---: | ---: | ---: |
+| Every command group | 82.15–84.68% | 143.13–147.85 | 141.27–146.12 | 12.12 ms |
+| Due events and packet end | 82.70–83.54% | 144.26–146.07 | 142.40–144.32 | 12.12 ms |
+
+DXGI again returned display data on the 165 Hz main monitor. It observed 650–651 of 659 submitted IDs per run. The pacing results overlapped, and the ordinary scheduling path remains the baseline.
+
+#### Removing repeated indexed transform reads from snapshot capture
+
+The private producer reused an indexed transform range once it had added that range to the packet's immutable snapshot. An immediate memory update cleared the cache so a later read could capture the range again. The two candidate runs skipped about 132,000 read descriptors each. Both matched the 239 packets and 240 framebuffer checksums in each lane of their respective same-start controls. All runs matched 555 player samples and at least 18.17 seconds of aligned DSP audio.
+
+| Starting guest frame | Guest speed, ordinary / cached | Worker resolve and publish, ordinary / cached | Observed display IDs/s, ordinary / cached |
+| --- | ---: | ---: | ---: |
+| Earlier | 87.03% / 87.51% | 1,138 / 1,137 ms | 150.00 / 150.38 |
+| Two fields later | 83.72% / 79.75% | 1,172 / 1,221 ms | 144.76 / 138.56 |
+
+All four runs had a 12.12 ms 95th-percentile display interval. The reduction in descriptors had no repeatable pacing benefit. The benchmark keeps the ordinary capture path.
+
+#### Matching late presents to completed frames
+
+A post-run analysis matched each compositor submission to its source frame in eight Dock runs with usable DXGI data. Of 1,453 gaps longer than 1.5 refresh periods between successive software submissions, 1,445 coincided with the next frame completing too late to meet the next refresh deadline under a 0.75 ms submission allowance. Frame completion was taken from the XFB timestamp before publishing the image to the shared buffer. This identifies source delivery as the recurring limit in the measured path.
+
+Replaying those completion timestamps against a fixed 165 Hz schedule would require starting about 0.59–1.04 seconds after the first original frame was ready to avoid all input gaps over this four-second sample. The calculation assumes a fixed refresh clock and models input availability only. Additional buffering would defer the gaps in a session where the game continues to run below its original speed. A live buffer-depth comparison could not initialize after the 165 Hz display stopped appearing in the Windows session.
+
+An offscreen follow-up kept the native producer on Vulkan and alternated the two pose renderers between Vulkan and Direct3D 11. Once a Direct3D shader cache was available, all four runs completed. Vulkan sustained 86.31–86.44% guest speed and Direct3D sustained 84.10–85.87%. Median packet-to-pose time was 10.52–10.85 ms on Vulkan and 10.49–11.00 ms on Direct3D. Both same-start comparisons matched all 239 packets, all 240 native framebuffer checksums and every replay tick. Direct3D differed from the Vulkan reference on 131 and 133 framebuffer checksums in the two pose lanes. All four runs matched 555 player samples and at least 18.23 seconds of aligned DSP audio. Vulkan remains the reference for this prototype.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
