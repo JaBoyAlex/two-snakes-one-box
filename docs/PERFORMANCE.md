@@ -1837,6 +1837,16 @@ The offscreen hybrid Vulkan pair replayed 5,746 controller fields through the li
 
 The runs matched all 357 player samples with identical guest ticks, including all 90 fields of the final walk, and matched 95.39 seconds of aligned DSP audio sample for sample. Four player samples per run had different ticks and were excluded. Both used the same executable and controller sequence, and both exited normally. The Dock path still has its original eligibility rule, which can admit an extra before two poses during initial boot or restore.
 
+#### Tank Hangar display pacing under host load
+
+At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
+
+In a second sequence alternating the runner versions, the earlier build delivered 60.92–66.51 events/s at 97.39–97.83% guest speed. The room-load build delivered 57.24–57.98 at 93.50–93.80%. The background workload was uncontrolled. These results show a slowdown on the newer build in that sequence. They leave the cause and its effect under normal host load open.
+
+An offscreen repeat reversed the runner order at the same internal resolution. The room-load build reached 65.01–73.23 new frames/s at 97.24–98.31% guest speed. The earlier build reached 61.11–68.44 at 93.56–98.03%. Process CPU cost was 919–930 and 928–955 ms per guest second, respectively. The windowed comparison still needs a repeat under controlled load.
+
+A private follow-up checked whether dropping an extra draw when the guest fell more than 2.5 ms behind its throttle target would protect gameplay speed. Four offscreen replays alternated the guard on the same executable. The guard skipped 7–18 draws and reached 57.89–58.87 frames/s at 93.69–95.49% guest speed. The controls reached 61.50–64.38 at 98.00–99.74% guest speed. All four matched 555 player samples and at least 8.12 seconds of DSP audio. The guard stays available for private diagnostics. A useful pacing change still needs evidence tying the long intervals to a specific source of contention.
+
 #### Dock with explicit GPU synchronization
 
 A Vulkan hybrid Dock pair then used `SyncGPU=True` with the 546-field route. Both decoded 713 ordinary copies over 11.90 matched guest seconds. The adaptive trial decoded 80 extras and reached 66.83 new offscreen framebuffers/s versus 60.35 in the control. Both sustained about 100.5% guest speed and exited normally. The adaptive run recorded one of 49 speed samples below 95%. Its process CPU cost was 1,548 ms per guest second compared with 1,518 for its control. The earlier deterministic-FIFO adaptive pair used 926–927 ms per guest second and reached 78.44–79.36 offscreen frames/s. The synchronization mode trades throughput for compatibility in these samples.
