@@ -63,6 +63,8 @@ Use `--load-state` with `--pad-sequence FILE` to measure repeatable gameplay inp
 
 Use `--windowed Vulkan --vulkan-present-gap-ms 6` with a source-built runner to reproduce the experimental presentation-worker wait. Compare a run without the flag using the same checkpoint. The flag accepts 1–16 ms and applies to Vulkan presentations submitted on the worker. It leaves the guest clock and render cadence controls alone. [Pacing measurements](PERFORMANCE.md#frame-rate-investigation)
 
+Set `TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT=1` before launching a source-built runner to test the experimental per-command-buffer wait. Vulkan readbacks still wait for the GPU fence before reading staging memory. The option defaults to off. [Readback wait measurements](PERFORMANCE.md#waiting-for-the-vulkan-readback-submission)
+
 In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Automatic** (`fullscreen=auto`). Big Picture opens borderless fullscreen and desktop mode opens a window. **Window** and **Borderless fullscreen** apply the selected mode in either launcher view.
 
 **Game Settings → Video → Screen fit** defaults to **Preserve aspect ratio**, which can show centered side bars on a widescreen display. **Fill display (stretched)** uses the entire output area and stretches the existing image. It applies to both windowed and fullscreen output.

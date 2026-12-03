@@ -88,6 +88,7 @@
   "patches/recompcore-windows-fst-rename-retry.patch",
   "patches/recompcore-verified-virtual-code.patch",
   "patches/recompcore-vulkan-present-gap.patch",
+  "patches/recompcore-vulkan-resource-submit-wait.patch",
   "patches/recompcore-win32-focus-speed.patch",
   "patches/recompcore-win32-fullscreen.patch",
   "patches/recompcore-win32-fullscreen-recovery.patch",

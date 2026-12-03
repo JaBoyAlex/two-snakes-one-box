@@ -1,0 +1,64 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+--- a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
++++ b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+@@ -21,6 +21,15 @@
+ {
+ namespace
+ {
++bool WaitForResourceSubmissionOnly()
++{
++  static const bool enabled = [] {
++    const char* setting = std::getenv("TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT");
++    return setting && std::string_view(setting) == "1";
++  }();
++  return enabled;
++}
++
+ std::chrono::milliseconds ReadPresentGap()
+ {
+   const char* setting = std::getenv("TWIN_SNAKES_VULKAN_PRESENT_GAP_MS");
+@@ -256,8 +265,11 @@
+   m_submit_thread.Reset("VK submission thread", [this](PendingCommandBufferSubmit submit) {
+     SubmitCommandBuffer(submit.command_buffer_index, submit.present_swap_chain,
+                         submit.present_image_index, true);
+-    CmdBufferResources& resources = m_command_buffers[submit.command_buffer_index];
+-    resources.waiting_for_submit.store(false, std::memory_order_release);
++    if (!WaitForResourceSubmissionOnly())
++    {
++      CmdBufferResources& resources = m_command_buffers[submit.command_buffer_index];
++      resources.waiting_for_submit.store(false, std::memory_order_release);
++    }
+   });
+ 
+   return true;
+@@ -297,9 +309,13 @@
+   // Ensure this command buffer has been submitted.
+   if (resources.waiting_for_submit.load(std::memory_order_acquire))
+   {
+-    WaitForWorkerThreadIdle();
++    if (WaitForResourceSubmissionOnly())
++      resources.waiting_for_submit.wait(true, std::memory_order_acquire);
++    else
++      WaitForWorkerThreadIdle();
++
+     ASSERT_MSG(VIDEO, !resources.waiting_for_submit.load(std::memory_order_relaxed),
+-               "Submit thread is idle but command buffer is still waiting for submission!");
++               "Command buffer is still waiting for submission!");
+   }
+ 
+   // Wait for this command buffer to be completed.
+@@ -458,6 +474,14 @@
+                   static_cast<int>(res));
+   }
+ 
++  if (on_submit_worker && WaitForResourceSubmissionOnly())
++  {
++    // Fence consumers can proceed as soon as this command buffer is submitted.
++    // Queue and swapchain operations still wait for the entire worker task.
++    resources.waiting_for_submit.store(false, std::memory_order_release);
++    resources.waiting_for_submit.notify_one();
++  }
++
+   // Do we have a swap chain to present?
+   if (present_swap_chain != VK_NULL_HANDLE)
+   {

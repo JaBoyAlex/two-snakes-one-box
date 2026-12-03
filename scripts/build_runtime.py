@@ -73,6 +73,7 @@ PATCH_PREREQUISITES = {
     'recompcore-fixed-fallback-lookup.patch': ('recompcore-trim-native-chunk-lookup.patch',),
     'recompcore-cache-bat-translation.patch': ('recompcore-cache-instruction-hook.patch',),
     'recompcore-twin-snakes-xfb-compatibility.patch': ('recompcore-twin-snakes-idle.patch',),
+    'recompcore-vulkan-resource-submit-wait.patch': ('recompcore-vulkan-present-gap.patch',),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
 }
 
@@ -153,7 +154,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-x64-condition-register.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-shader-progress.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-submit.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-present-gap.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-resource-submit-wait.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-mount-log.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-fst-capacity.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-disc-check.patch')

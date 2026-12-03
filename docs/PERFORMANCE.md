@@ -1861,6 +1861,21 @@ A follow-up kept the adaptive governor's guest-speed estimate running through po
 
 Another order-reversed sequence kept the old governor to generate comparable extra rendering and toggled the experimental 6 ms Vulkan submission spacing. With spacing it produced 125–126 extras, rendered 67.22–67.62 frames/s and reached 94.47–95.11% guest speed. With spacing off it produced 123–124 extras, rendered 66.50–66.63 frames/s and reached 93.63–93.67% guest speed. Submission-worker waits remained 877–879 ms with spacing off and 870–916 ms with spacing on. The four runs matched at least 9.56 seconds of DSP audio and exited normally. Driver timing covered 45–51% of submissions. Removing fixed spacing did not clear the worker bottleneck.
 
+#### Waiting for the Vulkan readback submission
+
+In the spacing comparison, 794–826 ms of submission-worker wait occurred inside the fence wait for framebuffer readback. The worker originally signaled that a command buffer had been submitted only after finishing its presentation work. The trial signals the individual buffer as soon as `vkQueueSubmit` returns. The renderer still waits for the GPU fence before accessing staging memory. Operations that use the presentation queue or recreate the swapchain still wait for the worker to finish.
+
+Four complete 4× Vulkan Cargo Dock replays used the same executable at normal priority on the primary 165 Hz monitor, with fixed spacing disabled and another game still active. The initial comparison contained a control that did not finish the controller sequence in its measurement window. The table uses the four complete runs from the order-reversed repeat.
+
+| Readback wait | Rendered frames/s | Guest speed | Samples below 95% per run | Worker wait inside readback | Total framebuffer flush time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full submission worker | 67.67–69.04 | 95.08–96.67% | 11–17 of 48 | 811–857 ms | 1,465–1,559 ms |
+| Individual command buffer | 71.53–71.74 | 100.08–100.16% | 0–1 of 48 | 0.76–1.63 ms | 878–1,223 ms |
+
+GPU fence wait rose from 587–633 ms to 802–1,148 ms as the renderer reached the fence sooner. The trial drew 137–139 changed-pose frames in the sampled windows, compared with 126–131 in the controls. All four matched at least 9.84 seconds of DSP audio and recorded no Windows loopback discontinuity or gap above 2 ms. First-pixel-out timestamps covered 40–42% of successful submissions, so the render gain could not be confirmed as a scanout gain.
+
+The standard Windows source build includes this wait as an opt-in. The private trial and the standard build both passed fullscreen entry, minimize and restore, return to windowed mode, resize, and fullscreen re-entry at 4× Vulkan on the primary display. In the standard build, Vulkan swapchain sizes followed the 980 × 647 and 910 × 642 windowed client areas and the 2560 × 1440 fullscreen area. Both wait modes continued presenting after each transition and recorded native dispatch at shutdown. The standard build also produced identical Codec and Camera captures and byte-identical 24,640-byte Camera saves with the option on and off.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
