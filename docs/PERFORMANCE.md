@@ -2169,6 +2169,37 @@ Replaying those completion timestamps against a fixed 165 Hz schedule would requ
 
 An offscreen follow-up kept the native producer on Vulkan and alternated the two pose renderers between Vulkan and Direct3D 11. Once a Direct3D shader cache was available, all four runs completed. Vulkan sustained 86.31–86.44% guest speed and Direct3D sustained 84.10–85.87%. Median packet-to-pose time was 10.52–10.85 ms on Vulkan and 10.49–11.00 ms on Direct3D. Both same-start comparisons matched all 239 packets, all 240 native framebuffer checksums and every replay tick. Direct3D differed from the Vulkan reference on 131 and 133 framebuffer checksums in the two pose lanes. All four runs matched 555 player samples and at least 18.23 seconds of aligned DSP audio. Vulkan remains the reference for this prototype.
 
+#### Steady-state cost over 480 Dock frames
+
+Six offscreen 1× Vulkan runs alternated native framebuffer capture, native framebuffer capture with graphics command packets, and both pose renderers consuming those packets. The 480-frame window covers about eight seconds of guest time. The second column covers the whole window. The third starts after the first 60 original frames.
+
+| Concurrent work | Guest speed over 480 frames | Guest speed after the first 60 |
+| --- | ---: | ---: |
+| Original framebuffer capture | 100.03% | 99.99–100.03% |
+| Framebuffer and graphics command capture | 92.25–92.72% | 93.71–94.09% |
+| Capture and both pose renderers | 87.22–88.08% | 88.67–90.02% |
+
+Startup explains part of the slowdown. In the last 60 frames, capture alone reached 99.32–99.43%, and capture with the pose renderers reached 90.69–94.25%. After the first 60 frames, the two rendered poses took 10.34–10.56 ms at the median and 12.81–14.25 ms at the 95th percentile from packet enqueue. The same-start comparison with and without pose rendering matched all 479 command packets and 480 native framebuffer checksums. Across the six runs, all common native framebuffer checksums, 555 player samples and at least 17.84 aligned seconds of DSP audio matched. The runs measured throughput with output offscreen. The 165 Hz monitor was unavailable during this test.
+
+The private pose renderers also tested reusing the Vulkan submission that already completed the XFB readback. Both candidate runs skipped 480 additional presentation submissions per lane. The same-start candidate matched all 479 command packets and all 480 framebuffer checksums and replay timestamps in each pose lane. All four runs matched 555 player samples and at least 18.14 seconds of aligned DSP audio. Across both orders, the standard path held 91.45–92.15% guest speed and the candidate held 91.21–91.84%. The 95th-percentile packet-to-pose times overlapped at about 12–13 ms. The baseline retains its existing submission timing.
+
+#### Aligning Dock capture starts and testing shared memory initialization
+
+The initial steady-state runs started up to four guest frames apart because the automation thread polled the guest clock every 50 ms. The private recorder now arms in advance and uses the guest timestamp of a completed XFB to start on the same frame. Four repeated 480-frame runs started at guest tick 48,787,323,432. They matched all 479 command packets and every framebuffer checksum and replay timestamp in the original and pose lanes, all 555 player samples and at least 18.05 aligned seconds of DSP audio.
+
+Two runs initialized every page of the 1.55 GiB of command and image mappings before launching the game, at a cost of 419–423 ms. The initialized runs sustained 89.25–91.52% guest speed, versus 90.65–92.02% for the ordinary on-demand mappings. Packet-to-pose latency after the first 60 frames was similar. The benchmark retains the aligned capture start and allocates mapping pages on demand.
+
+#### Reusing shared command slots across the Dock capture
+
+The private command transport reuses 16 slots and waits for both pose renderers to acknowledge an older packet before overwriting it. The command-slot mapping shrank from 960 MiB to 32 MiB. A standalone test held one reader at the first packet while the writer wrapped, then verified that both readers recovered all 479 packets in order.
+
+| Command storage | Worker resolve and publish time | Guest speed over 480 frames | Median packet-to-pose time | 95th-percentile packet-to-pose time |
+| --- | ---: | ---: | ---: | ---: |
+| One slot per packet | 2,200–2,252 ms | 89.55–91.67% | 9.94–10.28 ms | 12.19–12.85 ms |
+| 16 reusable slots | 2,008–2,040 ms | 91.64–92.23% | 9.22–9.33 ms | 10.98–11.92 ms |
+
+All four runs started on the same guest tick and used the same packet digest instrumentation. All 479 packet digests and sizes matched, along with 480 framebuffer checksums and timing stamps per lane, 555 player samples and at least 17.84 aligned seconds of DSP audio. Both readers acknowledged the final packet in both reuse runs. The measured latency applies after the first 60 original frames. The image mappings still use one slot per frame. The transport is private and the run was offscreen, so display pacing at 165 Hz remains unverified with this change.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
