@@ -2046,6 +2046,17 @@ The Direct3D 11 compositor now has a private trace that pairs successful submiss
 
 The DXGI variant reserved one queued frame and waited on the swap chain before each draw. The fully buffered results had 6.06–12.12 ms 95th-percentile display intervals and about 1.2 seconds of median frame age. The live DXGI run missed 33 source deadlines and the game sustained 64.18% of normal speed during capture. Gaps in the observed display IDs persisted with every frame ready before submission. [Microsoft DXGI frame-latency wait handle](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgiswapchain2-getframelatencywaitableobject)
 
+#### Shared-memory delivery of live graphics commands
+
+The private Dock recorder publishes each completed command packet to a Windows shared mapping and signals both pose renderers. They decode commands in place and apply memory updates at the recorded offsets. The initial graphics-state file still boots both renderers. Across two order-reversed pairs, each capture transferred about 68 MB in 59 streamed packets. Archiving the mapped packets for comparison happened after capture. [Windows named shared memory](https://learn.microsoft.com/en-us/windows/win32/memory/creating-named-shared-memory)
+
+| Command transport | Median packet-to-pose time | Median source age at present | Observed display IDs/s | Guest speed during capture |
+| --- | ---: | ---: | ---: | ---: |
+| Packet files | 18.20–19.02 ms | 29.74–36.20 ms | 113.67–117.22 | 57.66–59.32% |
+| Shared mapping | 7.23–7.72 ms | 19.18–19.96 ms | 114.62–118.71 | 59.79–62.17% |
+
+Both renderers completed all 60 frames in each run on the 165 Hz test monitor. All four runs matched 555 player samples and at least 17.96 aligned seconds of DSP audio. At common guest ticks, the payload and pose checksums differed only at the first shared frame in comparisons that began capture at different ticks. A separate headless Vulkan replay fed the exact same packets through both transports. For each of the two pose fractions, all 60 full 512 × 448 YUYV framebuffers matched byte for byte at identical replay ticks. The mapping reduced handoff delay and had overlapping display rates with the file controls. Capture still slows the game during this route.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
