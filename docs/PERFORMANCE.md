@@ -1900,6 +1900,18 @@ A private 1× Vulkan trial on the 75 Hz secondary display reversed the order of 
 
 The reordered trial matched all 555 sampled player identities, positions and life values. Its actor word matched on 485 of 555 fields, up from 451 with the extra draw first. DSP audio matched for 8.59 seconds in the initial replay and 10.88 seconds in the capture replay. In the capture replay, 21 of 29 ordinary images matched their original-cadence samples at the same tagged fields. The other eight differed by 2,434–211,862 pixels. All seven sampled extra images differed from their paired ordinary images. Both replays completed the route. Variable host load and capture overhead prevented a reliable throughput comparison. Reordering the callbacks leaves a scheduling and rendering regression, so this path remains private.
 
+#### Graphics-only replay of Dock commands
+
+A private 1× Vulkan runner recorded 60 successive framebuffer copies late in the scripted Cargo Dock run. All 60 command payloads differed. They contained 59.8 MB of GPU commands and 83,515 tracked memory updates. The recording came from the ordinary draw path with the extra guest callback disabled. During playback the graphics FIFO player drove Vulkan without executing the game's PowerPC code.
+
+In an eight-second measurement per configuration, forcing the deterministic FIFO mode (`fake-completion`) produced 55.74 rendered frames/s at the ordinary replay rate and 50.49 without the limiter in a window on the secondary display. The offscreen runs produced 46.12 at a 2.75× playback multiplier and 48.12 without the limiter. Changing the pacing multiplier alone left replay throughput well below the 165 FPS goal.
+
+A second offscreen sequence alternated the deterministic mode and normal asynchronous FIFO scheduling. With separate CPU and video threads and the limiter off, normal scheduling (`none` for this comparison) replayed the same commands at 101.37 and 124.82 frames/s. The paired deterministic runs reached 29.62 and 55.12 frames/s. A shared-thread run reached 114.87 frames/s. Four separately captured Vulkan replay images on the secondary monitor had different pixel data. Host load and the short sample windows limit precision. The replay measures execution of recorded graphics commands. It has no live gameplay, newly sampled animation poses or measured 165 Hz scanout.
+
+A separate four-run live comparison returned to native Dock gameplay at 4× on the 75 Hz secondary display. Both modes used separate CPU and video threads and the ordinary draw cadence. The automatic mode (`auto`) rendered 59.38–59.82 frames/s at 99.17–99.80% sustained guest speed. Forced deterministic mode rendered 60.16–60.39 frames/s at 100.46–100.85%. All four runs completed the route and had zero Windows audio packet discontinuities or gaps above 2 ms. Every pair matched 15.57–15.71 seconds of aligned DSP audio.
+
+The two deterministic runs and one automatic run matched all 555 player-state samples. In the second automatic run, player identity and life remained identical. The sampled actor word differed in 148 fields, and position and simulation coordinates differed in 147 fields late in the route. The graphics-only throughput result therefore does not establish safe or repeatable live high-refresh rendering.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
