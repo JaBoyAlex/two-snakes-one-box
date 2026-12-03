@@ -1859,7 +1859,13 @@ The private Vulkan trial queues the ordinary immediate-XFB present before flushi
 
 The runs targeted 75 Hz while another game was active on the main display. The updated ordering rendered 68.15–68.79 frames/s at 97.15–98.67% guest speed. The original ordering rendered 61.19–65.88 at 96.84–98.01%. All four runs matched 555 player samples and at least 9.28 seconds of aligned DSP audio. The longest queue interval still reached 81.23 ms with the change. Driver timestamp coverage was 17–24%, so the rates measure renderer throughput.
 
-Both orderings replayed Start+A on the same guest video field at a Heliport checkpoint. The two captured Codec screens matched pixel for pixel and showed the dark green backdrop. Both boots recorded native dispatch and shut down normally. Photo capture and window recreation still need regression checks before enabling this ordering in a distributed build.
+Both orderings replayed Start+A on the same guest video field at a Heliport checkpoint. The two captured Codec screens matched pixel for pixel and showed the dark green backdrop. Both boots recorded native dispatch and shut down normally. Photo capture still needs a regression check before enabling this ordering in a distributed build.
+
+#### Fullscreen and window recovery with XFB readback overlap
+
+The original and reordered Vulkan paths ran the Tank Hangar checkpoint at 4× on the 165 Hz primary display. Both entered 2560 × 1440 borderless fullscreen with F11, minimized and restored at the same size, returned to the saved window with Alt+Enter, resized to a 910 × 642 client area, and entered fullscreen again. Each mode delivered at least 37 additional present callbacks after every display change. The runs recorded 326 and 327 Vulkan submissions and 31 and 24 extra scene renders, respectively, and recorded native dispatch at normal shutdown. The secondary display passed the same sequence at 1600 × 900 fullscreen.
+
+Four separate 4× Tank Hangar replays used a 680 × 548 window on the 165 Hz primary display with a 90 FPS target. The reordered path spent 669–699 ms waiting for XFB readbacks compared with 761–766 ms in the original path. Windows first-pixel-out measurements reached 62.82–68.85 frames/s with the reordered path and 65.58–70.31 with the original. The 95th-percentile display interval was about 24.25 ms in both cases. All four runs matched all 555 player samples and at least 10.71 seconds of aligned DSP audio, and Windows loopback recorded no gap above 2 ms. Another game remained active during testing, and the reduced readback wait did not produce a repeatable scanout gain on this display.
 
 #### Dock with explicit GPU synchronization
 
