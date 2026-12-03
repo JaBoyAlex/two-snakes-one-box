@@ -1914,6 +1914,20 @@ A separate four-run live comparison returned to native Dock gameplay at 4× on t
 
 The two deterministic runs and one automatic run matched all 555 player-state samples. In the second automatic run, player identity and life remained identical. The sampled actor word differed in 148 fields, and position and simulation coordinates differed in 147 fields late in the route. The graphics-only throughput result therefore does not establish safe or repeatable live high-refresh rendering.
 
+#### Direct execution of recorded Dock graphics commands
+
+Profiling the 4× Vulkan replay on separate threads put about 3.4 ms per frame into command submission and memory updates, then another 4.2–4.6 ms waiting for the graphics command buffer to drain. No wait for the FIFO high-water mark occurred in the sampled blocks. The uninstrumented control reached 131.52 frames/s, and the two profiled runs reached 125.69–130.32.
+
+A private replay mode ran each complete command span directly through the graphics decoder on the shared runner thread. It applied recorded memory updates in their original order and advanced the replay clock for each span. The normal FIFO still initialized graphics state at replay startup and loop boundaries. The game's PowerPC code remained idle.
+
+| 4× Vulkan replay mode | Offscreen frames/s |
+| --- | ---: |
+| Standard FIFO, separate CPU and video threads | 126.84 and 128.35 |
+| Standard FIFO, shared thread | 111.37 |
+| Direct command decoding, shared thread | 186.64 and 183.97 |
+
+After warmup, the slowest 120-frame blocks in the two direct runs averaged 183.31 and 176.19 frames/s. On the secondary 75 Hz display, four tagged 2389 × 1792 images matched pixel for pixel across two standard shared-thread runs and two direct runs. The measurements establish headroom for this recorded sequence. Live independent draws still need a way to own the scene data, stay isolated from gameplay writes, and present consistently on the 165 Hz display.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
