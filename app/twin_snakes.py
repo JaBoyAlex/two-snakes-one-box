@@ -275,6 +275,20 @@ def native_module_ready(module, *, allow_legacy=False):
     return isinstance(expected, str) and digest(module) == expected
 
 
+@contextmanager
+def compilation_workspace(module_build, generated_parent):
+    # Reserve room for CMake's nested compiler probe and Ninja's .obj.rsp paths.
+    if os.name != 'nt' or len(str(module_build)) <= 150:
+        yield module_build, generated_parent
+        return
+    with tempfile.TemporaryDirectory(prefix='tsb-') as directory:
+        scratch = Path(directory)
+        if len(str(scratch / 'build')) > 150:
+            raise SetupError('The build and temporary folders both have long paths. '
+                             'Shorten the game data path or set TEMP to a shorter folder.', 22)
+        yield scratch / 'build', scratch / 'source'
+
+
 def build_disc(iso, disc, build, runtime, env, cmake, compiler, log, *, rel_layout=None,
                experimental_rel=False, cached_extraction=None):
     extracted = extract_disc(iso, disc, build, runtime, log, rel_layout,
@@ -286,20 +300,37 @@ def build_disc(iso, disc, build, runtime, env, cmake, compiler, log, *, rel_layo
     module_ready = module_build / 'link.complete'
     if native_module_ready(module):
         return extracted, module
-    generated_parent = build / 'generated' / disc.dol_sha256[:16]
-    compiler_input = dol
-    recompiler_options = ['--gamecube']
-    if experimental_rel:
-        compiler_input = generated_parent / 'linked.dol'
-        compiler_input.parent.mkdir(parents=True, exist_ok=True)
-        compiler_input.write_bytes(link_rel_image(
-            dol.read_bytes(), (extracted / rel_layout['path']).read_bytes(),
-            load_address=int(rel_layout['load_address'], 16),
-            bss_address=int(rel_layout['bss_address'], 16)))
-        recompiler_options += ['--cpu', 'gekko']
     # Clear any stale completion record before regenerating the module.
     module_ready.unlink(missing_ok=True)
     module.unlink(missing_ok=True)
+    with compilation_workspace(module_build, build / 'generated' / disc.dol_sha256[:16]) as (build_dir, source_dir):
+        output = build_dir / module.name
+        compile_module(dol, output, source_dir, disc, runtime, env, cmake, compiler, log,
+                       rel_layout=rel_layout if experimental_rel else None)
+        if output != module:
+            # The temporary directory and the cache can be on different volumes.
+            module_build.mkdir(parents=True, exist_ok=True)
+            partial = module.with_suffix('.partial')
+            try:
+                shutil.copyfile(output, partial)
+                partial.replace(module)
+            finally:
+                partial.unlink(missing_ok=True)
+    atomic_json(module_ready, digest(module))
+    return extracted, module
+
+
+def compile_module(dol, module, generated_parent, disc, runtime, env, cmake, compiler, log, *, rel_layout):
+    compiler_input = dol
+    recompiler_options = ['--gamecube']
+    if rel_layout is not None:
+        compiler_input = generated_parent / 'linked.dol'
+        compiler_input.parent.mkdir(parents=True, exist_ok=True)
+        compiler_input.write_bytes(link_rel_image(
+            dol.read_bytes(), (dol.parents[1] / rel_layout['path']).read_bytes(),
+            load_address=int(rel_layout['load_address'], 16),
+            bss_address=int(rel_layout['bss_address'], 16)))
+        recompiler_options += ['--cpu', 'gekko']
     run([tool(runtime, 'dolrecomp'), *recompiler_options, compiler_input, generated_parent], log, env=env)
     generated = generated_parent / 'generated'
     shutil.copy2(compiler_input, generated / 'main.dol')
@@ -307,6 +338,7 @@ def build_disc(iso, disc, build, runtime, env, cmake, compiler, log, *, rel_layo
     if not smc.exists():
         smc.touch()
     sdk = runtime / 'sdk'
+    module_build = module.parent
     run([cmake, '-S', sdk / 'module-template', '-B', module_build, '-G', 'Ninja',
          '-DCMAKE_BUILD_TYPE=Release', f'-DCMAKE_C_COMPILER={compiler}',
          f'-DPython3_EXECUTABLE={sys.executable}', f'-DGAME_ID={disc.game_id}',
@@ -324,8 +356,6 @@ def build_disc(iso, disc, build, runtime, env, cmake, compiler, log, *, rel_layo
         on_line=report_compilation)
     if not module.is_file() or module.stat().st_size == 0:
         raise SetupError('The compiler did not produce the expected native module.', 22)
-    atomic_json(module_ready, digest(module))
-    return extracted, module
 
 
 def reusable_disc_roots(data, record, identity):

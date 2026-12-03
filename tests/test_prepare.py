@@ -199,6 +199,41 @@ class PrepareTests(unittest.TestCase):
             self.assertEqual(twin_snakes.build_disc(*args, rel_layout=rel_layout)[1], module)
         self.assertEqual(attempts, 2)
 
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows compiler path limits')
+    def test_deep_windows_install_builds_in_scratch_and_keeps_the_cache_layout(self):
+        build = self.root / ('nested' * 18) / 'build'
+        self.write_extraction(build / 'disc1')
+        module_build = build / 'modules' / self.disc.dol_sha256[:16]
+        scratch_builds = []
+
+        def compile_module(command, *_args, **_kwargs):
+            if command[1] == '--gamecube':
+                self.assertEqual(command[2], build / 'disc1/sys/main.dol')
+                self.assertFalse(command[-1].is_relative_to(build))
+                (command[-1] / 'generated').mkdir(parents=True)
+            elif command[1] == '--build':
+                scratch = command[2]
+                self.assertFalse(scratch.is_relative_to(build))
+                self.assertLess(len(str(scratch)), len(str(module_build)))
+                scratch_builds.append(scratch)
+                scratch.mkdir()
+                (scratch / 'gGGSEA4_recomp.dll').write_bytes(b'native module')
+                if len(scratch_builds) == 1:
+                    raise twin_snakes.SetupError('Interrupted link', 22)
+
+        args = (None, self.disc, build, self.root, {}, 'cmake', 'cc', None)
+        with patch.object(twin_snakes, 'run', side_effect=compile_module):
+            with self.assertRaises(twin_snakes.SetupError):
+                twin_snakes.build_disc(*args)
+            self.assertFalse(module_build.exists())
+            self.assertFalse(scratch_builds[0].exists())
+            _, module = twin_snakes.build_disc(*args)
+            self.assertEqual(module.parent, module_build)
+            self.assertTrue(twin_snakes.native_module_ready(module))
+            self.assertFalse(scratch_builds[1].exists())
+            self.assertEqual(twin_snakes.build_disc(*args)[1], module)
+            self.assertEqual(len(scratch_builds), 2)
+
     def test_rebuild_replaces_empty_module_with_stale_completion_record(self):
         self.write_extraction(self.build / 'disc1')
         directory = self.build / 'modules' / self.disc.dol_sha256[:16]
