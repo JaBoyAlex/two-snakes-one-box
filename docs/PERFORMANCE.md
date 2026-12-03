@@ -1847,6 +1847,20 @@ An offscreen repeat reversed the runner order at the same internal resolution. T
 
 A private follow-up checked whether dropping an extra draw when the guest fell more than 2.5 ms behind its throttle target would protect gameplay speed. Four offscreen replays alternated the guard on the same executable. The guard skipped 7–18 draws and reached 57.89–58.87 frames/s at 93.69–95.49% guest speed. The controls reached 61.50–64.38 at 98.00–99.74% guest speed. All four matched 555 player samples and at least 8.12 seconds of DSP audio. The guard stays available for private diagnostics. A useful pacing change still needs evidence tying the long intervals to a specific source of contention.
 
+#### Tank Hangar Vulkan wait trace
+
+On the secondary 75 Hz monitor, three 4× windowed replays traced Vulkan waits while another game was active on the primary display. Original cadence rendered 59.25 frames/s at 98.85% guest speed. The 75 Hz target rendered 59.06 at 96.83%, and the uncapped run rendered 59.29 at 93.97%. Driver first-pixel timestamps covered 52–69% of successful submissions, which is insufficient to infer display intervals.
+
+Each windowed replay spent 0.68–0.73 seconds in the compatible framebuffer-to-RAM flush, including 0.59–0.65 seconds in GPU fences nested inside the flush. Those waits occurred about once per ordinary frame, with a p95 below 2 ms. Image acquisition accounted for under 1 ms per run. The uncapped run had one 30.18 ms queue-present call. Its longest ordinary callback interval was 58.69 ms, and the 75 Hz run's was 67.78 ms. These gaps span more time than the measured individual waits. The trace supports reducing recurring readback overhead and measuring the residual pacing separately.
+
+#### Overlapping Vulkan presentation with XFB readback
+
+The private Vulkan trial queues the ordinary immediate-XFB present before flushing the framebuffer copy to guest memory. The flush still completes before the decoder proceeds to the next guest graphics command. The original ordering serialized these operations. In two order-reversed pairs on the secondary 75 Hz display at 4× internal scale, the trial's readback waits overlapped 503 of 638 and 513 of 638 queue-present entries. The original ordering had zero overlaps. Flush time fell from 677–691 ms to 587–608 ms per measurement window.
+
+The runs targeted 75 Hz while another game was active on the main display. The updated ordering rendered 68.15–68.79 frames/s at 97.15–98.67% guest speed. The original ordering rendered 61.19–65.88 at 96.84–98.01%. All four runs matched 555 player samples and at least 9.28 seconds of aligned DSP audio. The longest queue interval still reached 81.23 ms with the change. Driver timestamp coverage was 17–24%, so the rates measure renderer throughput.
+
+Both orderings replayed Start+A on the same guest video field at a Heliport checkpoint. The two captured Codec screens matched pixel for pixel and showed the dark green backdrop. Both boots recorded native dispatch and shut down normally. Photo capture and window recreation still need regression checks before enabling this ordering in a distributed build.
+
 #### Dock with explicit GPU synchronization
 
 A Vulkan hybrid Dock pair then used `SyncGPU=True` with the 546-field route. Both decoded 713 ordinary copies over 11.90 matched guest seconds. The adaptive trial decoded 80 extras and reached 66.83 new offscreen framebuffers/s versus 60.35 in the control. Both sustained about 100.5% guest speed and exited normally. The adaptive run recorded one of 49 speed samples below 95%. Its process CPU cost was 1,548 ms per guest second compared with 1,518 for its control. The earlier deterministic-FIFO adaptive pair used 926–927 ms per guest second and reached 78.44–79.36 offscreen frames/s. The synchronization mode trades throughput for compatibility in these samples.
