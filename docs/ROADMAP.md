@@ -56,7 +56,7 @@ Read-only timing traces can run alongside baseline testing. The first private pr
 - Verify that additional draws leave authoritative gameplay state unchanged and produce a new scene render. Compare matched guest simulation ticks and report repeated presentations separately.
 - Include real-time cutscenes. Compare camera cuts, animation cues and dialogue timing with the original. Preserve source cadence and audio sync for prerecorded footage before evaluating optional smoothing.
 - Keep the original frame-rate mode available.
-- Test fixed 60/120/144 Hz and variable refresh at monitor-native output without changing game speed or audio timing.
+- Test fixed 60/120/144/165 Hz and variable refresh at monitor-native output without changing game speed or audio timing. The first prototype tops out at one extra scene render per guest video field. Higher targets require an independent render schedule.
 - Expose an unlocked option in RecompLauncher only after those tests pass.
 - Validate that world simulation, game timers, DSP/audio mixing, dialogue and movies advance at the same rate with the cap removed. Report simulation ticks, scene renders, repeated presents and video playback cadence separately.
 

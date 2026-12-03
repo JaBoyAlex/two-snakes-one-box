@@ -1876,6 +1876,22 @@ GPU fence wait rose from 587–633 ms to 802–1,148 ms as the renderer reached 
 
 The standard Windows source build includes this wait as an opt-in. The private trial and the standard build both passed fullscreen entry, minimize and restore, return to windowed mode, resize, and fullscreen re-entry at 4× Vulkan on the primary display. In the standard build, Vulkan swapchain sizes followed the 980 × 647 and 910 × 642 windowed client areas and the 2560 × 1440 fullscreen area. Both wait modes continued presenting after each transition and recorded native dispatch at shutdown. The standard build also produced identical Codec and Camera captures and byte-identical 24,640-byte Camera saves with the option on and off.
 
+#### Secondary display and adaptive draw timing
+
+The Vulkan Cargo Dock test moved to the 1600 × 900, 75 Hz secondary display. It used a 680 × 548 window and measured changes in the game-window crop with DXGI Desktop Duplication during unobscured intervals. Another game stayed active on the primary display. The private runner combined the per-command-buffer wait, the skip-copy guard and the continuous guest-speed governor. The comparison used either the latest half-second speed sample or a weighted average over two consecutive samples. The two-sample trial still cut extra draws immediately on a large slowdown.
+
+| 4× configuration | Rendered frames/s | Changed desktop images/s | Guest speed | Changed-pose extra renders per run |
+| --- | ---: | ---: | ---: | ---: |
+| Original cadence | 57.26 | 55.99 | 95.39% | 0 |
+| 75 FPS target, one speed sample | 57.09–57.77 | 55.56–56.67 | 95.24–96.38% | 0–1 |
+| 75 FPS target, two speed samples | 55.27–55.96 | 53.91–55.03 | 92.21–93.36% | 0 |
+
+The two-sample trials recorded more desktop updates during capture and did not improve guest speed or delivered cadence. A separate 2× comparison reached 59.85 rendered frames/s and 56.55 changed desktop images/s at 97.74% guest speed with the two-sample governor, compared with 57.41, 54.71, and 94.65% with the one-sample governor. Original cadence rendered 55.51 frames/s at 92.61% during that sequence. These results leave the two-sample change experimental.
+
+At common guest ticks, all 554 player identities, sampled positions and life values matched at 4×, and all 549 matched at 2×. One sampled actor word differed at 4× and it differed at six ticks in the 2× set. The 4× difference followed an extra draw. Aligned DSP audio matched for at least 9.56 seconds at 4× and 9.64 seconds at 2×. All runs completed the input route without Windows audio discontinuities or gaps above 2 ms.
+
+To reproduce the actor change, private 1× Vulkan trials on the same secondary display used a fixed extra-draw allowance and a 75 FPS target, with the desktop sampler off. Tracing recorded the actor word changing from zero to one inside the extra callback. Extending the Heliport word-restoration guard to the Dock restored it at the end of that callback. At video field boundaries, both extra-draw runs still differed from the original on that word for 104 of 555 sampled fields. All sampled identities, positions, and life values matched after matching samples by video field. The samples fell within 257 guest cycles of their field boundary. The extra-draw runs rendered 70.92 and 71.14 frames/s and hit 97.22% and 97.33% guest speed. Both had the same single 0.15-second interval of differing DSP audio against the original over 8.80 aligned seconds. The original ran at 88.44% guest speed in that sequence. Restoring the word at the callback boundary did not resolve the later differences.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
