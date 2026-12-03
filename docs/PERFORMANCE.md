@@ -2078,6 +2078,22 @@ Four order-reversed 1× Dock runs used both Vulkan pose renderers, the shared-me
 
 In a separate profiled pair, the median number of command-buffer copies per frame fell from 37,180 to about 943. Measured copy time fell from 2.09 million to 0.59 million timestamp-counter ticks per frame. The timers measure the copies themselves. Dependency memory checks still used 12.82 million ticks per frame in the batched run. The private deterministic capture path retains batching for further tests.
 
+#### Longer live Dock capture and memory update ordering
+
+The batched 1× Vulkan capture was extended to 240 original frames, about four seconds of guest time. The two complete pipeline runs observed 135.15–135.45 distinct display IDs/s on the 165 Hz monitor. They saw 652–653 of 659 submitted IDs and a 12.12 ms 95th-percentile interval. The compositor waited for inputs past its target time on 212–216 submissions. After the first 10 packets, both pose renderers took about 6 ms at the median from packet enqueue through completed readback, with no packet above 13 ms.
+
+| Native game workload | Guest speed during capture |
+| --- | ---: |
+| Original framebuffer capture only | 100.00% |
+| Batched command recording and original framebuffer capture | 85.58% |
+| Recording, two pose renderers and compositor | 79.26–79.36% |
+
+All four native runs completed their scripted input and exited normally. They matched all 237 common original framebuffer checksums, 555 player samples and 18.02 aligned seconds of DSP audio. Capture overhead remained measurable with both pose renderers and the compositor absent.
+
+An offline replay of the same 239 streamed packets moved the vertex updates to the start of each packet. A second variant moved both vertex and transform updates to the start. Both preserved the original decoder boundaries and replay ticks. Each variant matched all 240 full 512 × 448 YUYV framebuffers for each of the two pose fractions. The captured packets had no cases of an address receiving different bytes within one packet.
+
+A separate live 240-frame audit compared the recorded update data with native memory at frame handoff. All 22,350 vertex and 318,624 transform updates matched. This checks the recorded ranges in the sampled Dock route. An independent snapshot producer still needs to collect the bytes, deliver them on time and preserve output across scene transitions.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
