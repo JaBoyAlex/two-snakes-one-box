@@ -1894,6 +1894,12 @@ To reproduce the actor change, private 1× Vulkan trials on the same secondary d
 
 A guest-tick trace of the Dock callback on the secondary display showed the ordinary render starting about 3.6 ms into a video field in both modes. At original cadence it returned about 11.3 ms into the same field. With an extra draw inserted at the callback entry, the ordinary draw began around 11.3 ms into the field and returned 2.3–2.5 ms into the next field. The field-boundary sampler could therefore observe the actor before the ordinary draw finished. Preserving a word inside the extra callback leaves that schedule shift intact. Independent rendering needs to preserve when the ordinary callback completes as well as the state it writes.
 
+#### Running the ordinary Dock draw first
+
+A private 1× Vulkan trial on the 75 Hz secondary display reversed the order of the two guest renders and saved and restored the embedded framebuffer around the extra draw. The original draw returned about 11.5 ms into its field. The extra draw still kept the overall callback running until about 2.5 ms into the next field, and the guest took its skip-draw branch in the following field. An earlier copy-only control produced no changed poses, kept the original callback on schedule, and matched all 549 player samples it reached. That control did not complete the route during the timed window.
+
+The reordered trial matched all 555 sampled player identities, positions and life values. Its actor word matched on 485 of 555 fields, up from 451 with the extra draw first. DSP audio matched for 8.59 seconds in the initial replay and 10.88 seconds in the capture replay. In the capture replay, 21 of 29 ordinary images matched their original-cadence samples at the same tagged fields. The other eight differed by 2,434–211,862 pixels. All seven sampled extra images differed from their paired ordinary images. Both replays completed the route. Variable host load and capture overhead prevented a reliable throughput comparison. Reordering the callbacks leaves a scheduling and rendering regression, so this path remains private.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
