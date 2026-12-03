@@ -49,6 +49,7 @@ WINDOWS_INLINE_NOTICES = (
     'FreeSurround/source/KissFFT.cpp',
 )
 PATCH_PREREQUISITES = {
+    'moderngekko-windows-per-monitor-dpi.patch': ('moderngekko-windows-utf8-paths.patch',),
     'moderngekko-skip-duplicate-game-inspection.patch': ('moderngekko-disc-pair.patch',),
     'moderngekko-cache-asset-relative-paths.patch': ('moderngekko-windows-asset-hash.patch',),
     'moderngekko-automation-throttle-clock.patch': ('moderngekko-automation-guest-ticks.patch',),
@@ -56,6 +57,8 @@ PATCH_PREREQUISITES = {
     'moderngekko-automation-live-input-status.patch': (
         'moderngekko-automation-pad-sequence.patch', 'moderngekko-automation-throttle-clock.patch'),
     'recompcore-gamepad-bindings.patch': ('recompcore-auto-gamepad.patch',),
+    'recompcore-twin-snakes-codec-shortcut.patch': (
+        'recompcore-gamepad-bindings.patch', 'recompcore-empty-gamepad-config.patch'),
     'recompcore-win32-fullscreen.patch': ('recompcore-win32-window-teardown.patch',),
     'recompcore-twin-snakes-controller-port.patch': ('recompcore-win32-fullscreen.patch',),
     'recompcore-win32-focus-speed.patch': ('recompcore-twin-snakes-controller-port.patch',),
@@ -115,7 +118,7 @@ def main():
     apply_patch(source, 'moderngekko-automatic-display.patch')
     apply_patch(source, 'moderngekko-direct3d11-settings.patch')
     apply_patch(source, 'moderngekko-title-game-speed.patch')
-    apply_patch(source, 'moderngekko-windows-utf8-paths.patch')
+    apply_patch(source, 'moderngekko-windows-per-monitor-dpi.patch')
     apply_patch(source, 'moderngekko-create-shader-cache.patch')
     apply_patch(source, 'moderngekko-cache-asset-relative-paths.patch')
     apply_patch(source, 'moderngekko-automation-load-result.patch')
@@ -127,10 +130,10 @@ def main():
     apply_patch(source, 'moderngekko-automation-live-input-status.patch')
     apply_patch(source, 'moderngekko-automation-atomic-status.patch')
     apply_patch(source, 'moderngekko-automation-screenshot-present.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-gamepad-bindings.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-empty-gamepad-config.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-codec-shortcut.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-recovery.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-win32-client-extent.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-diagnostics.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-skip-intro.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-cutscene-framing.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-throttle-clock.patch')

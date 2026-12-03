@@ -1,0 +1,30 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -11,6 +11,7 @@
+ #include "Common/Common.h"
+ #include "Common/FileUtil.h"
+ #include "Common/IniFile.h"
++#include "Common/Config/Config.h"
+ #include "Core/HW/GCPadEmu.h"
+ #include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
+ #include "InputCommon/ControllerEmu/ControllerEmu.h"
+@@ -64,12 +65,16 @@
+   const auto bind = [&mapping](const char* control, std::string expression) {
+     mapping.Set(control, std::move(expression));
+   };
+-  bind("Buttons/A", "`Button S`");
++  // The automatic SDL profile can send the game's original Codec chord.
++  static const Config::Info<bool> codec_back_shortcut{
++      {Config::System::Main, "Core", "TwinSnakesCodecBackShortcut"}, false};
++  const bool codec_back = Config::Get(codec_back_shortcut) && (*device)->FindInput("Back");
++  bind("Buttons/A", codec_back ? "`Button S` | Back" : "`Button S`");
+   bind("Buttons/B", "`Button E`");
+   bind("Buttons/X", "`Button W`");
+   bind("Buttons/Y", "`Button N`");
+   bind("Buttons/Z", "`Shoulder R`");
+-  bind("Buttons/Start", "Start");
++  bind("Buttons/Start", codec_back ? "Start | Back" : "Start");
+   bind("Main Stick/Up", "`Left Y+`");
+   bind("Main Stick/Down", "`Left Y-`");
+   bind("Main Stick/Left", "`Left X-`");

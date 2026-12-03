@@ -65,9 +65,13 @@ Use `--windowed Vulkan --vulkan-present-gap-ms 6` with a source-built runner to 
 
 In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Automatic** (`fullscreen=auto`). Big Picture opens borderless fullscreen and desktop mode opens a window. **Window** and **Borderless fullscreen** apply the selected mode in either launcher view.
 
+**Game Settings → Video → Screen fit** defaults to **Preserve aspect ratio**, which can show centered side bars on a widescreen display. **Fill display (stretched)** uses the entire output area and stretches the existing image. It applies to both windowed and fullscreen output.
+
 **Game Settings → Video → Monitor** preselects **Default display**, which uses the Windows primary display. Choose a numbered display or select **Last used display** to restore the last windowed position on a connected monitor. Changes take effect the next time you launch the game. If the chosen display is unavailable at startup, the game opens on the primary display and keeps your selection. Borderless fullscreen uses the desktop resolution of the display it occupies.
 
 **Game Settings → Gameplay → Skip startup movie** is off by default. It uses the game's Start shortcut during the first startup movie, after the logos and memory card check. The standalone setting is `SkipTwinSnakesIntro = True` under `[Core]` in `user/Config/Dolphin.ini`.
+
+**Game Settings → Gameplay → Controller Codec shortcut** defaults to **Original controls**. Select **Back / View** to send GameCube Start + A through the automatic SDL controller profile. On controllers that expose Select or Share to SDL as Back, that button sends the same chord. The standalone setting is `TwinSnakesCodecBackShortcut = True` under `[Core]` in `user/Config/Dolphin.ini`. Custom `GCPadNew.ini` profiles can add `Back` to their A and Start bindings.
 
 **Game Settings → Video → Real-time cutscene framing** defaults to **Original framing**. Choose **Full height** to reveal the picture behind the black bars in supported scenes. The game keeps its camera and subtitle positions. The standalone setting is `TwinSnakesFullHeightCutscenes = True` under `[Settings]` in `user/Config/GFX.ini`. Changes apply on the next launch.
 

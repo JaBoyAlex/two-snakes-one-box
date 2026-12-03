@@ -138,6 +138,30 @@
       ]
     },
     {
+      "id": "screen_fit",
+      "label": "Screen fit",
+      "group": "Video",
+      "in": "graphics",
+      "help": "Preserve the game's aspect ratio or stretch the image to fill the window or fullscreen display. Applies on the next launch.",
+      "defaults": {
+        "Settings/AspectRatio": "0"
+      },
+      "choices": [
+        {
+          "label": "Preserve aspect ratio",
+          "set": {
+            "Settings/AspectRatio": "0"
+          }
+        },
+        {
+          "label": "Fill display (stretched)",
+          "set": {
+            "Settings/AspectRatio": "3"
+          }
+        }
+      ]
+    },
+    {
       "id": "monitor",
       "label": "Monitor",
       "group": "Video",
@@ -304,6 +328,30 @@
           "label": "Skip startup movie",
           "set": {
             "Core/SkipTwinSnakesIntro": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "codec_shortcut",
+      "label": "Controller Codec shortcut",
+      "group": "Gameplay",
+      "in": "window",
+      "help": "With automatic controller bindings, Back or View sends the original GameCube Start + A shortcut. Custom controller profiles retain their own bindings. Applies on the next launch.",
+      "defaults": {
+        "Core/TwinSnakesCodecBackShortcut": "False"
+      },
+      "choices": [
+        {
+          "label": "Original controls",
+          "set": {
+            "Core/TwinSnakesCodecBackShortcut": "False"
+          }
+        },
+        {
+          "label": "Back / View",
+          "set": {
+            "Core/TwinSnakesCodecBackShortcut": "True"
           }
         }
       ]

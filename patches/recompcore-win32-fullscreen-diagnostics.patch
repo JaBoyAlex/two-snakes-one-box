@@ -1,0 +1,61 @@
+diff --git a/Source/Core/DolphinNoGUI/PlatformWin32.cpp b/Source/Core/DolphinNoGUI/PlatformWin32.cpp
+--- a/Source/Core/DolphinNoGUI/PlatformWin32.cpp
++++ b/Source/Core/DolphinNoGUI/PlatformWin32.cpp
+@@ -359,9 +359,18 @@
+     return false;
+ 
+   const RECT& bounds = monitor.rcMonitor;
+-  return SetWindowPos(m_hwnd, nullptr, bounds.left, bounds.top, bounds.right - bounds.left,
+-                      bounds.bottom - bounds.top,
+-                      SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED) != FALSE;
++  const bool fitted = SetWindowPos(m_hwnd, nullptr, bounds.left, bounds.top,
++                                   bounds.right - bounds.left, bounds.bottom - bounds.top,
++                                   SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED) != FALSE;
++  const auto error = fitted ? ERROR_SUCCESS : GetLastError();
++  RECT client{};
++  GetClientRect(m_hwnd, &client);
++  std::fprintf(stderr,
++               "[display] borderless monitor=%ld,%ld %ldx%ld client=%ldx%ld dpi=%u result=%lu\n",
++               bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
++               client.right - client.left, client.bottom - client.top, GetDpiForWindow(m_hwnd),
++               error);
++  return fitted;
+ }
+ 
+ void PlatformWin32::ToggleFullscreen()
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -4,6 +4,7 @@
+ #include "VideoBackends/Vulkan/VKSwapChain.h"
+ 
+ #include <algorithm>
++#include <cstdio>
+ #include <cstdint>
+ 
+ #include "Common/Assert.h"
+@@ -436,6 +437,24 @@
+     return false;
+   }
+ 
++#if defined(VK_USE_PLATFORM_WIN32_KHR)
++  if (m_wsi.type == WindowSystemType::Windows)
++  {
++    const auto hwnd = static_cast<HWND>(m_wsi.render_surface);
++    RECT client{};
++    GetClientRect(hwnd, &client);
++    const auto current = surface_capabilities.currentExtent;
++    const auto minimum = surface_capabilities.minImageExtent;
++    const auto maximum = surface_capabilities.maxImageExtent;
++    std::fprintf(stderr,
++                 "[display] Vulkan client=%ldx%ld surface=%ux%u min=%ux%u max=%ux%u "
++                 "swapchain=%ux%u dpi=%u\n",
++                 client.right - client.left, client.bottom - client.top, current.width,
++                 current.height, minimum.width, minimum.height, maximum.width, maximum.height,
++                 size.width, size.height, GetDpiForWindow(hwnd));
++  }
++#endif
++
+   // Now destroy the old swap chain, since it's been recreated.
+   // We can do this immediately since all work should have been completed before calling resize.
+   if (old_swap_chain != VK_NULL_HANDLE)

@@ -1,0 +1,11 @@
+diff --git a/tools/moderngekko-run.manifest b/tools/moderngekko-run.manifest
+--- a/tools/moderngekko-run.manifest
++++ b/tools/moderngekko-run.manifest
+@@ -2,6 +2,7 @@
+ <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+     <application xmlns="urn:schemas-microsoft-com:asm.v3">
+         <windowsSettings>
++            <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+             <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+         </windowsSettings>
+     </application>
