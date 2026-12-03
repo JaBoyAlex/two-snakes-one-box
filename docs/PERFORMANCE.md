@@ -1835,7 +1835,13 @@ At the Tank Hangar checkpoint, the updated build matched all 555 player state sa
 
 The offscreen hybrid Vulkan pair replayed 5,746 controller fields through the live Dock elevator change and the Heliport Codec. Both decoded 1,204 ordinary copies between the Dock and Heliport scene markers and another 239 during the later ineligible section. The adaptive run decoded zero extra copies in both sections. Every added draw after either Heliport marker followed two consecutive ordinary copies containing poses under the new identifier. Across the two Heliport intervals, 53 of 54 added copies contained changed poses.
 
-The runs matched all 357 player samples with identical guest ticks, including all 90 fields of the final walk, and matched 95.39 seconds of aligned DSP audio sample for sample. Four player samples per run had different ticks and were excluded. Both used the same executable and controller sequence, and both exited normally. The Dock path still has its original eligibility rule, which can admit an extra before two poses during initial boot or restore.
+The runs matched all 357 player samples with identical guest ticks, including all 90 fields of the final walk, and matched 95.39 seconds of aligned DSP audio sample for sample. Four player samples per run had different ticks and were excluded. Both used the same executable and controller sequence, and both exited normally.
+
+#### Cargo Dock checkpoint restores
+
+In the private Vulkan runner the Cargo Dock now requires two consecutive ordinary copies containing model poses from the current scene and state load before it admits an extra render. A restore also clears the save cooldown from the previous guest timeline. The runner still removes the extra-render code before writing a portable state.
+
+Three configurations replayed the same controller fields from the same checkpoint three times each on the 165 Hz primary display. The original trial produced 127 extra renders after the first load, including 126 without two consecutive qualifying copies, and zero extra renders during the two later replays. Applying the pose check eliminated the early extras. Clearing the old cooldown restored extra rendering after each load. The combined trial produced 63 changed-pose extra renders on each replay, all after the two qualifying copies. Each replay started input at the same guest field. Player identity and horizontal endpoint coordinates matched across all runs. Vertical endpoint samples differed by up to 0.055 world units across the configurations. Both fixes remain in the private unlocked-framerate runner.
 
 #### Tank Hangar display pacing under host load
 
