@@ -1892,6 +1892,20 @@ At common guest ticks, all 554 player identities, sampled positions and life val
 
 To reproduce the actor change, private 1× Vulkan trials on the same secondary display used a fixed extra-draw allowance and a 75 FPS target, with the desktop sampler off. Tracing recorded the actor word changing from zero to one inside the extra callback. Extending the Heliport word-restoration guard to the Dock restored it at the end of that callback. At video field boundaries, both extra-draw runs still differed from the original on that word for 104 of 555 sampled fields. All sampled identities, positions, and life values matched after matching samples by video field. The samples fell within 257 guest cycles of their field boundary. The extra-draw runs rendered 70.92 and 71.14 frames/s and hit 97.22% and 97.33% guest speed. Both had the same single 0.15-second interval of differing DSP audio against the original over 8.80 aligned seconds. The original ran at 88.44% guest speed in that sequence. Restoring the word at the callback boundary did not resolve the later differences.
 
+A guest-tick trace of the Dock callback on the secondary display showed the ordinary render starting about 3.6 ms into a video field in both modes. At original cadence it returned about 11.3 ms into the same field. With an extra draw inserted at the callback entry, the ordinary draw began around 11.3 ms into the field and returned 2.3–2.5 ms into the next field. The field-boundary sampler could therefore observe the actor before the ordinary draw finished. Preserving a word inside the extra callback leaves that schedule shift intact. Independent rendering needs to preserve when the ordinary callback completes as well as the state it writes.
+
+#### CPU and GPU utilization during Dock gameplay
+
+Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
+
+| Render mode | Rendered frames/s | Guest speed | Runner CPU time in logical CPUs | Guest CPU thread | Game 3D engine mean / sampled peak | System 3D engine mean |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original cadence | 57.56 | 96.04% | 1.08 | 72.79% of one logical CPU | 11.38% / 14.44% | 33.72% |
+| Adaptive, 120 FPS target | 62.09 | 98.81% | 1.08 | 73.85% of one logical CPU | 13.18% / 15.71% | 32.88% |
+| Fixed extras, 120 FPS target | 41.38 | 48.24% | 0.93 | 43.14% of one logical CPU | 2.45% / 5.98% | 86.42% |
+
+The original and adaptive runs finished the route. The fixed-cadence run missed the end of the input sequence in the measurement window. It recorded 6.78 seconds waiting on GPU fences in a 13.80-second window, compared with 0.90 seconds in 13.85 seconds at original cadence and 1.18 seconds in 17.81 seconds for the adaptive run. The mixed background workload prevents attributing that slowdown to the draw policy alone. The low per-process GPU utilization alongside long synchronization waits shows why aggregate utilization cannot identify the limiting step. The main-monitor target is 165 new frames per second at the original game clock, with approximately 6.06 ms between displayed frames.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
