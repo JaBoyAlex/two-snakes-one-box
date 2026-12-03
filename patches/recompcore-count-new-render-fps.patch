@@ -1,0 +1,31 @@
+diff --git a/Source/Core/Core/Core.cpp b/Source/Core/Core/Core.cpp
+--- a/Source/Core/Core/Core.cpp
++++ b/Source/Core/Core/Core.cpp
+@@ -771,7 +771,6 @@
+ void Callback_FramePresented(const PresentInfo& present_info)
+ {
+   auto& perf_metrics = Core::System::GetInstance().GetPerfMetrics();
+-  perf_metrics.CountFrame();
+
+   const auto presentation_offset =
+       present_info.actual_present_time - present_info.intended_present_time;
+@@ -779,6 +778,7 @@
+   if (present_info.reason == PresentInfo::PresentReason::VideoInterfaceDuplicate)
+     return;
+
++  perf_metrics.CountFrame();
+   s_stop_frame_step.store(true);
+ }
+
+diff --git a/Source/Core/VideoCommon/PerformanceMetrics.cpp b/Source/Core/VideoCommon/PerformanceMetrics.cpp
+--- a/Source/Core/VideoCommon/PerformanceMetrics.cpp
++++ b/Source/Core/VideoCommon/PerformanceMetrics.cpp
+@@ -319,7 +319,7 @@
+         window_x -= ImGui::GetWindowWidth() + window_padding;
+       clamp_window_position();
+       if (g_ActiveConfig.bShowFPS)
+-        ImGui::TextColored(ImVec4(r, g, b, 1.0f), "FPS:%7.2lf", fps);
++        ImGui::TextColored(ImVec4(r, g, b, 1.0f), "Render FPS %6.2lf", fps);
+       if (g_ActiveConfig.bShowFTimes)
+       {
+         ImGui::TextColored(ImVec4(r, g, b, 1.0f), "dt:%6.2lfms",

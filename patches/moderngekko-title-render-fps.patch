@@ -1,0 +1,12 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -68,7 +68,7 @@
+   if (!std::isfinite(fps) || fps < 0.0)
+     fps = 0.0;
+   const auto now = std::chrono::steady_clock::now();
+-  std::string formatted_title = fmt::format("{} | {:.1f} FPS", title, fps);
++  std::string formatted_title = fmt::format("{} | {:.1f} Render FPS", title, fps);
+   if (std::isfinite(speed) && speed > 0.0)
+     formatted_title += fmt::format(" | {:.0f}% speed", speed * 100.0);
+   const NetPlay::InputWaitTelemetry telemetry =

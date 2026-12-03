@@ -1743,6 +1743,42 @@ A windowed pair with Vulkan worker spacing decoded 766 ordinary copies in each r
 
 The fixed-period image audit also passed on offscreen Direct3D 11. All 38 ordinary captures matched their control fields, and all six sampled added frames differed from their ordinary companions by 305–30,364 pixels. Both hybrid runs completed the same route at about 98.8% guest speed and exited normally. The added-draw run reached 73.47 offscreen frames/s with readbacks active.
 
+#### Heliport display delivery
+
+Repeating the windowed pair with a visible 680 × 548 test window on the 165 Hz display restored driver timing coverage. The isolated benchmark window stayed above other windows without taking keyboard focus. At 1× internal resolution on Vulkan, driver first-pixel-out timestamps covered 1,364 of 1,380 submissions with extra draws and 767 of 767 at original cadence.
+
+| Heliport run | Rendered frames/s | First-pixel-out events/s | Display interval median / p95 / maximum | Guest speed |
+| --- | ---: | ---: | --- | ---: |
+| Original cadence | 59.81 | 59.96 | 18.18 / 18.18 / 24.24 ms | 99.78% |
+| Adaptive extra draws with Vulkan worker spacing | 107.76 | 106.66 | 6.06 / 18.18 / 30.30 ms | 99.93% |
+
+Both runs completed the same input route, decoded 765 ordinary copies over the common 12.76 guest seconds and shut down normally. The candidate added 612 copies with changed model poses. The streams matched 12.91 seconds of aligned DSP audio sample for sample. Neither run had a speed sample below 95% or a Windows audio discontinuity or timestamp gap above 2 ms. The adaptive run used 1,059 ms of process CPU time per guest second compared with 804 ms for the control.
+
+The visible Direct3D 11 pair on the same display reached 75.24 observed display IDs/s from 962 of 978 adaptive submissions, compared with 59.90 from 766 of 767 control submissions. The median display interval fell from 18.18 to 12.12 ms, the p95 stayed at 18.18 ms and the maximum rose from 24.24 to 30.30 ms. The guest clock averaged 98.25% with adaptive draws and 99.94% at original cadence. The runs matched all 753 ordinary copies in the common interval and 12.88 seconds of aligned DSP samples. The adaptive run added 206 changed-pose copies. Both completed the route and exited normally without a Windows audio discontinuity or gap above 2 ms. The independent desktop crop rejected most samples because an overlay intersected the capture region, so the delivery figures come from driver or DXGI timestamps.
+
+#### Heliport render budget
+
+A private Vulkan trial used a configurable output target to limit extra draws before they reached the GPU. It reserved the original video cadence and allowed at most one extra draw to accumulate while the rendering thread lacked headroom. Four matched replays on the 75 Hz secondary display used the same guest input field. The desktop crop was unobscured throughout the sampled intervals. Its changed-image count measures desktop updates for the game region. Vulkan supplied usable first-pixel-out timestamps for fewer than a third of submissions on that display, so actual scanout coverage remains unresolved there.
+
+| Render target | Rendered frames/s | Changed desktop images/s | Process CPU ms per guest second | Longest interval between desktop changes |
+| --- | ---: | ---: | ---: | ---: |
+| Original cadence | 59.76 | 59.98 | 769 | 25.03 ms |
+| 60 FPS | 59.84 | 59.94 | 791 | 25.96 ms |
+| 75 FPS | 74.14 | 74.44 | 878 | 90.62 ms |
+| Adaptive with no output target | 87.17 | 87.36 | 970 | 127.04 ms |
+
+All four runs decoded 762 ordinary copies over the common 12.71 guest seconds. The 60 FPS target emitted zero extras. The 75 FPS target emitted 183 changed-pose copies, compared with 352 in the adaptive run with no output target. All three trials matched at least 12.75 aligned seconds of DSP samples against the original-cadence run. All completed the route at 99.52–99.83% guest speed with no audio discontinuity or gap above 2 ms. The 75 FPS target reduced CPU use by about 9.5% compared with the uncapped trial and recorded one sample below 95% guest speed versus three. The remaining frame gaps and automatic monitor refresh detection still need work.
+
+#### Render FPS counter
+
+The window title and performance overlay label the counter **Render FPS**. The counter samples new presenter frames and excludes repeated video-interface presentations. Game speed and video updates retain their original counters. During a nine-second boot sample with repeated presentation allowed, the presenter averaged 59.77 presentations/s and 30.51 new frames/s.
+
+On the primary 165 Hz display, the original-cadence Heliport title read 59.9–60.0 Render FPS and the private adaptive run reached 111.2 Render FPS in a title sample. Its guest video updates averaged 59.88/s and its average driver-reported delivery rate was 85.73/s in the matched wall-clock sample. Both title samples and the render instrumentation use a rate over a window. Driver timing remains the separate display-delivery measurement.
+
+The Windows x64 runner built from the public patch stack also completed a nine-second Vulkan Heliport route and exited normally. All 36 title samples read 59.9 or 60.0 Render FPS at 100% displayed game speed.
+
+#### Dock with explicit GPU synchronization
+
 A Vulkan hybrid Dock pair then used `SyncGPU=True` with the 546-field route. Both decoded 713 ordinary copies over 11.90 matched guest seconds. The adaptive trial decoded 80 extras and reached 66.83 new offscreen framebuffers/s versus 60.35 in the control. Both sustained about 100.5% guest speed and exited normally. The adaptive run recorded one of 49 speed samples below 95%. Its process CPU cost was 1,548 ms per guest second compared with 1,518 for its control. The earlier deterministic-FIFO adaptive pair used 926–927 ms per guest second and reached 78.44–79.36 offscreen frames/s. The synchronization mode trades throughput for compatibility in these samples.
 
 #### Direct3D 11 Dock gameplay
