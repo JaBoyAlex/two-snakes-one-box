@@ -1938,6 +1938,16 @@ A windowed variant transferred ownership of its completed command buffer and kep
 
 The live tests establish ordered ownership and rendering of ordinary frames across the process boundary. Generating additional poses in live gameplay and scheduling them with low enough overhead for 165 Hz remain open.
 
+#### Intermediate Dock poses in the live graphics consumer
+
+The native runner sent the ordinary Dock frame commands and existing model-owner tags to the independent Vulkan consumer. The consumer matched indexed position matrices by owner, model asset and joint. It kept the unmodified source matrices in its history, evaluated an intermediate pose for each matching draw, and updated paired normals. It restored the original transform state after the framebuffer copy. The producer continued ordinary draws at the original guest cadence.
+
+At 1× on the secondary display, 59 of 60 decoded copies contained changes to 648–1,039 position-matrix uploads each. The consumer paired 52,009 normal uploads in the changed copies with zero mismatches. Four tagged 597 × 448 captures differed from the ordinary replay of the same packets by 554–1,406 pixels. The native game completed the route with all 555 sampled player states and 14.29 seconds of aligned DSP audio matching the control. It sustained 96.95% guest speed compared with 99.98% in the control. Capture to end of decoding took 17.99 ms median.
+
+The same packets rendered at one-third, one-half and two-thirds of a source-frame interval in separate replays. All three poses and the ordinary frame produced distinct pixels at each of four tagged frames. The offline one-half pose matched the live consumer image pixel for pixel in all four comparisons. Each image came from a full geometry draw.
+
+In six-second offscreen 4× Vulkan samples, direct rendering of the one-third and two-thirds poses reached 172.17 and 175.80 frames/s. The ordinary controls reached 184.27 and 166.62 frames/s. The slowest measured 120-frame blocks in the two pose runs averaged 164.06 and 162.25 frames/s. The variation across controls limits the comparison of pose evaluation cost. The live test rendered its intermediate images in a separate window. Combining original and intermediate images on an independent display schedule, keeping the game at full speed and maintaining 165 Hz pacing remain open.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
