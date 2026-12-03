@@ -2027,6 +2027,25 @@ Two order-reversed pairs used the 165 Hz monitor with the same 1× Vulkan produc
 
 In a profiled pair with the pose processes removed, median dependency memory time fell from 13.61 to 12.50 million timestamp-counter ticks per frame. Time inside the page tracker rose from 2.28 to 3.00 million ticks. The profile timed individual comparisons and measured 62.13% and 64.89% guest speed for the original and updated paths, respectively. All 58 common original framebuffer checksums matched.
 
+#### Reusing write-aware vertex range checks
+
+A private variation cached which parts of a requested vertex range still needed a byte comparison. Writes to protected pages and changes to the memory mappings invalidate the cached checks. Across two order-reversed pairs, the cache reused 308,414–311,210 checks per 60-frame capture. It sustained 63.12–63.20% guest speed and submitted 126.00–126.12 presents/s. The mixed-range controls sustained 62.39–62.84% and submitted 125.38–125.95 presents/s. These differences were small. The same-start pair matched all 59 command packets and 60 framebuffer checksums in each render lane. The four runs matched all 555 player samples and at least 18.23 aligned seconds of DSP audio.
+
+An audit verified 747,208 cached comparisons against the full byte ranges with zero mismatches. A same-value store through a fastmem alias caused an additional write fault, and all 133 armed pages were restored when capture ended. Keeping conservative checks for pages still waiting for protection increased reuse to 468,000–472,000 checks per capture. The additional reuse stays private pending a clear throughput improvement.
+
+#### Display feedback from the Dock compositor
+
+The Direct3D 11 compositor now has a private trace that pairs successful submissions with DXGI presentation IDs and refresh counts. It ran in a 704 × 584 window on the 2560 × 1440 main monitor. DXGI's refresh timestamps measured 165.00 Hz and each run reported one disjoint result at startup. The trace counts the distinct IDs it observed. A later read can miss an ID while the submitter is busy. [Microsoft DXGI frame statistics](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/ns-dxgi-dxgi_frame_statistics)
+
+| Presentation pacing | Inputs available at startup | Observed display IDs/s | Observed / submitted |
+| --- | --- | ---: | ---: |
+| Software timer | Eight packets prebuffered, capture continues | 119.72–126.61 | 156–157 / 163 |
+| DXGI frame-latency wait | Eight packets prebuffered, capture continues | 121.75 | 153 / 163 |
+| Software timer, VSync on | Entire sequence buffered | 150.27 | 154 / 163 |
+| DXGI frame-latency wait | Entire sequence buffered | 151.25–153.22 | 155–157 / 163 |
+
+The DXGI variant reserved one queued frame and waited on the swap chain before each draw. The fully buffered results had 6.06–12.12 ms 95th-percentile display intervals and about 1.2 seconds of median frame age. The live DXGI run missed 33 source deadlines and the game sustained 64.18% of normal speed during capture. Gaps in the observed display IDs persisted with every frame ready before submission. [Microsoft DXGI frame-latency wait handle](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgiswapchain2-getframelatencywaitableobject)
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
