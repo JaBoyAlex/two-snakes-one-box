@@ -139,6 +139,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-diagnostics.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-skip-intro.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-cutscene-framing.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-crt-gamma.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-throttle-clock.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-standard-timing-advance.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-f64-classification.patch')

@@ -285,6 +285,30 @@
       ]
     },
     {
+      "id": "crt_gamma_correction",
+      "label": "CRT gamma correction",
+      "group": "Video",
+      "in": "graphics",
+      "help": "Adjusts gamma and color levels to more closely match how the game would have been seen on a CRT TV.",
+      "defaults": {
+        "Settings/TwinSnakesCRTGammaCorrection": "True"
+      },
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "Settings/TwinSnakesCRTGammaCorrection": "True"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "Settings/TwinSnakesCRTGammaCorrection": "False"
+          }
+        }
+      ]
+    },
+    {
       "id": "cutscene_framing",
       "label": "Real-time cutscene framing",
       "group": "Video",
