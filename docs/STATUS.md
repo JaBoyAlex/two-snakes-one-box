@@ -328,6 +328,10 @@ For a deep install, setup now uses a per-run temporary workspace for the generat
 
 The packaged Play entry point received both desktop and Big Picture launcher settings. Desktop Borderless and Big Picture Automatic used a 2560 × 1440 Vulkan swapchain. Desktop Automatic and Big Picture Window reopened the saved 1366 × 768 outer window and matched its 1346 × 705 client size. The packaged window title showed Render FPS. The Back/View shortcut produced the intended Start+A combination in a virtual SDL controller test with the option enabled, and neither button with it disabled. Testing on the original Vulkan reporter's display and with a physical controller remains open.
 
+The final setup and display candidate passed the archive checksum and all 11,574 indexed file checks. On native Windows 11 with a system-only PATH and isolated profile, fresh Easy Setup used the temporary build path and finished in 64.2 seconds. The linked DLL's code and data sections matched the in-place build byte for byte. Repeat setup took 4.8 seconds and reversed discs returned code 20. Both discs reached at least 80 presents with native dispatch and shut down normally. Repair restored a damaged Disc 2 cache in 8.6 seconds, preserved the card save and settings byte for byte, and booted Disc 2 again.
+
+RecompLauncher beta 68's update component installed the candidate over the exact public dev.76 archive using a local catalog. It verified all indexed files and preserved both card saves, settings and the prepared record. The source companion matched 108 tracked project files, 40 pinned checkouts and four packaged executable hashes. The candidate is staged locally. The reporter's machine still needs confirmation.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
