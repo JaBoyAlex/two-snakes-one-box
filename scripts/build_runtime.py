@@ -154,6 +154,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-disc-check.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-load-result.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-fifo.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-deterministic-fifo-read-pointer.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-cpu-resume-address.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-windows-fst-rename-retry.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-xfb-compatibility.patch')

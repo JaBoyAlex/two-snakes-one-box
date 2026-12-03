@@ -1,0 +1,16 @@
+diff --git a/Source/Core/VideoCommon/Fifo.cpp b/Source/Core/VideoCommon/Fifo.cpp
+--- a/Source/Core/VideoCommon/Fifo.cpp
++++ b/Source/Core/VideoCommon/Fifo.cpp
+@@ -493,6 +493,12 @@
+       fifo.CPReadPointer.fetch_add(GPFifo::GATHER_PIPE_SIZE, std::memory_order_relaxed);
+     }
+ 
++    // Deterministic FIFO preprocessing runs on the CPU thread. Publish the read pointer
++    // at a complete command boundary, just as the asynchronous decoder does.
++    if (m_use_deterministic_gpu_thread && m_video_buffer_pp_read_ptr == m_video_buffer_write_ptr)
++      fifo.SafeCPReadPointer.store(fifo.CPReadPointer.load(std::memory_order_relaxed),
++                                   std::memory_order_relaxed);
++
+     fifo.CPReadWriteDistance.fetch_sub(GPFifo::GATHER_PIPE_SIZE, std::memory_order_relaxed);
+   }
+ 
