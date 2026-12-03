@@ -1,0 +1,42 @@
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from benchmark_frame_readiness import Frame, evaluate, read_frames, schedule
+
+
+def frame(lane, sequence, tick, observed, digest):
+    return Frame(lane, sequence, tick, 0, observed, (2, 1, 4, digest))
+
+
+class FrameReadinessTests(unittest.TestCase):
+    def test_schedule_uses_actual_guest_frame_intervals(self):
+        frames = {(0, 0): frame(0, 0, 200, 0, 'a')}
+        for sequence, tick in ((1, 206), (2, 218)):
+            for lane in range(3):
+                frames[lane, sequence] = frame(lane, sequence, tick, 0, f'{lane}-{sequence}')
+        labels = [(entry.lane, entry.sequence) for entry in schedule(frames, 0, 6, 24)]
+        self.assertEqual(labels, [(0, 0), (2, 1), (1, 2), (2, 2), (0, 2)])
+        self.assertEqual(schedule(frames, 1, 6, 24)[0], frames[0, 1])
+
+    def test_late_and_identical_images_are_counted_separately(self):
+        selected = [frame(0, 0, 0, 0, 'a'), frame(1, 1, 1, 5000, 'b'),
+                    frame(2, 1, 2, 3000, 'a'), frame(0, 1, 3, 3000, 'c')]
+        result = evaluate(selected, 1000, [1, 4], 0)
+        self.assertEqual(result['ideal_image_changes'], 3)
+        self.assertEqual(result['required_start_buffer_ms'], 4)
+        self.assertEqual(result['buffers'], [
+            {'buffer_ms': 1, 'missed_input_deadlines': 1, 'image_changes': 1},
+            {'buffer_ms': 4, 'missed_input_deadlines': 0, 'image_changes': 3},
+        ])
+
+    def test_trace_requires_matching_image_and_readiness_records(self):
+        with TemporaryDirectory() as temporary:
+            capture = Path(temporary) / 'composite.csv'
+            capture.write_text('image,0,0,2,1,4,a\nready,0,0,8,10,12\n', encoding='ascii')
+            self.assertEqual(read_frames(capture), {(0, 0): Frame(0, 0, 8, 10, 12, (2, 1, 4, 'a'))})
+            capture.write_text('image,0,0,2,1,4,a\nready,0,1,8,10,12\n', encoding='ascii')
+            with self.assertRaisesRegex(ValueError, 'cover different frames'):
+                read_frames(capture)

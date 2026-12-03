@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Compare offscreen frame readiness with a fixed-refresh output schedule."""
+
+import argparse
+from bisect import bisect_left
+import csv
+from dataclasses import dataclass
+import json
+import math
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Frame:
+    lane: int
+    sequence: int
+    guest_tick: int
+    source_us: int
+    observed_us: int
+    image_key: tuple[int, int, int, str]
+
+
+def read_frames(path):
+    images = {}
+    times = {}
+    with path.open(newline='', encoding='ascii') as source:
+        for row in csv.reader(source):
+            if not row or row[0] not in ('image', 'ready'):
+                continue
+            kind, lane, sequence, *values = row
+            key = int(lane), int(sequence)
+            records = images if kind == 'image' else times
+            if key in records:
+                raise ValueError(f'duplicate {kind} record for lane {lane}, frame {sequence}')
+            if kind == 'image':
+                width, height, stride, digest = values
+                records[key] = (int(width), int(height), int(stride), digest)
+            else:
+                records[key] = tuple(map(int, values))
+    if images.keys() != times.keys():
+        raise ValueError('image checksums and readiness records cover different frames')
+    frames = {}
+    for key, (tick, source, observed) in times.items():
+        if observed < source:
+            raise ValueError(f'observation precedes image production for {key}')
+        # Distinguish changes in image dimensions even if the sample hashes agree.
+        frames[key] = Frame(*key, tick, source, observed, images[key])
+    return frames
+
+
+def schedule(frames, first_sequence, refresh_hz, guest_tick_hz):
+    """Select the closest rendered pose at each refresh in guest time."""
+    last_sequence = max((seq for lane, seq in frames if lane == 0), default=-1)
+    if not 0 <= first_sequence < last_sequence:
+        raise ValueError('the evaluation needs at least two consecutive native frames')
+    cadence = []
+    previous_tick = None
+    for sequence in range(first_sequence, last_sequence + 1):
+        try:
+            native = frames[0, sequence]
+            if previous_tick is not None:
+                if native.guest_tick <= previous_tick:
+                    raise ValueError(f'native guest timestamps must increase at frame {sequence}')
+                interval = native.guest_tick - previous_tick
+                for lane in (1, 2):
+                    pose = frames[lane, sequence]
+                    cadence.append((3 * previous_tick + lane * interval, pose))
+        except KeyError as error:
+            raise ValueError(f'missing frame in lane {error.args[0][0]}, sequence {sequence}') from error
+        cadence.append((3 * native.guest_tick, native))
+        previous_tick = native.guest_tick
+
+    # Integer arithmetic keeps long captures and halfway selections reproducible.
+    times = [tick * refresh_hz for tick, _ in cadence]
+    target_step = 3 * guest_tick_hz
+    result = []
+    for target in range(times[0], times[-1] + 1, target_step):
+        right = bisect_left(times, target)
+        left = right - 1
+        index = left if right and target - times[left] < times[right] - target else right
+        result.append(cadence[index][1])
+    return result
+
+
+def evaluate(selected, refresh_hz, buffers_ms, margin_ms):
+    origin_us = selected[0].source_us
+    period_us = 1_000_000 / refresh_hz
+    deadlines = [origin_us + i * period_us - margin_ms * 1000 for i in range(len(selected))]
+    complete = [frame.observed_us - deadline for frame, deadline in zip(selected, deadlines)]
+    expected_changes = sum(left.image_key != right.image_key for left, right in zip(selected, selected[1:]))
+
+    def simulate(delay_ms):
+        misses = 0
+        changes = 0
+        previous = None
+        for frame, deficit_us in zip(selected, complete):
+            if deficit_us > delay_ms * 1000:
+                misses += 1
+                continue
+            if previous is not None and frame.image_key != previous:
+                changes += 1
+            previous = frame.image_key
+        return {'buffer_ms': delay_ms, 'missed_input_deadlines': misses, 'image_changes': changes}
+
+    return {
+        'selected_refreshes': len(selected),
+        'ideal_image_changes': expected_changes,
+        'required_start_buffer_ms': round(max(0, max(complete)) / 1000, 3),
+        'buffers': [simulate(delay) for delay in buffers_ms],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('capture', type=Path, help='CSV with image hashes and reader readiness timestamps')
+    parser.add_argument('--refresh-hz', type=int, default=165)
+    parser.add_argument('--guest-tick-hz', type=int, default=486_000_000)
+    parser.add_argument('--first-sequence', type=int, default=0, help='first native frame to schedule')
+    parser.add_argument('--buffer-ms', type=float, action='append', help='startup buffer to simulate, repeatable')
+    parser.add_argument('--margin-ms', type=float, default=0.75, help='time reserved before each refresh')
+    args = parser.parse_args()
+    buffers = args.buffer_ms if args.buffer_ms is not None else [16.67, 50.0, 100.0]
+    if args.refresh_hz <= 0 or args.guest_tick_hz <= 0:
+        parser.error('clock rates must be positive')
+    if any(not math.isfinite(delay) or delay < 0 for delay in [args.margin_ms, *buffers]):
+        parser.error('margin and buffers must be finite and nonnegative')
+    try:
+        selected = schedule(read_frames(args.capture), args.first_sequence, args.refresh_hz, args.guest_tick_hz)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms)
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == '__main__':
+    main()

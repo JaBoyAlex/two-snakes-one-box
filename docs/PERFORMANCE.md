@@ -2251,6 +2251,25 @@ The three completed runs captured 130 source frames before the Heliport boundary
 
 A separate matched pair started at the Heliport gameplay checkpoint and replayed the same movement input. Both held 100.07% guest speed across the 480-frame offscreen capture. The two pose lanes produced different full images on 473 of 480 source frames in each run. The runs matched 1,440 image hashes across configurations, all packet digests and replay timestamps, 555 player samples and 17.06 seconds of aligned DSP audio. With on-demand allocation, the command mapping used 14.3 MiB of committed pages during this replay.
 
+#### Modeling refresh deadlines from offscreen captures
+
+The frame-readiness benchmark uses the native XFB guest ticks for the original timeline and places the two pose renders at one-third and two-thirds of each interval. It selects the nearest rendered pose for each refresh and uses the timestamp when the shared-image reader first observed it. The model reserves 0.75 ms ahead of each refresh for submission. A late image keeps the previous image on screen in the simulation. Full-image hashes count changes between consecutive images separately from missed input deadlines. The calculation models available frames and leaves DXGI scanout and input-to-display latency to the physical display benchmark.
+
+Run `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --first-sequence 60 --refresh-hz 165 --buffer-ms 50` against a private compositor trace. Its records are `image,LANE,SEQUENCE,WIDTH,HEIGHT,STRIDE,HASH` and `ready,LANE,SEQUENCE,GUEST_TICK,SOURCE_US,OBSERVED_US`. The timestamps share a monotonic host clock. Lane 0 is the native image, and lanes 1 and 2 contain the two renders leading up to that source frame.
+
+| Offscreen replay | Modeled buffer for every 165 Hz deadline | Buffer when the model starts at frame 60 | Image changes after frame 60 with all input ready |
+| --- | ---: | ---: | ---: |
+| Dock movement | 494.45 ms | 312.42 ms | 1,136 of 1,153 intervals |
+| Heliport movement | 124.97 ms | 42.08 ms | 1,142 of 1,153 intervals |
+
+With a 50 ms buffer after frame 60, Heliport met every modeled deadline at 120, 144 and 165 Hz. The Dock accumulated a backlog throughout the same window. In a separate four-run Dock sequence with faster full-image hashing, using the shader caches saved from a completed Dock replay improved guest speed from 92.95–93.66% to 94.17–94.90%. The required modeled buffer after frame 60 dropped from 428–478 ms to 315–346 ms. All four runs matched the 1,440 full-image hashes and all timing stamps, 555 player samples and at least 18.26 aligned seconds of DSP audio. The Dock still needs source work reduction to hold the original game clock with low delay.
+
+#### Reusing vertex index bounds for identical display lists
+
+The private recorder retained min and max vertex indices from previous uses of a display list. It reused a result only after a byte-for-byte match against the immutable display-list copy and a matching component layout. Both trials reused 9.35 million bounds and rescanned 3.91 million other components. They matched the controls on all 479 packet digests, all 1,440 full-image hashes, replay timing, 555 player samples and at least 17.96 aligned seconds of DSP audio.
+
+The first pair improved capture speed from 91.06% to 94.40%. The reverse-order pair reached 95.56% with the cache and 96.27% with the ordinary scans. Modeled buffering after the first 60 frames dropped from 677 to 342 ms in the first pair and increased from 259 to 274 ms in the reverse pair. A Heliport control and cache run both held about 100.07% guest speed and matched all packet digests, 1,440 framebuffer hashes, replay timing, 555 player samples and 17.04 seconds of aligned DSP audio. The live baseline keeps the ordinary bounds scan because the gain did not repeat.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
