@@ -2200,6 +2200,21 @@ The private command transport reuses 16 slots and waits for both pose renderers 
 
 All four runs started on the same guest tick and used the same packet digest instrumentation. All 479 packet digests and sizes matched, along with 480 framebuffer checksums and timing stamps per lane, 555 player samples and at least 17.84 aligned seconds of DSP audio. Both readers acknowledged the final packet in both reuse runs. The measured latency applies after the first 60 original frames. The image mappings still use one slot per frame. The transport is private and the run was offscreen, so display pacing at 165 Hz remains unverified with this change.
 
+#### Reusing shared framebuffer slots
+
+The private display transport now has a version with 24 slots per lane. The reader releases an image after copying it for presentation, or releases older images that the output schedule skips. The framebuffer mapping shrank from about 630 MiB to 31.5 MiB. Tests held the reader back until the first wrap, exercised the 165 Hz selection order across all three lanes, and verified that a producer waiting for a slot exits when its reader closes the mapping.
+
+| Framebuffer storage | Guest speed over 480 frames | Guest speed after the first 60 | 95th-percentile packet-to-pose time |
+| --- | ---: | ---: | ---: |
+| One slot per frame | 91.56–91.79% | 93.38–93.39% | 11.29–11.74 ms |
+| 24 reusable slots per lane | 92.24–92.30% | 93.80–93.99% | 10.98–11.41 ms |
+
+All four offscreen Vulkan runs used reusable command slots, the same starting tick, and a reader that hashed every byte of each framebuffer. They matched 1,440 full-image checksums across the three lanes, all 479 command packet digests, every sampled replay timestamp, 555 player samples and at least 18.09 seconds of aligned DSP audio. Framebuffer reuse reduced mapped storage by 95% and improved the measured game speed by less than one percentage point. The 165 Hz monitor was unavailable for this test.
+
+The next offscreen comparison skipped explicit framebuffer readback for the 77 pose images the fixed 165 Hz selector would discard. The pose renderers still decoded the graphics packets and maintained render state. All four runs matched the 1,363 captured full-image hashes, including every original frame and the selected poses. They also matched every packet digest, 555 player samples and at least 18.12 seconds of DSP audio. After the first 60 frames, guest speed was 94.11–94.18% with selective readback and 94.06–94.25% with readback for every pose. The private baseline keeps readback for all poses because the measured speed and latency ranges overlapped.
+
+An aligned wait trace compared native framebuffer capture with the complete three-renderer workload. Original capture held 100.00% guest speed. The full workload held 92.25% and took 671 ms longer to finish the same 480 frames. Measured native GPU fence waits rose from 341 to 376 ms, including waits inside readback. The original capture logged 1,389 ms in throttle sleeps of at least 0.1 ms, and the full workload logged zero sleeps above that threshold. These are overlapping timing scopes from one pair. They identify the loss of frame headroom and leave most of the slowdown outside the measured native GPU fence waits. Both runs matched all 480 native checksums, 555 player samples and 18.19 seconds of aligned DSP audio.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
