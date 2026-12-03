@@ -1948,6 +1948,16 @@ The same packets rendered at one-third, one-half and two-thirds of a source-fram
 
 In six-second offscreen 4× Vulkan samples, direct rendering of the one-third and two-thirds poses reached 172.17 and 175.80 frames/s. The ordinary controls reached 184.27 and 166.62 frames/s. The slowest measured 120-frame blocks in the two pose runs averaged 164.06 and 162.25 frames/s. The variation across controls limits the comparison of pose evaluation cost. The live test rendered its intermediate images in a separate window. Combining original and intermediate images on an independent display schedule, keeping the game at full speed and maintaining 165 Hz pacing remain open.
 
+#### Single-window presentation of ordinary and intermediate Dock frames
+
+A private Windows compositor received the native frame and two independently rendered Vulkan poses through a shared-memory queue. It scheduled the three sources in display order and uploaded the selected XFB copy to one Direct3D 11 window. Both geometry streams rendered changes in 59 of 60 packets. The native XFB and both intermediate XFBs had different sampled pixel checksums in 59 of 60 matching groups.
+
+A 165 FPS submission target on the 75 Hz secondary monitor produced 163 successful present calls, including 56 ordinary, 52 one-third and 55 two-thirds poses. The compositor averaged 75.50 calls/s. This measured present calls on the secondary display. The eight-packet prebuffer yielded a 283 ms median age from XFB capture to present submission.
+
+With a 75 FPS software target and a three-packet prebuffer, the compositor issued 73 of its 75 presents before the last native packet was captured. It missed 49 input deadlines and averaged 38.29 calls/s. The 60-packet capture interval ran at 45.91% of original guest speed, despite a 98.87% sustained whole-route average. The native route finished, matched all 555 sampled player states and produced 17.50 seconds of identical DSP audio.
+
+Removing both geometry consumers and the compositor from the full-capture run left guest speed at 47.11% during the 60-packet window. Capturing only the native XFB pixels reached 90.39% through the equivalent interval. With the same producer and no consumers, a diagnostic that retained command bytes and skipped the second decoder's vertex and transform dependency analysis reached 82.27% during capture. The full-analysis rerun reached 49.70%. The diagnostic omits dependencies required to render a complete frame. The comparison isolates dependency analysis and copying as the largest measured cost within the recording path. Low-overhead live capture and scanout at 165 Hz remain open.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
