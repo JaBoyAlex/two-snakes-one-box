@@ -2241,6 +2241,16 @@ The two opposite-order comparisons improved capture speed by 1.19–1.64 percent
 
 A final same-start pair disabled the full-image and packet hashing instrumentation. Inline span recording and buffer reuse together raised overall guest speed from 95.41% to 97.26%. After the first 60 frames the comparison was 97.14% and 98.94%. The runs matched all 480 sampled framebuffer checksums per lane, replay timing, 555 player samples and 18.52 seconds of aligned DSP audio. This pair still ran offscreen and preserves the separate requirement to measure physical 165 Hz output at normal game speed.
 
+#### Streaming the elevator transition into Heliport
+
+The private native runner captured 480 source frames around the elevator cutscene and Heliport transition while two independent Vulkan renderers replayed the graphics stream. The original 2 MiB slot limit failed at the first large transfer, which needed 3.74 MiB. An 8 MiB limit reached Heliport and then failed on a packet that needed 8.10 MiB. Raising the limit to 16 MiB allowed both readers to complete the route. The command mapping retained its 16 reusable slots.
+
+The private transport then reserved address space for the larger slots and committed backing pages as each slot grew. The transition used 34.5 MiB of committed command storage out of 256 MiB reserved. A standalone test verified that both readers received an update larger than 8 MiB while the writer waited for a deliberately delayed reader at the first wrap.
+
+The three completed runs captured 130 source frames before the Heliport boundary and 350 from that boundary onward. They matched all 479 packet digests, all 1,440 full framebuffer hashes, all 960 pose replay timestamps, 201 Heliport player samples and at least 64.76 seconds of aligned DSP audio. Native XFB timestamps differed by up to 3.46 ms between runs. The guest clock sustained 97.88–98.60% of its normal speed over the capture. This was an offscreen transport and timing check. The two pose lanes differed on 65 frames before Heliport and none after the room boundary in this window.
+
+A separate matched pair started at the Heliport gameplay checkpoint and replayed the same movement input. Both held 100.07% guest speed across the 480-frame offscreen capture. The two pose lanes produced different full images on 473 of 480 source frames in each run. The runs matched 1,440 image hashes across configurations, all packet digests and replay timestamps, 555 player samples and 17.06 seconds of aligned DSP audio. With on-demand allocation, the command mapping used 14.3 MiB of committed pages during this replay.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
