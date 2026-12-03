@@ -2006,6 +2006,19 @@ Reading that setting once reduced the median cache time to 2.41–2.44 million t
 
 An uninstrumented pair on the same 75 Hz display kept the single-pass decoder enabled. With the fixed cache, the compositor delivered 59.87 present calls/s, missed 28 input deadlines and sustained 68.06% guest speed during capture. With the cache disabled, it delivered 55.05 calls/s, missed 35 input deadlines and sustained 63.37% guest speed. This pair measures the private three-process prototype and software submission cadence. Stable 165 Hz needs substantially lower capture overhead and verified scanout on the primary display.
 
+#### Pipelined readback in the pose renderers
+
+A private Vulkan trial submitted each 512 × 448 pose copy and read it back after the next copy. This used a staging queue in the two replay processes. The native game kept its synchronous guest-memory copies. Two order-reversed comparisons used a separate 704 × 584 window on the 165 Hz monitor and the same 1× Dock route.
+
+| Pose readback | Successful present calls/s | Guest speed during capture | Median reported source age |
+| --- | ---: | ---: | ---: |
+| Synchronous | 118.44–130.44 | 60.08–64.65% | 30.69–37.68 ms |
+| One-copy delay | 126.27–128.88 | 63.76–65.27% | 58.11–63.93 ms |
+
+The two delayed runs completed all 60 readbacks per renderer. Reading and copying from the staging textures took 6.0–6.6 ms total per renderer. Both modes matched all 555 player samples and at least 18.46 seconds of aligned DSP audio. Checksums matched for every common original framebuffer and every common pose after the shared startup frame. The pair that started on the same guest tick matched all 59 streamed command packets and all 60 framebuffer checksums in each lane.
+
+The delayed handoff did not give a repeatable gain in submission rate. It also increased the reported age of the images, which the delayed path timestamps when the copy enters the queue and the synchronous path timestamps after readback. These timings measure software submissions. Guest speed during the active capture window remains well below real time.
+
 #### CPU and GPU utilization during Dock gameplay
 
 Three private 4× Vulkan runs used the 75 Hz secondary display, an Intel Core i5-11400 with 12 logical CPUs, and an RTX 3060 Ti. Another game remained active on the system. Windows measured CPU time for individual runner threads and sampled per-process and system-wide 3D engine utilization. These runs measured utilization and renderer throughput. They did not measure 165 Hz output.
