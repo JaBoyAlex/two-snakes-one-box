@@ -2897,6 +2897,24 @@ At 4×, two opposite-order pairs compared original cadence with the adaptive ren
 
 A separate 4× pair sampled guest player state during each field of the same route. Both runs matched player identity, position, simulation coordinates and health for all 546 fields. Comparing by field ordinal accounted for up to 190 cycles of sample skew. An actor word previously observed changing in the added render callback differed on 142 of the 546 fields. The pair matched 16.75 aligned seconds of DSP audio and completed the route. The actor difference leaves full guest-state parity open for this renderer.
 
+#### Isolating the added Dock callback
+
+Six more 4× offscreen Direct3D 11 runs used the same two-processor limit and enabled the CPU options in every profile. Original-cadence controls at the start and end matched every sampled value across all 546 input fields. All runs finished the route at 99.43–99.85% sustained guest speed, recorded no speed samples below 95%, and matched at least 16.78 aligned seconds of DSP audio against the first control.
+
+| Trial | Offscreen framebuffers/s | 95th-percentile consumption interval | Fields with a changed actor word |
+| --- | ---: | ---: | ---: |
+| Original cadence | 59.70–59.77 | 17.39–17.44 ms | 0 |
+| Adaptive extra callback before original draw | 80.79 | 24.72 ms | 153 |
+| Adaptive extra callback with actor word restoration | 78.70 | 24.86 ms | 125 |
+| Original draw first with actor word restoration | 79.61 | 25.80 ms | 139 |
+| Added copies with the extra guest draw bypassed | 94.53 | 17.00 ms | 0 |
+
+All 417 actor-word differences came one field after an added draw with changed indexed matrices. Identity, positions, simulation coordinates and health matched across all modes. At the callback boundary, the trace saw the word change from zero to one in the two extra-first variants and confirmed restoration in the guarded run. The reordered variant had no sampled inner-callback change and still produced differences at the following field boundaries.
+
+Bypassing the extra guest draw kept all 546 ordinary copies and submitted 252 extra copies without changed indexed matrices. That diagnostic matched all 546 player samples and 16.81 aligned seconds of DSP audio. Its framebuffer rate measures copies of existing work. The result isolates the effect of executing the extra guest draw in this replay and supports generating new geometry on the host graphics path while keeping guest draw callbacks on their original schedule.
+
+A follow-up moved the input sequence to the existing callback trace window. In the first traced extra-draw field, the original-first variant finished the game's ordinary draw 11.28 ms into the field. The extra draw extended the enclosing callback to 2.27 ms into the next field. The next field reached the game's draw decision and skipped its ordinary draw. The extra-first variant also returned 2.27 ms into the next field and skipped that draw. The copy-only control returned at 11.28 ms in the original field and ran the following ordinary draw. It again matched all 546 player samples against original cadence. This distinguishes the scheduling side effect from the word write inside the added callback.
+
 #### Remaining validation
 
 Prototype rendering directly from camera and animation evaluated at the presentation cadence, where the game's data supports it. Start with a known gameplay replay and an in-engine dialogue scene. Keep the original physics and script update schedule and audio clock, and verify motion, camera cuts, and dialogue timing with repeatable input. A higher simulation rate would require validating each frame-dependent update and callback. Keep the original guest speed limit during these experiments.
