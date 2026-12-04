@@ -57,6 +57,8 @@ The Windows dev.21 runtime reads the Direct3D 11 choice from RecompLauncher’s 
 
 Fresh game profiles on Windows default to separate CPU and video threads for the supported USA game. RecompLauncher exposes both modes under **Game Settings → Show Advanced Options → CPU and video threading**. For standalone, add `CPUThread = False` under `[Core]` in `user/Config/Dolphin.ini` to use a shared thread. Restart to apply the setting.
 
+In builds that include **Video thread polling**, choose **Reduced polling (experimental)** under **Game Settings → Show Advanced Options** to let the separate video thread sleep sooner when its queue empties. The default uses the standard polling behavior. Standalone builds use `TwinSnakesReducedVideoPolling = True` under `[Core]` in `user/Config/Dolphin.ini`. Restart to apply the setting. [CPU and pacing measurements](PERFORMANCE.md#measuring-video-thread-idle-work)
+
 Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to select a starting point on the Windows desktop. Monitors to the left of or above the primary display use negative coordinates. With `--fullscreen`, the runner uses the bounds of the monitor containing that point.
 
 Use `--load-state` with `--pad-sequence FILE` to measure repeatable gameplay input. The file uses the runtime command format with `command=pad_sequence`, `port=0` and numbered `step.N.fields` and control values. The benchmark submits the sequence when samples begin after the warmup, and fails if the runtime does not finish the sequence within `--seconds`. Keep checkpoints and replay files in private storage.

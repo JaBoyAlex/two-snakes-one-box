@@ -1,0 +1,54 @@
+diff --git a/Source/Core/VideoCommon/Fifo.cpp b/Source/Core/VideoCommon/Fifo.cpp
+--- a/Source/Core/VideoCommon/Fifo.cpp
++++ b/Source/Core/VideoCommon/Fifo.cpp
+@@ -4,6 +4,7 @@
+ #include "VideoCommon/Fifo.h"
+ 
+ #include <atomic>
++#include <chrono>
+ #include <cstring>
+ 
+ #include "Common/Assert.h"
+@@ -36,6 +37,9 @@
+ {
+ static constexpr int GPU_TIME_SLOT_SIZE = 1000;
+ 
++static const Config::Info<bool> TWIN_SNAKES_REDUCED_VIDEO_POLLING{
++    {Config::System::Main, "Core", "TwinSnakesReducedVideoPolling"}, false};
++
+ FifoManager::FifoManager(Core::System& system) : m_system{system}
+ {
+ }
+@@ -305,8 +309,31 @@
+ // Purpose: Keep the Core HW updated about the CPU-GPU distance
+ void FifoManager::RunGpuLoop()
+ {
++  using Clock = std::chrono::steady_clock;
++  const bool sleep_when_idle = Config::Get(TWIN_SNAKES_REDUCED_VIDEO_POLLING);
++  constexpr auto grace = std::chrono::microseconds(125);
++  Clock::time_point idle_deadline{};
++  unsigned idle_iterations = 0;
+   m_gpu_mainloop.Run(
+-      [this] {
++      [this, sleep_when_idle, &idle_deadline, &idle_iterations] {
++        if (sleep_when_idle)
++        {
++          if (!m_gpu_mainloop.IsDone())
++          {
++            idle_iterations = 0;
++          }
++          else
++          {
++            // Give consecutive FIFO bursts time to arrive. AllowSleep uses the
++            // existing event, including when new work arrives during this check.
++            if (idle_iterations == 0)
++              idle_deadline = Clock::now() + grace;
++            else if ((idle_iterations & 63) == 0 && Clock::now() >= idle_deadline)
++              m_gpu_mainloop.AllowSleep();
++            ++idle_iterations;
++          }
++        }
++
+         // Run events from the CPU thread.
+         AsyncRequests::GetInstance()->PullEvents();
+ 

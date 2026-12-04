@@ -380,6 +380,31 @@
           }
         }
       ]
+    },
+    {
+      "id": "video_thread_polling",
+      "label": "Video thread polling",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Reduced polling lets the video thread sleep sooner when its queue is empty. It can save CPU time with separate threads. This experimental setting applies after restarting the game.",
+      "defaults": {
+        "Core/TwinSnakesReducedVideoPolling": "False"
+      },
+      "choices": [
+        {
+          "label": "Default polling",
+          "set": {
+            "Core/TwinSnakesReducedVideoPolling": "False"
+          }
+        },
+        {
+          "label": "Reduced polling (experimental)",
+          "set": {
+            "Core/TwinSnakesReducedVideoPolling": "True"
+          }
+        }
+      ]
     }
   ],
   "saves": [
