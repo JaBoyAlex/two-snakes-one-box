@@ -102,13 +102,24 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual(summary['xfb_copies_requested'], mode)
 
     def test_compare_video_polling_writes_both_options_in_both_orders(self):
+        self.check_reduced_setting_comparison('--compare-video-polling', 'Vulkan',
+                                              'TwinSnakesReducedVideoPolling',
+                                              'reduced_video_polling_requested')
+
+    def test_compare_fifo_writes_uses_separate_threads_in_both_orders(self):
+        self.check_reduced_setting_comparison('--compare-fifo-writes', 'OGL',
+                                              'TwinSnakesReducedFifoWrites',
+                                              'reduced_fifo_writes_requested',
+                                              'GPUDeterminismMode = none\nSyncGPU = False\n')
+
+    def check_reduced_setting_comparison(self, comparison, backend, setting, report_field, extra_core=''):
         with TemporaryDirectory() as directory:
             work = Path(directory)
             runner = work / 'runner'
             runner.touch()
             (work / 'prepared.json').write_text(json.dumps({'discs': [{'root': 'disc', 'module': 'module'}]}))
             argv = ['benchmark_boot', '--data', directory, '--runner', str(runner), '--output', directory,
-                    '--windowed', 'Vulkan', '--compare-video-polling']
+                    '--windowed', backend, comparison]
             with (patch.object(sys, 'argv', argv),
                   patch.object(benchmark_boot.subprocess, 'Popen') as launch,
                   patch('builtins.print')):
@@ -123,12 +134,12 @@ class BenchmarkTests(unittest.TestCase):
                 argv = call.args[0]
                 profile = Path(argv[argv.index('--user-dir') + 1])
                 self.assertEqual(profile.parent.name, label)
-                self.assertIn(f'[Core]\nCPUThread = True\nTwinSnakesReducedVideoPolling = {enabled}\n',
+                self.assertIn(f'[Core]\nCPUThread = True\n{setting} = {enabled}\n{extra_core}',
                               (profile / 'Config/Dolphin.ini').read_text())
-                self.assertEqual(argv[argv.index('--graphics') + 1], 'Vulkan')
+                self.assertEqual(argv[argv.index('--graphics') + 1], backend)
                 self.assertEqual(call.kwargs['env']['MODERNGEKKO_STATICRECOMP'], '1')
                 summary = json.loads((profile.parent / 'summary.json').read_text())
-                self.assertIs(summary['reduced_video_polling_requested'], enabled)
+                self.assertIs(summary[report_field], enabled)
 
     def test_compare_cache_batching_writes_both_options_and_reports_activation(self):
         with TemporaryDirectory() as directory:

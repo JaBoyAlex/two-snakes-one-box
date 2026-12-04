@@ -67,6 +67,8 @@ With OpenGL, batching takes effect only if the runtime profile also enables `Syn
 
 On Windows, run `scripts/benchmark_boot.py` with `--compare-video-polling --windowed Vulkan --frame-times --process-cpu` and the usual data, runner and checkpoint arguments. It tests each polling setting twice in opposite orders with separate CPU and video threads. The profiles and reports are isolated from the player's install. The CPU comparison uses the guest-clock interval shared by all four replays.
 
+Use `--compare-fifo-writes` in place of `--compare-video-polling` to isolate the FIFO watermark optimization. The comparison sets separate CPU and video threads and ordinary asynchronous GPU scheduling in the isolated profiles. The run summary records the requested choice. Use `--windowed OGL` or `--windowed D3D` to compare on those backends.
+
 Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to select a starting point on the Windows desktop. Monitors to the left of or above the primary display use negative coordinates. With `--fullscreen`, the runner uses the bounds of the monitor containing that point.
 
 Use `--windowed Vulkan --compare-backend OGL` to compare Vulkan and OpenGL in both run orders. Use `D3D` for Direct3D 11. For cold-start comparisons, use the benchmark's fresh profiles without a shader cache seed.

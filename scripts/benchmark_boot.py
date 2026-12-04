@@ -161,7 +161,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
               min_new_frame_rate=None, vulkan_present_gap_ms=None, pad_sequence=None,
-              reduced_video_polling=None, cache_batching=None):
+              reduced_video_polling=None, cache_batching=None, reduced_fifo_writes=None):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -178,7 +178,10 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         ''.join(f'[GCPad{port}]\nDevice = Replay/0/Unbound\n' for port in range(1, 5)),
         encoding='ascii')
     core_settings = {'CPUThread': dual_core, 'TwinSnakesReducedVideoPolling': reduced_video_polling,
-                     'TwinSnakesCacheBatching': cache_batching}
+                     'TwinSnakesCacheBatching': cache_batching,
+                     'TwinSnakesReducedFifoWrites': reduced_fifo_writes}
+    if reduced_fifo_writes is not None:
+        core_settings.update({'GPUDeterminismMode': 'none', 'SyncGPU': False})
     core_values = [f'{key} = {value}\n' for key, value in core_settings.items() if value is not None]
     dolphin_settings = '[Core]\n' + ''.join(core_values) if core_values else ''
     if load_state:
@@ -400,6 +403,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['dual_core_requested'] = dual_core
     if reduced_video_polling is not None:
         summary['reduced_video_polling_requested'] = reduced_video_polling
+    if reduced_fifo_writes is not None:
+        summary['reduced_fifo_writes_requested'] = reduced_fifo_writes
     if cache_batching is not None:
         summary['cache_batching_requested'] = cache_batching
         with log_path.open('rb') as log:
@@ -439,6 +444,8 @@ def main():
                             help='Compare shared and separate CPU/video threads in both run orders')
     comparison.add_argument('--compare-video-polling', action='store_true',
                             help='Compare standard and reduced video polling with separate threads in both run orders')
+    comparison.add_argument('--compare-fifo-writes', action='store_true',
+                            help='Compare standard and reduced FIFO writes with separate threads in both run orders')
     comparison.add_argument('--compare-cache-batching', action='store_true',
                             help='Compare standard and batched CPU cache operations in both run orders')
     comparison.add_argument('--compare-cpu', action='store_true',
@@ -520,6 +527,8 @@ def main():
         parser.error('--compare-threading requires a single CPU mode and no explicit thread override')
     if args.compare_video_polling and (args.dual_core is False or args.mode == 'both'):
         parser.error('--compare-video-polling requires separate threads and a single CPU mode')
+    if args.compare_fifo_writes and (args.dual_core is False or args.mode == 'both'):
+        parser.error('--compare-fifo-writes requires separate threads and a single CPU mode')
     if args.compare_cache_batching and (args.mode not in (None, 'aot') or args.dispatch_samples):
         parser.error('--compare-cache-batching requires AOT mode without dispatch sampling')
     if args.compare_cpu and args.mode not in (None, 'both'):
@@ -575,6 +584,7 @@ def main():
             Path(tempfile.mkdtemp(prefix='TwinSnakesRecompBenchmark-')))
     polling_by_case = {}
     batching_by_case = {}
+    fifo_writes_by_case = {}
     if args.compare_module or args.compare_runner:
         mode = args.mode or 'aot'
         candidate_module = args.compare_module.resolve(strict=True) if args.compare_module else module
@@ -589,12 +599,16 @@ def main():
                  ('separate-second', mode, runner, module, True, backend, args.internal_scale),
                  ('separate-first', mode, runner, module, True, backend, args.internal_scale),
                  ('shared-second', mode, runner, module, False, backend, args.internal_scale)]
-    elif args.compare_video_polling:
+    elif args.compare_video_polling or args.compare_fifo_writes:
         mode = args.mode or 'aot'
-        polling_by_case = {'standard-first': False, 'reduced-second': True,
+        reduced_by_case = {'standard-first': False, 'reduced-second': True,
                            'reduced-first': True, 'standard-second': False}
+        if args.compare_video_polling:
+            polling_by_case = reduced_by_case
+        else:
+            fifo_writes_by_case = reduced_by_case
         cases = [(label, mode, runner, module, True, backend, args.internal_scale)
-                 for label in polling_by_case]
+                 for label in reduced_by_case]
     elif args.compare_cache_batching:
         batching_by_case = {'standard-first': False, 'batched-second': True,
                             'batched-first': True, 'standard-second': False}
@@ -632,7 +646,8 @@ def main():
                                   min_new_frame_rate=args.min_new_frame_rate,
                                   vulkan_present_gap_ms=args.vulkan_present_gap_ms, pad_sequence=pad_sequence,
                                   reduced_video_polling=polling_by_case.get(label),
-                                  cache_batching=batching_by_case.get(label)))
+                                  cache_batching=batching_by_case.get(label),
+                                  reduced_fifo_writes=fifo_writes_by_case.get(label)))
     if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
                 for case in cases}

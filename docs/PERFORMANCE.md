@@ -42,6 +42,8 @@ Use an idle machine and the same disc and scene for comparisons. Automated bench
 
 On Windows, add `--compare-cpu --process-cpu` to replay the same checkpoint in hybrid and JIT-only modes in both run orders. The benchmark samples total process CPU time across all threads. If the replays share a guest clock rate and overlap, `cpu-comparison.json` reports CPU milliseconds, new draws and presentation callbacks per guest second over that common range. Check the draw and present rates alongside CPU cost. A scene change can alter those rates even with the same guest clock. The same sampling option works with the runner, module, backend, scale and threading comparisons.
 
+Use `--compare-fifo-writes --process-cpu` to isolate reduced FIFO writes. The comparison selects separate CPU and video threads with ordinary asynchronous GPU scheduling in both profiles. Synchronized and deterministic modes keep the original watermark updates.
+
 The benchmark reports startup time from process launch to the first poll that observes a running core and an advanced frame counter. For a replay it also reports when the runtime confirms the checkpoint load. A failed load produces no replay samples. Rendered frames and runtime presents use counter changes across the full measurement window, which reduces the effect of the status-file write interval on measured rates. Use these measurements alongside game speed when comparing shader warmup or video backends.
 
 Use `--compare-threading` to run shared and separate CPU/video threads in both orders against the same runner and checkpoint. It defaults to hybrid execution. With `--shader-cache-seed PATH`, every run starts with its own copy of the supplied local `Cache` directory. Seed from a completed run with the same backend and GPU so each case starts with the same pipeline data.
@@ -2842,6 +2844,19 @@ Repeating the OpenGL comparison with `SyncGPU = True` in all four profiles kept 
 The guarded Windows package repeated both run orders with default OpenGL scheduling. Batching stayed inactive in the two runs that requested it. All four held 100.25–100.46% sustained game speed. The windowed render interval peaked at 33.62 ms, and both pairs matched the full aligned DSP overlap of at least 18.48 seconds. All four advanced guest time and frames and shut down normally with native dispatch and zero interpreter fallback steps.
 
 Two shorter synchronized OpenGL pairs with the same package verified both settings and retained full-rate rendering. The enabled runs held 98.47–98.92% game speed, with no render interval over 35 ms. Their aligned DSP streams matched each other and the second Standard run for at least 10.58 seconds. The first Standard run differed from all three. All four exited normally with native dispatch and zero interpreter fallback steps.
+
+#### Reduced FIFO writes in the original-cadence build
+
+The staged dev.84 runner replayed the same Tower A checkpoint at 4× in windowed OpenGL and Direct3D 11. Windows pinned the runner to two logical processors on distinct cores of the i5-11400. Separate CPU and video threads used ordinary asynchronous scheduling. Both orders used fresh profiles, the same shader-cache seed within a backend, and standard CPU cache handling and video polling.
+
+| Backend | Standard writes, CPU ms per guest second | Reduced writes, CPU ms per guest second | Longest render interval, standard and reduced |
+| --- | ---: | ---: | ---: |
+| OpenGL | 1,386 and 1,169 | 1,185 and 1,467 | 44.51 ms and 33.38 ms |
+| Direct3D 11 | 1,492 and 1,520 | 1,424 and 1,352 | 41.20 ms and 229.19 ms |
+
+Each backend shared 13.90 guest seconds across its four samples. The Direct3D 11 pairs used 4.6% and 11.1% less CPU with reduced writes. OpenGL improved in the first order and worsened in reverse. All eight runs held 98.94–101.07% sustained guest speed and matched their paired DSP audio for at least 17.48 aligned seconds. Each recorded native dispatch with zero interpreter fallbacks and shut down normally. One reduced-write Direct3D 11 run had a 229.43 ms vertical blank interval alongside the 229.19 ms render gap. The cause and behavior on older hardware remain open, so reduced writes remain opt-in.
+
+Two more opposite-order pairs at 1× OpenGL kept FIFO writes at Standard and compared the 80 μs reduced polling option against Standard. Over 14.01 matched guest seconds, reduced polling saved 3.6% and 1.3% process CPU. All four held 100.00–101.43% sustained guest speed, recorded zero speed samples below 95%, and matched at least 17.42 aligned seconds of DSP audio in both pairs. The longest render intervals were 34.63 ms with Standard and 41.24 ms with reduced polling. These observations cover Tower A on the local i5-11400 and RTX 3060 Ti under the imposed two-processor limit.
 
 #### Opening and Escape Route replays
 
