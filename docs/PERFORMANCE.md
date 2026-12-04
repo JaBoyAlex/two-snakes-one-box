@@ -2337,6 +2337,40 @@ Two opposite-order pairs used the same executable and checkpoint with both pose 
 
 The matching Heliport pair held 100.27% and 100.31% game speed after frame 60. Both met all 1,154 modeled 165 Hz deadlines with a 50 ms buffer. The pair matched 479 command packets, 1,440 full-image hashes, replay timing, 555 player samples and 17.04 aligned seconds of DSP audio. The Dock's measured frame supply still fell behind the original game clock. These results measure the offscreen pipeline and frame readiness.
 
+#### Comparing short snapshot reads in the full Dock pipeline
+
+Eight offscreen replays used batched vertex recording and alternated ordinary equality, inline comparisons for reads of up to 16 bytes, the generation cache and both changes together. The inline path compares fixed-width reads at the ends of the requested interval and never reads beyond it. A standalone check verified sizes from 0 to 512 at 64 relative alignments, including a mismatch at every byte position.
+
+The inline comparisons reduced the 165 Hz model's required buffer from 633 to 540 ms in the first comparison and increased it from 189 to 209 ms in the opposite order. The generation cache cut the number of precise comparisons from 12.34 to 9.24 million, but both cache-only runs remained slower than their corresponding ordinary controls. The combined runs likewise stayed below the ordinary controls. All eight runs matched 479 packet digests, 1,440 full-image hashes, replay timestamps, 555 player samples and at least 17.93 aligned seconds of DSP audio.
+
+Two more pairs disabled the full-image and packet hashes while retaining the readiness trace. Inline comparisons improved game speed by 0.05 and 0.38 percentage points after frame 60. Their modeled buffers were 589–607 ms, compared with 611–614 ms in the controls. All four replays matched 1,440 sampled framebuffer checksums, replay timing, 555 player samples and at least 18.13 aligned seconds of DSP audio. The timing gains were small relative to the sustained Dock frame deficit.
+
+#### Waking for a scheduled presentation deadline
+
+The display reader's frame-ready event wakes it when an image becomes available. A separate wait controls when an already-available frame should be submitted. The private compositor can use a high-resolution Windows waitable timer for that wait, with the existing sleep loop as the fallback. The timer is local to the compositor process. [Windows waitable timer documentation](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)
+
+A standalone Windows test used the same deadline wait as the compositor. It scheduled 420 fixed deadlines per run at 165 and 120 Hz and reversed the order. The figures show software wakeup delay from each deadline.
+
+| Target | Wait | 95th-percentile wakeup delay | Deadlines at least one refresh late |
+| --- | --- | ---: | ---: |
+| 165 Hz | Polling with 1 ms sleeps | 13.58–13.74 ms | 223–229 of 420 |
+| 165 Hz | High-resolution timer | 0.539–0.544 ms | 0 of 420 |
+| 120 Hz | Polling with 1 ms sleeps | 13.72–13.78 ms | 165–170 of 420 |
+| 120 Hz | High-resolution timer | 0.58–0.60 ms | 0 of 420 |
+
+The compositor built with the timer path. The test had no swapchain or game workload, so display submission, scanout and the game's own frame production remain separate measurements.
+
+#### Extending the Dock replay to 960 frames
+
+The private benchmark extended the input route and doubled the capture from 480 to 960 source frames. The two pose renderers completed all frames in both 1× Vulkan runs. Both runs reused the same 16 command slots, which committed 23.2 MiB of storage. All 959 packet digests, 2,880 full-image hashes, replay timestamps, 555 player samples and 27.77 aligned seconds of DSP audio matched.
+
+| Snapshot comparison | Game speed, frames 60–479 | Game speed, frames 480–959 | Modeled 165 Hz buffer for the second segment |
+| --- | ---: | ---: | ---: |
+| Ordinary | 92.99% | 88.21% | 1,090 ms |
+| Inline short reads | 91.14% | 86.39% | 1,281 ms |
+
+Median packet size grew from 1,106 KiB to 1,202 KiB in the second segment. Median latency from packet enqueue to pose completion increased by about 1 ms in both runs. The longer replay exposed a sustained game-clock deficit that the shorter capture missed. The prototype keeps the ordinary snapshot comparison for this workload.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
