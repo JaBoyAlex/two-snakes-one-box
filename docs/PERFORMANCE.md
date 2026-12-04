@@ -2339,6 +2339,12 @@ Two opposite-order pairs used the same executable and checkpoint with both pose 
 
 The matching Heliport pair held 100.27% and 100.31% game speed after frame 60. Both met all 1,154 modeled 165 Hz deadlines with a 50 ms buffer. The pair matched 479 command packets, 1,440 full-image hashes, replay timing, 555 player samples and 17.04 aligned seconds of DSP audio. The Dock's measured frame supply still fell behind the original game clock. These results measure the offscreen pipeline and frame readiness.
 
+#### Heliport presentation on the 165 Hz primary monitor
+
+The 480-frame Vulkan capture and two geometry renderers drove a live Direct3D 11 compositor window on the 2560 × 1440 primary monitor. Four runs each submitted 1,320 frames at 154.92–156.72 present calls per second without an input missing its scheduled submission. The two intermediate poses produced different checksums in 457 of the 480 captured frames per run. The native producer held 94.50–97.32% game speed after frame 60. The replays matched all 555 sampled player states and at least 16.48 aligned seconds of DSP audio.
+
+DXGI reported a 165.001 Hz refresh rate and observed 305–313 distinct presentation IDs per run, or 35.91–36.85 per second. The 95th-percentile interval between observed IDs was about 36.36 ms. VSync did not materially change the observed rate. A whole-window visibility check rejected every sample in two desktop-capture attempts, including a repeat that raised the small test window without activating it. A follow-up encoded submission IDs in a small test marker, but the desktop capture did not detect a valid marker in any of 196 samples. These runs establish frame supply and successful submissions. They leave the actual displayed frame rate unverified.
+
 #### Comparing short snapshot reads in the full Dock pipeline
 
 Eight offscreen replays used batched vertex recording and alternated ordinary equality, inline comparisons for reads of up to 16 bytes, the generation cache and both changes together. The inline path compares fixed-width reads at the ends of the requested interval and never reads beyond it. A standalone check verified sizes from 0 to 512 at 64 relative alignments, including a mismatch at every byte position.
