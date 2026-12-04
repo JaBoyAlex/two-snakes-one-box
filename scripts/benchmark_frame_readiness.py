@@ -5,6 +5,7 @@ import argparse
 from bisect import bisect_left
 import csv
 from dataclasses import dataclass
+from fractions import Fraction
 import json
 import math
 from pathlib import Path
@@ -74,8 +75,8 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2)
         previous_tick = native.guest_tick
 
     # Integer arithmetic keeps long captures and halfway selections reproducible.
-    times = [tick * refresh_hz for tick, _ in cadence]
-    target_step = subdivisions * guest_tick_hz
+    times = [tick * refresh_hz.numerator for tick, _ in cadence]
+    target_step = subdivisions * guest_tick_hz * refresh_hz.denominator
     result = []
     for target in range(times[0], times[-1] + 1, target_step):
         right = bisect_left(times, target)
@@ -87,7 +88,7 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2)
 
 def evaluate(selected, refresh_hz, buffers_ms, margin_ms, *, native_frames=None):
     origin_us = selected[0].source_us
-    period_us = 1_000_000 / refresh_hz
+    period_us = float(1_000_000 / refresh_hz)
     deadlines = [origin_us + i * period_us - margin_ms * 1000 for i in range(len(selected))]
     complete = [frame.observed_us - deadline for frame, deadline in zip(selected, deadlines)]
     with_images = all(frame.image_key is not None for frame in selected)
@@ -147,13 +148,24 @@ def audit_intermediate_images(frames, first_sequence, *, pose_count=2):
     return report
 
 
+def parse_refresh_hz(value):
+    try:
+        refresh_hz = Fraction(value)
+    except (ValueError, ZeroDivisionError) as error:
+        raise argparse.ArgumentTypeError('expected a positive refresh rate') from error
+    if refresh_hz <= 0:
+        raise argparse.ArgumentTypeError('expected a positive refresh rate')
+    return refresh_hz
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path, help='capture CSV with reader readiness timestamps')
     parser.add_argument('--timing-only', action='store_true', help='measure deadlines without image hashes')
     parser.add_argument('--attribute-misses', action='store_true',
                         help='report where each missed frame was held up')
-    parser.add_argument('--refresh-hz', type=int, default=165)
+    parser.add_argument('--refresh-hz', type=parse_refresh_hz, default=165,
+                        help='output cadence as an integer, decimal, or ratio such as 120000/1001')
     parser.add_argument('--guest-tick-hz', type=int, default=486_000_000)
     parser.add_argument('--first-sequence', type=int, default=0, help='first native frame to schedule')
     parser.add_argument('--pose-count', type=int, choices=(1, 2), default=2,
@@ -164,8 +176,8 @@ def main():
                         help='require every intermediate image to be distinct in at least this percentage of source intervals')
     args = parser.parse_args()
     buffers = args.buffer_ms if args.buffer_ms is not None else [16.67, 50.0, 100.0]
-    if args.refresh_hz <= 0 or args.guest_tick_hz <= 0:
-        parser.error('clock rates must be positive')
+    if args.guest_tick_hz <= 0:
+        parser.error('guest clock rate must be positive')
     if any(not math.isfinite(delay) or delay < 0 for delay in [args.margin_ms, *buffers]):
         parser.error('margin and buffers must be finite and nonnegative')
     minimum_coverage = args.min_distinct_pose_coverage

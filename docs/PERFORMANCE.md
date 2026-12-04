@@ -2278,6 +2278,8 @@ The frame-readiness benchmark uses the native XFB guest ticks for the original t
 
 Run `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --first-sequence 60 --refresh-hz 165 --buffer-ms 50` against a private compositor trace. Its records are `image,LANE,SEQUENCE,WIDTH,HEIGHT,STRIDE,HASH` and `ready,LANE,SEQUENCE,GUEST_TICK,SOURCE_US,OBSERVED_US`. The timestamps share a monotonic host clock. Lane 0 is the native image, and lanes 1 and 2 contain the two renders leading up to that source frame.
 
+Use `--refresh-hz 120000/1001` to match the 119.88 Hz target exactly. The benchmark accepts integer, decimal and fractional rates and uses integer arithmetic to select frames on the guest timeline.
+
 The image audit counts source intervals with at least one pose image that differs from both neighboring native images. It also counts intervals where both pose images differ from the native images and from each other. This uses the full source interval even when the simulated refresh schedule selects only one of its poses. `--timing-only` omits the audit.
 
 Add `--timing-only` for a trace with readiness records alone. This measures missed input deadlines and the required buffer while leaving out image-change counts.
@@ -2768,6 +2770,18 @@ Two opposite-order offscreen pairs used the same private build and toggled the c
 All four runs held 100.49–100.84% early game speed and 99.96–100.02% late game speed. In the 120 Hz model, each met all 839 early deadlines at a 50 ms buffer. The late segment missed two and three of 959 deadlines with Standard, and zero and one with batching. Late modeled startup buffering fell from 50.63 to 45.94 ms in the first pair and from 54.02 to 50.49 ms in reverse order. Over late fields 480–945, the emulated CPU thread used about 2–4% less CPU time per guest second with batching. Each run produced distinct midpoint checksums in 472 of 479 late intervals.
 
 All four runs matched the synchronized reference on 960 sampled player fields. Both pairs matched all 960 original and all 960 midpoint checksums and at least 34.69 seconds of aligned DSP audio. All four shut down normally with native dispatch and zero interpreter fallback steps. These results measure offscreen readiness. Live low-latency delivery and older hardware remain open.
+
+#### Live 119.88 Hz Dock delivery on four cores
+
+Two opposite-order pairs moved the single-pose replay to a 368 × 297 Direct3D 11 output window on the primary 165 Hz display. The Vulkan producer, Vulkan pose renderer and compositor again shared eight logical processors on four i5-11400 cores. The compositor targeted 119.88 Hz and waited for source set eight before submitting. A separate Windows desktop-capture process recorded frame IDs outside the shared affinity mask.
+
+Every run submitted all 960 original frames and 959 midpoint frames in order. Midpoint checksums differed from both neighboring originals in 943 of 959 intervals in each replay. Desktop capture observed 119.36–119.87 frame IDs/s over source frames 60–479 and 119.88 IDs/s in frames 480–959 in all four runs. Joining the desktop IDs to source checksums measured 119.00–119.01 sampled image changes/s late in the route. The late desktop interval p95 was 12.41–12.79 ms. Guest speed over those segments was 99.07–101.02% and 99.99–100.02%, respectively. Batching reduced input-readiness misses from 73 to 16 over the full route in the first pair. Neither run in the reverse pair missed a readiness deadline. All misses occurred before frame 480. Median source age at submission ranged from 92–222 ms across the four runs.
+
+All four replays matched all 960 player samples and at least 34.43 seconds of aligned DSP audio against the synchronized offscreen reference. The first pair matched 958 of 960 sampled checksums in each render lane. The reverse pair matched all 960 checksums in both lanes. All four shut down normally with native dispatch and zero interpreter fallback steps. Desktop IDs establish delivery in this window on the local system. Source age is measured at submission and leaves input-to-display latency and older-hardware performance open.
+
+Two further pairs kept cache batching enabled and started after source set three or set eight. The source-age medians were 46.53 and 65.91 ms at set three and 53.92 and 57.77 ms at set eight. The smaller reserve missed more frame-readiness deadlines in both orders, with 196 and 272 misses against 127 and 236. Of 439 late-segment readiness misses across all four runs, 428 occurred while the original frame was ready and its pose was pending. All four submitted every original and midpoint in sequence.
+
+One eight-set replay diverged from the synchronized reference at field 187 and matched only 187 of 960 sampled player states. Position differed on 551 fields and life matched throughout. Its longest contiguous matching DSP interval was 9.46 seconds. The other three replays matched every player sample and at least 33.60 seconds of aligned DSP audio. The state difference also occurred with the larger startup reserve, so reducing the reserve alone cannot resolve the prototype's timing or stability issues.
 
 #### Independent Dock rendering limited to four physical cores
 

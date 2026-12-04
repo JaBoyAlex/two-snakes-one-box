@@ -1,3 +1,4 @@
+from fractions import Fraction
 from pathlib import Path
 import subprocess
 import sys
@@ -33,6 +34,16 @@ class FrameReadinessTests(unittest.TestCase):
         audit = audit_intermediate_images(frames, 0, pose_count=1)
         self.assertEqual(audit['intervals_with_new_pose_images'], 1)
         self.assertEqual(audit['intervals_with_two_distinct_new_pose_images'], 0)
+
+    def test_fractional_refresh_stays_aligned_with_native_and_midpoint_frames(self):
+        frames = {(0, 0): frame(0, 0, 0, 0, 'native-0')}
+        for sequence in range(1, 1001):
+            tick = sequence * 1001
+            frames[1, sequence] = frame(1, sequence, tick, 0, f'pose-{sequence}')
+            frames[0, sequence] = frame(0, sequence, tick, 0, f'native-{sequence}')
+        self.assertEqual(schedule(frames, 0, Fraction(120_000, 1001), 60_000, pose_count=1),
+                         list(frames.values()))
+        self.assertEqual(len(schedule(frames, 0, 120, 60_000, pose_count=1)), 2003)
 
     def test_late_and_identical_images_are_counted_separately(self):
         selected = [frame(0, 0, 0, 0, 'a'), frame(1, 1, 1, 5000, 'b'),
@@ -91,8 +102,13 @@ class FrameReadinessTests(unittest.TestCase):
             self.assertIn('lanes outside the configured pose count', wrong_lanes.stderr)
             midpoint_rows = [row for row in rows if row.split(',', 2)[1] != '2']
             capture.write_text(''.join(midpoint_rows), encoding='ascii')
-            single_pose = subprocess.run(single_pose_args, capture_output=True, text=True)
+            single_pose = subprocess.run([*single_pose_args, '--refresh-hz', '120000/1001'],
+                                         capture_output=True, text=True)
             self.assertEqual(single_pose.returncode, 0, single_pose.stderr)
+            invalid_refresh = subprocess.run([*single_pose_args, '--refresh-hz', '120/0'],
+                                             capture_output=True, text=True)
+            self.assertEqual(invalid_refresh.returncode, 2)
+            self.assertIn('expected a positive refresh rate', invalid_refresh.stderr)
 
     def test_timing_only_counts_misses_without_image_change_metrics(self):
         with TemporaryDirectory() as temporary:
