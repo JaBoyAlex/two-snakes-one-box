@@ -2387,6 +2387,16 @@ A three-run ordinary-scheduling comparison varied the waitable swapchain between
 
 A six-second synthetic test removed the guest and pose renderers and repeatedly presented a ready image through the same monitor-sized DXGI path. A marker distinguished each submission. Over five seconds of desktop capture per queue setting, the one-frame and two-frame paths delivered 162.04 and 162.03 frames/s, respectively. Every sampled frame ID was consecutive. This isolates the roughly 162 FPS rate to the tested Windows presentation path even with a ready image every time. The experiment retains the one-frame queue.
 
+Five longer synthetic runs sampled the same borderless output at 2560 × 1440 for 11 seconds each. DXGI reported 165.000–165.001 Hz in all five. Every path delivered consecutive submission IDs in the sampled window. The draw-and-submit call took a median 6.144–6.145 ms in the four waitable-swapchain runs, including the run with tearing permitted. The direct vertical-blank wait produced 161.77 frames/s. These results narrow the difference to this local presentation path and leave the source of the cap within the Windows or driver stack open. The private compositor keeps the existing vertical-sync and waitable-swapchain settings. [DXGI variable refresh support](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/variable-refresh-rate-displays)
+
+| Swapchain timing | Displayed FPS | 95th-percentile display interval |
+| --- | ---: | ---: |
+| Waitable swapchain, vertical sync | 162.02 | 6.797 ms |
+| Waitable swapchain, 165 Hz software timer, vertical sync | 162.02 | 6.756 ms |
+| Waitable swapchain, 165 Hz software timer, immediate present | 162.02 | 6.698 ms |
+| Waitable swapchain, 165 Hz software timer, immediate present with tearing allowed | 162.03 | 6.714 ms |
+| Output vertical-blank wait, immediate present | 161.77 | 6.747 ms |
+
 #### Comparing short snapshot reads in the full Dock pipeline
 
 Eight offscreen replays used batched vertex recording and alternated ordinary equality, inline comparisons for reads of up to 16 bytes, the generation cache and both changes together. The inline path compares fixed-width reads at the ends of the requested interval and never reads beyond it. A standalone check verified sizes from 0 to 512 at 64 relative alignments, including a mismatch at every byte position.
@@ -2510,6 +2520,20 @@ Five offscreen Vulkan runs used the same 200,000-cycle lead limit and lightweigh
 | Native frames, command capture and two geometry renderers | 83.53% | 3.10 s |
 
 The command captures increased video-thread use from 0.74 to about 0.87 logical CPUs over frames 60–959. Each capture worker used about 0.25 logical CPUs. A follow-up sink let the video thread build the same command buffers and copy the same 1.00 GiB of memory snapshots, then discarded the worker's inputs. Skipping approximately 3.92–4.41 seconds of background dependency resolution raised guest speed from 95.49% to 97.31% in one pair and reduced it from 91.07% to 90.34% in the reversed pair. All four matched the gameplay samples and at least 28.18 aligned seconds of DSP audio. The sink did not establish a repeatable speed gain, so the next comparisons focus on work the recorder does on the video thread.
+
+#### Spacing CPU and GPU synchronization checks by available headroom
+
+The private synchronized Dock producer normally checks the CPU's lead over the GPU every 1,000 guest cycles while the GPU is active. A trial kept the same 200,000-cycle limit and the same interval near that limit. When the remaining headroom exceeded one interval, it scheduled the next check after that many cycles, up to 8,000. The producer still waits when it reaches the lead limit. The replay used two Vulkan pose renderers, 1× internal resolution and the existing reduced-polling option.
+
+Two opposite-order pairs completed the 960-frame route. The trial reduced estimated timing checks in frames 480–959 by about 32%, from 1.23 million to 0.83 million. Both pairs ran faster with the trial.
+
+| Late Dock measurement | Fixed interval | Headroom-based interval |
+| --- | ---: | ---: |
+| Game speed, control first | 86.22% | 89.29% |
+| Game speed, trial first | 83.55% | 88.72% |
+| Modeled 165 Hz startup buffer | 1,299–1,593 ms | 981–1,037 ms |
+
+All four runs matched 555 player samples, at least 26.93 aligned seconds of DSP audio and all 2,880 byte-sampled framebuffer checksums. Native copy timestamps differed by up to 8.36 ms between runs. The trial still spent 2.82–2.84 seconds in CPU lead waits over the late segment. It recovers part of the lost time and remains a private option while game speed, live presentation and more scenes are tested.
 
 #### Reducing indexed vertex ranges on the video thread
 
