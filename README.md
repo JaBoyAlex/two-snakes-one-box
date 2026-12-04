@@ -49,6 +49,12 @@ Fresh game profiles on Windows default to **Separate threads** for CPU and video
 
 The development build offers higher internal render scales and borderless fullscreen at the monitor's desktop resolution. The display tests still need broader monitor, DPI, HUD and effects coverage. Uncapped rendering follows baseline stability and must preserve movement speed, animation, physics, audio and cutscene timing. NVIDIA Reflex, DLSS and DLAA follow the renderer work. [Performance measurements and tool comparisons](docs/PERFORMANCE.md)
 
+### Reporting a slowdown
+
+Include the build version, CPU, GPU and graphics driver, graphics backend, internal resolution, and the disc and scene where the slowdown starts. In windowed mode, the title bar shows render FPS and game speed. Report both and mention whether audio stutters.
+
+If you can replay the same scene, use **Game Settings → Video → Internal resolution** to compare your current scale with **1×** on the same backend. Then compare Vulkan and Direct3D 11 at **1×** if both run on your PC. Restart after changing the backend and report which combinations you tested. Keep disc files, saves and raw logs local. [Report a slowdown](https://github.com/JaBoyAlex/two-snakes-one-box/issues)
+
 ## Files and saves
 
 `--data PATH` moves all generated content, saves, settings and logs together. RecompLauncher's `RECOMPLAUNCHER_DATA` is honored. Standalone installs with `portable.txt` use `recompdata` beside the program; otherwise the normal per-user application-data directory is used. Never upload that data directory when reporting an issue.
