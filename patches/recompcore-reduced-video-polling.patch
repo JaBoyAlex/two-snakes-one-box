@@ -25,7 +25,7 @@ diff --git a/Source/Core/VideoCommon/Fifo.cpp b/Source/Core/VideoCommon/Fifo.cpp
  {
 +  using Clock = std::chrono::steady_clock;
 +  const bool sleep_when_idle = Config::Get(TWIN_SNAKES_REDUCED_VIDEO_POLLING);
-+  constexpr auto grace = std::chrono::microseconds(125);
++  constexpr auto grace = std::chrono::microseconds(80);
 +  Clock::time_point idle_deadline{};
 +  unsigned idle_iterations = 0;
    m_gpu_mainloop.Run(
