@@ -12,18 +12,11 @@ diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h b/Source/C
 diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
 --- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
 +++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
-@@ -3,6 +3,7 @@
- 
- #include "Core/PowerPC/StaticRecomp/StaticRecompCore.h"
- #include "Core/System.h"
-+#include "Core/Config/MainSettings.h"
- #include "Core/PowerPC/MMU.h"
- #include "Core/PowerPC/MMUBAT.h"
- #include "Core/PowerPC/PowerPC.h"
-@@ -11,13 +12,29 @@
+@@ -11,13 +11,30 @@
  #include "Core/PowerPC/StaticRecomp/StaticRecompLockstep.h"
  #include "Core/HW/GPFifo.h"
  #include "Core/HW/SystemTimers.h"
++#include "Core/Config/MainSettings.h"
 +#include "Common/Config/Config.h"
  #include "Common/Logging/Log.h"
 -
