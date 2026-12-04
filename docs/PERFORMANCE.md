@@ -2704,6 +2704,31 @@ Three live runs used the same 1,600,000-cycle lead, two Vulkan pose workers, and
 
 All three submitted 2,641 frames. In frames 480–959, guest speed held 99.99–100.01% and the submitted images changed at 163.50–163.51/s by sampled checksums. The 29 deadline misses were in frames 60–479, where the affected run held 92.84% guest speed. DXGI returned no display IDs, desktop duplication returned no image samples, and Windows denied the PresentMon trace at the current privilege level. These are application submission measurements. The frame age measures time from source production to submission and leaves physical display timing and input-to-display latency open.
 
+#### Dock compositor startup depth
+
+Two opposite-order windowed pairs compared waiting for source-frame set 4 or set 8 before starting, with the initial framebuffer at set 0. All four used the same 165 Hz timer, the wider GPU lead, and the same complete 960-field route with both geometry workers. Each run submitted 2,641 frames, including the 881 original frames selected by the 165 Hz schedule. The runs matched all 960 sampled player states and at least 34.17 aligned seconds of DSP audio against the offscreen reference.
+
+| Startup depth | Successful submissions/s | 95th-percentile submission interval | Missed readiness deadlines | Median source age at submission |
+| --- | ---: | ---: | ---: | ---: |
+| Eight source sets | 165.05 | 6.72–6.77 ms | 0 | 178–183 ms |
+| Four source sets | 158.40–159.76 | 7.50–12.37 ms | 129–192 | 70–71 ms |
+
+The four-set runs held 96.07–97.55% game speed in frames 60–479. The eight-set controls held 100.49–100.73% over that interval. Late guest speed stayed at 99.55–100.00% in all four. The shallower queue lowered source age at the cost of early game speed and submission pacing. Windows supplied no display timestamps in this comparison.
+
+#### Age-aware Dock compositor queue
+
+A private scheduler kept startup depth 8. It could skip one intermediate slot when the corresponding original image was already over 85 ms old, the next scheduled image was ready, and the original image two source sets ahead was ready. It then submitted at least four images before trying another skip. The age threshold controls when it can skip an intermediate image. The same binary ran the comparison with the rule enabled and disabled.
+
+| Measurement | Sequential schedule | Age-aware schedule |
+| --- | ---: | ---: |
+| Median source age at submission | 171–181 ms | 60–64 ms |
+| Successful submissions/s | 164.67–165.05 | 163.72–164.21 |
+| 95th-percentile submission interval | 6.74 ms | 7.04–7.21 ms |
+| Missed readiness deadlines | 0 and 16 | 84 and 110 |
+| Intermediate slots skipped | 0 | 18 and 26 |
+
+Both order-reversed pairs preserved exactly the 881 original-frame selections in the same order. All four matched all 960 sampled player states and at least 34.59 aligned seconds of DSP audio. With the rule enabled, early game speed was 100.33–100.80% and late game speed was 98.77–99.94%. All 84–110 missed readiness deadlines occurred in frames 480–959. The age-aware path held the early submission rate while reducing source age throughout the replay. The remaining late readiness misses leave it private. The timestamps describe submissions on the local system. Physical display delivery and behavior on older hardware remain open.
+
 #### Independent Dock rendering limited to four physical cores
 
 Two opposite-order 1× offscreen Vulkan pairs kept the wider GPU lead and alternated normal scheduling with a shared four-core limit. The native producer, both pose workers and the image reader all used the same eight logical processors from four physical cores of the i5-11400 in the restricted runs. The harness read back every process mask. The GPU was the local RTX 3060 Ti in all four runs.
