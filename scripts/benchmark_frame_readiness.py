@@ -84,7 +84,7 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz):
     return result
 
 
-def evaluate(selected, refresh_hz, buffers_ms, margin_ms):
+def evaluate(selected, refresh_hz, buffers_ms, margin_ms, *, native_frames=None):
     origin_us = selected[0].source_us
     period_us = 1_000_000 / refresh_hz
     deadlines = [origin_us + i * period_us - margin_ms * 1000 for i in range(len(selected))]
@@ -95,14 +95,26 @@ def evaluate(selected, refresh_hz, buffers_ms, margin_ms):
         misses = 0
         changes = 0
         previous = None
-        for frame, deficit_us in zip(selected, complete):
-            if deficit_us > delay_ms * 1000:
+        stages = {'native_frame': 0, 'pose_pipeline': 0, 'reader_observation': 0}
+        delay_us = delay_ms * 1000
+        for frame, deadline, deficit_us in zip(selected, deadlines, complete):
+            if deficit_us > delay_us:
                 misses += 1
+                if native_frames is not None:
+                    cutoff = deadline + delay_us
+                    if frame.source_us <= cutoff:
+                        stages['reader_observation'] += 1
+                    elif native_frames[frame.sequence].source_us > cutoff:
+                        stages['native_frame'] += 1
+                    else:
+                        stages['pose_pipeline'] += 1
                 continue
             if previous is not None and frame.image_key != previous:
                 changes += 1
             previous = frame.image_key
         report = {'buffer_ms': delay_ms, 'missed_input_deadlines': misses}
+        if native_frames is not None:
+            report['missed_by_stage'] = stages
         if with_images:
             report['image_changes'] = changes
         return report
@@ -122,6 +134,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path, help='capture CSV with reader readiness timestamps')
     parser.add_argument('--timing-only', action='store_true', help='measure deadlines without image hashes')
+    parser.add_argument('--attribute-misses', action='store_true',
+                        help='report where each missed frame was held up')
     parser.add_argument('--refresh-hz', type=int, default=165)
     parser.add_argument('--guest-tick-hz', type=int, default=486_000_000)
     parser.add_argument('--first-sequence', type=int, default=0, help='first native frame to schedule')
@@ -138,7 +152,11 @@ def main():
         selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms)
+    native_frames = None
+    if args.attribute_misses:
+        native_frames = {seq: frame for (lane, seq), frame in frames.items() if lane == 0}
+    result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms,
+                      native_frames=native_frames)
     print(json.dumps(result, indent=2))
 
 

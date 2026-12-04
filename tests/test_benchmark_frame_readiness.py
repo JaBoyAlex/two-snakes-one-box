@@ -61,3 +61,20 @@ class FrameReadinessTests(unittest.TestCase):
                     {'buffer_ms': 4, 'missed_input_deadlines': 0},
                 ],
             })
+
+    def test_misses_are_attributed_using_production_and_observation_times(self):
+        native = {
+            0: Frame(0, 0, 0, 0, 0, None),
+            1: Frame(0, 1, 1, 1200, 1250, None),
+            2: Frame(0, 2, 2, 1500, 1600, None),
+            3: Frame(0, 3, 3, 2500, 2600, None),
+        }
+        selected = [native[0], Frame(1, 1, 1, 1500, 1700, None),
+                    Frame(1, 2, 2, 2300, 2400, None), Frame(2, 3, 3, 2800, 3300, None)]
+        result = evaluate(selected, 1000, [0, 0.4], 0, native_frames=native)
+        self.assertEqual(result['buffers'][0]['missed_by_stage'], {
+            'native_frame': 1, 'pose_pipeline': 1, 'reader_observation': 1,
+        })
+        self.assertEqual(result['buffers'][1]['missed_by_stage'], {
+            'native_frame': 0, 'pose_pipeline': 1, 'reader_observation': 0,
+        })

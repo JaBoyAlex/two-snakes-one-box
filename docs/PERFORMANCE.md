@@ -2259,6 +2259,8 @@ Run `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --first-sequence 
 
 Add `--timing-only` for a trace with readiness records alone. This measures missed input deadlines and the required buffer while leaving out image-change counts.
 
+Add `--attribute-misses` to identify whether each missed deadline came before the corresponding native framebuffer was produced, during the command and pose pipeline, or while the reader was waiting to observe an already-complete frame. A late native timestamp may reflect competition for CPU time, guest execution, graphics work or synchronization.
+
 | Offscreen replay | Modeled buffer for every 165 Hz deadline | Buffer when the model starts at frame 60 | Image changes after frame 60 with all input ready |
 | --- | ---: | ---: | ---: |
 | Dock movement | 494.45 ms | 312.42 ms | 1,136 of 1,153 intervals |
@@ -2370,6 +2372,22 @@ The private benchmark extended the input route and doubled the capture from 480 
 | Inline short reads | 91.14% | 86.39% | 1,281 ms |
 
 Median packet size grew from 1,106 KiB to 1,202 KiB in the second segment. Median latency from packet enqueue to pose completion increased by about 1 ms in both runs. The longer replay exposed a sustained game-clock deficit that the shorter capture missed. The prototype keeps the ordinary snapshot comparison for this workload.
+
+The next sequence used the same 16 reusable command slots in two recording-only runs and the full pipeline between them. Game speed after frame 60 was 92.54% and 94.48% with recording only, and 87.41% with both pose renderers. The three runs matched all 959 packet digests, 960 native framebuffer checksums, 555 player samples and at least 27.45 aligned seconds of DSP audio. This measures the cost of running the two pose processes alongside the recorder. The loop in the recording-only run retires image slots for the native lane alone.
+
+At a modeled 50 ms buffer in the second half, the three complete-pipeline runs missed 1,178, 1,231 and 1,256 of 1,319 refresh deadlines. The corresponding native framebuffer had yet to be produced at 1,155, 1,228 and 1,247 of those deadlines, respectively. Every remaining missed image was still in the command and pose pipeline. The reader's observation delay accounted for zero misses in these runs.
+
+#### Dropping repeated vertex reads before handoff
+
+The producer's private trial retained the first read of each exact vertex range in the immutable frame snapshot. An immediate update invalidated the cache. Both trial runs dropped 6.68 million pending reads and reduced precise worker comparisons from 25.79 to 20.00 million. Snapshot resolve time fell from 4.54–4.64 seconds to 4.32–4.35 seconds across the 959 packets.
+
+Guest speed in the second half fell from 85.32% to 84.08% in the first pair and from 88.18% to 85.17% in the reversed pair. The modeled 165 Hz buffer grew by 138 and 319 ms. The producer-side lookup traded worker savings for slower game-clock progression, so the capture baseline keeps the batched reads. The four runs matched all 959 packet digests, 2,880 full-image hashes, replay timing, 555 player samples and at least 27.37 aligned seconds of DSP audio.
+
+#### Separating the Dock benchmark processes across CPU cores
+
+Four private 960-frame runs compared ordinary Windows scheduling with a split across the i5-11400's six physical cores. The native producer could use three physical cores. Each pose process and the compositor could use one each. The split included both logical processors of its assigned cores, and the harness read the affinity masks back from the processes after setting them. [Windows processor affinity documentation](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setprocessaffinitymask)
+
+The second half held 86.97–87.64% guest speed with ordinary scheduling and 83.43–85.54% with the split. Median pose completion age in the same segment was 10.83–10.86 ms and 10.92–10.93 ms, respectively. The baseline keeps ordinary scheduling. All four runs matched 959 packet digests, 2,880 full-image hashes, replay timing, 555 player samples and at least 27.18 aligned seconds of DSP audio.
 
 #### Tank Hangar display pacing under host load
 
