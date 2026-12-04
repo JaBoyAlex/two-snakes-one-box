@@ -29,6 +29,10 @@ This is a recompilation with a hardware compatibility runtime. Native code gener
 
 ## Development
 
+We are Open to feedback and actively check pull requests! All contributors are welcome!
+
+[Share feedback or report a bug](https://github.com/JaBoyAlex/two-snakes-one-box/issues) · [Open a pull request](https://github.com/JaBoyAlex/two-snakes-one-box/pulls)
+
 See [BUILDING.md](docs/BUILDING.md) for the source workflow, [STATUS.md](docs/STATUS.md) for measured results and [ROADMAP.md](docs/ROADMAP.md) for release gates.
 
 Standalone and RecompLauncher launches use the same controller setup. The Windows runtime automatically maps the first recognized SDL gamepad to port 1, uses a saved GameCube controller profile if one exists, and falls back to the keyboard when no gamepad is available. Physical XInput buttons and automatic reassignment after reconnect have been verified on Windows. Other controller types still need hardware testing.
