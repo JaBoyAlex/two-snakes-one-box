@@ -2451,6 +2451,32 @@ The same full pipeline without the lead limit recorded 0.18 seconds of explicit 
 
 Two opposite-order pairs tested polling the CPU lead distance for up to six microseconds before entering the same event wait. The 200,000-cycle limit and guest timer stayed fixed. Late Dock game speed increased from 82.71% to 84.71% in the first pair and from 83.97% to 84.26% in the reversed pair. The 165 Hz deadline model still required 1.46–1.51 seconds of buffering with the poll. All four runs matched 555 player samples and at least 26.85 aligned seconds of DSP audio. Both polling runs matched all 2,880 image hashes against the first control. The private prototype keeps the ordinary wait as its baseline.
 
+#### Isolating the synchronized recorder and renderers
+
+Five offscreen Vulkan runs used the same 200,000-cycle lead limit and lightweight frame traces. Two native-only runs bracketed two command captures and one run with command capture and both geometry renderers. In the late Dock segment, command capture alone accounted for about 12 percentage points of guest slowdown. Starting the two geometry renderers cost another 4.57–4.80 points in this comparison. All five runs matched all 555 gameplay samples and at least 26.86 aligned seconds of DSP audio.
+
+| Late Dock workload | Guest speed | Elapsed time in CPU lead waits |
+| --- | ---: | ---: |
+| Native frames only, two runs | 99.99–100.00% | 1.29–1.34 s |
+| Native frames and command capture, two runs | 88.10–88.33% | 2.94 s |
+| Native frames, command capture and two geometry renderers | 83.53% | 3.10 s |
+
+The command captures increased video-thread use from 0.74 to about 0.87 logical CPUs over frames 60–959. Each capture worker used about 0.25 logical CPUs. A follow-up sink let the video thread build the same command buffers and copy the same 1.00 GiB of memory snapshots, then discarded the worker's inputs. Skipping approximately 3.92–4.41 seconds of background dependency resolution raised guest speed from 95.49% to 97.31% in one pair and reduced it from 91.07% to 90.34% in the reversed pair. All four matched the gameplay samples and at least 28.18 aligned seconds of DSP audio. The sink did not establish a repeatable speed gain, so the next comparisons focus on work the recorder does on the video thread.
+
+#### Reducing indexed vertex ranges on the video thread
+
+The trial used four independent accumulators to find the minimum and maximum indices, keeping the original handling for skipped vertices and empty primitives. It matched the scalar result in 400 generated comparisons spanning both index widths, all-sentinel buffers, strides from 2 to 31 bytes and counts up to 65,535 vertices.
+
+In the first full-pipeline pair, late Dock gameplay held 83.67% guest speed with the trial and 78.84% with the existing scan. The second control failed to supply all 960 frames before the capture deadline. In a fresh reverse-order pair, the trial held 80.75% and the existing scan held 87.60%. The reverse-order pair matched all 555 state samples and 26.55 aligned seconds of DSP audio. It matched all 960 native image hashes and 959 of 960 hashes in each extra render lane. The prototype retains the existing scan.
+
+An in-memory timing probe sampled 101,938 of 6,542,114 primitive batches in a synchronized capture-only repeat. The probe timed the complete indexed-read loop, including appending the range records. Extrapolating the recorded intervals gives about 0.47 seconds of batch work over 17.31 seconds. The sampling barriers are included in that estimate. The probe and its control matched all 555 player samples and 28.60 aligned seconds of DSP audio. The batch work accounts for only part of the roughly 1.6 seconds of additional late-segment wait time observed when command capture was enabled.
+
+#### Released runtime baseline for the older-PC reports
+
+The dev.77 manifest defaults to 1× internal resolution and Vulkan. On the i5-11400 and RTX 3060 Ti test system, the packaged runner replayed the Disc 2 Tower A checkpoint offscreen at original cadence. Two opposite-order 1× and 4× Vulkan pairs held 99.49–100.38% game speed and drew 59.52–60.05 frames per second. None of the 420 speed samples fell below 95%. Across the common 25.98 guest seconds, process CPU time was about 1,438 ms per guest second at 1× and 1,423–1,483 ms at 4×. All four runs recorded native dispatch and zero interpreter fallbacks.
+
+Two more order-reversed pairs used 1× Vulkan and compared the packaged hybrid native path with JIT-only execution. All four held 99.30–100.64% guest speed. Across 15.97 matched guest seconds, the hybrid runs used 1,448–1,523 ms of process CPU time per guest second and the JIT-only diagnostics used 655–689 ms. The measurements prioritize profiling the native path independently of render resolution. Direct results on a GTX 1060, GTX 1070 or Core i7-7700-class CPU are still needed.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
