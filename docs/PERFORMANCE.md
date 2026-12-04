@@ -2783,6 +2783,12 @@ Two further pairs kept cache batching enabled and started after source set three
 
 One eight-set replay diverged from the synchronized reference at field 187 and matched only 187 of 960 sampled player states. Position differed on 551 fields and life matched throughout. Its longest contiguous matching DSP interval was 9.46 seconds. The other three replays matched every player sample and at least 33.60 seconds of aligned DSP audio. The state difference also occurred with the larger startup reserve, so reducing the reserve alone cannot resolve the prototype's timing or stability issues.
 
+#### Live Dock GPU finish timing at two lead limits
+
+Two opposite-order pairs kept the live 119.88 Hz output, four-core limit, cache batching and eight-set reserve. The private producer buffered the GPU finish trace in memory and dumped it after shutdown. Lowering the maximum GPU lead from 1,600,000 to 1,200,000 cycles moved the last delivered finish before field 187 from about 11.16 ms before the player sample to 11.98 ms before it, a 0.82 ms shift in both orders. Every complete sampled field received one finish in all four runs, and no finish was coalesced. All four matched the synchronized reference on all 960 player samples and at least 34.37 aligned seconds of DSP audio. Both pairs matched all 960 sampled frame hashes in each lane.
+
+The shorter lead held 95.59–97.84% game speed and 115.08–117.38 desktop frame IDs/s late in the route, with 209 and 244 missed readiness deadlines. The wider lead held 99.89–100.00% game speed and 119.87–119.88 desktop IDs/s, with zero late misses in both runs. Median source age for the full route was 28–52 ms with the shorter lead and 90–223 ms with the wider lead. The state divergence did not recur in the traced runs. The measurements give a stable finish-timing reference for field 187 and leave the trigger for the divergent run unresolved.
+
 #### Independent Dock rendering limited to four physical cores
 
 Two opposite-order 1× offscreen Vulkan pairs kept the wider GPU lead and alternated normal scheduling with a shared four-core limit. The native producer, both pose workers and the image reader all used the same eight logical processors from four physical cores of the i5-11400 in the restricted runs. The harness read back every process mask. The GPU was the local RTX 3060 Ti in all four runs.
