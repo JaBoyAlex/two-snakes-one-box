@@ -296,6 +296,7 @@ class BenchmarkTests(unittest.TestCase):
 
             with (patch.object(benchmark_boot.subprocess, 'Popen') as launch,
                   patch.object(benchmark_boot.time, 'monotonic', side_effect=lambda: elapsed),
+                  patch.object(benchmark_boot.time, 'perf_counter_ns', return_value=123_456_789),
                   patch.object(benchmark_boot.time, 'sleep', side_effect=poll_status),
                   patch('builtins.print')):
                 process = launch.return_value
@@ -306,6 +307,7 @@ class BenchmarkTests(unittest.TestCase):
                                                      min_guest_speed=0.95, max_guest_speed=maximum)
 
             summary = json.loads((work / 'summary.json').read_text())
+            self.assertEqual(summary['samples'][0]['host_clock_us'], 123_456)
             self.assertEqual(summary['median_speed'], 1.0)
             self.assertEqual(summary['min_guest_speed'], 0.95)
             self.assertEqual(summary.get('max_guest_speed'), maximum)

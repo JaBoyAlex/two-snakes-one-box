@@ -258,6 +258,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                 except (OSError, ValueError, KeyError):
                     continue
                 now = time.monotonic()
+                host_clock_us = time.perf_counter_ns() // 1000
                 command_error = state.get('last_error', '')
                 if load_state and began_sampling is None:
                     if command_error.startswith(checkpoint_command + ':'):
@@ -290,7 +291,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                             pending.write_text(pad_sequence, encoding='utf-8')
                             pending.rename(command_dir / sequence_command)
                     sample_end = now, frame, presents
-                    sample = {'seconds_since_boot': round(now - booted_at, 2), 'speed': speed,
+                    sample = {'seconds_since_boot': round(now - booted_at, 2),
+                              'host_clock_us': host_clock_us, 'speed': speed,
                               'frame_count': frame, 'present_count': presents}
                     if guest_ticks is not None:
                         sample['guest_ticks'] = guest_ticks
