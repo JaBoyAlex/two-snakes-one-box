@@ -61,6 +61,8 @@ Fresh game profiles on Windows default to separate CPU and video threads for the
 
 In builds that include **Video thread polling**, choose **Reduced polling (experimental)** under **Game Settings → Show Advanced Options** to let the separate video thread sleep sooner when its queue empties. The default uses the standard polling behavior. Standalone builds use `TwinSnakesReducedVideoPolling = True` under `[Core]` in `user/Config/Dolphin.ini`. Restart to apply the setting. [CPU and pacing measurements](PERFORMANCE.md#measuring-video-thread-idle-work)
 
+Under **Game Settings → Video → Show Advanced Options**, **CPU cache batching** is **Standard** by default. **Batched (experimental)** reduces CPU work in the verified USA boot module's cache-invalidation loop. Standalone builds use `TwinSnakesCacheBatching = True` under `[Core]` in `user/Config/Dolphin.ini`. Restart to apply the setting. [Replay measurements](PERFORMANCE.md#native-batching-of-the-tower-a-cache-invalidation-loop)
+
 On Windows, run `scripts/benchmark_boot.py` with `--compare-video-polling --windowed Vulkan --frame-times --process-cpu` and the usual data, runner and checkpoint arguments. It tests each polling setting twice in opposite orders with separate CPU and video threads. The profiles and reports are isolated from the player's install. The CPU comparison uses the guest-clock interval shared by all four replays.
 
 Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to select a starting point on the Windows desktop. Monitors to the left of or above the primary display use negative coordinates. With `--fullscreen`, the runner uses the bounds of the monitor containing that point.

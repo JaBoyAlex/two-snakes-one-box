@@ -431,6 +431,31 @@
       ]
     },
     {
+      "id": "cpu_cache_batching",
+      "label": "CPU cache batching",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Reduces CPU work in cache-heavy scenes such as Tower A. Restart after changing this experimental setting.",
+      "defaults": {
+        "Core/TwinSnakesCacheBatching": "False"
+      },
+      "choices": [
+        {
+          "label": "Standard",
+          "set": {
+            "Core/TwinSnakesCacheBatching": "False"
+          }
+        },
+        {
+          "label": "Batched (experimental)",
+          "set": {
+            "Core/TwinSnakesCacheBatching": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "video_thread_polling",
       "label": "Video thread polling",
       "group": "Video",

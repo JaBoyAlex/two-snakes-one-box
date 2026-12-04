@@ -81,6 +81,7 @@
   "patches/recompcore-standard-timing-advance.patch",
   "patches/recompcore-trim-native-chunk-lookup.patch",
   "patches/recompcore-throttle-clock.patch",
+  "patches/recompcore-twin-snakes-cache-batching.patch",
   "patches/recompcore-twin-snakes-codec-shortcut.patch",
   "patches/recompcore-twin-snakes-controller-port.patch",
   "patches/recompcore-twin-snakes-idle.patch",

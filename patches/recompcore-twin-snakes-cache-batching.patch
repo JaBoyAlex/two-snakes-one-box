@@ -1,0 +1,137 @@
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h
+@@ -147,6 +147,7 @@
+   void SyncIn();   // Dolphin PowerPCState -> m_guest
+   void SyncOut();  // m_guest -> Dolphin PowerPCState
+   void AdvanceGuestTimebase(u64 cpu_cycles);
++  void BatchTwinSnakesCacheInvalidates(CPUState& cpu, u32 cia, u32 address);
+ 
+   // CPUState hooks (module -> chassis environment). `cpu->external_user_data`
+   // is the StaticRecompCore*.
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "Core/PowerPC/StaticRecomp/StaticRecompCore.h"
+ #include "Core/System.h"
++#include "Core/Config/MainSettings.h"
+ #include "Core/PowerPC/MMU.h"
+ #include "Core/PowerPC/MMUBAT.h"
+ #include "Core/PowerPC/PowerPC.h"
+@@ -11,13 +12,29 @@
+ #include "Core/PowerPC/StaticRecomp/StaticRecompLockstep.h"
+ #include "Core/HW/GPFifo.h"
+ #include "Core/HW/SystemTimers.h"
++#include "Common/Config/Config.h"
+ #include "Common/Logging/Log.h"
+-
++#include "Common/Swap.h"
++
++#include <algorithm>
++#include <bit>
+ #include <cstdio>
++#include <cstdlib>
++#include <string_view>
+ 
+ namespace
+ {
+ constexpr u32 LOCKED_CACHE_BASE = 0xE0000000u;
++constexpr u32 TWIN_SNAKES_CACHE_INVALIDATE_PC = 0x8001da3c;
++constexpr u32 DCBI_R3 = 0x7c001bac;
++constexpr u32 ADDI_R3_32 = 0x38630020;
++constexpr u32 BDNZ_BACK_TWO = 0x4200fff8;
++constexpr u32 DATA_CACHE_LINE_BYTES = 32;
++constexpr u32 LOOP_NATIVE_CYCLES = 2;
++constexpr u32 LOOP_CYCLES = LOOP_NATIVE_CYCLES + 5;
++
++const Config::Info<bool> TWIN_SNAKES_CACHE_BATCHING{
++    {Config::System::Main, "Core", "TwinSnakesCacheBatching"}, false};
+ }
+ 
+ bool StaticRecompCore::HookHostCall(CPUState* cpu, u32 address)
+@@ -361,6 +378,68 @@
+     ppc_program_exception(cpu, PPC_PROGRAM_ILLEGAL, cia);
+     break;
+   }
++}
++
++void StaticRecompCore::BatchTwinSnakesCacheInvalidates(CPUState& cpu, u32 cia, u32 address)
++{
++  auto& ppc = m_ppc_state;
++  if (cpu.ctr <= 1 || cpu.exception || ppc.Exceptions != 0 || !ppc.msr.IR ||
++      !m_module_active || m_has_rel_modules || cpu.host_call || !m_fallback_ranges_in_lookup ||
++      m_collect_dispatch_samples || m_lockstep_verifier->IsEnabled() || Config::IsDebuggingEnabled() ||
++      m_idle_pc == cia + 4 || !m_fallback_jit ||
++      std::string_view{m_module->game_id} != "GGSEA4" ||
++      !FastDispatchableAt(cia + 4) || !FastDispatchableAt(cia + 8))
++    return;
++
++  const u8* loop_tail = GetCodeBytes(cia + 4, 8);
++  if (!loop_tail || Common::swap32(loop_tail) != ADDI_R3_32 ||
++      Common::swap32(loop_tail + 4) != BDNZ_BACK_TWO)
++    return;
++
++  // Keep the current block charge and leave one cycle before the next event.
++  const s64 remaining = static_cast<s64>(ppc.downcount) + std::min<s64>(cpu.downcount, -1) - 1;
++  const u32 current_line = address & ~(DATA_CACHE_LINE_BYTES - 1);
++  const u32 next_line = current_line + DATA_CACHE_LINE_BYTES;
++  if (remaining < LOOP_CYCLES || next_line <= current_line)
++    return;
++
++  // The first line has already been invalidated. Stop before a line that could contain
++  // native code, a new instruction BAT mapping, or a cached fallback JIT block.
++  const u32 lines_in_mapping =
++      (PowerPC::BAT_PAGE_SIZE - (next_line & (PowerPC::BAT_PAGE_SIZE - 1))) /
++      DATA_CACHE_LINE_BYTES;
++  const u32 native_start = m_module->chunk_ranges[0].start;
++  const u32 native_end = m_module->chunk_ranges[m_module->num_chunk_ranges - 1].end;
++  const u32 lines_to_native = next_line < native_start ?
++                                  (native_start - next_line) / DATA_CACHE_LINE_BYTES :
++                                  (next_line >= native_end ? lines_in_mapping : 0);
++  u32 extra = std::min({cpu.ctr - 1, static_cast<u32>(remaining / LOOP_CYCLES), lines_in_mapping,
++                        lines_to_native});
++  u32 physical = next_line;
++  bool wi = false;
++  if (!extra || !PowerPC::TranslateBatAddress(m_mmu.GetIBATTable(), &physical, &wi))
++    return;
++
++  const u32 physical_line = physical / DATA_CACHE_LINE_BYTES;
++  const u32 bit = physical_line % 32;
++  const u32 present = m_fallback_jit->GetBlockCache()->GetBlockBitSet()[physical_line / 32] >> bit;
++  extra = std::min({extra, 32 - bit, static_cast<u32>(std::countr_zero(present))});
++  if (!extra)
++    return;
++
++  static const bool reported = [] {
++    std::fprintf(stderr, "[staticrecomp] CPU cache batching active\n");
++    return true;
++  }();
++  (void)reported;
++
++  // The addi and branch after the current hook still run normally.
++  cpu.gpr[3] += extra * DATA_CACHE_LINE_BYTES;
++  cpu.ctr -= extra;
++  ppc.downcount -= static_cast<int>(extra * LOOP_CYCLES);
++  AdvanceGuestTimebase(extra * LOOP_NATIVE_CYCLES);
++  m_charged_cycles += extra * LOOP_NATIVE_CYCLES;
++  m_hook_fallback_instructions += extra;
+ }
+ 
+ void StaticRecompCore::HookInstructionFallback(CPUState* cpu, u32 raw, u32 cia)
+@@ -433,6 +512,14 @@
+       // These bypass SingleStepInner, so charge Dolphin's PPCTables cost
+       // here (icbi 4, dcbf/dcbst/dcbi 5); their emitted block cost is zero.
+       ppc.downcount -= (xo == 982u) ? 4 : 5;
++      if (raw == DCBI_R3 && cia == TWIN_SNAKES_CACHE_INVALIDATE_PC)
++      {
++        // Game Settings are loaded before the runner starts the CPU.
++        static const bool batch_cache = Config::Get(TWIN_SNAKES_CACHE_BATCHING) &&
++                                        !std::getenv("STATICRECOMP_TRACE_FILE");
++        if (batch_cache)
++          core->BatchTwinSnakesCacheInvalidates(*cpu, cia, ea);
++      }
+       cpu->pc = cia + 4u;
+       return;
+     }
