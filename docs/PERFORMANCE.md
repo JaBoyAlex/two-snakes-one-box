@@ -2389,6 +2389,12 @@ Four private 960-frame runs compared ordinary Windows scheduling with a split ac
 
 The second half held 86.97–87.64% guest speed with ordinary scheduling and 83.43–85.54% with the split. Median pose completion age in the same segment was 10.83–10.86 ms and 10.92–10.93 ms, respectively. The baseline keeps ordinary scheduling. All four runs matched 959 packet digests, 2,880 full-image hashes, replay timing, 555 player samples and at least 27.18 aligned seconds of DSP audio.
 
+#### Sharing the native CPU and video thread during recording
+
+One 960-frame pair ran the native CPU and video work on a shared thread, then on separate threads. Both pose renderers were active and Windows scheduled each process normally. The shared run reached 85.18% original game speed after frame 60 and 82.21% after frame 480. The separate run reached 96.77% and 94.42%. The shared thread used 0.96 logical CPUs, while the separate CPU and video threads used 0.64 and 0.36. The modeled buffer for the second half fell from 1,749 to 516 ms.
+
+All 959 command packet digests, 2,880 image hashes, 1,920 pose replay timestamps, 555 player samples and 26.71 aligned seconds of DSP audio matched. Native framebuffer guest timestamps differed by up to 1.82 ms. The separate-thread mode remains the baseline. The comparison used a single run per mode in this order.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
