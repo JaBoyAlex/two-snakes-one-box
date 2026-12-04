@@ -440,6 +440,14 @@ The local Windows x64 package with the zlib-ng feature-detection fix matched all
 
 Both discs reached at least 80 presents on fresh data, and Disc 2 passed again after repair. The same package booted both discs from a copy of dev.77's prepared data, preserving the copied settings, memory-card save and prepared record byte for byte. All five boots recorded native dispatch with zero interpreter fallbacks and shut down normally. The package is staged locally. These checks used the existing Windows account and local test hardware.
 
+## Windows performance candidate
+
+The local dev.84 performance test ZIP was built from source commit `0100b8a`. The build script reapplied the patch stack to an already patched checkout. A separate audit applied the patches to the pinned Git indexes, matched 69 patched files across 40 source checkouts, and verified four executable hashes against the build outputs. The source companion contains the 117 allowlisted project files and the Windows ZIP checksum.
+
+The Windows archive and all 11,574 indexed files passed SHA-256 verification after extraction. Easy Setup on the existing Windows account used an empty profile and system-only `PATH`. Fresh setup took 49.4 seconds, repeat setup took 4.3 seconds, and reversed discs were rejected. Both discs advanced at least 80 presents with native dispatch and stopped normally. Repair of a damaged Disc 2 cache took 6.8 seconds, preserved settings and a memory-card save, and passed another Disc 2 boot. The extracted Play command also verified Standard, Batched and a return to Standard in the Tower A checkpoint.
+
+RecompLauncher beta 68's managed-update component installed the exact dev.84 test ZIP over the public dev.77 archive through a local catalog. It verified all 11,574 installed files and preserved the prepared record, settings and two card saves. This build is staged locally while representative older hardware and the remaining gameplay gates are open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
