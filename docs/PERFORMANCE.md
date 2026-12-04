@@ -2477,6 +2477,18 @@ The dev.77 manifest defaults to 1× internal resolution and Vulkan. On the i5-11
 
 Two more order-reversed pairs used 1× Vulkan and compared the packaged hybrid native path with JIT-only execution. All four held 99.30–100.64% guest speed. Across 15.97 matched guest seconds, the hybrid runs used 1,448–1,523 ms of process CPU time per guest second and the JIT-only diagnostics used 655–689 ms. The measurements prioritize profiling the native path independently of render resolution. Direct results on a GTX 1060, GTX 1070 or Core i7-7700-class CPU are still needed.
 
+#### Profiling the Tower A native dispatch loop
+
+On packaged dev.77 at 1× Vulkan, a 10-second instruction-pointer sample in Tower A placed 278 of 640 hybrid samples in the runner and 150 in the generated native module. A separately linked diagnostic runner with a matching symbol map repeated the capture. Of 637 samples, 98 landed in the native execution loop, 25 in the instruction fallback hook and 17 in state synchronization. The most frequent instruction address in the run loop was the branch that checks for a dispatch trace. Samples include the time the busiest thread spent waiting.
+
+The diagnostic trial selected a specialized loop once at entry when tracing, lockstep and dispatch sampling were disabled. In two order-reversed 1× Vulkan pairs over 20.74 matched guest seconds, CPU cost went from 1,443 to 1,607 ms per guest second and from 1,347 to 1,436 in the reversed pair. One trial recorded nine samples below 95% game speed, and the other three runs recorded zero. All four completed normally. The profile located a frequently executed branch, while removing it increased CPU cost in both pairs. The regular loop remains the baseline.
+
+A second trial kept the original loop structure, moved the exit checks ahead of the address lookup, removed a redundant program-counter write for fixed modules, and used 32-bit timebase arithmetic when the total fit. Over 17.03 matched guest seconds, CPU cost went from 1,405 to 1,448 ms per guest second in one pair and from 1,444 to 1,411 in reverse order. All four runs held 99.19–100.55% game speed and exited normally. Both loop trials stay private because neither produced a repeatable CPU saving.
+
+#### Packaged Tower A threading at 1×
+
+Four offscreen dev.77 Vulkan runs compared the existing CPU and video threading options in opposite orders. All retained native dispatch with zero interpreter fallbacks and held 100.02–100.21% guest speed. None of the 292 speed samples fell below 95%. Over 17.87 matched guest seconds, the shared profile used 899–913 ms of process CPU time per guest second. The separate profile used 1,409–1,460 ms. Each pair matched at least 16.60 aligned seconds of DSP audio. This checkpoint comparison covers the local i5-11400 and RTX 3060 Ti. The separate profile remains the default based on pacing in broader scenes, including Ocelot.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
