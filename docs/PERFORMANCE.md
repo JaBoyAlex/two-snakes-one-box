@@ -2754,6 +2754,10 @@ Two 4× windowed Direct3D 11 pairs with the same CPU limit and cache batching en
 
 With the same settings in Ocelot, both reduced options lowered process CPU cost by 1.8–9.6% over 16.90 matched guest seconds. All four runs held 99.43–100.70% game speed. The longest render interval was 23.26 ms in the two reduced runs and 63.58 ms in the controls. The first pair matched 20.49 seconds of aligned DSP output. In reverse order, the Standard run had a short difference from the other three runs, which also appeared when comparing the two Standard runs. Both reduced runs matched each other for 20.59 seconds. The launcher keeps the options independently selectable while broader gameplay and hardware coverage remain open.
 
+#### Wider native cache batches
+
+A private trial scanned up to 256 lines of the fallback cache bitmap per batch while retaining the timing, address mapping and native coverage limits. A scalar scan matched the wider bitmap scan in 100,000 generated cases. With the same two-logical-processor limit in Tower A, the wider scan reduced CPU cost by 0.7–1.3% across two 4× windowed Direct3D 11 pairs. Two 1× offscreen Vulkan pairs saved 0.3% and 4.1%. Across all eight runs, game speed stayed between 99.54% and 100.91%, and every pair matched at least 20.46 seconds of aligned DSP audio. All recorded native dispatch with zero interpreter fallback steps. The source build keeps its one-word bitmap scan.
+
 #### Packaged Tower A threading at 1×
 
 Four offscreen dev.77 Vulkan runs compared the existing CPU and video threading options in opposite orders. All retained native dispatch with zero interpreter fallbacks and held 100.02–100.21% guest speed. None of the 292 speed samples fell below 95%. Over 17.87 matched guest seconds, the shared profile used 899–913 ms of process CPU time per guest second. The separate profile used 1,409–1,460 ms. Each pair matched at least 16.60 aligned seconds of DSP audio. This checkpoint comparison covers the local i5-11400 and RTX 3060 Ti. The separate profile remains the default based on pacing in broader scenes, including Ocelot.
@@ -2811,6 +2815,12 @@ A private runner compared waiting for shader compilation with allowing it to fin
 A second private build kept the startup wait and compared D3D compiler optimization levels 3 and 1. There was no shader cache reuse across runs. The two level-1 runs reached the first advancing frame in 30.95 seconds. Level 3 took 32.00 and 32.70 seconds. All four held 99.16–100.49% game speed with no sampled speeds below 95%, recorded native dispatch with zero interpreter fallbacks, and exited normally. Each pair matched the complete aligned DSP overlap of at least 18.67 seconds. The level-1 result covers startup and gameplay pacing in one checkpoint. The runtime retains level 3 pending broader graphics and performance comparisons.
 
 A buffered trace on a fresh level-3 launch recorded 108 successful shader compilations before the first advancing frame. Translation to HLSL totaled 4.24 seconds across worker threads. Calls to the Direct3D compiler totaled 242.99 seconds across those threads, including 231.20 seconds for 72 pixel shaders. These per-call elapsed times overlap. At least one compiler call was active for 26.83 wall-clock seconds of the 27.52 seconds from the first recorded call to the first advancing frame. The longest individual compiler call lasted 8.19 seconds. The launch reached its first frame in 32.00 seconds, recorded native dispatch and shut down normally. This trace identifies pixel shader compilation as the largest measured cold-start cost on this configuration.
+
+#### Direct3D 11 feature level 10.0
+
+A private Windows build requested only feature level 10.0 when creating the Direct3D 11 device. The runner confirmed the negotiated level. With fresh shader caches, 1× offscreen runs reached the Disc 1 opening and replayed Disc 2 Tower A. Both held about 102% sustained game speed over their eight-second samples and shut down with native dispatch and zero interpreter fallback steps. The first advancing frames appeared after 24.06 and 21.86 seconds respectively.
+
+At 4×, the same runner restored the Heliport and opened the Codec with scripted input. The level-10.0 and level-11.0 devices produced byte-identical screenshots of the dark green backdrop. Both runs shut down normally with native dispatch and zero interpreter fallback steps. These checks used the RTX 3060 Ti with its current Windows driver and exercise the lower feature-level device and shader path. Physical older adapters and their drivers remain unverified.
 
 #### Tank Hangar display pacing under host load
 
