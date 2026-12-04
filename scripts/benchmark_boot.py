@@ -405,7 +405,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    backends = ['Vulkan', 'D3D', 'D3D12']
+    backends = ['Vulkan', 'D3D', 'D3D12', 'OGL']
     parser.add_argument('--data', required=True, type=Path)
     parser.add_argument('--runner', required=True, type=Path)
     parser.add_argument('--module', type=Path, help='Test a candidate module instead of the prepared module')

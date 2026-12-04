@@ -53,6 +53,21 @@ class BenchmarkTests(unittest.TestCase):
             self.assertTrue(all(call.kwargs['pad_sequence'] == sequence_text for call in run.call_args_list))
             self.assertTrue(all(call.args[6] == 'Vulkan' and call.args[0] == 'aot' for call in run.call_args_list))
 
+    def test_compare_backend_accepts_opengl_in_both_run_orders(self):
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            runner = work / 'runner'
+            runner.touch()
+            (work / 'prepared.json').write_text(json.dumps({'discs': [{'root': 'disc', 'module': 'module'}]}))
+            argv = ['benchmark_boot', '--data', directory, '--runner', str(runner), '--output', directory,
+                    '--windowed', 'Vulkan', '--compare-backend', 'OGL']
+            with (patch.object(sys, 'argv', argv),
+                  patch.object(benchmark_boot, 'benchmark', return_value=True) as run,
+                  patch('builtins.print')):
+                self.assertEqual(benchmark_boot.main(), 0)
+            self.assertEqual([call.args[6] for call in run.call_args_list], ['Vulkan', 'OGL', 'OGL', 'Vulkan'])
+            self.assertTrue(all(call.args[5] for call in run.call_args_list))
+
     def test_xfb_override_keeps_frame_interval_logging(self):
         for mode, texture_only in (('guest-memory', 'False'), ('texture-only', 'True')):
             with (self.subTest(mode=mode), TemporaryDirectory() as directory,

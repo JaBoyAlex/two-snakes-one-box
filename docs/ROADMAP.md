@@ -78,4 +78,6 @@ Linux/Steam Deck and macOS need native builds and hardware validation.
 
 ## 8. Older hardware compatibility
 
-- After the Windows stability and unlocked frame-rate milestones, evaluate older x64 CPUs and graphics backends. Establish the minimum CPU instruction set and graphics API requirements from hardware tests. Verify installation, both-disc boot, and representative gameplay at original timing on the supported configurations. Publish the tested requirements and backend limitations.
+- Use GTX 1060 and GTX 1070 systems and a Core i7-7700-class CPU as the first hardware targets for slowdown reproduction. Run 1× and a higher scale with Vulkan, Direct3D 11 and OpenGL where available. Keep the scene, input and guest clock comparable. Record driver versions, cold and warm start, game speed, frame intervals and audio.
+- Audit the instruction sets used by the Windows launcher, runtime, bundled setup tools and locally generated module. Test older x64 processors on both sides of any suspected instruction-set requirement. Test older graphics hardware and drivers against each backend's verified capabilities.
+- Verify fresh Easy Setup, native boot on both discs, and representative gameplay with original timing on each configuration before claiming support. Publish the measured CPU and graphics requirements and note known backend limitations. Keep higher-refresh validation separate from baseline compatibility.
