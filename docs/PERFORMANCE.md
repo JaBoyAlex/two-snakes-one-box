@@ -2345,6 +2345,17 @@ The 480-frame Vulkan capture and two geometry renderers drove a live Direct3D 11
 
 DXGI reported a 165.001 Hz refresh rate and observed 305–313 distinct presentation IDs per run, or 35.91–36.85 per second. The 95th-percentile interval between observed IDs was about 36.36 ms. VSync did not materially change the observed rate. A whole-window visibility check rejected every sample in two desktop-capture attempts, including a repeat that raised the small test window without activating it. A follow-up encoded submission IDs in a small test marker, but the desktop capture did not detect a valid marker in any of 196 samples. These runs establish frame supply and successful submissions. They leave the actual displayed frame rate unverified.
 
+The follow-up found other windows overlapping the capture region. Moving the same prototype to a 384 × 336 corner window above those surfaces, without activating it, let Windows desktop capture read the frame IDs from a small pixel marker. In the first visible run it read 770 distinct IDs over 4.99 seconds, or 154.05 frames/s, while DXGI observed 154.60 IDs/s. That run missed 92 input deadlines, all in the first half. The following two VSync runs used the same corner window and compared pacing from the swap-chain event with the software timer.
+
+| Pacing | Desktop capture, distinct frames/s | DXGI observed IDs/s | Late inputs | Guest speed after frame 60 |
+| --- | ---: | ---: | ---: | ---: |
+| Swap-chain event | 161.85 | 158.97 | 0 | 99.62% |
+| Software timer | 162.04 | 158.98 | 0 | 100.22% |
+
+Each desktop sample covered 4.99 seconds with no skipped IDs between its first and last observed frame. The 95th-percentile gaps between desktop frame changes were 7.25–7.33 ms. The two runs matched all 555 sampled player fields and 17.05 aligned seconds of DSP audio. Median source age was 173 ms with the swap-chain event and 213 ms with the timer. This verifies live delivery close to 165 FPS in a window at Heliport. Fullscreen delivery, a 165 FPS lock and sustained results across gameplay remain open.
+
+A second visible swap-chain pair toggled the VSync flag on the same executable. It delivered 161.65 frames/s with VSync off and 161.21 with it on. Both ran at about 99.5% guest speed and matched all 555 player samples and 16.89 seconds of aligned DSP audio. The off run had zero late inputs, and the on run had five. Changing the VSync flag alone did not close the gap to 165 FPS. Windows denied the ETW session at the current privilege level, so the display measurements use verified desktop pixel markers and DXGI feedback.
+
 #### Comparing short snapshot reads in the full Dock pipeline
 
 Eight offscreen replays used batched vertex recording and alternated ordinary equality, inline comparisons for reads of up to 16 bytes, the generation cache and both changes together. The inline path compares fixed-width reads at the ends of the requested interval and never reads beyond it. A standalone check verified sizes from 0 to 512 at 64 relative alignments, including a mismatch at every byte position.
