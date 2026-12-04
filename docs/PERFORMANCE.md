@@ -2553,6 +2553,18 @@ Four more runs kept the original threshold and compared the mutex-backed event w
 
 All four matched 555 player samples, at least 26.78 aligned seconds of DSP audio and all 960 byte-sampled original frame checksums. Both trials differed from the controls on frame 22 in each intermediate render lane. The private baseline keeps the existing event. The results narrow the next profiling pass to the work the GPU thread performs while the CPU is waiting.
 
+#### Keeping command spans across FIFO reads
+
+The Dock recorder normally copies its pending command bytes into the capture buffer after each FIFO decode. The private trial keeps a span across successive reads from the same video buffer. It copies the span before moving or reusing that buffer, before running an asynchronous GPU request, and at the existing display-list and frame boundaries. Both arms kept the headroom-based check interval and the 200,000-cycle lead limit.
+
+In two opposite-order 960-frame pairs, the trial reduced command-buffer insertions from 3.53 million to about 950,000, with the same 976.83 MB of captured commands. Late game speed increased from 85.49% to 85.57% in the first pair and from 82.22% to 86.65% in the reverse pair. All four matched 555 player samples, at least 26.84 seconds of DSP audio and all 2,880 byte-sampled framebuffer checksums.
+
+With packet and full-frame auditing enabled in a separate pair, the trial matched 946 of 959 complete packet digests and 958 of 960 full-image hashes in each render lane, including the original render. The sampled gameplay state and 25.97 aligned seconds of DSP audio matched. Variations in the native copy timestamps reached 2.24 ms.
+
+A follow-up hashed the raw command bytes separately from the complete packets, which also contain memory updates. The trial and both controls matched all 959 command-byte digests and all 2,880 full-image hashes. The trial's complete packet digests differed from the two controls on 8 and 12 packets. The controls differed from each other on 9. The raw commands match in this repeat, and the memory-update variation also occurs with the existing recorder. All three matched 555 player samples and at least 26.68 aligned seconds of DSP audio. With this instrumentation active, the trial reached 82.05% late game speed and the controls reached 84.94–86.84%.
+
+The fullscreen comparison used the 2560 × 1440 compositor and separate deadlines for initialization and live playback after the first control exhausted a shared deadline near the end of the route. Both subsequent runs completed. The trial displayed 110.95 versus 143.96 frames/s in frames 60–479 and 134.86 versus 128.88 in frames 480–959. Game speed in those segments was 67.47% and 81.71% with the trial, compared with 87.15% and 78.09% in the control. All 555 player samples, 24.37 aligned seconds of DSP audio and the 960 byte-sampled original framebuffer checksums matched. Two checksums differed in each extra render lane. The private baseline keeps flushing at the original boundaries.
+
 #### Reducing indexed vertex ranges on the video thread
 
 The trial used four independent accumulators to find the minimum and maximum indices, keeping the original handling for skipped vertices and empty primitives. It matched the scalar result in 400 generated comparisons spanning both index widths, all-sentinel buffers, strides from 2 to 31 bytes and counts up to 65,535 vertices.
