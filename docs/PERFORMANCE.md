@@ -2409,6 +2409,16 @@ The pair matched 29.30 aligned seconds of DSP audio, and 2,144 of the 2,880 imag
 
 Two ordinary-scheduling native-only runs matched all 555 player samples and 957 of 960 framebuffer hashes. Compared with those controls, the two full-pipeline runs matched 930–952 native framebuffer hashes and shared-tick samples matched player position, simulation position and life. In both full-pipeline runs the same actor-state word was zero where both native-only controls recorded one. All four runs matched at least 29.85 aligned seconds of DSP audio. The benchmark establishes offscreen timing headroom. The actor-state difference and physical scanout still need validation.
 
+Two capture-only runs used ordinary GPU scheduling and the reusable command ring without either pose renderer. Both reproduced the actor-word difference at the same guest tick as the full pipeline. One capture-only run differed on that word at one additional common guest tick. Position, simulation position and life matched at the sampled guest ticks, and DSP audio matched the native-only reference for at least 29.90 aligned seconds. The repeated difference occurs with the recorder active by itself.
+
+Disabling experimental page tracking did not establish parity. The capture-only run matched all 553 shared player samples. With both pose renderers active, 187 of 551 shared samples matched, including differences in player position and simulation position. The latter run also differed in DSP audio and missed 159 of 1,319 modeled deadlines in the second half with a 50 ms buffer.
+
+#### Bounding the native CPU and GPU timing difference
+
+A private pair kept ordinary GPU scheduling and enabled the existing `SyncGPU` option. The native-only control and the full pipeline matched all 555 player samples, including the actor word, and 958 of 960 native frame hashes. Their DSP audio matched for 28.88 aligned seconds. The full pipeline held 96.48% guest speed in frames 60–479 and 91.49% in frames 480–959. The modeled buffer for the latter segment grew to 765.58 ms. Synchronization improved the observed gameplay parity while reducing timing headroom.
+
+Three additional full-pipeline runs tested larger maximum CPU lead distances. All matched the synchronized native-only control on the 555 player samples and at least 27.50 aligned seconds of DSP audio. Guest speed in the second half was 83.87–85.53% with a 400,000-cycle maximum and 89.89% with an 800,000-cycle maximum. Their modeled startup buffers for the second half remained above 900 ms.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
