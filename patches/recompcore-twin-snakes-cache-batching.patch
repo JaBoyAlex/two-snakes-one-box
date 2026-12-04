@@ -120,15 +120,21 @@ diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp b/
  }
  
  void StaticRecompCore::HookInstructionFallback(CPUState* cpu, u32 raw, u32 cia)
-@@ -433,6 +512,14 @@
+@@ -433,6 +512,20 @@
        // These bypass SingleStepInner, so charge Dolphin's PPCTables cost
        // here (icbi 4, dcbf/dcbst/dcbi 5); their emitted block cost is zero.
        ppc.downcount -= (xo == 982u) ? 4 : 5;
 +      if (raw == DCBI_R3 && cia == TWIN_SNAKES_CACHE_INVALIDATE_PC)
 +      {
 +        // Game Settings are loaded before the runner starts the CPU.
-+        static const bool batch_cache = Config::Get(TWIN_SNAKES_CACHE_BATCHING) &&
-+                                        !std::getenv("STATICRECOMP_TRACE_FILE");
++        static const bool batch_cache = [] {
++          if (!Config::Get(TWIN_SNAKES_CACHE_BATCHING) || std::getenv("STATICRECOMP_TRACE_FILE"))
++            return false;
++          // Tower A loses frame pacing when batching with ordinary OpenGL FIFO scheduling.
++          // Preserve the user's sync preference and only batch with the verified combination.
++          return Config::Get(Config::MAIN_GFX_BACKEND) != "OGL" ||
++                 Config::Get(Config::MAIN_SYNC_GPU);
++        }();
 +        if (batch_cache)
 +          core->BatchTwinSnakesCacheInvalidates(*cpu, cia, ea);
 +      }

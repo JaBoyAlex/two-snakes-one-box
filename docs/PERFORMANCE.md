@@ -2726,6 +2726,22 @@ The source build exposes **CPU cache batching** as an opt-in RecompLauncher sett
 
 Two more opposite-order Tower A pairs used the staged runner at 1× in a Direct3D 11 window. Over 22.99 matched guest seconds, CPU cost fell from 1,524 to 1,185 ms per guest second in the first pair and from 1,481 to 1,165 in reverse order. All four held 99.98–100.20% game speed. Candidate render interval p95 was 16.73–16.80 ms versus 16.72–16.87 ms in the controls. Candidate maximum vertical blank intervals were 17.16–17.17 ms versus 19.60–22.33 ms. Both pairs matched the full aligned DSP overlap of at least 26.63 seconds. These are render and guest video timing measurements on the local i5-11400 and RTX 3060 Ti.
 
+#### OpenGL cache batching and GPU scheduling
+
+In two 1× windowed Tower A pairs, the unguarded OpenGL build used 13.3–16.2% less process CPU with batching and matched the aligned DSP audio sample for sample. Despite the CPU saving, batching reduced sustained game speed to 91.8–96.0% versus 99.7–99.8% in the controls. Both batched runs dipped to 57.4% and recorded 7–10 render intervals above 50 ms. Neither control recorded a render gap over 50 ms.
+
+Repeating the OpenGL comparison with `SyncGPU = True` in all four profiles kept the batched runs at 99.37–99.70% game speed. The controls held 99.79–99.87%. Batching cut process CPU use by 26.3–28.2% against those synchronized controls, and both pairs matched at least 23.65 seconds of aligned DSP. One batched run recorded a 53.25 ms render interval. The four-run measurement does not compare display scanout or establish performance on older graphics cards. The OpenGL guard leaves the player's GPU scheduling setting intact and enables batching only with synchronized GPU scheduling.
+
+The guarded Windows package repeated both run orders with default OpenGL scheduling. Batching stayed inactive in the two runs that requested it. All four held 100.25–100.46% sustained game speed. The windowed render interval peaked at 33.62 ms, and both pairs matched the full aligned DSP overlap of at least 18.48 seconds. All four advanced guest time and frames and shut down normally with native dispatch and zero interpreter fallback steps.
+
+Two shorter synchronized OpenGL pairs with the same package verified both settings and retained full-rate rendering. The enabled runs held 98.47–98.92% game speed, with no render interval over 35 ms. Their aligned DSP streams matched each other and the second Standard run for at least 10.58 seconds. The first Standard run differed from all three. All four exited normally with native dispatch and zero interpreter fallback steps.
+
+#### Opening and Escape Route replays
+
+With the guarded package, four Disc 1 power-on samples used fresh profiles at 1× offscreen Vulkan and reached the opening sequence without restoring a state. Both enabled launches activated batching. All four recorded 43.84 new frames per guest second over 15.72 matched seconds, held 99.08–100.64% game speed and exited with native dispatch and zero interpreter fallback steps. Both pairs matched at least 19.47 seconds of aligned DSP. Process CPU savings in this sample ranged from about 0.6% to 5.0%.
+
+Two more pairs used the Disc 2 Escape Route checkpoint at 1× offscreen Vulkan. Batching lowered process CPU cost by 5.1–8.3% over 15.92 matched guest seconds. All four held 99.29–100.63% game speed, advanced at least 59.94 new frames per guest second, avoided video pauses of two seconds or longer, and shut down with native dispatch and zero interpreter fallback steps. The two batched runs matched 19.79 seconds of aligned DSP sample for sample. Both Standard runs differed from each other and from the batched runs. The cause of that variation and the remaining route through the ending still need verification.
+
 #### Packaged Tower A threading at 1×
 
 Four offscreen dev.77 Vulkan runs compared the existing CPU and video threading options in opposite orders. All retained native dispatch with zero interpreter fallbacks and held 100.02–100.21% guest speed. None of the 292 speed samples fell below 95%. Over 17.87 matched guest seconds, the shared profile used 899–913 ms of process CPU time per guest second. The separate profile used 1,409–1,460 ms. Each pair matched at least 16.60 aligned seconds of DSP audio. This checkpoint comparison covers the local i5-11400 and RTX 3060 Ti. The separate profile remains the default based on pacing in broader scenes, including Ocelot.

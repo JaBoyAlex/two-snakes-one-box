@@ -130,6 +130,43 @@ class BenchmarkTests(unittest.TestCase):
                 summary = json.loads((profile.parent / 'summary.json').read_text())
                 self.assertIs(summary['reduced_video_polling_requested'], enabled)
 
+    def test_compare_cache_batching_writes_both_options_and_reports_activation(self):
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            runner = work / 'runner'
+            runner.touch()
+            (work / 'prepared.json').write_text(json.dumps({'discs': [{'root': 'disc', 'module': 'module'}]}))
+            argv = ['benchmark_boot', '--data', directory, '--runner', str(runner), '--output', directory,
+                    '--windowed', 'OGL', '--shared-thread', '--compare-cache-batching']
+            with (patch.object(sys, 'argv', argv),
+                  patch.object(benchmark_boot.subprocess, 'Popen') as launch,
+                  patch('builtins.print')):
+                process = launch.return_value
+                process.poll.return_value = 0
+                process.returncode = 0
+
+                def run(command, **kwargs):
+                    if Path(command[command.index('--user-dir') + 1]).parent.name == 'batched-first':
+                        kwargs['stdout'].write(b'[staticrecomp] CPU cache batching active\n')
+                    return process
+
+                launch.side_effect = run
+                self.assertEqual(benchmark_boot.main(), 1)
+            self.assertEqual(launch.call_count, 4)
+            cases = [('standard-first', False), ('batched-second', True),
+                     ('batched-first', True), ('standard-second', False)]
+            for call, (label, enabled) in zip(launch.call_args_list, cases):
+                args = call.args[0]
+                profile = Path(args[args.index('--user-dir') + 1])
+                self.assertEqual(profile.parent.name, label)
+                self.assertIn(f'[Core]\nCPUThread = False\nTwinSnakesCacheBatching = {enabled}\n',
+                              (profile / 'Config/Dolphin.ini').read_text())
+                self.assertEqual(args[args.index('--graphics') + 1], 'OGL')
+                self.assertEqual(call.kwargs['env']['MODERNGEKKO_STATICRECOMP'], '1')
+                summary = json.loads((profile.parent / 'summary.json').read_text())
+                self.assertIs(summary['cache_batching_requested'], enabled)
+                self.assertIs(summary['cache_batching_activated'], label == 'batched-first')
+
     def test_reports_input_completion_separately_from_replay_success(self):
         for outcome in ('completed', 'rejected', 'pending', 'crashed-after-input', 'forced-after-input'):
             with self.subTest(outcome=outcome), TemporaryDirectory() as directory:
