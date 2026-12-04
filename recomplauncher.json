@@ -436,7 +436,7 @@
       "group": "Video",
       "in": "window",
       "advanced": true,
-      "help": "Reduces CPU work in cache-heavy scenes such as Tower A. OpenGL uses standard cache handling with its default GPU scheduling. Restart after changing this experimental setting.",
+      "help": "Reduces CPU work in cache-heavy scenes such as Tower A. OpenGL uses smaller batches with its default GPU scheduling. Restart after changing this experimental setting.",
       "defaults": {
         "Core/TwinSnakesCacheBatching": "False"
       },

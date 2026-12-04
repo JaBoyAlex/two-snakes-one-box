@@ -72,6 +72,7 @@ PATCH_PREREQUISITES = {
     'recompcore-trim-native-chunk-lookup.patch': ('recompcore-verified-virtual-code.patch',),
     'recompcore-fixed-fallback-lookup.patch': ('recompcore-trim-native-chunk-lookup.patch',),
     'recompcore-cache-bat-translation.patch': ('recompcore-cache-instruction-hook.patch',),
+    'recompcore-opengl-cache-batch-limit.patch': ('recompcore-twin-snakes-cache-batching.patch',),
     'recompcore-twin-snakes-xfb-compatibility.patch': ('recompcore-twin-snakes-idle.patch',),
     'recompcore-vulkan-resource-submit-wait.patch': ('recompcore-vulkan-present-gap.patch',),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
@@ -152,7 +153,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-cache-dispatch.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-jit-move-ranges.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-cache-bat-translation.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-cache-batching.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-cache-batch-limit.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-register-sync.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-x64-condition-register.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-shader-progress.patch')

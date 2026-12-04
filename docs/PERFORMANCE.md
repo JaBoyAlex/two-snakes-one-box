@@ -2841,11 +2841,21 @@ Two more opposite-order Tower A pairs used the staged runner at 1× in a Direct3
 
 In two 1× windowed Tower A pairs, the unguarded OpenGL build used 13.3–16.2% less process CPU with batching and matched the aligned DSP audio sample for sample. Despite the CPU saving, batching reduced sustained game speed to 91.8–96.0% versus 99.7–99.8% in the controls. Both batched runs dipped to 57.4% and recorded 7–10 render intervals above 50 ms. Neither control recorded a render gap over 50 ms.
 
-Repeating the OpenGL comparison with `SyncGPU = True` in all four profiles kept the batched runs at 99.37–99.70% game speed. The controls held 99.79–99.87%. Batching cut process CPU use by 26.3–28.2% against those synchronized controls, and both pairs matched at least 23.65 seconds of aligned DSP. One batched run recorded a 53.25 ms render interval. The four-run measurement does not compare display scanout or establish performance on older graphics cards. The OpenGL guard leaves the player's GPU scheduling setting intact and enables batching only with synchronized GPU scheduling.
+Repeating the OpenGL comparison with `SyncGPU = True` in all four profiles kept the batched runs at 99.37–99.70% game speed. The controls held 99.79–99.87%. Batching cut process CPU use by 26.3–28.2% against those synchronized controls, and both pairs matched at least 23.65 seconds of aligned DSP. One batched run recorded a 53.25 ms render interval. The four-run measurement does not compare display scanout or establish performance on older graphics cards. The first pacing guard enabled batching only with synchronized GPU scheduling and kept the player's scheduling preference.
 
 The guarded Windows package repeated both run orders with default OpenGL scheduling. Batching stayed inactive in the two runs that requested it. All four held 100.25–100.46% sustained game speed. The windowed render interval peaked at 33.62 ms, and both pairs matched the full aligned DSP overlap of at least 18.48 seconds. All four advanced guest time and frames and shut down normally with native dispatch and zero interpreter fallback steps.
 
 Two shorter synchronized OpenGL pairs with the same package verified both settings and retained full-rate rendering. The enabled runs held 98.47–98.92% game speed, with no render interval over 35 ms. Their aligned DSP streams matched each other and the second Standard run for at least 10.58 seconds. The first Standard run differed from all three. All four exited normally with native dispatch and zero interpreter fallback steps.
+
+#### Smaller batches with ordinary OpenGL scheduling
+
+An eight-line limit includes the first cache operation and up to seven additional lines. It applies when the experimental setting is enabled with ordinary OpenGL scheduling. The existing checks on timing, native coverage, address translation and fallback JIT coverage still constrain the batch.
+
+At 4× in windowed Tower A, the limit reduced process CPU time by 12.5–14.7% over 15.87 matched guest seconds in two opposite-order pairs. At 1×, total CPU use improved in two pairs and rose in two. Windows thread timing in the second 1× comparison measured 6.9–18.0% less CPU time on the emulated CPU thread. Video-thread time varied enough to change the total result.
+
+All twelve runs started from the same warmed shader cache and used ordinary asynchronous scheduling with a two-logical-processor limit on separate i5-11400 cores. Game speed stayed between 99.02% and 100.95%, the longest render interval was 34.63 ms and each comparison matched at least 15.60 seconds of aligned DSP audio. All twelve shut down normally with native dispatch and zero interpreter fallback steps. The smaller batch remains experimental and still needs testing on older CPUs, GPUs and drivers.
+
+The Windows source build repeated both settings in the Disc 1 Ocelot encounter at 1× under the same CPU limit. All four replays held 99.17–100.83% game speed, and the longest render interval was 27.02 ms. CPU cost fell by 1.3% and 19.2% across the two orders over 13.91 matched guest seconds. Both pairs matched at least 17.32 seconds of aligned DSP audio. All four runs shut down normally with native dispatch and zero interpreter fallback steps. A patch-application check produced identical source files when adding both cache patches together and when starting with the earlier scheduling guard already applied.
 
 #### Reduced FIFO writes in the original-cadence build
 
