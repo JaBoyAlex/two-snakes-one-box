@@ -1,0 +1,21 @@
+diff --git a/Source/Core/Common/Timer.cpp b/Source/Core/Common/Timer.cpp
+index fcbbd7b..ebf4725 100644
+--- a/Source/Core/Common/Timer.cpp
++++ b/Source/Core/Common/Timer.cpp
+@@ -69,10 +69,12 @@ u64 Timer::ElapsedMs() const
+ u64 Timer::GetLocalTimeSinceJan1970()
+ {
+ #ifdef _MSC_VER
+-  std::chrono::zoned_seconds seconds(
+-      std::chrono::current_zone(),
+-      std::chrono::time_point_cast<std::chrono::seconds>(std::chrono::system_clock::now()));
+-  return seconds.get_local_time().time_since_epoch().count();
++  SYSTEMTIME now;
++  GetLocalTime(&now);
++  const auto date = std::chrono::year{now.wYear} / now.wMonth / now.wDay;
++  const auto time = std::chrono::local_days{date} + std::chrono::hours{now.wHour} +
++                    std::chrono::minutes{now.wMinute} + std::chrono::seconds{now.wSecond};
++  return time.time_since_epoch().count();
+ #else
+   time_t sysTime, tzDiff, tzDST;
+   time(&sysTime);
