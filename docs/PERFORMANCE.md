@@ -2270,7 +2270,7 @@ A separate matched pair started at the Heliport gameplay checkpoint and replayed
 
 #### Modeling refresh deadlines from offscreen captures
 
-The frame-readiness benchmark uses the native XFB guest ticks for the original timeline and places the two pose renders at one-third and two-thirds of each interval. It selects the nearest rendered pose for each refresh and uses the timestamp when the shared-image reader first observed it. The model reserves 0.75 ms ahead of each refresh for submission. A late image keeps the previous image on screen in the simulation. Full-image hashes count changes between consecutive images separately from missed input deadlines. The calculation models available frames and leaves DXGI scanout and input-to-display latency to the physical display benchmark.
+The frame-readiness benchmark uses the native XFB guest ticks for the original timeline and places the two pose renders at one-third and two-thirds of each interval. Use `--pose-count 1` for a trace with the original images in lane 0 and one render per interval in lane 1. The benchmark places that render at the midpoint. It selects the nearest rendered pose for each refresh and uses the timestamp when the shared-image reader first observed it. The model reserves 0.75 ms ahead of each refresh for submission. A late image keeps the previous image on screen in the simulation. Full-image hashes count changes between consecutive images separately from missed input deadlines. The calculation models available frames and leaves DXGI scanout and input-to-display latency to the physical display benchmark.
 
 Run `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --first-sequence 60 --refresh-hz 165 --buffer-ms 50` against a private compositor trace. Its records are `image,LANE,SEQUENCE,WIDTH,HEIGHT,STRIDE,HASH` and `ready,LANE,SEQUENCE,GUEST_TICK,SOURCE_US,OBSERVED_US`. The timestamps share a monotonic host clock. Lane 0 is the native image, and lanes 1 and 2 contain the two renders leading up to that source frame.
 
@@ -2278,7 +2278,7 @@ The image audit counts source intervals with at least one pose image that differ
 
 Add `--timing-only` for a trace with readiness records alone. This measures missed input deadlines and the required buffer while leaving out image-change counts.
 
-Use `--min-distinct-pose-coverage 95` on a replay with continuous motion to require two distinct intermediate images in at least 95 percent of source intervals. The benchmark prints its measurements and exits with status 1 when the trace falls below the requested coverage. Select a threshold for the scene's expected motion and record image hashes for this check.
+Use `--min-distinct-pose-coverage 95` on a replay with continuous motion to require all configured intermediate images to differ from both neighboring original images and from one another in at least 95 percent of source intervals. The benchmark prints its measurements and exits with status 1 when the trace falls below the requested coverage. Select a threshold for the scene's expected motion and record image hashes for this check.
 
 Add `--attribute-misses` to identify whether each missed deadline came before the corresponding native framebuffer was produced, during the command and pose pipeline, or while the reader was waiting to observe an already-complete frame. A late native timestamp may reflect competition for CPU time, guest execution, graphics work or synchronization.
 
@@ -2728,6 +2728,34 @@ A private scheduler kept startup depth 8. It could skip one intermediate slot wh
 | Intermediate slots skipped | 0 | 18 and 26 |
 
 Both order-reversed pairs preserved exactly the 881 original-frame selections in the same order. All four matched all 960 sampled player states and at least 34.59 aligned seconds of DSP audio. With the rule enabled, early game speed was 100.33–100.80% and late game speed was 98.77–99.94%. All 84–110 missed readiness deadlines occurred in frames 480–959. The age-aware path held the early submission rate while reducing source age throughout the replay. The remaining late readiness misses leave it private. The timestamps describe submissions on the local system. Physical display delivery and behavior on older hardware remain open.
+
+#### Frame reserve and late pose availability
+
+Two opposite-order 165 Hz windowed pairs required either the original image or all three images two source sets ahead before skipping an intermediate slot. The age threshold and starting depth were 85 ms and set 8 in all four runs. Each preserved the same 881 original-frame selections. All matched all 960 sampled player states and at least 33.50 aligned seconds of DSP audio.
+
+| Reserve | Successful submissions/s | Missed readiness deadlines | Deadlines with the original image ready and its pose pending |
+| --- | ---: | ---: | ---: |
+| Original only | 160.74 and 164.15 | 186 and 48 | 153 and 47 |
+| All three images | 158.96 and 153.74 | 136 and 660 | 85 and 632 |
+
+Waiting for the complete reserve reduced missed deadlines in the first pair and increased them in reverse order. Across the four late segments, 472 of 484 misses occurred after the corresponding original image was ready. The test points toward reducing the amount of intermediate rendering work.
+
+Windows desktop capture returned valid frame markers for the reverse-order pair. In frames 480–959, the original-only reserve reached 165.01 observed IDs/s and 163.51 sampled image changes/s, with a 6.44 ms 95th-percentile display interval and 66.7 ms median source age at submission. Guest speed was 100.02% in that segment. The complete reserve reached 154.70 observed IDs/s and 153.29 image changes/s at 93.39% guest speed. The other pair returned no desktop samples. This establishes delivery of the extra images in one late Dock replay and leaves repeatable pacing across the route open.
+
+#### One Dock pose worker at a 119.88 Hz target
+
+The private runner can let one geometry worker consume the command ring. That worker renders one midpoint per original-frame interval. Two opposite-order windowed pairs used the 165 Hz display, a 119.88 Hz software target, and the wider GPU lead. The two-worker control still evaluated one-third and two-thirds poses and selected the two-thirds image at this target. All runs submitted 960 original frames and 959 pose frames in order. Sampled checksums distinguished 943 of the chosen midpoint images and 942 of the chosen two-thirds images from both adjacent original frames.
+
+| Measurement | Two workers | One worker |
+| --- | ---: | ---: |
+| Successful submissions/s | 109.62–109.73 | 112.39–112.90 |
+| Missed readiness deadlines | 696–817 | 531–634 |
+| Late desktop frame IDs/s | 107.64–110.59 | 110.28–111.36 |
+| Late guest speed | 89.65–92.06% | 92.00–92.69% |
+
+Every run matched all 960 sampled player states and at least 32.80 aligned seconds of DSP audio against the offscreen reference. One worker reduced missed deadlines in both orders. The late desktop rate and guest speed overlapped, and neither mode sustained the requested cadence. The pose fraction changed along with the worker count, so the comparison measures the whole single-midpoint mode.
+
+One offscreen pair, with full framebuffer hashing active, held 97.48% late guest speed with one worker and 88.92% with two. A 120 Hz model with 50 ms of buffering missed 565 and 724 of 959 late deadlines, respectively. The original frame was still pending for 533 and 716 of those misses. The new `--pose-count 1` benchmark check found distinct full-image midpoints in 473 of 479 late intervals. Both runs matched all 960 player samples and at least 32.70 aligned seconds of DSP audio. The offscreen pair still slowed with two workers, so the window alone cannot account for the slowdown.
 
 #### Independent Dock rendering limited to four physical cores
 

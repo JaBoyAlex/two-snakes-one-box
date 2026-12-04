@@ -22,6 +22,18 @@ class FrameReadinessTests(unittest.TestCase):
         self.assertEqual(labels, [(0, 0), (2, 1), (1, 2), (2, 2), (0, 2)])
         self.assertEqual(schedule(frames, 1, 6, 24)[0], frames[0, 1])
 
+    def test_single_pose_models_the_midpoint_and_excludes_native_repeats(self):
+        frames = {(0, 0): frame(0, 0, 0, 0, 'a')}
+        for sequence, (native, pose) in enumerate((('b', 'midpoint'), ('c', 'b')), 1):
+            frames[0, sequence] = frame(0, sequence, 4 * sequence, 0, native)
+            frames[1, sequence] = frame(1, sequence, 4 * sequence, 0, pose)
+        scheduled = schedule(frames, 0, 2, 4, pose_count=1)
+        self.assertEqual([(entry.lane, entry.sequence) for entry in scheduled],
+                         [(0, 0), (1, 1), (0, 1), (1, 2), (0, 2)])
+        audit = audit_intermediate_images(frames, 0, pose_count=1)
+        self.assertEqual(audit['intervals_with_new_pose_images'], 1)
+        self.assertEqual(audit['intervals_with_two_distinct_new_pose_images'], 0)
+
     def test_late_and_identical_images_are_counted_separately(self):
         selected = [frame(0, 0, 0, 0, 'a'), frame(1, 1, 1, 5000, 'b'),
                     frame(2, 1, 2, 3000, 'a'), frame(0, 1, 3, 3000, 'c')]
@@ -73,6 +85,14 @@ class FrameReadinessTests(unittest.TestCase):
             timing_only = subprocess.run([*run, '50', '--timing-only'], capture_output=True, text=True)
             self.assertEqual(timing_only.returncode, 2)
             self.assertIn('requires image records', timing_only.stderr)
+            single_pose_args = [*run, '50', '--pose-count', '1']
+            wrong_lanes = subprocess.run(single_pose_args, capture_output=True, text=True)
+            self.assertEqual(wrong_lanes.returncode, 2)
+            self.assertIn('lanes outside the configured pose count', wrong_lanes.stderr)
+            midpoint_rows = [row for row in rows if row.split(',', 2)[1] != '2']
+            capture.write_text(''.join(midpoint_rows), encoding='ascii')
+            single_pose = subprocess.run(single_pose_args, capture_output=True, text=True)
+            self.assertEqual(single_pose.returncode, 0, single_pose.stderr)
 
     def test_timing_only_counts_misses_without_image_change_metrics(self):
         with TemporaryDirectory() as temporary:

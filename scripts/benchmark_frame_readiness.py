@@ -50,8 +50,9 @@ def read_frames(path, *, timing_only=False):
     return frames
 
 
-def schedule(frames, first_sequence, refresh_hz, guest_tick_hz):
+def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2):
     """Select the closest rendered pose at each refresh in guest time."""
+    subdivisions = pose_count + 1
     last_sequence = max((seq for lane, seq in frames if lane == 0), default=-1)
     if not 0 <= first_sequence < last_sequence:
         raise ValueError('the evaluation needs at least two consecutive native frames')
@@ -64,17 +65,17 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz):
                 if native.guest_tick <= previous_tick:
                     raise ValueError(f'native guest timestamps must increase at frame {sequence}')
                 interval = native.guest_tick - previous_tick
-                for lane in (1, 2):
+                for lane in range(1, subdivisions):
                     pose = frames[lane, sequence]
-                    cadence.append((3 * previous_tick + lane * interval, pose))
+                    cadence.append((subdivisions * previous_tick + lane * interval, pose))
         except KeyError as error:
             raise ValueError(f'missing frame in lane {error.args[0][0]}, sequence {sequence}') from error
-        cadence.append((3 * native.guest_tick, native))
+        cadence.append((subdivisions * native.guest_tick, native))
         previous_tick = native.guest_tick
 
     # Integer arithmetic keeps long captures and halfway selections reproducible.
     times = [tick * refresh_hz for tick, _ in cadence]
-    target_step = 3 * guest_tick_hz
+    target_step = subdivisions * guest_tick_hz
     result = []
     for target in range(times[0], times[-1] + 1, target_step):
         right = bisect_left(times, target)
@@ -130,7 +131,7 @@ def evaluate(selected, refresh_hz, buffers_ms, margin_ms, *, native_frames=None)
     return report
 
 
-def audit_intermediate_images(frames, first_sequence):
+def audit_intermediate_images(frames, first_sequence, *, pose_count=2):
     last_sequence = max(sequence for lane, sequence in frames if lane == 0)
     report = {
         'native_intervals': last_sequence - first_sequence,
@@ -139,7 +140,7 @@ def audit_intermediate_images(frames, first_sequence):
     }
     for sequence in range(first_sequence + 1, last_sequence + 1):
         native_images = {frames[0, sequence - 1].image_key, frames[0, sequence].image_key}
-        pose_images = {frames[1, sequence].image_key, frames[2, sequence].image_key}
+        pose_images = {frames[lane, sequence].image_key for lane in range(1, pose_count + 1)}
         new_images = pose_images - native_images
         report['intervals_with_new_pose_images'] += bool(new_images)
         report['intervals_with_two_distinct_new_pose_images'] += len(new_images) == 2
@@ -155,10 +156,12 @@ def main():
     parser.add_argument('--refresh-hz', type=int, default=165)
     parser.add_argument('--guest-tick-hz', type=int, default=486_000_000)
     parser.add_argument('--first-sequence', type=int, default=0, help='first native frame to schedule')
+    parser.add_argument('--pose-count', type=int, choices=(1, 2), default=2,
+                        help='number of equally spaced intermediate renders per native frame interval')
     parser.add_argument('--buffer-ms', type=float, action='append', help='startup buffer to simulate, repeatable')
     parser.add_argument('--margin-ms', type=float, default=0.75, help='time reserved before each refresh')
     parser.add_argument('--min-distinct-pose-coverage', type=float, metavar='PERCENT',
-                        help='require two distinct intermediate images in at least this percentage of source intervals')
+                        help='require every intermediate image to be distinct in at least this percentage of source intervals')
     args = parser.parse_args()
     buffers = args.buffer_ms if args.buffer_ms is not None else [16.67, 50.0, 100.0]
     if args.refresh_hz <= 0 or args.guest_tick_hz <= 0:
@@ -173,7 +176,10 @@ def main():
             parser.error('minimum distinct pose coverage requires image records')
     try:
         frames = read_frames(args.capture, timing_only=args.timing_only)
-        selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz)
+        if any(lane not in range(args.pose_count + 1) for lane, _ in frames):
+            raise ValueError('the capture contains lanes outside the configured pose count')
+        selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz,
+                            pose_count=args.pose_count)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     native_frames = None
@@ -182,11 +188,14 @@ def main():
     result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms,
                       native_frames=native_frames)
     if not args.timing_only:
-        result['intermediate_image_audit'] = audit_intermediate_images(frames, args.first_sequence)
+        result['intermediate_image_audit'] = audit_intermediate_images(
+            frames, args.first_sequence, pose_count=args.pose_count)
     print(json.dumps(result, indent=2), flush=True)
     if minimum_coverage is not None:
         audit = result['intermediate_image_audit']
-        distinct_intervals = audit['intervals_with_two_distinct_new_pose_images']
+        metric = ('intervals_with_new_pose_images' if args.pose_count == 1
+                  else 'intervals_with_two_distinct_new_pose_images')
+        distinct_intervals = audit[metric]
         coverage = 100 * distinct_intervals / audit['native_intervals']
         if coverage < minimum_coverage:
             parser.exit(1, f'Distinct pose coverage was {coverage:.2f}%, below {minimum_coverage:g}%.\n')
