@@ -83,6 +83,7 @@
   "patches/recompcore-twin-snakes-codec-shortcut.patch",
   "patches/recompcore-twin-snakes-controller-port.patch",
   "patches/recompcore-twin-snakes-idle.patch",
+  "patches/recompcore-twin-snakes-crt-gamma.patch",
   "patches/recompcore-twin-snakes-cutscene-framing.patch",
   "patches/recompcore-twin-snakes-skip-intro.patch",
   "patches/recompcore-twin-snakes-xfb-compatibility.patch",

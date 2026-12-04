@@ -1,0 +1,78 @@
+diff --git a/Source/Core/VideoCommon/PostProcessing.cpp b/Source/Core/VideoCommon/PostProcessing.cpp
+--- a/Source/Core/VideoCommon/PostProcessing.cpp
++++ b/Source/Core/VideoCommon/PostProcessing.cpp
+@@ -12,12 +12,15 @@
+ #include "Common/Assert.h"
+ #include "Common/CommonPaths.h"
+ #include "Common/CommonTypes.h"
++#include "Common/Config/Config.h"
+ #include "Common/FileSearch.h"
+ #include "Common/FileUtil.h"
+ #include "Common/IniFile.h"
+ #include "Common/Logging/Log.h"
+ #include "Common/MsgHandler.h"
+ #include "Common/StringUtil.h"
++
++#include "Core/Config/ConfigManager.h"
+ 
+ #include "VideoCommon/AbstractFramebuffer.h"
+ #include "VideoCommon/AbstractGfx.h"
+@@ -33,6 +36,9 @@
+ 
+ namespace VideoCommon
+ {
++static const Config::Info<bool> TWIN_SNAKES_CRT_GAMMA_CORRECTION{
++    {Config::System::GFX, "Settings", "TwinSnakesCRTGammaCorrection"}, false};
++
+ static const char s_empty_pixel_shader[] = "void main() { SetOutput(Sample()); }\n";
+ static const char s_default_pixel_shader_name[] = "default_pre_post_process";
+ // Keep the highest quality possible to avoid losing quality on subtle gamma conversions.
+@@ -637,6 +643,7 @@
+   ss << "  int hdr_output;\n";
+   ss << "  float hdr_paper_white_nits;\n";
+   ss << "  float hdr_sdr_white_nits;\n";
++  ss << "  int twin_snakes_crt;\n";
+ 
+   if (user_post_process)
+   {
+@@ -752,8 +759,21 @@
+   return time;
+ }
+ 
++float3 TwinSnakesCRT(float3 rgb)
++{
++  const float3 weights = float3(0.212656, 0.715158, 0.072186);
++  float saturation = max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b));
++  float3 vibrant = mix(float3(dot(weights, rgb)), rgb, 1.0 + 0.15 * (1.0 - saturation));
++  float luma = dot(weights, vibrant);
++  float3 chroma = vibrant - float3(luma);
++  float curve = luma * luma * luma * (luma * (luma * 6.0 - 15.0) + 10.0);
++  return float3(mix(luma, curve, 0.225)) + chroma;
++}
++
+ void SetOutput(float4 color)
+ {
++  if (twin_snakes_crt != 0)
++    color.rgb = TwinSnakesCRT(color.rgb);
+   ocol0 = color;
+ }
+ 
+@@ -856,6 +876,7 @@
+   s32 hdr_output;
+   float hdr_paper_white_nits;
+   float hdr_sdr_white_nits;
++  s32 twin_snakes_crt;
+ };
+ 
+ size_t PostProcessing::CalculateUniformsSize(bool user_post_process) const
+@@ -912,6 +933,10 @@
+   builtin_uniforms.hdr_paper_white_nits = g_ActiveConfig.color_correction.fHDRPaperWhiteNits;
+   // A value of 1 1 1 usually matches 80 nits in HDR
+   builtin_uniforms.hdr_sdr_white_nits = 80.f;
++  const auto& game = SConfig::GetInstance();
++  builtin_uniforms.twin_snakes_crt = !intermediary_buffer && !builtin_uniforms.hdr_output &&
++                                    game.GetGameID() == "GGSEA4" && game.GetRevision() == 0 &&
++                                    Config::Get(TWIN_SNAKES_CRT_GAMMA_CORRECTION);
+ 
+   std::memcpy(buffer, &builtin_uniforms, sizeof(builtin_uniforms));
+   buffer += sizeof(builtin_uniforms);
