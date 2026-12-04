@@ -2425,6 +2425,8 @@ Three additional full-pipeline runs tested larger maximum CPU lead distances. Al
 
 Two opposite-order pairs at the default 200,000-cycle limit tested the Vulkan per-submission readback wait. The second half held 83.98–84.15% with the ordinary wait and 83.68–83.96% with the per-submission wait. All four matched the synchronized native-only control on 555 player samples and at least 27.13 aligned seconds of DSP audio. The per-submission wait did not recover time in this offscreen workload.
 
+Two opposite-order pairs changed only the synchronized native producer from Vulkan to Direct3D 11. The geometry replay lanes both used Vulkan throughout. In frames 480–959, the Direct3D 11 runs held 90.08–90.86% guest speed and required 826–901 ms of modeled buffering at 165 Hz. The Vulkan runs held 90.65–91.42% and required 772–845 ms. All four matched the Vulkan reference on all 555 sampled player fields and 28.69 aligned seconds of DSP audio. With the Direct3D 11 producer, each geometry lane matched 957–958 of 960 image hashes from the Vulkan reference. The Vulkan producer remains the baseline for this offscreen benchmark.
+
 #### Moving vertex index scans off the live video thread
 
 The private worker reconstructed vertex ranges from the captured command bytes and recorded layout components. It resolved each range in the original packet order. With the same deterministic scheduler and two pose renderers, all 959 command packet digests, 2,880 full-image hashes, replay timestamps, 555 player samples and 26.07 aligned seconds of DSP audio matched.
@@ -2432,6 +2434,22 @@ The private worker reconstructed vertex ranges from the captured command bytes a
 The worker required a full RAM snapshot at each handoff because the video thread no longer knew which pages would be needed. It copied 22.48 GiB across the route, compared with 1.00 GiB when scanning inline and copying the referenced pages. Frame-boundary copy time rose from 188 ms to 1,713 ms. In the late Dock segment, game speed fell from 85.08% to 78.61%, and median packet-to-pose age grew from 11.07 to 13.21 ms. The recorder keeps the inline scans for this workload.
 
 A narrower worker trial deferred a scan only when the entire possible vertex array footprint fit within 64 KiB of main RAM. It deferred 381,852 index scans and copied about 32 MiB more than the inline control over the complete capture. With ordinary GPU scheduling, both builds held approximately 100% game speed, and the modeled late-route startup buffer rose from 42.71 to 54.50 ms. The worker run matched 187 of 555 player samples by video field and differed in DSP audio. The inline comparison matched 553 of 555 sampled player fields against its native-only reference. This single ordinary-scheduling pair cannot distinguish whether the differences came from the worker's read reconstruction or its effect on native timing.
+
+The same 64 KiB policy was repeated in reverse order with deterministic GPU scheduling. The worker handled 386,196 scans. All 959 command packets, 2,880 full-image hashes, replay timestamps, 555 player samples and 27.83 aligned seconds of DSP audio matched the inline control. Late Dock gameplay held 92.66% guest speed with the worker and 92.70% with inline scans. The offscreen 165 Hz model required approximately 656 and 653 ms of startup buffering for that segment. The limited worker reproduced the captured output under deterministic scheduling and left the sustained slowdown in place.
+
+#### Tracing GPU completion against Dock gameplay fields
+
+Writing each GPU completion event to the log during gameplay changed the replay. Even the two native-only controls matched on just 187 of 555 sampled player fields. Buffering completion timestamps in memory until the runner exited restored agreement on all 555 fields and 29.89 aligned seconds of DSP audio between the two native-only runs.
+
+With ordinary GPU scheduling and no pose renderers, one buffered command capture matched every player field and differed in audio from 15.58 seconds. The other capture matched 554 of 555 fields and all 29.89 aligned seconds of DSP audio. Its actor word differed at field 188, which received two GPU completion interrupts. Field 195 received none. The other three runs received one per field across the 251 complete fields traced. All four runs recorded the same total of 253 completion interrupts in the trace window. The completion pattern coincided with the player-state difference in one run. The cause of the state and audio differences remains open.
+
+#### Measuring host waits in the synchronized Dock replay
+
+The Windows probe accumulated time in the CPU-side FIFO waits and printed the totals at shutdown. In the late Dock segment, the synchronized native-only run spent 1.41 seconds across 43,646 waits at the 200,000-cycle CPU lead limit. The synchronized run with command capture and two geometry renderers spent 3.11 seconds across 96,712 such waits. The two runs matched all 555 player samples and 27.02 aligned seconds of DSP audio.
+
+The same full pipeline without the lead limit recorded 0.18 seconds of explicit FIFO flush waits over that segment. It held 100.01% guest speed, compared with 83.80% in the synchronized run. Its player samples differed at field 188, and audio differed from 15.61 seconds. The probe measures elapsed time inside the waits, including GPU work and host scheduling delays. The measurements place much of the synchronized run's host time inside the CPU lead wait.
+
+Two opposite-order pairs tested polling the CPU lead distance for up to six microseconds before entering the same event wait. The 200,000-cycle limit and guest timer stayed fixed. Late Dock game speed increased from 82.71% to 84.71% in the first pair and from 83.97% to 84.26% in the reversed pair. The 165 Hz deadline model still required 1.46–1.51 seconds of buffering with the poll. All four runs matched 555 player samples and at least 26.85 aligned seconds of DSP audio. Both polling runs matched all 2,880 image hashes against the first control. The private prototype keeps the ordinary wait as its baseline.
 
 #### Tank Hangar display pacing under host load
 
