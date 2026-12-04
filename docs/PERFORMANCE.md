@@ -2692,6 +2692,31 @@ A repeat compared every byte of all 960 native images per run. The same 226 fram
 
 With tracing and full-image auditing active, the two wider-lead runs held 99.99–100.00% late guest speed and needed 50–62 ms of modeled startup buffer at 165 Hz. The ordinary measurement runs needed 176–192 ms. The buffer estimates reflect different instrumented workloads and host timing. The byte audit bounds the image differences in this Dock route, and live monitor delivery remains a separate check.
 
+#### Windowed output with the wider Dock GPU lead
+
+Three live runs used the same 1,600,000-cycle lead, two Vulkan pose workers, and the Direct3D 11 compositor in a 368 × 297 window on the primary 2560 × 1440, 165 Hz output. The client used the high-resolution timer and started after eight source-frame sets were ready. Both workers changed matrices on 959 of 960 draws per run. All 960 sampled player states and at least 32.64 aligned seconds of DSP audio matched the offscreen reference. The producer used offscreen audio capture.
+
+| Presentation mode | Successful submissions/s | 95th-percentile submission interval | Missed input readiness deadlines | Median age at submission |
+| --- | ---: | ---: | ---: | ---: |
+| Timer with VSync off, first run | 165.05 | 6.57 ms | 0 | 208 ms |
+| Timer with VSync off, repeat | 160.20 | 6.82 ms | 29 | 103 ms |
+| Timer with VSync on | 165.04 | 6.64 ms | 0 | 210 ms |
+
+All three submitted 2,641 frames. In frames 480–959, guest speed held 99.99–100.01% and the submitted images changed at 163.50–163.51/s by sampled checksums. The 29 deadline misses were in frames 60–479, where the affected run held 92.84% guest speed. DXGI returned no display IDs, desktop duplication returned no image samples, and Windows denied the PresentMon trace at the current privilege level. These are application submission measurements. The frame age measures time from source production to submission and leaves physical display timing and input-to-display latency open.
+
+#### Independent Dock rendering limited to four physical cores
+
+Two opposite-order 1× offscreen Vulkan pairs kept the wider GPU lead and alternated normal scheduling with a shared four-core limit. The native producer, both pose workers and the image reader all used the same eight logical processors from four physical cores of the i5-11400 in the restricted runs. The harness read back every process mask. The GPU was the local RTX 3060 Ti in all four runs.
+
+| Measurement | Normal scheduling | Four physical cores |
+| --- | ---: | ---: |
+| Guest speed, frames 60–479 | 100.16–100.47% | 94.28–97.55% |
+| Guest speed, frames 480–959 | 99.99–100.00% | 100.00% |
+| Modeled startup buffer at 165 Hz, frames 60–479 | 22–37 ms | 298–548 ms |
+| Modeled startup buffer at 165 Hz, frames 480–959 | 42–45 ms | 43–45 ms |
+
+Both pose workers changed matrices in 959 of 960 draws in every run. All four matched every sampled player state and at least 34.08 aligned seconds of DSP audio. The two normal runs matched all 2,880 sampled framebuffer checksums. The restricted runs differed from the first control on two or nine sample checksums in each lane. The late segments met all modeled deadlines with 50 ms of buffering, while the restricted early segments missed more than 1,100 deadlines each. Over frames 60–959, the native producer used about 1.8 logical CPUs in every run, and each pose worker used 0.28–0.36. Peak contention and the behavior of actual older processors and drivers remain unverified by this scheduling test.
+
 #### Released runtime baseline for the older-PC reports
 
 The dev.77 manifest defaults to 1× internal resolution and Vulkan. On the i5-11400 and RTX 3060 Ti test system, the packaged runner replayed the Disc 2 Tower A checkpoint offscreen at original cadence. Two opposite-order 1× and 4× Vulkan pairs held 99.49–100.38% game speed and drew 59.52–60.05 frames per second. None of the 420 speed samples fell below 95%. Across the common 25.98 guest seconds, process CPU time was about 1,438 ms per guest second at 1× and 1,423–1,483 ms at 4×. All four runs recorded native dispatch and zero interpreter fallbacks.
