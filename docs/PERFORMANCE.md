@@ -2687,6 +2687,39 @@ The diagnostic trial selected a specialized loop once at entry when tracing, loc
 
 A second trial kept the original loop structure, moved the exit checks ahead of the address lookup, removed a redundant program-counter write for fixed modules, and used 32-bit timebase arithmetic when the total fit. Over 17.03 matched guest seconds, CPU cost went from 1,405 to 1,448 ms per guest second in one pair and from 1,444 to 1,411 in reverse order. All four runs held 99.19–100.55% game speed and exited normally. Both loop trials stay private because neither produced a repeatable CPU saving.
 
+#### JIT entry for experimental boot profiles
+
+Two 1× offscreen Vulkan pairs per scene compared the staged Windows runner with and without a private profile for vector math and a byte-copy routine. The existing runner still single-stepped an instruction when native code entered a requested range. The profile runs recorded 23.44 million interpreter fallback steps in Tower A and 22.60 million in Ocelot over each full session, including startup. Both default pairs recorded zero. This made the experiment a mixture of JIT execution and interpreter fallback.
+
+The private runner sends entries into boot-profile ranges directly to the existing fallback JIT. It retains the original behavior for the default boot profile and explicit fallback-range overrides. The benchmark now reports interpreter fallback steps separately from instruction fallback calls so the two can be distinguished in later comparisons.
+
+With the same private profile and the rebuilt runner, two opposite-order 1× offscreen Vulkan pairs per scene used fresh profiles and separate CPU and video threads. All eight replays held 99.39–100.77% of the original guest clock, retained native dispatch, recorded zero interpreter fallback steps, and shut down normally.
+
+| Scene | Common guest time | Default CPU ms per guest second | Profile CPU ms per guest second | Reduction in each pair |
+| --- | ---: | ---: | ---: | ---: |
+| Tower A | 17.92 s | 1,368–1,371 | 1,297–1,326 | 3.3–5.2% |
+| Ocelot | 17.85 s | 937–951 | 829–833 | 11.1–12.8% |
+
+Tower A DSP output matched within the two default runs and within the two profile runs after alignment. Across the modes, it matched for only about 2.1 contiguous seconds in each pair. Ocelot matched at least 11.86 contiguous seconds and about 99.95% of the aligned bytes. These comparisons cover the local i5-11400 and RTX 3060 Ti. The combined routing profile stays private while the audio differences are isolated.
+
+A separate Tower A trial sent just the three-instruction bodies of four data-cache loops to the JIT. Across 17.93 matched guest seconds, CPU cost fell from 1,362 to 1,345 ms per guest second in the first pair and from 1,379 to 1,374 in reverse order. Each pair matched at least 21.64 aligned seconds of DSP output sample for sample. All four runs held 99.58–99.66% game speed, recorded native dispatch and zero interpreter fallback steps, and shut down normally. The reduced number of instruction fallback calls saved at most 1.3% process CPU in this scene.
+
+A vector-only profile, with the byte-copy range removed, matched at least 17.58 aligned seconds of Tower A DSP output in both pairs. Over 13.90 matched guest seconds, CPU cost rose from 1,381 to 1,388 ms per guest second in the first pair and fell from 1,355 to 1,335 in reverse order. Both candidate runs held 100.24–100.36% game speed with zero interpreter fallback steps and shut down normally. The repeatable CPU gains and audio difference in the combined profile did not recur in this Tower A sample.
+
+The same vector-only profile reduced Ocelot CPU cost from 977 to 884 ms per guest second in the first pair and from 984 to 917 in reverse order. All four runs held 100.12–100.36% game speed and exited with native dispatch and zero interpreter fallback steps. The reverse pair matched the full 17.74-second aligned DSP overlap. The first pair matched 9.88 contiguous seconds and about 99.98% of the aligned bytes. That small difference also appeared when comparing the two profile runs.
+
+A 12-second Tower A pass with the staged runner sampled one site per 4,096 native dispatches. About 74% of samples landed at the first instruction after a data-cache invalidate, within a loop missed by the earlier four-loop trial. The pass sustained 98.32% game speed with zero interpreter fallback steps and exited normally.
+
+Routing just that three-instruction loop to the JIT reduced Tower A process CPU cost from 1,423 to 1,037 ms per guest second in the first pair and from 1,381 to 1,017 in reverse order. The 26.3–27.1% reductions cover 17.92 matched guest seconds at 1× offscreen Vulkan. The candidate runs held 99.47–99.48% game speed and matched the full aligned DSP overlap in each pair, at least 21.67 seconds. Native dispatch stayed active throughout the trial. The two candidate sessions each logged about 5.5 million instruction fallback calls, compared with about 159 million in the controls, and all four logged zero interpreter fallback steps. The existing x64 JIT checks its own block-validity map when skipping a cache invalidation. Native code needs its own invalidation check before this loop is eligible for the release profile.
+
+#### Native batching of the Tower A cache-invalidation loop
+
+The private native trial verifies the loop's instructions and processes consecutive lines together within the current CPU timing slice. The native module and fallback JIT keep their existing invalidation checks. The batch stops before an address translation boundary or a line covered by native or cached JIT code, and preserves the cycle charges for the skipped loop iterations.
+
+In two opposite-order 1× offscreen Vulkan pairs over 17.90 matched guest seconds, CPU cost fell from 1,393 to 1,061 ms per guest second in the first pair and from 1,388 to 1,029 in reverse order. The candidate executed about 58 million native dispatches per session, compared with about 206 million in the controls, while retaining the count of guest instruction fallback calls. The candidates held 99.56–99.65% game speed with zero interpreter fallback steps and matched the full aligned DSP overlap in both pairs, at least 21.58 seconds.
+
+Two more opposite-order pairs used 1× offscreen Direct3D 11, a shared starting shader cache and a limit of two physical cores with four logical processors. Over 17.93 matched guest seconds, CPU cost fell from 1,458 to 1,216 ms per guest second in the first pair and from 1,401 to 1,054 in reverse order. The candidates held 99.38–100.76% game speed. All four draws advanced at 59.83 frames per guest second, all four runs exited normally with native dispatch and zero interpreter fallback steps, and each pair matched the full aligned DSP overlap of at least 21.58 seconds. These tests cover Tower A on the local i5-11400 and RTX 3060 Ti. Broader gameplay, windowed pacing and older hardware remain open.
+
 #### Packaged Tower A threading at 1×
 
 Four offscreen dev.77 Vulkan runs compared the existing CPU and video threading options in opposite orders. All retained native dispatch with zero interpreter fallbacks and held 100.02–100.21% guest speed. None of the 292 speed samples fell below 95%. Over 17.87 matched guest seconds, the shared profile used 899–913 ms of process CPU time per guest second. The separate profile used 1,409–1,460 ms. Each pair matched at least 16.60 aligned seconds of DSP audio. This checkpoint comparison covers the local i5-11400 and RTX 3060 Ti. The separate profile remains the default based on pacing in broader scenes, including Ocelot.

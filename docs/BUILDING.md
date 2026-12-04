@@ -67,6 +67,8 @@ Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to selec
 
 Use `--windowed Vulkan --compare-backend OGL` to compare Vulkan and OpenGL in both run orders. Use `D3D` for Direct3D 11. For cold-start comparisons, use the benchmark's fresh profiles without a shader cache seed.
 
+For hybrid runs, `summary.json` includes the runtime's shutdown counts for native dispatches, interpreter fallback steps and instruction fallback calls when the runner reports them. These are session totals that include startup. A missing shutdown report leaves the counters unavailable.
+
 Use `--load-state` with `--pad-sequence FILE` to measure repeatable gameplay input. The file uses the runtime command format with `command=pad_sequence`, `port=0` and numbered `step.N.fields` and control values. The benchmark submits the sequence when samples begin after the warmup, and fails if the runtime does not finish the sequence within `--seconds`. Keep checkpoints and replay files in private storage.
 
 Use `--windowed Vulkan --vulkan-present-gap-ms 6` with a source-built runner to reproduce the experimental presentation-worker wait. Compare a run without the flag using the same checkpoint. The flag accepts 1–16 ms and applies to Vulkan presentations submitted on the worker. It leaves the guest clock and render cadence controls alone. [Pacing measurements](PERFORMANCE.md#frame-rate-investigation)

@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import statistics
 import subprocess
@@ -17,6 +18,19 @@ def log_size(path):
         return path.stat().st_size
     except FileNotFoundError:
         return 0
+
+
+def read_static_recomp_shutdown(path):
+    pattern = re.compile(rb'\[staticrecomp\] shutdown: native=(\d+) fallback=(\d+) '
+                         rb'native_exc=\d+ hook_fb=(\d+)\b')
+    counters = None
+    with path.open('rb') as log:
+        for line in log:
+            if match := pattern.search(line):
+                native, interpreter, instruction_hooks = map(int, match.groups())
+                counters = {'native_dispatches': native, 'interpreter_fallback_steps': interpreter,
+                            'instruction_fallback_calls': instruction_hooks}
+    return counters
 
 
 def summarize_intervals(path, start, end):
@@ -210,7 +224,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     checkpoint_command = 'load-checkpoint.txt'
     sequence_command = 'benchmark-pad-sequence.txt'
 
-    with (work / 'runtime.log').open('wb') as log:
+    log_path = work / 'runtime.log'
+    with log_path.open('wb') as log:
         start = time.monotonic()
         process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
         booted_at = None
@@ -317,6 +332,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                'startup_seconds': round(booted_at - start, 2) if booted_at is not None else None,
                'sample_count': len(samples), 'samples': samples,
                'internal_scale_requested': internal_scale, 'fullscreen_requested': fullscreen}
+    if mode == 'aot':
+        summary['static_recomp_shutdown'] = read_static_recomp_shutdown(log_path)
     if max_video_pause is not None:
         summary.update(max_video_pause_seconds=max_video_pause, video_pause_exceeded=video_pause_exceeded)
     if samples:

@@ -11,6 +11,18 @@ import benchmark_boot
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_static_recomp_shutdown_separates_fallback_steps_from_instruction_hooks(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'runtime.log'
+            path.write_bytes(b'[staticrecomp] core init\r\n')
+            self.assertIsNone(benchmark_boot.read_static_recomp_shutdown(path))
+            with path.open('ab') as log:
+                log.write(b'other diagnostic [staticrecomp] shutdown: native=23 fallback=0 native_exc=1 hook_fb=98\r\n')
+            self.assertEqual(benchmark_boot.read_static_recomp_shutdown(path), {
+                'native_dispatches': 23, 'interpreter_fallback_steps': 0,
+                'instruction_fallback_calls': 98,
+            })
+
     def test_cpu_comparison_aligns_guest_time_across_replays(self):
         def run(points):
             return {'samples': [{'guest_ticks': tick, 'process_cpu_seconds': cpu,
