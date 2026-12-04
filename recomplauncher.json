@@ -406,6 +406,31 @@
       ]
     },
     {
+      "id": "fifo_status_writes",
+      "label": "Graphics FIFO status writes",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Reduced writes can lower CPU use when CPU and video run on separate threads. Restart the game after changing this experimental setting.",
+      "defaults": {
+        "Core/TwinSnakesReducedFifoWrites": "False"
+      },
+      "choices": [
+        {
+          "label": "Standard",
+          "set": {
+            "Core/TwinSnakesReducedFifoWrites": "False"
+          }
+        },
+        {
+          "label": "Reduced writes (experimental)",
+          "set": {
+            "Core/TwinSnakesReducedFifoWrites": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "video_thread_polling",
       "label": "Video thread polling",
       "group": "Video",

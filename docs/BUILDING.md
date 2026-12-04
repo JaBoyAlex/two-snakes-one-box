@@ -25,6 +25,8 @@ Play checks the setup record, both prepared boot executables and the native modu
 
 Run `TwinSnakes.exe --experimental-vector-routing` to try routing three vector routines through the PowerPC JIT on the verified USA boot profile. The updated runtime precomputes aligned fallback ranges for fixed-address modules. [Replay measurements](PERFORMANCE.md#precomputed-fallback-dispatch) Run `--experimental-cache-loops` to test the separate cache-maintenance ranges. The diagnostic `STATICRECOMP_FALLBACK_RANGES` environment variable takes precedence, followed by a nonempty `StaticRecompFallbackRanges` runtime setting.
 
+RecompLauncher exposes **Graphics FIFO status writes** under advanced Video settings. The experimental choice skips redundant GPU-side FIFO status writes when CPU and video run on separate threads. Standalone testing can set `TwinSnakesReducedFifoWrites = True` in the `[Core]` section of `user/Config/Dolphin.ini`. Start a new game process after changing it. [CPU measurements](PERFORMANCE.md#fifo-watermark-writes-with-the-current-threading-default)
+
 To build the experimental native gameplay module, add `--experimental-rel` to `--prepare` after rebuilding the source runtime. Give the experiment its own `--data` directory. The builder links the verified REL from the selected discs and selects the new build after both discs are prepared. The regular launcher install uses the boot-only module while gameplay and timing tests are pending.
 
 `scripts/bootstrap.py` fetches the pinned upstream source trees. `scripts/build_runtime.py` compiles the recompiler, runner and disc conversion tool, then stages the runtime and the source needed to compile game modules. No retail game files are needed to build the tools.

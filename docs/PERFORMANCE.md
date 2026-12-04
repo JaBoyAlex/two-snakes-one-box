@@ -937,6 +937,19 @@ The default shared-thread Tower A comparison used the same runner and 1× Vulkan
 
 With the trial enabled, two offscreen Vulkan runs repeated the Dock resume and reload sequence 12 times each with shared and separate threads. Each run verified 24 state loads and at least six further presents after every running reload. Both exited normally, with no recurrence of the unknown-instruction fault. The change stayed private pending a repeatable benefit for the default launch.
 
+### FIFO watermark writes with the current threading default
+
+Separate CPU and video threads are now the default for standard Windows launches. The reduced-write trial skipped GPU-side writes when the high or low FIFO watermark already held the calculated value. The CPU-side updates and interrupt checks continued to run. Two opposite-order pairs per scene used 1× internal resolution on the i5-11400 and RTX 3060 Ti.
+
+| Scene | Backend | Aligned guest interval | Process CPU ms per guest second, standard | Process CPU ms per guest second, reduced writes |
+| --- | --- | ---: | ---: | ---: |
+| Tower A | Vulkan | 17.95 s | 1,521–1,523 | 1,293–1,305 |
+| Underground Passage flashback | Direct3D 11 | 17.90 s | 978–1,004 | 966–982 |
+
+All eight offscreen runs recorded native dispatch and exited normally. Each scene had zero of 292 speed samples below 95%. Each Tower A pair matched at least 16.67 aligned seconds of DSP audio, and each flashback pair matched at least 16.76 seconds. The measured CPU reduction was 14–15% in Tower A and 1–2% in the flashback. Direct measurements on the reported older hardware remain open.
+
+The Windows runner built with the RecompLauncher setting was tested through `Dolphin.ini` in three more 1× Vulkan Tower A pairs. Process CPU time per guest second fell by 2.4%, 13.2%, and 15.9%. All six runs exited normally and had a 100% median game speed. One enabled run had eight of 41 speed samples below 95%. In the repeat, the enabled run had one of 61 below 95% and matched 13.72 seconds of DSP audio against its control. The setting remains experimental and defaults to Standard.
+
 ### Ocelot introduction slowdown
 
 The packaged dev.57 build reached Ocelot's introduction after loading a pre-fight memory card in a fresh process, with 1× headless Vulkan and shared CPU and video threads. Across 194.47 host seconds the guest clock advanced 169.92 seconds (87.4% overall) and the runner logged 8,205 present callbacks. The first eight windows of about five seconds averaged at least 99.6% speed. Later windows fell as low as 67.1%, and 26 of the 38 complete windows fell below 95%. One eight-second CPU sample falls inside the capture. The reported minimum precedes it.
