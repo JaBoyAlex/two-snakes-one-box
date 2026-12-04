@@ -2387,7 +2387,7 @@ A three-run ordinary-scheduling comparison varied the waitable swapchain between
 
 A six-second synthetic test removed the guest and pose renderers and repeatedly presented a ready image through the same monitor-sized DXGI path. A marker distinguished each submission. Over five seconds of desktop capture per queue setting, the one-frame and two-frame paths delivered 162.04 and 162.03 frames/s, respectively. Every sampled frame ID was consecutive. This isolates the roughly 162 FPS rate to the tested Windows presentation path even with a ready image every time. The experiment retains the one-frame queue.
 
-Five longer synthetic runs sampled the same borderless output at 2560 × 1440 for 11 seconds each. DXGI reported 165.000–165.001 Hz in all five. Every path delivered consecutive submission IDs in the sampled window. The draw-and-submit call took a median 6.144–6.145 ms in the four waitable-swapchain runs, including the run with tearing permitted. The direct vertical-blank wait produced 161.77 frames/s. These results narrow the difference to this local presentation path and leave the source of the cap within the Windows or driver stack open. The private compositor keeps the existing vertical-sync and waitable-swapchain settings. [DXGI variable refresh support](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/variable-refresh-rate-displays)
+Five longer synthetic runs sampled the same borderless output at 2560 × 1440 for 11 seconds each. DXGI reported 165.000–165.001 Hz in all five. Every path delivered consecutive submission IDs in the sampled window. The draw-and-submit call took a median 6.144–6.145 ms in the four waitable-swapchain runs, including the run with tearing permitted. The direct vertical-blank wait produced 161.77 frames/s. The private compositor keeps the existing vertical-sync and waitable-swapchain settings. [DXGI variable refresh support](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/variable-refresh-rate-displays)
 
 | Swapchain timing | Displayed FPS | 95th-percentile display interval |
 | --- | ---: | ---: |
@@ -2396,6 +2396,8 @@ Five longer synthetic runs sampled the same borderless output at 2560 × 1440 fo
 | Waitable swapchain, 165 Hz software timer, immediate present | 162.02 | 6.698 ms |
 | Waitable swapchain, 165 Hz software timer, immediate present with tearing allowed | 162.03 | 6.714 ms |
 | Output vertical-blank wait, immediate present | 161.77 | 6.747 ms |
+
+A read-only NVIDIA driver query found a global **Max Frame Rate** value of **162** on the 165 Hz test system. The global profile also reported forced vertical sync. The synthetic compositor, Dock compositor and game runner executable names had no separate application profiles. The configured cap accounts for the approximately 162 FPS result across the five presentation modes. The earlier measurements remain representative of that driver configuration. Validating 165 delivered frames per second requires a test configuration that permits that rate. [NVIDIA driver settings definitions](https://github.com/NVIDIA/nvapi/blob/51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e/NvApiDriverSettings.h)
 
 #### Comparing short snapshot reads in the full Dock pipeline
 
@@ -2564,6 +2566,12 @@ With packet and full-frame auditing enabled in a separate pair, the trial matche
 A follow-up hashed the raw command bytes separately from the complete packets, which also contain memory updates. The trial and both controls matched all 959 command-byte digests and all 2,880 full-image hashes. The trial's complete packet digests differed from the two controls on 8 and 12 packets. The controls differed from each other on 9. The raw commands match in this repeat, and the memory-update variation also occurs with the existing recorder. All three matched 555 player samples and at least 26.68 aligned seconds of DSP audio. With this instrumentation active, the trial reached 82.05% late game speed and the controls reached 84.94–86.84%.
 
 The fullscreen comparison used the 2560 × 1440 compositor and separate deadlines for initialization and live playback after the first control exhausted a shared deadline near the end of the route. Both subsequent runs completed. The trial displayed 110.95 versus 143.96 frames/s in frames 60–479 and 134.86 versus 128.88 in frames 480–959. Game speed in those segments was 67.47% and 81.71% with the trial, compared with 87.15% and 78.09% in the control. All 555 player samples, 24.37 aligned seconds of DSP audio and the 960 byte-sampled original framebuffer checksums matched. Two checksums differed in each extra render lane. The private baseline keeps flushing at the original boundaries.
+
+#### Waiting for the rest of a split graphics command
+
+The private FIFO decoder reports how many bytes it needs to finish a command at the end of a partial read. The trial skips the next decode if the newly available bytes are still insufficient. The trial keeps the normal FIFO status updates, synchronization checks and GPU request handling. Handling an asynchronous GPU request invalidates the estimate. A generated test matched the full decoded command sequence and boundaries across 5,184 inputs with different gather sizes, transform loads, and indexed draw lengths.
+
+In two opposite-order 960-frame synchronized Dock pairs, the trial skipped 3.53–3.82 million decoder calls, about 42% of the reads in each trial. Late game speed went from 84.60% to 81.67% in the first pair and from 78.09% to 80.02% in reverse order. The earlier segment ran slower in both trial runs. All four passed native shutdown checks and matched 555 player samples, at least 23.62 aligned seconds of DSP audio and all 2,880 byte-sampled framebuffer checksums. The private baseline keeps decoding at the normal FIFO cadence.
 
 #### Reducing indexed vertex ranges on the video thread
 
