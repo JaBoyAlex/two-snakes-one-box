@@ -130,6 +130,22 @@ def evaluate(selected, refresh_hz, buffers_ms, margin_ms, *, native_frames=None)
     return report
 
 
+def audit_intermediate_images(frames, first_sequence):
+    last_sequence = max(sequence for lane, sequence in frames if lane == 0)
+    report = {
+        'native_intervals': last_sequence - first_sequence,
+        'intervals_with_new_pose_images': 0,
+        'intervals_with_two_distinct_new_pose_images': 0,
+    }
+    for sequence in range(first_sequence + 1, last_sequence + 1):
+        native_images = {frames[0, sequence - 1].image_key, frames[0, sequence].image_key}
+        pose_images = {frames[1, sequence].image_key, frames[2, sequence].image_key}
+        new_images = pose_images - native_images
+        report['intervals_with_new_pose_images'] += bool(new_images)
+        report['intervals_with_two_distinct_new_pose_images'] += len(new_images) == 2
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path, help='capture CSV with reader readiness timestamps')
@@ -157,6 +173,8 @@ def main():
         native_frames = {seq: frame for (lane, seq), frame in frames.items() if lane == 0}
     result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms,
                       native_frames=native_frames)
+    if not args.timing_only:
+        result['intermediate_image_audit'] = audit_intermediate_images(frames, args.first_sequence)
     print(json.dumps(result, indent=2))
 
 

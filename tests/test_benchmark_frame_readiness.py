@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from benchmark_frame_readiness import Frame, evaluate, read_frames, schedule
+from benchmark_frame_readiness import Frame, audit_intermediate_images, evaluate, read_frames, schedule
 
 
 def frame(lane, sequence, tick, observed, digest):
@@ -31,6 +31,17 @@ class FrameReadinessTests(unittest.TestCase):
             {'buffer_ms': 1, 'missed_input_deadlines': 1, 'image_changes': 1},
             {'buffer_ms': 4, 'missed_input_deadlines': 0, 'image_changes': 3},
         ])
+
+    def test_pose_images_are_compared_with_both_native_neighbors_and_each_other(self):
+        frames = {(0, 0): frame(0, 0, 0, 0, 'a')}
+        for sequence, images in enumerate((('b', 'a', 'b'), ('c', 'd', 'd'), ('f', 'g', 'h')), 1):
+            for lane, digest in enumerate(images):
+                frames[lane, sequence] = frame(lane, sequence, sequence, 0, digest)
+        self.assertEqual(audit_intermediate_images(frames, 0), {
+            'native_intervals': 3,
+            'intervals_with_new_pose_images': 2,
+            'intervals_with_two_distinct_new_pose_images': 1,
+        })
 
     def test_trace_requires_matching_image_and_readiness_records(self):
         with TemporaryDirectory() as temporary:

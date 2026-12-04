@@ -2274,6 +2274,8 @@ The frame-readiness benchmark uses the native XFB guest ticks for the original t
 
 Run `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --first-sequence 60 --refresh-hz 165 --buffer-ms 50` against a private compositor trace. Its records are `image,LANE,SEQUENCE,WIDTH,HEIGHT,STRIDE,HASH` and `ready,LANE,SEQUENCE,GUEST_TICK,SOURCE_US,OBSERVED_US`. The timestamps share a monotonic host clock. Lane 0 is the native image, and lanes 1 and 2 contain the two renders leading up to that source frame.
 
+The image audit counts source intervals with at least one pose image that differs from both neighboring native images. It also counts intervals where both pose images differ from the native images and from each other. This uses the full source interval even when the simulated refresh schedule selects only one of its poses. `--timing-only` omits the audit.
+
 Add `--timing-only` for a trace with readiness records alone. This measures missed input deadlines and the required buffer while leaving out image-change counts.
 
 Add `--attribute-misses` to identify whether each missed deadline came before the corresponding native framebuffer was produced, during the command and pose pipeline, or while the reader was waiting to observe an already-complete frame. A late native timestamp may reflect competition for CPU time, guest execution, graphics work or synchronization.
@@ -2423,6 +2425,24 @@ A subsequent windowed Cargo Dock test used that primary monitor, a 1× Vulkan na
 An ordinary-scheduling control ran the same producer and pose renderers offscreen. Late guest speed rose to 99.95% and FIFO flush waits fell to 0.26 seconds. The 165 Hz model required a 107.46 ms buffer for every late frame and missed 91 deadlines with 50 ms. Only 188 of 555 sampled player states matched the windowed run. A second windowed run traced every measured CPU-side FIFO flush wait to `CoreTimingManager::Idle`. It spent 4.53 seconds across 602 waits in the late segment and again ran at 77.79% guest speed. DXGI observed 90.61 displayed IDs/s.
 
 A private comparison disabled the wait on guest CPU idle with the same executable and windowed route. The late game clock returned to 100.02% with zero measured flush waits, and the compositor submitted 128.55 frames/s. DXGI observed only 587 of 2,641 submitted IDs in this run, so it does not establish a delivery gain. Only three of 555 sampled player states matched the preceding windowed run. The default idle wait remains in place. Reducing the work that the video thread must finish before releasing the emulated CPU would preserve the timing guarantee while addressing the measured wait.
+
+#### Separating display pacing from new scene images
+
+Two order-reversed main-monitor pairs compared the existing polling wait with the high-resolution Windows deadline timer. DXGI observed 85.80–90.49 displayed IDs/s with polling and 132.30–133.08 with the timer. The 95th-percentile interval between observed IDs fell from 18.18 to 12.12 ms. Median time from source capture to submission fell from 263–394 ms to 1.84–1.99 ms. The timer exposed 1,019–1,040 submissions that waited for a late source frame. Late guest speed reached 79.42–80.04% with the timer and 76.67–77.75% with polling. All four runs matched all 555 sampled player states against the first control and exited normally.
+
+Every pose pass in these four runs reported zero changed matrices. Each high-resolution run showed 959 adjacent changes in the sampled framebuffer checksums, or 48.85–49.22 changes/s, despite the higher rate of displayed IDs. The timer improves delivery of available frames. The current capture replay needs to recover its intermediate poses before it can validate unlocked rendering on the main monitor.
+
+The phase trace placed 91.8–95.7% of the late CPU idle wait inside the video thread's FIFO processing. A follow-up with the high-resolution timer attributed 0.41 of 3.62 seconds of that wait to the XFB readback and another 0.06 seconds to the XFB copy command. The trace measures wall-clock overlap and can include time the video thread was descheduled. XFB readback accounts for a measurable share of this wait, with most of the time elsewhere inside the decoder loop.
+
+#### Recovering intermediate poses in the Dock replay
+
+Swapping only the two pose consumers to the earlier runner left both reporting zero changed matrices. Restoring the earlier native producer while retaining the newer pose consumers recovered changed matrices on 955 of 960 frames in each consumer. The offscreen run held 99.39% late guest speed and needed 184.14 ms of modeled late buffering at 165 Hz. This isolates the pose regression to the producer or its capture data in this comparison.
+
+A primary-monitor repeat used a frame marker read by Windows desktop duplication. The compositor retained the native frames selected by its schedule and skipped 809 intermediate slots to stay close to wall time. In the late segment, desktop duplication observed 105.61 displayed frame IDs/s with a 20.53 ms 95th-percentile interval and 5.2 ms median source age. The two pose consumers again changed matrices in 955 of 960 frames each. The windowed run matched all 555 player samples against the offscreen reference and held 95.93% late guest speed. A separate test that retained all scheduled slots submitted 164.44 frames/s at 98.23% late guest speed, with 189 ms median source age and one differing player sample. DXGI returned no display IDs for that test.
+
+A desktop-captured run retained all scheduled frames with timer pacing. It delivered 162.88 displayed IDs/s in the late segment at 99.70% guest speed, with a 7.44 ms 95th-percentile display interval and 63.7 ms median source age. Both intermediate images differed from the native neighbors and from each other in 468 of 479 late source intervals, based on the sampled framebuffer checksums. The run missed 45 late input deadlines, and only 187 of 555 player samples matched the offscreen reference. This configuration demonstrates distinct intermediate images near the target rate and still diverges from the reference gameplay.
+
+Enabling GPU synchronization with the same timer pacing delivered 132.87 displayed IDs/s late in the route at 80.55% guest speed. Both pose consumers changed matrices in 959 of 960 frames. The synchronized run matched 554 of 555 sampled player states and 31.08 aligned seconds of DSP audio against the earlier-producer offscreen reference. The 162.88 FPS run differed in DSP audio, and the 105.61 FPS run matched 33.64 aligned seconds. The synchronized run spent 3.16 seconds waiting at the CPU lead limit in the late segment.
 
 #### Comparing short snapshot reads in the full Dock pipeline
 
