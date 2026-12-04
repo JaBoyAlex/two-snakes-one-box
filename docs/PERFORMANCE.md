@@ -2413,6 +2413,8 @@ Two capture-only runs used ordinary GPU scheduling and the reusable command ring
 
 Two further capture-only runs kept the same input schedule and shifted the first recorded framebuffer. Starting before the first affected field reproduced the actor-word difference on that field. Starting after it matched that field and reproduced the difference at the later field seen in the earlier capture-only run. Pairing samples by guest video field matched all 555 fields across the runs, with one actor-word difference per run and identical sampled positions and life. DSP audio matched for at least 29.70 aligned seconds. The differences occurred at the same points in the input route even though the recording had been running for different lengths of time.
 
+Disabling full-image and packet audit hashes while keeping the frame timestamps reproduced the first actor-word difference in both a capture-only and a full-pipeline run. Matching by video field found one additional actor-word difference in the capture-only run, along with DSP differences from about 15.64 seconds. DSP audio in the full-pipeline run matched the native-only reference for 29.81 aligned seconds. That run needed 62.42 ms in the late Dock segment at 165 Hz. With a 50 ms buffer it missed eight deadlines, all after native frame production.
+
 Disabling experimental page tracking did not establish parity. The capture-only run matched all 553 shared player samples. With both pose renderers active, 187 of 551 shared samples matched, including differences in player position and simulation position. The latter run also differed in DSP audio and missed 159 of 1,319 modeled deadlines in the second half with a 50 ms buffer.
 
 #### Bounding the native CPU and GPU timing difference
@@ -2422,6 +2424,14 @@ A private pair kept ordinary GPU scheduling and enabled the existing `SyncGPU` o
 Three additional full-pipeline runs tested larger maximum CPU lead distances. All matched the synchronized native-only control on the 555 player samples and at least 27.50 aligned seconds of DSP audio. Guest speed in the second half was 83.87–85.53% with a 400,000-cycle maximum and 89.89% with an 800,000-cycle maximum. Their modeled startup buffers for the second half remained above 900 ms.
 
 Two opposite-order pairs at the default 200,000-cycle limit tested the Vulkan per-submission readback wait. The second half held 83.98–84.15% with the ordinary wait and 83.68–83.96% with the per-submission wait. All four matched the synchronized native-only control on 555 player samples and at least 27.13 aligned seconds of DSP audio. The per-submission wait did not recover time in this offscreen workload.
+
+#### Moving vertex index scans off the live video thread
+
+The private worker reconstructed vertex ranges from the captured command bytes and recorded layout components. It resolved each range in the original packet order. With the same deterministic scheduler and two pose renderers, all 959 command packet digests, 2,880 full-image hashes, replay timestamps, 555 player samples and 26.07 aligned seconds of DSP audio matched.
+
+The worker required a full RAM snapshot at each handoff because the video thread no longer knew which pages would be needed. It copied 22.48 GiB across the route, compared with 1.00 GiB when scanning inline and copying the referenced pages. Frame-boundary copy time rose from 188 ms to 1,713 ms. In the late Dock segment, game speed fell from 85.08% to 78.61%, and median packet-to-pose age grew from 11.07 to 13.21 ms. The recorder keeps the inline scans for this workload.
+
+A narrower worker trial deferred a scan only when the entire possible vertex array footprint fit within 64 KiB of main RAM. It deferred 381,852 index scans and copied about 32 MiB more than the inline control over the complete capture. With ordinary GPU scheduling, both builds held approximately 100% game speed, and the modeled late-route startup buffer rose from 42.71 to 54.50 ms. The worker run matched 187 of 555 player samples by video field and differed in DSP audio. The inline comparison matched 553 of 555 sampled player fields against its native-only reference. This single ordinary-scheduling pair cannot distinguish whether the differences came from the worker's read reconstruction or its effect on native timing.
 
 #### Tank Hangar display pacing under host load
 
