@@ -74,6 +74,35 @@ class BenchmarkTests(unittest.TestCase):
                 summary = json.loads((work / 'summary.json').read_text())
                 self.assertEqual(summary['xfb_copies_requested'], mode)
 
+    def test_compare_video_polling_writes_both_options_in_both_orders(self):
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            runner = work / 'runner'
+            runner.touch()
+            (work / 'prepared.json').write_text(json.dumps({'discs': [{'root': 'disc', 'module': 'module'}]}))
+            argv = ['benchmark_boot', '--data', directory, '--runner', str(runner), '--output', directory,
+                    '--windowed', 'Vulkan', '--compare-video-polling']
+            with (patch.object(sys, 'argv', argv),
+                  patch.object(benchmark_boot.subprocess, 'Popen') as launch,
+                  patch('builtins.print')):
+                process = launch.return_value
+                process.poll.return_value = 0
+                process.returncode = 0
+                self.assertEqual(benchmark_boot.main(), 1)
+            self.assertEqual(launch.call_count, 4)
+            cases = [('standard-first', False), ('reduced-second', True),
+                     ('reduced-first', True), ('standard-second', False)]
+            for call, (label, enabled) in zip(launch.call_args_list, cases):
+                argv = call.args[0]
+                profile = Path(argv[argv.index('--user-dir') + 1])
+                self.assertEqual(profile.parent.name, label)
+                self.assertIn(f'[Core]\nCPUThread = True\nTwinSnakesReducedVideoPolling = {enabled}\n',
+                              (profile / 'Config/Dolphin.ini').read_text())
+                self.assertEqual(argv[argv.index('--graphics') + 1], 'Vulkan')
+                self.assertEqual(call.kwargs['env']['MODERNGEKKO_STATICRECOMP'], '1')
+                summary = json.loads((profile.parent / 'summary.json').read_text())
+                self.assertIs(summary['reduced_video_polling_requested'], enabled)
+
     def test_reports_input_completion_separately_from_replay_success(self):
         for outcome in ('completed', 'rejected', 'pending', 'crashed-after-input', 'forced-after-input'):
             with self.subTest(outcome=outcome), TemporaryDirectory() as directory:

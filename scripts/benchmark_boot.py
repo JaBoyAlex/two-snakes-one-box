@@ -146,7 +146,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               *, dual_core=None, frame_times=False, internal_scale=1, fullscreen=False,
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
-              min_new_frame_rate=None, vulkan_present_gap_ms=None, pad_sequence=None):
+              min_new_frame_rate=None, vulkan_present_gap_ms=None, pad_sequence=None,
+              reduced_video_polling=None):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -162,7 +163,11 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     (config / 'GCPadNew.ini').write_text(
         ''.join(f'[GCPad{port}]\nDevice = Replay/0/Unbound\n' for port in range(1, 5)),
         encoding='ascii')
-    dolphin_settings = f'[Core]\nCPUThread = {dual_core}\n' if dual_core is not None else ''
+    dolphin_settings = '[Core]\n' if dual_core is not None or reduced_video_polling is not None else ''
+    if dual_core is not None:
+        dolphin_settings += f'CPUThread = {dual_core}\n'
+    if reduced_video_polling is not None:
+        dolphin_settings += f'TwinSnakesReducedVideoPolling = {reduced_video_polling}\n'
     if load_state:
         dolphin_settings += '[Interface]\nUsePanicHandlers = False\n'
     if windowed:
@@ -377,6 +382,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
             summary['checkpoint_error'] = checkpoint_error or 'No successful load acknowledgement from the runtime'
     if dual_core is not None:
         summary['dual_core_requested'] = dual_core
+    if reduced_video_polling is not None:
+        summary['reduced_video_polling_requested'] = reduced_video_polling
     if vulkan_present_gap_ms is not None:
         summary['vulkan_present_gap_ms_requested'] = vulkan_present_gap_ms
     if xfb_copies:
@@ -409,6 +416,8 @@ def main():
                             help='Compare a candidate against --runner in both run orders')
     comparison.add_argument('--compare-threading', action='store_true',
                             help='Compare shared and separate CPU/video threads in both run orders')
+    comparison.add_argument('--compare-video-polling', action='store_true',
+                            help='Compare standard and reduced video polling with separate threads in both run orders')
     comparison.add_argument('--compare-cpu', action='store_true',
                             help='Compare hybrid AOT and JIT-only in both run orders')
     comparison.add_argument('--compare-backend', choices=backends,
@@ -486,6 +495,8 @@ def main():
         parser.error('--compare-runner requires a single CPU mode')
     if args.compare_threading and (args.dual_core is not None or args.mode == 'both'):
         parser.error('--compare-threading requires a single CPU mode and no explicit thread override')
+    if args.compare_video_polling and (args.dual_core is False or args.mode == 'both'):
+        parser.error('--compare-video-polling requires separate threads and a single CPU mode')
     if args.compare_cpu and args.mode not in (None, 'both'):
         parser.error('--compare-cpu uses both CPU modes')
     if args.process_cpu and os.name != 'nt':
@@ -537,6 +548,7 @@ def main():
     load_state = args.load_state.resolve(strict=True) if args.load_state else None
     work = (output / str(time.time_ns()) if output else
             Path(tempfile.mkdtemp(prefix='TwinSnakesRecompBenchmark-')))
+    polling_by_case = {}
     if args.compare_module or args.compare_runner:
         mode = args.mode or 'aot'
         candidate_module = args.compare_module.resolve(strict=True) if args.compare_module else module
@@ -551,6 +563,12 @@ def main():
                  ('separate-second', mode, runner, module, True, backend, args.internal_scale),
                  ('separate-first', mode, runner, module, True, backend, args.internal_scale),
                  ('shared-second', mode, runner, module, False, backend, args.internal_scale)]
+    elif args.compare_video_polling:
+        mode = args.mode or 'aot'
+        polling_by_case = {'standard-first': False, 'reduced-second': True,
+                           'reduced-first': True, 'standard-second': False}
+        cases = [(label, mode, runner, module, True, backend, args.internal_scale)
+                 for label in polling_by_case]
     elif args.compare_cpu:
         cases = [(f'{mode}-{order}', mode, runner, module, args.dual_core, backend, args.internal_scale)
                  for mode, order in [('aot', 'first'), ('jit', 'second'),
@@ -581,7 +599,8 @@ def main():
                                   max_video_pause=args.max_video_pause, min_guest_speed=args.min_guest_speed,
                                   max_guest_speed=args.max_guest_speed,
                                   min_new_frame_rate=args.min_new_frame_rate,
-                                  vulkan_present_gap_ms=args.vulkan_present_gap_ms, pad_sequence=pad_sequence))
+                                  vulkan_present_gap_ms=args.vulkan_present_gap_ms, pad_sequence=pad_sequence,
+                                  reduced_video_polling=polling_by_case.get(label)))
     if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
                 for case in cases}
