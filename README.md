@@ -6,7 +6,7 @@ A work-in-progress native recompilation project for **Metal Gear Solid: The Twin
 
 <a href="https://recomplauncher.com/game/two-snakes-one-box"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-**Windows release status.** Dev.74 fixes tiny startup windows and borderless fullscreen on Windows 11. The Windows x64 development ZIP passed fresh setup, native boot on both discs, and cache repair with saves and settings preserved. [Download the latest development build](https://github.com/JaBoyAlex/two-snakes-one-box/releases/latest) · [Validation details](docs/STATUS.md#windows-11-fullscreen-recovery)
+**Windows release status.** Dev.77 passed fresh setup, native boot on both discs, and cache repair with saves and settings preserved. Vulkan borderless fullscreen uses the selected monitor's desktop resolution on the tested Windows 11 displays. The reported TV setup still needs verification. [Download the latest development build](https://github.com/JaBoyAlex/two-snakes-one-box/releases/latest) · [Validation details](docs/STATUS.md#windows-dev77-setup-and-display-candidate)
 
 The GitHub repository dates to November 23, 2026. The same day, the project [documented Windows gameplay](https://github.com/JaBoyAlex/two-snakes-one-box/blob/de536bf88ef011991535e214ee790a4ab5424762/docs/STATUS.md). The [gminustwo/mgs-snakes repository](https://github.com/gminustwo/mgs-snakes) was created five days later.
 
