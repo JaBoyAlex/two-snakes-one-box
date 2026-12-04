@@ -2411,6 +2411,8 @@ Two ordinary-scheduling native-only runs matched all 555 player samples and 957 
 
 Two capture-only runs used ordinary GPU scheduling and the reusable command ring without either pose renderer. Both reproduced the actor-word difference at the same guest tick as the full pipeline. One capture-only run differed on that word at one additional common guest tick. Position, simulation position and life matched at the sampled guest ticks, and DSP audio matched the native-only reference for at least 29.90 aligned seconds. The repeated difference occurs with the recorder active by itself.
 
+Two further capture-only runs kept the same input schedule and shifted the first recorded framebuffer. Starting before the first affected field reproduced the actor-word difference on that field. Starting after it matched that field and reproduced the difference at the later field seen in the earlier capture-only run. Pairing samples by guest video field matched all 555 fields across the runs, with one actor-word difference per run and identical sampled positions and life. DSP audio matched for at least 29.70 aligned seconds. The differences occurred at the same points in the input route even though the recording had been running for different lengths of time.
+
 Disabling experimental page tracking did not establish parity. The capture-only run matched all 553 shared player samples. With both pose renderers active, 187 of 551 shared samples matched, including differences in player position and simulation position. The latter run also differed in DSP audio and missed 159 of 1,319 modeled deadlines in the second half with a 50 ms buffer.
 
 #### Bounding the native CPU and GPU timing difference
@@ -2418,6 +2420,8 @@ Disabling experimental page tracking did not establish parity. The capture-only 
 A private pair kept ordinary GPU scheduling and enabled the existing `SyncGPU` option. The native-only control and the full pipeline matched all 555 player samples, including the actor word, and 958 of 960 native frame hashes. Their DSP audio matched for 28.88 aligned seconds. The full pipeline held 96.48% guest speed in frames 60–479 and 91.49% in frames 480–959. The modeled buffer for the latter segment grew to 765.58 ms. Synchronization improved the observed gameplay parity while reducing timing headroom.
 
 Three additional full-pipeline runs tested larger maximum CPU lead distances. All matched the synchronized native-only control on the 555 player samples and at least 27.50 aligned seconds of DSP audio. Guest speed in the second half was 83.87–85.53% with a 400,000-cycle maximum and 89.89% with an 800,000-cycle maximum. Their modeled startup buffers for the second half remained above 900 ms.
+
+Two opposite-order pairs at the default 200,000-cycle limit tested the Vulkan per-submission readback wait. The second half held 83.98–84.15% with the ordinary wait and 83.68–83.96% with the per-submission wait. All four matched the synchronized native-only control on 555 player samples and at least 27.13 aligned seconds of DSP audio. The per-submission wait did not recover time in this offscreen workload.
 
 #### Tank Hangar display pacing under host load
 
