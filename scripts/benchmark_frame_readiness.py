@@ -157,12 +157,20 @@ def main():
     parser.add_argument('--first-sequence', type=int, default=0, help='first native frame to schedule')
     parser.add_argument('--buffer-ms', type=float, action='append', help='startup buffer to simulate, repeatable')
     parser.add_argument('--margin-ms', type=float, default=0.75, help='time reserved before each refresh')
+    parser.add_argument('--min-distinct-pose-coverage', type=float, metavar='PERCENT',
+                        help='require two distinct intermediate images in at least this percentage of source intervals')
     args = parser.parse_args()
     buffers = args.buffer_ms if args.buffer_ms is not None else [16.67, 50.0, 100.0]
     if args.refresh_hz <= 0 or args.guest_tick_hz <= 0:
         parser.error('clock rates must be positive')
     if any(not math.isfinite(delay) or delay < 0 for delay in [args.margin_ms, *buffers]):
         parser.error('margin and buffers must be finite and nonnegative')
+    minimum_coverage = args.min_distinct_pose_coverage
+    if minimum_coverage is not None:
+        if not 0 <= minimum_coverage <= 100:
+            parser.error('minimum distinct pose coverage must be between 0 and 100 percent')
+        if args.timing_only:
+            parser.error('minimum distinct pose coverage requires image records')
     try:
         frames = read_frames(args.capture, timing_only=args.timing_only)
         selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz)
@@ -175,7 +183,13 @@ def main():
                       native_frames=native_frames)
     if not args.timing_only:
         result['intermediate_image_audit'] = audit_intermediate_images(frames, args.first_sequence)
-    print(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=2), flush=True)
+    if minimum_coverage is not None:
+        audit = result['intermediate_image_audit']
+        distinct_intervals = audit['intervals_with_two_distinct_new_pose_images']
+        coverage = 100 * distinct_intervals / audit['native_intervals']
+        if coverage < minimum_coverage:
+            parser.exit(1, f'Distinct pose coverage was {coverage:.2f}%, below {minimum_coverage:g}%.\n')
 
 
 if __name__ == '__main__':

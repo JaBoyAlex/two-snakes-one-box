@@ -1,4 +1,5 @@
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -51,6 +52,27 @@ class FrameReadinessTests(unittest.TestCase):
             capture.write_text('image,0,0,2,1,4,a\nready,0,1,8,10,12\n', encoding='ascii')
             with self.assertRaisesRegex(ValueError, 'cover different frames'):
                 read_frames(capture)
+
+    def test_minimum_pose_coverage_rejects_repeated_native_images(self):
+        script = Path(__file__).resolve().parents[1] / 'scripts/benchmark_frame_readiness.py'
+        with TemporaryDirectory() as temporary:
+            capture = Path(temporary) / 'composite.csv'
+            rows = ['image,0,0,2,1,4,a\n', 'ready,0,0,0,0,0\n']
+            for sequence, hashes in enumerate((('b', 'a', 'b'), ('c', 'd', 'e')), 1):
+                for lane, digest in enumerate(hashes):
+                    rows.append(f'image,{lane},{sequence},2,1,4,{digest}\n')
+                    rows.append(f'ready,{lane},{sequence},{sequence * 8_108_100},0,0\n')
+            capture.write_text(''.join(rows), encoding='ascii')
+
+            run = [sys.executable, str(script), str(capture), '--min-distinct-pose-coverage']
+            rejected = subprocess.run([*run, '100'], capture_output=True, text=True)
+            self.assertEqual(rejected.returncode, 1)
+            self.assertIn('Distinct pose coverage was 50.00%', rejected.stderr)
+            accepted = subprocess.run([*run, '50'], capture_output=True, text=True)
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            timing_only = subprocess.run([*run, '50', '--timing-only'], capture_output=True, text=True)
+            self.assertEqual(timing_only.returncode, 2)
+            self.assertIn('requires image records', timing_only.stderr)
 
     def test_timing_only_counts_misses_without_image_change_metrics(self):
         with TemporaryDirectory() as temporary:

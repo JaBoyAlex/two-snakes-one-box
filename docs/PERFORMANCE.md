@@ -2278,6 +2278,8 @@ The image audit counts source intervals with at least one pose image that differ
 
 Add `--timing-only` for a trace with readiness records alone. This measures missed input deadlines and the required buffer while leaving out image-change counts.
 
+Use `--min-distinct-pose-coverage 95` on a replay with continuous motion to require two distinct intermediate images in at least 95 percent of source intervals. The benchmark prints its measurements and exits with status 1 when the trace falls below the requested coverage. Select a threshold for the scene's expected motion and record image hashes for this check.
+
 Add `--attribute-misses` to identify whether each missed deadline came before the corresponding native framebuffer was produced, during the command and pose pipeline, or while the reader was waiting to observe an already-complete frame. A late native timestamp may reflect competition for CPU time, guest execution, graphics work or synchronization.
 
 | Offscreen replay | Modeled buffer for every 165 Hz deadline | Buffer when the model starts at frame 60 | Image changes after frame 60 with all input ready |
@@ -2662,6 +2664,21 @@ The trial used four independent accumulators to find the minimum and maximum ind
 In the first full-pipeline pair, late Dock gameplay held 83.67% guest speed with the trial and 78.84% with the existing scan. The second control failed to supply all 960 frames before the capture deadline. In a fresh reverse-order pair, the trial held 80.75% and the existing scan held 87.60%. The reverse-order pair matched all 555 state samples and 26.55 aligned seconds of DSP audio. It matched all 960 native image hashes and 959 of 960 hashes in each extra render lane. The prototype retains the existing scan.
 
 An in-memory timing probe sampled 101,938 of 6,542,114 primitive batches in a synchronized capture-only repeat. The probe timed the complete indexed-read loop, including appending the range records. Extrapolating the recorded intervals gives about 0.47 seconds of batch work over 17.31 seconds. The sampling barriers are included in that estimate. The probe and its control matched all 555 player samples and 28.60 aligned seconds of DSP audio. The batch work accounts for only part of the roughly 1.6 seconds of additional late-segment wait time observed when command capture was enabled.
+
+#### Wider GPU lead with the independent Dock renderer
+
+The independent renderer runs the original guest draw schedule and generates new geometry in two host-side pose workers. The offscreen 1× Vulkan test kept the adaptive check interval at 8,000 cycles and compared maximum CPU leads of 200,000 and 1,600,000 guest cycles. These limits correspond to about 0.41 and 3.29 ms on the original 486 MHz guest clock. The private producer carried the model-owner tags and sampled the entire 960-field route. Both pose workers had to report changed matrices before a run qualified for the comparison.
+
+An initial test of the archived runner produced no changed poses. Those runs measured capture and synchronization overhead. The frame-readiness benchmark now supports a minimum distinct-pose coverage check. At a 95% threshold it rejected the archived capture and accepted all four geometry runs. Both workers changed matrices in 959 of 960 draws per run. The sampled images showed two distinct intermediate poses in 470 of 479 late source intervals in every run.
+
+| Measurement | 200,000-cycle lead | 1,600,000-cycle lead |
+| --- | ---: | ---: |
+| Guest speed, frames 60–479 | 86.86–88.16% | 100.55–100.89% |
+| Guest speed, frames 480–959 | 84.45–85.20% | 98.11–98.93% |
+| Late CPU wait at the lead limit | 3.02–3.03 s | 1.59–1.64 s |
+| Modeled late startup buffer at 165 Hz | 1,409–1,491 ms | 176–192 ms |
+
+Both opposite-order pairs completed the route, matched all 960 sampled player states and at least 31.94 aligned seconds of DSP audio, and exited normally with native dispatch. The two wider-lead runs matched all 2,880 sampled framebuffer checksums against each other. Compared with the first control, each matched 930 of 960 original checksums and 931 of 960 in each pose lane. The two controls differed on one sample per lane. The wider lead restored most guest speed and still changed some original frames. At a modeled 50 ms buffer, the two faster runs missed 516 and 938 late deadlines. The monitor output and older hardware remain unverified, so the wider lead stays in the private renderer.
 
 #### Released runtime baseline for the older-PC reports
 
