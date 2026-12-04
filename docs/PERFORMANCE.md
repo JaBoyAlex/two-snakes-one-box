@@ -2761,6 +2761,14 @@ Every run matched all 960 sampled player states and at least 32.80 aligned secon
 
 One offscreen pair, with full framebuffer hashing active, held 97.48% late guest speed with one worker and 88.92% with two. A 120 Hz model with 50 ms of buffering missed 565 and 724 of 959 late deadlines, respectively. The original frame was still pending for 533 and 716 of those misses. The new `--pose-count 1` benchmark check found distinct full-image midpoints in 473 of 479 late intervals. Both runs matched all 960 player samples and at least 32.70 aligned seconds of DSP audio. The offscreen pair still slowed with two workers, so the window alone cannot account for the slowdown.
 
+#### Cache batching with one Dock pose worker on four cores
+
+Two opposite-order offscreen pairs used the same private build and toggled the current CPU cache-batching setting in the native producer. The Vulkan producer kept the synchronized 1,600,000-cycle lead and the Vulkan pose worker rendered a single midpoint per interval. The producer, worker and image reader shared eight logical processors on four i5-11400 cores. The harness verified the process affinity masks and the runner reported batch activation in both enabled runs.
+
+All four runs held 100.49–100.84% early game speed and 99.96–100.02% late game speed. In the 120 Hz model, each met all 839 early deadlines at a 50 ms buffer. The late segment missed two and three of 959 deadlines with Standard, and zero and one with batching. Late modeled startup buffering fell from 50.63 to 45.94 ms in the first pair and from 54.02 to 50.49 ms in reverse order. Over late fields 480–945, the emulated CPU thread used about 2–4% less CPU time per guest second with batching. Each run produced distinct midpoint checksums in 472 of 479 late intervals.
+
+All four runs matched the synchronized reference on 960 sampled player fields. Both pairs matched all 960 original and all 960 midpoint checksums and at least 34.69 seconds of aligned DSP audio. All four shut down normally with native dispatch and zero interpreter fallback steps. These results measure offscreen readiness. Live low-latency delivery and older hardware remain open.
+
 #### Independent Dock rendering limited to four physical cores
 
 Two opposite-order 1× offscreen Vulkan pairs kept the wider GPU lead and alternated normal scheduling with a shared four-core limit. The native producer, both pose workers and the image reader all used the same eight logical processors from four physical cores of the i5-11400 in the restricted runs. The harness read back every process mask. The GPU was the local RTX 3060 Ti in all four runs.
