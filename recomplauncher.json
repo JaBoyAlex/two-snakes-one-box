@@ -289,9 +289,9 @@
       "label": "CRT gamma correction",
       "group": "Video",
       "in": "graphics",
-      "help": "Adjusts gamma and color levels to more closely match how the game would have been seen on a CRT TV.",
+      "help": "Adjusts gamma and color levels to more closely match how the game would have looked on a CRT TV. Applies to SDR output.",
       "defaults": {
-        "Settings/TwinSnakesCRTGammaCorrection": "True"
+        "Settings/TwinSnakesCRTGammaCorrection": "False"
       },
       "choices": [
         {
