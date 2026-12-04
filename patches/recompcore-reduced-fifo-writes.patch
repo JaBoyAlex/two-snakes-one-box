@@ -19,7 +19,7 @@ diff --git a/Source/Core/VideoCommon/CommandProcessor.cpp b/Source/Core/VideoCom
  static bool IsOnThread(const Core::System& system)
  {
    return system.IsDualCoreMode();
-@@ -475,13 +479,18 @@
+@@ -475,13 +479,22 @@
      }
    }
  
@@ -32,8 +32,12 @@ diff --git a/Source/Core/VideoCommon/CommandProcessor.cpp b/Source/Core/VideoCom
 -      std::memory_order_relaxed);
 +  // Avoid writing a watermark when it already has the requested value.
 +  // The runner starts a new process for each session.
-+  static const bool skip_redundant_stores =
++  static const bool reduced_writes_requested =
 +      m_system.IsDualCoreMode() && Config::Get(TWIN_SNAKES_REDUCED_FIFO_WRITES);
++  // Keep the original status updates when the FIFO synchronizes the CPU and GPU.
++  const auto& fifo = m_system.GetFifo();
++  const bool skip_redundant_stores = reduced_writes_requested && !fifo.UseSyncGPU() &&
++                                    !fifo.UseDeterministicGPUThread();
 +  const u32 high =
 +      m_fifo.CPReadWriteDistance.load(std::memory_order_relaxed) > m_fifo.CPHiWatermark;
 +  if (!skip_redundant_stores || m_fifo.bFF_HiWatermark.load(std::memory_order_relaxed) != high)
