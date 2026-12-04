@@ -2535,6 +2535,24 @@ Two opposite-order pairs completed the 960-frame route. The trial reduced estima
 
 All four runs matched 555 player samples, at least 26.93 aligned seconds of DSP audio and all 2,880 byte-sampled framebuffer checksums. Native copy timestamps differed by up to 8.36 ms between runs. The trial still spent 2.82–2.84 seconds in CPU lead waits over the late segment. It recovers part of the lost time and remains a private option while game speed, live presentation and more scenes are tested.
 
+#### Batching CPU wakeups after the GPU lead limit
+
+Four further offscreen runs kept the headroom-based check interval and alternated when the producer woke after reaching the same 200,000-cycle lead limit. The trial let the GPU retire another 8,192 guest cycles before waking the CPU. The worker could also wake the CPU when it drained its pending work. The CPU rechecked the lead after each signal.
+
+| Late Dock measurement | Existing wake threshold | Batched wake threshold |
+| --- | ---: | ---: |
+| Game speed, control first | 84.64% | 90.30% |
+| Game speed, trial first | 83.26% | 82.01% |
+| CPU lead waits | 96,596–97,229 | 23,523–24,842 |
+| Cumulative time in those waits | 2.96–3.01 s | 2.77–3.01 s |
+| Modeled 165 Hz startup buffer | 1,470–1,626 ms | 879–1,773 ms |
+
+All four runs matched 555 player samples, at least 26.58 aligned seconds of DSP audio and all 2,880 byte-sampled framebuffer checksums. The wakeup count fell by about three quarters while cumulative wait time and guest speed overlapped. The private baseline keeps the original wake threshold.
+
+Four more runs kept the original threshold and compared the mutex-backed event with a wait on an atomic wake counter. The trial captured the counter before checking the current lead, so a concurrent wake between the check and the wait remained visible. In the late Dock, game speed went from 82.43% to 85.74% in the first pair and from 84.31% to 83.93% in the reverse pair. The atomic path spent 2.90–2.93 seconds in CPU lead waits, compared with 2.96–3.00 seconds for the existing event. Its modeled 165 Hz startup buffer ranged from 1,350 to 1,550 ms, compared with 1,508–1,723 ms for the controls.
+
+All four matched 555 player samples, at least 26.78 aligned seconds of DSP audio and all 960 byte-sampled original frame checksums. Both trials differed from the controls on frame 22 in each intermediate render lane. The private baseline keeps the existing event. The results narrow the next profiling pass to the work the GPU thread performs while the CPU is waiting.
+
 #### Reducing indexed vertex ranges on the video thread
 
 The trial used four independent accumulators to find the minimum and maximum indices, keeping the original handling for skipped vertices and empty primitives. It matched the scalar result in 400 generated comparisons spanning both index widths, all-sentinel buffers, strides from 2 to 31 bytes and counts up to 65,535 vertices.
