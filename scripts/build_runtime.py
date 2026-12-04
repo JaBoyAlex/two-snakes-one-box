@@ -171,6 +171,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-llvm-region-check.patch')
     apply_patch(source / 'vendor/dolphin/DolRecomp', 'dolrecomp-win64-llvm-returns.patch')
     apply_patch(source / 'vendor/dolphin/DolRecomp', 'dolrecomp-windows-reproducible-link.patch')
+    apply_patch(source / 'vendor/dolphin/Externals/zlib-ng/zlib-ng', 'zlib-ng-x86-os-register-state.patch')
     subprocess.run(['cmake', '-S', str(source), '-B', str(build), '-G', 'Ninja',
                     '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=OFF',
                     f'-DPython3_EXECUTABLE={os.sys.executable}',

@@ -103,6 +103,7 @@
   "patches/recompcore-win32-title-queue.patch",
   "patches/recompcore-win32-window-teardown.patch",
   "patches/recompcore-x64-condition-register.patch",
+  "patches/zlib-ng-x86-os-register-state.patch",
   "docs/BUILDING.md",
   "docs/ROADMAP.md",
   "docs/STATUS.md",
