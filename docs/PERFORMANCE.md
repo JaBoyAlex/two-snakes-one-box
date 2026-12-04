@@ -2391,9 +2391,23 @@ The second half held 86.97–87.64% guest speed with ordinary scheduling and 83.
 
 #### Sharing the native CPU and video thread during recording
 
-One 960-frame pair ran the native CPU and video work on a shared thread, then on separate threads. Both pose renderers were active and Windows scheduled each process normally. The shared run reached 85.18% original game speed after frame 60 and 82.21% after frame 480. The separate run reached 96.77% and 94.42%. The shared thread used 0.96 logical CPUs, while the separate CPU and video threads used 0.64 and 0.36. The modeled buffer for the second half fell from 1,749 to 516 ms.
+Two opposite-order 960-frame pairs alternated shared and separate threads for the native CPU and video work. Both pose renderers were active and Windows scheduled each process normally. After frame 480, the shared runs held 82.21–90.21% original game speed and the separate runs held 93.99–94.42%. The shared thread used 0.95–0.96 logical CPUs. With the work split, the CPU thread used 0.60–0.64 and the video thread used 0.36–0.38. The modeled buffer for the second half fell from 889–1,749 ms to 516–542 ms.
 
-All 959 command packet digests, 2,880 image hashes, 1,920 pose replay timestamps, 555 player samples and 26.71 aligned seconds of DSP audio matched. Native framebuffer guest timestamps differed by up to 1.82 ms. The separate-thread mode remains the baseline. The comparison used a single run per mode in this order.
+All 959 command packet digests, 2,880 image hashes, 1,920 pose replay timestamps, 555 player samples and at least 26.71 aligned seconds of DSP audio matched within both pairs. Native framebuffer guest timestamps differed by up to 1.82 ms. The separate-thread mode remains the baseline.
+
+#### Scanning two vertex components in one pass
+
+The 960-frame Dock trial scanned pairs of adjacent layout components in one pass when their index formats matched. It still wrote each memory dependency in the original command order. Both trial runs combined 13.09 million pairs. The four runs matched all 959 command packet digests, 2,880 full-image hashes, replay timing, 555 player samples and at least 29.20 aligned seconds of DSP audio.
+
+The four runs held 99.36–100.15% game speed over frames 60–479. In the second half, paired scans held 93.49–94.72% and the ordinary scans held 94.76–94.93%. The second-half 165 Hz model required 490–593 ms with paired scans and 467–474 ms with ordinary scans. The private recorder keeps separate scans within each primitive.
+
+#### Running the Dock producer with ordinary GPU scheduling
+
+The first 960-frame comparison alternated deterministic GPU completion and ordinary scheduling in the native producer. Both modes used the same two independent Vulkan pose renderers. Ordinary scheduling held 100.00% game speed in both measured segments after startup. The deterministic run held 99.35% and 94.46%. Across frames 480–959, the required modeled buffer at 165 Hz fell from 499.43 to 39.85 ms. With a 50 ms buffer the ordinary run met all 1,319 modeled deadlines and selected a changed image on 1,304 of 1,318 transitions.
+
+The pair matched 29.30 aligned seconds of DSP audio, and 2,144 of the 2,880 image hashes matched. A second ordinary-scheduling run held 100.00% game speed in the same segments and met all 1,319 modeled deadlines with a 50 ms buffer. Its required modeled buffer was 41.42 ms.
+
+Two ordinary-scheduling native-only runs matched all 555 player samples and 957 of 960 framebuffer hashes. Compared with those controls, the two full-pipeline runs matched 930–952 native framebuffer hashes and shared-tick samples matched player position, simulation position and life. In both full-pipeline runs the same actor-state word was zero where both native-only controls recorded one. All four runs matched at least 29.85 aligned seconds of DSP audio. The benchmark establishes offscreen timing headroom. The actor-state difference and physical scanout still need validation.
 
 #### Tank Hangar display pacing under host load
 
