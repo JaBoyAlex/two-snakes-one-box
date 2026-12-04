@@ -2366,6 +2366,27 @@ Four fullscreen runs kept eight sets buffered and compared the sequential schedu
 
 A further pair restricted the skips to intermediate poses in one run. It kept the same 439 scheduled ordinary images as the sequential reference and skipped 25 intermediate slots. The unrestricted comparison kept 431 ordinary images. Both delivered about 162 distinct frames/s, met every source deadline and matched 555 player samples and 16.94 aligned seconds of DSP audio. Median source age was 172 ms with the restriction and 198 ms without it. This single pair verifies that preserving ordinary frames is compatible with catching up in the tested scene. It leaves the motion quality of individual skipped poses and performance on longer routes open.
 
+#### Monitor-sized Dock presentation
+
+Three 960-frame Dock replays used the same 1× Vulkan producer, two Vulkan pose renderers and the 2560 × 1440 Direct3D 11 compositor on the primary display. The two runs with the synchronized 200,000-cycle GPU lead limit bracketed an ordinary-scheduling run. Presentation started after eight sets of source frames were ready. The compositor used VSync and a waitable swapchain, and could drop an intermediate pose to catch up to elapsed host time.
+
+Across frames 480–959, the ordinary run held 100.01% game speed and displayed 162.01 distinct frames/s, with a 6.65 ms 95th-percentile display interval and zero missed source deadlines. DXGI measured a 165.001 Hz refresh rate. The ordinary run matched 554 of 555 sampled player states against the first synchronized run and matched 26.93 aligned seconds of DSP audio. One actor word differed at field 188, which was also the first difference in earlier offscreen comparisons.
+
+The synchronized runs held 73.64–84.30% game speed in the same segment and displayed 84.53–95.46 distinct frames/s. Their 95th-percentile display intervals reached 24.15–25.01 ms. Across each whole replay the scheduler discarded 786–800 intermediate slots and still missed 827–844 source deadlines. Both synchronized runs matched all 555 player samples and 25.53 aligned seconds of DSP audio. The ordinary run establishes sustained high-refresh delivery for this route with the tested graphics settings. The gameplay difference, the synchronized producer's slowdown and the gap to a measured 165 FPS remain open.
+
+Two further synchronized runs required the pending intermediate frame's source timestamp to be at least two target refresh periods old before discarding it. They bracketed one repeat with the original catch-up rule. The new rule discarded two to three slots over the whole replay, compared with 797 in the control. All three submitted the same 881 scheduled original frames in the same order.
+
+| Catch-up rule | Displayed FPS, frames 480–959 | 95th-percentile display interval | Median source age at submission | Guest speed |
+| --- | ---: | ---: | ---: | ---: |
+| Elapsed host time, one run | 93.13 | 24.23 ms | 4.2 ms | 82.16% |
+| Elapsed host time and two refreshes of source backlog, two runs | 138.56–140.34 | 12.29–12.36 ms | 7.0–7.3 ms | 83.98–85.05% |
+
+All three matched 555 player samples and at least 25.85 aligned seconds of DSP audio. The rule recovers already-rendered poses during a shortage. Each run still missed at least 800 scheduled source deadlines across the whole route, and the small difference in game speed leaves the synchronized producer bottleneck open. The private compositor now has a catch-up option that requires a source backlog.
+
+A three-run ordinary-scheduling comparison varied the waitable swapchain between one queued frame with two buffers and two queued frames with three buffers. Both configurations used the backlog rule. In frames 480–959 the two one-frame runs displayed 159.64 and 161.88 frames/s. The two-frame run displayed 156.79 and held 96.81% game speed in that segment. All three had one or two actor-state differences against the synchronized reference. The two-frame run matched 26.93 aligned seconds of DSP audio, and both one-frame runs differed from about 15.66 seconds. The gameplay effect of queue depth remains unresolved.
+
+A six-second synthetic test removed the guest and pose renderers and repeatedly presented a ready image through the same monitor-sized DXGI path. A marker distinguished each submission. Over five seconds of desktop capture per queue setting, the one-frame and two-frame paths delivered 162.04 and 162.03 frames/s, respectively. Every sampled frame ID was consecutive. This isolates the roughly 162 FPS rate to the tested Windows presentation path even with a ready image every time. The experiment retains the one-frame queue.
+
 #### Comparing short snapshot reads in the full Dock pipeline
 
 Eight offscreen replays used batched vertex recording and alternated ordinary equality, inline comparisons for reads of up to 16 bytes, the generation cache and both changes together. The inline path compares fixed-width reads at the ends of the requested interval and never reads beyond it. A standalone check verified sizes from 0 to 512 at 64 relative alignments, including a mismatch at every byte position.
