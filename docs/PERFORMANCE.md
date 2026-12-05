@@ -343,6 +343,14 @@ Two opposite-order pairs per scene ran offscreen with separate CPU and video thr
 
 The trial held 98.69–100.04% of normal game speed in Tower A and 100.31–100.43% in Ocelot. Both Tower A pairs matched at least 24.58 seconds of aligned DSP output. One Ocelot pair matched all 29.67 aligned seconds. The other differed on 289 sample frames over 14.92 ms and matched an earlier control for all 28.90 aligned seconds. Most of the Ocelot CPU saving was outside the emulation thread. The runtime keeps the current conversion pending a repeatable CPU-thread gain and better Tower A pacing.
 
+#### Skipping redundant x64 floating-point control writes
+
+A private build compared the full host MXCSR register with the value requested by the guest before writing it. The comparison includes the exception flags, which the current code clears when applying a mode. A native check covered every writable 16-bit MXCSR value on the i5-11400, all four guest rounding modes and both non-IEEE mode settings. All 524,288 results matched the existing setter. A short microbenchmark of repeated identical modes varied by run order. Alternating modes took about 3.4 ns per call in the trial and 3.0 ns in the control.
+
+Two opposite-order 1× offscreen Direct3D 11 Tower A pairs used the same cache, optional cache batching and reduced polling in both profiles, and one logical processor on each of two physical cores. Over 17.78 aligned guest seconds, process CPU cost rose from 942 to 964 ms per guest second and from 916 to 948 in reverse order. Emulation-thread cycles rose 2.8% and 5.0%. All four replays stayed at 99.66–99.93% guest speed and matched at least 21.42 seconds of aligned DSP audio in each pair.
+
+Two opposite-order 1× offscreen Vulkan Ocelot pairs used the same CPU limit. Over 17.92 aligned guest seconds, process CPU cost fell from 746 to 714 ms per guest second and from 745 to 730 in reverse order. Emulation-thread cycles changed by less than 1.0% in both pairs. All four Ocelot runs held 99.28–100.58% guest speed and each pair matched at least 21.65 seconds of aligned DSP audio. All eight replays recorded native dispatch with zero interpreter fallback steps and shut down normally. The runtime keeps the existing setter because the trial consistently increased emulation-thread cost in Tower A.
+
 ### Dev.19 packaged gameplay and audio
 
 The initial dev.19 package reused an object file that still contained the cache verifier. After forcing a rebuild, the staged runner and its startup logs no longer contained the verifier. The following runs use the rebuilt package.
