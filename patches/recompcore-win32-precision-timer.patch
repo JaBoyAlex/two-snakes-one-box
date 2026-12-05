@@ -1,0 +1,128 @@
+diff --git a/Source/Core/Common/Timer.cpp b/Source/Core/Common/Timer.cpp
+--- a/Source/Core/Common/Timer.cpp
++++ b/Source/Core/Common/Timer.cpp
+@@ -128,20 +128,31 @@
+ #endif
+ }
+ 
+-PrecisionTimer::PrecisionTimer()
++static constexpr auto DEFAULT_PRECISION_TIMER_SPIN =
++    std::chrono::milliseconds{TIMER_RESOLUTION_MS} + std::chrono::microseconds{20};
++
++PrecisionTimer::PrecisionTimer([[maybe_unused]] bool prefer_short_spin)
++#if defined(_WIN32)
++    : m_spin_time(DEFAULT_PRECISION_TIMER_SPIN)
++#endif
+ {
+ #if defined(_WIN32)
+   // "TIMER_HIGH_RESOLUTION" requires Windows 10, version 1803, and later.
+   m_timer_handle =
+-      CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+-
+-  if (m_timer_handle == NULL)
++      CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
++                             TIMER_ALL_ACCESS);
++
++  // The game clock can leave less time spinning when the high-resolution timer is available.
++  if (m_timer_handle != nullptr && prefer_short_spin)
++    m_spin_time = std::chrono::microseconds{200};
++
++  if (m_timer_handle == nullptr)
+   {
+     ERROR_LOG_FMT(COMMON, "CREATE_WAITABLE_TIMER_HIGH_RESOLUTION: Error:{}", GetLastError());
+ 
+     // Create a normal timer if "HIGH_RESOLUTION" isn't available.
+-    m_timer_handle = CreateWaitableTimerExW(NULL, NULL, 0, TIMER_ALL_ACCESS);
+-    if (m_timer_handle == NULL)
++    m_timer_handle = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
++    if (m_timer_handle == nullptr)
+       ERROR_LOG_FMT(COMMON, "CreateWaitableTimerExW: Error:{}", GetLastError());
+   }
+ #endif
+@@ -150,17 +161,15 @@
+ PrecisionTimer::~PrecisionTimer()
+ {
+ #if defined(_WIN32)
+-  CloseHandle(m_timer_handle);
++  if (m_timer_handle != nullptr)
++    CloseHandle(m_timer_handle);
+ #endif
+ }
+ 
+ void PrecisionTimer::SleepUntil(Clock::time_point target)
+ {
+-  constexpr auto SPIN_TIME =
+-      std::chrono::milliseconds{TIMER_RESOLUTION_MS} + std::chrono::microseconds{20};
+-
+-#if defined(_WIN32)
+-  while (true)
++#if defined(_WIN32)
++  while (m_timer_handle != nullptr)
+   {
+     // SetWaitableTimerEx takes time in "100 nanosecond intervals".
+     using TimerDuration = std::chrono::duration<LONGLONG, std::ratio<100, std::nano::den>::type>;
+@@ -170,18 +179,26 @@
+     constexpr auto MAX_TICKS =
+         duration_cast<TimerDuration>(std::chrono::milliseconds{TIMER_RESOLUTION_MS}) * 95 / 100;
+ 
+-    const auto wait_time = target - Clock::now() - SPIN_TIME;
++    const auto wait_time = target - Clock::now() - m_spin_time;
+     const auto ticks = std::min(duration_cast<TimerDuration>(wait_time), MAX_TICKS).count();
+     if (ticks <= 0)
+       break;
+ 
+     const LARGE_INTEGER due_time{.QuadPart = -ticks};
+-    SetWaitableTimerEx(m_timer_handle, &due_time, 0, NULL, NULL, NULL, 0);
+-    WaitForSingleObject(m_timer_handle, INFINITE);
++    if (!SetWaitableTimerEx(m_timer_handle, &due_time, 0, nullptr, nullptr, nullptr, 0) ||
++        WaitForSingleObject(m_timer_handle, INFINITE) != WAIT_OBJECT_0)
++    {
++      ERROR_LOG_FMT(COMMON, "Precision timer wait failed: Error:{}", GetLastError());
++      CloseHandle(m_timer_handle);
++      m_timer_handle = nullptr;
++    }
+   }
++
++  if (m_timer_handle == nullptr)
++    std::this_thread::sleep_until(target - DEFAULT_PRECISION_TIMER_SPIN);
+ #else
+   // Sleeping on Linux generally isn't as terrible as it is on Windows.
+-  std::this_thread::sleep_until(target - SPIN_TIME);
++  std::this_thread::sleep_until(target - DEFAULT_PRECISION_TIMER_SPIN);
+ #endif
+ 
+   // Spin for the remaining time.
+diff --git a/Source/Core/Common/Timer.h b/Source/Core/Common/Timer.h
+--- a/Source/Core/Common/Timer.h
++++ b/Source/Core/Common/Timer.h
+@@ -35,7 +35,7 @@
+ class PrecisionTimer
+ {
+ public:
+-  PrecisionTimer();
++  explicit PrecisionTimer(bool prefer_short_spin = false);
+   ~PrecisionTimer();
+ 
+   PrecisionTimer(const PrecisionTimer&) = delete;
+@@ -47,6 +47,7 @@
+ #ifdef _WIN32
+   // Using void* to avoid including Windows.h in this header just for HANDLE.
+   void* m_timer_handle;
++  std::chrono::microseconds m_spin_time;
+ #endif
+ };
+ 
+diff --git a/Source/Core/Core/CoreTiming.cpp b/Source/Core/Core/CoreTiming.cpp
+--- a/Source/Core/Core/CoreTiming.cpp
++++ b/Source/Core/Core/CoreTiming.cpp
+@@ -40,7 +40,9 @@
+ {
+ }
+ 
+-CoreTimingManager::CoreTimingManager(Core::System& system) : m_system(system)
++CoreTimingManager::CoreTimingManager(Core::System& system)
++    : m_system(system), m_precision_cpu_timer(/*prefer_short_spin=*/true),
++      m_precision_gpu_timer(/*prefer_short_spin=*/true)
+ {
+ }
+ 

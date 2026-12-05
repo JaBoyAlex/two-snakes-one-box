@@ -108,6 +108,7 @@
   "patches/recompcore-win32-display-selection.patch",
   "patches/recompcore-win32-local-rtc.patch",
   "patches/recompcore-win32-monitor-position.patch",
+  "patches/recompcore-win32-precision-timer.patch",
   "patches/recompcore-win32-title-queue.patch",
   "patches/recompcore-win32-window-teardown.patch",
   "patches/recompcore-x64-condition-register.patch",
