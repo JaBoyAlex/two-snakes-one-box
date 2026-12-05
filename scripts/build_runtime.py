@@ -159,6 +159,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-shader-progress.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-cache-model.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-default-adapter.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-device-api-version.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-submit.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-resource-submit-wait.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-mount-log.patch')
