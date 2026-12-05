@@ -1144,6 +1144,14 @@ A private x64 runtime specialized the four SSE4.2 CRC lanes for contiguous input
 
 Two order-reversed 25-second Ocelot pairs used the same shader cache and 1× offscreen Vulkan with shared threads and normal process priority. Across 22.139 matched guest seconds, the candidate used 1,095 versus 1,069 process CPU ms per guest second in the first pair and 1,070 versus 1,070 in reverse order. All four replays ran at 90.4–91.2% of original guest speed, paired guest DSP matched for 26.869 and 26.710 seconds, and all four exited normally. The texture hash trial remains private.
 
+### Texture hash sampling stride
+
+A separate trial computes the sampling stride without division when the requested sample count is zero or the stride would clamp to one. Both versions read the same blocks and combine their hashes in the same order. With both MSVC and Clang, the x64 software and SSE4.2 implementations matched across 494,912 comparisons spanning texture sizes, offsets and sample counts. In a synthetic loop over 16–256 byte buffers, the software hash took 6–15% less time and the SSE4.2 hash took 26–31% less time across both compilers.
+
+Two opposite-order 1× windowed Ocelot pairs forced the software hash on Vulkan and limited the runner to one logical processor on each of two i5-11400 cores. Over 14.00 matched guest seconds, CPU use fell by 0.4% and 1.1%. The longest render interval fell from 43.53 to 32.05 ms across the two runs per build. The reverse pair matched 17.52 seconds of aligned DSP audio. The test exercised the fallback independently of the CPU's physical instruction set.
+
+Two further pairs used the normal SSE4.2 path with Direct3D 11 and the same CPU limit. CPU cost fell by 9.0% in one order and 0.1% in the other over 13.71 matched guest seconds. One candidate recorded a 395.73 ms render gap and one reference recorded a 247.84 ms gap. The first pair on each backend differed on the same 289 aligned DSP frames. Matching the sample values across runs found that the same alternate audio also occurred in an earlier CPU texture-decoding control on Vulkan and in a Direct3D 11 reference in this comparison. All eight runs advanced the replay and exited normally with native dispatch and zero interpreter fallback steps. The trial remains private while the hardware-path pacing varies.
+
 ## Tool comparisons
 
 I compared public GitHub release asset downloads on November 23, 2026. These totals count binary and installer downloads across available versions and platforms. They exclude source archives, resource packs, and projects whose releases use another platform's game executable. Repeated downloads are possible. The figures describe the sampled projects and exclude distribution outside GitHub.
