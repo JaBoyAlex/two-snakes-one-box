@@ -2894,6 +2894,18 @@ The diagnostic trial selected a specialized loop once at entry when tracing, loc
 
 A second trial kept the original loop structure, moved the exit checks ahead of the address lookup, removed a redundant program-counter write for fixed modules, and used 32-bit timebase arithmetic when the total fit. Over 17.03 matched guest seconds, CPU cost went from 1,405 to 1,448 ms per guest second in one pair and from 1,444 to 1,411 in reverse order. All four runs held 99.19–100.55% game speed and exited normally. Both loop trials stay private because neither produced a repeatable CPU saving.
 
+#### Caching native dispatch readiness by instruction address
+
+A private fixed-address module trial kept one byte per guest instruction word to record whether native code was ready. Verification set the bytes for an eligible chunk, and invalidation cleared them. Audit runs in Tower A and Ocelot compared every checked lookup with the existing chunk-state path and found no differences. The trial allocated 100,496 bytes for the tested module.
+
+Two opposite-order pairs per scene used 1× offscreen Vulkan with two logical processors on separate i5-11400 cores. In Ocelot, process CPU cost fell 0.75–3.33% and time on the game CPU thread fell 3.0–4.9%. In Tower A, process CPU cost rose 0.12–2.99%. The slower trial held 97.63% game speed while the two controls held 99.91–100.33%. All four pairs matched the full aligned DSP audio. The readiness table stays private because it regressed the more CPU-intensive Tower A checkpoint.
+
+#### Reusing cache state in native instruction fallback
+
+A second private trial retained the fallback JIT's block-cache pointer for the life of the CPU core and read the cache-batching settings during initialization. It kept the existing cache invalidation and cycle charges. With cache batching disabled at 1× offscreen Vulkan, process CPU use fell by 0.38% and 9.11% in Tower A and by 0.81% and 2.72% in Ocelot across the opposite-order pairs. On the game CPU thread alone, one run per scene used more CPU while the other used less. With cache batching enabled in Tower A, the trial used 0.78–1.48% more process CPU. The twelve runs held 99.16–100.83% game speed and each pair matched its full aligned DSP recording. These tests used two logical processors on distinct physical cores.
+
+Two more Tower A pairs used the Null renderer and one logical processor. Over 13.93 matched guest seconds, the trial used 0.38–0.84% more process CPU. Game speed held at 99.41–100.35% across all four runs, and both pairs matched their full aligned DSP recording. All sixteen runs shut down normally with native dispatch and zero interpreter fallback steps. The trial stays private because the isolated CPU measurements showed no saving. Physical older hardware remains unverified.
+
 #### JIT entry for experimental boot profiles
 
 Two 1× offscreen Vulkan pairs per scene compared the staged Windows runner with and without a private profile for vector math and a byte-copy routine. The existing runner still single-stepped an instruction when native code entered a requested range. The profile runs recorded 23.44 million interpreter fallback steps in Tower A and 22.60 million in Ocelot over each full session, including startup. Both default pairs recorded zero. This made the experiment a mixture of JIT execution and interpreter fallback.
