@@ -2996,6 +2996,17 @@ A second private build kept the startup wait and compared D3D compiler optimizat
 
 A buffered trace on a fresh level-3 launch recorded 108 successful shader compilations before the first advancing frame. Translation to HLSL totaled 4.24 seconds across worker threads. Calls to the Direct3D compiler totaled 242.99 seconds across those threads, including 231.20 seconds for 72 pixel shaders. These per-call elapsed times overlap. At least one compiler call was active for 26.83 wall-clock seconds of the 27.52 seconds from the first recorded call to the first advancing frame. The longest individual compiler call lasted 8.19 seconds. The launch reached its first frame in 32.00 seconds, recorded native dispatch and shut down normally. This trace identifies pixel shader compilation as the largest measured cold-start cost on this configuration.
 
+#### GPU texture decoding in the Ocelot encounter
+
+The same Windows runner replayed the Disc 1 Ocelot checkpoint at 1× in two opposite-order pairs per backend. Windows limited the runner to one logical processor on each of two i5-11400 cores. The Vulkan and Direct3D 11 replays used the same RTX 3060 Ti, original guest timing and a common starting shader cache within each backend. Each GPU trial recorded 166 successful decodes covering 4,480,736 source bytes during the full session. The controls used CPU decoding.
+
+| Backend | Process CPU change with GPU decoding, by run order | Longest render gap, CPU and GPU decoding |
+| --- | ---: | ---: |
+| Vulkan | +2.00% and +0.50% | 37.05 ms and 36.64 ms |
+| Direct3D 11 | −1.15% and +7.28% | 47.10 ms and 70.67 ms |
+
+Each backend shared about 15.9 guest seconds across its four samples. All eight runs sustained 99.29–99.70% guest speed, recorded no speed samples below 95%, and shut down normally with native dispatch and zero interpreter fallback steps. Both Direct3D 11 pairs matched their full aligned DSP overlap. Both Vulkan pairs differed on the same 289 audio frames within a roughly 15 ms interval. The Vulkan runs matched within each decoder configuration. The cause of the brief DSP difference remains open. CPU decoding remains the default given the CPU measurements, the Direct3D pacing regression in one run and the Vulkan audio difference. These tests exercise this checkpoint on a CPU-constrained modern PC. Physical older adapters remain unverified.
+
 #### Direct3D 11 feature level 10.0
 
 A private Windows build requested only feature level 10.0 when creating the Direct3D 11 device. The runner confirmed the negotiated level. With fresh shader caches, 1× offscreen runs reached the Disc 1 opening and replayed Disc 2 Tower A. Both held about 102% sustained game speed over their eight-second samples and shut down with native dispatch and zero interpreter fallback steps. The first advancing frames appeared after 24.06 and 21.86 seconds respectively.
