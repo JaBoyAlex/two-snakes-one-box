@@ -1,0 +1,55 @@
+diff --git a/Source/Core/VideoCommon/PerformanceMetrics.h b/Source/Core/VideoCommon/PerformanceMetrics.h
+--- a/Source/Core/VideoCommon/PerformanceMetrics.h
++++ b/Source/Core/VideoCommon/PerformanceMetrics.h
+@@ -46,6 +46,9 @@
+   // Call from any thread.
+   void SetLatestFramePresentationOffset(DT offset);
+ 
++  // Consume queued timing samples on the video thread.
++  void UpdateStats();
++
+   // ImGui Functions
+   void DrawImGuiStats(const float backbuffer_scale);
+ 
+diff --git a/Source/Core/VideoCommon/PerformanceMetrics.cpp b/Source/Core/VideoCommon/PerformanceMetrics.cpp
+--- a/Source/Core/VideoCommon/PerformanceMetrics.cpp
++++ b/Source/Core/VideoCommon/PerformanceMetrics.cpp
+@@ -123,10 +123,15 @@
+   m_frame_presentation_offset.store(offset, std::memory_order_relaxed);
+ }
+ 
+-void PerformanceMetrics::DrawImGuiStats(const float backbuffer_scale)
++void PerformanceMetrics::UpdateStats()
+ {
+   m_vps_counter.UpdateStats();
+   m_fps_counter.UpdateStats();
++}
++
++void PerformanceMetrics::DrawImGuiStats(const float backbuffer_scale)
++{
++  UpdateStats();
+ 
+   const bool movable_overlays = Config::Get(Config::GFX_MOVABLE_PERFORMANCE_METRICS);
+   const int movable_flag = movable_overlays ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoMove;
+diff --git a/Source/Core/VideoCommon/VideoBackendBase.cpp b/Source/Core/VideoCommon/VideoBackendBase.cpp
+--- a/Source/Core/VideoCommon/VideoBackendBase.cpp
++++ b/Source/Core/VideoCommon/VideoBackendBase.cpp
+@@ -56,6 +56,7 @@
+ #include "VideoCommon/GraphicsModSystem/Runtime/GraphicsModManager.h"
+ #include "VideoCommon/OnScreenDisplay.h"
++#include "VideoCommon/PerformanceMetrics.h"
+ #include "VideoCommon/PixelEngine.h"
+ #include "VideoCommon/PixelShaderManager.h"
+ #include "VideoCommon/Present.h"
+ #include "VideoCommon/Resources/CustomResourceManager.h"
+@@ -123,6 +124,10 @@
+ 
+   AsyncRequests::GetInstance()->PushEvent([=] {
+     g_presenter->SetNextSwapEstimatedTime(next_swap_estimated_ticks, next_swap_estimated_time);
++
++    // Headless backends have no ImGui pass to consume these samples.
++    if (g_gfx->IsHeadless())
++      Core::System::GetInstance().GetPerfMetrics().UpdateStats();
+   });
+ }
+ 

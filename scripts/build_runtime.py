@@ -162,6 +162,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-register-sync.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-x64-condition-register.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-shader-progress.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-headless-frame-timing.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-cache-model.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-default-adapter.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-device-api-version.patch')

@@ -69,6 +69,7 @@
   "patches/recompcore-fixed-fallback-lookup.patch",
   "patches/recompcore-fixed-range-linking.patch",
   "patches/recompcore-gamepad-bindings.patch",
+  "patches/recompcore-headless-frame-timing.patch",
   "patches/recompcore-headless-shader-progress.patch",
   "patches/recompcore-headless-vulkan-submit.patch",
   "patches/recompcore-jit-analysis-ranges.patch",

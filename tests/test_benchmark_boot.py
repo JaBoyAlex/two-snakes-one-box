@@ -272,6 +272,42 @@ class BenchmarkTests(unittest.TestCase):
                 'presents': {'longest_seconds': 0.0, 'ending_seconds': 0.0},
             })
 
+    def test_vblank_limit_excludes_render_holds_and_requires_interval_data(self):
+        for interval, expected in ((25, 'passed'), (50, 'failed'), (None, 'unavailable')):
+            with self.subTest(interval=interval), TemporaryDirectory() as directory:
+                work = Path(directory)
+                elapsed = 0.0
+
+                def poll_status(sleep):
+                    nonlocal elapsed
+                    elapsed += sleep
+                    frame = int(elapsed * 60)
+                    (work / 'control/status.txt').write_text(
+                        f'booted=1\nstate=running\nspeed=1\nframe_count={frame}\npresent_count={frame}\n')
+                    logs = work / 'user/Logs'
+                    with (logs / 'render_times.txt').open('a', encoding='ascii') as stream:
+                        stream.write('482\n')
+                    if interval is not None:
+                        with (logs / 'vblank_times.txt').open('a', encoding='ascii') as stream:
+                            stream.write('180\n' if elapsed < 3.25 else f'{interval}\n')
+
+                with (patch.object(benchmark_boot.subprocess, 'Popen') as launch,
+                      patch.object(benchmark_boot.time, 'monotonic', side_effect=lambda: elapsed),
+                      patch.object(benchmark_boot.time, 'sleep', side_effect=poll_status),
+                      patch('builtins.print')):
+                    process = launch.return_value
+                    process.poll.return_value = None
+                    process.returncode = 0
+                    succeeded = benchmark_boot.benchmark('aot', 'runner', 'disc', 'module', work,
+                                                         False, 'Vulkan', 5, None, False,
+                                                         max_vblank_interval_ms=25)
+
+                summary = json.loads((work / 'summary.json').read_text())
+                self.assertEqual(summary['max_vblank_interval_ms'], 25)
+                self.assertEqual(summary['vblank_interval_check'], expected)
+                self.assertEqual(succeeded, expected == 'passed')
+                self.assertEqual(summary['frame_intervals_ms']['render']['maximum'], 482)
+
     def test_sustained_speed_check_uses_tick_rate_and_requires_constant_throttle(self):
         cases = ((99, 100, None, 'passed'), (85, 100, None, 'failed'),
                  (99, 0, None, 'unavailable'), (99, None, None, 'unavailable'),

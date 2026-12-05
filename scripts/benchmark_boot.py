@@ -160,7 +160,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               *, dual_core=None, frame_times=False, internal_scale=1, fullscreen=False,
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
-              min_new_frame_rate=None, vulkan_present_gap_ms=None, pad_sequence=None,
+              min_new_frame_rate=None, max_vblank_interval_ms=None, vulkan_present_gap_ms=None, pad_sequence=None,
               reduced_video_polling=None, cache_batching=None, reduced_fifo_writes=None):
     control = work / 'control'
     command_dir = control / 'commands'
@@ -196,7 +196,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         (config / 'Dolphin.ini').write_text(dolphin_settings, encoding='ascii')
     interval_logs = {}
     graphics_settings = ''
-    if frame_times:
+    if frame_times or max_vblank_interval_ms is not None:
         logs = user / 'Logs'
         logs.mkdir()
         graphics_settings = '[Settings]\nLogRenderTimeToFile = True\n'
@@ -391,11 +391,23 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['pad_sequence_completed'] = sequence_completed
         if not sequence_completed:
             summary['pad_sequence_error'] = sequence_error or 'The runtime did not finish the pad sequence during sampling'
+    if interval_end:
+        summary['frame_intervals_ms'] = {
+            name: summarize_intervals(path, interval_start[name], interval_end[name])
+            for name, path in interval_logs.items()
+        }
+    if max_vblank_interval_ms is not None:
+        vblank = summary.get('frame_intervals_ms', {}).get('vblank')
+        summary['max_vblank_interval_ms'] = max_vblank_interval_ms
+        summary['vblank_interval_check'] = 'unavailable'
+        if vblank is not None:
+            summary['vblank_interval_check'] = 'passed' if vblank['maximum'] <= max_vblank_interval_ms else 'failed'
     completed = (completed and process.returncode == 0 and not forced_stop and
                  replay_advanced and not video_pause_exceeded and
                  (pad_sequence is None or sequence_completed) and
                  (not check_guest_speed or summary['guest_speed_check'] == 'passed') and
-                 (min_new_frame_rate is None or summary['new_frame_rate_check'] == 'passed'))
+                 (min_new_frame_rate is None or summary['new_frame_rate_check'] == 'passed') and
+                 (max_vblank_interval_ms is None or summary['vblank_interval_check'] == 'passed'))
     summary['completed'] = completed
     if load_state:
         summary['checkpoint_ready_seconds'] = round(began_sampling - start, 2) if began_sampling is not None else None
@@ -416,11 +428,6 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['vulkan_present_gap_ms_requested'] = vulkan_present_gap_ms
     if xfb_copies:
         summary['xfb_copies_requested'] = xfb_copies
-    if frame_times and interval_end:
-        summary['frame_intervals_ms'] = {
-            name: summarize_intervals(path, interval_start[name], interval_end[name])
-            for name, path in interval_logs.items()
-        }
     if replay_advanced:
         if windowed:
             summary.update({f'median_{key}': round(statistics.median(sample[key] for sample in samples), 3)
@@ -475,6 +482,8 @@ def main():
                         help='Require a sustained guest tick rate no higher than this multiple of the throttle clock')
     parser.add_argument('--min-new-frame-rate', type=float, metavar='FPS',
                         help='Require this many new framebuffers per host second, excluding repeated presents')
+    parser.add_argument('--max-vblank-interval-ms', type=float, metavar='MS',
+                        help='Require measured emulated video field intervals no longer than this limit')
     threading = parser.add_mutually_exclusive_group()
     threading.add_argument('--dual-core', action='store_true', default=None,
                            help='Test separate CPU and video threads in the isolated profile')
@@ -482,7 +491,7 @@ def main():
                            help='Test a shared CPU and video thread in the isolated profile')
     parser.add_argument('--shader-cache-seed', type=Path, metavar='CACHE_DIR',
                         help='Copy a local Cache directory into every isolated profile before launch')
-    parser.add_argument('--frame-times', action='store_true', help='Record render and video update intervals in windowed mode')
+    parser.add_argument('--frame-times', action='store_true', help='Record render and emulated video field intervals')
     parser.add_argument('--vulkan-present-gap-ms', type=int, metavar='MS',
                         help='Request an experimental 1–16 ms minimum gap on the Vulkan submission worker')
     parser.add_argument('--xfb-copies', choices=('guest-memory', 'texture-only'),
@@ -514,6 +523,9 @@ def main():
     if args.min_new_frame_rate is not None and (
             not math.isfinite(args.min_new_frame_rate) or args.min_new_frame_rate <= 0):
         parser.error('--min-new-frame-rate must be finite and greater than 0')
+    if args.max_vblank_interval_ms is not None and (
+            not math.isfinite(args.max_vblank_interval_ms) or args.max_vblank_interval_ms <= 0):
+        parser.error('--max-vblank-interval-ms must be finite and greater than 0')
     if args.vulkan_present_gap_ms is not None:
         if not 1 <= args.vulkan_present_gap_ms <= 16:
             parser.error('--vulkan-present-gap-ms must be between 1 and 16')
@@ -546,8 +558,6 @@ def main():
         if backend == 'Null' or args.mode == 'both':
             parser.error('--compare-scale requires a renderer and a single CPU mode')
     windowed = args.windowed is not None
-    if args.frame_times and not windowed:
-        parser.error('--frame-times requires --windowed')
     if args.fullscreen and not windowed:
         parser.error('--fullscreen requires --windowed')
     if args.window_position and not windowed:
@@ -646,6 +656,7 @@ def main():
                                   max_video_pause=args.max_video_pause, min_guest_speed=args.min_guest_speed,
                                   max_guest_speed=args.max_guest_speed,
                                   min_new_frame_rate=args.min_new_frame_rate,
+                                  max_vblank_interval_ms=args.max_vblank_interval_ms,
                                   vulkan_present_gap_ms=args.vulkan_present_gap_ms, pad_sequence=pad_sequence,
                                   reduced_video_polling=polling_by_case.get(label),
                                   cache_batching=batching_by_case.get(label),
