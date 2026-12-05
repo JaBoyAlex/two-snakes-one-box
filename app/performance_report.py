@@ -82,6 +82,16 @@ def collect(status_path, samples, stop):
         samples.append(sample)
 
 
+def longest_sampled_pause(samples, counter):
+    last_advance = samples[0]
+    longest = 0.0
+    for sample in samples:
+        if counter(sample) != counter(last_advance):
+            last_advance = sample
+        longest = max(longest, sample.host_time - last_advance.host_time)
+    return round(longest, 2)
+
+
 def summarize(samples):
     result = {'samples': len(samples)}
     if len(samples) < 2:
@@ -89,12 +99,6 @@ def summarize(samples):
     first, last = samples[0], samples[-1]
     seconds = last.host_time - first.host_time
     speeds = [sample.speed for sample in samples]
-    last_advance = first
-    longest_pause = 0.0
-    for sample in samples:
-        if sample.guest_ticks != last_advance.guest_ticks:
-            last_advance = sample
-        longest_pause = max(longest_pause, sample.host_time - last_advance.host_time)
     result.update({
         'sample_seconds': round(seconds, 2),
         'rendered_frames_per_second': round((last.frames - first.frames) / seconds, 2),
@@ -105,7 +109,9 @@ def summarize(samples):
         'minimum_game_speed_percent': round(100 * min(speeds), 2),
         'guest_clock_hz': round((last.guest_ticks - first.guest_ticks) / seconds),
         'throttle_clock_hz': last.throttle,
-        'longest_guest_pause_seconds': round(longest_pause, 2),
+        'longest_guest_pause_seconds': longest_sampled_pause(samples, lambda sample: sample.guest_ticks),
+        'longest_render_pause_seconds': longest_sampled_pause(samples, lambda sample: sample.frames),
+        'longest_present_pause_seconds': longest_sampled_pause(samples, lambda sample: sample.presents),
     })
     return result
 

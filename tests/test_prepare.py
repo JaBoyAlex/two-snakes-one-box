@@ -397,6 +397,8 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(parsed['requested_backend'], 'Direct3D 11')
         self.assertEqual(parsed['samples_below_95_percent'], 1)
         self.assertEqual(parsed['longest_guest_pause_seconds'], 1)
+        self.assertEqual(parsed['longest_render_pause_seconds'], 1)
+        self.assertEqual(parsed['longest_present_pause_seconds'], 1)
         self.assertNotIn('private', payload)
 
     def test_performance_sampling_starts_a_new_window_after_pause(self):
@@ -429,6 +431,18 @@ class PrepareTests(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs['timeout'], 4)
             run.side_effect = report.subprocess.TimeoutExpired('powershell', 4)
             self.assertEqual(report.windows_graphics_adapters(), [])
+
+    def test_performance_report_distinguishes_frozen_images_from_stopped_game_time(self):
+        report = twin_snakes.performance_report
+        old_image = report.Sample(1.0, 486_000_000, 30, 60, 486_000_000, 1.0, 30)
+        samples = [old_image,
+                   old_image._replace(host_time=1.5, guest_ticks=729_000_000, presents=90),
+                   old_image._replace(host_time=2.0, guest_ticks=972_000_000, presents=120),
+                   old_image._replace(host_time=2.5, guest_ticks=1_215_000_000, frames=45, presents=150)]
+        summary = report.summarize(samples)
+        self.assertEqual(summary['longest_render_pause_seconds'], 1)
+        self.assertEqual(summary['longest_guest_pause_seconds'], 0)
+        self.assertEqual(summary['longest_present_pause_seconds'], 0)
 
     def test_play_offers_setup_again_after_cache_damage(self):
         rel_bytes = b'test REL'
