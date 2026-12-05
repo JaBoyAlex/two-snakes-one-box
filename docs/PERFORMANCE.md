@@ -3094,6 +3094,18 @@ Two 4× windowed Direct3D 11 pairs with the same CPU limit and cache batching en
 
 With the same settings in Ocelot, both reduced options lowered process CPU cost by 1.8–9.6% over 16.90 matched guest seconds. All four runs held 99.43–100.70% game speed. The longest render interval was 23.26 ms in the two reduced runs and 63.58 ms in the controls. The first pair matched 20.49 seconds of aligned DSP output. In reverse order, the Standard run had a short difference from the other three runs, which also appeared when comparing the two Standard runs. Both reduced runs matched each other for 20.59 seconds. The launcher keeps the options independently selectable while broader gameplay and hardware coverage remain open.
 
+#### Direct3D 11 readbacks and CPU contention
+
+Five 32-second offscreen Tower A traces used the dev.135 code, two logical processors on distinct i5-11400 cores and the RTX 3060 Ti. The two 4× runs without added load held 99.91–100.17% game speed and had longest VBlank intervals of 30.48–40.52 ms. Direct3D 11 staging scopes of at least 0.75 ms accounted for 1.06–1.08 seconds per run. The corresponding 1× sample spent 29.50 ms in those scopes and recorded 83.80 and 79.15 ms VBlank gaps. The staging scopes overlapped those two gaps by zero and 0.75 ms. The emulation thread was ready to run in 19 of 32 and 16 of 27 snapshots taken during the respective gaps.
+
+Two further replays ran with a bounded burst of competing CPU work on each restricted processor. The longest VBlank intervals were 47.76 ms at 4× and 56.77 ms at 1×. In total, 21 of 22 gaps of at least 35 ms overlapped a burst. These traces place part of the pacing cost in host CPU scheduling at both scales. The earlier gaps above 100 ms and performance on physical GTX 1060 and 1070 systems remain open.
+
+#### Direct3D 11 occlusion query allocation
+
+The runtime now creates occlusion query objects as the ring needs them. A diagnostic Tower A boot counted 512 calls to create query objects in the previous runner and zero in the updated runner with the game's normal settings. The aligned DSP output matched for 11.57 seconds. With queries enabled for a diagnostic run, the updated runner completed 321,080 Begin/End pairs and kept polling pending results. A failed creation and failures in both query-read paths each stopped further queries after one error, continued rendering at original pace and shut down normally. The blocking read keeps retrying while Direct3D returns `S_FALSE`. [Direct3D 11 query return values](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata)
+
+The regular Windows build restored the Disc 1 Ocelot and Disc 2 Tower A checkpoints in separate Direct3D 11 runs. They held 99.09% and 99.48% of normal game speed, recorded native dispatch and zero interpreter fallback steps, and exited normally.
+
 #### Wider native cache batches
 
 A private trial scanned up to 256 lines of the fallback cache bitmap per batch while retaining the timing, address mapping and native coverage limits. A scalar scan matched the wider bitmap scan in 100,000 generated cases. With the same two-logical-processor limit in Tower A, the wider scan reduced CPU cost by 0.7–1.3% across two 4× windowed Direct3D 11 pairs. Two 1× offscreen Vulkan pairs saved 0.3% and 4.1%. Across all eight runs, game speed stayed between 99.54% and 100.91%, and every pair matched at least 20.46 seconds of aligned DSP audio. All recorded native dispatch with zero interpreter fallback steps. The source build keeps its one-word bitmap scan.

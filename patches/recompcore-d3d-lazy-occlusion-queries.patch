@@ -1,0 +1,118 @@
+diff --git a/Source/Core/VideoBackends/D3D/D3DPerfQuery.cpp b/Source/Core/VideoBackends/D3D/D3DPerfQuery.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DPerfQuery.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DPerfQuery.cpp
+@@ -14,12 +14,6 @@
+ {
+ PerfQuery::PerfQuery() : m_query_read_pos()
+ {
+-  for (ActiveQuery& entry : m_query_buffer)
+-  {
+-    D3D11_QUERY_DESC qdesc = CD3D11_QUERY_DESC(D3D11_QUERY_OCCLUSION, 0);
+-    D3D::device->CreateQuery(&qdesc, &entry.query);
+-  }
+-
+   ResetQuery();
+ }
+ 
+@@ -27,6 +21,9 @@
+ 
+ void PerfQuery::EnableQuery(PerfQueryGroup group)
+ {
++  if (m_queries_failed)
++    return;
++
+   u32 query_count = m_query_count.load(std::memory_order_relaxed);
+ 
+   // Is this sane?
+@@ -44,10 +41,19 @@
+     ERROR_LOG_FMT(VIDEO, "Flushed query buffer early!");
+   }
+ 
+-  // start query
+-  if (group == PQG_ZCOMP_ZCOMPLOC || group == PQG_ZCOMP)
++  if (!m_queries_failed && (group == PQG_ZCOMP_ZCOMPLOC || group == PQG_ZCOMP))
+   {
+     auto& entry = m_query_buffer[(m_query_read_pos + query_count) % m_query_buffer.size()];
++    if (!entry.query)
++    {
++      const CD3D11_QUERY_DESC desc(D3D11_QUERY_OCCLUSION, 0);
++      const HRESULT hr = D3D::device->CreateQuery(&desc, &entry.query);
++      if (FAILED(hr))
++      {
++        DisableQueries(hr);
++        return;
++      }
++    }
+ 
+     D3D::context->Begin(entry.query.Get());
+     entry.query_group = group;
+@@ -58,8 +64,7 @@
+ 
+ void PerfQuery::DisableQuery(PerfQueryGroup group)
+ {
+-  // stop query
+-  if (group == PQG_ZCOMP_ZCOMPLOC || group == PQG_ZCOMP)
++  if (!m_queries_failed && (group == PQG_ZCOMP_ZCOMPLOC || group == PQG_ZCOMP))
+   {
+     auto& entry = m_query_buffer[(m_query_read_pos + m_query_count.load(std::memory_order_relaxed) +
+                                   m_query_buffer.size() - 1) %
+@@ -105,11 +110,16 @@
+   auto& entry = m_query_buffer[m_query_read_pos];
+ 
+   UINT64 result = 0;
+-  HRESULT hr = S_FALSE;
+-  while (hr != S_OK)
++  HRESULT hr;
++  do
+   {
+-    // TODO: Might cause us to be stuck in an infinite loop!
+     hr = D3D::context->GetData(entry.query.Get(), &result, sizeof(result), 0);
++  } while (hr == S_FALSE);
++
++  if (hr != S_OK)
++  {
++    DisableQueries(hr);
++    return;
+   }
+ 
+   // NOTE: Reported pixel metrics should be referenced to native resolution
+@@ -156,9 +166,20 @@
+     }
+     else
+     {
++      if (hr != S_FALSE)
++        DisableQueries(hr);
+       break;
+     }
+   }
++}
++
++void PerfQuery::DisableQueries(HRESULT hr)
++{
++  // A failed query cannot provide a result. Release any CPU thread waiting
++  // for the remaining queries and keep the accumulated successful counts.
++  WARN_LOG_FMT(VIDEO, "Direct3D 11 occlusion queries disabled: {}", DX11HRWrap(hr));
++  m_queries_failed = true;
++  m_query_count.store(0, std::memory_order_relaxed);
+ }
+ 
+ bool PerfQuery::IsFlushed() const
+diff --git a/Source/Core/VideoBackends/D3D/D3DPerfQuery.h b/Source/Core/VideoBackends/D3D/D3DPerfQuery.h
+--- a/Source/Core/VideoBackends/D3D/D3DPerfQuery.h
++++ b/Source/Core/VideoBackends/D3D/D3DPerfQuery.h
+@@ -30,6 +30,7 @@
+   };
+ 
+   void WeakFlush();
++  void DisableQueries(HRESULT hr);
+ 
+   // Only use when non-empty
+   void FlushOne();
+@@ -39,6 +40,7 @@
+ 
+   std::array<ActiveQuery, PERF_QUERY_BUFFER_SIZE> m_query_buffer;
+   int m_query_read_pos;
++  bool m_queries_failed = false;
+ };
+ 
+ }  // namespace DX11

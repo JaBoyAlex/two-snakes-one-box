@@ -168,6 +168,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-windows-headless-opengl.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-cache-model.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-default-adapter.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-lazy-occlusion-queries.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-device-api-version.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-submit.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-resource-submit-wait.patch')
