@@ -2846,6 +2846,22 @@ The 1× Vulkan offscreen follow-up bracketed the pose-worker runs with command c
 
 Early FIFO flush waits rose from at most 0.12 ms for command capture alone to 0.54–1.24 seconds with the pose worker. Time resolving the 960-frame command stream overlapped across both workloads at approximately 4.4–4.6 seconds. All six native runs shut down normally with zero interpreter fallback steps and matched the control on all 960 player samples and at least 33.44 aligned seconds of DSP audio. The repeatable early slowdown appears when pose replay joins capture. The local four-core limit does not establish performance on the reported GTX 1060, GTX 1070 and Core i7-7700 systems.
 
+#### Scheduling the Dock pose worker after the original frame
+
+Two opposite-order live pairs kept the verified four shared physical cores, a 119.88 Hz compositor target and the eight-frame startup reserve. The same private pose runner either started replay when a command packet became available or waited until 7 ms after the producer timestamp. Packets already past that point started immediately. The delayed runs waited on 698 and 868 packets for about 1.95 ms each. No replay packets were dropped.
+
+| Measurement | Start at packet availability | Start at or after 7 ms |
+| --- | ---: | ---: |
+| Early game speed, fields 60–479 | 89.38–93.52% | 92.66–94.15% |
+| Late game speed, fields 480–959 | 93.15–94.70% | 84.10–92.37% |
+| Early distinct images/s on the primary display | 105.84–110.98 | 109.10–112.26 |
+| Late distinct images/s on the primary display | 110.38–112.86 | 100.12–110.24 |
+| Median pose completion age, late segment | 10.79–11.38 ms | 13.15–13.83 ms |
+
+Early gameplay and display cadence improved in both orders. Late gameplay slowed in both orders and the compositor missed a similar number of input deadlines over the full route. All four runs submitted every original and 959 extra renders in order, matched all 960 sampled player states and at least 32.67 aligned seconds of DSP audio against the original-frame control, and shut down with native dispatch and zero interpreter fallback steps. The private benchmark retains immediate scheduling for the full route.
+
+A follow-up tried correlating the producer's FIFO waits with the pose worker's replay intervals. Relinking the lighter producer probe stopped before playback. The existing detailed phase trace completed both offscreen runs, but reduced the command-capture control to 80.09% early and 74.36% late game speed and filled the 8,192-entry wait buffer. The resulting trace cannot locate the normal-speed contention window across the route.
+
 #### Released runtime baseline for the older-PC reports
 
 The dev.77 manifest defaults to 1× internal resolution and Vulkan. On the i5-11400 and RTX 3060 Ti test system, the packaged runner replayed the Disc 2 Tower A checkpoint offscreen at original cadence. Two opposite-order 1× and 4× Vulkan pairs held 99.49–100.38% game speed and drew 59.52–60.05 frames per second. None of the 420 speed samples fell below 95%. Across the common 25.98 guest seconds, process CPU time was about 1,438 ms per guest second at 1× and 1,423–1,483 ms at 4×. All four runs recorded native dispatch and zero interpreter fallbacks.
