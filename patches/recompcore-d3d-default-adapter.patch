@@ -1,0 +1,70 @@
+diff --git a/Source/Core/VideoBackends/D3D/D3DBase.cpp b/Source/Core/VideoBackends/D3D/D3DBase.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DBase.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DBase.cpp
+@@ -37,6 +37,11 @@
+     D3D_FEATURE_LEVEL_10_0,
+ };
+ 
++static D3D_DRIVER_TYPE DriverTypeForAdapter(const IDXGIAdapter* adapter)
++{
++  return adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE;
++}
++
+ bool Create(u32 adapter_index, bool enable_debug_layer)
+ {
+   PFN_D3D11_CREATE_DEVICE d3d11_create_device;
+@@ -75,7 +80,7 @@
+   // version of the DirectX SDK. If it does, simply fallback to a non-debug device.
+   if (enable_debug_layer)
+   {
+-    hr = d3d11_create_device(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr,
++    hr = d3d11_create_device(adapter.Get(), DriverTypeForAdapter(adapter.Get()), nullptr,
+                              D3D11_CREATE_DEVICE_DEBUG, s_supported_feature_levels.data(),
+                              static_cast<UINT>(s_supported_feature_levels.size()),
+                              D3D11_SDK_VERSION, &device, &feature_level, &context);
+@@ -105,8 +110,8 @@
+ 
+   if (!enable_debug_layer || FAILED(hr))
+   {
+-    hr = d3d11_create_device(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0,
+-                             s_supported_feature_levels.data(),
++    hr = d3d11_create_device(adapter.Get(), DriverTypeForAdapter(adapter.Get()), nullptr,
++                             0, s_supported_feature_levels.data(),
+                              static_cast<UINT>(s_supported_feature_levels.size()),
+                              D3D11_SDK_VERSION, &device, &feature_level, &context);
+   }
+@@ -190,8 +195,8 @@
+       return {};
+     }
+ 
+-    HRESULT hr = d3d11_create_device(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0,
+-                                     s_supported_feature_levels.data(),
++    HRESULT hr = d3d11_create_device(adapter.Get(), DriverTypeForAdapter(adapter.Get()), nullptr,
++                                     0, s_supported_feature_levels.data(),
+                                      static_cast<UINT>(s_supported_feature_levels.size()),
+                                      D3D11_SDK_VERSION, &temp_device, &temp_feature_level, nullptr);
+     if (FAILED(hr))
+@@ -252,8 +257,8 @@
+       return false;
+     }
+ 
+-    HRESULT hr = d3d11_create_device(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0,
+-                                     s_supported_feature_levels.data(),
++    HRESULT hr = d3d11_create_device(adapter.Get(), DriverTypeForAdapter(adapter.Get()), nullptr,
++                                     0, s_supported_feature_levels.data(),
+                                      static_cast<UINT>(s_supported_feature_levels.size()),
+                                      D3D11_SDK_VERSION, &temp_device, nullptr, nullptr);
+     if (FAILED(hr))
+diff --git a/Source/Core/VideoBackends/D3DCommon/D3DCommon.cpp b/Source/Core/VideoBackends/D3DCommon/D3DCommon.cpp
+--- a/Source/Core/VideoBackends/D3DCommon/D3DCommon.cpp
++++ b/Source/Core/VideoBackends/D3DCommon/D3DCommon.cpp
+@@ -106,8 +106,7 @@
+ 
+   std::vector<std::string> adapters;
+   Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+-  while (factory->EnumAdapters(static_cast<UINT>(adapters.size()), &adapter) !=
+-         DXGI_ERROR_NOT_FOUND)
++  while (SUCCEEDED(factory->EnumAdapters(static_cast<UINT>(adapters.size()), &adapter)))
+   {
+     std::string name;
+     DXGI_ADAPTER_DESC desc;
