@@ -497,6 +497,16 @@ The Windows archive and all 11,574 indexed files passed SHA-256 verification aft
 
 RecompLauncher beta 68's managed-update component installed the exact dev.84 test ZIP over the public dev.77 archive through a local catalog. It verified all 11,574 installed files and preserved the prepared record, settings and two card saves. This build is staged locally while representative older hardware and the remaining gameplay gates are open.
 
+## Windows controller and compatibility candidate
+
+The local dev.135 Windows ZIP and matching source companion were built from `e4d5462`. The candidate includes the L3 + R3 Psycho Mantis shortcut, the newer graphics compatibility fixes and the status-only performance report. The source audit reproduced the patch stack from 40 pinned checkouts and matched the four packaged executable hashes. The companion includes the 133 allowlisted source files and identifies the Windows archive by SHA-256.
+
+The staged Direct3D 11 runner restored the Disc 1 Mantis checkpoint and advanced the fight for eight measured seconds. It recorded native dispatch with zero interpreter fallback steps and exited normally. This replay verified the checkpoint in the candidate package. The earlier physical-controller playtest verified that changing to port 4 let the first shot damage Mantis.
+
+The Windows ZIP and all 11,575 indexed files passed SHA-256 verification. With an isolated profile, non-ASCII installation and data paths and a system-only `PATH`, the manifest's Easy Setup completed in 59.8 seconds and reused the build in 4.7 seconds. Reversed discs returned code 20. Both discs advanced at least 80 presents with native execution and normal shutdown. A damaged Disc 2 cache was detected, and repair took 7.9 seconds, preserved settings and one card save, and passed another Disc 2 boot.
+
+The RecompLauncher beta 68 update component upgraded the public dev.77 archive to the exact dev.135 ZIP over a local catalog. It verified 11,575 updated files and preserved the prepared record, settings and two memory-card files. The Windows and matching source archives are staged locally. Fresh setup used an isolated profile on the existing Windows account. A separate clean-account check and direct playback on the reported older hardware remain open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
