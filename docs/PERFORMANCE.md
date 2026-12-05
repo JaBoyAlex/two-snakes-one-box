@@ -3100,6 +3100,25 @@ Five 32-second offscreen Tower A traces used the dev.135 code, two logical proce
 
 Two further replays ran with a bounded burst of competing CPU work on each restricted processor. The longest VBlank intervals were 47.76 ms at 4× and 56.77 ms at 1×. In total, 21 of 22 gaps of at least 35 ms overlapped a burst. These traces place part of the pacing cost in host CPU scheduling at both scales. The earlier gaps above 100 ms and performance on physical GTX 1060 and 1070 systems remain open.
 
+#### CPU-saving settings under contention
+
+Eight 4× offscreen Direct3D 11 Tower A runs used the source-built Windows runner, a warm shader cache, two logical processors on distinct i5-11400 cores, and 16 bursts of competing CPU work per processor. The trials enabled cache batching and reduced video polling independently and together. Each setting was tested in both run orders. CPU time is normalized to the same 21.91 seconds of guest progress in all eight runs.
+
+| Settings | Process CPU time per guest second | Sustained game speed | 95th-percentile VBlank interval | Longest VBlank interval |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 1,268–1,334 ms | 99.90–100.35% | 17.50–19.94 ms | 43.71–45.10 ms |
+| Reduced polling | 1,186–1,280 ms | 99.82–100.35% | 17.80–19.60 ms | 45.38–46.28 ms |
+| Cache batching | 992–1,029 ms | 99.96–100.19% | 17.30–17.43 ms | 54.03–69.82 ms |
+| Both | 923–943 ms | 99.28–99.67% | 17.34–17.36 ms | 43.02–51.58 ms |
+
+Cache batching saved 21.8–22.8% process CPU by itself. Combining both settings saved 25.6–30.8%. All eight runs recorded normal shutdown, native dispatch, and zero interpreter fallback steps. Each single-setting pair matched at least 25.57 aligned seconds of DSP audio. One combined replay matched its control for 25.64 seconds. The other matched 99.51% of aligned bytes and 15.12 contiguous seconds. The existing settings remain experimental with the standard defaults.
+
+#### FIFO write cursor trial
+
+A private trial used the ordinary decoder's ownership of the FIFO write cursor to replace a locked atomic increment with a release store. MSVC generated an ordinary store in the revised path. In two opposite-order 4× Direct3D 11 Tower A pairs, process CPU cost rose from 1,309 to 1,310 ms per guest second and fell from 1,331 to 1,291 in the reverse pair. Video-thread cycle counts rose 0.5% and fell 6.9%. Both pairs matched at least 19.63 aligned seconds of DSP audio. The trial stays private while the CPU saving varies by run order.
+
+A separate copy probe checked a bounded MEM1 fast path for 32-byte FIFO reads. It took the direct path for 2,681,427 reads with ordinary scheduling and 2,660,491 with deterministic scheduling. All 1,305 sampled lookups matched the normal address lookup. The diagnostic counted pointer matches. A matched performance comparison of that path remains open.
+
 #### Direct3D 11 occlusion query allocation
 
 The runtime now creates occlusion query objects as the ring needs them. A diagnostic Tower A boot counted 512 calls to create query objects in the previous runner and zero in the updated runner with the game's normal settings. The aligned DSP output matched for 11.57 seconds. With queries enabled for a diagnostic run, the updated runner completed 321,080 Begin/End pairs and kept polling pending results. A failed creation and failures in both query-read paths each stopped further queries after one error, continued rendering at original pace and shut down normally. The blocking read keeps retrying while Direct3D returns `S_FALSE`. [Direct3D 11 query return values](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata)

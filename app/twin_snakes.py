@@ -518,6 +518,10 @@ def play(args, runtime, data, log):
             run(command, log, code=25, env=env)
             return
 
+        core_settings = performance_report.requested_core_settings(user / 'Config/Dolphin.ini')
+        if core_settings:
+            settings['requested_core_settings'] = core_settings
+
         with tempfile.TemporaryDirectory(prefix='two-snakes-performance-') as directory:
             stop = Event()
             samples = performance_report.new_sample_buffer()

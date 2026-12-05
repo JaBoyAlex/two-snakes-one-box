@@ -1,6 +1,7 @@
 """Collect a bounded, shareable summary from the runtime's local status file."""
 
 from collections import deque
+from configparser import ConfigParser, Error as ConfigError
 import json
 import math
 import os
@@ -44,6 +45,33 @@ def report_settings(config):
         'requested_resolution': (resolution
                                  if re.fullmatch(r'auto|[0-9]{1,5}x[0-9]{1,5}', resolution) else None),
     }
+
+
+def requested_core_settings(path):
+    config = ConfigParser(interpolation=None, strict=False)
+    try:
+        config.read(path, encoding='utf-8-sig')
+    except (ConfigError, UnicodeError):
+        return {}
+    if not config.has_section('Core'):
+        return {}
+
+    core = config['Core']
+    values = {}
+    for key, name in (
+        ('CPUThread', 'separate_cpu_and_video_threads'),
+        ('SyncGPU', 'synchronize_gpu'),
+        ('TwinSnakesCacheBatching', 'cpu_cache_batching'),
+        ('TwinSnakesReducedVideoPolling', 'reduced_video_polling'),
+        ('TwinSnakesReducedFifoWrites', 'reduced_fifo_writes'),
+    ):
+        value = core.get(key, '').strip().lower()
+        if value in ('true', 'false'):
+            values[name] = value == 'true'
+    scheduling = core.get('GPUDeterminismMode', '').strip().lower()
+    if scheduling in ('auto', 'none', 'fake-completion'):
+        values['gpu_determinism_mode'] = scheduling
+    return values
 
 
 def read_sample(status_path):

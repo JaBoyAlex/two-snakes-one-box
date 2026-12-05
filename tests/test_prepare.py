@@ -391,6 +391,16 @@ class PrepareTests(unittest.TestCase):
             self.assertNotIn('--automation-dir', run.call_args.args[0])
             (data / 'user/config.ini').write_text('performance_report=true\nbackend=D3D\nresolution=640x528\n',
                                                   encoding='utf-8')
+            core_settings = data / 'user/Config/Dolphin.ini'
+            core_settings.parent.mkdir()
+            core_settings.write_text('[Core]\nCPUThread = True\nSyncGPU = false\n'
+                                     'TwinSnakesCacheBatching = TRUE\n'
+                                     'TwinSnakesReducedVideoPolling = False\n'
+                                     f'TwinSnakesReducedFifoWrites = {data / "private"}\n'
+                                     'GPUDeterminismMode = fake-completion\n'
+                                     f'DefaultISO = {data / "private"}\n'
+                                     '[Other]\nTwinSnakesReducedFifoWrites = True\n',
+                                     encoding='utf-8-sig')
             twin_snakes.play(args, data, data, io.StringIO())
             self.assertIn('--status-dir', run.call_args.args[0])
             self.assertNotIn('--automation-dir', run.call_args.args[0])
@@ -399,6 +409,13 @@ class PrepareTests(unittest.TestCase):
         parsed = json.loads(payload)
         self.assertEqual(parsed['requested_backend'], 'Direct3D 11')
         self.assertEqual(parsed['requested_resolution'], '640x528')
+        self.assertEqual(parsed['requested_core_settings'], {
+            'separate_cpu_and_video_threads': True,
+            'synchronize_gpu': False,
+            'cpu_cache_batching': True,
+            'reduced_video_polling': False,
+            'gpu_determinism_mode': 'fake-completion',
+        })
         self.assertEqual(parsed['active_graphics_backend'], 'OpenGL')
         self.assertEqual(parsed['active_internal_resolution'], '1280x1056')
         self.assertEqual(parsed['samples_below_95_percent'], 1)
