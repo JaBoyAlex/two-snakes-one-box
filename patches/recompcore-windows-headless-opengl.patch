@@ -1,0 +1,164 @@
+diff --git a/Source/Core/DolphinNoGUI/Platform.h b/Source/Core/DolphinNoGUI/Platform.h
+--- a/Source/Core/DolphinNoGUI/Platform.h
++++ b/Source/Core/DolphinNoGUI/Platform.h
+@@ -51,6 +51,7 @@
+ 
+ #ifdef _WIN32
+   static std::unique_ptr<Platform> CreateWin32Platform();
++  static std::unique_ptr<Platform> CreateHeadlessOpenGLPlatform();
+ #endif
+ 
+ #ifdef __APPLE__
+diff --git a/Source/Core/DolphinNoGUI/PlatformHeadless.cpp b/Source/Core/DolphinNoGUI/PlatformHeadless.cpp
+--- a/Source/Core/DolphinNoGUI/PlatformHeadless.cpp
++++ b/Source/Core/DolphinNoGUI/PlatformHeadless.cpp
+@@ -3,6 +3,10 @@
+ 
+ #include <cstdio>
+ #include <thread>
++
++#ifdef _WIN32
++#include <windows.h>
++#endif
+ 
+ #include "Core/Core.h"
+ #include "Core/System.h"
+@@ -13,11 +17,53 @@
+ class PlatformHeadless final : public Platform
+ {
+ public:
++#ifdef _WIN32
++  explicit PlatformHeadless(bool use_wgl = false) : m_use_wgl(use_wgl) {}
++  ~PlatformHeadless() override;
++  bool Init() override;
++#endif
++
+   void SetTitle(const std::string& title) override;
+   void MainLoop() override;
+ 
+   WindowSystemInfo GetWindowSystemInfo() const override;
++
++#ifdef _WIN32
++private:
++  const bool m_use_wgl;
++  HWND m_wgl_window = nullptr;
++#endif
+ };
++
++#ifdef _WIN32
++constexpr wchar_t WGL_WINDOW_CLASS[] = L"ModernGekkoHeadlessWGL";
++
++PlatformHeadless::~PlatformHeadless()
++{
++  if (m_wgl_window)
++    DestroyWindow(m_wgl_window);
++}
++
++bool PlatformHeadless::Init()
++{
++  if (!m_use_wgl)
++    return true;
++
++  const HINSTANCE instance = GetModuleHandleW(nullptr);
++  WNDCLASSW window_class{};
++  window_class.style = CS_OWNDC;
++  window_class.lpfnWndProc = DefWindowProcW;
++  window_class.hInstance = instance;
++  window_class.lpszClassName = WGL_WINDOW_CLASS;
++  if (!RegisterClassW(&window_class) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
++    return false;
++
++  // WGL needs a device context even when the renderer has no visible window.
++  m_wgl_window = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, WGL_WINDOW_CLASS, L"",
++                                WS_POPUP, 0, 0, 640, 528, nullptr, nullptr, instance, nullptr);
++  return m_wgl_window != nullptr;
++}
++#endif
+ 
+ void PlatformHeadless::SetTitle(const std::string& title)
+ {
+@@ -30,6 +76,16 @@
+   {
+     UpdateRunningFlag();
+     Core::HostDispatchJobs(Core::System::GetInstance());
++#ifdef _WIN32
++    if (m_wgl_window)
++    {
++      MSG message;
++      while (PeekMessageW(&message, m_wgl_window, 0, 0, PM_REMOVE))
++        DispatchMessageW(&message);
++      MsgWaitForMultipleObjectsEx(0, nullptr, 100, QS_ALLINPUT, 0);
++      continue;
++    }
++#endif
+     std::this_thread::sleep_for(std::chrono::milliseconds(100));
+   }
+ }
+@@ -41,6 +97,12 @@
+   wsi.display_connection = nullptr;
+   wsi.render_window = nullptr;
+   wsi.render_surface = nullptr;
++#ifdef _WIN32
++  if (m_wgl_window)
++  {
++    wsi.render_surface = m_wgl_window;
++  }
++#endif
+   return wsi;
+ }
+ 
+@@ -50,3 +112,10 @@
+ {
+   return std::make_unique<PlatformHeadless>();
+ }
++
++#ifdef _WIN32
++std::unique_ptr<Platform> Platform::CreateHeadlessOpenGLPlatform()
++{
++  return std::make_unique<PlatformHeadless>(true);
++}
++#endif
+diff --git a/Source/Core/Common/GL/GLContext.cpp b/Source/Core/Common/GL/GLContext.cpp
+--- a/Source/Core/Common/GL/GLContext.cpp
++++ b/Source/Core/Common/GL/GLContext.cpp
+@@ -84,7 +84,8 @@
+     context = std::make_unique<GLContextAGL>();
+ #endif
+ #if defined(_WIN32)
+-  if (wsi.type == WindowSystemType::Windows)
++  if (wsi.type == WindowSystemType::Windows ||
++      (wsi.type == WindowSystemType::Headless && wsi.render_surface))
+     context = std::make_unique<GLContextWGL>();
+ #endif
+ #if defined(ANDROID)
+diff --git a/Source/Core/Common/GL/GLInterface/WGL.h b/Source/Core/Common/GL/GLInterface/WGL.h
+--- a/Source/Core/Common/GL/GLInterface/WGL.h
++++ b/Source/Core/Common/GL/GLInterface/WGL.h
+@@ -33,6 +33,7 @@
+   static bool CreatePBuffer(HDC onscreen_dc, int width, int height, HANDLE* pbuffer_handle,
+                             HDC* pbuffer_dc);
+ 
++  bool m_headless = false;
+   HWND m_window_handle = nullptr;
+   HANDLE m_pbuffer_handle = nullptr;
+   HDC m_dc = nullptr;
+diff --git a/Source/Core/Common/GL/GLInterface/WGL.cpp b/Source/Core/Common/GL/GLInterface/WGL.cpp
+--- a/Source/Core/Common/GL/GLInterface/WGL.cpp
++++ b/Source/Core/Common/GL/GLInterface/WGL.cpp
+@@ -192,7 +192,7 @@
+ 
+ bool GLContextWGL::IsHeadless() const
+ {
+-  return !m_window_handle;
++  return m_headless || !m_window_handle;
+ }
+ 
+ void GLContextWGL::SwapInterval(int interval)
+@@ -234,6 +234,7 @@
+     return false;
+ 
+   RECT window_rect = {};
++  m_headless = wsi.type == WindowSystemType::Headless;
+   m_window_handle = static_cast<HWND>(wsi.render_surface);
+   if (!GetClientRect(m_window_handle, &window_rect))
+     return false;

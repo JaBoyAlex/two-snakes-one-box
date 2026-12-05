@@ -73,7 +73,9 @@ Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to selec
 
 Use `--windowed Vulkan --compare-backend OGL` to compare Vulkan and OpenGL in both run orders. Use `D3D` for Direct3D 11. For cold-start comparisons, use the benchmark's fresh profiles without a shader cache seed.
 
-Use `--max-vblank-interval-ms MS` to fail a replay when its longest measured interval between emulated video fields exceeds the chosen limit. The option enables interval logging and checks the measurement after startup or checkpoint warmup. Render gaps are reported separately so a scene that holds an image can still pass the video-field check. Missing VBlank measurements fail the check. The Windows runner supports offscreen logging with Vulkan and Direct3D 11. Use a window for OpenGL on Windows.
+Use `--max-vblank-interval-ms MS` to fail a replay when its longest measured interval between emulated video fields exceeds the chosen limit. The option enables interval logging and checks the measurement after startup or checkpoint warmup. Render gaps are reported separately so a scene that holds an image can still pass the video-field check. Missing VBlank measurements fail the check.
+
+On Windows, the source-built runner supports offscreen timing with Vulkan, Direct3D 11, and OpenGL. The `--offscreen OGL` option uses a hidden WGL window for driver rendering. Use `--windowed OGL` when testing desktop presentation, fullscreen, or monitor refresh.
 
 For hybrid runs, `summary.json` includes the runtime's shutdown counts for native dispatches, interpreter fallback steps and instruction fallback calls when the runner reports them. These are session totals that include startup. A missing shutdown report leaves the counters unavailable.
 

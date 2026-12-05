@@ -3240,6 +3240,14 @@ If the initial persistent mapping fails, the staging allocator releases the firs
 
 Four short Tower A replays used a private hidden WGL surface. The fault-injection runs recovered from 51 rejected maps, exercised 51 streaming buffers with persistent staging disabled, or recovered from 17 failed fence waits. All advanced native gameplay and exited normally. Sustained guest speed was 98.88–101.78% including the control. Each run matched the control over its full aligned DSP overlap. This covers the local RTX 3060 Ti driver and simulates missing capabilities and failed calls. Physical older hardware and windowed display timing remain open.
 
+#### Offscreen OpenGL pacing on Windows
+
+The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.
+
+The preliminary hidden-window build still used desktop presentation. One of its two 4× replays slowed to 67.30% game speed with a 228.83 ms VBlank interval. With desktop presentation removed, two opposite-order pairs held 98.93–100.60% at 1× and 94.54–98.94% at 4×. Maximum VBlank intervals were 30.88–36.12 ms at 1× and 25.20–57.57 ms at 4×. All four used the same shader-cache seed, one logical processor on each of two i5-11400 cores and the local RTX 3060 Ti. All exited normally with native dispatch and zero interpreter fallbacks. One pair matched 17.65 seconds of aligned DSP audio sample for sample. The slower 4× run matched 10.20 contiguous seconds against its paired 1× control. The initial 67% slowdown did not recur in the offscreen renderer. Driver behavior in a visible window and performance on the reported older GPUs remain open.
+
+The same runner passed 12 offscreen OpenGL Dock pause, restore and resume cycles. Vulkan, Direct3D 11 and Null each completed a short Tower A replay, wrote timing logs and shut down normally with native dispatch and zero interpreter fallbacks.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
