@@ -6,7 +6,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from benchmark_frame_readiness import Frame, audit_intermediate_images, evaluate, read_frames, schedule
+from benchmark_frame_readiness import (
+    Frame, audit_intermediate_images, compare_delivery, evaluate, read_frames, schedule,
+)
 
 
 def frame(lane, sequence, tick, observed, digest):
@@ -55,6 +57,36 @@ class FrameReadinessTests(unittest.TestCase):
             {'buffer_ms': 1, 'missed_input_deadlines': 1, 'image_changes': 1},
             {'buffer_ms': 4, 'missed_input_deadlines': 0, 'image_changes': 3},
         ])
+
+    def test_delivery_skips_a_late_pose_without_skipping_an_original(self):
+        native_0 = frame(0, 0, 0, 0, 'a')
+        late_pose = frame(1, 1, 1, 3500, 'b')
+        native_1 = frame(0, 1, 2, 2500, 'c')
+        on_time_pose = frame(1, 2, 3, 5000, 'd')
+        native_2 = frame(0, 2, 4, 5200, 'e')
+        selected = [native_0, late_pose, native_1, native_1, on_time_pose, native_2]
+        report, = compare_delivery(selected, 1000, [1], 0)
+        wait = report['wait_for_poses']
+        skip = report['skip_late_poses']
+        self.assertEqual(wait['native_submissions'], 3)
+        self.assertEqual(skip['native_submissions'], 3)
+        self.assertEqual(wait['pose_submissions'], 2)
+        self.assertEqual(skip['pose_submissions'], 1)
+        self.assertEqual(skip['skipped_late_poses'], 1)
+        self.assertEqual(wait['refresh_slots'], 7)
+        self.assertEqual(skip['refresh_slots'], 6)
+        self.assertLess(skip['median_native_source_age_ms'], wait['median_native_source_age_ms'])
+
+    def test_delivery_can_retime_poses_after_a_delayed_original(self):
+        selected = [frame(0, 0, 0, 0, 'a'), frame(1, 1, 1, 2000, 'b'),
+                    frame(0, 1, 2, 4000, 'c'), frame(1, 2, 3, 5000, 'd'),
+                    frame(0, 2, 4, 5500, 'e')]
+        report, = compare_delivery(selected, 1000, [0], 0)
+        self.assertEqual(report['skip_late_poses']['pose_submissions'], 0)
+        retimed = report['retime_after_native_delay']
+        self.assertEqual(retimed['pose_submissions'], 1)
+        self.assertEqual(retimed['native_submissions'], 3)
+        self.assertEqual(retimed['refresh_slots'], 7)
 
     def test_pose_images_are_compared_with_both_native_neighbors_and_each_other(self):
         frames = {(0, 0): frame(0, 0, 0, 0, 'a')}

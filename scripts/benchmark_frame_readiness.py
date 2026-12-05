@@ -9,6 +9,7 @@ from fractions import Fraction
 import json
 import math
 from pathlib import Path
+from statistics import median
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,69 @@ def evaluate(selected, refresh_hz, buffers_ms, margin_ms, *, native_frames=None)
     return report
 
 
+def compare_delivery(selected, refresh_hz, buffers_ms, margin_ms):
+    """Model whether waiting for a late pose delays subsequent original frames."""
+    period_us = 1_000_000 / Fraction(refresh_hz)
+    margin_us = 1000 * Fraction(str(margin_ms))
+    with_images = all(frame.image_key is not None for frame in selected)
+
+    def deliver(origin, *, skip_late_poses, retime_after_native_delay=False):
+        next_slot = 0
+        schedule_delay = 0
+        omitted = 0
+        submissions = 0
+        native_ages = []
+        image_changes = 0
+        previous_image = None
+        previous = None
+        for target, frame in enumerate(selected):
+            # A higher output refresh rate can select one rendered image more than once.
+            if frame == previous:
+                continue
+            previous = frame
+            scheduled_slot = target + schedule_delay
+            ready_slot = math.ceil((frame.observed_us + margin_us - origin) / period_us)
+            slot = max(scheduled_slot, next_slot, ready_slot)
+            if skip_late_poses and frame.lane != 0 and slot > scheduled_slot:
+                omitted += 1
+                continue
+            if frame.lane == 0:
+                native_ages.append(origin + slot * period_us - frame.source_us)
+                if retime_after_native_delay:
+                    schedule_delay = slot - target
+            if previous_image is not None and frame.image_key != previous_image:
+                image_changes += 1
+            previous_image = frame.image_key
+            submissions += 1
+            next_slot = slot + 1
+
+        refresh_slots = max(len(selected), next_slot)
+        result = {
+            'native_submissions': len(native_ages),
+            'pose_submissions': submissions - len(native_ages),
+            'skipped_late_poses': omitted,
+            'refresh_slots': refresh_slots,
+            'refreshes_without_submissions': refresh_slots - submissions,
+            'median_native_source_age_ms': round(float(median(native_ages)) / 1000, 3),
+        }
+        if with_images:
+            rate = image_changes * refresh_hz / max(1, refresh_slots - 1)
+            result['distinct_images_per_second'] = round(float(rate), 3)
+        return result
+
+    reports = []
+    for delay_ms in buffers_ms:
+        origin = selected[0].source_us + 1000 * Fraction(str(delay_ms))
+        reports.append({
+            'buffer_ms': delay_ms,
+            'wait_for_poses': deliver(origin, skip_late_poses=False),
+            'skip_late_poses': deliver(origin, skip_late_poses=True),
+            'retime_after_native_delay': deliver(origin, skip_late_poses=True,
+                                                 retime_after_native_delay=True),
+        })
+    return reports
+
+
 def audit_intermediate_images(frames, first_sequence, *, pose_count=2):
     last_sequence = max(sequence for lane, sequence in frames if lane == 0)
     report = {
@@ -164,6 +228,8 @@ def main():
     parser.add_argument('--timing-only', action='store_true', help='measure deadlines without image hashes')
     parser.add_argument('--attribute-misses', action='store_true',
                         help='report where each missed frame was held up')
+    parser.add_argument('--compare-delivery', action='store_true',
+                        help='model waiting for late poses versus skipping them while preserving selected originals')
     parser.add_argument('--refresh-hz', type=parse_refresh_hz, default=165,
                         help='output cadence as an integer, decimal, or ratio such as 120000/1001')
     parser.add_argument('--guest-tick-hz', type=int, default=486_000_000)
@@ -199,6 +265,8 @@ def main():
         native_frames = {seq: frame for (lane, seq), frame in frames.items() if lane == 0}
     result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms,
                       native_frames=native_frames)
+    if args.compare_delivery:
+        result['delivery'] = compare_delivery(selected, args.refresh_hz, buffers, args.margin_ms)
     if not args.timing_only:
         result['intermediate_image_audit'] = audit_intermediate_images(
             frames, args.first_sequence, pose_count=args.pose_count)
