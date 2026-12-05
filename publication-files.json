@@ -75,6 +75,7 @@
   "patches/recompcore-jit-move-ranges.patch",
   "patches/recompcore-llvm-region-check.patch",
   "patches/recompcore-opengl-cache-batch-limit.patch",
+  "patches/recompcore-opengl-staging-fence-recovery.patch",
   "patches/recompcore-paired-single-sse2.patch",
   "patches/recompcore-reduced-fifo-writes.patch",
   "patches/recompcore-reduced-video-polling.patch",
