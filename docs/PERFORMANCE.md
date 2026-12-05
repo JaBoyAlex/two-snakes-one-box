@@ -2920,6 +2920,18 @@ The first detailed run timed out in the private image collector. A rerun with a 
 
 A private test targeted only writes that change the BP mask for the next register write. It allowed those writes to keep vertices queued until an ordinary draw-state change. Two comparisons gave both workers the same live packets and rendered the same 0.5 pose, then reversed the candidate and control lanes. Each pair matched all 960 full-image hashes and replay timestamps. The second run instrumented the changed-mask branch and observed zero visits in both workers, so the route did not exercise the proposed fast path. The optimization stays private. The larger BP cost still needs to be attributed to register handling, draw flushes and framebuffer copies.
 
+#### Reusing adjacent snapshot comparisons
+
+A private command recorder tried keeping one contiguous interval that was already equal to the immutable frame snapshot. It skipped reads contained in that interval and invalidated it after an overlapping immediate update. A synthetic test matched emitted updates and final memory against the ordinary resolver on 2.5 million reads. The replay also checked one in 256 skipped reads against the snapshot.
+
+Four order-reversed 960-frame Dock replays used 1× Vulkan, one midpoint worker and four shared i5-11400 cores. All matched the reference on 960 sampled player states and at least 34.65 aligned seconds of DSP audio. The trial skipped 3.52 million range lookups per replay and reduced exact comparisons from 25.79 million to 22.98 million. Resolving dependency data took 4.140–4.141 seconds in the trial and 4.034–4.137 seconds in the controls. Late midpoint availability stayed at 9.85–9.87 ms after the original image, compared with 9.84–9.88 ms for ordinary comparisons. All four late segments held 99.92–100.00% guest speed and kept the original guest clock.
+
+At a modeled 119.88 Hz and 35 ms reserve, the trial missed eight and 91 of 959 late refresh deadlines. The controls missed 33 and 88. When original images arrived on time, some misses occurred before the worker acquired the commands and others occurred during replay and readback. At 50 ms, misses ranged from zero to 51. The recorder keeps the ordinary comparisons. These measurements cover offscreen image delivery.
+
+#### Texture-only copies in the Dock pose worker
+
+Two Vulkan workers replayed the same 960 command packets at the same midpoint fraction. One worker used texture-only XFB copies. Its median time from original image to observed midpoint fell from 10.59 to 9.94 ms over the late route, and all 960 replay timestamps matched. The original worker published 960 distinct image hashes. The texture-only worker published the same hash for all 960 images despite reaching the same geometry commands. The image channel reads the XFB bytes from guest memory, so it needs a GPU texture source before it can use texture-only copies. Both lanes drained and the original game process completed the route and shut down normally.
+
 #### Draw flushes and framebuffer copies during Dock replay
 
 A lighter probe timed draw flushes and framebuffer copies on every sixteenth frame, with one midpoint worker at 1× Vulkan on four physical cores. In the 30 late-route samples, 128,079 of 596,235 raster writes (21.5%) reached the renderer's state-update path. The others returned on the existing no-change check. Flushes with queued vertices took a median 1.10 ms per sampled field and accounted for 22.2% of late decoder time. The eight framebuffer copy commands per sampled field took a median 1.14 ms and accounted for another 23.2%. These timings use disjoint scopes. Sampled texture invalidation and palette operations accounted for less than 1%.
