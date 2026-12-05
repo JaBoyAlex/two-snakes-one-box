@@ -11,10 +11,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Event, Thread
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from discs import DiscError, inspect_iso, validate_pair
+import performance_report
 from rel_image import link_rel_image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -507,7 +509,35 @@ def play(args, runtime, data, log):
     player_lock = nullcontext() if args.headless else file_lock(
         user_data_directory() / 'player.lock', 'Twin Snakes is already running.')
     with player_lock:
-        run(command, log, code=25, env=env)
+        if args.automation_dir or args.headless:
+            run(command, log, code=25, env=env)
+            return
+
+        settings = performance_report.report_settings(config.read_text(encoding='utf-8', errors='replace'))
+        if not settings.pop('enabled'):
+            run(command, log, code=25, env=env)
+            return
+
+        with tempfile.TemporaryDirectory(prefix='two-snakes-performance-') as directory:
+            stop = Event()
+            samples = performance_report.new_sample_buffer()
+            collector = Thread(target=performance_report.collect,
+                               args=(Path(directory) / 'status.txt', samples, stop))
+            collector.start()
+            completed = False
+            try:
+                run([*command, '--automation-dir', directory], log, code=25, env=env)
+                completed = True
+            finally:
+                stop.set()
+                collector.join()
+                try:
+                    atomic_json(data / 'logs/performance-report.json', {
+                        'format': 1, 'boot_disc': args.boot_disc, 'exited_normally': completed,
+                        **settings, **performance_report.host_info(), **performance_report.summarize(samples),
+                    })
+                except OSError as exc:
+                    log.write(f'Could not write performance report: {exc}\n')
 
 
 def main():

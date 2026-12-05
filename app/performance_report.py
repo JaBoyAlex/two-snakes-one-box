@@ -1,0 +1,129 @@
+"""Collect a bounded, shareable summary from the runtime's local status file."""
+
+from collections import deque
+import math
+import os
+import platform
+import re
+import statistics
+import time
+from typing import NamedTuple
+
+
+class Sample(NamedTuple):
+    host_time: float
+    guest_ticks: int
+    frames: int
+    presents: int
+    throttle: int
+    speed: float
+    fps: float
+
+
+PAUSED = object()
+
+
+def report_settings(config):
+    settings = {}
+    for line in config.splitlines():
+        key, separator, value = line.partition('=')
+        if separator:
+            name = key.strip().lower()
+            settings['backend' if name == 'graphics_backend' else name] = value.strip().lower()
+    backend = settings.get('backend', 'vulkan')
+    resolution = settings.get('resolution', '')
+    return {
+        'enabled': settings.get('performance_report') == 'true',
+        'requested_backend': {'vulkan': 'Vulkan', 'd3d': 'Direct3D 11', 'ogl': 'OpenGL',
+                              'opengl': 'OpenGL'}.get(backend),
+        'requested_resolution': (resolution
+                                 if re.fullmatch(r'auto|[0-9]{1,5}x[0-9]{1,5}', resolution) else None),
+    }
+
+
+def read_sample(status_path):
+    try:
+        values = dict(line.split('=', 1) for line in status_path.read_text(encoding='utf-8').splitlines()
+                      if '=' in line)
+        if values.get('state') == 'paused':
+            return PAUSED
+        if values.get('state') != 'running' or values.get('booted') != '1':
+            return None
+        ticks, frames, presents, clock = (int(values[key]) for key in
+                                          ('guest_ticks', 'frame_count', 'present_count', 'throttle_clock_hz'))
+        speed, fps = (float(values[key]) for key in ('speed', 'fps'))
+        if min(ticks, frames) <= 0 or min(presents, clock) < 0:
+            return None
+        if not all(math.isfinite(value) and value >= 0 for value in (speed, fps)):
+            return None
+        return Sample(time.monotonic(), ticks, frames, presents, clock, speed, fps)
+    except (OSError, UnicodeError, ValueError, KeyError):
+        return None
+
+
+def collect(status_path, samples, stop):
+    paused = False
+    while not stop.wait(0.5):
+        sample = read_sample(status_path)
+        if sample is PAUSED:
+            paused = True
+            continue
+        if sample is None:
+            continue
+        if samples:
+            last = samples[-1]
+            # Do not aggregate across resets, pause gaps or throttle setting changes.
+            if (paused or sample.host_time - last.host_time > 1.5 or sample.throttle != last.throttle
+                    or any(current < previous for current, previous in zip(sample[1:4], last[1:4]))):
+                samples.clear()
+        paused = False
+        samples.append(sample)
+
+
+def summarize(samples):
+    result = {'samples': len(samples)}
+    if len(samples) < 2:
+        return result
+    first, last = samples[0], samples[-1]
+    seconds = last.host_time - first.host_time
+    speeds = [sample.speed for sample in samples]
+    last_advance = first
+    longest_pause = 0.0
+    for sample in samples:
+        if sample.guest_ticks != last_advance.guest_ticks:
+            last_advance = sample
+        longest_pause = max(longest_pause, sample.host_time - last_advance.host_time)
+    result.update({
+        'sample_seconds': round(seconds, 2),
+        'rendered_frames_per_second': round((last.frames - first.frames) / seconds, 2),
+        'presents_per_second': round((last.presents - first.presents) / seconds, 2),
+        'median_reported_render_fps': round(statistics.median(sample.fps for sample in samples), 2),
+        'samples_below_95_percent': sum(speed < 0.95 for speed in speeds),
+        'median_game_speed_percent': round(100 * statistics.median(speeds), 2),
+        'minimum_game_speed_percent': round(100 * min(speeds), 2),
+        'guest_clock_hz': round((last.guest_ticks - first.guest_ticks) / seconds),
+        'throttle_clock_hz': last.throttle,
+        'longest_guest_pause_seconds': round(longest_pause, 2),
+    })
+    return result
+
+
+def host_info():
+    info = {'os': platform.system(), 'os_release': platform.release(), 'os_version': platform.version(),
+            'architecture': platform.machine(), 'logical_processors': os.cpu_count()}
+    if os.name == 'nt':
+        import winreg
+
+        try:
+            path = r'HARDWARE\DESCRIPTION\System\CentralProcessor\0'
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+                brand, _ = winreg.QueryValueEx(key, 'ProcessorNameString')
+                if isinstance(brand, str):
+                    info['cpu'] = brand.strip()
+        except OSError:
+            pass
+    return info
+
+
+def new_sample_buffer():
+    return deque(maxlen=120)

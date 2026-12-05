@@ -285,6 +285,30 @@
       ]
     },
     {
+      "id": "performance_report",
+      "label": "Save a performance report",
+      "group": "Video",
+      "advanced": true,
+      "help": "Writes a shareable summary of recent game speed and rendered frames to logs/performance-report.json when you quit. Nothing is uploaded.",
+      "defaults": {
+        "performance_report": "false"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "performance_report": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "performance_report": "true"
+          }
+        }
+      ]
+    },
+    {
       "id": "crt_gamma_correction",
       "label": "CRT gamma correction",
       "group": "Video",

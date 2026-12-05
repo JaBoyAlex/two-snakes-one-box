@@ -1,11 +1,12 @@
 import hashlib
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 from discs import DiscError
@@ -354,6 +355,60 @@ class PrepareTests(unittest.TestCase):
             with patch.object(twin_snakes, 'run') as run:
                 twin_snakes.play(args, self.root, second, None)
                 run.assert_called_once()
+
+    def test_performance_report_is_opt_in_and_excludes_raw_status(self):
+        data = self.root
+        self.write_extraction(data / 'disc1')
+        (data / 'disc1.dll').write_bytes(b'module')
+        (data / 'link.complete').touch()
+        twin_snakes.atomic_json(data / 'prepared.json', {'discs': [
+            {'root': 'disc1', 'dol': 'disc1/sys/main.dol', 'module': 'disc1.dll',
+             'metadata': {'dol_sha256': self.disc.dol_sha256}},
+        ]})
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=False,
+                               automation_dir=None)
+        report_module = twin_snakes.performance_report
+        output = data / 'logs/performance-report.json'
+
+        def collect(path, samples, stop):
+            status = ('state=running\nbooted=1\nframe_count=60\npresent_count=120\n'
+                      'guest_ticks=486000000\nthrottle_clock_hz=486000000\nspeed=1\nfps=60\n'
+                      f'last_error={data / "private"}\n')
+            path.write_text(status, encoding='utf-8')
+            with patch.object(report_module.time, 'monotonic', return_value=1.0):
+                samples.append(report_module.read_sample(path))
+            path.write_text(status.replace('speed=1', 'speed=0.8'), encoding='utf-8')
+            with patch.object(report_module.time, 'monotonic', return_value=2.0):
+                samples.append(report_module.read_sample(path))
+
+        with (patch.object(twin_snakes, 'user_data_directory', return_value=data / 'profile'),
+              patch.object(twin_snakes, 'run') as run,
+              patch.object(report_module, 'collect', side_effect=collect)):
+            twin_snakes.play(args, data, data, io.StringIO())
+            self.assertFalse(output.exists())
+            self.assertNotIn('--automation-dir', run.call_args.args[0])
+            (data / 'user/config.ini').write_text('performance_report=true\nbackend=D3D\nresolution=640x528\n',
+                                                  encoding='utf-8')
+            twin_snakes.play(args, data, data, io.StringIO())
+            self.assertIn('--automation-dir', run.call_args.args[0])
+            self.assertFalse(Path(run.call_args.args[0][-1]).exists())
+        payload = output.read_text(encoding='utf-8')
+        parsed = json.loads(payload)
+        self.assertEqual(parsed['requested_backend'], 'Direct3D 11')
+        self.assertEqual(parsed['samples_below_95_percent'], 1)
+        self.assertEqual(parsed['longest_guest_pause_seconds'], 1)
+        self.assertNotIn('private', payload)
+
+    def test_performance_sampling_starts_a_new_window_after_pause(self):
+        report = twin_snakes.performance_report
+        active = report.Sample(1.0, 486_000_000, 30, 60, 486_000_000, 1.0, 30)
+        resumed = active._replace(host_time=2.0, guest_ticks=730_000_000, frames=45, presents=90)
+        samples = report.new_sample_buffer()
+        stop = Mock()
+        stop.wait.side_effect = [False, False, False, True]
+        with patch.object(report, 'read_sample', side_effect=[active, report.PAUSED, resumed]):
+            report.collect(None, samples, stop)
+        self.assertEqual(list(samples), [resumed])
 
     def test_play_offers_setup_again_after_cache_damage(self):
         rel_bytes = b'test REL'
