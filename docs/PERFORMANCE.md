@@ -343,6 +343,23 @@ Two opposite-order pairs per scene ran offscreen with separate CPU and video thr
 
 The trial held 98.69–100.04% of normal game speed in Tower A and 100.31–100.43% in Ocelot. Both Tower A pairs matched at least 24.58 seconds of aligned DSP output. One Ocelot pair matched all 29.67 aligned seconds. The other differed on 289 sample frames over 14.92 ms and matched an earlier control for all 28.90 aligned seconds. Most of the Ocelot CPU saving was outside the emulation thread. The runtime keeps the current conversion pending a repeatable CPU-thread gain and better Tower A pacing.
 
+#### Unrolling x64 paired-register transfers
+
+An x64 trial transferred eight floating-point registers per synchronization loop iteration. Each register pair used the same SSE2 unpack operations as before. A compiled check compared both directions and a round trip across 100,000 complete register files. Every lane bit matched, including signed zero and NaN payloads. Two versions of the unrolled loop produced identical compiled instructions.
+
+Two opposite-order pairs per scene used one logical processor on each of two i5-11400 cores, 1× offscreen rendering on the RTX 3060 Ti, and the same cache, cache batching and reduced-polling settings. The readings cover 17.95 aligned guest seconds at Tower A and 17.63 in Ocelot.
+
+| Scene and backend | Process CPU ms per guest second, control → updated | Emulation-thread cycles saved by pair |
+| --- | --- | --- |
+| Tower A, Direct3D 11 | 907 → 896 and 910 → 898 | 1.6% and 0.5% |
+| Ocelot, Vulkan | 749 → 746 and 851 → 753 | 2.2% and 9.2% |
+
+The slower Ocelot control held 97.63% game speed and had three VBlank gaps above 50 ms, including a 252.52 ms gap. Its paired saving includes that run-to-run variation. The updated runs held 99.38–99.47% game speed with no samples below 95% and no VBlank gaps above 50 ms. All eight replays dispatched native code with zero interpreter fallback steps and shut down normally. Every pair matched its full aligned DSP overlap, at least 21.38 seconds. These runs measure renderer and guest timing on the local machine.
+
+The regular Windows build compiled the trial, and the source audit matched 40 pinned checkouts and their patches. A second comparison disabled both optional CPU settings. With 11.91 aligned guest seconds in Tower A, process CPU cost rose from 1,415 to 1,445 ms per guest second in one pair and from 1,288 to 1,375 in reverse order. The longest VBlank intervals rose from 42.94 to 89.53 ms and from 23.42 to 80.39 ms. The trial held 99.85–100.40% game speed. The regular source keeps the original loop because both stock-settings Tower A comparisons took more CPU and had longer stalls.
+
+The stock-settings Ocelot trial used 816 ms of CPU per guest second, compared with 832 in its control. Both recordings matched earlier controls across the full available overlap, at least 15.76 seconds, with the two previously observed audio variants. Both Tower A pairs matched at least 15.60 aligned DSP seconds exactly. All stock-settings runs restored the checkpoint, dispatched native code with zero interpreter fallback steps and shut down normally. [Earlier Ocelot audio comparison](PERFORMANCE.md#gpu-texture-decoding-in-the-ocelot-encounter)
+
 #### Skipping redundant x64 floating-point control writes
 
 A private build compared the full host MXCSR register with the value requested by the guest before writing it. The comparison includes the exception flags, which the current code clears when applying a mode. A native check covered every writable 16-bit MXCSR value on the i5-11400, all four guest rounding modes and both non-IEEE mode settings. All 524,288 results matched the existing setter. A short microbenchmark of repeated identical modes varied by run order. Alternating modes took about 3.4 ns per call in the trial and 3.0 ns in the control.
