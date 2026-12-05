@@ -158,6 +158,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-cache-bat-translation.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-cache-batch-limit.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-staging-fence-recovery.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-staging-allocation.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-register-sync.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-x64-condition-register.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-shader-progress.patch')
