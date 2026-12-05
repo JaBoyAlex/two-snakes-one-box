@@ -88,6 +88,7 @@
   "patches/recompcore-throttle-clock.patch",
   "patches/recompcore-twin-snakes-cache-batching.patch",
   "patches/recompcore-twin-snakes-codec-shortcut.patch",
+  "patches/recompcore-twin-snakes-controller-chord.patch",
   "patches/recompcore-twin-snakes-controller-port.patch",
   "patches/recompcore-twin-snakes-idle.patch",
   "patches/recompcore-twin-snakes-crt-gamma.patch",

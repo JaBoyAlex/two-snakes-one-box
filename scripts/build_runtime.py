@@ -141,6 +141,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-win32-client-extent.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-diagnostics.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-swapchain-recovery.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-controller-chord.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-skip-intro.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-cutscene-framing.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-crt-gamma.patch')

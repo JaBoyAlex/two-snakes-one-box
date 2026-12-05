@@ -37,7 +37,7 @@ See [BUILDING.md](docs/BUILDING.md) for the source workflow, [STATUS.md](docs/ST
 
 Standalone and RecompLauncher launches use the same controller setup. The Windows runtime automatically maps the first recognized SDL gamepad to port 1, uses a saved GameCube controller profile if one exists, and falls back to the keyboard when no gamepad is available. Physical XInput buttons and automatic reassignment after reconnect have been verified on Windows. Other controller types still need hardware testing.
 
-On Windows dev.34 and later, press **F2** or choose **File → Controller Port 1 / 4** to move the current mapping between ports during play. The shortcut needs a standard emulated GameCube controller on port 1 and an available port 4. Each new session starts with the configured port assignments.
+Psycho Mantis reads your inputs from controller port 1 to dodge your attacks. When he starts dodging, press **F2** to move your controller to virtual port 4. In the current source build, you can also press both stick buttons together (**L3 + R3**) on a compatible gamepad. Use the same shortcut again after the fight to switch back. On Windows, **File → Controller Port 1 / 4** also works. The shortcut needs a standard emulated GameCube controller on port 1 and an available port 4. Each new session starts with the configured port assignments.
 
 Windows x64 is the first target. Linux and macOS packaging will follow verified builds on those platforms.
 
