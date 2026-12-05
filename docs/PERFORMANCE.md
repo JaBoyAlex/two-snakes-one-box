@@ -2880,6 +2880,21 @@ Two further runs added one refresh of reserve whenever an original missed its de
 
 Use `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --pose-count 1 --refresh-hz 120000/1001 --first-sequence 480 --buffer-ms 35 --compare-delivery` on a private midpoint readiness capture to model the trade-off on the same input. It reports original and pose submissions, skipped poses, distinct image changes per second, and median original-image age. It compares waiting for poses, skipping past fixed deadlines, and adjusting future deadlines after a delayed original. Monitor delivery still needs a live measurement.
 
+#### Where Dock midpoint time goes
+
+Two more 1× Vulkan runs traced the same offscreen route with four shared physical cores and one midpoint worker. A third run used the same binary with tracing disabled. These runs drained every image. Host load varied, with game speed of 58.37% and 91.69% in the traced runs and 71.57% in the control over fields 480–945. The cost of tracing and timing on an idle host remain unmeasured.
+
+| Stage, fields 480–959 | Median across the traced runs |
+| --- | ---: |
+| Original framebuffer readback to worker acquiring commands | 5.40–7.44 ms |
+| Shared packet header decoding | Under 0.001 ms |
+| Graphics command replay through midpoint readback | 6.10–8.37 ms |
+| Midpoint readback to consumer observation | 0.14–0.20 ms |
+
+On every sixteenth field, the worker also timed the memory updates interleaved with graphics commands. Those copies took a median 0.04–0.06 ms. On the producer side, resolving dependencies and emitting updates took 4.64–6.53 seconds across the 959 shared packets. That accounts for 98% of the measured time inside the producer's packet-writing call. The replay interval includes any GPU wait inside the commands. Timing Vulkan staging and stream-buffer waits would distinguish GPU stalls from CPU work in command replay.
+
+All three runs drained 960 original and 960 midpoint images, matched all 960 player samples and at least 25.67 contiguous seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallback steps. The control and first trace matched all 960 full-image hashes in each lane. The control and second trace matched 938 hashes in each lane and 958 midpoint timestamps.
+
 #### Released runtime baseline for the older-PC reports
 
 The dev.77 manifest defaults to 1× internal resolution and Vulkan. On the i5-11400 and RTX 3060 Ti test system, the packaged runner replayed the Disc 2 Tower A checkpoint offscreen at original cadence. Two opposite-order 1× and 4× Vulkan pairs held 99.49–100.38% game speed and drew 59.52–60.05 frames per second. None of the 420 speed samples fell below 95%. Across the common 25.98 guest seconds, process CPU time was about 1,438 ms per guest second at 1× and 1,423–1,483 ms at 4×. All four runs recorded native dispatch and zero interpreter fallbacks.
