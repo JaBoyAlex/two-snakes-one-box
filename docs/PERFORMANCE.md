@@ -2940,6 +2940,14 @@ Two further runs reversed the order of the Vulkan workers while comparing a reus
 
 All three runs matched 960 player-state samples and their guest ticks against the original-cadence reference. After alignment, all overlapping DSP audio bytes matched, covering 33.32–34.21 seconds of continuous audio.
 
+#### Waiting at the end of the Dock replay packet
+
+The private deferred variant queued the RGBA copy before the normal headless Vulkan submission, processed the rest of the replay packet, then waited for the staging buffer before publication. Two runs swapped the synchronous and deferred workers. All 960 image hashes and guest ticks matched in each run. The late samples showed about 0.10 ms of CPU work between queuing the copy and waiting. The deferred worker still spent a median 0.88–1.24 ms inside the staging wait, compared with 0.85–0.91 ms synchronously. The median time from original image to observed midpoint was 11.40–11.57 ms deferred and 11.28–11.34 ms synchronous. The late guest clock ran at 93.10–93.61% with both pose workers active on four shared cores.
+
+With one pose worker on the same affinity, the deferred run's late guest clock was 97.12%, compared with 95.12% for the synchronous run. The median time from original image to observed midpoint fell from 10.73 to 10.57 ms. Both runs matched all 960 original and midpoint image hashes, 960 sampled player states and the full aligned DSP overlap with the original-cadence reference, at least 34.27 seconds. A modeled 119.88 Hz schedule with a 35 ms starting buffer missed 705 of 959 late refresh inputs deferred and 795 synchronous. Late original images accounted for most misses in both runs. The GPU readback remains a private experiment.
+
+The guest-memory YUYV control used the same build, replay and affinity. It held 100.00% late guest speed, reached the consumer in 9.19 ms at the median and missed two of the 959 modeled late refresh inputs with a 35 ms buffer. It matched the same player-state reference and 34.82 contiguous seconds of DSP audio. The private Dock benchmark continues to use the guest-memory path for timing measurements. The refresh model uses offscreen readiness timestamps.
+
 #### Draw flushes and framebuffer copies during Dock replay
 
 A lighter probe timed draw flushes and framebuffer copies on every sixteenth frame, with one midpoint worker at 1× Vulkan on four physical cores. In the 30 late-route samples, 128,079 of 596,235 raster writes (21.5%) reached the renderer's state-update path. The others returned on the existing no-change check. Flushes with queued vertices took a median 1.10 ms per sampled field and accounted for 22.2% of late decoder time. The eight framebuffer copy commands per sampled field took a median 1.14 ms and accounted for another 23.2%. These timings use disjoint scopes. Sampled texture invalidation and palette operations accounted for less than 1%.
