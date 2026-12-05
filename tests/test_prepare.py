@@ -410,6 +410,26 @@ class PrepareTests(unittest.TestCase):
             report.collect(None, samples, stop)
         self.assertEqual(list(samples), [resumed])
 
+    def test_performance_report_reads_only_gpu_models_and_driver_versions(self):
+        report = twin_snakes.performance_report
+        values = [
+            {'Name': 'NVIDIA GeForce GTX 1060', 'DriverVersion': '31.0.15.5176',
+             'PNPDeviceID': 'PCI\\private-device-id'},
+            {'Name': 'Intel(R) HD Graphics 630', 'DriverVersion': None},
+            {'Name': 'C:\\private\\device', 'DriverVersion': '1.0'},
+        ]
+        result = SimpleNamespace(stdout=json.dumps(values))
+        with (patch.dict(report.os.environ, {'SystemRoot': 'C:\\Windows'}),
+              patch.object(report.subprocess, 'CREATE_NO_WINDOW', 0, create=True),
+              patch.object(report.subprocess, 'run', return_value=result) as run):
+            self.assertEqual(report.windows_graphics_adapters(), [
+                {'model': 'NVIDIA GeForce GTX 1060', 'driver_version': '31.0.15.5176'},
+                {'model': 'Intel(R) HD Graphics 630'},
+            ])
+            self.assertEqual(run.call_args.kwargs['timeout'], 4)
+            run.side_effect = report.subprocess.TimeoutExpired('powershell', 4)
+            self.assertEqual(report.windows_graphics_adapters(), [])
+
     def test_play_offers_setup_again_after_cache_damage(self):
         rel_bytes = b'test REL'
         rel_layout = {'path': 'game.rel', 'sha256': hashlib.sha256(rel_bytes).hexdigest()}

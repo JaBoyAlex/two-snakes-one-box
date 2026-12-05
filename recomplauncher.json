@@ -289,7 +289,7 @@
       "label": "Save a performance report",
       "group": "Video",
       "advanced": true,
-      "help": "Writes a shareable summary of recent game speed and rendered frames to logs/performance-report.json when you quit. Nothing is uploaded.",
+      "help": "Saves recent game speed, rendered frames, and available GPU and driver details to a local logs/performance-report.json when you quit.",
       "defaults": {
         "performance_report": "false"
       },

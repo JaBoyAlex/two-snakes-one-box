@@ -1,11 +1,13 @@
 """Collect a bounded, shareable summary from the runtime's local status file."""
 
 from collections import deque
+import json
 import math
 import os
 import platform
 import re
 import statistics
+import subprocess
 import time
 from typing import NamedTuple
 
@@ -108,6 +110,44 @@ def summarize(samples):
     return result
 
 
+def windows_graphics_adapters():
+    system_root = os.environ.get('SystemRoot')
+    if not system_root:
+        return []
+    powershell = os.path.join(system_root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    command = (
+        '[Console]::OutputEncoding = [Text.Encoding]::UTF8; '
+        'ConvertTo-Json -Compress -InputObject @(Get-CimInstance -ClassName Win32_VideoController '
+        '-Property Name,DriverVersion -ErrorAction Stop | Select-Object Name,DriverVersion)'
+    )
+    try:
+        output = subprocess.run([powershell, '-NoProfile', '-NonInteractive', '-Command', command],
+                                capture_output=True, encoding='utf-8-sig', check=True, timeout=4,
+                                creationflags=subprocess.CREATE_NO_WINDOW).stdout
+        devices = json.loads(output)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+    if not isinstance(devices, list):
+        return []
+
+    adapters = []
+    for device in devices:
+        if not isinstance(device, dict):
+            continue
+        name = device.get('Name')
+        if not isinstance(name, str):
+            continue
+        model = name.strip()
+        if not re.fullmatch(r'[\w ()+.,\[\]®™-]{1,120}', model):
+            continue
+        entry = {'model': model}
+        driver = device.get('DriverVersion')
+        if isinstance(driver, str) and re.fullmatch(r'\d{1,8}(?:\.\d{1,8}){1,4}', driver):
+            entry['driver_version'] = driver
+        adapters.append(entry)
+    return adapters
+
+
 def host_info():
     info = {'os': platform.system(), 'os_release': platform.release(), 'os_version': platform.version(),
             'architecture': platform.machine(), 'logical_processors': os.cpu_count()}
@@ -122,6 +162,9 @@ def host_info():
                     info['cpu'] = brand.strip()
         except OSError:
             pass
+        adapters = windows_graphics_adapters()
+        if adapters:
+            info['installed_graphics_adapters'] = adapters
     return info
 
 
