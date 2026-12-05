@@ -3001,6 +3001,19 @@ The source build exposes **CPU cache batching** as an opt-in RecompLauncher sett
 
 Two more opposite-order Tower A pairs used the staged runner at 1× in a Direct3D 11 window. Over 22.99 matched guest seconds, CPU cost fell from 1,524 to 1,185 ms per guest second in the first pair and from 1,481 to 1,165 in reverse order. All four held 99.98–100.20% game speed. Candidate render interval p95 was 16.73–16.80 ms versus 16.72–16.87 ms in the controls. Candidate maximum vertical blank intervals were 17.16–17.17 ms versus 19.60–22.33 ms. Both pairs matched the full aligned DSP overlap of at least 26.63 seconds. These are render and guest video timing measurements on the local i5-11400 and RTX 3060 Ti.
 
+#### Cache batching at Heliport and in the Raven fight
+
+The staged Windows runner compared standard and batched cache handling in opposite orders on a Heliport gameplay checkpoint and the active Vulcan Raven fight. All runs used 1× offscreen Vulkan with the same shader-cache seed and one logical processor on each of two physical i5-11400 cores. The runtime reported activation in all four batched runs. Across both scenes, all eight runs held 99.09–100.95% game speed and shut down with native dispatch and zero interpreter fallback steps.
+
+| Scene | Standard CPU ms per guest second, first and second order | Batched CPU ms per guest second, first and second order |
+| --- | ---: | ---: |
+| Heliport | 1,142 and 1,124 | 1,105 and 1,134 |
+| Vulcan Raven fight | 1,095 and 1,127 | 1,240 and 1,132 |
+
+Heliport matched the full aligned DSP overlap in both pairs, with at least 19.53 contiguous seconds. Raven audio matched for 4.47–4.60 contiguous seconds across all six pairings, including the two standard runs compared with each other. The later Raven audio varies between runs under the same setting, so this checkpoint does not establish audio parity for either option. The CPU result supports retaining cache batching as an opt-in setting. Physical older-hardware results remain open.
+
+A separate Raven dispatch sample covered startup and a 10-second replay under the same CPU limit. The current batchable invalidate loop accounted for 879 of approximately 8,869 native dispatch samples. An adjacent data-cache flush loop accounted for 791 more. The two loops use the same increment-and-branch shape, and the runtime currently batches the invalidate loop. The profile measures dispatch frequency, with about 98.3% sustained game speed during the replay. It gives the flush loop a specific follow-up without changing the default setting.
+
 #### OpenGL cache batching and GPU scheduling
 
 In two 1× windowed Tower A pairs, the unguarded OpenGL build used 13.3–16.2% less process CPU with batching and matched the aligned DSP audio sample for sample. Despite the CPU saving, batching reduced sustained game speed to 91.8–96.0% versus 99.7–99.8% in the controls. Both batched runs dipped to 57.4% and recorded 7–10 render intervals above 50 ms. Neither control recorded a render gap over 50 ms.
