@@ -526,7 +526,7 @@ def play(args, runtime, data, log):
             collector.start()
             completed = False
             try:
-                run([*command, '--automation-dir', directory], log, code=25, env=env)
+                run([*command, '--status-dir', directory], log, code=25, env=env)
                 completed = True
             finally:
                 stop.set()

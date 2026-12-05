@@ -20,9 +20,13 @@ class Sample(NamedTuple):
     throttle: int
     speed: float
     fps: float
+    active_backend: str | None = None
+    efb_resolution: str | None = None
 
 
 PAUSED = object()
+BACKENDS = {'vulkan': 'Vulkan', 'd3d': 'Direct3D 11', 'd3d12': 'Direct3D 12',
+            'ogl': 'OpenGL', 'opengl': 'OpenGL', 'metal': 'Metal'}
 
 
 def report_settings(config):
@@ -36,8 +40,7 @@ def report_settings(config):
     resolution = settings.get('resolution', '')
     return {
         'enabled': settings.get('performance_report') == 'true',
-        'requested_backend': {'vulkan': 'Vulkan', 'd3d': 'Direct3D 11', 'ogl': 'OpenGL',
-                              'opengl': 'OpenGL'}.get(backend),
+        'requested_backend': BACKENDS.get(backend),
         'requested_resolution': (resolution
                                  if re.fullmatch(r'auto|[0-9]{1,5}x[0-9]{1,5}', resolution) else None),
     }
@@ -58,7 +61,12 @@ def read_sample(status_path):
             return None
         if not all(math.isfinite(value) and value >= 0 for value in (speed, fps)):
             return None
-        return Sample(time.monotonic(), ticks, frames, presents, clock, speed, fps)
+        backend = BACKENDS.get(values.get('active_graphics_backend', '').lower())
+        dimensions = [values.get(key, '') for key in ('efb_width', 'efb_height')]
+        resolution = None
+        if all(re.fullmatch(r'[1-9][0-9]{0,4}', value) for value in dimensions):
+            resolution = 'x'.join(dimensions)
+        return Sample(time.monotonic(), ticks, frames, presents, clock, speed, fps, backend, resolution)
     except (OSError, UnicodeError, ValueError, KeyError):
         return None
 
@@ -74,8 +82,10 @@ def collect(status_path, samples, stop):
             continue
         if samples:
             last = samples[-1]
-            # Do not aggregate across resets, pause gaps or throttle setting changes.
+            # Start a separate measurement window after a reset, pause, or configuration change.
             if (paused or sample.host_time - last.host_time > 1.5 or sample.throttle != last.throttle
+                    or sample.active_backend != last.active_backend
+                    or sample.efb_resolution != last.efb_resolution
                     or any(current < previous for current, previous in zip(sample[1:4], last[1:4]))):
                 samples.clear()
         paused = False
@@ -94,6 +104,12 @@ def longest_sampled_pause(samples, counter):
 
 def summarize(samples):
     result = {'samples': len(samples)}
+    if samples:
+        last = samples[-1]
+        if last.active_backend is not None:
+            result['active_graphics_backend'] = last.active_backend
+        if last.efb_resolution is not None:
+            result['active_internal_resolution'] = last.efb_resolution
     if len(samples) < 2:
         return result
     first, last = samples[0], samples[-1]

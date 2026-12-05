@@ -1,0 +1,194 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -27,6 +27,7 @@
+ #include "UICommon/UICommon.h"
+ #include "VideoCommon/FrameDumper.h"
+ #include "VideoCommon/PerformanceMetrics.h"
++#include "VideoCommon/VideoBackendBase.h"
+ #include "VideoCommon/VideoEvents.h"
+ #include "VideoCommon/VideoConfig.h"
+ #include "automation_protocol.hpp"
+@@ -174,16 +175,23 @@
+   std::atomic<std::uint64_t> present_count{0};
+   std::atomic<std::uint64_t> guest_ticks{0};
+   std::atomic<std::uint32_t> throttle_clock_hz{0};
++  std::string active_graphics_backend;
++  std::uint32_t efb_width = 0;
++  std::uint32_t efb_height = 0;
+   std::uint64_t processed_commands = 0;
+   std::string last_command;
+   std::string last_error;
+ };
+ 
+-void EnsureAutomationDirectories(const std::filesystem::path& root)
++void EnsureAutomationDirectories(const std::filesystem::path& root, bool status_only)
+ {
+   if (root.empty())
+     return;
+   std::error_code ec;
++  if (status_only) {
++    std::filesystem::create_directories(root, ec);
++    return;
++  }
+   std::filesystem::create_directories(root / "commands", ec);
+   std::filesystem::create_directories(root / "processed", ec);
+   std::filesystem::create_directories(root / "failed", ec);
+@@ -508,6 +516,9 @@
+   status.throttle_clock_hz = impl.automation_state.throttle_clock_hz.load(std::memory_order_relaxed);
+   {
+     std::lock_guard lock(impl.automation_state.mutex);
++    status.active_graphics_backend = impl.automation_state.active_graphics_backend;
++    status.efb_width = impl.automation_state.efb_width;
++    status.efb_height = impl.automation_state.efb_height;
+     status.processed_commands = impl.automation_state.processed_commands;
+     status.last_command = impl.automation_state.last_command;
+     status.last_error = impl.automation_state.last_error;
+@@ -555,7 +566,8 @@
+   if (root.empty())
+     return;
+ 
+-  EnsureAutomationDirectories(root);
++  const bool status_only = impl.config.automation.status_only;
++  EnsureAutomationDirectories(root, status_only);
+   auto& guest_ticks = impl.automation_state.guest_ticks;
+   auto& throttle_clock = impl.automation_state.throttle_clock_hz;
+   guest_ticks.store(0, std::memory_order_relaxed);
+@@ -577,7 +589,9 @@
+ 
+   while (!stop_token.stop_requested())
+   {
+-    for (const auto& command_path : automation::ListCommandFiles(root / "commands"))
++    const auto commands = status_only ? std::vector<std::filesystem::path>{} :
++                                        automation::ListCommandFiles(root / "commands");
++    for (const auto& command_path : commands)
+     {
+       automation::Command command;
+       std::string error;
+@@ -609,7 +623,7 @@
+     }
+ 
+     publish_status();
+-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
++    std::this_thread::sleep_for(std::chrono::milliseconds(status_only ? 200 : 50));
+   }
+ 
+   WriteAutomationStatus(root, impl);
+@@ -766,14 +780,16 @@
+   }
+ 
+   const WindowSystemInfo wsi = impl->platform->GetWindowSystemInfo();
++  const auto& automation = impl->config.automation;
++  const bool accept_automation_commands = !automation.directory.empty() && !automation.status_only;
+ #ifdef MODERNGEKKO_GAMECUBE_CONTROLLERS
+   Pad::SetAutoGamepadEnabled(!s_external_ui_common && !impl->config.headless &&
+-                             impl->config.automation.directory.empty());
++                             !accept_automation_commands);
+ #endif
+   UICommon::InitControllers(wsi);
+   impl->controllers_initialized = true;
+-  EnsureAutomationDirectories(impl->config.automation.directory);
+-  if (!impl->config.automation.directory.empty()) {
++  EnsureAutomationDirectories(automation.directory, automation.status_only);
++  if (accept_automation_commands) {
+     for (int port = 0; port < 4; ++port)
+     {
+       ciface::Touch::RegisterGameCubeInputOverrider(port);
+@@ -939,13 +955,26 @@
+   m_impl->booted = true;
+   m_impl->automation_state.frame_count.store(0, std::memory_order_relaxed);
+   m_impl->automation_state.present_count.store(0, std::memory_order_relaxed);
++  m_impl->automation_state.active_graphics_backend.clear();
++  m_impl->automation_state.efb_width = 0;
++  m_impl->automation_state.efb_height = 0;
++  const bool record_graphics = !m_impl->config.automation.directory.empty();
+   m_impl->present_hook =
+-      GetVideoEvents().after_present_event.Register([this](const PresentInfo &info) {
+-        m_impl->automation_state.frame_count.store(info.frame_count,
+-                                                   std::memory_order_relaxed);
+-        m_impl->automation_state.present_count.fetch_add(1, std::memory_order_relaxed);
++      GetVideoEvents().after_present_event.Register([this, record_graphics](const PresentInfo &info) {
++        auto& state = m_impl->automation_state;
++        state.frame_count.store(info.frame_count, std::memory_order_relaxed);
++        state.present_count.fetch_add(1, std::memory_order_relaxed);
++        if (record_graphics) {
++          // The framebuffer belongs to the video thread and can be recreated during play.
++          const auto& perf = Core::System::GetInstance().GetPerfMetrics();
++          std::lock_guard lock(state.mutex);
++          if (state.active_graphics_backend.empty())
++            state.active_graphics_backend = g_video_backend->GetConfigName();
++          state.efb_width = perf.GetEFBWidth();
++          state.efb_height = perf.GetEFBHeight();
++        }
+       });
+-  if (!m_impl->config.automation.directory.empty()) {
++  if (record_graphics) {
+     m_impl->automation_thread =
+         std::jthread([this](std::stop_token stop_token) {
+           AutomationLoop(*this, *m_impl, std::move(stop_token));
+diff --git a/tools/automation_protocol.hpp b/tools/automation_protocol.hpp
+--- a/tools/automation_protocol.hpp
++++ b/tools/automation_protocol.hpp
+@@ -66,6 +66,9 @@
+   std::uint64_t present_count = 0;
+   std::uint64_t guest_ticks = 0;
+   std::uint32_t throttle_clock_hz = 0;
++  std::string active_graphics_backend;
++  std::uint32_t efb_width = 0;
++  std::uint32_t efb_height = 0;
+   std::string title;
+   std::string game_id;
+   std::string game_name;
+diff --git a/tools/automation_protocol.cpp b/tools/automation_protocol.cpp
+--- a/tools/automation_protocol.cpp
++++ b/tools/automation_protocol.cpp
+@@ -600,6 +600,9 @@
+   output << "present_count=" << status.present_count << '\n';
+   output << "guest_ticks=" << status.guest_ticks << '\n';
+   output << "throttle_clock_hz=" << status.throttle_clock_hz << '\n';
++  output << "active_graphics_backend=" << status.active_graphics_backend << '\n';
++  output << "efb_width=" << status.efb_width << '\n';
++  output << "efb_height=" << status.efb_height << '\n';
+   output << "title=" << status.title << '\n';
+   output << "game_id=" << status.game_id << '\n';
+   output << "game_name=" << status.game_name << '\n';
+diff --git a/include/moderngekko/runtime.hpp b/include/moderngekko/runtime.hpp
+--- a/include/moderngekko/runtime.hpp
++++ b/include/moderngekko/runtime.hpp
+@@ -48,6 +48,7 @@
+ struct AutomationSettings
+ {
+   std::filesystem::path directory;
++  bool status_only = false;
+ };
+ 
+ enum class WindowSystem
+diff --git a/tools/moderngekko_run.cpp b/tools/moderngekko_run.cpp
+--- a/tools/moderngekko_run.cpp
++++ b/tools/moderngekko_run.cpp
+@@ -49,6 +49,7 @@
+                "       [--graphics <backend>] [--audio <backend>]\n"
+                "       [--mods <directory>] [--no-mods]\n"
+                "       [--wayland] [-X11] [--headless] [--allow-interpreter]\n"
++               "       [--automation-dir <path> | --status-dir <path>]\n"
+                "       [--cache-affinity | --no-cache-affinity]\n"
+                "       [--netplay-host | --netplay-join <host>] "
+                "[--netplay-port <port>]\n"
+@@ -193,9 +194,14 @@
+       config.window_system = moderngekko::WindowSystem::Wayland;
+     else if (arg == "--mute")
+       config.audio.mute = true;
+-    else if (arg == "--automation-dir")
+-      config.automation.directory = value("--automation-dir");
+-    else if (arg == "--headless")
++    else if (arg == "--automation-dir" || arg == "--status-dir") {
++      if (!config.automation.directory.empty()) {
++        std::cerr << "Choose only one of --automation-dir and --status-dir.\n";
++        return 2;
++      }
++      config.automation.directory = value(arg.c_str());
++      config.automation.status_only = arg == "--status-dir";
++    } else if (arg == "--headless")
+       config.headless = true;
+     else if (arg == "--allow-interpreter")
+       config.allow_interpreter = true;

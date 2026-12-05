@@ -134,6 +134,7 @@ def main():
     apply_patch(source, 'moderngekko-automation-atomic-status.patch')
     apply_patch(source, 'moderngekko-automation-screenshot-present.patch')
     apply_patch(source, 'moderngekko-windows-headless-opengl.patch')
+    apply_patch(source, 'moderngekko-automation-graphics-status.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-codec-shortcut.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-count-new-render-fps.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-recovery.patch')

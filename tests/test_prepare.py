@@ -373,6 +373,7 @@ class PrepareTests(unittest.TestCase):
         def collect(path, samples, stop):
             status = ('state=running\nbooted=1\nframe_count=60\npresent_count=120\n'
                       'guest_ticks=486000000\nthrottle_clock_hz=486000000\nspeed=1\nfps=60\n'
+                      'active_graphics_backend=OGL\nefb_width=1280\nefb_height=1056\n'
                       f'last_error={data / "private"}\n')
             path.write_text(status, encoding='utf-8')
             with patch.object(report_module.time, 'monotonic', return_value=1.0):
@@ -386,15 +387,20 @@ class PrepareTests(unittest.TestCase):
               patch.object(report_module, 'collect', side_effect=collect)):
             twin_snakes.play(args, data, data, io.StringIO())
             self.assertFalse(output.exists())
+            self.assertNotIn('--status-dir', run.call_args.args[0])
             self.assertNotIn('--automation-dir', run.call_args.args[0])
             (data / 'user/config.ini').write_text('performance_report=true\nbackend=D3D\nresolution=640x528\n',
                                                   encoding='utf-8')
             twin_snakes.play(args, data, data, io.StringIO())
-            self.assertIn('--automation-dir', run.call_args.args[0])
+            self.assertIn('--status-dir', run.call_args.args[0])
+            self.assertNotIn('--automation-dir', run.call_args.args[0])
             self.assertFalse(Path(run.call_args.args[0][-1]).exists())
         payload = output.read_text(encoding='utf-8')
         parsed = json.loads(payload)
         self.assertEqual(parsed['requested_backend'], 'Direct3D 11')
+        self.assertEqual(parsed['requested_resolution'], '640x528')
+        self.assertEqual(parsed['active_graphics_backend'], 'OpenGL')
+        self.assertEqual(parsed['active_internal_resolution'], '1280x1056')
         self.assertEqual(parsed['samples_below_95_percent'], 1)
         self.assertEqual(parsed['longest_guest_pause_seconds'], 1)
         self.assertEqual(parsed['longest_render_pause_seconds'], 1)
@@ -411,6 +417,18 @@ class PrepareTests(unittest.TestCase):
         with patch.object(report, 'read_sample', side_effect=[active, report.PAUSED, resumed]):
             report.collect(None, samples, stop)
         self.assertEqual(list(samples), [resumed])
+
+    def test_performance_sampling_starts_a_new_window_after_resolution_change(self):
+        report = twin_snakes.performance_report
+        active = report.Sample(1.0, 486_000_000, 30, 60, 486_000_000, 1.0, 30, 'OpenGL', '640x528')
+        resized = active._replace(host_time=1.5, efb_resolution='1280x1056')
+        samples = report.new_sample_buffer()
+        stop = Mock()
+        stop.wait.side_effect = [False, False, True]
+        with patch.object(report, 'read_sample', side_effect=[active, resized]):
+            report.collect(None, samples, stop)
+        self.assertEqual(list(samples), [resized])
+        self.assertEqual(report.summarize(samples)['active_internal_resolution'], '1280x1056')
 
     def test_performance_report_reads_only_gpu_models_and_driver_versions(self):
         report = twin_snakes.performance_report
