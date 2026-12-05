@@ -2911,7 +2911,18 @@ A lighter probe timed draw flushes and framebuffer copies on every sixteenth fra
 
 The run drained both 960-image lanes and matched all 960 player samples, including guest ticks, and 33.25 contiguous seconds of DSP audio against the original-cadence capture. Native execution exited normally with zero interpreter fallback steps. These measurements isolate the costs in this offscreen replay. They leave monitor delivery and the performance of older devices open.
 
-Two same-packet comparisons deferred the raster command's shader-manager lookups until after the existing unchanged-register check. One worker used the trial and one used the baseline, with the same midpoint fraction in both lanes. Their roles were reversed for the second comparison. Late median replay time was 6.01 ms in both trials, compared with 6.09 and 6.22 ms in their controls. The 95th percentiles were 9.23 and 9.62 ms versus 9.30 and 9.90 ms. Both pairs matched all 960 full-image hashes, replay timestamps and sampled command counts between workers. These are replay timings with both workers active. A single-worker throughput check and original-cadence validation are still needed before adding the change to the runtime.
+Two same-packet comparisons deferred the raster command's shader-manager lookups until after the existing unchanged-register check. One worker used the trial and one used the baseline, with the same midpoint fraction in both lanes. Their roles were reversed for the second comparison. Late median replay time was 6.01 ms in both trials, compared with 6.09 and 6.22 ms in their controls. The 95th percentiles were 9.23 and 9.62 ms versus 9.30 and 9.90 ms. Both pairs matched all 960 full-image hashes, replay timestamps and sampled command counts between workers. These are replay timings with both workers active.
+
+Two opposite-order single-worker pairs used the same four physical cores at 1× offscreen Vulkan. The trial's late median replay time was 5.91 and 5.69 ms, versus 5.56 and 5.45 ms for the controls. The full midpoint delay reached 11.44–11.50 ms at the median in the trial, versus 11.06–11.16 ms. The producer reached 87.10–92.49% late game speed in the trials and 86.08–93.58% in the controls. Both trials and the first control matched all 960 player samples and at least 33.12 aligned seconds of DSP audio. The second control first differed in an actor word at field 848, where an earlier shorter synchronization window also had a difference. It later differed in position or simulation coordinates and matched the reference for 15.60 contiguous seconds of audio. Its producer logged 780 ms of late FIFO flush waits. There is no per-field finish trace for this run. All four drained both 960-image render lanes and recorded zero interpreter fallback steps. The single-worker results leave the lookup change outside the private Dock baseline.
+
+The same lookup change was tested at original cadence on Windows, without the pose renderer or its probes. Each scene ran two pairs in opposite orders at 1×, with one logical processor on each of two physical cores. Process CPU time is measured over the guest-clock interval shared by all four runs for that scene.
+
+| Scene and backend | Control CPU ms per guest second | Trial CPU ms per guest second | Control game speed | Trial game speed |
+| --- | ---: | ---: | ---: | ---: |
+| Tower A, Vulkan | 1,582–1,665 | 1,512–1,734 | 98.08–100.44% | 90.36–99.50% |
+| Ocelot, Direct3D 11 | 1,245–1,637 | 1,173–1,267 | 98.78–100.12% | 99.52–99.93% |
+
+All four pairs matched their full aligned DSP overlap, with at least 18.41 contiguous seconds per pair. All eight runs recorded native dispatch, zero interpreter fallback steps and normal shutdown. The Tower A comparison showed no repeatable reduction in CPU use. The lowest game speed occurred in a trial, so the lookup change stays private.
 
 #### Released runtime baseline for the older-PC reports
 
