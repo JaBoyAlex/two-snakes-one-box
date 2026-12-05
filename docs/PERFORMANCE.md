@@ -2771,17 +2771,17 @@ Every run matched all 960 sampled player states and at least 32.80 aligned secon
 
 One offscreen pair, with full framebuffer hashing active, held 97.48% late guest speed with one worker and 88.92% with two. A 120 Hz model with 50 ms of buffering missed 565 and 724 of 959 late deadlines, respectively. The original frame was still pending for 533 and 716 of those misses. The new `--pose-count 1` benchmark check found distinct full-image midpoints in 473 of 479 late intervals. Both runs matched all 960 player samples and at least 32.70 aligned seconds of DSP audio. The offscreen pair still slowed with two workers, so the window alone cannot account for the slowdown.
 
-#### Cache batching with one Dock pose worker on four cores
+#### Cache batching with one Dock pose worker
 
-Two opposite-order offscreen pairs used the same private build and toggled the current CPU cache-batching setting in the native producer. The Vulkan producer kept the synchronized 1,600,000-cycle lead and the Vulkan pose worker rendered a single midpoint per interval. The producer, worker and image reader shared eight logical processors on four i5-11400 cores. The harness verified the process affinity masks and the runner reported batch activation in both enabled runs.
+Two opposite-order offscreen pairs used the same private build and toggled the current CPU cache-batching setting in the native producer. The Vulkan producer kept the synchronized 1,600,000-cycle lead and the Vulkan pose worker rendered a single midpoint per interval. The runner reported batch activation in both enabled runs. A later audit of the saved affinity masks confirmed that the producer, worker and image reader could use all six cores of the i5-11400. The helper ignored the requested four-core limit.
 
 All four runs held 100.49–100.84% early game speed and 99.96–100.02% late game speed. In the 120 Hz model, each met all 839 early deadlines at a 50 ms buffer. The late segment missed two and three of 959 deadlines with Standard, and zero and one with batching. Late modeled startup buffering fell from 50.63 to 45.94 ms in the first pair and from 54.02 to 50.49 ms in reverse order. Over late fields 480–945, the emulated CPU thread used about 2–4% less CPU time per guest second with batching. Each run produced distinct midpoint checksums in 472 of 479 late intervals.
 
 All four runs matched the synchronized reference on 960 sampled player fields. Both pairs matched all 960 original and all 960 midpoint checksums and at least 34.69 seconds of aligned DSP audio. All four shut down normally with native dispatch and zero interpreter fallback steps. These results measure offscreen readiness. Live low-latency delivery and older hardware remain open.
 
-#### Live 119.88 Hz Dock delivery on four cores
+#### Live 119.88 Hz Dock delivery
 
-Two opposite-order pairs moved the single-pose replay to a 368 × 297 Direct3D 11 output window on the primary 165 Hz display. The Vulkan producer, Vulkan pose renderer and compositor again shared eight logical processors on four i5-11400 cores. The compositor targeted 119.88 Hz and waited for source set eight before submitting. A separate Windows desktop-capture process recorded frame IDs outside the shared affinity mask.
+Two opposite-order pairs moved the single-pose replay to a 368 × 297 Direct3D 11 output window on the primary 165 Hz display. The saved affinity masks showed that all six i5-11400 cores were available to the Vulkan producer, Vulkan pose renderer and compositor. The compositor targeted 119.88 Hz and waited for source set eight before submitting. A separate Windows desktop-capture process recorded frame IDs.
 
 Every run submitted all 960 original frames and 959 midpoint frames in order. Midpoint checksums differed from both neighboring originals in 943 of 959 intervals in each replay. Desktop capture observed 119.36–119.87 frame IDs/s over source frames 60–479 and 119.88 IDs/s in frames 480–959 in all four runs. Joining the desktop IDs to source checksums measured 119.00–119.01 sampled image changes/s late in the route. The late desktop interval p95 was 12.41–12.79 ms. Guest speed over those segments was 99.07–101.02% and 99.99–100.02%, respectively. Batching reduced input-readiness misses from 73 to 16 over the full route in the first pair. Neither run in the reverse pair missed a readiness deadline. All misses occurred before frame 480. Median source age at submission ranged from 92–222 ms across the four runs.
 
@@ -2793,13 +2793,13 @@ One eight-set replay diverged from the synchronized reference at field 187 and m
 
 #### Live Dock GPU finish timing at two lead limits
 
-Two opposite-order pairs kept the live 119.88 Hz output, four-core limit, cache batching and eight-set reserve. The private producer buffered the GPU finish trace in memory and dumped it after shutdown. Lowering the maximum GPU lead from 1,600,000 to 1,200,000 cycles moved the last delivered finish before field 187 from about 11.16 ms before the player sample to 11.98 ms before it, a 0.82 ms shift in both orders. Every complete sampled field received one finish in all four runs, and no finish was coalesced. All four matched the synchronized reference on all 960 player samples and at least 34.37 aligned seconds of DSP audio. Both pairs matched all 960 sampled frame hashes in each lane.
+Two opposite-order pairs kept the live 119.88 Hz output, cache batching and eight-set reserve, with all six cores available. The private producer buffered the GPU finish trace in memory and dumped it after shutdown. Lowering the maximum GPU lead from 1,600,000 to 1,200,000 cycles moved the last delivered finish before field 187 from about 11.16 ms before the player sample to 11.98 ms before it, a 0.82 ms shift in both orders. Every complete sampled field received one finish in all four runs, and no finish was coalesced. All four matched the synchronized reference on all 960 player samples and at least 34.37 aligned seconds of DSP audio. Both pairs matched all 960 sampled frame hashes in each lane.
 
 The shorter lead held 95.59–97.84% game speed and 115.08–117.38 desktop frame IDs/s late in the route, with 209 and 244 missed readiness deadlines. The wider lead held 99.89–100.00% game speed and 119.87–119.88 desktop IDs/s, with zero late misses in both runs. Median source age for the full route was 28–52 ms with the shorter lead and 90–223 ms with the wider lead. The state divergence did not recur in the traced runs. The measurements give a stable finish-timing reference for field 187 and leave the trigger for the divergent run unresolved.
 
 #### Deterministic FIFO scheduling with one Dock pose worker
 
-Two opposite-order pairs used the same live 119.88 Hz compositor, cache batching, eight-set startup reserve and four physical cores. The native producer alternated ordinary scheduling with the core's deterministic `fake-completion` mode, which schedules graphics finish interrupts as it preprocesses the FIFO on the CPU thread. In both deterministic runs, the finish immediately before player field 187 arrived 6.02 ms before the sample. In the ordinary runs it arrived 11.16 ms before the sample. The deterministic runs recorded one finish per complete sampled field. Each ordinary run had one early field without a finish. No run coalesced finishes.
+Two opposite-order pairs used the same live 119.88 Hz compositor, cache batching and eight-set startup reserve, with all six cores available. The native producer alternated ordinary scheduling with the core's deterministic `fake-completion` mode, which schedules graphics finish interrupts as it preprocesses the FIFO on the CPU thread. In both deterministic runs, the finish immediately before player field 187 arrived 6.02 ms before the sample. In the ordinary runs it arrived 11.16 ms before the sample. The deterministic runs recorded one finish per complete sampled field. Each ordinary run had one early field without a finish. No run coalesced finishes.
 
 The deterministic runs held 90.14–90.29% gameplay speed in fields 480–959 and delivered 108.09–108.24 desktop frame IDs/s. Each missed 480 late input deadlines. The ordinary runs held 99.96–100.08% speed and delivered 119.76–119.98 desktop IDs/s, with zero and 12 late misses. In fields 480–945, deterministic CPU-thread work fell to about 0.69 CPU seconds per guest second and video-thread work to 0.41. The ordinary runs used about 0.81–0.82 and 0.80–0.81, respectively. The lower host CPU use accompanied slower guest execution.
 
@@ -2823,6 +2823,28 @@ Two opposite-order 1× offscreen Vulkan pairs kept the wider GPU lead and altern
 | Modeled startup buffer at 165 Hz, frames 480–959 | 42–45 ms | 43–45 ms |
 
 Both pose workers changed matrices in 959 of 960 draws in every run. All four matched every sampled player state and at least 34.08 aligned seconds of DSP audio. The two normal runs matched all 2,880 sampled framebuffer checksums. The restricted runs differed from the first control on two or nine sample checksums in each lane. The late segments met all modeled deadlines with 50 ms of buffering, while the restricted early segments missed more than 1,100 deadlines each. Over frames 60–959, the native producer used about 1.8 logical CPUs in every run, and each pose worker used 0.28–0.36. Peak contention and the behavior of actual older processors and drivers remain unverified by this scheduling test.
+
+#### Verified four-core limit with one Dock pose worker
+
+The single-pose benchmark helper accepted the four-core setting without applying it. The saved Windows masks show all twelve logical processors in the earlier cache-batching, live single-pose and deterministic FIFO runs. The earlier two-worker four-core comparison used a separate limiter and retained the expected eight-processor masks. The repaired helper rejects unknown modes and verifies the applied mask for the producer, pose worker and compositor before capture.
+
+The repaired 1× Vulkan offscreen test kept the wider GPU lead and cache batching. Two runs gave all three processes the same four physical cores and held 99.45–100.47% guest speed in fields 60–479 and 96.15–98.74% in fields 480–959. Assigning three cores to the producer and the fourth to the pose worker and image reader reduced speed to 79.03% and 90.85% in the completed run. The other attempt drained both render lanes but timed out during producer shutdown. The completed runs matched all 960 sampled player states. The successful comparison across layouts matched 940 of 960 sampled checksums in each lane and 31.65 aligned seconds of DSP audio.
+
+Even using the source timestamps as the earliest possible frame availability, original images were pending for 1,408 of 1,427 late misses across the two shared-four-core runs at a modeled 50 ms reserve and 120 Hz target. Each run produced a distinct midpoint in 472 of 479 late intervals. The prototype keeps the cores shared. The test puts the focus on original-frame throughput when CPU headroom is limited.
+
+One live replay on the verified four shared cores submitted all 960 original frames and 959 midpoints. The primary display showed 101.00 sampled image changes/s over fields 60–479 at 85.55% guest speed and 112.93/s over fields 480–959 at 94.49% guest speed. The late display interval p95 was 13.41 ms. Median source age at submission was 13.59 ms. All 960 player samples and 32.52 aligned seconds of DSP audio matched the original-frame capture control. Native execution shut down normally. The 1× original-frame capture control on the same four cores held 100.00% late guest speed.
+
+#### Isolating the single-pose Dock cost on four cores
+
+The 1× Vulkan offscreen follow-up bracketed the pose-worker runs with command capture alone and with original-frame capture alone. Windows confirmed the same eight logical processors for every launched role. The command capture and pose-worker runs used the same 16-slot command ring. The capture-only runs reused slots without waiting for a pose reader.
+
+| Workload | Game speed, fields 60–479 | Game speed, fields 480–959 |
+| --- | ---: | ---: |
+| Original-frame capture | 99.35–100.37% | 99.99–100.00% |
+| Original frames and command capture | 100.00–101.28% | 99.74–99.99% |
+| Capture and one pose worker | 90.01–96.31% | 99.13–100.01% |
+
+Early FIFO flush waits rose from at most 0.12 ms for command capture alone to 0.54–1.24 seconds with the pose worker. Time resolving the 960-frame command stream overlapped across both workloads at approximately 4.4–4.6 seconds. All six native runs shut down normally with zero interpreter fallback steps and matched the control on all 960 player samples and at least 33.44 aligned seconds of DSP audio. The repeatable early slowdown appears when pose replay joins capture. The local four-core limit does not establish performance on the reported GTX 1060, GTX 1070 and Core i7-7700 systems.
 
 #### Released runtime baseline for the older-PC reports
 
