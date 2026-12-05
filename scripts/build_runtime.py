@@ -58,6 +58,7 @@ PATCH_PREREQUISITES = {
     'moderngekko-automation-live-input-status.patch': (
         'moderngekko-automation-pad-sequence.patch', 'moderngekko-automation-throttle-clock.patch'),
     'recompcore-gamepad-bindings.patch': ('recompcore-auto-gamepad.patch',),
+    'recompcore-headless-vulkan-frame-resources.patch': ('recompcore-headless-vulkan-submit.patch',),
     'recompcore-twin-snakes-codec-shortcut.patch': (
         'recompcore-gamepad-bindings.patch', 'recompcore-empty-gamepad-config.patch'),
     'recompcore-win32-fullscreen.patch': ('recompcore-win32-window-teardown.patch',),
@@ -170,7 +171,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-default-adapter.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-lazy-occlusion-queries.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-device-api-version.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-submit.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-frame-resources.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-resource-submit-wait.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-present-semaphore-lifetime.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-mount-log.patch')

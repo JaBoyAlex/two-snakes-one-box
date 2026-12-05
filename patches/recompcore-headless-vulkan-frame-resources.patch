@@ -1,0 +1,20 @@
+diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -905,13 +905,13 @@
+ 
+   if (g_gfx->IsHeadless())
+   {
+-    // Without a swap chain, submit to Vulkan once per new guest frame so uploads
+-    // do not have to wait for the stream buffer to fill before work is submitted.
++    // Vulkan can finish a frame without a swap chain. Advance its frame resources
++    // here to keep descriptor pools reusable during offscreen rendering.
+     if (g_backend_info.api_type == APIType::Vulkan && m_xfb_entry && present_info &&
+         present_info->reason != PresentInfo::PresentReason::VideoInterfaceDuplicate)
+     {
+       g_vertex_manager->Flush();
+-      g_gfx->Flush();
++      g_gfx->PresentBackbuffer();
+     }
+     return;
+   }

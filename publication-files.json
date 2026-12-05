@@ -75,6 +75,7 @@
   "patches/recompcore-gamepad-bindings.patch",
   "patches/recompcore-headless-frame-timing.patch",
   "patches/recompcore-headless-shader-progress.patch",
+  "patches/recompcore-headless-vulkan-frame-resources.patch",
   "patches/recompcore-headless-vulkan-submit.patch",
   "patches/recompcore-jit-analysis-ranges.patch",
   "patches/recompcore-jit-move-ranges.patch",
