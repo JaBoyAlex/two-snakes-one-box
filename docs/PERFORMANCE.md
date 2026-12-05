@@ -3036,6 +3036,14 @@ All twelve runs started from the same warmed shader cache and used ordinary asyn
 
 The Windows source build repeated both settings in the Disc 1 Ocelot encounter at 1× under the same CPU limit. All four replays held 99.17–100.83% game speed, and the longest render interval was 27.02 ms. CPU cost fell by 1.3% and 19.2% across the two orders over 13.91 matched guest seconds. Both pairs matched at least 17.32 seconds of aligned DSP audio. All four runs shut down normally with native dispatch and zero interpreter fallback steps. A patch-application check produced identical source files when adding both cache patches together and when starting with the earlier scheduling guard already applied.
 
+#### Command-processor write pointer
+
+A private build computed the next command-processor write pointer once per 32-byte gather and reused it for the linked CPU-interface register. The emulation thread owns the register writes, and state restores run with execution stopped. The Windows assembly removed the locked update of the write pointer and retained the atomic update that publishes the FIFO byte count to the video thread.
+
+With one logical processor on each of two i5-11400 cores and an RTX 3060 Ti, the offscreen 1× Vulkan Ocelot trial reduced process CPU cost by 4.0% in one order and increased it by 1.9% in reverse. At 4× offscreen Direct3D 11 in Tower A, CPU use fell by 6.3% in one pair and differed by less than 0.1% in reverse. All eight runs held 99.55–100.57% sustained game speed, recorded native dispatch with zero interpreter fallbacks and exited normally. Both Tower A pairs matched the full 24.65-second aligned DSP overlap. Both Ocelot candidate replays matched the same original run throughout their aligned audio overlaps, while the other original run differed briefly from all three. The candidate also passed 12 offscreen Vulkan Dock pause, restore and resume cycles.
+
+Two further Tower A pairs sampled the emulation and video threads over 20.92 matched guest seconds. The emulation thread used 1.1% and 3.8% fewer CPU cycles in the two orders. Its reported CPU time rose by 0.8% in one order and fell by 5.7% in reverse. Whole-process CPU time also moved in opposite directions. Both candidate runs held 100.52–100.68% game speed, their longest VBlank intervals were 38.29–41.76 ms, and both pairs matched the full 24.65-second aligned DSP overlap. The source build uses the single-write update. Verification of a whole-game speedup and older hardware remains open.
+
 #### Reduced FIFO writes in the original-cadence build
 
 The staged dev.84 runner replayed the same Tower A checkpoint at 4× in windowed OpenGL and Direct3D 11. Windows pinned the runner to two logical processors on distinct cores of the i5-11400. Separate CPU and video threads used ordinary asynchronous scheduling. Both orders used fresh profiles, the same shader-cache seed within a backend, and standard CPU cache handling and video polling.

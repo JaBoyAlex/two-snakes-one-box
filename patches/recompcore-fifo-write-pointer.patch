@@ -1,0 +1,32 @@
+diff --git a/Source/Core/VideoCommon/CommandProcessor.cpp b/Source/Core/VideoCommon/CommandProcessor.cpp
+--- a/Source/Core/VideoCommon/CommandProcessor.cpp
++++ b/Source/Core/VideoCommon/CommandProcessor.cpp
+@@ -364,21 +364,16 @@
+     return;
+   }
+ 
+-  // update the fifo pointer
+-  if (m_fifo.CPWritePointer.load(std::memory_order_relaxed) ==
+-      m_fifo.CPEnd.load(std::memory_order_relaxed))
+-  {
+-    m_fifo.CPWritePointer.store(m_fifo.CPBase, std::memory_order_relaxed);
+-  }
+-  else
+-  {
+-    m_fifo.CPWritePointer.fetch_add(GPFifo::GATHER_PIPE_SIZE, std::memory_order_relaxed);
+-  }
++  // The CPU thread advances the write pointer and handles guest writes to it.
++  const u32 write_pointer = m_fifo.CPWritePointer.load(std::memory_order_relaxed);
++  const u32 next_write_pointer = write_pointer == m_fifo.CPEnd.load(std::memory_order_relaxed) ?
++                                     m_fifo.CPBase.load(std::memory_order_relaxed) :
++                                     write_pointer + GPFifo::GATHER_PIPE_SIZE;
++  m_fifo.CPWritePointer.store(next_write_pointer, std::memory_order_relaxed);
+ 
+   if (m_cp_ctrl_reg.GPReadEnable && m_cp_ctrl_reg.GPLinkEnable)
+   {
+-    processor_interface.m_fifo_cpu_write_pointer =
+-        m_fifo.CPWritePointer.load(std::memory_order_relaxed);
++    processor_interface.m_fifo_cpu_write_pointer = next_write_pointer;
+     processor_interface.m_fifo_cpu_base = m_fifo.CPBase.load(std::memory_order_relaxed);
+     processor_interface.m_fifo_cpu_end = m_fifo.CPEnd.load(std::memory_order_relaxed);
+   }
