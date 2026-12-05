@@ -3089,6 +3089,14 @@ The fixed runtime caps device queries and memory allocation to the supported ver
 
 Before adding a cache variant, both diagnostic device versions wrote different SPIR-V versions into identically named files. The fixed Vulkan 1.0 path wrote 95 SPIR-V 1.0 shaders to five tagged files and kept the five seeded SPIR-V 1.3 shader files byte-identical. The tagged shader files remained byte-identical after a warm Vulkan 1.0 replay and a switch to Vulkan 1.1. These checks model the older API paths on the local RTX 3060 Ti. Startup and performance on actual GTX 1060 and 1070 systems and older drivers remain open.
 
+#### Recovering Vulkan presentation after a failed swapchain replacement
+
+A Windows diagnostic returned `VK_ERROR_OUT_OF_DATE_KHR` during image acquisition and rejected the next swapchain creation. With the exclusive-fullscreen options present, the old runner passed the same retired swapchain into its fallback attempt and stopped advancing presentation. Vulkan retires an old swapchain on a replacement attempt even when creation fails. [Vulkan swapchain lifetime](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainCreateInfoKHR.html)
+
+The updated runner releases the retired handle before retrying. It clears incomplete backbuffers and resumes acquisition once a replacement is ready. With the rejection injected in the exclusive path, it immediately created a regular swapchain. With the rejection injected in the regular path, it created a replacement on the next frame. Both windowed Tower A replays reached the checkpoint and drew about 60.9 frames/s during sampling, with a 100% median game speed and clean native shutdown.
+
+The standard source build passed the seven startup and window-mode checks. A separate live replay advanced at least 25 presentations with each of the 900 × 617 windowed, 2560 × 1440 fullscreen and restored windowed swapchains. Both diagnostics and live checks ran on the RTX 3060 Ti. The original fullscreen report on the player's configuration remains open.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.

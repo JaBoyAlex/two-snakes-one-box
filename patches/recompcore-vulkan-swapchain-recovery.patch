@@ -1,0 +1,250 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -299,6 +299,9 @@
+ 
+ bool SwapChain::CreateSwapChain()
+ {
++  if (m_surface == VK_NULL_HANDLE)
++    return false;
++
+   // Look up surface properties to determine image count and dimensions
+   VkSurfaceCapabilitiesKHR surface_capabilities;
+   VkResult res = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_vulkan_context->GetPhysicalDevice(),
+@@ -351,6 +354,10 @@
+   size.height = std::clamp(size.height, surface_capabilities.minImageExtent.height,
+                            surface_capabilities.maxImageExtent.height);
+ 
++  // A minimized surface can temporarily have no valid extent.
++  if (size.width == 0 || size.height == 0)
++    return false;
++
+   // Prefer identity transform if possible
+   VkSurfaceTransformFlagBitsKHR transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+   if (!(surface_capabilities.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR))
+@@ -367,7 +374,10 @@
+   // Select the number of image layers for Quad-Buffered stereoscopy
+   uint32_t image_layers = g_ActiveConfig.stereo_mode == StereoMode::QuadBuffer ? 2 : 1;
+ 
+-  // Store the old/current swap chain when recreating for resize
++  // Exclusive fullscreen belongs to the existing chain. Reacquire it on the new one.
++  if (m_current_fullscreen_state)
++    SetFullscreenState(false);
++
+   VkSwapchainKHR old_swap_chain = m_swap_chain;
+   m_swap_chain = VK_NULL_HANDLE;
+ 
+@@ -402,6 +412,16 @@
+     swap_chain_info.pQueueFamilyIndices = indices.data();
+   }
+ 
++  const VkDevice device = g_vulkan_context->GetDevice();
++  const auto create_swap_chain = [&] {
++    VkSwapchainKHR new_swap_chain = VK_NULL_HANDLE;
++    const VkResult result = vkCreateSwapchainKHR(device, &swap_chain_info, nullptr, &new_swap_chain);
++
++    if (result == VK_SUCCESS)
++      m_swap_chain = new_swap_chain;
++    return result;
++  };
++
+ #ifdef SUPPORTS_VULKAN_EXCLUSIVE_FULLSCREEN
+   if (m_fullscreen_supported)
+   {
+@@ -413,26 +433,34 @@
+     auto platform_info = g_vulkan_context->GetPlatformExclusiveFullscreenInfo(m_wsi);
+     fullscreen_support.pNext = &platform_info;
+ 
+-    res = vkCreateSwapchainKHR(g_vulkan_context->GetDevice(), &swap_chain_info, nullptr,
+-                               &m_swap_chain);
++    res = create_swap_chain();
+     if (res != VK_SUCCESS)
+     {
++      // A failed creation attempt still retires the old swapchain.
++      if (old_swap_chain != VK_NULL_HANDLE)
++      {
++        vkDestroySwapchainKHR(device, old_swap_chain, nullptr);
++        old_swap_chain = VK_NULL_HANDLE;
++        swap_chain_info.oldSwapchain = VK_NULL_HANDLE;
++      }
+       // Try without exclusive fullscreen.
+       WARN_LOG_FMT(VIDEO, "Failed to create exclusive fullscreen swapchain, trying without.");
+       swap_chain_info.pNext = nullptr;
+       g_backend_info.bSupportsExclusiveFullscreen = false;
+       m_fullscreen_supported = false;
++      m_next_fullscreen_state = false;
+     }
+   }
+ #endif
+ 
+   if (m_swap_chain == VK_NULL_HANDLE)
+   {
+-    res = vkCreateSwapchainKHR(g_vulkan_context->GetDevice(), &swap_chain_info, nullptr,
+-                               &m_swap_chain);
++    res = create_swap_chain();
+   }
+   if (res != VK_SUCCESS)
+   {
++    if (old_swap_chain != VK_NULL_HANDLE)
++      vkDestroySwapchainKHR(device, old_swap_chain, nullptr);
+     LOG_VULKAN_ERROR(res, "vkCreateSwapchainKHR failed: ");
+     return false;
+   }
+@@ -482,7 +510,11 @@
+   std::vector<VkImage> images(image_count);
+   res = vkGetSwapchainImagesKHR(g_vulkan_context->GetDevice(), m_swap_chain, &image_count,
+                                 images.data());
+-  ASSERT(res == VK_SUCCESS);
++  if (res != VK_SUCCESS || image_count == 0)
++  {
++    LOG_VULKAN_ERROR(res, "vkGetSwapchainImagesKHR failed or returned no images: ");
++    return false;
++  }
+ 
+   const TextureConfig texture_config(
+       TextureConfig(m_width, m_height, 1, m_layers, 1, m_texture_format,
+@@ -533,6 +565,7 @@
+     it.texture.reset();
+   }
+   m_swap_chain_images.clear();
++  m_current_swap_chain_image_is_valid = false;
+ }
+ 
+ void SwapChain::DestroySwapChain()
+@@ -553,7 +586,7 @@
+   VkResult res = vkAcquireNextImageKHR(g_vulkan_context->GetDevice(), m_swap_chain, UINT64_MAX,
+                                        g_command_buffer_mgr->GetCurrentCommandBufferSemaphore(),
+                                        VK_NULL_HANDLE, &m_current_swap_chain_image_index);
+-  m_current_swap_chain_image_is_valid = res >= 0;
++  m_current_swap_chain_image_is_valid = res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR;
+   if (IsCurrentImageValid())
+     g_command_buffer_mgr->MarkCurrentCommandBufferSemaphoreUsed();
+   if (res != VK_SUCCESS && res != VK_ERROR_OUT_OF_DATE_KHR && res != VK_SUBOPTIMAL_KHR)
+@@ -567,7 +600,8 @@
+   DestroySwapChainImages();
+   if (!CreateSwapChain() || !SetupSwapChainImages())
+   {
+-    PanicAlertFmt("Failed to re-configure swap chain images, this is fatal (for now)");
++    DestroySwapChainImages();
++    DestroySwapChain();
+     return false;
+   }
+ 
+@@ -578,13 +612,7 @@
+ {
+   DestroySwapChainImages();
+   DestroySwapChain();
+-  if (!CreateSwapChain() || !SetupSwapChainImages())
+-  {
+-    PanicAlertFmt("Failed to re-configure swap chain images, this is fatal (for now)");
+-    return false;
+-  }
+-
+-  return true;
++  return ResizeSwapChain();
+ }
+ 
+ bool SwapChain::SetVSync(bool enabled)
+@@ -665,11 +693,7 @@
+   m_current_fullscreen_state = false;
+   m_next_fullscreen_state = false;
+ 
+-  // Finally re-create the swap chain
+-  if (!CreateSwapChain() || !SetupSwapChainImages())
+-    return false;
+-
+-  return true;
++  return ResizeSwapChain();
+ }
+ 
+ void SwapChain::DestroySurface()
+diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+@@ -227,6 +227,17 @@
+   CheckForSurfaceChange();
+   CheckForSurfaceResize();
+ 
++  if (!m_swap_chain || m_swap_chain->GetSurface() == VK_NULL_HANDLE)
++    return false;
++
++  // A temporary failure can leave us without a swapchain. Try again on the next frame.
++  if (m_swap_chain->GetSwapChain() == VK_NULL_HANDLE)
++  {
++    if (!m_swap_chain->ResizeSwapChain())
++      return false;
++    OnSwapChainResized();
++  }
++
+   // Check for exclusive fullscreen request.
+   if (m_swap_chain->GetCurrentFullscreenState() != m_swap_chain->GetNextFullscreenState() &&
+       !m_swap_chain->SetFullscreenState(m_swap_chain->GetNextFullscreenState()))
+@@ -258,24 +269,29 @@
+     // Execute cmdbuffer before resizing, as the last frame could still be presenting.
+     ExecuteCommandBuffer(false, true);
+ 
++    bool recreated;
+     // Was this a lost exclusive fullscreen?
+     if (res == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT)
+     {
+       // The present keeps returning exclusive mode lost unless we re-create the swap chain.
+       INFO_LOG_FMT(VIDEO, "Lost exclusive fullscreen.");
+-      m_swap_chain->RecreateSwapChain();
++      recreated = m_swap_chain->RecreateSwapChain();
+     }
+     else if (res == VK_SUBOPTIMAL_KHR || res == VK_ERROR_OUT_OF_DATE_KHR)
+     {
+       INFO_LOG_FMT(VIDEO, "Resizing swap chain due to suboptimal/out-of-date");
+-      m_swap_chain->ResizeSwapChain();
++      recreated = m_swap_chain->ResizeSwapChain();
+     }
+     else
+     {
+       ERROR_LOG_FMT(VIDEO, "Unknown present error {:#010X} {}, please report.",
+                     std::to_underlying(res), VkResultToString(res));
+-      m_swap_chain->RecreateSwapChain();
+-    }
++      recreated = m_swap_chain->RecreateSwapChain();
++    }
++
++    if (!recreated)
++      return false;
++    OnSwapChainResized();
+ 
+     res = m_swap_chain->AcquireNextImage();
+     if (res != VK_SUCCESS && res != VK_SUBOPTIMAL_KHR)
+@@ -311,7 +327,7 @@
+   // End drawing to backbuffer
+   StateTracker::GetInstance()->EndRenderPass();
+ 
+-  if (m_swap_chain->IsCurrentImageValid())
++  if (m_swap_chain && m_swap_chain->IsCurrentImageValid())
+   {
+     // Transition the backbuffer to PRESENT_SRC to ensure all commands drawing
+     // to it have finished before present.
+@@ -368,11 +384,10 @@
+   g_command_buffer_mgr->CheckLastPresentFail();
+ 
+   // Recreate the surface. If this fails we're in trouble.
+-  if (!m_swap_chain->RecreateSurface(g_presenter->GetNewSurfaceHandle()))
++  if (m_swap_chain->RecreateSurface(g_presenter->GetNewSurfaceHandle()))
++    OnSwapChainResized();
++  else if (m_swap_chain->GetSurface() == VK_NULL_HANDLE)
+     PanicAlertFmt("Failed to recreate Vulkan surface. Cannot continue.");
+-
+-  // Handle case where the dimensions are now different.
+-  OnSwapChainResized();
+ }
+ 
+ void VKGfx::CheckForSurfaceResize()
+@@ -395,8 +410,8 @@
+   g_command_buffer_mgr->CheckLastPresentFail();
+ 
+   // Resize the swap chain.
+-  m_swap_chain->RecreateSwapChain();
+-  OnSwapChainResized();
++  if (m_swap_chain->RecreateSwapChain())
++    OnSwapChainResized();
+ }
+ 
+ void VKGfx::OnConfigChanged(u32 bits)

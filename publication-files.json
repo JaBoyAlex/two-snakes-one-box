@@ -99,6 +99,7 @@
   "patches/recompcore-vulkan-present-gap.patch",
   "patches/recompcore-vulkan-resource-submit-wait.patch",
   "patches/recompcore-vulkan-device-api-version.patch",
+  "patches/recompcore-vulkan-swapchain-recovery.patch",
   "patches/recompcore-win32-focus-speed.patch",
   "patches/recompcore-win32-fullscreen.patch",
   "patches/recompcore-win32-fullscreen-recovery.patch",
