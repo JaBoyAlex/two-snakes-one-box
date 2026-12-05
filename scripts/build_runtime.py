@@ -163,6 +163,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-device-api-version.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-submit.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-resource-submit-wait.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-present-semaphore-lifetime.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-mount-log.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-fst-capacity.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-disc-check.patch')

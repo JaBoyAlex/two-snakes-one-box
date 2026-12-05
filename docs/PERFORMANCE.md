@@ -3097,6 +3097,12 @@ The updated runner releases the retired handle before retrying. It clears incomp
 
 The standard source build passed the seven startup and window-mode checks. A separate live replay advanced at least 25 presentations with each of the 900 × 617 windowed, 2560 × 1440 fullscreen and restored windowed swapchains. Both diagnostics and live checks ran on the RTX 3060 Ti. The original fullscreen report on the player's configuration remains open.
 
+#### Vulkan presentation semaphores across swapchain sizes
+
+A Windows diagnostic requested more swapchain images during fullscreen and windowed transitions. The driver grew the swapchain from three images to four. The old runner retained three presentation semaphores. A second diagnostic grew the swapchain to six real driver images and temporarily held the first three. A bounds check stopped the old runner when the driver returned image index 3, before the runner indexed its three-entry table.
+
+The updated runner creates a presentation semaphore for each image in the replacement swapchain. It drains the submission worker and presentation queue before freeing the previous table. Both six-image diagnostic runs presented image index 3 and advanced through fullscreen and back to windowed mode, including with early resource submission enabled. An injected allocation failure after two entries freed both, rebuilt the table and resumed presentation. The standard source build also presented at all three stages of the windowed → 2560 × 1440 fullscreen → windowed transition. A separate offscreen Tower A replay rendered 59.03 FPS at 100% median guest speed and exited cleanly with native dispatch. These tests ran on the local RTX 3060 Ti. [Vulkan presentation semaphore guidance](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html)
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.

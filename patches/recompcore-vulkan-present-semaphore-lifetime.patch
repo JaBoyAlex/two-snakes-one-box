@@ -1,0 +1,214 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+--- a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
++++ b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+@@ -64,9 +64,9 @@
+   DestroyCommandBuffers();
+ }
+ 
+-bool CommandBufferManager::Initialize(size_t swapchain_image_count)
+-{
+-  if (!CreateCommandBuffers(swapchain_image_count))
++bool CommandBufferManager::Initialize()
++{
++  if (!CreateCommandBuffers())
+     return false;
+ 
+   if (m_use_threaded_submission && !CreateSubmitThread())
+@@ -75,7 +75,7 @@
+   return true;
+ }
+ 
+-bool CommandBufferManager::CreateCommandBuffers(size_t swapchain_image_count)
++bool CommandBufferManager::CreateCommandBuffers()
+ {
+   static constexpr VkSemaphoreCreateInfo semaphore_create_info = {
+       VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, nullptr, 0};
+@@ -125,19 +125,6 @@
+       LOG_VULKAN_ERROR(res, "vkCreateSemaphore failed: ");
+       return false;
+     }
+-  }
+-
+-  m_present_semaphores.reserve(swapchain_image_count);
+-  for (uint32_t i = 0; i < swapchain_image_count; i++)
+-  {
+-    VkSemaphore present_semaphore;
+-    res = vkCreateSemaphore(device, &semaphore_create_info, nullptr, &present_semaphore);
+-    if (res != VK_SUCCESS)
+-    {
+-      LOG_VULKAN_ERROR(res, "vkCreateSemaphore failed: ");
+-      return false;
+-    }
+-    m_present_semaphores.push_back(present_semaphore);
+   }
+ 
+   // Activate the first command buffer. BeginCommandBuffer moves forward, so start with the last
+@@ -178,10 +165,44 @@
+     }
+   }
+ 
+-  for (VkSemaphore present_semaphore : m_present_semaphores)
+-  {
+-    vkDestroySemaphore(device, present_semaphore, nullptr);
+-  }
++}
++
++bool CommandBufferManager::CreatePresentSemaphores(size_t image_count)
++{
++  ASSERT(m_present_semaphores.empty());
++  constexpr VkSemaphoreCreateInfo create_info = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, nullptr,
++                                                  0};
++  const VkDevice device = g_vulkan_context->GetDevice();
++  m_present_semaphores.reserve(image_count);
++  for (size_t i = 0; i < image_count; ++i)
++  {
++    VkSemaphore semaphore;
++    const VkResult result = vkCreateSemaphore(device, &create_info, nullptr, &semaphore);
++    if (result != VK_SUCCESS)
++    {
++      LOG_VULKAN_ERROR(result, "vkCreateSemaphore for presentation failed: ");
++      return false;
++    }
++    m_present_semaphores.push_back(semaphore);
++  }
++  return true;
++}
++
++void CommandBufferManager::DestroyPresentSemaphores()
++{
++  if (m_present_semaphores.empty())
++    return;
++
++  // The render submission fence alone does not cover the presentation wait.
++  WaitForWorkerThreadIdle();
++  const VkResult result = vkQueueWaitIdle(g_vulkan_context->GetPresentQueue());
++  if (result != VK_SUCCESS)
++    LOG_VULKAN_ERROR(result, "vkQueueWaitIdle for swapchain retirement failed: ");
++
++  const VkDevice device = g_vulkan_context->GetDevice();
++  for (VkSemaphore semaphore : m_present_semaphores)
++    vkDestroySemaphore(device, semaphore, nullptr);
++  m_present_semaphores.clear();
+ }
+ 
+ VkDescriptorPool CommandBufferManager::CreateDescriptorPool(u32 max_descriptor_sets)
+diff --git a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.h b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.h
+--- a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.h
++++ b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.h
+@@ -22,7 +22,11 @@
+   explicit CommandBufferManager(bool use_threaded_submission);
+   ~CommandBufferManager();
+ 
+-  bool Initialize(size_t swapchain_image_count);
++  bool Initialize();
++
++  // The swapchain owns the lifetime of the semaphores used to present its images.
++  bool CreatePresentSemaphores(size_t image_count);
++  void DestroyPresentSemaphores();
+ 
+   // These command buffers are allocated per-frame. They are valid until the command buffer
+   // is submitted, after that you should call these functions again.
+@@ -95,7 +99,7 @@
+   void DeferImageViewDestruction(VkImageView object);
+ 
+ private:
+-  bool CreateCommandBuffers(size_t swapchain_image_count);
++  bool CreateCommandBuffers();
+   void DestroyCommandBuffers();
+ 
+   bool CreateSubmitThread();
+diff --git a/Source/Core/VideoBackends/Vulkan/VKMain.cpp b/Source/Core/VideoBackends/Vulkan/VKMain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKMain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKMain.cpp
+@@ -192,6 +192,19 @@
+   if (!g_object_cache->Initialize())
+   {
+     PanicAlertFmt("Failed to initialize Vulkan object cache.");
++    if (surface != VK_NULL_HANDLE)
++      vkDestroySurfaceKHR(instance, surface, nullptr);
++    Shutdown();
++    return false;
++  }
++
++  // Swapchain image resources are cleaned up through the command buffer manager.
++  g_command_buffer_mgr = std::make_unique<CommandBufferManager>(g_Config.bBackendMultithreading);
++  if (!g_command_buffer_mgr->Initialize())
++  {
++    PanicAlertFmt("Failed to create Vulkan command buffers");
++    if (surface != VK_NULL_HANDLE)
++      vkDestroySurfaceKHR(instance, surface, nullptr);
+     Shutdown();
+     return false;
+   }
+@@ -209,20 +222,10 @@
+     }
+   }
+ 
+-  // Create command buffers. We do this separately because the other classes depend on it.
+-  g_command_buffer_mgr = std::make_unique<CommandBufferManager>(g_Config.bBackendMultithreading);
+-  size_t swapchain_image_count =
+-      surface != VK_NULL_HANDLE ? swap_chain->GetSwapChainImageCount() : 0;
+-  if (!g_command_buffer_mgr->Initialize(swapchain_image_count))
+-  {
+-    PanicAlertFmt("Failed to create Vulkan command buffers");
+-    Shutdown();
+-    return false;
+-  }
+-
+   if (!StateTracker::CreateInstance())
+   {
+     PanicAlertFmt("Failed to create state tracker");
++    swap_chain.reset();
+     Shutdown();
+     return false;
+   }
+@@ -238,6 +241,8 @@
+ 
+ void VideoBackend::Shutdown()
+ {
++  if (g_command_buffer_mgr)
++    g_command_buffer_mgr->WaitForWorkerThreadIdle();
+   if (g_vulkan_context)
+     vkDeviceWaitIdle(g_vulkan_context->GetDevice());
+ 
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.h b/Source/Core/VideoBackends/Vulkan/VKSwapChain.h
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.h
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.h
+@@ -39,7 +39,6 @@
+   u32 GetHeight() const { return m_height; }
+   u32 GetCurrentImageIndex() const { return m_current_swap_chain_image_index; }
+   bool IsCurrentImageValid() const { return m_current_swap_chain_image_is_valid; }
+-  size_t GetSwapChainImageCount() const { return m_swap_chain_images.size(); }
+   VkImage GetCurrentImage() const
+   {
+     return m_swap_chain_images[m_current_swap_chain_image_index].image;
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -501,9 +501,9 @@
+   uint32_t image_count;
+   VkResult res =
+       vkGetSwapchainImagesKHR(g_vulkan_context->GetDevice(), m_swap_chain, &image_count, nullptr);
+-  if (res != VK_SUCCESS)
+-  {
+-    LOG_VULKAN_ERROR(res, "vkGetSwapchainImagesKHR failed: ");
++  if (res != VK_SUCCESS || image_count == 0)
++  {
++    LOG_VULKAN_ERROR(res, "vkGetSwapchainImagesKHR failed or returned no images: ");
+     return false;
+   }
+ 
+@@ -553,11 +553,12 @@
+     m_swap_chain_images.emplace_back(std::move(image));
+   }
+ 
+-  return true;
++  return g_command_buffer_mgr->CreatePresentSemaphores(m_swap_chain_images.size());
+ }
+ 
+ void SwapChain::DestroySwapChainImages()
+ {
++  g_command_buffer_mgr->DestroyPresentSemaphores();
+   for (auto& it : m_swap_chain_images)
+   {
+     // Images themselves are cleaned up by the swap chain object
