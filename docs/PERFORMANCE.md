@@ -328,6 +328,21 @@ The runtime converts Dolphin's eight internal condition-register fields to the p
 
 In four matched 36-second headless Tower A replays, CPU cost per video update fell from 15.675 to 15.197 ms in the first run order and from 15.474 to 15.259 ms in the reverse order. All runs reached 100% median game speed. The Disc 1 Underground Passage dialogue replay produced 23.448 seconds of sample-identical overlapping DSP audio on the reference and candidate, and both shut down normally. These tests establish the x64 CPU saving on this machine. Display pacing still needs separate measurement.
 
+#### Eight-field SSE2 packing trial
+
+A fresh 4× OpenGL Tower A profile used the dev.135 executable code with a matching symbol map. Of 641 instruction-pointer snapshots, 63 landed in the native dispatch loop, 38 in the instruction fallback hook, 20 in register synchronization and nine in the packed condition-register read. The sampler briefly suspended the emulation thread and also captured time waiting in Windows.
+
+A private SSE2 trial packed all eight fields together and simplified the positive-value test. It matched the scalar conversion for 2,065,536 packed inputs covering all guest field encodings, full-width random values and sign and low-word edge cases. In a short single-core microbenchmark, it took 3.87–3.97 ns per conversion and the current code took 3.99 ns.
+
+Two opposite-order pairs per scene ran offscreen with separate CPU and video threads on two logical processors from distinct i5-11400 cores and the local RTX 3060 Ti. Every replay restored its checkpoint, executed native code with zero interpreter fallback steps, and shut down normally.
+
+| Checkpoint and backend | Aligned guest time | Change in process CPU time | Change in emulation-thread CPU time | Longest VBlank interval, current / trial |
+| --- | ---: | ---: | ---: | ---: |
+| Tower A, 4× Direct3D 11 | 20.70 s | −4.2%, −0.2% | −4.9%, +1.6% | 106–200 ms / 122–326 ms |
+| Ocelot, 1× Vulkan | 26.14 s | −4.7%, −5.4% | +0.3%, −1.8% | 25–37 ms / 28–29 ms |
+
+The trial held 98.69–100.04% of normal game speed in Tower A and 100.31–100.43% in Ocelot. Both Tower A pairs matched at least 24.58 seconds of aligned DSP output. One Ocelot pair matched all 29.67 aligned seconds. The other differed on 289 sample frames over 14.92 ms and matched an earlier control for all 28.90 aligned seconds. Most of the Ocelot CPU saving was outside the emulation thread. The runtime keeps the current conversion pending a repeatable CPU-thread gain and better Tower A pacing.
+
 ### Dev.19 packaged gameplay and audio
 
 The initial dev.19 package reused an object file that still contained the cache verifier. After forcing a rebuild, the staged runner and its startup logs no longer contained the verifier. The following runs use the rebuilt package.
