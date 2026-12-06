@@ -3058,6 +3058,14 @@ Two more opposite-order pairs kept the 55 ms queue-age threshold and the same st
 
 All four delivered 960 originals in order and matched all 960 reference player samples and at least 28.90 seconds of aligned DSP audio. The trials and second control matched every image they shared. The first control differed at 22 original sequences before sequence 32. This refill policy still fell short of original game speed and sustained high-refresh output. The private baseline uses original-first startup with the half-interval guard.
 
+#### Separating timed consumption from original-frame production
+
+Two opposite-order pairs used the same 1× Vulkan producer, snapshot reuse and midpoint worker on four shared physical cores with controlled CPU bursts. The same offscreen consumer alternated between timed original-first output at 119.88 Hz and consuming each image as soon as it became available. Both immediate-consumption runs received all 960 images from each lane. The timed runs retained every original and consumed 278 and 433 midpoint images.
+
+Late guest speed was 94.95–97.85% with timed output and 93.76–97.18% with immediate consumption. The faster policy changed with run order. The original-frame handoff scope, which includes publishing the framebuffer and enqueueing its graphics commands, accounted for 112–116 ms across each late segment. No individual call reached 2 ms during either measured segment. Late CPU-thread waits at the graphics lead limit accounted for 452–479 ms. The Windows video thread used 851–886 ms of CPU time per guest second late. Taking the timer out of the path left the slowdown and the longer original-frame gaps reproducible.
+
+All four matched the sampled player states and at least 28.80 seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks. The second immediate-consumption run agreed on every image it shared with the first timed run. The other two runs differed from that reference only on startup frames through sequence 31.
+
 #### Texture-only copies in the Dock pose worker
 
 Two Vulkan workers replayed the same 960 command packets at the same midpoint fraction. One worker used texture-only XFB copies. Its median time from original image to observed midpoint fell from 10.59 to 9.94 ms over the late route, and all 960 replay timestamps matched. The original worker published 960 distinct image hashes. The texture-only worker published the same hash for all 960 images despite reaching the same geometry commands. The image channel reads the XFB bytes from guest memory, so it needs a GPU texture source before it can use texture-only copies. Both lanes drained and the original game process completed the route and shut down normally.
@@ -3275,7 +3283,13 @@ Cache batching saved 21.8–22.8% process CPU by itself. Combining both settings
 
 A private trial used the ordinary decoder's ownership of the FIFO write cursor to replace a locked atomic increment with a release store. MSVC generated an ordinary store in the revised path. In two opposite-order 4× Direct3D 11 Tower A pairs, process CPU cost rose from 1,309 to 1,310 ms per guest second and fell from 1,331 to 1,291 in the reverse pair. Video-thread cycle counts rose 0.5% and fell 6.9%. Both pairs matched at least 19.63 aligned seconds of DSP audio. The trial stays private while the CPU saving varies by run order.
 
-A separate copy probe checked a bounded MEM1 fast path for 32-byte FIFO reads. It took the direct path for 2,681,427 reads with ordinary scheduling and 2,660,491 with deterministic scheduling. All 1,305 sampled lookups matched the normal address lookup. The diagnostic counted pointer matches. A matched performance comparison of that path remains open.
+A separate copy probe checked a bounded MEM1 fast path for 32-byte FIFO reads. It took the direct path for 2,681,427 reads with ordinary scheduling and 2,660,491 with deterministic scheduling. All 1,305 sampled lookups matched the normal address lookup.
+
+#### Direct MEM1 copies for FIFO reads
+
+The private trial inlined the 32-byte FIFO copy when the full address range fell in MEM1 and used the normal memory lookup elsewhere. The Windows compiler emitted two unaligned 16-byte loads and stores for the direct path. Two opposite-order offscreen Direct3D 11 pairs replayed Tower A at 4×, using one logical processor on each of two physical i5-11400 cores and the same warm shader cache.
+
+Over 20.87 matched guest seconds, the direct path increased process CPU use by 2.71% and 7.16%. Video-thread cost rose from about 585 ms per guest second to 618–639 ms. The original path's longest VBlank gaps were 32.81 and 42.90 ms, and the direct path's were 39.30 and 92.40 ms. All four sustained 99.09–100.52% guest speed, recorded native dispatch with zero interpreter fallbacks, and shut down normally. Both pairs matched at least 24.68 seconds of aligned DSP audio. The runtime retains the normal FIFO memory lookup.
 
 #### FIFO watermark status lookup
 
