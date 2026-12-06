@@ -3208,6 +3208,14 @@ A deterministic FIFO comparison started the midpoint renderer closer to capture 
 
 Removing capture and midpoint rendering reproduced the zero-render interval in both the private producer and the source-built runner with separate threads and ordinary scheduling. Disabling `SyncGPU` also reproduced it in both. The source-built shared-thread and separate-thread deterministic runs processed the same shortened input and drew 699 and 695 frames, respectively, in their 18-second measurement windows. Those shorter controls cover the checkpoint restore and elevator approach. This isolates a restore problem in the tested ordinary separate-thread path. A natural playthrough through the scene uses a different entry path and needs its own check.
 
+#### Restoring an orphaned command processor interrupt flag
+
+The pre-elevator state restored a command processor interrupt-waiting flag without a corresponding `CPInterrupt` in the timing queue. Separate-thread ordinary FIFO then accumulated 178,272 bytes of graphics commands while its read pointer stayed fixed. A paired source-built trace confirmed that clearing this orphaned flag restored rendering. The control produced zero frames in the measurement window, and the repaired run produced 703 at a median of 100% game speed.
+
+The source patch checks for the missing event after all state components have been restored and before the video thread resumes. Normal queued interrupts remain scheduled. The final source change restored the checkpoint and reached Heliport in two separate-thread Vulkan runs at 1×, one at each lead limit. Both completed the 3,000-field input sequence and shut down normally with native dispatch and zero interpreter fallbacks. Median game speed was 100.00% at 1.6 million cycles and 99.99% at 2.4 million cycles. Both had a roughly 1.27-second maximum interval between new renders during the route. The two aligned DSP tracks shared 35.04 continuous exact seconds and differed in three short sections. The wider lead still needs validation for the audio difference with extra rendering active.
+
+The final Direct3D 11 source build also restored the checkpoint at 1× with separate threads and produced 694 frames during the 18-second approach replay. It completed the 660-field input and shut down normally with zero interpreter fallbacks. This test covers the restore and approach on the local GPU. Physical older GPUs and the full Direct3D 11 transition remain open.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.

@@ -9,27 +9,68 @@ diff --git a/Source/Core/Core/State.cpp b/Source/Core/Core/State.cpp
  #include "Common/Thread.h"
  #include "Common/TimeUtil.h"
  #include "Common/TransferableSharedMutex.h"
-@@ -48,6 +49,7 @@
+@@ -48,6 +49,8 @@
  
  #include "UICommon/UICommon.h"
  
++#include "VideoCommon/CommandProcessor.h"
 +#include "VideoCommon/Fifo.h"
  #include "VideoCommon/FrameDumpFFMpeg.h"
  #include "VideoCommon/OnScreenDisplay.h"
  #include "VideoCommon/VideoBackendBase.h"
-@@ -123,6 +125,12 @@
-     p.SetMeasureMode();
+@@ -124,6 +127,12 @@
      return;
    }
-+
+ 
 +  // The CPU job runs after the host releases the FIFO pause. Keep the command processor
 +  // paused until its state and the matching timing events have both been transferred.
 +  auto& fifo = system.GetFifo();
 +  fifo.BeginStateTransfer();
 +  Common::ScopeGuard restore_fifo([&] { fifo.EndStateTransfer(); });
- 
++
    // Movie must be done before the video backend, because the window is redrawn in the video backend
    // state load, and the frame number must be up-to-date.
+   system.GetMovie().DoState(p);
+@@ -155,6 +164,10 @@
+ #ifdef USE_RETRO_ACHIEVEMENTS
+   AchievementManager::GetInstance().DoState(p);
+ #endif  // USE_RETRO_ACHIEVEMENTS
++
++  // The GPU remains paused here, and the restored timing queue is complete.
++  if (p.IsReadMode())
++    system.GetCommandProcessor().ReconcilePendingInterruptAfterLoad();
+ }
+ 
+ static bool CheckIfStateLoadIsAllowed(Core::System& system)
+diff --git a/Source/Core/Core/CoreTiming.h b/Source/Core/Core/CoreTiming.h
+--- a/Source/Core/Core/CoreTiming.h
++++ b/Source/Core/Core/CoreTiming.h
+@@ -120,6 +120,9 @@
+   void ScheduleEvent(s64 cycles_into_future, EventType* event_type, u64 userdata = 0,
+                      FromThread from = FromThread::CPU);
+ 
++  // Query the CPU timing queue from the CPU thread.
++  bool HasPendingEvent(const EventType* event_type) const;
++
+   // We only permit one event of each type in the queue at a time.
+   void RemoveEvent(EventType* event_type);
+   void RemoveAllEvents(EventType* event_type);
+diff --git a/Source/Core/Core/CoreTiming.cpp b/Source/Core/Core/CoreTiming.cpp
+--- a/Source/Core/Core/CoreTiming.cpp
++++ b/Source/Core/Core/CoreTiming.cpp
+@@ -301,6 +301,12 @@
+   }
+ }
+ 
++bool CoreTimingManager::HasPendingEvent(const EventType* event_type) const
++{
++  return std::ranges::any_of(m_event_queue,
++                            [event_type](const Event& event) { return event.type == event_type; });
++}
++
+ void CoreTimingManager::RemoveEvent(EventType* event_type)
+ {
+   const size_t erased =
 diff --git a/Source/Core/VideoCommon/Fifo.h b/Source/Core/VideoCommon/Fifo.h
 --- a/Source/Core/VideoCommon/Fifo.h
 +++ b/Source/Core/VideoCommon/Fifo.h
@@ -53,10 +94,12 @@ diff --git a/Source/Core/VideoCommon/Fifo.h b/Source/Core/VideoCommon/Fifo.h
 diff --git a/Source/Core/VideoCommon/Fifo.cpp b/Source/Core/VideoCommon/Fifo.cpp
 --- a/Source/Core/VideoCommon/Fifo.cpp
 +++ b/Source/Core/VideoCommon/Fifo.cpp
-@@ -78,6 +78,26 @@
-   m_gpu_mainloop.WaitYield(std::chrono::milliseconds(100), Host_YieldToUI);
- }
+@@ -80,6 +80,26 @@
+     return;
  
+   m_gpu_mainloop.WaitYield(std::chrono::milliseconds(100), Host_YieldToUI);
++}
++
 +void FifoManager::BeginStateTransfer()
 +{
 +  if (!m_system.IsDualCoreMode())
@@ -75,12 +118,10 @@ diff --git a/Source/Core/VideoCommon/Fifo.cpp b/Source/Core/VideoCommon/Fifo.cpp
 +{
 +  if (m_state_transfer_in_progress.TestAndClear() && m_emu_running_state.IsSet())
 +    m_gpu_mainloop.Wakeup();
-+}
-+
+ }
+ 
  void FifoManager::RestoreState(const bool was_running)
- {
-   if (was_running)
-@@ -291,7 +311,7 @@
+@@ -318,7 +338,7 @@
          AsyncRequests::GetInstance()->PullEvents();
  
          // Do nothing while paused
@@ -89,3 +130,36 @@ diff --git a/Source/Core/VideoCommon/Fifo.cpp b/Source/Core/VideoCommon/Fifo.cpp
            return;
  
          if (m_use_deterministic_gpu_thread)
+diff --git a/Source/Core/VideoCommon/CommandProcessor.h b/Source/Core/VideoCommon/CommandProcessor.h
+--- a/Source/Core/VideoCommon/CommandProcessor.h
++++ b/Source/Core/VideoCommon/CommandProcessor.h
+@@ -176,6 +176,7 @@
+   void UpdateInterruptsFromVideoBackend(u64 userdata);
+ 
+   bool IsInterruptWaiting() const;
++  void ReconcilePendingInterruptAfterLoad();
+ 
+   void SetCpClearRegister();
+   void SetCpControlRegister();
+diff --git a/Source/Core/VideoCommon/CommandProcessor.cpp b/Source/Core/VideoCommon/CommandProcessor.cpp
+--- a/Source/Core/VideoCommon/CommandProcessor.cpp
++++ b/Source/Core/VideoCommon/CommandProcessor.cpp
+@@ -431,6 +431,18 @@
+     m_system.GetCoreTiming().ScheduleEvent(0, m_event_type_update_interrupts, userdata,
+                                            CoreTiming::FromThread::NON_CPU);
+   }
++}
++
++void CommandProcessorManager::ReconcilePendingInterruptAfterLoad()
++{
++  if (!m_system.IsDualCoreMode() || m_system.GetFifo().UseDeterministicGPUThread() ||
++      !m_interrupt_waiting.IsSet())
++    return;
++
++  // A state saved under a different graphics scheduling mode can contain a
++  // waiting flag without its event. Let the video thread reevaluate CP status.
++  if (!m_system.GetCoreTiming().HasPendingEvent(m_event_type_update_interrupts))
++    m_interrupt_waiting.Clear();
+ }
+ 
+ bool CommandProcessorManager::IsInterruptWaiting() const
