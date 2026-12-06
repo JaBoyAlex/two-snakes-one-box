@@ -3256,6 +3256,16 @@ On the same Windows runner, a Direct3D 11 replay without command recording reach
 
 One Vulkan replay timed the compiler phases within the same 3,050-block burst. Code generation accounted for 53.49 ms of the 70.55 ms in the JIT entry point. Block analysis took 7.20 ms and block finalization took 7.05 ms. The full gap lasted 155.24 ms. Compared with the Vulkan run without phase probes, the first 443 images matched. Image cadence, a tracked actor word at two sample ticks, and DSP alignment then differed. The phase breakdown measures the captured compile burst and points to code generation as the main cost to address.
 
+#### Warming elevator JIT blocks before use
+
+A private Vulkan runner recorded the demand compile entries for the long elevator gap. The profile stored each entry's CPU feature flags and a short instruction signature. Test replays checked those fields and the current address translation before compiling the entries in small batches during earlier ordinary JIT calls. The trial skipped register-value specialization in the warmed blocks. The profile and the instrumented runtime stayed local.
+
+Two controls left all 3,050 compile calls in the gap, which took 136.75–138.96 ms. The two warm-up replays compiled 3,049–3,050 profile entries earlier. They recorded zero or one demand compilation in the gap and shortened it to 97.65–97.84 ms. All four runs reached Heliport and shut down normally with zero interpreter fallback steps. About 93.14 ms of guest time elapsed between the images in every run. Earlier compilation occupied about 75 ms in each warm-up replay, across 193–194 guest video fields. The longest batch of timed compile calls was 0.66 ms. The shorter hitch remained near 80 ms.
+
+The controls matched all 960 images, all 201 sampled player states and 67.94 seconds of aligned DSP audio. Both warm-up runs changed image cadence and audio alignment. Their longest contiguous DSP matches against the controls were 10.52 and 41.21 seconds. One paired comparison matched all 194 common-tick player samples. The other differed at two ticks in the tracked actor word. The hitch was shorter in both warm-up runs. The trial remains private while the timing differences are open.
+
+A follow-up required at least 1.2 ms of clock headroom before starting another warm-up block. It compiled 659 entries ahead of the transition across 44 guest fields. The gap took 124.56 ms and still included 2,391 demand compile calls. The run reached Heliport. It differed from the control in image cadence and in the same tracked actor word at two sample ticks, and matched 33.32 contiguous seconds of aligned DSP audio. This deadline check limited how much work could move earlier and did not restore timing parity.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
