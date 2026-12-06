@@ -2920,6 +2920,23 @@ Two further runs added one refresh of reserve whenever an original missed its de
 
 Use `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --pose-count 1 --refresh-hz 120000/1001 --first-sequence 480 --buffer-ms 35 --compare-delivery` on a private midpoint readiness capture to model the trade-off on the same input. It reports original and pose submissions, skipped poses, distinct image changes per second, and median original-image age. It compares waiting for poses, skipping past fixed deadlines, and adjusting future deadlines after a delayed original. Monitor delivery still needs a live measurement.
 
+#### Timed Dock consumption with overdue midpoints dropped
+
+Two opposite-order pairs used a live offscreen consumer with a Windows high-resolution timer targeting 119.88 Hz, one Vulkan midpoint worker, and three source sets of startup reserve. Windows verified that the producer, worker, and consumer shared four physical cores with eight logical processors on the local i5-11400. The consumer hashed each selected framebuffer when it reached the software deadline. Every run consumed all 960 original frames in order. The trial could skip an intermediate image if it missed its slot and continued to wait for any missing original.
+
+| Late route, fields 480–959 | Wait for every midpoint | Drop overdue midpoints |
+| --- | ---: | ---: |
+| Sustained guest speed | 99.10–99.22% | 95.10–96.45% |
+| Distinct images consumed per second | 118.39–118.45 | 57.00–72.49 |
+| 95th-percentile consumption interval | 9.31–13.92 ms | 20.68–22.21 ms |
+| Median original image age at consumption | 61.11–63.34 ms | 0.15–0.17 ms |
+
+Across the full route, the two controls consumed 944 intermediate images each that differed from both adjacent originals. The trials consumed 535 and eight. The worker rendered the full stream in all four runs and changed model matrices on 959 of 960 draws each time. The fixed deadline continued to drop poses when the producer fell behind its initial guest-clock schedule. The lower image age measures the shorter application queue. It does not measure input latency or monitor delivery. The private prototype retains the waiting policy because dropping poses consistently reduced late image throughput.
+
+All four replays matched the original-cadence reference on 960 player samples and at least 33.09 aligned seconds of DSP audio. They recorded native dispatch with zero interpreter fallbacks and shut down normally. Compared with the first control, 937–938 of the 960 original framebuffer hashes matched in the other three runs, including the second control.
+
+Two further runs relinked the private producer and midpoint worker against the Windows build that includes unused TEV selector normalization. They retained the capture and replay overlays, waited for every midpoint, and started with eight source sets. Both consumed all 960 originals and 959 midpoint images, 944 of which differed from both adjacent originals. Early in the route the consumer reached 109.71–114.15 distinct images/s at 93.75–97.42% game speed. Late in the route it reached 116.38–118.07 distinct images/s at 96.67–98.59% game speed, with a 30.17–44.38 ms median original-image queue age. Both runs matched all 960 reference player samples and at least 33.69 aligned seconds of DSP audio. These runs confirm the pipeline still works with the newer build and leave the cause of the early slowdown and monitor delivery open. The relink and startup reserve changed together.
+
 #### Where Dock midpoint time goes
 
 Two more 1× Vulkan runs traced the same offscreen route with four shared physical cores and one midpoint worker. A third run used the same binary with tracing disabled. These runs drained every image. Host load varied, with game speed of 58.37% and 91.69% in the traced runs and 71.57% in the control over fields 480–945. The cost of tracing and timing on an idle host remain unmeasured.
