@@ -3089,6 +3089,20 @@ Two further opposite-order pairs enabled texture snapshot reuse in both the cont
 
 The timestamps made delivery steadier and preserved more midpoint renders. Across the four timestamp-paced trials, production still ran at 92.34–95.15% game speed over sequences 540–959, after the last scheduled CPU burst. The desktop timing measures when Windows updated the presented image. Controller-to-display latency, normal-size windows, other routes, and physical older GPUs need separate measurements.
 
+#### Isolating the cost of producing additional Dock frames
+
+The follow-up used the same 1× Vulkan native producer and Dock input replay. The offscreen consumer released each image as soon as it arrived. The three workload levels were original-image delivery alone, delivery with the graphics command recorder enabled, and delivery with the recorder and midpoint renderer active. Recorder runs had texture snapshot reuse enabled. All levels used the same four-core affinity and scheduled CPU bursts.
+
+| Late route, sequences 480–959 | Original images only | With recorder | With recorder and midpoint renderer |
+| --- | ---: | ---: | ---: |
+| Sustained game speed | 100.00–100.02% | 98.62–100.00% | 94.27–96.88% |
+| 95th-percentile original-frame interval | 18.04–18.65 ms | 19.26–20.07 ms | 20.39–20.95 ms |
+| Original process CPU per guest second, sampled after sequence 540 | 1,443–1,447 ms | 1,861–1,900 ms | 1,944–2,053 ms |
+
+Both test orders showed higher CPU cost with recording. The producer's video thread went from 606–615 to 836–861 ms per guest second, and the snapshot worker used another 178–200 ms. With the midpoint worker active, the midpoint process used 324–347 ms per guest second. The producer's video thread then used 870–912 ms. The combined path slowed the game in both orders even with immediate offscreen consumption.
+
+All six runs delivered 960 original images, matched all 960 sampled player states and their ticks, and matched at least 34.78 aligned DSP seconds against the reference. Both midpoint runs changed matrices on 959 of 960 draws. Original-frame publication ticks varied across runs. All six shut down normally with native dispatch and zero interpreter fallback steps. The CPU measurements isolate work in this prototype on the local Windows system. Performance on the reported older hardware remains unverified.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
