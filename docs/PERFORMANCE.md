@@ -3050,6 +3050,8 @@ The trials matched every image they shared with the first control. The second co
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
 
+The first control finished before an aborted run left a headless producer active on the same cores. The remaining queue, refill, and consumer comparisons below include that uncontrolled load. Their relative pacing results need isolated reruns.
+
 The trials intentionally skipped three and four midpoint slots to advance the schedule. They subsequently delivered 69.86–71.32 distinct images/s at 95.64–95.67% game speed late, with 366–379 skipped midpoint slots in that segment and under 0.6 ms of median late original-image age. The two controls ranged from 56.79 to 119.14 distinct images/s and from 94.81 to 100.07% late game speed. The slower control also ran out of ready midpoints. The low-throughput runs spent the rest of the route repeatedly waiting for originals. All four matched the sampled player states and at least 29.09 seconds of aligned DSP audio. The trials and slower control matched every image they shared.
 
 #### Restoring a small reserve after a late original
@@ -3065,6 +3067,28 @@ Two opposite-order pairs used the same 1× Vulkan producer, snapshot reuse and m
 Late guest speed was 94.95–97.85% with timed output and 93.76–97.18% with immediate consumption. The faster policy changed with run order. The original-frame handoff scope, which includes publishing the framebuffer and enqueueing its graphics commands, accounted for 112–116 ms across each late segment. No individual call reached 2 ms during either measured segment. Late CPU-thread waits at the graphics lead limit accounted for 452–479 ms. The Windows video thread used 851–886 ms of CPU time per guest second late. Taking the timer out of the path left the slowdown and the longer original-frame gaps reproducible.
 
 All four matched the sampled player states and at least 28.80 seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks. The second immediate-consumption run agreed on every image it shared with the first timed run. The other two runs differed from that reference only on startup frames through sequence 31.
+
+#### Sampling the game and video threads in the Dock
+
+Two immediate-consumption replays used the same four-core 1× Vulkan profile and controlled CPU bursts. A Windows sampler ran on the remaining cores, recorded both thread states and briefly suspended a thread for its instruction pointer when Windows reported it running. Samples arrived at approximately 13 ms intervals. Both runs drained all 960 images per lane. Late game speed was 95.88–95.98%.
+
+A later process audit found a headless producer left running after the failed queue benchmark. It shared the benchmark's CPU affinity and was active throughout these captures and the following 80 μs comparison. These measurements include that additional load.
+
+The blocking loop, FIFO loop body and command-processor status update accounted for 147–156 of 499 late running video-thread samples per run. Across the captures, the most frequent single instruction address was the branch immediately after the blocking loop's locked compare-and-exchange on the sleep flag. The two threads were running in most samples around original-frame gaps over 21 ms. The sampler locates code executing near those gaps. It also introduces brief interruptions, and instruction-pointer counts measure sampled residency.
+
+Both runs matched the 960 original-cadence player samples and at least 28.26 seconds of aligned DSP audio. They agreed on 1,832 of 1,920 image hashes, with all differences through sequence 136. Both shut down normally with native dispatch and zero interpreter fallbacks.
+
+#### Shorter idle polling in the Dock prototype
+
+Two opposite-order pairs used the same build and immediately consumed both render lanes. The trial shortened the video thread's idle polling grace period from 125 μs to 80 μs. The 80 μs trials held 67.66–94.46% game speed early and 87.54–96.08% late, compared with 92.69–98.25% early and 88.20–94.28% late in the controls.
+
+During original fields 60–479, the trials spent 0.28 and 2.39 seconds waiting for a FIFO drain, compared with at most 0.13 ms in the controls. The return addresses placed the recorded drain calls in the emulated CPU idle path. All four drained 960 images per lane, matched the 960 sampled player states and at least 23.62 seconds of aligned DSP audio, and exited normally with native dispatch and zero interpreter fallbacks. One trial differed from the first control on 218 image hashes across both lanes through sequence 462. The private Dock prototype keeps its 125 μs grace period.
+
+#### Avoiding a locked instruction when the video thread keeps polling
+
+The trial reads the sleep flag before attempting to clear it with a locked compare-and-exchange. A cleared flag leaves the loop polling as before. The build kept the 125 μs grace period. The first control ran partly alongside the leftover producer and held 87.13% late game speed. The leftover process exited through its automation stop command. The harness now requests that shutdown on error and can terminate the benchmark wrapper and its child processes together. A Windows process-tree test verified the fallback cleanup.
+
+After excluding the overlapping control and repeating that order, the two opposite-order controls held 98.08% and 99.34% late game speed. The trial runs held 90.39% and 98.36%. The video thread used 823–825 ms of CPU per guest second in the controls and 817–925 ms in the trials. All four drained both 960-image lanes and matched the sampled player states and at least 34.75 seconds of aligned DSP audio with normal native shutdown. One control differed on 36 image hashes across both lanes through sequence 27. The other three runs matched all 1,920 hashes. The trial yielded no repeatable CPU saving and stays outside the prototype baseline.
 
 #### Texture-only copies in the Dock pose worker
 
@@ -3290,6 +3314,8 @@ A separate copy probe checked a bounded MEM1 fast path for 32-byte FIFO reads. I
 The private trial inlined the 32-byte FIFO copy when the full address range fell in MEM1 and used the normal memory lookup elsewhere. The Windows compiler emitted two unaligned 16-byte loads and stores for the direct path. Two opposite-order offscreen Direct3D 11 pairs replayed Tower A at 4×, using one logical processor on each of two physical i5-11400 cores and the same warm shader cache.
 
 Over 20.87 matched guest seconds, the direct path increased process CPU use by 2.71% and 7.16%. Video-thread cost rose from about 585 ms per guest second to 618–639 ms. The original path's longest VBlank gaps were 32.81 and 42.90 ms, and the direct path's were 39.30 and 92.40 ms. All four sustained 99.09–100.52% guest speed, recorded native dispatch with zero interpreter fallbacks, and shut down normally. Both pairs matched at least 24.68 seconds of aligned DSP audio. The runtime retains the normal FIFO memory lookup.
+
+The headless producer left by the Dock harness overlapped one of the two logical processors used in these comparisons. The CPU and pacing results include that load.
 
 #### FIFO watermark status lookup
 
