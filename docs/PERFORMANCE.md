@@ -2970,6 +2970,22 @@ Four order-reversed 960-frame Dock replays used 1× Vulkan, one midpoint worker 
 
 At a modeled 119.88 Hz and 35 ms reserve, the trial missed eight and 91 of 959 late refresh deadlines. The controls missed 33 and 88. When original images arrived on time, some misses occurred before the worker acquired the commands and others occurred during replay and readback. At 50 ms, misses ranged from zero to 51. The recorder keeps the ordinary comparisons. These measurements cover offscreen image delivery.
 
+#### Reusing joint decomposition in the Dock midpoint worker
+
+A private trial retained a matrix decomposition with each joint sample when the midpoint renderer could reuse it for the next interval. Two opposite-order comparisons fed the same 960 command packets to the two Vulkan lanes and used the same midpoint in both. The workers shared four physical cores with the native producer. Every replay timestamp and full-image checksum matched in both comparisons.
+
+Each control performed 872,042 decompositions. The trial performed 439,709 and reused 432,333. The reduction did not produce a repeatable CPU or readiness gain. Early worker CPU cost rose by about 2% in both comparisons. In the late segment it rose from 337 to 346 ms per guest second and fell from 361 to 356 in reverse order. Median time from the original image to midpoint observation changed from 11.47 to 11.61 ms and from 11.68 to 11.61 ms. Both producer runs matched all 960 reference player samples and at least 33.37 aligned seconds of DSP audio. The prototype keeps the existing decomposition path.
+
+#### Invalidating midpoint joint slots by generation
+
+A second private trial stamped each joint sample with the pose-history generation. A new frame or pose pass advanced the relevant generation. A joint initialized its cached output and normal data when first touched in that generation. Both workers used the same executable and switched between clearing the arrays and advancing the generation.
+
+In two same-packet, order-reversed comparisons, the trial replaced 1,865,468 eager joint-slot clears per replay with 126,472 generation advances. All 960 midpoint checksums and replay timestamps matched in both comparisons. Early worker CPU cost fell by 2.1% and 4.2% while late worker CPU cost rose by 5.2% and 1.6%. The late median time from original image to midpoint observation increased by 0.10–0.20 ms. Both replays used 1× offscreen Vulkan with four shared physical cores, matched all 960 original-cadence player samples and at least 33.34 seconds of aligned DSP audio, and shut down with native dispatch and zero interpreter fallbacks.
+
+Two opposite-order single-worker pairs held the same affinity and consumed each available image offscreen. The trial cut early worker CPU cost by 8.6–11.4%, and increased it late by 2.5–16.9%. Late game speed held at 100.00–100.65%. Across the early segment one trial held 100.00% and the other fell to 86.46%. In the slower run, the source intervals averaged 19.29 ms and 83 of 419 exceeded 20 ms. The longest was 37.07 ms. The median midpoint observation followed the original by 8.45 ms, compared with 8.34 ms in its control. The slow run built up delay across multiple original frames. The measurement does not establish which part of the producer accounted for the delay.
+
+All four single-worker replays consumed 960 images per lane, matched all 960 player samples and at least 33.47 aligned seconds of DSP audio, and exited normally with native dispatch. At a modeled 119.88 Hz schedule with 50 ms of buffering, the late segment missed 13 deadlines in one trial and zero in the other three runs. The prototype retains the existing history reset because late worker CPU cost increased in both run orders.
+
 #### Texture-only copies in the Dock pose worker
 
 Two Vulkan workers replayed the same 960 command packets at the same midpoint fraction. One worker used texture-only XFB copies. Its median time from original image to observed midpoint fell from 10.59 to 9.94 ms over the late route, and all 960 replay timestamps matched. The original worker published 960 distinct image hashes. The texture-only worker published the same hash for all 960 images despite reaching the same geometry commands. The image channel reads the XFB bytes from guest memory, so it needs a GPU texture source before it can use texture-only copies. Both lanes drained and the original game process completed the route and shut down normally.
