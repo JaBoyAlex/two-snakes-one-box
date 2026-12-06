@@ -3194,6 +3194,20 @@ Both trials improved sustained output. The reverse-order trial had several long 
 
 The desktop sampler observed all 480 late originals in each run, and no Present reported occlusion. All four matched the 960 sampled player states and at least 34.88 aligned DSP seconds. Shared image hashes agreed after sequence 31, and the wider-lead trials differed on one common original at sequence 4. Both trials delivered one graphics finish per sampled field with the same shift seen offscreen. One control had no finish in field 24. All four shut down normally with zero interpreter fallbacks. The results leave interactive responsiveness, occasional long gaps, other scenes and physical older hardware open.
 
+#### Wider CPU lead in Heliport gameplay
+
+Two opposite-order pairs compared the 1.6 and 2.4 million-cycle limits in a Heliport gameplay replay. Both variants used 1× offscreen Vulkan, four shared physical cores, one midpoint renderer with a 4 ms minimum start age, and the same input sequence and scheduled CPU bursts. All four held roughly 100% game speed. Late original-frame intervals were 17.51–17.63 ms at the 95th percentile, and late midpoint images were available in 7.45–7.54 ms at the median.
+
+All four replays matched 555 sampled player states at the same ticks, 1,920 original and midpoint image hashes, and at least 36.09 seconds of aligned DSP audio. Each midpoint renderer reported changed matrices in 953 of 960 draws. At player sample 60, the last graphics finish arrived 12.28 ms before the sample at the shorter lead and 10.64 ms before it at the wider lead. One wider-lead run had a single field without a finish at field 15. No run recorded a coalesced finish. All four shut down normally with zero interpreter fallbacks. Heliport gameplay held full speed with either setting.
+
+#### Graphics scheduling after the pre-elevator checkpoint restore
+
+The synchronized, separate-thread Vulkan prototype restored the pre-elevator Dock checkpoint and processed the recorded input with both lead limits. At both limits, the guest clock and vertical blank events advanced and the render counter stayed at the restored value. No original images reached the capture trigger. Both processes shut down normally with zero interpreter fallbacks.
+
+A deterministic FIFO comparison started the midpoint renderer closer to capture so its bootstrap wait covered the first packet. The replay passed through the elevator cutscene and entered Heliport. It drained both 960-image lanes and changed geometry matrices on 79 midpoint draws. None of the last 480 midpoint images differed from both adjacent originals. Early game speed was 99.45%, with a 263.76 ms maximum original-frame interval. Late game speed was 100.01%. This verifies transport through the transition with the earlier scheduling mode. The CPU lead change remains unverified through this checkpoint.
+
+Removing capture and midpoint rendering reproduced the zero-render interval in both the private producer and the source-built runner with separate threads and ordinary scheduling. Disabling `SyncGPU` also reproduced it in both. The source-built shared-thread and separate-thread deterministic runs processed the same shortened input and drew 699 and 695 frames, respectively, in their 18-second measurement windows. Those shorter controls cover the checkpoint restore and elevator approach. This isolates a restore problem in the tested ordinary separate-thread path. A natural playthrough through the scene uses a different entry path and needs its own check.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
