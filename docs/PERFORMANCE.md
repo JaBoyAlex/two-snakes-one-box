@@ -3103,6 +3103,33 @@ Both test orders showed higher CPU cost with recording. The producer's video thr
 
 All six runs delivered 960 original images, matched all 960 sampled player states and their ticks, and matched at least 34.78 aligned DSP seconds against the reference. Both midpoint runs changed matrices on 959 of 960 draws. Original-frame publication ticks varied across runs. All six shut down normally with native dispatch and zero interpreter fallback steps. The CPU measurements isolate work in this prototype on the local Windows system. Performance on the reported older hardware remains unverified.
 
+#### Avoiding invalidations for unchanged immediate reads
+
+A private recorder trial held the snapshot worker's cache entries when an immediate read matched the existing replay bytes. It still expired affected entries before changing any replay bytes. Two opposite-order pairs used the same 1× Vulkan producer, texture snapshot reuse, one midpoint worker, and four shared physical cores with scheduled CPU bursts. The consumer drained both lanes immediately.
+
+The trial cut invalidations from 1.98 million to 0.61 million per route. Both variants still did 161,151 page comparisons and 25.79 million exact range comparisons. The worker spent 3.49–3.52 seconds resolving dependencies in the trials and 3.47–3.55 seconds in the controls. Late guest speed was 95.33–95.48% in the trials and 97.25–98.69% in the controls. The number of invalidations fell without reducing the measured comparison work. The prototype keeps the existing invalidation policy.
+
+All four runs drained both 960-image lanes, matched the 960 reference player samples and at least 34.88 aligned DSP seconds, and shut down normally with zero interpreter fallback steps. The reverse-order control and first trial matched all 1,920 full-image hashes. Differences among the other comparisons occurred through sequence 286 and appeared in both original and midpoint images.
+
+#### Reusing exact comparisons for recorded texture bytes
+
+The snapshot worker can remember that a particular range in its replay copy of guest memory matches an immutable texture snapshot in the current packet. A write to any page covered by that range invalidates the cached match. A dedicated audit compared all 775,472 cache hits byte for byte and completed the route without a mismatch. Each timed trial avoided comparing 38.13 GiB of repeated texture bytes over the route.
+
+Two opposite-order pairs used the same 1× Vulkan workload with one midpoint worker and four shared cores. Both variants kept the unchanged-read invalidation policy from the preceding trial. The timed runs disabled the extra audit comparisons.
+
+| Measurement | Ordinary comparisons | Reused verified comparisons |
+| --- | ---: | ---: |
+| Dependency resolution per replay | 3.51–3.52 s | 1.84–1.86 s |
+| Snapshot-worker CPU time per guest second after sequence 540 | 246–266 ms | 148–165 ms |
+| Median late midpoint availability after its original | 9.33–9.38 ms | 7.43 ms |
+| 95th-percentile late midpoint availability | 11.61–12.30 ms | 9.86–10.05 ms |
+| Early game speed, sequences 60–479 | 100.42–100.83% | 79.10–80.30% |
+| Late game speed, sequences 480–959 | 96.52–98.51% | 95.08–96.14% |
+
+The early graphics queue drain waits totaled 2.29–3.00 seconds in the unaudited trials. They stayed below 1 ms in both controls and the trial that rechecked every cache hit. All five runs drained both 960-image lanes, matched the 960 sampled player states and at least 34.08 seconds of aligned DSP audio, and shut down normally with zero interpreter fallback steps. All paired late image hashes matched. Earlier differences appeared in both original and midpoint images. The improvement in midpoint readiness comes with a game-speed regression under this load. The ordinary comparison path remains the private benchmark baseline.
+
+A follow-up pair ran the recorder with the midpoint process disabled. Dependency resolution fell from 3.62 to 1.89 seconds. Early game speed was 98.00% with reuse and 100.01% in the control. Early graphics queue drain waits totaled less than 1 ms in each run. Late game speed was 95.19% and 96.44%, respectively. Both matched every original-image hash, the 960 sampled player states and at least 34.81 aligned DSP seconds, with zero interpreter fallbacks. The multi-second waits recurred only in the trials that ran faster comparisons and the midpoint renderer together. The exact scheduling interaction remains open.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
