@@ -3066,7 +3066,28 @@ The next trial scheduled each original for 40 ms after the producer timestamp. I
 
 The trial's median late original-image age was 40.34–40.35 ms. The controls measured 25.66 ms and 45.58 ms. Both trials carried all original frames and consumed 950–952 of the 959 intermediate renders across the route. All four runs matched every shared image hash, the complete set of 960 sampled player states, and at least 34.78 seconds of aligned DSP audio. They shut down normally with native dispatch and zero interpreter fallbacks.
 
-Using the source timestamps kept most midpoints available at their deadlines across both run orders. Guest production still slowed under load in both trials. The tests measure software consumption, and validation in a visible game window remains open.
+Using the source timestamps kept most midpoints available at their deadlines across both run orders. Guest production still slowed under load in both trials. The following windowed comparison measures the same scheduling policy at the desktop.
+
+#### Source-timestamp pacing in a Windows window
+
+Two opposite-order pairs moved the 119.88 Hz Dock prototype into a small non-activating window on the 2560×1440, 165 Hz primary display. The original and midpoint renders used 1× Vulkan. A Direct3D 11 flip-model swap chain submitted the resulting images with VSync on. The runs shared the same four physical cores and scheduled CPU bursts. This first set used the recorder with texture snapshot reuse disabled.
+
+Windows desktop duplication read a numbered marker on each captured image. The marker associated desktop updates with the image checksums recorded before the compositor added its marker. DXGI reported a similar late display rate in each run, within 0.13 FPS of the desktop measurement. No Present call reported occlusion.
+
+| Late route, sequences 480–959 | Fixed timer schedule | Original-frame timestamps |
+| --- | ---: | ---: |
+| Distinct images observed on the desktop per second | 66.37–74.85 | 111.25–113.88 |
+| Midpoint images observed on the desktop | 72–157 | 478–479 |
+| 95th-percentile interval between marked desktop updates | 19.40–23.70 ms | 12.86–12.87 ms |
+| Median age of an original image at desktop update | 7.19–7.65 ms | 45.16–45.43 ms |
+| 95th-percentile age of an original image at desktop update | 79.18–99.45 ms | 48.14–48.39 ms |
+| Sustained game speed | 93.52–95.58% | 93.45–95.76% |
+
+Each run submitted all 960 original images to the window. All four matched the 960 reference player samples and at least 34.62 seconds of aligned DSP audio. They shut down normally with native dispatch and zero interpreter fallback steps. The trials matched their paired controls on all shared image hashes except 23 original images through sequence 336 in the reverse-order pair. Both orders agreed on shared late image hashes.
+
+Two further opposite-order pairs enabled texture snapshot reuse in both the control and trial. Captured copies dropped from 42.50 to 3.91 GiB per route, and the recurring source gaps at sequences 285 and 676 fell from 33.87–38.41 ms to 19.90–22.52 ms across the two sets of window runs. With reuse enabled, the trials reached 116.27–116.35 distinct desktop images/s in sequences 60–479 and 110.55–112.04 late. The controls reached 65.26–71.20 late. The trials held 92.90–94.10% late game speed, compared with 94.39–95.67% in the controls. The desktop sampler observed 479 late midpoint images in each trial. All four matched the 960 player samples and at least 34.81 aligned DSP seconds. Differences between paired shared image hashes occurred only through sequence 21. All four shut down normally with zero interpreter fallbacks.
+
+The timestamps made delivery steadier and preserved more midpoint renders. Across the four timestamp-paced trials, production still ran at 92.34–95.15% game speed over sequences 540–959, after the last scheduled CPU burst. The desktop timing measures when Windows updated the presented image. Controller-to-display latency, normal-size windows, other routes, and physical older GPUs need separate measurements.
 
 #### Trimming queued midpoints during offscreen delivery
 
