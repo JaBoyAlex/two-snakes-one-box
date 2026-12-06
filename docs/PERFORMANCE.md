@@ -3130,6 +3130,70 @@ The early graphics queue drain waits totaled 2.29–3.00 seconds in the unaudite
 
 A follow-up pair ran the recorder with the midpoint process disabled. Dependency resolution fell from 3.62 to 1.89 seconds. Early game speed was 98.00% with reuse and 100.01% in the control. Early graphics queue drain waits totaled less than 1 ms in each run. Late game speed was 95.19% and 96.44%, respectively. Both matched every original-image hash, the 960 sampled player states and at least 34.81 aligned DSP seconds, with zero interpreter fallbacks. The multi-second waits recurred only in the trials that ran faster comparisons and the midpoint renderer together. The exact scheduling interaction remains open.
 
+#### Delaying the start of Dock midpoint replay
+
+Two opposite-order pairs enabled verified texture comparisons in both configurations. The trial started a midpoint packet at least 4 ms after its original packet's timestamp. The control started as soon as the packet was ready. Both used the same four-core allocation, scheduled CPU bursts, and an offscreen consumer that drained both lanes immediately.
+
+| Measurement | Start when ready | Start at or after 4 ms |
+| --- | ---: | ---: |
+| Median late midpoint availability | 7.46–7.74 ms | 9.77–9.80 ms |
+| Early guest speed | 79.22% and 97.65% | 97.34% and 97.54% |
+| Late guest speed | 90.80% and 95.97% | 92.11% and 92.50% |
+
+The reverse-order immediate-start control reproduced 2.86 seconds of early graphics queue drain waits. The other control and both trials spent less than 1 ms in those waits. The logged return address resolved to `CoreTimingManager::Idle` in the producer executable. All four drained both 960-image lanes, matched the sampled player states and at least 34.37 aligned DSP seconds, and shut down normally with zero interpreter fallbacks. The two delayed runs agreed on 1,918 of 1,920 full-image hashes and differed only at sequence 4. The delay avoided the early stall in this pair of trials and did not establish a late game-speed improvement.
+
+#### Reserving a core for the independent renderer
+
+Two more opposite-order pairs used immediate midpoint replay with the faster texture comparisons. The controls let each process use four shared physical cores. The trials gave three cores to the producer and reserved the fourth for the midpoint renderer and image reader. Windows confirmed all three process masks, and the scheduled competing workload used the same two logical processors in every run.
+
+Late game speed was 93.22–96.58% on shared cores. The two reserved-core runs held 79.50% and 96.83%. The slower trial spent 3.93 seconds in early graphics queue drains and 2.95 seconds in late drains. These waits came from `CoreTimingManager::Idle`. The other three runs each spent less than 3 ms in those drains. The trial's median late midpoint was available in 7.10–7.20 ms, compared with 7.21–7.59 ms on shared cores.
+
+The slower run matched all sampled player-state values. Two of the 960 sample timestamps differed, and original and midpoint image hashes differed through sequence 775. It matched 31.84 aligned DSP seconds. The other three matched all sampled states and their ticks and at least 34.75 aligned DSP seconds. All four drained both 960-image lanes and shut down normally with zero interpreter fallbacks. Restricting the producer to three cores did not reliably protect the game clock. The benchmark keeps shared cores.
+
+#### Direct3D 11 as the Dock midpoint renderer
+
+Two opposite-order pairs kept the original renderer on Vulkan and changed only the midpoint process between Vulkan and Direct3D 11. Both midpoint backends used warmed caches, a 4 ms minimum start age, and the same four shared cores. The original-side texture comparison optimization was enabled throughout.
+
+| Measurement | Vulkan midpoint | Direct3D 11 midpoint |
+| --- | ---: | ---: |
+| Early game speed | 87.43% and 100.41% | 100.70% and 100.81% |
+| Late game speed | 95.33–95.72% | 96.74–97.49% |
+| Median late midpoint availability | 9.66–9.70 ms | 9.56–9.58 ms |
+| Midpoint process CPU per guest second after sequence 540 | 325–365 ms | 402–445 ms |
+
+One Vulkan run reproduced a 1.43-second early graphics queue drain. The other Vulkan run and both Direct3D 11 runs spent less than 1 ms in early drains. The 4 ms delay therefore did not eliminate the stall in repeated Vulkan runs. Both Direct3D 11 runs matched every original and midpoint image hash with each other. Cross-backend midpoint hashes differed on 950–955 of 960 images. This comparison did not grade those pixel differences. All four matched the 960 sampled player states and at least 34.85 aligned DSP seconds and shut down normally with zero interpreter fallbacks. Direct3D 11 remains a candidate for the extra renderer. The test covers one offscreen route on the local GPU.
+
+#### Increasing the CPU lead for Dock rendering
+
+Two opposite-order pairs kept the midpoint renderer on Vulkan and compared limits of 1.6 million and 2.4 million cycles on the CPU's lead over the graphics queue. Both kept the 4 ms minimum midpoint start age, verified texture comparisons, four shared physical cores and scheduled CPU bursts. Both allowed the CPU to wait for graphics completion on guest idle.
+
+| Measurement | 1.6 million cycles | 2.4 million cycles |
+| --- | ---: | ---: |
+| Early game speed | 97.59–97.98% | 99.93–99.96% |
+| Late game speed | 94.18–97.60% | 100.06–100.10% |
+| Late time waiting at the CPU lead limit | 1.56–1.63 s | 0.27–0.32 s |
+| 95th-percentile late original-frame interval | 20.59–22.37 ms | 19.52–19.58 ms |
+| Median late midpoint availability | 9.55–9.65 ms | 9.40–9.51 ms |
+
+All four delivered one graphics finish interrupt per sampled field, without coalescing. The finish closest to player sample 187 arrived about 11.16 ms before the sample in both controls and 9.51 ms before it in both trials. Original-image publication ticks also moved. All runs still agreed on the 960 sampled player states and their ticks, all 1,920 original and midpoint hashes, and at least 34.85 aligned DSP seconds. They shut down normally with native dispatch and zero interpreter fallbacks. This result qualifies the wider lead for further private testing. The interrupt timing shift needs coverage in other scenes and modes.
+
+#### Wider CPU lead on the 165 Hz display
+
+Two more opposite-order pairs used the same lead settings in the small Windows compositor window. Both variants scheduled from original-frame timestamps at a target of 119.88 Hz and used the same 40 ms allowance. The tests retained the four-core limit and the 4 ms minimum midpoint start age.
+
+| Measurement | 1.6 million cycles | 2.4 million cycles |
+| --- | ---: | ---: |
+| Early game speed, sequences 60–479 | 91.11–93.70% | 99.90–100.06% |
+| Late game speed, sequences 480–959 | 90.20–90.80% | 94.47–99.99% |
+| Late distinct images observed on the desktop per second | 107.37–108.03 | 114.01–118.89 |
+| 95th-percentile late interval between desktop updates | 12.97–13.01 ms | 12.91–13.01 ms |
+| Median age of a late original at desktop update | 45.26–45.41 ms | 45.54–45.83 ms |
+| Longest observed gap between marked desktop updates | 29.95–30.45 ms | 71.70–187.06 ms |
+
+Both trials improved sustained output. The reverse-order trial had several long gaps in original-frame production near sequences 478–496. It also spent about 50 ms uploading, drawing and presenting original 478. It recovered to 100.98% measured game speed across sequences 540–959. The window trace did not identify which graphics or host scheduling work caused the outliers.
+
+The desktop sampler observed all 480 late originals in each run, and no Present reported occlusion. All four matched the 960 sampled player states and at least 34.88 aligned DSP seconds. Shared image hashes agreed after sequence 31, and the wider-lead trials differed on one common original at sequence 4. Both trials delivered one graphics finish per sampled field with the same shift seen offscreen. One control had no finish in field 24. All four shut down normally with zero interpreter fallbacks. The results leave interactive responsiveness, occasional long gaps, other scenes and physical older hardware open.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
