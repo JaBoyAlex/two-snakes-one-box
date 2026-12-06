@@ -3046,6 +3046,28 @@ The first original reached the offscreen consumer in 76.24–76.40 ms in the tri
 
 The trials matched every image they shared with the first control. The second control differed from that control on 22 originals and 11 shared midpoints before sequence 32. All four matched 960 player-state samples and at least 29.57 seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks.
 
+#### Startup reserve under controlled CPU load
+
+With the failed benchmark process gone, two opposite-order pairs compared starting after original sequence three or eight. Both settings waited only on the original lane at startup and kept the same timer, CPU affinity, and planned bursts of competing work. The three-set start reached the offscreen consumer in 72.35–75.13 ms from the first original. The eight-set start took 162.93–166.57 ms.
+
+The eight-set reserve kept all midpoints through sequence 479 and reached 101.81–108.33 distinct images/s late with 91.77–123.33 ms median late original-image age. The three-set reserve reached 79.51–88.69 distinct images/s late with median age of 6.18–19.19 ms. Late game speed held at 96.57–97.52% across all four runs. The larger reserve reduced late misses while source production still ran below the original clock rate. Every run consumed all 960 originals, matched 960 sampled player states and at least 34.85 aligned seconds of DSP audio, and agreed on all shared image hashes. All four recorded native dispatch and zero interpreter fallbacks and shut down normally.
+
+#### Scheduling offscreen output from original-frame timestamps
+
+The next trial scheduled each original for 40 ms after the producer timestamp. It scheduled the midpoint halfway between the adjacent original timestamps with the same allowance. The half-interval minimum still prevented the consumer from sending a burst of frames after a late wake. Both settings kept original-first startup at depth three, with the same four-core affinity and workload.
+
+| Late route, sequences 480–959 | Fixed timer schedule | Original-frame timestamps |
+| --- | ---: | ---: |
+| Distinct images consumed per second | 90.84–102.05 | 114.55–115.45 |
+| Midpoint slots skipped | 127–223 | 0–2 |
+| 95th-percentile consumption interval | 17.60–17.86 ms | 10.01–10.31 ms |
+| Maximum original-image age | 101.92–102.34 ms | 49.51–51.88 ms |
+| Sustained game speed | 98.35–98.60% | 96.36–96.89% |
+
+The trial's median late original-image age was 40.34–40.35 ms. The controls measured 25.66 ms and 45.58 ms. Both trials carried all original frames and consumed 950–952 of the 959 intermediate renders across the route. All four runs matched every shared image hash, the complete set of 960 sampled player states, and at least 34.78 seconds of aligned DSP audio. They shut down normally with native dispatch and zero interpreter fallbacks.
+
+Using the source timestamps kept most midpoints available at their deadlines across both run orders. Guest production still slowed under load in both trials. The tests measure software consumption, and validation in a visible game window remains open.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
