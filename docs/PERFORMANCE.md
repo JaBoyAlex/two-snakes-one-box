@@ -3038,6 +3038,26 @@ Both trials consumed all 960 originals and 959 midpoints without a readiness mis
 
 The full-interval controls delivered 113.68–114.20 distinct images/s late, shifted their deadlines by a cumulative 811–1,213 ms, and held 96.48–96.60% late game speed. Their median late original-image age was 340–402 ms. All four runs matched all 960 player-state samples and at least 28.93 seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks. The two trials differed on seven original and seven midpoint image hashes, all before sequence 17. All four agreed on matched image hashes after sequence 136. The shorter minimum interval is the next offscreen baseline for diagnosing startup queue age.
 
+#### Starting offscreen delivery before the midpoint worker catches up
+
+The private consumer can start when the original lane is ready and let the midpoint worker join at the first available slot. Two opposite-order pairs kept the same three-set startup reserve, half-interval timing guard, texture snapshot reuse and controlled CPU load. The controls required both lanes to reach sequence three before starting. The trials started as soon as the original lane reached sequence three.
+
+The first original reached the offscreen consumer in 76.24–76.40 ms in the trials and 143.54–157.70 ms in the controls. The midpoint worker published its initial image 127.67–137.73 ms after the first original was produced. The trials skipped five and six midpoint slots before sequence 60 and consumed every later midpoint and all 960 originals. They both delivered about 119.13 distinct images/s late at about 100% game speed, with median late original-image ages of 108.25–142.98 ms. The controls delivered the same late throughput, with median late ages of 91.56 and 209.38 ms. Starting with originals consistently improved the first image's queue age. Late queue age varied with run order.
+
+The trials matched every image they shared with the first control. The second control differed from that control on 22 originals and 11 shared midpoints before sequence 32. All four matched 960 player-state samples and at least 29.57 seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks.
+
+#### Trimming queued midpoints during offscreen delivery
+
+Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
+
+The trials intentionally skipped three and four midpoint slots to advance the schedule. They subsequently delivered 69.86–71.32 distinct images/s at 95.64–95.67% game speed late, with 366–379 skipped midpoint slots in that segment and under 0.6 ms of median late original-image age. The two controls ranged from 56.79 to 119.14 distinct images/s and from 94.81 to 100.07% late game speed. The slower control also ran out of ready midpoints. The low-throughput runs spent the rest of the route repeatedly waiting for originals. All four matched the sampled player states and at least 29.09 seconds of aligned DSP audio. The trials and slower control matched every image they shared.
+
+#### Restoring a small reserve after a late original
+
+Two more opposite-order pairs kept the 55 ms queue-age threshold and the same startup conditions. The trials postponed the schedule by 25 ms after an original missed its slot, in addition to accounting for its measured delay. They rebuilt the reserve 22 and 27 times. Late delivery improved from 68.79–76.54 distinct images/s in the paired controls to 84.64–85.64 in the trials. Median late original-image age rose from 0.17–2.00 ms to 17.90–18.24 ms, and game speed fell from 94.83–94.93% to 93.87–94.17%.
+
+All four delivered 960 originals in order and matched all 960 reference player samples and at least 28.90 seconds of aligned DSP audio. The trials and second control matched every image they shared. The first control differed at 22 original sequences before sequence 32. This refill policy still fell short of original game speed and sustained high-refresh output. The private baseline uses original-first startup with the half-interval guard.
+
 #### Texture-only copies in the Dock pose worker
 
 Two Vulkan workers replayed the same 960 command packets at the same midpoint fraction. One worker used texture-only XFB copies. Its median time from original image to observed midpoint fell from 10.59 to 9.94 ms over the late route, and all 960 replay timestamps matched. The original worker published 960 distinct image hashes. The texture-only worker published the same hash for all 960 images despite reaching the same geometry commands. The image channel reads the XFB bytes from guest memory, so it needs a GPU texture source before it can use texture-only copies. Both lanes drained and the original game process completed the route and shut down normally.
