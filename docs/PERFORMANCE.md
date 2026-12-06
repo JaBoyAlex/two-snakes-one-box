@@ -3216,6 +3216,8 @@ The source patch checks for the missing event after all state components have be
 
 The final Direct3D 11 source build also restored the checkpoint at 1× with separate threads and produced 694 frames during the 18-second approach replay. It completed the 660-field input and shut down normally with zero interpreter fallbacks. This test covers the restore and approach on the local GPU. Physical older GPUs and the full Direct3D 11 transition remain open.
 
+The independent Vulkan midpoint renderer then completed the same offscreen transition at both lead limits with the repair in place. Both runs entered Heliport at the same guest tick, matched all 201 sampled player states and all 1,920 original and midpoint frame hashes. Each changed geometry in 79 of 960 midpoint draws. The wider lead held 92.90% early game speed versus 93.33% at the shorter limit, and both reached 100.00% late. The aligned DSP tracks differed in 143 sample frames within one 4.7 ms interval. Both shut down normally with zero interpreter fallbacks. These runs verify the repaired transition with the independent renderer and leave full-speed pacing during the early part of the route open.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
