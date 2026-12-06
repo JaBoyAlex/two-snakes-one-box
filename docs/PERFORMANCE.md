@@ -3218,6 +3218,22 @@ The final Direct3D 11 source build also restored the checkpoint at 1× with sepa
 
 The independent Vulkan midpoint renderer then completed the same offscreen transition at both lead limits with the repair in place. Both runs entered Heliport at the same guest tick, matched all 201 sampled player states and all 1,920 original and midpoint frame hashes. Each changed geometry in 79 of 960 midpoint draws. The wider lead held 92.90% early game speed versus 93.33% at the shorter limit, and both reached 100.00% late. The aligned DSP tracks differed in 143 sample frames within one 4.7 ms interval. Both shut down normally with zero interpreter fallbacks. These runs verify the repaired transition with the independent renderer and leave full-speed pacing during the early part of the route open.
 
+#### Transition shader cache warmth
+
+Two opposite-order pairs kept the 2.4 million-cycle lead, offscreen 1× Vulkan, four shared cores, and one midpoint renderer. The controls started with the original shader cache seeds. The trials used both the producer and midpoint caches from a completed elevator-to-Heliport replay. Both trial caches ended at the same sizes as their seeds.
+
+Early game speed was 94.65–94.68% in the controls and 94.61–94.96% with the warmer caches. Both variants reached 100.00% late. The longest gap recurred at original sequence 443 and took 140.45–144.85 ms in the controls and 139.61–139.88 ms in the trials. About 93.1 ms of guest time elapsed between the two original frames. No scheduled competing CPU burst overlapped that gap. Cache warmth left most of the transition slowdown in place.
+
+All four replays reached Heliport at the same guest tick and matched every original and midpoint image hash, the player-state values at all matching ticks, and 67.46 continuous seconds of aligned DSP audio. Three early player sample timestamps differed in some comparisons. All four shut down normally with zero interpreter fallbacks.
+
+#### Tracing recurring gaps through the transition
+
+Two focused traces used the warmed caches and the same four-core Vulkan profile. One retained the scheduled competing CPU bursts. The other omitted them. The original-image gaps recurred in both runs, including a 69.62–69.74 ms gap at sequence 280 and a 141.11–142.32 ms gap at sequence 443. The latter covered roughly 93.1 ms of guest time. Its graphics queue drain waits occupied 11.92–12.63 ms, and its measured XFB readback occupied 1.94–2.08 ms. No timed pipeline creation span reached 0.50 ms of overlap across the measured windows.
+
+Over the early guest interval as a whole, CPU idle calls spent 1.33–1.36 seconds waiting for the graphics queue to drain. Waiting at the CPU lead limit accounted for about 41 ms. Disabling the scheduled bursts raised early game speed from 94.03% to 95.21%, and both runs held full game speed late. Both matched 201 sampled player states, every original and midpoint image hash, and 67.55 continuous seconds of aligned DSP audio. Both shut down normally with zero interpreter fallbacks. The longer gaps persisted without the competing workload, while the traced graphics scopes covered only part of each gap.
+
+A follow-up kept the original-frame recorder active and disabled the midpoint renderer, using the same warmed caches, processor affinity, and CPU lead limit without the scheduled workload. The longest gap fell from 141.11 to 138.63 ms at frame 443, with about 93.14 ms of guest time in both runs. The gap at frame 280 grew from 69.62 to 70.84 ms. Early game speed rose from 95.21% to 95.34%, and early graphics-queue drain time fell from 1.33 to 1.31 seconds. Both runs held full game speed late. All 960 original image hashes and 198 same-tick player state samples matched, along with 67.69 continuous seconds of aligned DSP audio. The largest stalls persisted without the midpoint renderer. A control without the original-frame recorder is needed to measure how much the recorder contributes.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
