@@ -2986,6 +2986,36 @@ Two opposite-order single-worker pairs held the same affinity and consumed each 
 
 All four single-worker replays consumed 960 images per lane, matched all 960 player samples and at least 33.47 aligned seconds of DSP audio, and exited normally with native dispatch. At a modeled 119.88 Hz schedule with 50 ms of buffering, the late segment missed 13 deadlines in one trial and zero in the other three runs. The prototype retains the existing history reset because late worker CPU cost increased in both run orders.
 
+#### Recurring original-frame stalls in the Dock
+
+Four offscreen 1× Vulkan replays shared four physical i5-11400 cores among the game, one midpoint worker, and the image reader. Two normal-priority processes added ten 90 ms bursts each on logical processors from distinct cores. Two opposite-order comparisons ran the game process at normal and below-normal priority. All four held 99.99–100.83% guest speed in the measured segments, matched all 960 player samples and their guest ticks, and matched at least 34.65 seconds of aligned DSP audio. Each drained both 960-image lanes and shut down with native dispatch and zero interpreter fallback steps. Three runs each differed from the first normal-priority run on 11 full-image checksums per lane. Those differences occurred before sequence 32, outside the measured pacing segments.
+
+The original images at sequences 285 and 676 arrived 28.59–31.20 ms after the previous original image in all four runs. The guest advanced 16.81–16.95 ms in those intervals. The CPU thread spent 12.12–13.83 ms waiting at the graphics lead limit, and the final XFB copy and readback scopes overlapped that wait for only 0.69–1.15 ms. No explicit FIFO flush wait reached the 100 μs sampling threshold. In a model of the late section at 119.88 Hz, a 35 ms buffer missed 2–3 of 959 deadlines at normal priority and 1–24 at below-normal priority. All four met every modeled deadline at 50 ms.
+
+Two further replays traced the video thread immediately around the slow images. The same two original-frame gaps remained at 28.56–29.61 ms, with one draw batch taking 10.89–11.51 ms within each gap. At sequence 757 the original-frame gap was 22.78–23.33 ms, while all measured draw batches together accounted for less than 0.29 ms. All 960 player samples and at least 34.75 seconds of aligned DSP audio matched in both runs. The scope durations describe elapsed time on the video thread.
+
+Two nested draw traces placed 10.91–11.09 ms of each slow batch inside the texture load call. No draw-pipeline lookup, graphics-pipeline creation, or draw submission scope reached the 100 μs threshold in the traced windows. Both runs matched all 960 player samples and at least 34.72 seconds of aligned DSP audio.
+
+Tracing the texture load placed 11.66–14.92 ms inside the experimental frame recorder's call that captures the texture bytes for replay. The parent texture lookup added at most 0.01 ms per slow call. Allocation of a graphics texture, texture decoding, and upload to Vulkan all stayed below 100 μs in these windows. Both replays matched all 960 player samples and at least 34.75 seconds of aligned DSP audio. The stall is in the private independent-rendering prototype's capture path.
+
+Two further traces found the recorder growing its existing 68,952,417-byte snapshot buffer to 103,428,625 bytes at both stalls. The triggering reads requested 2,048 and 88,704 bytes. The growth and insertion took 11.39–22.64 ms across the four events. Both replays matched all 960 sampled player states and at least 33.31 seconds of aligned DSP audio.
+
+#### Reusing texture snapshots in the Dock recorder
+
+A private trial reuses previously captured bytes when the texture address, length, and complete byte comparison match within the same frame. Each read keeps its own command position and replay order. The cache expires at the next frame and leaves explicit snapshots and dynamic updates on their existing paths.
+
+Two opposite-order pairs ran the same build with reuse on and off under the same four-core 1× Vulkan workload. The controls copied 42.50 GiB of snapshot data per route and retained up to 70.03 MiB of snapshot data in one frame. The trial reused 38.60 GiB and copied 3.91 GiB per route, and its peak retained data was 4.89 MiB. These totals measure the immediate snapshots in the recorder, including repeated reads.
+
+| Measurement | Reuse off | Reuse on |
+| --- | ---: | ---: |
+| Sequence 285 original-frame gap | 36.52–42.21 ms | 20.57–23.49 ms |
+| Sequence 676 original-frame gap | 32.60–33.47 ms | 19.62–20.01 ms |
+| Sequence 757 original-frame gap | 23.27–24.19 ms | 23.95–25.15 ms |
+| Late guest speed | 98.469–99.985% | 98.999–99.282% |
+| Late modeled deadlines missed at 119.88 Hz, 50 ms buffer | 532–743 of 959 | 381–750 of 959 |
+
+The two trials and the first control matched all 960 original and 960 midpoint image hashes. The other control differed at the same 44 sequences in both lanes, all before sequence 137. All four matched the 960 reference player samples and their guest ticks, matched at least 33.82 seconds of aligned DSP audio, and shut down with native dispatch and zero interpreter fallback steps. The guest timestamps sampled separately at original-image publication differed by up to 10.12 ms across paired runs. The two 12.45–18.61 ms texture-recorder calls fell below 100 μs in both trials. Timing at sequence 757 and sustained delivery at 119.88 Hz remain open.
+
 #### Texture-only copies in the Dock pose worker
 
 Two Vulkan workers replayed the same 960 command packets at the same midpoint fraction. One worker used texture-only XFB copies. Its median time from original image to observed midpoint fell from 10.59 to 9.94 ms over the late route, and all 960 replay timestamps matched. The original worker published 960 distinct image hashes. The texture-only worker published the same hash for all 960 images despite reaching the same geometry commands. The image channel reads the XFB bytes from guest memory, so it needs a GPU texture source before it can use texture-only copies. Both lanes drained and the original game process completed the route and shut down normally.
