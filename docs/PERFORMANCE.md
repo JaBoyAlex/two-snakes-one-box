@@ -3218,6 +3218,17 @@ Two order-reversed 1× Ocelot pairs compared the existing Vulkan submission work
 
 Two more order-reversed pairs used 4× Tower A. The direct runs recorded 15–16 gaps over 50 ms versus 12 in each worker run. Peak intervals were 133.56 and 151.70 ms, versus 149.41 and 137.36 ms in their respective controls. One worker wait lasted 104.95 ms. A separate direct run took 93.93 ms to reset a command pool outside the scheduled CPU load. Process CPU time fell from 938 to 922 ms per guest second in the first pair and rose from 906 to 931 in reverse order. Both pairs matched their full aligned DSP overlap, at least 25.55 seconds. All eight replays on the local i5-11400 and RTX 3060 Ti held 98.68–100.12% guest speed, recorded native dispatch with zero interpreter fallback steps, and shut down normally. The runtime keeps threaded submission. The comparison covers offscreen rendering.
 
+#### Raising both emulation and video thread priorities
+
+Two opposite-order pairs per checkpoint used the same Windows source runner and default game settings. Windows limited it to one logical processor on each of two i5-11400 cores. Two normal-priority workers each ran 16 scheduled 150 ms CPU bursts during playback. The trial raised only the emulation and video threads one priority level. The sampler verified both priority changes, and the Vulkan submission worker kept its normal priority.
+
+| Checkpoint and backend | Normal priority, longest VBlank interval | Raised priority, longest VBlank interval | Raised priority, sustained game speed |
+| --- | ---: | ---: | ---: |
+| Tower A, 4× Direct3D 11 | 46.72–47.63 ms | 30.01–30.47 ms | 99.47–99.69% |
+| Ocelot, 1× Vulkan | 91.29–102.07 ms | 55.72–384.63 ms | 93.17–100.12% |
+
+Tower A used 1.3–5.6% less process CPU per guest second with raised priority. Ocelot used 6.1% more in one order and 0.5% less in the other. The slower raised-priority Vulkan run recorded 19 VBlank intervals above 50 ms, versus 12 in its control. The reverse pair recorded one interval above 50 ms with raised priority and 15 with normal priority. The workers ran for fixed wall-clock windows and received different amounts of CPU time across the comparisons. All eight replays completed with native dispatch, zero interpreter fallbacks and normal shutdown. Every pair matched its full aligned DSP overlap, at least 22.95 seconds. The runtime retains normal priority on both backends.
+
 #### Direct3D 11 occlusion query allocation
 
 The runtime now creates occlusion query objects as the ring needs them. A diagnostic Tower A boot counted 512 calls to create query objects in the previous runner and zero in the updated runner with the game's normal settings. The aligned DSP output matched for 11.57 seconds. With queries enabled for a diagnostic run, the updated runner completed 321,080 Begin/End pairs and kept polling pending results. A failed creation and failures in both query-read paths each stopped further queries after one error, continued rendering at original pace and shut down normally. The blocking read keeps retrying while Direct3D returns `S_FALSE`. [Direct3D 11 query return values](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata)
@@ -3316,6 +3327,16 @@ Each backend shared about 15.9 guest seconds across its four samples. All eight 
 A private Windows build requested only feature level 10.0 when creating the Direct3D 11 device. The runner confirmed the negotiated level. With fresh shader caches, 1× offscreen runs reached the Disc 1 opening and replayed Disc 2 Tower A. Both held about 102% sustained game speed over their eight-second samples and shut down with native dispatch and zero interpreter fallback steps. The first advancing frames appeared after 24.06 and 21.86 seconds respectively.
 
 At 4×, the same runner restored the Heliport and opened the Codec with scripted input. The level-10.0 and level-11.0 devices produced byte-identical screenshots of the dark green backdrop. Both runs shut down normally with native dispatch and zero interpreter fallback steps. These checks used the RTX 3060 Ti with its current Windows driver and exercise the lower feature-level device and shader path. Physical older adapters and their drivers remain unverified.
+
+#### Sharing specialized pixel shaders across unused TEV selectors
+
+Specialized pixel shader keys now record a color or alpha constant selector only when that channel uses a Konst input. Existing shader and pipeline cache entries use the same rule when loaded. The renderer retains existing cache files. A native check covered 139,264 combiner argument combinations and verified both selector values and all other key bits.
+
+Two opposite-order 1× Direct3D 11 Ocelot pairs started with the same legacy pipeline UID list and an empty shader binary cache. The renderer generated 33 specialized pixel shader entries instead of 37 in both orders. That file fell from 203,432 to 169,308 bytes. Across all 33 canonical keys, the executable DXBC instructions and shader input and output signatures matched. The first frame arrived in 33.86–34.14 seconds versus 34.09 seconds in both controls. This reduced shader compilation work and cache size, with startup times within 0.23 seconds of the controls.
+
+A Direct3D 11 pair with the older binary cache seeded reached the first frame in 4.28 seconds in both runs. A Vulkan pair with its older binary cache reached the first frame in 4.01–4.02 seconds. The specialized pixel shader files remained byte-identical through both cache reuse tests. All eight replays reached the checkpoint near original game speed and shut down normally with native dispatch and zero interpreter fallback steps. Two pairs matched their full aligned DSP recordings. The other two reproduced the known Ocelot variants, with each recording matching an earlier control across its full overlap.
+
+The regular Windows build passed the pinned source audit and restored Disc 2 Tower A on Direct3D 11 and OpenGL at 98.84% and 101.23% game speed. From a shared Disc 1 Codec save, the Direct3D 11 screenshot matched the baseline byte for byte. The two matched Vulkan comparisons differed at 272 and 338 pixels by one 8-bit channel level at most. The two baseline Vulkan captures differed at 1,279 pixels by at most the same amount. The captures use original-cadence rendering on the local RTX 3060 Ti.
 
 #### Direct3D 11 shader cache across feature levels
 

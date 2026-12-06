@@ -1,0 +1,97 @@
+diff --git a/Source/Core/VideoCommon/PixelShaderGen.cpp b/Source/Core/VideoCommon/PixelShaderGen.cpp
+--- a/Source/Core/VideoCommon/PixelShaderGen.cpp
++++ b/Source/Core/VideoCommon/PixelShaderGen.cpp
+@@ -162,6 +162,26 @@
+ 
+ constexpr Common::EnumMap<char, ColorChannel::Alpha> rgba_swizzle{'r', 'g', 'b', 'a'};
+ 
++// Konst selectors for a channel without a Konst argument do not affect the shader.
++void NormalizeKonstSelectors(PixelShaderUid& uid)
++{
++  auto* data = uid.GetUidData();
++  for (u32 i = 0; i <= data->genMode_numtevstages; ++i)
++  {
++    auto& stage = data->stagehash[i];
++    TevStageCombiner::ColorCombiner cc;
++    TevStageCombiner::AlphaCombiner ac;
++    cc.hex = stage.cc;
++    ac.hex = stage.ac;
++    if (cc.a != TevColorArg::Konst && cc.b != TevColorArg::Konst && cc.c != TevColorArg::Konst &&
++        cc.d != TevColorArg::Konst)
++      stage.tevksel_kc = KonstSel{};
++    if (ac.a != TevAlphaArg::Konst && ac.b != TevAlphaArg::Konst && ac.c != TevAlphaArg::Konst &&
++        ac.d != TevAlphaArg::Konst)
++      stage.tevksel_ka = KonstSel{};
++  }
++}
++
+ PixelShaderUid GetPixelShaderUid()
+ {
+   PixelShaderUid out;
+@@ -268,13 +288,12 @@
+       uid_data->stagehash[n].tevorders_texmap = bpmem.tevorders[n / 2].getTexMap(n & 1);
+     }
+ 
+-    if (cc.a == TevColorArg::Konst || cc.b == TevColorArg::Konst || cc.c == TevColorArg::Konst ||
+-        cc.d == TevColorArg::Konst || ac.a == TevAlphaArg::Konst || ac.b == TevAlphaArg::Konst ||
++    if (cc.a == TevColorArg::Konst || cc.b == TevColorArg::Konst ||
++        cc.c == TevColorArg::Konst || cc.d == TevColorArg::Konst)
++      uid_data->stagehash[n].tevksel_kc = bpmem.tevksel.GetKonstColor(n);
++    if (ac.a == TevAlphaArg::Konst || ac.b == TevAlphaArg::Konst ||
+         ac.c == TevAlphaArg::Konst || ac.d == TevAlphaArg::Konst)
+-    {
+-      uid_data->stagehash[n].tevksel_kc = bpmem.tevksel.GetKonstColor(n);
+       uid_data->stagehash[n].tevksel_ka = bpmem.tevksel.GetKonstAlpha(n);
+-    }
+   }
+ 
+ #define MY_STRUCT_OFFSET(str, elem) ((u32)((u64) & (str).elem - (u64) & (str)))
+diff --git a/Source/Core/VideoCommon/PixelShaderGen.h b/Source/Core/VideoCommon/PixelShaderGen.h
+--- a/Source/Core/VideoCommon/PixelShaderGen.h
++++ b/Source/Core/VideoCommon/PixelShaderGen.h
+@@ -173,4 +173,5 @@
+                        const pixel_shader_uid_data* uid_data, ShaderCode& out);
+ void ClearUnusedPixelShaderUidBits(APIType api_type, const ShaderHostConfig& host_config,
+                                    PixelShaderUid* uid);
++void NormalizeKonstSelectors(PixelShaderUid& uid);
+ PixelShaderUid GetPixelShaderUid();
+diff --git a/Source/Core/VideoCommon/ShaderCache.cpp b/Source/Core/VideoCommon/ShaderCache.cpp
+--- a/Source/Core/VideoCommon/ShaderCache.cpp
++++ b/Source/Core/VideoCommon/ShaderCache.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "VideoCommon/ShaderCache.h"
+ 
++#include <type_traits>
+ #include <utility>
+ 
+ #include <fmt/format.h>
+@@ -230,6 +231,9 @@
+   real_uid.vs_uid = uid.vs_uid;
+   real_uid.gs_uid = uid.gs_uid;
+   real_uid.ps_uid = uid.ps_uid;
++  // Old disk keys can still contain both selectors when only one channel uses Konst.
++  if constexpr (std::is_same_v<UidType, GXPipelineUid>)
++    NormalizeKonstSelectors(real_uid.ps_uid);
+   real_uid.rasterization_state.hex = uid.rasterization_state_bits;
+   real_uid.depth_state.hex = uid.depth_state_bits;
+   real_uid.blending_state.hex = uid.blending_state_bits;
+@@ -244,10 +248,17 @@
+     CacheReader(T& cache_) : cache(cache_) {}
+     void Read(const K& key, const u8* value, u32 value_size) override
+     {
++      K normalized_key = key;
++      if constexpr (std::is_same_v<K, PixelShaderUid>)
++      {
++        NormalizeKonstSelectors(normalized_key);
++        if (cache.shader_map.contains(normalized_key))
++          return;
++      }
+       auto shader = g_gfx->CreateShaderFromBinary(stage, value, value_size);
+       if (shader)
+       {
+-        auto& entry = cache.shader_map[key];
++        auto& entry = cache.shader_map[normalized_key];
+         entry.shader = std::move(shader);
+         entry.pending = false;
+ 
