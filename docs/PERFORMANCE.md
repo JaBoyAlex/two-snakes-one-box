@@ -3150,9 +3150,33 @@ Two private 1× Vulkan Dock replays used the existing four-core affinity and sch
 | 676 | 17.41–17.54 ms | 10.30–10.31 ms | 24.77–24.94 million | 5,872 |
 | 757 | 23.53–23.57 ms | 13.75–13.84 ms | 31.72–32.26 million | 5,824 |
 
-Across the nine measured passes longer than 4 ms in each replay, the video thread recorded 2.348 and 2.404 million cycles per wall millisecond. The rates were close to the busy-loop control. Near frame 757, the preceding pass read 6,394 gathers in 6.73–6.91 ms. The slower pass read fewer gathers and included 1.41–1.47 ms of framebuffer readback and 0.41–0.52 ms of draw work. This points to work executed within the FIFO pass as the next profiling target. Measuring command decoding and command-processor updates separately will show which path contributes the most.
+Across the nine measured passes longer than 4 ms in each replay, the video thread recorded 2.348 and 2.404 million cycles per wall millisecond. The rates were close to the busy-loop control. Near frame 757, the preceding pass read 6,394 gathers in 6.73–6.91 ms. The slower pass read fewer gathers and included 1.41–1.47 ms of framebuffer readback and 0.41–0.52 ms of draw work.
 
 Both replays held 99.96–100.03% game speed late and submitted about 119 distinct images per second offscreen. Each matched all 960 sampled player states and at least 34.81 aligned seconds of DSP audio. Both shut down normally with native dispatch and zero interpreter fallback steps. The runs agreed on 1,898 of 1,908 shared image hashes, with the last difference at startup frame 31. The probes stayed in the private diagnostic build.
+
+#### Where the Dock FIFO processing time goes
+
+Two further offscreen replays split the same passes into FIFO data preparation, command decoding and its callbacks, command-processor bookkeeping, and asynchronous request handling. One timed each 32-byte gather in the selected passes. The second sampled approximately one gather in sixteen using a hash of the gather index. Both kept the same 1× Vulkan profile, four-core affinity and CPU bursts.
+
+| Original frame | Complete FIFO pass | Decoder and callbacks | Prepare data | Update status and sync | Serve video requests |
+| --- | --- | --- | --- | --- | --- |
+| 285 | 12.55 ms | 11.54 ms | 0.25 ms | 0.45 ms | 0.15 ms |
+| 676 | 14.72 ms | 13.75 ms | 0.27 ms | 0.38 ms | 0.17 ms |
+| 757 | 16.87 ms | 15.68 ms | 0.22 ms | 0.66 ms | 0.16 ms |
+
+The table uses the longest overlapping pass during the full per-gather trace. The decoder and callbacks accounted for 40.97 of 44.13 ms across those three passes. The sparse replay also put that scope first in all three. Extrapolating the sparse timings overestimated the full pass at frame 285 because individual commands vary substantially in cost. Its frame 757 producer gap was 24.13 ms, compared with 27.08 ms with full tracing and about 23.5 ms with only the cycle probe.
+
+Both replays held 100.00–100.01% late game speed and submitted about 119 distinct images per second offscreen. Each matched all 960 sampled player states and at least 34.81 aligned seconds of DSP audio and shut down with native dispatch and zero interpreter fallback steps. They matched 1,880 of 1,909 shared image hashes, with all differences through startup frame 24.
+
+A third replay timed display-list calls, framebuffer-copy commands, and the command-buffer flush at the end of each gather decode. The display-list measurement includes the commands executed from the list and any recording done during that execution.
+
+| Original frame | Complete FIFO pass | Display lists | Framebuffer-copy commands | End-of-gather flushes |
+| --- | --- | --- | --- | --- |
+| 285 | 13.37 ms | 8.82 ms across 620 lists | 1.27 ms | 0.18 ms |
+| 676 | 10.55 ms | 6.64 ms across 566 lists | 1.17 ms | 0.15 ms |
+| 757 | 15.96 ms | 10.06 ms across 728 lists | 2.32 ms | 0.18 ms |
+
+At frame 757 the producer gap was 23.69 ms. Display lists ran in 3.91 ms in the preceding pass, which processed 545 lists. The longest single display-list call in the slower pass was 0.33 ms. The larger cost accumulated across many lists, making their command mix and recording work the next target for profiling. The replay held 100.08% late game speed, matched all 960 player samples and 34.88 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallback steps. The probes stayed private.
 
 #### Delaying the start of Dock midpoint replay
 
