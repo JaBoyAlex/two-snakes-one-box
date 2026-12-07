@@ -607,6 +607,8 @@ The Windows and source archives are staged locally. Setup and repair used isolat
 
 A graphics-only prototype generated 81 generic Direct3D 11 shader binaries that matched the packaged runner's cached versions byte for byte. With only those three caches seeded, the same Tower A replays reached the first frame in 4.76–4.77 seconds, compared with 36.88–42.12 seconds with empty caches. Both matched the cold run's aligned DSP audio and retained original game speed. The same cache reached Ocelot in 4.52 seconds. This is a private Shader Model 5.0 test. [Startup measurements](PERFORMANCE.md#generating-generic-direct3d-shaders-before-packaging)
 
+The source now supports generating and bundling those generic caches in Windows packages. The staged dev.233 runner loaded them automatically on a fresh Direct3D 11 profile and reached the Tower A checkpoint in 4.78 seconds, with the first frame at 4.53 seconds. It matched 15.66 aligned seconds of DSP audio against the cold dev.231 reference. A warm Direct3D 11 profile kept its existing generic cache files byte for byte, and OpenGL kept its own cache path. These offscreen checks used the local Shader Model 5.0 configuration. The installed update and direct older-hardware checks remain open for this candidate.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +18,7 @@ PRIVATE_SUFFIXES = {
     '.iso', '.gcm', '.rvz', '.gcz', '.dol', '.rel', '.gci', '.raw', '.sav', '.dtm',
     '.log', '.dmp', '.trace', '.profraw', '.profdata',
 }
+D3D_GENERIC_SHADER = re.compile(r'D3D-(?:sm4[01]-)?(uber-vs|uber-ps|gs)-[0-9A-F]{6,8}\.cache')
 
 
 def check_package_tree(root, *, runtime=False):
@@ -51,6 +53,27 @@ def copy_game_runtime(runtime, destination, builds):
     shutil.copytree(runtime, destination, ignore=omit_unused_resources)
 
 
+def generate_d3d_shader_seed(runtime):
+    with TemporaryDirectory(prefix='tsb-shaders-') as directory:
+        profile = Path(directory) / 'profile'
+        subprocess.run([runtime / 'moderngekko-run.exe', '--generate-d3d-shader-cache', profile],
+                       cwd=runtime, check=True, timeout=300)
+        qualifying = {}
+        for path in (profile / 'Cache/Shaders').glob('D3D-*.cache'):
+            match = D3D_GENERIC_SHADER.fullmatch(path.name)
+            if not match or not path.is_file() or path.stat().st_size <= 48:
+                continue
+            with path.open('rb') as stream:
+                if stream.read(4) == b'DCAC':
+                    qualifying[path] = match.group(1)
+        if not {'uber-vs', 'uber-ps'} <= set(qualifying.values()):
+            raise SystemExit('Direct3D 11 did not generate the generic vertex and pixel shader caches.')
+        output = runtime / 'd3d-shader-seed'
+        output.mkdir()
+        for path in qualifying:
+            shutil.copy2(path, output / path.name)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--runtime', type=Path, default=ROOT / '.local/runtime')
@@ -63,6 +86,8 @@ def main():
     parser.add_argument('--version', default='0.1.0-dev')
     parser.add_argument('--stage-only', action='store_true',
                         help='Prepare a local RecompLauncher build folder without creating an archive')
+    parser.add_argument('--seed-d3d-shaders', action='store_true',
+                        help='Generate generic Direct3D 11 shaders on this Windows build machine')
     args = parser.parse_args()
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?', args.version):
         parser.error('--version must be a version such as 0.1.0-dev')
@@ -80,6 +105,8 @@ def main():
         if not required.is_file():
             raise SystemExit(f'Missing package input: {required}')
     check_package_tree(args.runtime, runtime=True)
+    if (args.runtime / 'd3d-shader-seed').exists():
+        parser.error('The package generates its own shader seed. Supply a runtime without a seed directory.')
     stage = args.staging_root.resolve() / args.version
     if stage.exists():
         raise SystemExit('Use a new package version or remove the old staging directory after reviewing it.')
@@ -96,6 +123,8 @@ def main():
     copy_game_runtime(args.runtime, stage / 'runtime', builds)
     for name in VC_FILES:
         shutil.copy2(vc_runtime / name, stage / 'runtime' / name)
+    if args.seed_d3d_shaders:
+        generate_d3d_shader_seed(stage / 'runtime')
     shutil.copytree(args.tools / 'python', stage / 'python')
     omitted_directories = {
         # CMake's CLI help lives under share. Keep the notices in doc/cmake.
