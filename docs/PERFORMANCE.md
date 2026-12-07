@@ -3212,6 +3212,16 @@ In the late route, the trial's DXGI waits had a median of 2 μs and stayed below
 
 The trial delivered 118.88–119.22 distinct late desktop images per second, with 119.13–119.21 in the controls. Both controls' longest confirmed late DXGI gap was 12.12 ms. Trial waits before the late segment sometimes exceeded one refresh and reached 15.08 ms. Both trials and both controls held original game speed late, matched all 960 sampled player states and at least 34.81 aligned seconds of DSP audio, and exited with normal native shutdown and zero interpreter fallback steps. The prototype keeps timer-only pacing while the earlier submission delays remain unresolved.
 
+#### Windows compositor thread scheduling
+
+The Dock prototype timed the compositor's high-resolution timer wake, image waits, DXGI statistics calls, window message handling, and the image hash before submission. The private trial registered only the compositor thread with Windows' Multimedia Class Scheduler Service under the Games task. Both choices kept the timer-only policy, the 119.88 Hz source schedule and 40 ms allowance, and four shared physical i5-11400 cores. [Microsoft Multimedia Class Scheduler Service](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service)
+
+The desktop sampler could not recognize the window markers in this test set. Frame statistics covered only a subset of submissions. The comparison uses application timestamps to measure wakeups and submissions.
+
+Both orders reduced the worst late timer wake delay, from 5.06 to 1.03 ms and from 9.32 to 0.68 ms. Worst lateness at submission fell from 5.10 to 1.07 ms and from 9.38 to 0.74 ms. Both controls had three late submissions at least 2 ms after their deadlines, and both trials had zero. The 95th-percentile timer wake delay remained 0.52–0.54 ms across all four runs. The worst delay in each control closely matched its late timer wake. A separate control frame spent 3.58 ms hashing and logging before submission, after its timer woke only 0.53 ms late.
+
+The trials held original game speed late and submitted about 119.15 distinct images per second. Controls reached 99.09–100.00% late game speed and submitted 117.55–119.12 distinct images per second. All four completed the route, matched all 960 sampled player states and at least 34.78 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallback steps. The compositor scheduling trial is ready for a visible-window comparison with desktop frame markers.
+
 #### Wider CPU lead in Heliport gameplay
 
 Two opposite-order pairs compared the 1.6 and 2.4 million-cycle limits in a Heliport gameplay replay. Both variants used 1× offscreen Vulkan, four shared physical cores, one midpoint renderer with a 4 ms minimum start age, and the same input sequence and scheduled CPU bursts. All four held roughly 100% game speed. Late original-frame intervals were 17.51–17.63 ms at the 95th percentile, and late midpoint images were available in 7.45–7.54 ms at the median.
