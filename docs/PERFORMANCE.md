@@ -3130,6 +3130,16 @@ The early graphics queue drain waits totaled 2.29–3.00 seconds in the unaudite
 
 A follow-up pair ran the recorder with the midpoint process disabled. Dependency resolution fell from 3.62 to 1.89 seconds. Early game speed was 98.00% with reuse and 100.01% in the control. Early graphics queue drain waits totaled less than 1 ms in each run. Late game speed was 95.19% and 96.44%, respectively. Both matched every original-image hash, the 960 sampled player states and at least 34.81 aligned DSP seconds, with zero interpreter fallbacks. The multi-second waits recurred only in the trials that ran faster comparisons and the midpoint renderer together. The exact scheduling interaction remains open.
 
+#### Rechecking verified textures after a memory write
+
+A private trial reused a verified texture match while the snapshot worker's copy of guest memory remained unchanged. After a write, it still checked the covered pages and recorded a new verification only if none of them had changed. Two opposite-order pairs used 1× Vulkan, one midpoint renderer, four shared Core i5-11400 cores and controlled CPU bursts. The offscreen compositor kept its 119.88 Hz schedule and 40 ms allowance.
+
+The trial reused 417,136 texture verifications per replay. Page checks fell from 10,716,257 to 6,822,070, and exact byte comparisons remained at 25,013,463. Dependency resolution took 1.856–1.893 seconds in the trials and 1.906–1.917 seconds in the controls. A separate audit compared all 775,472 cached texture matches byte for byte and found no mismatch.
+
+Both pairs held about 100% game speed late and submitted 118.99–119.12 distinct images per second offscreen. The longest late interval between original frames was 31.23–41.99 ms in the trials and 24.64–27.72 ms in the controls. All five runs matched all 960 sampled player states and at least 34.75 aligned seconds of DSP audio. Each exited normally with native dispatch and zero interpreter fallback steps. One timed trial differed at frame 893 on both render lanes. The other three timed runs agreed on all shared image hashes. The private benchmark retains the existing page checks.
+
+A separate trace of the existing path captured the recurring gap at original frame 757. The interval was 23.65 ms in wall time and 17.88 ms in guest time. The longest measured graphics FIFO decode call occupied 15.84 ms of that interval. Its nested framebuffer readback took 1.45 ms, and the measured draw scopes across the interval totaled 0.51 ms. The emulation thread spent 1.79 ms waiting at the graphics lead limit, overlapping the decoder. The trace locates elapsed time on the video thread, with the remaining decoder work and host scheduling still unseparated. It matched all 960 sampled player states and 34.88 aligned seconds of DSP audio, and shut down with native dispatch and zero interpreter fallbacks. Late traced game speed was 97.78%.
+
 #### Delaying the start of Dock midpoint replay
 
 Two opposite-order pairs enabled verified texture comparisons in both configurations. The trial started a midpoint packet at least 4 ms after its original packet's timestamp. The control started as soon as the packet was ready. Both used the same four-core allocation, scheduled CPU bursts, and an offscreen consumer that drained both lanes immediately.
