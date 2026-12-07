@@ -3266,6 +3266,12 @@ The controls matched all 960 images, all 201 sampled player states and 67.94 sec
 
 A follow-up required at least 1.2 ms of clock headroom before starting another warm-up block. It compiled 659 entries ahead of the transition across 44 guest fields. The gap took 124.56 ms and still included 2,391 demand compile calls. The run reached Heliport. It differed from the control in image cadence and in the same tracked actor word at two sample ticks, and matched 33.32 contiguous seconds of aligned DSP audio. This deadline check limited how much work could move earlier and did not restore timing parity.
 
+#### Link-time optimization of the Windows JIT
+
+A private Windows build enabled MSVC link-time optimization for seven translation units covering JIT compilation, register caching, instruction analysis, constant propagation, and x64 emission. The build kept demand compilation, the target instruction set, and guest timing settings. Two Vulkan runs replayed the elevator with warm shader caches, the same four-core affinity limit, and no GX command recording. A fresh control used the same settings and the ordinary optimized MSVC objects.
+
+The link-time optimized runs took 141.27–149.15 ms in the long gap, with 61.61–64.60 ms in demand compilation across 3,050–3,051 calls. The control took 140.49 ms, with 62.63 ms in 3,050 calls. The shorter gap took 80.76–82.12 ms versus 83.28 ms. Process CPU use over the wider measured route was 511–542 ms per guest second versus 516 ms in the control. All three runs reached Heliport and exited normally with zero interpreter fallback steps. The longest DSP matches against the control were 33.38 and 41.21 seconds. Both comparisons differed in image cadence and in the tracked actor word at two sampled ticks. The trial produced no repeatable compile-time or frame-pacing improvement.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
