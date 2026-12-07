@@ -3204,6 +3204,14 @@ One control had a 24.64 ms desktop gap between adjacent images with no interveni
 
 A separate dynamic-texture replay read back 18 sampled YUYV uploads from GPU memory. Every row matched the compositor input byte for byte, and the replay completed at original game speed with matching player states and DSP audio. The readback checks were disabled in the timed pairs.
 
+#### Frame-latency waits with source-timestamp pacing
+
+A windowed Direct3D 11 trial waited for a slot on a waitable swap chain after the 119.88 Hz source deadline and image availability checks. It allowed one queued present and retained the same 40 ms source allowance, four-core workload, Dock replay, and 165 Hz primary display as the upload comparison. The existing control continued to use the source deadline alone. The trial measured each slot wait separately from the texture upload, draw, and Present call. [DXGI frame-latency waitable object](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgiswapchain2-getframelatencywaitableobject)
+
+In the late route, the trial's DXGI waits had a median of 2 μs and stayed below 0.41 ms in both runs. The largest confirmed display gaps were 24.24 ms and 18.18 ms. The submissions that ended those gaps had reached the slot wait 9.42 ms and 7.02 ms after their source-based deadlines. Each DXGI wait took at most 3 μs. The image was available when the compositor checked for it in both cases. The trace places these delays before the DXGI wait.
+
+The trial delivered 118.88–119.22 distinct late desktop images per second, with 119.13–119.21 in the controls. Both controls' longest confirmed late DXGI gap was 12.12 ms. Trial waits before the late segment sometimes exceeded one refresh and reached 15.08 ms. Both trials and both controls held original game speed late, matched all 960 sampled player states and at least 34.81 aligned seconds of DSP audio, and exited with normal native shutdown and zero interpreter fallback steps. The prototype keeps timer-only pacing while the earlier submission delays remain unresolved.
+
 #### Wider CPU lead in Heliport gameplay
 
 Two opposite-order pairs compared the 1.6 and 2.4 million-cycle limits in a Heliport gameplay replay. Both variants used 1× offscreen Vulkan, four shared physical cores, one midpoint renderer with a 4 ms minimum start age, and the same input sequence and scheduled CPU bursts. All four held roughly 100% game speed. Late original-frame intervals were 17.51–17.63 ms at the 95th percentile, and late midpoint images were available in 7.45–7.54 ms at the median.
