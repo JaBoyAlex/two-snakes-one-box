@@ -552,6 +552,16 @@ The RecompLauncher beta 68 update component upgraded the public dev.77 archive t
 
 The controller shortcut also applied cleanly to the four affected runtime files reconstructed from the dev.77 source and its pinned patches. Those files matched the current runtime source after applying the shortcut. This verifies the source backport. The installation and Mantis checks above cover dev.135.
 
+## Windows graphics recovery candidate
+
+The local dev.208 Windows ZIP and source companion were built from `db9f56f` using a fresh copy of the pinned runtime source. This candidate includes the command processor restore repair, font upload fallback, and framebuffer copy recovery. The source audit matched 40 source checkouts and all four packaged executables. The companion contains 138 allowlisted source files and identifies the Windows ZIP by SHA-256.
+
+All 11,575 indexed Windows files passed SHA-256 verification. Through the packaged manifest, fresh Easy Setup took 48.7 seconds, repeat setup took 4.4 seconds, and reversed discs returned code 20. Both discs advanced at least 80 headless presentations and exited normally with native dispatch and zero interpreter fallback steps. Repair detected an altered Disc 2 cache, rebuilt it in 6.8 seconds, preserved the settings and test card save, and booted Disc 2 again. Setup used an isolated profile on the existing Windows account with non-ASCII paths and a system-only `PATH`.
+
+RecompLauncher beta 68 upgraded an isolated public dev.77 install to the exact dev.208 ZIP through a local catalog. It verified all 11,575 files and preserved the prepared record, settings and two memory-card files. The Windows and source archives are staged locally. Clean-account, broader gameplay, and physical older-hardware checks remain open.
+
+The packaged runner completed an eight-second 1× offscreen Tower A replay on Direct3D 11, OpenGL, and Vulkan. All three recorded native dispatch, zero interpreter fallback steps, and normal shutdown. Sustained game speed ranged from 99.69% to 101.98% on the local i5-11400 and RTX 3060 Ti.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
