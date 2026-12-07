@@ -57,6 +57,7 @@ PATCH_PREREQUISITES = {
     'moderngekko-automation-pad-sequence.patch': ('moderngekko-automation-pad-fields.patch',),
     'moderngekko-automation-live-input-status.patch': (
         'moderngekko-automation-pad-sequence.patch', 'moderngekko-automation-throttle-clock.patch'),
+    'moderngekko-status-runner-cpu-time.patch': ('moderngekko-automation-graphics-status.patch',),
     'recompcore-gamepad-bindings.patch': ('recompcore-auto-gamepad.patch',),
     'recompcore-headless-vulkan-frame-resources.patch': ('recompcore-headless-vulkan-submit.patch',),
     'recompcore-twin-snakes-codec-shortcut.patch': (
@@ -136,6 +137,7 @@ def main():
     apply_patch(source, 'moderngekko-automation-screenshot-present.patch')
     apply_patch(source, 'moderngekko-windows-headless-opengl.patch')
     apply_patch(source, 'moderngekko-automation-graphics-status.patch')
+    apply_patch(source, 'moderngekko-status-runner-cpu-time.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-codec-shortcut.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-count-new-render-fps.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-recovery.patch')

@@ -3686,6 +3686,14 @@ The regular Windows build restored the Disc 1 Ocelot and Disc 2 Tower A checkpoi
 
 A private trial scanned up to 256 lines of the fallback cache bitmap per batch while retaining the timing, address mapping and native coverage limits. A scalar scan matched the wider bitmap scan in 100,000 generated cases. With the same two-logical-processor limit in Tower A, the wider scan reduced CPU cost by 0.7–1.3% across two 4× windowed Direct3D 11 pairs. Two 1× offscreen Vulkan pairs saved 0.3% and 4.1%. Across all eight runs, game speed stayed between 99.54% and 100.91%, and every pair matched at least 20.46 seconds of aligned DSP audio. All recorded native dispatch with zero interpreter fallback steps. The source build keeps its one-word bitmap scan.
 
+#### Reusing address translation in a native cache batch
+
+A private trial reused the first cache line's physical address for the next line when both were in the same PowerPC block address translation (BAT) mapping. Crossing a mapping boundary or starting without a BAT translation still used the existing lookup. An address model matched the separate translation in 212,992 cases, including mapping and address-space boundaries.
+
+Two opposite-order pairs per backend used the dev.217 runtime as the baseline for 1× offscreen Tower A. All runs enabled cache batching, used separate CPU and video threads and warm shaders, and limited the runner to two logical processors on distinct Core i5-11400 cores. The GPU was an RTX 3060 Ti. In Vulkan, the trial raised CPU use per guest second by 0.6–0.9%. Direct3D 11 rose by 1.5–5.9%. One Direct3D 11 trial sustained 96.49% game speed and recorded a 260.48 ms vertical blank interval. The other seven runs held 99.30–100.85% game speed.
+
+All eight runs completed with native dispatch, zero interpreter fallback steps and normal shutdown. The four pairs matched the full aligned DSP overlap, with at least 18.95 contiguous seconds per pair. The existing translation stays in the source build.
+
 #### Packaged Tower A threading at 1×
 
 Four offscreen dev.77 Vulkan runs compared the existing CPU and video threading options in opposite orders. All retained native dispatch with zero interpreter fallbacks and held 100.02–100.21% guest speed. None of the 292 speed samples fell below 95%. Over 17.87 matched guest seconds, the shared profile used 899–913 ms of process CPU time per guest second. The separate profile used 1,409–1,460 ms. Each pair matched at least 16.60 aligned seconds of DSP audio. This checkpoint comparison covers the local i5-11400 and RTX 3060 Ti. The separate profile remains the default based on pacing in broader scenes, including Ocelot.

@@ -35,6 +35,7 @@
   "patches/moderngekko-automation-pad-sequence.patch",
   "patches/moderngekko-automation-present-count.patch",
   "patches/moderngekko-automation-graphics-status.patch",
+  "patches/moderngekko-status-runner-cpu-time.patch",
   "patches/moderngekko-automation-screenshot-present.patch",
   "patches/moderngekko-automation-throttle-clock.patch",
   "patches/moderngekko-automatic-display.patch",

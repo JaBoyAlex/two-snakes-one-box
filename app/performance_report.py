@@ -23,6 +23,7 @@ class Sample(NamedTuple):
     fps: float
     active_backend: str | None = None
     efb_resolution: str | None = None
+    runner_cpu_time_100ns: int | None = None
 
 
 PAUSED = object()
@@ -94,7 +95,10 @@ def read_sample(status_path):
         resolution = None
         if all(re.fullmatch(r'[1-9][0-9]{0,4}', value) for value in dimensions):
             resolution = 'x'.join(dimensions)
-        return Sample(time.monotonic(), ticks, frames, presents, clock, speed, fps, backend, resolution)
+        cpu_time = values.get('runner_cpu_time_100ns', '')
+        cpu_time = int(cpu_time) if re.fullmatch(r'[0-9]{1,20}', cpu_time) else None
+        return Sample(time.monotonic(), ticks, frames, presents, clock, speed, fps, backend, resolution,
+                      cpu_time)
     except (OSError, UnicodeError, ValueError, KeyError):
         return None
 
@@ -142,6 +146,7 @@ def summarize(samples):
         return result
     first, last = samples[0], samples[-1]
     seconds = last.host_time - first.host_time
+    guest_ticks = last.guest_ticks - first.guest_ticks
     speeds = [sample.speed for sample in samples]
     result.update({
         'sample_seconds': round(seconds, 2),
@@ -151,12 +156,18 @@ def summarize(samples):
         'samples_below_95_percent': sum(speed < 0.95 for speed in speeds),
         'median_game_speed_percent': round(100 * statistics.median(speeds), 2),
         'minimum_game_speed_percent': round(100 * min(speeds), 2),
-        'guest_clock_hz': round((last.guest_ticks - first.guest_ticks) / seconds),
+        'guest_clock_hz': round(guest_ticks / seconds),
         'throttle_clock_hz': last.throttle,
         'longest_guest_pause_seconds': longest_sampled_pause(samples, lambda sample: sample.guest_ticks),
         'longest_render_pause_seconds': longest_sampled_pause(samples, lambda sample: sample.frames),
         'longest_present_pause_seconds': longest_sampled_pause(samples, lambda sample: sample.presents),
     })
+    start_cpu, end_cpu = first.runner_cpu_time_100ns, last.runner_cpu_time_100ns
+    if start_cpu is not None and end_cpu is not None and end_cpu >= start_cpu:
+        cpu_seconds = (end_cpu - start_cpu) / 10_000_000
+        result['runner_average_cpu_cores'] = round(cpu_seconds / seconds, 3)
+        if guest_ticks > 0 and last.throttle > 0:
+            result['runner_cpu_ms_per_guest_second'] = round(1000 * cpu_seconds * last.throttle / guest_ticks, 1)
     return result
 
 

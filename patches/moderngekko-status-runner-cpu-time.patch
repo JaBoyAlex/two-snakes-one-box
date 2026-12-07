@@ -1,0 +1,40 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -52,6 +52,16 @@
+ #include <thread>
+ #include <utility>
+ 
++#ifdef _WIN32
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#endif
++
+ namespace {
+ static_assert(sizeof(ModernGekkoModuleDesc) == sizeof(StaticRecompModuleDesc));
+ static_assert(offsetof(ModernGekkoModuleDesc, chunk_hashes) ==
+@@ -528,6 +538,19 @@
+   const std::filesystem::path temp_path = root / "status.tmp";
+   std::ofstream output(temp_path, std::ios::binary | std::ios::trunc);
+   output << automation::FormatStatus(status);
++#ifdef _WIN32
++  if (impl.config.automation.status_only)
++  {
++    FILETIME creation, exit, kernel, user;
++    if (GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user))
++    {
++      const auto ticks = [](FILETIME value) {
++        return (static_cast<std::uint64_t>(value.dwHighDateTime) << 32) | value.dwLowDateTime;
++      };
++      output << "runner_cpu_time_100ns=" << ticks(kernel) + ticks(user) << '\n';
++    }
++  }
++#endif
+   output.close();
+ 
+   std::error_code ec;

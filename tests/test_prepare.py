@@ -479,6 +479,35 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(summary['longest_guest_pause_seconds'], 0)
         self.assertEqual(summary['longest_present_pause_seconds'], 0)
 
+    def test_performance_report_measures_runner_cpu_without_exporting_counters(self):
+        report = twin_snakes.performance_report
+        status = self.root / 'status.txt'
+        base = ('state=running\nbooted=1\nframe_count=60\npresent_count=120\n'
+                'throttle_clock_hz=486000000\nspeed=0.5\nfps=30\n')
+        status.write_text(base + 'guest_ticks=486000000\nrunner_cpu_time_100ns=25000000\n',
+                          encoding='utf-8')
+        with patch.object(report.time, 'monotonic', return_value=1.0):
+            first = report.read_sample(status)
+        status.write_text(base + 'guest_ticks=850500000\nrunner_cpu_time_100ns=40000000\n',
+                          encoding='utf-8')
+        with patch.object(report.time, 'monotonic', return_value=2.5):
+            last = report.read_sample(status)
+        summary = report.summarize([first, last])
+        self.assertEqual(summary['runner_average_cpu_cores'], 1.0)
+        self.assertEqual(summary['runner_cpu_ms_per_guest_second'], 2000.0)
+        self.assertNotIn('runner_cpu_time_100ns', summary)
+        stalled = report.summarize([first, last._replace(guest_ticks=first.guest_ticks)])
+        self.assertEqual(stalled['runner_average_cpu_cores'], 1.0)
+        self.assertNotIn('runner_cpu_ms_per_guest_second', stalled)
+
+        for optional in ('', 'runner_cpu_time_100ns=invalid\n', 'runner_cpu_time_100ns=24999999\n'):
+            with self.subTest(optional=optional):
+                status.write_text(base + 'guest_ticks=850500000\n' + optional, encoding='utf-8')
+                with patch.object(report.time, 'monotonic', return_value=2.5):
+                    summary = report.summarize([first, report.read_sample(status)])
+                self.assertNotIn('runner_average_cpu_cores', summary)
+                self.assertNotIn('runner_cpu_ms_per_guest_second', summary)
+
     def test_play_offers_setup_again_after_cache_damage(self):
         rel_bytes = b'test REL'
         rel_layout = {'path': 'game.rel', 'sha256': hashlib.sha256(rel_bytes).hexdigest()}
