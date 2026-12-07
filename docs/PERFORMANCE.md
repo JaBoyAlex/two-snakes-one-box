@@ -3823,6 +3823,14 @@ A native Vulkan Tower A replay handled 16 injected VRAM-copy allocation failures
 
 A Direct3D 11 Tower A replay handled 16 injected staging allocation failures with deferred RAM copies enabled. The diagnostic verified the strided guest RAM rows against a compact staging readback on 128 copies. The replay completed with native dispatch and zero interpreter fallback steps.
 
+#### Display framebuffer allocation recovery
+
+The texture cache now returns an empty result when it cannot allocate the display framebuffer texture. The presenter clears the missing image's rectangle and identity, and waits for the next usable framebuffer. The same handling applies when the framebuffer address is unavailable.
+
+A Windows fault-injection runner replayed Disc 2 Tower A at 1× offscreen on Vulkan, Direct3D 11, and OpenGL. Each run injected 12 failures in the RAM-backed display texture allocation path and found a usable cached frame after every failure. The runs held 100.29–100.68% sustained game speed, recorded zero interpreter fallback steps, and shut down normally with native dispatch. The longest interval between emulated video fields across the three runs was 20.96 ms.
+
+The Windows runner built from the production patch without fault instrumentation completed the Disc 1 Ocelot replay on Vulkan and the Disc 2 Tower A replay on Direct3D 11 and OpenGL. All three completed their nine-second offscreen windows at 98.08–100.86% sustained game speed, with no speed samples below 95%, and shut down normally with native dispatch and zero interpreter fallback steps.
+
 #### Dev.208 backend and resolution comparison
 
 The packaged Windows runner replayed Tower A for 18 seconds at 1× and 4× on Direct3D 11, OpenGL, and Vulkan. Two opposite-order pairs per backend used warm shader caches, Standard cache handling, standard FIFO writes, and separate CPU and video threads. Windows restricted the process to one logical processor on each of two physical i5-11400 cores. The RTX 3060 Ti rendered offscreen.
@@ -3874,6 +3882,14 @@ The private Vulkan trial queues the ordinary immediate-XFB present before flushi
 The runs targeted 75 Hz while another game was active on the main display. The updated ordering rendered 68.15–68.79 frames/s at 97.15–98.67% guest speed. The original ordering rendered 61.19–65.88 at 96.84–98.01%. All four runs matched 555 player samples and at least 9.28 seconds of aligned DSP audio. The longest queue interval still reached 81.23 ms with the change. Driver timestamp coverage was 17–24%, so the rates measure renderer throughput.
 
 Both orderings replayed Start+A on the same guest video field at a Heliport checkpoint. The two captured Codec screens matched pixel for pixel and showed the dark green backdrop. Both boots recorded native dispatch and shut down normally.
+
+#### Guarded readback overlap on the current Vulkan runtime
+
+A Windows follow-up limited the reordered path to Immediate XFB when exactly one copy was pending and the cached display texture covered the requested frame. Completed RAM copies still preceded the next graphics command. Both choices used the same dev.208-based runner, warm shaders, 4× rendering, original game speed, separate CPU and video threads, and one logical processor on each of two i5-11400 cores. Every tested Immediate XFB copy in the selected scenes met the new condition.
+
+In the two opposite-order offscreen Tower A pairs, the mean readback flush fell from 1.030 to 1.000 ms and from 1.047 to 0.972 ms. Process CPU use fell 3.0–3.1% over 13.96 shared guest seconds. One trial drew 53.25 new images per second, compared with 57.09 in its control. Both ran near original game speed. The other pair drew 58.80 and 58.52 images per second respectively. One trial matched both controls' aligned DSP audio for at least 17.78 seconds. The other matched either control for 2.33 contiguous seconds.
+
+Two opposite-order Tank Hangar pairs ran in a window on the secondary display. The mean flush dropped from 0.941 to 0.774 ms and from 0.954 to 0.824 ms. Process CPU use rose 1.9% in one pair and fell 3.1% in reverse. One trial delivered 54.26 new images per guest second, with 59.94 in the other three runs. Both pairs matched the full aligned DSP overlap of at least 17.36 seconds. The reordered path stays private while draw cadence and Tower A audio parity remain unresolved.
 
 #### Fullscreen and window recovery with XFB readback overlap
 

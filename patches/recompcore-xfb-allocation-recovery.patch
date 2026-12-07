@@ -1,0 +1,46 @@
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -1849,6 +1849,8 @@
+   entry = AllocateCacheEntry(TextureConfig(width, height, 1, 1, 1, AbstractTextureFormat::RGBA8,
+                                            AbstractTextureFlag_RenderTarget,
+                                            AbstractTextureType::Texture_2DArray));
++  if (!entry)
++    return {};
+ 
+   entry->SetGeneralParameters(address, total_size,
+                               TextureAndTLUTFormat(TextureFormat::XFB, TLUTFormat::IA8), true);
+diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -142,19 +142,20 @@
+   u64 old_xfb_id = m_last_xfb_id;
+ 
+   if (fb_width == 0 || fb_height == 0)
+-  {
+-    // Game is blanking the screen
+     m_xfb_entry.reset();
++  else
++    m_xfb_entry =
++        g_texture_cache->GetXFBTexture(xfb_addr, fb_width, fb_height, fb_stride, &m_xfb_rect);
++
++  if (m_xfb_entry)
++  {
++    m_last_xfb_id = m_xfb_entry->id;
++    m_xfb_entry->AcquireContentLock();
++  }
++  else
++  {
+     m_xfb_rect = MathUtil::Rectangle<int>();
+     m_last_xfb_id = std::numeric_limits<u64>::max();
+-  }
+-  else
+-  {
+-    m_xfb_entry =
+-        g_texture_cache->GetXFBTexture(xfb_addr, fb_width, fb_height, fb_stride, &m_xfb_rect);
+-    m_last_xfb_id = m_xfb_entry->id;
+-
+-    m_xfb_entry->AcquireContentLock();
+   }
+   m_last_xfb_addr = xfb_addr;
+   m_last_xfb_ticks = ticks;
