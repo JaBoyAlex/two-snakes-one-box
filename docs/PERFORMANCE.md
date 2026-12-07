@@ -3889,6 +3889,19 @@ All twelve runs completed their windows and shut down normally with native dispa
 
 A separate 4× OpenGL comparison used the same CPU limit and ran both cache settings in opposite orders. Opt-in cache batching reduced process CPU time per guest second by 14.8–16.1% over 17.851 shared guest seconds. Aligned DSP samples matched throughout the 21.677-second overlap in both pairs. No run sampled speed below 95%, and peak intervals between emulated video fields decreased from 26.16–27.75 ms to 19.67–25.42 ms. Sustained game speed was 98.92–99.20% with batching and 99.75–100.67% with Standard. The result covers one checkpoint with warm shaders.
 
+#### Dev.217 Ocelot introduction comparison
+
+The released dev.77 package and the staged dev.217 package each replayed the same Disc 1 checkpoint in Ocelot's introduction twice, in opposite order. Both used their own locally prepared native module, 1× offscreen Vulkan, separate CPU and video threads, and a shared starting shader cache. Windows limited both runners to one logical processor on each of two physical Core i5-11400 cores. The GPU was an RTX 3060 Ti. CPU time covers 19.54 seconds of guest progress common to all four replays.
+
+| Run order | Dev.77 game speed | Dev.217 game speed | Dev.77 CPU ms per guest second | Dev.217 CPU ms per guest second |
+| --- | ---: | ---: | ---: | ---: |
+| Dev.77 first | 77.87% | 99.20% | 1,699 | 1,465 |
+| Dev.217 first | 99.39% | 100.25% | 1,496 | 1,447 |
+
+Both pairs used less CPU time with dev.217, by 13.8% and 3.3%. Dev.217 recorded 4–6 of 101 game-speed samples below 95%, compared with 6 and 33 for dev.77. The new package's longest intervals between emulated video fields were 31.65 and 42.72 ms. Dev.77 did not emit the offscreen interval logs. The slow dev.77 run occurred once, so its size does not establish a repeatable speed gain.
+
+All four runs completed their 25-second measurement windows, shut down normally with native dispatch and zero interpreter fallback steps, and matched the full aligned DSP audio overlap in every comparison. Each opposite-order pair matched at least 22.89 contiguous seconds. The test compares complete packages on the local PC. It leaves the contribution of individual changes and performance on the reported older hardware open.
+
 #### Offscreen OpenGL pacing on Windows
 
 The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.

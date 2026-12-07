@@ -574,6 +574,16 @@ Twelve longer Tower A replays compared all three backends at 1× and 4× under a
 
 In both run orders at 4× OpenGL, opt-in cache batching used roughly 15–16% less CPU time per guest second and produced identical aligned DSP audio. This comparison covers the local Tower A checkpoint with warm shaders. [Packaged backend comparison](PERFORMANCE.md#dev208-backend-and-resolution-comparison)
 
+## Windows display allocation recovery candidate
+
+The local dev.217 Windows ZIP includes display framebuffer allocation recovery and retains original game timing. It was built from `42a7ae5` using the audited dev.208 build as the starting point. The source audit replayed the current patch series from 40 pinned checkouts and verified four packaged executables. The matching source companion contains all 139 allowlisted project files, the build revision and the Windows ZIP checksum. The project revision and all three main dependency revisions were accessible on GitHub without credentials.
+
+The Windows ZIP checksum and all 11,575 indexed files matched. Fresh Easy Setup took 54.0 seconds and repeat setup took 4.6 seconds. Reversed discs returned code 20. Both discs advanced at least 80 headless presentations and shut down normally after native execution. Play returned code 27 after deliberate damage to the Disc 2 cache. Easy Setup repaired it in 7.6 seconds, preserved the settings and test card save, and booted Disc 2 again.
+
+RecompLauncher beta 68's installer component upgraded an isolated dev.77 installation from a local catalog. It verified all 11,575 updated files and preserved the prepared record, settings and both test card saves. The updated runner also booted both discs from a copy of actual dev.77 prepared data. Each boot passed 80 headless presentations with native dispatch and zero interpreter fallback steps. Both preserved the copied settings, card save and prepared record. The archives are staged locally. These checks used isolated profiles on the existing Windows account. A separate clean Windows account, broader gameplay and direct checks on the reported older hardware remain open.
+
+At the Ocelot introduction checkpoint, dev.217 held 99.20–100.25% of original game speed over two 1× Vulkan replays limited to two processors. The candidate used 3.3–13.8% less CPU time per guest second than the public dev.77 package, with identical aligned DSP audio and zero interpreter fallback steps in both comparisons. [Packaged Ocelot comparison](PERFORMANCE.md#dev217-ocelot-introduction-comparison)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
