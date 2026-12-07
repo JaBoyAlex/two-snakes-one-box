@@ -3178,6 +3178,21 @@ A third replay timed display-list calls, framebuffer-copy commands, and the comm
 
 At frame 757 the producer gap was 23.69 ms. Display lists ran in 3.91 ms in the preceding pass, which processed 545 lists. The longest single display-list call in the slower pass was 0.33 ms. The larger cost accumulated across many lists, making their command mix and recording work the next target for profiling. The replay held 100.08% late game speed, matched all 960 player samples and 34.88 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallback steps. The probes stayed private.
 
+A separate trace measured three callbacks within the display lists. Across the longest passes at frames 285, 676 and 757, indexed transform loads and their capture took 10.76 ms, compared with 3.12 ms for vertex loading and 2.95 ms for vertex dependency capture. These callbacks accounted for 16.83 ms of the 31.44 ms spent in the display lists. The transform measurement includes address resolution, loading, transform-state updates, and any recording of the bytes read. The per-callback probes added work, so these timings identify the larger measured operations within the lists. This replay held 99.99% late game speed, matched all 960 player samples and 34.78 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks.
+
+#### Retaining the vertex loader after identical register writes
+
+The candidate kept the existing vertex-loader cache entry when the guest rewrote the exact same vertex descriptor or vertex attribute value. It still executed each register write, charged the original guest cycles, refreshed array pointers, and ran the existing transform-state consistency checks. Two opposite-order pairs used the same offscreen 1× Vulkan Dock profile and measured the video thread at the three selected FIFO passes.
+
+| Pair | Cycles across the selected passes, control → candidate | Longest late gap between original frames, control → candidate |
+| --- | --- | --- |
+| Control first | 91.28 → 90.20 million (−1.2%) | 29.94 → 29.25 ms |
+| Candidate first | 89.10 → 95.76 million (+7.5%) | 23.31 → 32.03 ms |
+
+All four held 100.00–100.04% game speed in the late route and submitted about 119 distinct images per second offscreen. Each matched all 960 sampled player states and at least 34.75 aligned seconds of DSP audio. All shared image differences were in the first 19 frames, and differences also occurred between the controls. Native dispatch completed with zero interpreter fallbacks. The candidate stays private because the CPU saving did not repeat and the longest gap increased in reverse order.
+
+A separate audit counted 557,964 identical register writes. Of these, 543,496 would have marked at least one clean cache entry dirty. Several writes can occur before the next draw, so this count does not measure avoided loader lookups. The audit matched all 960 player samples and 34.85 aligned seconds of DSP audio.
+
 #### Delaying the start of Dock midpoint replay
 
 Two opposite-order pairs enabled verified texture comparisons in both configurations. The trial started a midpoint packet at least 4 ms after its original packet's timestamp. The control started as soon as the packet was ready. Both used the same four-core allocation, scheduled CPU bursts, and an offscreen consumer that drained both lanes immediately.
