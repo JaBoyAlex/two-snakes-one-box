@@ -605,6 +605,8 @@ The packaged runner also replayed Disc 2 Tower A through Direct3D 11 and OpenGL 
 
 The Windows and source archives are staged locally. Setup and repair used isolated folders on the existing Windows account. The full playthrough, clean-account launcher check and reproduction on the reported older hardware remain open.
 
+A graphics-only prototype generated 81 generic Direct3D 11 shader binaries that matched the packaged runner's cached versions byte for byte. With only those three caches seeded, the same Tower A replays reached the first frame in 4.76–4.77 seconds, compared with 36.88–42.12 seconds with empty caches. Both matched the cold run's aligned DSP audio and retained original game speed. The same cache reached Ocelot in 4.52 seconds. This is a private Shader Model 5.0 test. [Startup measurements](PERFORMANCE.md#generating-generic-direct3d-shaders-before-packaging)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.

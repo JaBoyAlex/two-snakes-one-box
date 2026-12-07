@@ -3856,6 +3856,14 @@ Two opposite-order pairs limited an up-to-date Windows runner to one logical pro
 
 Two more opposite-order pairs changed only the order of pixel ubershader work. The trial prioritized shaders with more texture coordinate generators. At 1× offscreen on the same two-core limit, the first advancing frame took 39.14 and 47.45 seconds, compared with 38.88 and 45.91 in the respective controls. All 54 cached pixel ubershaders matched their paired controls byte for byte. The trials and controls held 99.62–101.78% sustained game speed, matched at least 13.68 aligned seconds of DSP audio per pair, and shut down normally with native dispatch and zero interpreter fallbacks. The runtime keeps its existing compile order.
 
+#### Generating generic Direct3D shaders before packaging
+
+A private helper initialized the pinned Direct3D 11 renderer in an empty profile without opening a game. It generated three generic Shader Model 5.0 caches. The cache headers and all 81 keyed shader binaries matched the corresponding files from a cold dev.231 Tower A run byte for byte. The renderer-only set contained 54 pixel, nine vertex and 18 geometry shaders. The private trials copied just these files into each new profile's shader cache directory. The game-specific shader and pipeline caches started empty.
+
+The exact dev.231 runner replayed Tower A at 1× offscreen with one logical processor on each of two i5-11400 cores and the same RTX 3060 Ti. Across two empty-cache controls and two generic-cache trials, time to the first advancing frame dropped from 36.88–42.12 to 4.76–4.77 seconds. The seeded runs held 99.30–100.83% game speed and drew 59.45–60.37 frames per second. They matched at least 17.68 aligned seconds of DSP audio against the original cold run. The earlier test copied the files one directory above the renderer's cache path. Those runs did not load the seed and are excluded from the comparison.
+
+The same three caches reached the Disc 1 Ocelot introduction in 4.52 seconds and sustained 100.12% game speed. All three seeded runs recorded native dispatch and zero interpreter fallbacks and exited normally. This test covers one Direct3D feature level and shader configuration. Package integration and matching the cache to different hardware configurations remain open.
+
 #### Direct3D shader startup failure handling
 
 The renderer now handles a failed Direct3D compile with no diagnostic buffer and a successful return with no bytecode. It uses bounded diagnostic text for the error dialog and local shader log, with unique log names for parallel compiler failures. [Direct3D compiler outputs](https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile)
