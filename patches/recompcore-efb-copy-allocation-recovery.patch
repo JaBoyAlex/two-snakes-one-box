@@ -1,0 +1,58 @@
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -2383,6 +2383,14 @@
+         }
+       }
+     }
++    else
++    {
++      // A RAM copy can still provide the texture when the VRAM copy could not be allocated.
++      // Commit pending copies first so they cannot overwrite the new synchronous copy later.
++      FlushEFBCopies();
++      copy_to_vram = false;
++      copy_to_ram = true;
++    }
+   }
+ 
+   if (copy_to_ram)
+@@ -2581,20 +2589,26 @@
+ 
+ std::unique_ptr<AbstractStagingTexture> TextureCacheBase::GetEFBCopyStagingTexture()
+ {
++  if (m_efb_copy_staging_texture_pool.empty())
++  {
++    auto texture = g_gfx->CreateStagingTexture(StagingTextureType::Readback,
++                                               m_efb_encoding_texture->GetConfig());
++    if (texture)
++      return texture;
++
++    // Pending copies already own compatible staging textures. Complete them in order before reuse.
++    FlushEFBCopies();
++    if (m_efb_copy_staging_texture_pool.empty())
++    {
++      WARN_LOG_FMT(VIDEO, "Failed to create EFB copy staging texture");
++      return nullptr;
++    }
++  }
++
+   // Pull off the back first to re-use the most frequently used textures.
+-  if (!m_efb_copy_staging_texture_pool.empty())
+-  {
+-    auto ptr = std::move(m_efb_copy_staging_texture_pool.back());
+-    m_efb_copy_staging_texture_pool.pop_back();
+-    return ptr;
+-  }
+-
+-  std::unique_ptr<AbstractStagingTexture> tex = g_gfx->CreateStagingTexture(
+-      StagingTextureType::Readback, m_efb_encoding_texture->GetConfig());
+-  if (!tex)
+-    WARN_LOG_FMT(VIDEO, "Failed to create EFB copy staging texture");
+-
+-  return tex;
++  auto texture = std::move(m_efb_copy_staging_texture_pool.back());
++  m_efb_copy_staging_texture_pool.pop_back();
++  return texture;
+ }
+ 
+ void TextureCacheBase::ReleaseEFBCopyStagingTexture(std::unique_ptr<AbstractStagingTexture> tex)

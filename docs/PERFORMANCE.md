@@ -3797,6 +3797,14 @@ The shared on-screen renderer now checks that a font staging texture was allocat
 
 A Windows diagnostic changed two noncontiguous rectangles in the 512 × 128 font atlas and read back every pixel. OpenGL matched the expected pixels after an ordinary partial upload and after injected allocation and mapping failures on the second rectangle. Direct3D 11 also matched after an injected allocation failure. Each windowed Tower A replay advanced gameplay and shut down normally with zero interpreter fallback steps. The source build without diagnostics completed a separate 10-second OpenGL replay. These tests simulate resource failures on the local RTX 3060 Ti. Driver behavior on older GPUs remains open.
 
+#### Framebuffer copy allocation recovery
+
+If the graphics backend cannot allocate the cached framebuffer copy in VRAM, the runtime completes earlier copies and writes the current copy directly to guest RAM. If it cannot allocate a new readback buffer while earlier copies still own buffers, it completes those copies in order and reuses a buffer. The normal allocation and deferred copy paths remain in use when resources are available.
+
+A native Vulkan Tower A replay handled 16 injected VRAM-copy allocation failures by writing the copies to RAM. A separate replay with deferred RAM copies enabled handled 16 injected staging allocation failures by reclaiming a buffer each time. Both completed their windows and exited normally with zero interpreter fallback steps. A Heliport replay also handled 16 VRAM allocation failures after checkpoint restore and opened the Codec. The captures were taken at different frame boundaries, so that replay verifies progress through the Codec rather than exact image parity. The tests simulated allocation failure on the local RTX 3060 Ti.
+
+A Direct3D 11 Tower A replay handled 16 injected staging allocation failures with deferred RAM copies enabled. The diagnostic verified the strided guest RAM rows against a compact staging readback on 128 copies. The replay completed with native dispatch and zero interpreter fallback steps.
+
 #### Offscreen OpenGL pacing on Windows
 
 The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.

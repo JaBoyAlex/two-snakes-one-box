@@ -163,6 +163,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-staging-fence-recovery.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-staging-allocation.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-imgui-font-upload-recovery.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-efb-copy-allocation-recovery.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-register-sync.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-x64-condition-register.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-shader-progress.patch')
