@@ -3805,6 +3805,20 @@ A native Vulkan Tower A replay handled 16 injected VRAM-copy allocation failures
 
 A Direct3D 11 Tower A replay handled 16 injected staging allocation failures with deferred RAM copies enabled. The diagnostic verified the strided guest RAM rows against a compact staging readback on 128 copies. The replay completed with native dispatch and zero interpreter fallback steps.
 
+#### Dev.208 backend and resolution comparison
+
+The packaged Windows runner replayed Tower A for 18 seconds at 1× and 4× on Direct3D 11, OpenGL, and Vulkan. Two opposite-order pairs per backend used warm shader caches, Standard cache handling, standard FIFO writes, and separate CPU and video threads. Windows restricted the process to one logical processor on each of two physical i5-11400 cores. The RTX 3060 Ti rendered offscreen.
+
+| Backend | 1× game speed | 4× game speed | 1× CPU ms per guest second | 4× CPU ms per guest second | Longest vertical blank interval at 1× / 4× |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct3D 11 | 100.50–100.58% | 100.68–100.76% | 1,341–1,377 | 1,371–1,373 | 28.30 / 27.51 ms |
+| OpenGL | 99.47–100.58% | 100.58–100.67% | 1,324–1,337 | 1,304–1,359 | 34.29 / 23.90 ms |
+| Vulkan | 99.38–100.31% | 99.47% | 1,249–1,326 | 1,304–1,341 | 31.38 / 76.64 ms |
+
+All twelve runs completed their windows and shut down normally with native dispatch and zero interpreter fallback steps. One 4× Vulkan run recorded a speed sample below 95%, and the other eleven runs recorded none. Direct3D 11 and Vulkan matched the full aligned DSP overlap in both scale comparisons. Three OpenGL runs, including both 4× runs, matched throughout their aligned overlaps. The second 1× run differed from all three and matched at most 2.24 contiguous seconds. The audio variation also appeared between runs at the same resolution. These measurements cover the local offscreen replay, with visible presentation and physical older hardware outside the comparison.
+
+A separate 4× OpenGL comparison used the same CPU limit and ran both cache settings in opposite orders. Opt-in cache batching reduced process CPU time per guest second by 14.8–16.1% over 17.851 shared guest seconds. Aligned DSP samples matched throughout the 21.677-second overlap in both pairs. No run sampled speed below 95%, and peak intervals between emulated video fields decreased from 26.16–27.75 ms to 19.67–25.42 ms. Sustained game speed was 98.92–99.20% with batching and 99.75–100.67% with Standard. The result covers one checkpoint with warm shaders.
+
 #### Offscreen OpenGL pacing on Windows
 
 The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.

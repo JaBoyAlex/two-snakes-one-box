@@ -562,6 +562,10 @@ RecompLauncher beta 68 upgraded an isolated public dev.77 install to the exact d
 
 The packaged runner completed an eight-second 1× offscreen Tower A replay on Direct3D 11, OpenGL, and Vulkan. All three recorded native dispatch, zero interpreter fallback steps, and normal shutdown. Sustained game speed ranged from 99.69% to 101.98% on the local i5-11400 and RTX 3060 Ti.
 
+Twelve longer Tower A replays compared all three backends at 1× and 4× under a two-processor limit. All held about original game speed. One 4× Vulkan run reached 76.64 ms between emulated video fields. One 1× OpenGL run diverged in DSP audio from the other OpenGL runs. [Packaged backend comparison](PERFORMANCE.md#dev208-backend-and-resolution-comparison)
+
+In both run orders at 4× OpenGL, opt-in cache batching used roughly 15–16% less CPU time per guest second and produced identical aligned DSP audio. This comparison covers the local Tower A checkpoint with warm shaders. [Packaged backend comparison](PERFORMANCE.md#dev208-backend-and-resolution-comparison)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
