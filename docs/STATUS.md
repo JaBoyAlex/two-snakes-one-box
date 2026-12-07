@@ -591,6 +591,20 @@ RecompLauncher beta 68's installer component upgraded an isolated dev.77 install
 
 At the Ocelot introduction checkpoint, dev.217 held 99.20–100.25% of original game speed over two 1× Vulkan replays limited to two processors. The candidate used 3.3–13.8% less CPU time per guest second than the public dev.77 package, with identical aligned DSP audio and zero interpreter fallback steps in both comparisons. [Packaged Ocelot comparison](PERFORMANCE.md#dev217-ocelot-introduction-comparison)
 
+## Windows graphics startup and performance report candidate
+
+The staged dev.231 Windows update includes the graphics recovery and controller changes from dev.217, the Direct3D shader error and asynchronous startup failure fixes, and the opt-in CPU performance report. It uses the original game timing. The build uses source revision `0725c24`. The source companion includes all 142 allowlisted project files and the provenance audit verified 40 pinned checkouts and four packaged executables. The Windows ZIP and all 11,575 indexed files matched their checksums.
+
+Fresh Easy Setup finished in 62.5 seconds under an isolated Windows profile with a non-ASCII install path, and repeat setup took 4.8 seconds. The 168-character module cache path used a shorter temporary build folder. Reversed discs returned code 20. Both discs booted and advanced at least 80 headless presents, with native dispatch and zero interpreter fallback steps. A deliberately damaged cache returned code 27. Repair took 7.3 seconds, preserved settings and the card save, and booted Disc 2 again. An earlier test with both the cache and temporary build paths above the supported limit produced the explicit path-length error.
+
+The RecompLauncher beta 68 installer component upgraded an isolated dev.77 install using a local catalog. It verified 11,575 updated files and preserved the prepared record, settings and both card saves. The exact packaged launcher also booted both discs from a separate copy of data prepared by dev.77 and preserved its settings and save. Each boot passed 80 headless presents, recorded native execution and shut down normally.
+
+An isolated, offscreen Direct3D 11 launch exercised the packaged Play report at 1×. It recorded 17 samples, the active 640 × 528 internal resolution and CPU use in both logical cores and milliseconds per guest second. The report excluded process IDs, raw counters and local paths. Status-only collection ignored a queued automation command and continued running until the test requested a normal exit.
+
+The packaged runner also replayed Disc 2 Tower A through Direct3D 11 and OpenGL and the Disc 1 Ocelot introduction through Vulkan. These were 14-second offscreen samples at 1× on the local RTX 3060 Ti, with one logical processor on each of two i5-11400 cores. All three held 99.65–100.84% sustained game speed, drew 59.73–60.37 frames per second and shut down normally with native dispatch and zero interpreter fallbacks. Direct3D 11 and OpenGL matched 17.71 aligned seconds of Tower A DSP audio. Cold Direct3D 11 took 36.88 seconds to advance its first frame. OpenGL and Vulkan took 5.52 and 4.52 seconds in their respective cases.
+
+The Windows and source archives are staged locally. Setup and repair used isolated folders on the existing Windows account. The full playthrough, clean-account launcher check and reproduction on the reported older hardware remain open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
