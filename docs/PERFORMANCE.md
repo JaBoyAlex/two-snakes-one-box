@@ -3193,6 +3193,21 @@ All four held 100.00–100.04% game speed in the late route and submitted about 
 
 A separate audit counted 557,964 identical register writes. Of these, 543,496 would have marked at least one clean cache entry dirty. Several writes can occur before the next draw, so this count does not measure avoided loader lookups. The audit matched all 960 player samples and 34.85 aligned seconds of DSP audio.
 
+#### Reusing indexed transform reads until an overlapping write
+
+The private recorder retained the first read of each exact transform range in the immutable frame snapshot. A write invalidated prior reads on the pages it touched. At frame handoff and for addresses outside the tracked memory region, the recorder expired the whole cache. The existing command order, recorded bytes for nonredundant reads, and separate texture reuse remained in place. A compiled model exercised 1.5 million operations, including overlapping writes, page crossings and version-counter wrap, and agreed with the baseline on every emitted update. It checked 76,160 skipped reads.
+
+Two opposite-order 1× Vulkan Dock pairs each omitted 1,751,340 repeated dependencies and reduced exact snapshot comparisons from 25,013,463 to about 23.26 million. Copied snapshot bytes were identical between the runs, at 1.005 GiB each.
+
+| Pair | Total snapshot resolution, control → trial | Late game speed, control → trial | Longest late original-frame gap, control → trial |
+| --- | --- | --- | --- |
+| Control first | 2.081 → 1.764 s | 98.73 → 71.16% | 28.14 → 33.99 ms |
+| Trial first | 2.056 → 1.814 s | 95.33 → 100.05% | 39.79 → 23.91 ms |
+
+The slower trial matched the 960 sampled gameplay values, with two sample timestamps differing by 75 guest cycles. It matched 30.46 aligned seconds of DSP audio against the original-cadence reference and 1,414 of 1,875 shared image hashes against its control. Both runs in the reverse pair matched all 960 complete samples and at least 34.85 aligned seconds of DSP audio against the reference. They agreed on 1,893 of 1,897 shared image hashes, with the last difference at startup frame 12. Each run supplied 960 original frames and shut down normally with native dispatch and zero interpreter fallbacks. The worker saving repeated. End-to-end timing and image agreement still varied enough to keep the change private.
+
+A separate replay tagged all 1,751,340 reads the trial would skip. At each command position, the worker compared the entire range in the replay shadow against the frame snapshot before skipping the update. Every byte matched. That replay matched all 960 complete player samples and 34.14 aligned seconds of DSP audio. It ran at 76.07% in the early segment and 100.00% late. The audit establishes that the skipped updates were redundant in that replay. The variation in frame delivery remains unresolved.
+
 #### Delaying the start of Dock midpoint replay
 
 Two opposite-order pairs enabled verified texture comparisons in both configurations. The trial started a midpoint packet at least 4 ms after its original packet's timestamp. The control started as soon as the packet was ready. Both used the same four-core allocation, scheduled CPU bursts, and an offscreen consumer that drained both lanes immediately.
