@@ -1,0 +1,61 @@
+diff --git a/Source/Core/VideoBackends/D3DCommon/Shader.cpp b/Source/Core/VideoBackends/D3DCommon/Shader.cpp
+--- a/Source/Core/VideoBackends/D3DCommon/Shader.cpp
++++ b/Source/Core/VideoBackends/D3DCommon/Shader.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "VideoBackends/D3DCommon/Shader.h"
+ 
++#include <atomic>
+ #include <fstream>
+ #include <optional>
+ #include <string_view>
+@@ -257,15 +258,29 @@
+   Microsoft::WRL::ComPtr<ID3DBlob> errors;
+   HRESULT hr = d3d_compile(hlsl->data(), hlsl->size(), nullptr, macros, nullptr, "main", target,
+                            flags, 0, &code, &errors);
++  std::string_view diagnostics;
++  if (errors && errors->GetBufferSize())
++  {
++    diagnostics = {static_cast<const char*>(errors->GetBufferPointer()), errors->GetBufferSize()};
++    if (diagnostics.back() == '\0')
++      diagnostics.remove_suffix(1);
++  }
++
++  if (SUCCEEDED(hr) && (!code || !code->GetBufferSize()))
++    hr = E_FAIL;
++
+   if (FAILED(hr))
+   {
+-    static int num_failures = 0;
+-    std::string filename = VideoBackendBase::BadShaderFilename(target, num_failures++);
++    if (diagnostics.empty())
++      diagnostics = "The shader compiler returned no diagnostics.";
++    static std::atomic<int> num_failures{0};
++    const int failure = num_failures.fetch_add(1, std::memory_order_relaxed);
++    const std::string filename = VideoBackendBase::BadShaderFilename(target, failure);
+     std::ofstream file;
+     File::OpenFStream(file, filename, std::ios_base::out);
+     file.write(hlsl->data(), hlsl->size());
+     file << "\n";
+-    file.write(static_cast<const char*>(errors->GetBufferPointer()), errors->GetBufferSize());
++    file << diagnostics;
+     file << "\n";
+     file << "Dolphin Version: " + Common::GetScmRevStr() + "\n";
+     file << "Video Backend: " + g_video_backend->GetDisplayName();
+@@ -282,13 +297,10 @@
+     PanicAlertFmt("Failed to compile {}: {}\nDebug info ({}):\n{}", filename, Common::HRWrap(hr),
+-                  target, static_cast<const char*>(errors->GetBufferPointer()));
++                  target, diagnostics);
+     return std::nullopt;
+   }
+ 
+-  if (errors && errors->GetBufferSize() > 0)
+-  {
+-    WARN_LOG_FMT(VIDEO, "{} compilation succeeded with warnings:\n{}", target,
+-                 static_cast<const char*>(errors->GetBufferPointer()));
+-  }
++  if (!diagnostics.empty())
++    WARN_LOG_FMT(VIDEO, "{} compilation succeeded with warnings:\n{}", target, diagnostics);
+ 
+   return CreateByteCode(code->GetBufferPointer(), code->GetBufferSize());
+ }
