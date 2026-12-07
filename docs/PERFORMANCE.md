@@ -3280,6 +3280,12 @@ Two JIT-only control runs kept the same runner, backend, warm shader cache and a
 
 Two separate hybrid runs probed the generic runtime write handler. One traced a narrow guest-clock window, and the other sampled one in 1,024 calls over a wider window. Neither captured write events, so neither verified the earlier host instruction samples in that routine. The narrow-window run matched all 960 image hashes and 67.94 aligned seconds of DSP audio against the batched hybrid control. The two gaps lasted 196.52 and 81.61 ms, each spanning the same 30.26 ms of guest time. The source of the excess host delay remains open.
 
+#### Machine-state checks in native memory hooks
+
+A private Windows build used the CPU core's existing state reference to check the machine-state register directly in the native memory hooks. MSVC inlined the unchanged case. The changed case still updates the register and calls the same runtime notification. Both builds used the Standard cache setting at 1× offscreen Vulkan with the process limited to one logical processor on each of two physical cores. Tower A on Disc 2 and the Ocelot fight on Disc 1 each ran in two opposite-order pairs.
+
+In Tower A, process CPU use went from 1,430 to 1,441 ms per guest second in one order and from 1,449 to 1,412 in the other. Emulation-thread time moved from 795 to 798 and from 794 to 784 ms per guest second. Both pairs matched at least 17.74 aligned seconds of DSP audio. In Ocelot, process CPU use fell by 0.71–1.45%. Each pair differed on 289 DSP sample frames. The values matched the alternate audio already seen in the earlier texture hash comparison, including its unmodified controls. All eight runs completed their windows at 98.94–101.19% sustained game speed and exited normally with native dispatch and zero interpreter fallback steps. The patch remains private because savings were small and varied with the run order.
+
 #### Trimming queued midpoints during offscreen delivery
 
 Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
