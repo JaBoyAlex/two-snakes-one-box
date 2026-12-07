@@ -3138,7 +3138,21 @@ The trial reused 417,136 texture verifications per replay. Page checks fell from
 
 Both pairs held about 100% game speed late and submitted 118.99–119.12 distinct images per second offscreen. The longest late interval between original frames was 31.23–41.99 ms in the trials and 24.64–27.72 ms in the controls. All five runs matched all 960 sampled player states and at least 34.75 aligned seconds of DSP audio. Each exited normally with native dispatch and zero interpreter fallback steps. One timed trial differed at frame 893 on both render lanes. The other three timed runs agreed on all shared image hashes. The private benchmark retains the existing page checks.
 
-A separate trace of the existing path captured the recurring gap at original frame 757. The interval was 23.65 ms in wall time and 17.88 ms in guest time. The longest measured graphics FIFO decode call occupied 15.84 ms of that interval. Its nested framebuffer readback took 1.45 ms, and the measured draw scopes across the interval totaled 0.51 ms. The emulation thread spent 1.79 ms waiting at the graphics lead limit, overlapping the decoder. The trace locates elapsed time on the video thread, with the remaining decoder work and host scheduling still unseparated. It matched all 960 sampled player states and 34.88 aligned seconds of DSP audio, and shut down with native dispatch and zero interpreter fallbacks. Late traced game speed was 97.78%.
+A separate trace of the existing path captured the recurring gap at original frame 757. The interval was 23.65 ms in wall time and 17.88 ms in guest time. The longest measured graphics FIFO processing pass occupied 15.84 ms of that interval. Its nested framebuffer readback took 1.45 ms, and the measured draw scopes across the interval totaled 0.51 ms. The emulation thread spent 1.79 ms waiting at the graphics lead limit, overlapping the FIFO pass. The replay matched all 960 sampled player states and 34.88 aligned seconds of DSP audio, and shut down with native dispatch and zero interpreter fallbacks. Late traced game speed was 97.78%.
+
+#### Video-thread CPU work during the Dock frame gaps
+
+Two private 1× Vulkan Dock replays used the existing four-core affinity and scheduled CPU bursts, with offscreen output paced at 119.88 Hz. The probe read Windows video-thread cycle counts at the boundaries of FIFO processing passes around three selected original frames. The pass drains 32-byte FIFO gathers and includes command decoding, command-processor status updates, and any asynchronous video requests it serves. The Windows thread-time samples advanced in 15.625 ms steps on this host, which was too coarse for these passes. Over comparable intervals on a producer core, a busy loop recorded a median 2.321 million cycles per wall millisecond and sleeping recorded 0.009 million. The cycle rates compare activity on the local host. [Windows cycle counter](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-querythreadcycletime)
+
+| Original frame | Wall gap between frames | Longest overlapping FIFO pass | Video-thread cycles in that pass | FIFO gathers in that pass |
+| --- | --- | --- | --- | --- |
+| 285 | 21.57–24.39 ms | 15.65–16.84 ms | 38.13–38.50 million | 6,184 |
+| 676 | 17.41–17.54 ms | 10.30–10.31 ms | 24.77–24.94 million | 5,872 |
+| 757 | 23.53–23.57 ms | 13.75–13.84 ms | 31.72–32.26 million | 5,824 |
+
+Across the nine measured passes longer than 4 ms in each replay, the video thread recorded 2.348 and 2.404 million cycles per wall millisecond. The rates were close to the busy-loop control. Near frame 757, the preceding pass read 6,394 gathers in 6.73–6.91 ms. The slower pass read fewer gathers and included 1.41–1.47 ms of framebuffer readback and 0.41–0.52 ms of draw work. This points to work executed within the FIFO pass as the next profiling target. Measuring command decoding and command-processor updates separately will show which path contributes the most.
+
+Both replays held 99.96–100.03% game speed late and submitted about 119 distinct images per second offscreen. Each matched all 960 sampled player states and at least 34.81 aligned seconds of DSP audio. Both shut down normally with native dispatch and zero interpreter fallback steps. The runs agreed on 1,898 of 1,908 shared image hashes, with the last difference at startup frame 31. The probes stayed in the private diagnostic build.
 
 #### Delaying the start of Dock midpoint replay
 
