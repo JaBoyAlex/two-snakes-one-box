@@ -3222,6 +3222,22 @@ Both orders reduced the worst late timer wake delay, from 5.06 to 1.03 ms and fr
 
 The trials held original game speed late and submitted about 119.15 distinct images per second. Controls reached 99.09–100.00% late game speed and submitted 117.55–119.12 distinct images per second. All four completed the route, matched all 960 sampled player states and at least 34.78 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallback steps. The compositor scheduling trial is ready for a visible-window comparison with desktop frame markers.
 
+#### Visible-window compositor scheduling
+
+Two opposite-order pairs repeated the 119.88 Hz Dock replay on four shared physical cores of the Core i5-11400, with the RTX 3060 Ti and 2560 × 1440 desktop at 165 Hz. The 1× Vulkan producer and midpoint renderer fed a small Direct3D 11 window. A temporary topmost window kept the markers visible and preserved keyboard focus when shown. The desktop sampler matched at least 99.8% of observations to submitted frame markers in all four runs.
+
+| Late replay measurement | Control A | Scheduled A | Scheduled B | Control B |
+| --- | ---: | ---: | ---: | ---: |
+| Worst compositor timer wake delay (ms) | 13.99 | 1.00 | 0.83 | 1.10 |
+| Guest speed relative to original | 100.01% | 95.15% | 100.01% | 100.04% |
+| Distinct desktop images per second | 118.77 | 112.53 | 119.20 | 119.14 |
+| Longest gap between new desktop frame markers (ms) | 54.69 | 49.00 | 14.19 | 14.18 |
+| Desktop marker gaps over 15 ms | 3 | 19 | 0 | 0 |
+
+DXGI statistics confirmed a 54.55 ms gap in Control A and a 36.37 ms gap in Scheduled A. The latter spanned a 44.45 ms gap between originals at the producer. Scheduled A also spent up to 9.55 ms waiting for an original image after the timer woke. The 95th-percentile wake delay stayed between 0.52 and 0.54 ms in all runs. The CPU burst workers received different amounts of processor time in the four runs, so the slowdown in Scheduled A cannot be attributed to the scheduler change alone.
+
+All four runs matched 960 sampled player states and at least 34.65 seconds of aligned DSP audio, and shut down normally with zero interpreter fallback steps. Shared frame hashes matched after field 136. The first pair matched all 1,875 shared images, and the second pair differed on 82 early images. Shorter worst-case wakes did not yield a repeatable improvement in desktop pacing. The private prototype keeps ordinary scheduling while producer stalls are investigated.
+
 #### Wider CPU lead in Heliport gameplay
 
 Two opposite-order pairs compared the 1.6 and 2.4 million-cycle limits in a Heliport gameplay replay. Both variants used 1× offscreen Vulkan, four shared physical cores, one midpoint renderer with a 4 ms minimum start age, and the same input sequence and scheduled CPU bursts. All four held roughly 100% game speed. Late original-frame intervals were 17.51–17.63 ms at the 95th percentile, and late midpoint images were available in 7.45–7.54 ms at the median.
