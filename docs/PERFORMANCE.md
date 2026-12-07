@@ -3791,6 +3791,12 @@ If the initial persistent mapping fails, the staging allocator releases the firs
 
 Four short Tower A replays used a private hidden WGL surface. The fault-injection runs recovered from 51 rejected maps, exercised 51 streaming buffers with persistent staging disabled, or recovered from 17 failed fence waits. All advanced native gameplay and exited normally. Sustained guest speed was 98.88–101.78% including the control. Each run matched the control over its full aligned DSP overlap. This covers the local RTX 3060 Ti driver and simulates missing capabilities and failed calls. Physical older hardware and windowed display timing remain open.
 
+#### On-screen font upload recovery
+
+The shared on-screen renderer now checks that a font staging texture was allocated and mapped before writing to it. On failure it releases the staging allocation and uploads the complete font atlas through the same texture-loading path used at creation. A successful update copies each rectangle in one call using the atlas row pitch.
+
+A Windows diagnostic changed two noncontiguous rectangles in the 512 × 128 font atlas and read back every pixel. OpenGL matched the expected pixels after an ordinary partial upload and after injected allocation and mapping failures on the second rectangle. Direct3D 11 also matched after an injected allocation failure. Each windowed Tower A replay advanced gameplay and shut down normally with zero interpreter fallback steps. The source build without diagnostics completed a separate 10-second OpenGL replay. These tests simulate resource failures on the local RTX 3060 Ti. Driver behavior on older GPUs remains open.
+
 #### Offscreen OpenGL pacing on Windows
 
 The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.

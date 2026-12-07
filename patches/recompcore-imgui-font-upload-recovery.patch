@@ -1,0 +1,38 @@
+diff --git a/Source/Core/VideoCommon/OnScreenUI.cpp b/Source/Core/VideoCommon/OnScreenUI.cpp
+--- a/Source/Core/VideoCommon/OnScreenUI.cpp
++++ b/Source/Core/VideoCommon/OnScreenUI.cpp
+@@ -6,6 +6,7 @@
+ #include "Common/CommonPaths.h"
+ #include "Common/EnumMap.h"
+ #include "Common/FileUtil.h"
++#include "Common/Logging/Log.h"
+ #include "Common/Profiler.h"
+ #include "Common/Timer.h"
+ 
+@@ -489,17 +490,19 @@
+       std::unique_ptr<AbstractStagingTexture> stage =
+           g_gfx->CreateStagingTexture(StagingTextureType::Upload, font_tex_config);
+ 
+-      const int src_pitch = width * tex->BytesPerPixel;
+-
+-      // Write to staging texture.
+-      for (int y = 0; y < height; y++)
++      if (!stage || !stage->Map())
+       {
+-        const MathUtil::Rectangle<int> rect_line = {0, y, width, y + 1};
+-        stage->WriteTexels(rect_line, tex->GetPixelsAt(x_offset, y_offset + y), src_pitch);
++        stage.reset();
++        // Keep the atlas complete when a backend cannot provide a staging buffer.
++        WARN_LOG_FMT(VIDEO, "ImGui font staging unavailable. Uploading the full atlas.");
++        font_tex->Load(0, tex->Width, tex->Height, tex->Width, tex->Pixels,
++                       sizeof(u32) * tex->Width * tex->Height);
++        break;
+       }
+ 
+-      // Copy to font texture.
+       const MathUtil::Rectangle<int> rect_staging = {0, 0, width, height};
++      stage->WriteTexels(rect_staging, tex->GetPixelsAt(x_offset, y_offset), tex->GetPitch());
++
+       const MathUtil::Rectangle<int> rect_target = {x_offset, y_offset, width + x_offset,
+                                                     height + y_offset};
+ 

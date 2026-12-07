@@ -77,6 +77,7 @@
   "patches/recompcore-headless-shader-progress.patch",
   "patches/recompcore-headless-vulkan-frame-resources.patch",
   "patches/recompcore-headless-vulkan-submit.patch",
+  "patches/recompcore-imgui-font-upload-recovery.patch",
   "patches/recompcore-jit-analysis-ranges.patch",
   "patches/recompcore-jit-move-ranges.patch",
   "patches/recompcore-llvm-region-check.patch",
