@@ -2181,6 +2181,14 @@ The private graphics recorder captures only the guest RAM pages needed by each p
 
 In a same-binary comparison on three physical i5-11400 cores, peak snapshot backing fell from 72.00 MiB of heap allocations to 1.14 MiB of committed pages. The count includes in-flight and recycled buffers. Both runs copied 95.02 MiB across the capture, and the time spent taking snapshots rose from 20.62 to 42.58 ms. The offscreen Direct3D compositor drew 153.71 and 152.97 images/s, respectively. Both workers completed all 960 packets in each run, and the runs matched all 960 original hashes and 68.00 aligned seconds of DSP audio. Total process memory, more replay orders and on-screen delivery remain open.
 
+#### Bounding graphics snapshot buffering through the elevator
+
+The private Direct3D 11 trial moved page decommit outside the publisher lock and tested a wider pending snapshot queue. The limit covers snapshots waiting for the writer. A separate 16-slot command ring holds published packets. The snapshot memory budget counts committed guest RAM pages, including pages held by an in-flight writer. It excludes command data, immediate texture copies and GPU allocations.
+
+On two physical i5-11400 cores with both pose workers at Below normal priority, the eight-entry control reached its queue limit at original frame 537. It used 11.45 MiB of committed snapshot pages. The 32-entry trial with a 16 MiB page budget reached that budget at frame 539. Its first attempt stopped abruptly because the failure path cleared the immediate texture buffer while leaving cache entries from that frame active. Invalidating those entries when capture fails let the game continue through Heliport.
+
+The 32-entry trial with a 48 MiB budget reached the queue limit at frame 564, two originals after the room change. Snapshot backing peaked at 34.17 MiB. The latest pose in this run still came from before the room change. All three game runs reached Heliport with zero interpreter fallback steps, matched all 960 original image hashes and at least 67.78 aligned seconds of DSP audio, and drew about 59 original images/s offscreen after the first 60 Heliport originals. Extra output failed to recover with either wider-queue budget. The fixed single-worker profile remains the tested higher-refresh option for the two-core replay.
+
 #### Rendering extra frames during the Ocelot fight
 
 The private runner admits extra draws in the Ocelot encounter only while the gameplay camera is active, the player is alive and two recent original copies supplied fresh poses. The initial room-only check allowed 11–22 extra draws after the player's health reached zero because the room ID persisted during defeat. The new check evaluates the camera and player again immediately before the additional draw.
