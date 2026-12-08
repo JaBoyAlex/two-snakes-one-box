@@ -3618,7 +3618,15 @@ The initial visible run used a 240 × 185 compositor window on the primary 2560 
 
 The full desktop capture observed all 1,610 submitted frame IDs, including all 960 originals and all 479 intermediate images that differed from both neighboring originals. Over 25.52 seconds, the display showed 63.05 frame IDs and 49.18 distinct image changes per second. The longest interval was 1.29 seconds during an original-frame hold. DXGI's frame-statistics polling observed 1,218 submitted IDs in the same run, while the desktop marker identified every submitted ID.
 
-Compared with the offscreen capture-only reference, the full visible run matched all 960 original image hashes and 68.07 aligned seconds of DSP audio. The guest timestamps matched exactly for 956 originals. The other four differed by no more than 0.173 ms. The run reached Heliport at 100% median game speed with zero samples below 95%, zero interpreter fallback steps and normal shutdown. Timing with the ordinary GPU scheduler remains open.
+Compared with the offscreen capture-only reference, the full visible run matched all 960 original image hashes and 68.07 aligned seconds of DSP audio. The guest timestamps matched exactly for 956 originals. The other four differed by no more than 0.173 ms. The run reached Heliport at 100% median game speed with zero samples below 95%, zero interpreter fallback steps and normal shutdown.
+
+#### Elevator midpoint frames with the ordinary GPU scheduler
+
+The Windows diagnostic used ordinary separate-thread Vulkan scheduling, GPU synchronization off, and Standard cache handling. A capture-only control and two runs with the midpoint worker reached Heliport at 100% median game speed with zero interpreter fallback. Both worker runs matched all 960 original image hashes and submitted 477–478 distinct intermediate images. The guest timestamps on the original images matched exactly for 828–888 originals. Their largest differences were 12.19–14.13 ms. All three had zero samples below 95% game speed during the 960-image interval. Slow samples elsewhere fell after that capture interval.
+
+The primary-monitor run matched the full 66.41-second aligned DSP overlap against the capture-only control. The secondary-monitor run matched 41.24 contiguous seconds, with differences elsewhere. The focus guard hid both probe windows when it detected overlap with the foreground application. Desktop delivery remains unverified under ordinary scheduling.
+
+A second capture-only run matched all 960 original image hashes and the entire 62.22-second aligned DSP overlap against the first control. It recorded 43 of 118 speed samples below 95% during the capture interval, compared with zero of 102 in the first. Its original guest timestamps matched for 899 of 960 images, with a maximum difference of 11.20 ms. Its DSP audio also matched the full overlap with the primary-monitor run, and matched 41.24 contiguous seconds with the secondary-monitor run. This repeat demonstrates timing variability with capture alone. The secondary audio difference remains unattributed.
 
 #### Elevator comparison with the standard cache setting
 
