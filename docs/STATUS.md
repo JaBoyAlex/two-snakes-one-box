@@ -720,6 +720,18 @@ The installed dev.285 runtime replayed the Ocelot introduction and the Disc 2 pu
 
 Private native and JIT traces reproduced the pursuit's held image while GX drew to the alternate framebuffer. The guest wrote the new display address about 1.87 ms before the first new image. A native replay with 600 fields of controller input reproduced the same sequence at 99.53% game speed. Original-console behavior remains unverified. [Framebuffer timing](PERFORMANCE.md#dev285-threading-on-direct3d-11-and-opengl)
 
+## Windows dev.300 compatibility candidate
+
+The staged Windows ZIP was built from project commit `8743949`. It includes the automatic port 1 controller mapping fix, Direct3D 11 recovery and staging-copy fixes, x64 JIT register-location reuse, more specific Play errors, and compatibility with saved Direct3D 11 names and `960x720` settings. It uses original game timing. The source companion includes all 153 allowlisted project files. The provenance audit matched 40 pinned checkouts, 108 patched files and the four packaged executables. The archive checksum and all 11,584 indexed files verified. Nine cache files covered Shader Models 4.0, 4.1 and 5.0 with 81 shaders per model.
+
+RecompLauncher beta 68's install component selected and installed the exact ZIP from a local catalog. It verified the archive digest and all 11,584 files and discovered Easy Setup. In an isolated Windows profile, Easy Setup verified both discs and built the module in 88.7 seconds. Repeat setup reused it in 5.0 seconds, and reversed discs returned code 20.
+
+For fresh Play, Disc 1 booted with the saved `960x720` setting and used a 640 × 528 framebuffer in Direct3D 11. Disc 1 also booted in OpenGL, and Disc 2 booted in Vulkan. Each reached at least 80 offscreen presents and shut down with native dispatch and zero interpreter fallbacks. Play returned code 27 after deliberate Disc 2 cache damage. Easy Setup repaired the cache in 10.5 seconds and booted Disc 2 again. The native module, settings and card save matched their pre-repair hashes.
+
+The RecompLauncher update component installed the same ZIP over dev.77 from a local catalog. It verified all 11,584 updated files and preserved four player files byte for byte.
+
+The updated launcher then used a separate copy of actual dev.77 prepared data. Vulkan reached 97 presents on Disc 1 and 101 on Disc 2 with the original guest clock, native dispatch, zero interpreter fallbacks and normal shutdown. The prepared record, settings, saved controller binding and card save remained byte-identical. These checks used isolated profiles on the existing Windows account. A separate clean-account check and validation on the reported older hardware remain open. The Windows and source ZIPs are staged locally.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
