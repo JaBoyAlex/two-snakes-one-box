@@ -2711,6 +2711,16 @@ The private FIFO decoder reports how many bytes it needs to finish a command at 
 
 In two opposite-order 960-frame synchronized Dock pairs, the trial skipped 3.53–3.82 million decoder calls, about 42% of the reads in each trial. Late game speed went from 84.60% to 81.67% in the first pair and from 78.09% to 80.02% in reverse order. The earlier segment ran slower in both trial runs. All four passed native shutdown checks and matched 555 player samples, at least 23.62 aligned seconds of DSP audio and all 2,880 byte-sampled framebuffer checksums. The private baseline keeps decoding at the normal FIFO cadence.
 
+A follow-up used the newer 2.4-million-cycle lead limit and one midpoint renderer at 1× offscreen Vulkan on the RTX 3060 Ti. Windows limited the producer, pose worker and compositor to one logical processor on each of two i5-11400 cores. The four replays used the same scheduled CPU workload and two opposite run orders. The trial skipped 4.50–4.52 million decoder calls, about 42% of its FIFO reads.
+
+| Late Dock measurement | Control first, control → trial | Trial first, control → trial |
+| --- | ---: | ---: |
+| Video-thread CPU time per guest second | 554 → 521 ms | 535 → 588 ms |
+| Longest gap between original frames | 52.09 → 64.34 ms | 41.17 → 39.01 ms |
+| Distinct offscreen images per second | 110.04 → 107.53 | 114.02 → 110.33 |
+
+The trials improved early guest speed from 98.22% to 99.65% and from 96.78% to 99.18%. The late sections stayed between 100.69% and 100.87%. Graphics queue drain wait time fell in both pairs, while the video-thread CPU result changed direction and late image delivery fell in both. All four matched the 960 sampled player states and at least 34.78 aligned seconds of DSP audio. All exited normally with native dispatch and zero interpreter fallbacks. Image hashes differed on two to five shared frames, including three differences between the controls. The trial stays private.
+
 #### Reducing indexed vertex ranges on the video thread
 
 The trial used four independent accumulators to find the minimum and maximum indices, keeping the original handling for skipped vertices and empty primitives. It matched the scalar result in 400 generated comparisons spanning both index widths, all-sentinel buffers, strides from 2 to 31 bytes and counts up to 65,535 vertices.
