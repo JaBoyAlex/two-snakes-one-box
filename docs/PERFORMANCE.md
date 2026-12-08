@@ -2076,6 +2076,22 @@ The native-size pixel audit exposed a viewport height fractionally below 448 pix
 
 With the audit and forced delays disabled, the GPU path drew all 960 originals plus 1,667 poses at 164.42 offscreen draws/s. The CPU upload control drew 164.20 images/s. The 95th-percentile interval was 6.33 ms with shared textures and 6.32 ms with CPU uploads. Median draw submission time was 125 μs and 145 μs, respectively. Direct3D pipeline statistics counted three vertex shader invocations for every draw in both runs. They matched all 555 sampled player states and 36.03 contiguous seconds of DSP audio, with no sampled game speed below 95% during capture. This was one local comparison at native internal resolution. The active desktop reported 60 Hz, so no high-refresh scanout timing was measured.
 
+#### Using the game's aspect ratio for 1440p GPU composition
+
+The private producer now sends the native presenter's aspect ratio with each original frame. The compositor uses that ratio for the original and the poses that follow it. If the native ratio changes between two originals, it holds the preceding original across the change. The scaler maps each destination pixel center to a source pixel inside a whole-pixel viewport.
+
+The Heliport replay reported a display aspect of 1.302264. At 2,560 × 1,440, that produced a 1,875 × 1,440 picture. Fitting only the 512 × 448 framebuffer dimensions produced a 1,646 × 1,440 picture. All 18 sampled aspect-corrected draws matched the expected source pixels and black bars. The game and the pose workers used 1× internal rendering. The viewport and draw timing were validated on an offscreen target.
+
+Three Windows Vulkan replays used the same 1440p target and the GPU pose transfer path into a Direct3D 11 feature-level 10.0 compositor. The CPU limits use one logical processor per physical core on the local i5-11400. In the reserved layout the game and compositor could use all three cores, while both pose workers shared two.
+
+| CPU layout | Offscreen draws/s | Draw interval p95 | Pose readiness misses | Sampled compositor GPU time p95, original / pose |
+| --- | ---: | ---: | ---: | ---: |
+| Three shared cores | 163.91 | 6.31 ms | 11 | 0.078 / 0.035 ms |
+| Three cores with one clear of pose workers | 164.17 | 6.39 ms | 13 | 0.081 / 0.035 ms |
+| Two shared cores | 162.09 | 10.43 ms | 42 | 0.078 / 0.035 ms |
+
+All three drew every original, held about 100% guest speed and matched all 555 player-state samples and at least 36.06 aligned seconds of DSP audio against the shared three-core run. The two-core run recorded 33 of its 42 pose readiness misses in the first 60 originals. The sampled Direct3D time covers the compositor and excludes the Vulkan scene rendering. These are single offscreen replays on the local CPU and RTX 3060 Ti. Physical older hardware and on-screen delivery still need verification.
+
 #### Keeping GPU-composited poses out of elevator camera cuts
 
 The private elevator pipeline now publishes camera cuts when the compositor's cut guard is enabled. The producer can do this with the diagnostic CSV disabled. The compositor admits intermediate poses only after a valid camera sample and keeps the preceding original across a mapped cut or long guest-time gap. The workers can use the same original timestamps to skip handing off poses the compositor will discard.
