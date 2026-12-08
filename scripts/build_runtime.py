@@ -147,6 +147,7 @@ def main():
     apply_patch(source, 'moderngekko-status-runner-cpu-time.patch')
     apply_patch(source, 'moderngekko-report-async-boot-failure.patch')
     apply_patch(source, 'moderngekko-d3d-shader-seed-feature-level.patch')
+    apply_patch(source, 'moderngekko-automation-restore-clock.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-codec-shortcut.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-auto-gamepad-port-one.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-count-new-render-fps.patch')

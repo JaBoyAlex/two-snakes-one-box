@@ -34,6 +34,7 @@
   "patches/moderngekko-automation-pad-fields.patch",
   "patches/moderngekko-automation-pad-sequence.patch",
   "patches/moderngekko-automation-present-count.patch",
+  "patches/moderngekko-automation-restore-clock.patch",
   "patches/moderngekko-automation-graphics-status.patch",
   "patches/moderngekko-status-runner-cpu-time.patch",
   "patches/moderngekko-report-async-boot-failure.patch",

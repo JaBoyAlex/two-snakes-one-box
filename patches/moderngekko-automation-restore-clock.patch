@@ -1,0 +1,101 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -47,6 +47,7 @@
+ #include <fstream>
+ #include <fmt/format.h>
+ #include <future>
++#include <memory>
+ #include <mutex>
+ #include <stop_token>
+ #include <thread>
+@@ -167,14 +168,26 @@
+ 
+ namespace moderngekko {
+ namespace {
++struct RuntimeAutomationClock
++{
++  void Update(const CoreTiming::CoreTimingManager& timing)
++  {
++    guest_ticks.store(timing.GetTicks(), std::memory_order_relaxed);
++    throttle_clock_hz.store(timing.GetThrottleClock(), std::memory_order_relaxed);
++  }
++
++  std::atomic<std::uint64_t> guest_ticks{0};
++  std::atomic<std::uint32_t> throttle_clock_hz{0};
++};
++
+ struct RuntimeAutomationState
+ {
+   std::string pending_screenshot;
+   mutable std::mutex mutex;
+   std::atomic<std::uint64_t> frame_count{0};
+   std::atomic<std::uint64_t> present_count{0};
+-  std::atomic<std::uint64_t> guest_ticks{0};
+-  std::atomic<std::uint32_t> throttle_clock_hz{0};
++  // A pending state-load callback can outlive the automation worker at shutdown.
++  std::shared_ptr<RuntimeAutomationClock> clock = std::make_shared<RuntimeAutomationClock>();
+   std::string active_graphics_backend;
+   std::uint32_t efb_width = 0;
+   std::uint32_t efb_height = 0;
+@@ -402,8 +415,11 @@
+     // State::LoadAs schedules work on the CPU thread. Report the outcome once it finishes.
+     auto completion = std::make_shared<std::promise<bool>>();
+     auto result = completion->get_future();
+-    State::LoadAs(system, command.path.string(),
+-                  [completion](bool loaded) { completion->set_value(loaded); });
++    State::LoadAs(system, command.path.string(), [completion, clock = state.clock](bool loaded) {
++      if (loaded)
++        clock->Update(Core::System::GetInstance().GetCoreTiming());
++      completion->set_value(loaded);
++    });
+     while (result.wait_for(std::chrono::milliseconds(10)) != std::future_status::ready)
+     {
+       if (stop_token.stop_requested() || !Core::IsRunningOrStarting(system))
+@@ -512,8 +528,8 @@
+       impl.automation_state.frame_count.load(std::memory_order_relaxed);
+   status.present_count =
+       impl.automation_state.present_count.load(std::memory_order_relaxed);
+-  status.guest_ticks = impl.automation_state.guest_ticks.load(std::memory_order_relaxed);
+-  status.throttle_clock_hz = impl.automation_state.throttle_clock_hz.load(std::memory_order_relaxed);
++  status.guest_ticks = impl.automation_state.clock->guest_ticks.load(std::memory_order_relaxed);
++  status.throttle_clock_hz = impl.automation_state.clock->throttle_clock_hz.load(std::memory_order_relaxed);
+   {
+     std::lock_guard lock(impl.automation_state.mutex);
+     status.active_graphics_backend = impl.automation_state.active_graphics_backend;
+@@ -568,19 +584,16 @@
+ 
+   const bool status_only = impl.config.automation.status_only;
+   EnsureAutomationDirectories(root, status_only);
+-  auto& guest_ticks = impl.automation_state.guest_ticks;
+-  auto& throttle_clock = impl.automation_state.throttle_clock_hz;
+-  guest_ticks.store(0, std::memory_order_relaxed);
+-  throttle_clock.store(0, std::memory_order_relaxed);
+-  const auto timing_hook = GetVideoEvents().vi_end_field_event.Register([&guest_ticks, &throttle_clock] {
+-    const auto& timing = Core::System::GetInstance().GetCoreTiming();
+-    guest_ticks.store(timing.GetTicks(), std::memory_order_relaxed);
+-    throttle_clock.store(timing.GetThrottleClock(), std::memory_order_relaxed);
++  const auto clock = impl.automation_state.clock;
++  clock->guest_ticks.store(0, std::memory_order_relaxed);
++  clock->throttle_clock_hz.store(0, std::memory_order_relaxed);
++  const auto timing_hook = GetVideoEvents().vi_end_field_event.Register([clock] {
++    clock->Update(Core::System::GetInstance().GetCoreTiming());
+   });
+   auto next_status_write = std::chrono::steady_clock::now();
+-  const auto publish_status = [&] {
++  const auto publish_status = [&](bool force = false) {
+     const auto now = std::chrono::steady_clock::now();
+-    if (now >= next_status_write)
++    if (force || now >= next_status_write)
+     {
+       WriteAutomationStatus(root, impl);
+       next_status_write = now + std::chrono::milliseconds(200);
+@@ -619,6 +632,8 @@
+         continue;
+       }
+ 
++      if (command.type == automation::CommandType::LoadState)
++        publish_status(true);
+       MoveAutomationCommand(command_path, root, "processed");
+     }
+ 
