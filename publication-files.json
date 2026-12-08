@@ -62,6 +62,7 @@
   "patches/recompcore-cache-instruction-hook.patch",
   "patches/recompcore-cpu-resume-address.patch",
   "patches/recompcore-count-new-render-fps.patch",
+  "patches/recompcore-d3d-backbuffer-recovery.patch",
   "patches/recompcore-d3d-default-adapter.patch",
   "patches/recompcore-d3d-lazy-occlusion-queries.patch",
   "patches/recompcore-d3d-shader-cache-model.patch",

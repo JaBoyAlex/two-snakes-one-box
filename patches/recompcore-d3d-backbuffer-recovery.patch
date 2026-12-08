@@ -1,0 +1,189 @@
+diff --git a/Source/Core/VideoBackends/D3D/D3DGfx.cpp b/Source/Core/VideoBackends/D3D/D3DGfx.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DGfx.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DGfx.cpp
+@@ -160,46 +160,77 @@
+ 
+ bool Gfx::BindBackbuffer(const ClearColor& clear_color)
+ {
++  if (!m_swap_chain)
++    return false;
++
+   CheckForSwapChainChanges();
+-  SetAndClearFramebuffer(m_swap_chain->GetFramebuffer(), clear_color);
++  auto* framebuffer = m_swap_chain->GetFramebuffer();
++  if (!framebuffer)
++    return false;
++
++  SetAndClearFramebuffer(framebuffer, clear_color);
+   return true;
+ }
+ 
+ void Gfx::PresentBackbuffer()
+ {
+-  m_swap_chain->Present();
++  if (m_swap_chain && m_swap_chain->GetFramebuffer())
++    m_swap_chain->Present();
+ }
+ 
+ void Gfx::OnConfigChanged(u32 bits)
+ {
+   AbstractGfx::OnConfigChanged(bits);
+ 
++  if (!m_swap_chain || !(bits & (CONFIG_CHANGE_BIT_STEREO_MODE | CONFIG_CHANGE_BIT_HDR)))
++    return;
++
++  ReleaseBackbufferBindings();
+   // Quad-buffer changes require swap chain recreation.
+-  if (bits & CONFIG_CHANGE_BIT_STEREO_MODE && m_swap_chain)
++  if (bits & CONFIG_CHANGE_BIT_STEREO_MODE)
+     m_swap_chain->SetStereo(SwapChain::WantsStereo());
+ 
+-  if (bits & CONFIG_CHANGE_BIT_HDR && m_swap_chain)
++  if (bits & CONFIG_CHANGE_BIT_HDR)
+     m_swap_chain->SetHDR(SwapChain::WantsHDR());
+ }
+ 
++void Gfx::ReleaseBackbufferBindings()
++{
++  // DXGI requires the old backbuffer's render target views to be unbound before resizing.
++  if (g_framebuffer_manager && g_framebuffer_manager->GetEFBFramebuffer())
++  {
++    g_framebuffer_manager->BindEFBFramebuffer();
++    D3D::stateman->Apply();
++  }
++}
++
+ void Gfx::CheckForSwapChainChanges()
+ {
++  const bool has_swap_chain = m_swap_chain->GetDXGISwapChain() != nullptr;
+   const bool surface_changed = g_presenter->SurfaceChangedTestAndClear();
+-  const bool surface_resized =
+-      g_presenter->SurfaceResizedTestAndClear() || m_swap_chain->CheckForFullscreenChange();
+-  if (!surface_changed && !surface_resized)
++  const bool surface_resized = g_presenter->SurfaceResizedTestAndClear() ||
++                               (has_swap_chain && m_swap_chain->CheckForFullscreenChange());
++  if (surface_changed)
++  {
++    ReleaseBackbufferBindings();
++    m_swap_chain->ChangeSurface(g_presenter->GetNewSurfaceHandle());
++  }
++  else if (surface_resized && has_swap_chain)
++  {
++    ReleaseBackbufferBindings();
++    m_swap_chain->ResizeSwapChain();
++  }
++  else if (has_swap_chain && !m_swap_chain->GetFramebuffer())
++  {
++    m_swap_chain->RestoreBackbuffer();
++  }
++  else
++  {
+     return;
+-
+-  if (surface_changed)
+-  {
+-    m_swap_chain->ChangeSurface(g_presenter->GetNewSurfaceHandle());
+-  }
+-  else
+-  {
+-    m_swap_chain->ResizeSwapChain();
+-  }
+-
+-  g_presenter->SetBackbuffer(m_swap_chain->GetWidth(), m_swap_chain->GetHeight());
++  }
++
++  if (m_swap_chain->GetFramebuffer())
++    g_presenter->SetBackbuffer(m_swap_chain->GetWidth(), m_swap_chain->GetHeight());
+ }
+ 
+ void Gfx::SetFramebuffer(AbstractFramebuffer* framebuffer)
+@@ -266,13 +297,13 @@
+ 
+ void Gfx::SetFullscreen(bool enable_fullscreen)
+ {
+-  if (m_swap_chain)
++  if (m_swap_chain && m_swap_chain->GetDXGISwapChain())
+     m_swap_chain->SetFullscreen(enable_fullscreen);
+ }
+ 
+ bool Gfx::IsFullscreen() const
+ {
+-  return m_swap_chain && m_swap_chain->GetFullscreen();
++  return m_swap_chain && m_swap_chain->GetDXGISwapChain() && m_swap_chain->GetFullscreen();
+ }
+ 
+ SurfaceInfo Gfx::GetSurfaceInfo() const
+diff --git a/Source/Core/VideoBackends/D3D/D3DGfx.h b/Source/Core/VideoBackends/D3D/D3DGfx.h
+--- a/Source/Core/VideoBackends/D3D/D3DGfx.h
++++ b/Source/Core/VideoBackends/D3D/D3DGfx.h
+@@ -76,6 +76,7 @@
+   SurfaceInfo GetSurfaceInfo() const override;
+ 
+ private:
++  void ReleaseBackbufferBindings();
+   void CheckForSwapChainChanges();
+ 
+   StateCache m_state_cache;
+diff --git a/Source/Core/VideoBackends/D3D/D3DSwapChain.cpp b/Source/Core/VideoBackends/D3D/D3DSwapChain.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DSwapChain.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DSwapChain.cpp
+@@ -3,7 +3,7 @@
+ 
+ #include "VideoBackends/D3D/D3DSwapChain.h"
+ 
+-#include "Common/Assert.h"
++#include "Common/Logging/Log.h"
+ 
+ #include "VideoBackends/D3D/DXTexture.h"
+ 
+@@ -27,22 +27,32 @@
+   return swap_chain;
+ }
+ 
++void SwapChain::RestoreBackbuffer()
++{
++  // The swap chain was resized, but its new backbuffer was unavailable.
++  CreateSwapChainBuffers();
++}
++
+ bool SwapChain::CreateSwapChainBuffers()
+ {
+   ComPtr<ID3D11Texture2D> texture;
+   HRESULT hr = m_swap_chain->GetBuffer(0, IID_PPV_ARGS(&texture));
+-  ASSERT_MSG(VIDEO, SUCCEEDED(hr), "Failed to get swap chain buffer: {}", DX11HRWrap(hr));
+   if (FAILED(hr))
++  {
++    WARN_LOG_FMT(VIDEO, "Failed to get swap chain buffer: {}", DX11HRWrap(hr));
++    return false;
++  }
++
++  auto backbuffer_texture = DXTexture::CreateAdopted(std::move(texture));
++  if (!backbuffer_texture)
+     return false;
+ 
+-  m_texture = DXTexture::CreateAdopted(std::move(texture));
+-  if (!m_texture)
++  auto backbuffer_framebuffer = DXFramebuffer::Create(backbuffer_texture.get(), nullptr, {});
++  if (!backbuffer_framebuffer)
+     return false;
+ 
+-  m_framebuffer = DXFramebuffer::Create(m_texture.get(), nullptr, {});
+-  if (!m_framebuffer)
+-    return false;
+-
++  m_texture = std::move(backbuffer_texture);
++  m_framebuffer = std::move(backbuffer_framebuffer);
+   return true;
+ }
+ 
+diff --git a/Source/Core/VideoBackends/D3D/D3DSwapChain.h b/Source/Core/VideoBackends/D3D/D3DSwapChain.h
+--- a/Source/Core/VideoBackends/D3D/D3DSwapChain.h
++++ b/Source/Core/VideoBackends/D3D/D3DSwapChain.h
+@@ -28,6 +28,7 @@
+ 
+   DXTexture* GetTexture() const { return m_texture.get(); }
+   DXFramebuffer* GetFramebuffer() const { return m_framebuffer.get(); }
++  void RestoreBackbuffer();
+ 
+ protected:
+   bool CreateSwapChainBuffers() override;
