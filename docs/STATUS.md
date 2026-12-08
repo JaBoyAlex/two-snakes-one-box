@@ -767,6 +767,8 @@ Fresh Easy Setup took 58.1 seconds, repeat setup took 4.3 seconds, and reversing
 
 The updated launcher booted both discs in Vulkan with the isolated dev.77 prepared data at the original 486 MHz guest clock. Disc 1 reached 97 presents and Disc 2 reached 93. The prepared record, settings, controller binding and card save remained byte-identical. These are local development archives verified in isolated directories on the existing Windows account. Validation on the reported older hardware and on a separate account remains open.
 
+The installed dev.317 runner sustained 99.63–100.61% game speed in 1× Direct3D 11 Ocelot replays and 100.22–100.41% in 4× OpenGL Tower A replays with two available CPU cores. The comparisons used dev.309 from its installed archive, the same checkpoints and the original clock. All four pairs matched the aligned DSP audio. CPU cost changed with run order. [Packaged pacing measurements](PERFORMANCE.md#dev317-recovery-package-pacing)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
