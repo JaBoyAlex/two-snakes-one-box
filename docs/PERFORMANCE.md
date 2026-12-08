@@ -2269,6 +2269,16 @@ All 960 original image hashes and guest timestamps matched. A 6 MiB memory sampl
 
 The updated private runner also recorded a fresh title-screen sequence with 4,256 controller polls across 2,130 video fields. A second process replayed the resulting file and reproduced the title screenshot byte for byte. Both processes shut down normally with native dispatch and zero interpreter fallback.
 
+#### Replaying recorded polls across the Heliport handoff
+
+The full power-on movie recording processed 437 scheduled commands and saved 61,920 controller polls. The room observer showed only the Dock, so the recording cannot serve as the Heliport reference. A separate test used the verified elevator checkpoint. The passive recorder sampled the actual controller polls without enabling the runtime's movie mode.
+
+The original-cadence replay recorded 8,143 polls. The high-refresh replay consumed 8,133 before shutdown, with zero guest-tick difference or controller-port mismatches in the consumed polls. Both observed Heliport at the same guest tick. All 960 original image hashes matched, along with 949 original framebuffer timestamps and 68.00 aligned seconds of DSP audio. The high-refresh run withheld poses across the room change and resumed them on the next original.
+
+On three physical i5-11400 cores with Direct3D 11 feature level 10.0, the 1440p offscreen compositor drew 153.49 images/s after the first 60 Heliport originals. The original-cadence control drew 58.84 images/s. Across the full capture, original submission spacing at p95 was 20.93 ms with the extra draws and 18.52 ms in the control. The largest original submission gap with extra draws was 133.24 ms. Both exited with native dispatch and zero interpreter fallback.
+
+A seven-second synthetic DXGI probe confirmed 2560 × 1440 at 165 Hz and an unobscured test window that left focus unchanged. Desktop Duplication and swapchain statistics provided no display samples, including with a temporary display power request. This leaves screen delivery of the verified handoff unmeasured.
+
 #### Matched Heliport gameplay before and after a restore
 
 A private 3× Vulkan test loaded a copied in-game Heliport save with CPU and video work on a shared thread. It paused and wrote a checkpoint, ran a field-timed movement sequence, then restored that checkpoint and repeated the sequence twice in the same process. All three runs started input at the same guest tick, produced the same 647 framebuffer timestamps, and matched the sampled starting and ending player position and health. The memory-card copy remained byte-identical.
