@@ -2500,6 +2500,21 @@ The picture-hash run changed pixels on all 1,977 consecutive submissions in the 
 
 All three runs matched 2,400 original frame hashes, 1,024 player-state samples, both room-transition ticks, all 6,071 controller polls and at least 53.777 aligned seconds of DSP audio. The measurements establish near-monitor-rate gameplay output for this window and route. Fullscreen high-refresh pacing, physical older hardware, and cutscene performance remain open.
 
+#### Single-worker pursuit delivery on two available cores
+
+A visible replay pair used the same primary 165 Hz display and small non-activating window. It restricted the i5-11400 to one logical processor on each of two physical cores. The startup policy selected one pose worker. The game, worker and compositor all negotiated Direct3D 11 feature level 10.0 on the RTX 3060 Ti, with the game at 1× internal resolution. The desktop sampler hashed the displayed picture with the diagnostic frame marker excluded in both runs.
+
+| Gameplay window | Original-cadence picture changes/s | Single-worker picture changes/s | 95th-percentile desktop interval, control → single worker |
+| --- | ---: | ---: | ---: |
+| Before the cut | 60.18 | 117.38 | 26.18 → 17.98 ms |
+| After the return | 59.91 | 115.13 | 25.89 → 17.99 ms |
+
+Desktop capture saw 2,399 of 2,400 markers in the control and 3,251 of 3,271 in the single-worker run. All missing IDs fell across desktop samples that coalesced multiple updates. DXGI media statistics accounted for 14 additional IDs in the single-worker run. The longest measured gameplay interval after the return was 25.53 ms with the additional renders and 48.70 ms in the control. The first displayed extra after the cut was at original frame 1645. Game speed after the return stayed above 99.88% in both runs.
+
+Both visible runs had nine of 99 speed samples below 95% during the cut and room startup. The minimums were 81.18% and 82.48%, respectively. A separate native reference with the same core limit, internal resolution, feature level and replay inputs ran without command or framebuffer capture. Its minimum in the same window was 98.06%, with zero of 98 samples below 95%. It matched all 1,024 player-state samples and 53.841 aligned seconds of DSP audio against the single-worker run. The native reference replayed all 6,071 controller polls within 12 guest ticks of the recording and reported zero port mismatches.
+
+The two visible runs matched all 2,400 original hashes, 1,024 player-state samples, all 6,071 controller polls and 53.713 aligned seconds of DSP audio. The one-worker mode handled gameplay on two available cores. Capture overhead during the cut persists in both display modes. Physical older GPUs and processors remain open.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
