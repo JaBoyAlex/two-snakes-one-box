@@ -3500,6 +3500,12 @@ The earlier command-level probe linked the standard AX mixer object. After corre
 
 Against the matching full-trace control, the narrow wider-interval replay wrote the first differing DMA payload about 5.21 ms before the DMA read. Each DMA payload matched the bytes already written by its mixer. Audio also differed between two replays using the 8,000-cycle limit. The capture identifies the affected voice parameters at the mixer input. The guest-side timing that sets those parameters remains open.
 
+#### Writes to an affected elevator voice
+
+A private Windows data watchpoint followed one left-channel gain across seven mixer calls. Each call had one native guest copy into the DSP voice block and one write-back from the mixer. The watched writes in the two replays occurred within six guest cycles of one another. The first changed gain appeared in the mixer write-back at the same guest tick in both runs. One run held the gain at 16,613 and the other reached 23,173. The next native copy supplied 23,197 in the latter run. The control matched all 269,775 shared DMA blocks against the earlier reference. The paired replay differed in 75,261 blocks and reached Heliport normally.
+
+Disassembly and a follow-up watch linked the native copy to the guest voice staging block. The follow-up captured six writes to the staging gain. In its first changed buffer, the mixer again wrote 23,173. The game then stored 23,197 in the staging block about 0.10 ms after the mix and copied 23,197 into the DSP block on the next pass. The trace follows one channel through the feedback path. The updates that choose the voice's pan and ramp before the first changed mix remain open.
+
 #### JIT compilation during the elevator transition
 
 Two native Windows Vulkan replays sampled host instructions on cores outside the four-core replay limit. The roughly 71 ms gap showed the emulation thread in memory writes routed through the runtime, with the video thread waiting. The roughly 140 ms gap showed JIT analysis and code generation in both runs. Host suspension and timer jitter made these instruction samples unevenly spaced, so they identified functions for direct timing.
