@@ -382,6 +382,31 @@ def reusable_disc_roots(data, record, identity):
     return roots
 
 
+def prepared_build_ready(data, record, identity, discs, rel_layout):
+    if not record:
+        return False
+    # Older format 3 records contain a runner hash. The module is built from
+    # the SDK (including the ABI), the recompiler and the other pinned inputs.
+    cached_identity = {key: value for key, value in record.get('identity', {}).items()
+                       if key != 'runner'}
+    if cached_identity != identity:
+        return False
+    roots = reusable_disc_roots(data, record, identity)
+    if len(roots) != len(discs):
+        return False
+    modules = set()
+    for index, (entry, disc) in enumerate(zip(record['discs'], discs)):
+        if (data / entry['dol'] != data / entry['root'] / 'sys/main.dol'
+                or entry['metadata']['dol_sha256'] != disc.dol_sha256
+                or not extraction_ready(roots[index], disc.dol_sha256, rel_layout)):
+            return False
+        module = (data / entry['module']).resolve()
+        if not module.is_relative_to(data / 'cache' / 'builds'):
+            return False
+        modules.add(module)
+    return all(native_module_ready(module) for module in modules)
+
+
 def prepare(args, runtime, data, log):
     if not args.disc1 or not args.disc2:
         raise DiscError('Both --disc1 and --disc2 are required for setup.')
@@ -414,7 +439,6 @@ def prepare(args, runtime, data, log):
                 'runtime': digest(runtime / 'dependencies.lock.json'),
                 'sdk': sdk_digest(runtime / 'sdk'),
                 'recompiler': digest(tool(runtime, 'dolrecomp')),
-                'runner': digest(tool(runtime, 'moderngekko-run')),
                 'host': platform.machine(), 'compiler': compiler, 'codegen': codegen}
     if args.experimental_rel:
         identity['rel'] = rel_layout
@@ -423,16 +447,17 @@ def prepare(args, runtime, data, log):
     completed = build / 'prepared.json'
     selected = data / 'prepared.json'
     record = read_prepared_record(completed)
-    if (record and record.get('identity') == identity and len(record['discs']) == 2
-            and all(extraction_ready(data / entry['root'], disc.dol_sha256, rel_layout)
-                    for entry, disc in zip(record['discs'], (first, second)))
-            and all(native_module_ready(module) for module in {data / entry['module'] for entry in record['discs']})):
-        atomic_json(selected, record)
-        progress(1, 'Already built')
-        return
-    # A runner or compiler update may require a new DLL. Extracted disc data
+    previous = read_prepared_record(selected)
+    for candidate in (record, previous):
+        if prepared_build_ready(data, candidate, identity, (first, second), rel_layout):
+            if candidate is previous and candidate != record:
+                atomic_json(completed, candidate)
+            atomic_json(selected, candidate)
+            progress(1, 'Already built')
+            return
+    # An SDK or compiler update may require a new DLL. Extracted disc data
     # can still be shared when the disc and extractor identities match.
-    cached_roots = reusable_disc_roots(data, record or read_prepared_record(selected), identity)
+    cached_roots = reusable_disc_roots(data, record or previous, identity)
     results = []
     for index, (iso, disc) in enumerate([(iso1, first), (iso2, second)]):
         progress(0.18 + index * 0.36, f'Extracting and compiling Disc {index + 1}')

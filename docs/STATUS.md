@@ -626,6 +626,8 @@ All four offscreen runs used native dispatch and shut down normally with zero in
 
 The native Windows install check verified all 11,584 indexed files and ran the RecompLauncher manifest commands with empty profile directories and a system-only PATH. Fresh Easy Setup took 50.9 seconds and repeat setup took 4.5 seconds. Reversed discs returned code 20. Both discs booted with native dispatch and zero interpreter fallbacks, and the renderer loaded only its matching Shader Model 5.0 seeds. The damaged-cache test returned code 27. Repair took 7.4 seconds, preserved the settings and card save, and booted Disc 2 again. This test used the existing Windows account. The separate clean-account RecompLauncher check remains open.
 
+The native Windows dev.233-to-dev.234 update used identical SDK, disc and compiler inputs with a different runner executable. With the previous setup code, rerunning Easy Setup after replacing the runner took 48.03 seconds and recompiled the module. With verified module reuse, the same setup took 4.67 seconds and preserved the prepared record, native module, link completion hash, settings and card save. Play started both discs using that module, dispatched native code without interpreter fallbacks and shut down normally. A change to the staged SDK triggered recompilation in 47.11 seconds. Restoring the earlier SDK returned to the original verified module in 4.64 seconds. The test ran the launcher manifest commands in an isolated install on the existing Windows account.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.

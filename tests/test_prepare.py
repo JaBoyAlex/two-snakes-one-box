@@ -166,6 +166,36 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(builds[0][1], builds[1][1])
         self.assertNotEqual(builds[0][1], builds[2][1])
 
+    def test_reuses_legacy_native_module_only_with_matching_inputs_and_valid_files(self):
+        build = self.root / 'cache/builds/legacy'
+        module = build / 'modules/native.dll'
+        module.parent.mkdir(parents=True)
+        module.write_bytes(b'linked module')
+        twin_snakes.atomic_json(module.with_name('link.complete'), twin_snakes.digest(module))
+        identity = {'format': twin_snakes.BUILD_FORMAT, 'sdk': 'old SDK', 'recompiler': 'same',
+                    'discs': ['first ISO', 'second ISO']}
+        rel_layout = {'path': 'game.rel', 'sha256': hashlib.sha256(b'game REL').hexdigest()}
+        entries = []
+        for index, disc_hash in enumerate(identity['discs'], 1):
+            extracted = build / f'disc{index}'
+            self.write_extraction(extracted)
+            (extracted / rel_layout['path']).write_bytes(b'game REL')
+            entries.append({'root': extracted.relative_to(self.root).as_posix(),
+                            'dol': (extracted / 'sys/main.dol').relative_to(self.root).as_posix(),
+                            'module': module.relative_to(self.root).as_posix(),
+                            'iso_sha256': disc_hash, 'metadata': {'dol_sha256': self.disc.dol_sha256}})
+        record = {'identity': {**identity, 'runner': 'previous runner'}, 'discs': entries}
+        discs = (self.disc, self.disc)
+        ready = twin_snakes.prepared_build_ready
+        self.assertTrue(ready(self.root.resolve(), record, identity, discs, rel_layout))
+        self.assertFalse(ready(self.root.resolve(), record, {**identity, 'sdk': 'changed SDK'},
+                               discs, rel_layout))
+        (build / 'disc2/game.rel').write_bytes(b'damaged REL')
+        self.assertFalse(ready(self.root.resolve(), record, identity, discs, rel_layout))
+        (build / 'disc2/game.rel').write_bytes(b'game REL')
+        module.write_bytes(b'damaged module')
+        self.assertFalse(ready(self.root.resolve(), record, identity, discs, rel_layout))
+
     def test_link_retry_does_not_reuse_partial_native_output(self):
         extracted = self.build / 'disc1'
         self.write_extraction(extracted)
