@@ -2411,6 +2411,22 @@ A separate private comparison skipped the headless Direct3D worker's presentatio
 
 A three-core repeat ran the updated worker in the earlier gameplay-to-cutscene capture. It reached 119.48 offscreen draws/s before the cut with a 16.63 ms longest gameplay draw interval. The lowest game-speed sample was 99.29%, and none fell below 95%. The earlier three-core single-worker run reached a 108.21 ms gameplay interval and a 46.94% lowest speed sample. The updated repeat preserved the 960 original image hashes, 195 sampled player states, cutscene tick and 36.128 aligned seconds of audio against the original-cadence comparison. The three-core return window and performance on physical older hardware still need checks.
 
+#### Continuous high-refresh capture across the Disc 2 pursuit
+
+The private replay expanded its sequence metadata to cover 2,400 original frames in one capture. It kept the command payload to 16 reusable slots and each framebuffer lane to 24 slots. The 2× OpenGL runs committed 84.29 MiB in the shared framebuffer mapping. The producer queue peaked at one pending snapshot in both high-refresh profiles.
+
+The game entered the cutscene at original 181 and changed back to the pursuit room at original 1455. The player became ready at original 1642. Both high-refresh replays kept the same workers through the cutscene and first resumed extra scene renders at original 1645. Both matched all 2,400 original image hashes, both room-change ticks and the controller polls through the end of capture against original cadence. The single-worker DSP comparison matched 54.033 aligned seconds, and the two-worker comparison matched 53.937 seconds.
+
+| Offscreen profile | Gameplay before the cut | Gameplay after the return | Worst draw gap after the return |
+| --- | ---: | ---: | ---: |
+| Original cadence on three physical cores | 59.93 draws/s | 59.99 draws/s | 21.31 ms |
+| One worker on three physical cores | 119.48 draws/s | 119.69 draws/s | 16.76 ms |
+| Two workers with the inherited eight-logical-processor set | 163.43 draws/s | 164.84 draws/s | 12.17 ms |
+
+Within the capture, all game-speed samples below 95% fell during the hold. The control and the single-worker trial each had seven such samples, with minimums of 87.76% and 88.32%. The two-worker trial had eight, with a minimum of 81.28%. The local offscreen tests cover the return in the same session. Cutscene load and physical display pacing remain open.
+
+An additional matched three-core pair extended the player-state audit across both gameplay windows. It matched 1,024 player samples, including 827 after the player became ready again. The high-refresh replay consumed all 6,071 recorded controller polls at the same guest ticks, matched all 2,400 original image hashes and 53.777 aligned DSP seconds, and resumed at the same original frame. It averaged 119.70 offscreen draws/s in the post-return gameplay window.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
