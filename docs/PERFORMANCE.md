@@ -1930,7 +1930,7 @@ Two opposite-order pairs used the same rebuilt runner and compared the spacing o
 
 #### Windows scheduling during capped Heliport play
 
-Two opposite-order pairs used the same 1× Vulkan runner, 75 FPS target and spacing option. The runs shared a warmed shader cache, and Windows confirmed the requested process priority. The 12-second capture included the scripted movement and time in the room after the inputs ended.
+Two opposite-order pairs used the same 1× Vulkan runner and a 75 FPS target. The runs shared a warmed shader cache, and Windows confirmed the requested process priority. The 12-second capture included the scripted movement and time in the room after the inputs ended. The harness used a different variable name from the renderer for the spacing option.
 
 | Run order | Below normal rendered FPS / maximum VBlank interval | Normal rendered FPS / maximum VBlank interval |
 | --- | ---: | ---: |
@@ -1941,11 +1941,11 @@ The slow run's longest gap between guest draw markers lasted 137.30 ms after the
 
 All four restored and completed the route at the original game clock with 100% median game speed, native dispatch and zero interpreter fallback steps. The pairs matched all 218 and 230 common player-state samples and 10.66 and 10.94 aligned seconds of DSP audio. The tests ran offscreen on the local Core i5-11400 and RTX 3060 Ti.
 
-Two more opposite-order pairs held process priority at Normal and toggled only the spacing option. The four runs reached 71.64–71.97 rendered FPS. Their longest VBlank intervals ranged from 23.08 to 26.52 ms, with zero over 50 ms. Both spacing runs drew 60 changed extra images during the input route. The controls drew 60 and 63. The pairs matched all 233 and 230 shared player-state samples and 10.99 and 10.91 aligned seconds of DSP audio. The spacing option showed no repeatable pacing improvement in these short normal-priority runs.
+Four more normal-priority runs reached 71.64–71.97 rendered FPS and drew 60–63 changed extra images during the input route. Their longest VBlank intervals ranged from 23.08 to 26.52 ms, with zero over 50 ms. The pairs matched all 233 and 230 shared player-state samples and 10.99 and 10.91 aligned seconds of DSP audio. The harness toggled the same mismatched variable, so these repeats measure pacing at normal priority. The effect of toggling spacing is covered by the earlier pairs.
 
 #### Comparing higher Heliport render targets
 
-The same normal-priority test held the spacing option on and ran the warmed Heliport replay at 60, 90 and 120 FPS targets, then repeated 60. The rates below count framebuffer copies between the first and last timing samples. The extra-draw counts cover the common 372-field input route.
+The same normal-priority harness ran the warmed Heliport replay at 60, 90 and 120 FPS targets, then repeated 60. The rates below count framebuffer copies between the first and last timing samples. The extra-draw counts cover the common 372-field input route.
 
 | FPS target | Framebuffer copies/s | Changed extra draws | Render interval p05 / p95 | Longest VBlank |
 | --- | ---: | ---: | ---: | ---: |
@@ -1978,7 +1978,23 @@ The same feature-level 10.0 runner completed all 5,746 fields through the Dock e
 
 #### Cargo Dock pacing before the elevator
 
-The original-cadence control, Vulkan governor and Direct3D 11 feature-level 10.0 governor covered the same 6.414 guest seconds from the first scripted input field to the elevator marker. Each produced 384 original framebuffer copies. Vulkan added 233 copies with changed poses and Direct3D 11 added 221, yielding 96.20 and 94.32 copies per guest second. Across complete guest-second windows, Vulkan ranged from 73 to 120 copies and Direct3D 11 ranged from 75 to 118. Both reached 118 in the final complete second. The logs recorded the added copies at the same guest tick as an adjacent original, so these offscreen counts establish how often the prototype draws extra poses and leave their spacing on the monitor unverified.
+The original-cadence control, Vulkan governor and Direct3D 11 feature-level 10.0 governor covered the same 6.414 guest seconds from the first scripted input field to the elevator marker. All three used 3× internal resolution. Each produced 384 original framebuffer copies. Vulkan added 233 copies with changed poses and Direct3D 11 added 221, yielding 96.20 and 94.32 copies per guest second. Across complete guest-second windows, Vulkan ranged from 73 to 120 copies and Direct3D 11 ranged from 75 to 118. Both reached 118 in the final complete second. The logs recorded the added copies at the same guest tick as an adjacent original, so these offscreen counts establish how often the prototype draws extra poses and leave their spacing on the monitor unverified.
+
+#### Faster draw-budget ramp before the Dock elevator
+
+The private trial raises the extra-draw allowance after one half-second window at or above 99.5% game speed. The reference waits for two consecutive windows. Both lower the allowance by two levels below 97.5% speed and suspend extra draws at the elevator marker.
+
+Two opposite-order pairs used the same Windows build at 3× offscreen Vulkan with a 120 FPS target. Each preserved 384 original copies before the elevator. The trial produced 306–309 added copies with changed poses, compared with 141–233 in the reference. Total output rose from 81.85–96.20 to 107.58–108.04 copies per guest second over the same 6.414 guest seconds. All four entered the elevator cutscene, produced zero extras there and exited with native dispatch and no interpreter fallback steps. Each pair matched at least 8.08 aligned seconds of DSP audio.
+
+The 95th-percentile interval at framebuffer consumption fell from 20.29–20.76 ms to 18.88–19.28 ms. The 5th percentile stayed near 1.5 ms. The trial sustained about 100.38% game speed over the approach, with two half-second windows below 97.5% in each run. The references sustained 99.47–99.99%, with one and zero slow windows. The faster ramp increases output sooner and leaves short frame bursts and occasional speed dips. Windows exposed a single 60 Hz display during testing, so these intervals cover framebuffer consumption.
+
+An offline schedule placed each original one guest field apart and each available extra halfway before the following original. It anchored the schedule to the first consumed original. With one field of reserve, 1–2 of 384 originals and 6–12 of 306–309 extras were still late in the two faster runs. The latest extra needed 24.08 ms of reserve before accounting for compositor or display work.
+
+Both governors completed the longer 5,746-field route at 3× through the elevator and Heliport Codec and returned to movement at the same final coordinates. They matched 361 player samples and 95.36 aligned seconds of DSP audio. The shorter ramp matched 357 samples and 95.39 seconds of audio against original cadence. It drew 382 extras across the Dock phase and 388 across the two eligible Heliport intervals. Its pose checks blocked extra draws during ineligible sections and until two fresh ordinary pose copies were available. Both runs exited normally with native dispatch and zero interpreter fallback steps.
+
+Two more 3× pairs restricted Windows to one logical processor on each of two i5-11400 cores. The faster runs drew 108.04–111.47 copies per guest second, compared with 96.20 in both references. They held about 100.32% game speed over the approach and matched at least 8.10 seconds of aligned DSP audio in each pair. The lowest half-second speed samples were 88.2% and 94.4%, compared with 99.6% in both references. The trial's 95th-percentile framebuffer interval fell to 19.41–19.68 ms from 20.14–20.51 ms. These tests kept the local RTX 3060 Ti.
+
+One additional two-core pair used 4×, verified in the runner's effective graphics settings. The faster ramp drew 108.20 copies per guest second compared with 96.04 in the reference. Both preserved 384 originals and matched 8.02 seconds of DSP audio. The lowest half-second game speeds were 92.1% and 99.2%, respectively. The faster ramp remains a private option while those speed dips and the short spacing between copies are open.
 
 #### Cargo Dock skipped draws and sustained speed
 
