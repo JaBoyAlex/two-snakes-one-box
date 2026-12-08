@@ -2347,6 +2347,14 @@ Measured wall time inside the original-frame transfer calls fell from 437.05 to 
 
 With original-frame sharing requested on Vulkan at 2×, the runner used the CPU path for all 960 originals. It matched all original image hashes, 498 player-state samples, the cutscene tick and 35.873 aligned seconds of DSP audio against the earlier Vulkan control. The Direct3D pose workers continued rendering extra images during combat. The tests cover the local adapter and offscreen compositor.
 
+#### Committing framebuffer memory on demand
+
+The private compositor creates a paging-file-backed shared mapping with reserved payload space. It commits and publishes the frame headers before the writers attach. A writer commits the pages needed by a CPU image before copying and publishing it. The same bounded slots remain available for full-resolution fallback. Payload pages stay committed while the mapping exists. [Windows file mapping attributes](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createfilemappinga)
+
+In a matched 3× Direct3D 11 victory replay, the 835.32 MiB mapping committed 0.29 MiB at startup and 8.16 MiB by the end, compared with 835.32 MiB throughout the control. Both transported 959 originals on the GPU and forced the same original through a full-resolution CPU copy. They matched that copy's hash, all 17 sampled original pixel digests, 498 player-state samples and 35.777 aligned seconds of DSP audio. Both entered the cutscene on the same guest tick. The 95th-percentile combat submission interval was about 6.3 ms in both runs. Aggregate time in source transfer calls was 251.11 ms in the control and 257.50 ms with on-demand commitment.
+
+The 2× Vulkan fallback committed 84.29 MiB of its 371.26 MiB mapping after carrying all 960 originals through the CPU path. It matched all original image hashes, 498 player-state samples, the victory tick and 35.873 aligned seconds of DSP audio against the previous full-commit run. The figures measure shared mapping commitment on the local Windows system.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
