@@ -633,6 +633,8 @@ The native Windows install check verified all 11,584 indexed files and ran the R
 
 The native Windows dev.233-to-dev.234 update used identical SDK, disc and compiler inputs with a different runner executable. With the previous setup code, rerunning Easy Setup after replacing the runner took 48.03 seconds and recompiled the module. With verified module reuse, the same setup took 4.67 seconds and preserved the prepared record, native module, link completion hash, settings and card save. Play started both discs using that module, dispatched native code without interpreter fallbacks and shut down normally. A change to the staged SDK triggered recompilation in 47.11 seconds. Restoring the earlier SDK returned to the original verified module in 4.64 seconds. The test ran the launcher manifest commands in an isolated install on the existing Windows account.
 
+The staged dev.234 launcher also replayed the Underground Passage story door at 1× offscreen Vulkan with separate CPU and video threads. The in-game transition mounted Disc 2 with no manual swap, retained the 29,340-byte file-table capacity, and advanced 2,424 further rendered frames. Mei Ling wrote a new 24,640-byte memory-card file. A fresh Disc 2 boot of the same profile loaded the new file and resumed at story progress 209 with both saves present. Both card files retained their bytes. The runs used native dispatch, recorded zero interpreter fallbacks, and shut down normally. The test used a local checkpoint from before the door.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
