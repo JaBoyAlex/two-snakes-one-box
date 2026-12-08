@@ -2951,6 +2951,23 @@ All four replays matched the original-cadence reference on 960 player samples an
 
 Two further runs relinked the private producer and midpoint worker against the Windows build that includes unused TEV selector normalization. They retained the capture and replay overlays, waited for every midpoint, and started with eight source sets. Both consumed all 960 originals and 959 midpoint images, 944 of which differed from both adjacent originals. Early in the route the consumer reached 109.71–114.15 distinct images/s at 93.75–97.42% game speed. Late in the route it reached 116.38–118.07 distinct images/s at 96.67–98.59% game speed, with a 30.17–44.38 ms median original-image queue age. Both runs matched all 960 reference player samples and at least 33.69 aligned seconds of DSP audio. These runs confirm the pipeline still works with the newer build and leave the cause of the early slowdown and monitor delivery open. The relink and startup reserve changed together.
 
+#### Omitting readbacks for expired Dock poses
+
+The paced consumer already marks a midpoint slot retired when it moves on without the image. A private worker checked that shared cursor before its first host readback for each replay packet. When the slot had retired, it still applied every memory update and executed the full graphics command stream. It omitted the extra GPU-to-CPU image readback and did not publish an image for that slot.
+
+Two opposite-order pairs used 1× offscreen Vulkan, one midpoint worker, 119.88 Hz pacing, and one logical processor on each of two i5-11400 cores. The trials omitted 233 and 121 readbacks. The worker executed all 960 packets in each run. The compositor submitted all 960 original images and used no pose whose readback was omitted.
+
+| Dock measurement | Control first, control → trial | Trial first, control → trial |
+| --- | ---: | ---: |
+| Early game speed | 87.42% → 98.89% | 68.14% → 98.69% |
+| Late game speed | 100.22% → 100.16% | 67.55% → 100.32% |
+| Late distinct offscreen images per second | 108.06 → 100.32 | 80.27 → 112.64 |
+| Time in graphics queue drain waits | 0.133 → 0.037 s | 9.928 → 0.020 s |
+
+The reverse-order control reproduced the sustained drain episode. Its 113,670 measured drains all came from the guest idle handler. Its video thread used 904 ms of CPU per late guest second. The bounded span trace filled during the early drains, before the selected decoder windows, so the measured spans do not locate the work inside those waits. The trials' longest late original-frame gaps still reached 87.94–99.39 ms.
+
+All runs matched all 960 sampled player-state values and shut down normally with native dispatch and zero interpreter fallbacks. Two samples in the slow control differed in time by up to 75 guest cycles. The slow control matched 28.42 aligned seconds of DSP audio and the other runs matched at least 34.81 seconds. The slow control also showed substantially more differences in shared original and midpoint image hashes. The worker avoids readbacks for images the consumer has already discarded. The two pairs leave its effect on sustained drain episodes and overall pacing unproven.
+
 #### Where Dock midpoint time goes
 
 Two more 1× Vulkan runs traced the same offscreen route with four shared physical cores and one midpoint worker. A third run used the same binary with tracing disabled. These runs drained every image. Host load varied, with game speed of 58.37% and 91.69% in the traced runs and 71.57% in the control over fields 480–945. The cost of tracing and timing on an idle host remain unmeasured.
