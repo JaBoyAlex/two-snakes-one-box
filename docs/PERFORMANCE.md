@@ -2259,6 +2259,16 @@ A full-length Vulkan repeat with the recorder attached also stayed in the Dock, 
 
 The private producer now has a test mode that defers the forced XFB readbacks until recorder arming. On the short 3× Vulkan Dock route, it skipped 3,027 readbacks before capture, started capture on the same guest tick as the reference, and completed both pose streams and all 960 original submissions. After the first 60 Dock originals it drew 146.97 images/s with 6.33 ms spacing at p95. The earlier Vulkan run drew 148.06 images/s over the same range. All scheduled command starts agreed within 1 ms, while 801 original image hashes and 834 original guest timestamps matched by sequence. This verifies that the recorder can start on demand. The full Heliport route with deferred readbacks and the remaining differences in original frames still need validation.
 
+The longer deferred-readback Vulkan replay matched the original-cadence pictures at Dock entry and the elevator timer. Its central-passage checkpoint diverged, and the guest room observer recorded a return to the title screen. The trial ended after 239 scheduled commands with native dispatch and zero interpreter fallback. Frame-counted controller holds can vary with rendering, so this route remains unsuitable for comparing Heliport behavior until the input replay can reproduce the same gameplay path.
+
+#### Comparing high refresh with recorded controller polls
+
+Two fresh 3× Vulkan runs replayed the same private input movie with 10,745 recorded controller polls. Both deferred pre-capture readbacks, which skipped 3,462 requests per run. Both used the Direct3D 11 feature-level 10.0 pose workers and 1440p offscreen compositor. The control kept original cadence by withholding optional poses. The candidate submitted 1,606 additional poses and held them across Dock entry and the guarded intervals.
+
+All 960 original image hashes and guest timestamps matched. A 6 MiB memory sample taken at the same guest tick and the final Dock screenshot also matched byte for byte. Over the window starting 60 originals after Dock entry, the draw rate rose from 54.27 to 144.78 images/s and the 95th-percentile spacing fell from 18.51 to 6.34 ms. Both retained a gap of about 1.2 seconds and shut down with native dispatch and zero interpreter fallback. This establishes frame and sampled state parity for the recorded Dock sequence. Heliport playback, audio parity and physical monitor delivery remain open.
+
+The updated private runner also recorded a fresh title-screen sequence with 4,256 controller polls across 2,130 video fields. A second process replayed the resulting file and reproduced the title screenshot byte for byte. Both processes shut down normally with native dispatch and zero interpreter fallback.
+
 #### Matched Heliport gameplay before and after a restore
 
 A private 3× Vulkan test loaded a copied in-game Heliport save with CPU and video work on a shared thread. It paused and wrote a checkpoint, ran a field-timed movement sequence, then restored that checkpoint and repeated the sequence twice in the same process. All three runs started input at the same guest tick, produced the same 647 framebuffer timestamps, and matched the sampled starting and ending player position and health. The memory-card copy remained byte-identical.
