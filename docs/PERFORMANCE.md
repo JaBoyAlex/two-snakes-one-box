@@ -4234,6 +4234,17 @@ A diagnostic runner skipped calls to pull queued video requests, flush vertices 
 
 The CPU figures cover 8.81 matched guest seconds in Tower A and 2.10 in the pursuit. Tower A matched the entire aligned DSP overlap in both pairs, with at least 12.02 seconds of audio. The pursuit controls matched 16.50 aligned seconds. The trial-first pair matched 6.01 seconds, and the control-first pair matched 1.76 contiguous seconds. All eight replays exited normally with native dispatch and zero interpreter fallback steps. The slow controls show substantial run-to-run variability, and both Vulkan comparisons showed higher CPU cost and longer VBlank gaps with the trial. The optimization was dropped.
 
+#### Separate cores for the CPU and video threads
+
+Two opposite-order pairs replayed the Disc 2 pursuit at 1× offscreen Vulkan on the same installed dev.234 runner and warmed shader cache. The process could use one logical processor on each of two physical i5-11400 cores. The control let Windows schedule both threads on either processor. The trial assigned one to the emulation thread and the other to the video thread after the checkpoint loaded. Windows confirmed both affinity masks before measurement. The game and the competing workload used normal priority. Each core received 16 bursts totaling 1.44–1.50 CPU seconds per run.
+
+| Run order | Process CPU ms per guest second, control → trial | Sustained guest speed, control → trial | VBlank 95th percentile, control → trial | Maximum VBlank interval, control → trial |
+| --- | ---: | ---: | ---: | ---: |
+| Control first | 1,147 → 1,128 | 95.89% → 90.00% | 30.48 → 37.52 ms | 116.69 → 114.63 ms |
+| Trial first | 990 → 905 | 100.49% → 100.65% | 20.52 → 23.73 ms | 99.40 → 68.36 ms |
+
+The CPU figures cover 19.87 matched guest seconds. In the slower trial, Windows sampled the emulation thread ready to run in 26.11% of snapshots during the workload, compared with 16.11% in its control. The reverse pair measured 14.04% and 15.05%. Each pair matched its full aligned DSP overlap, at least 23.59 seconds. Both placements reproduced the two audio sequences observed across run orders. All four exited normally at the original guest clock with native dispatch and zero interpreter fallback steps. Binding the threads to specific cores saved CPU time in both pairs. The higher 95th-percentile intervals and the slowdown in the first pair ruled it out for the release profile.
+
 #### Offscreen OpenGL pacing on Windows
 
 The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.
