@@ -184,6 +184,8 @@ All eight replays shut down normally. Each recorded 20 chunk verifications, six 
 
 Both discs completed fresh headless boots at 100% median game speed and shut down normally. In a separate Disc 1 test, the one-chunk module for the game's virtual-memory region executed 6,702 native dispatches. The same module with a deliberately wrong expected hash was rejected and executed zero native dispatches. Both runs advanced at 100% median speed with JIT fallback available.
 
+A later Windows trace compared each rejected 4 KiB chunk with its bytes from the locally prepared executable. Each disc rejected the same chunk five times on boot. One pair of checks saw identical bytes, and the other checks saw the game replace four instruction words in stages. The failed hash calculations took 15 µs in total on Disc 1 and 16 µs on Disc 2. Both Vulkan boots advanced more than 180 presents at the original guest clock and shut down with native dispatch and zero counted interpreter fallback steps. The validation remains in place, since it detects actual code changes and accounts for little measured boot time.
+
 The windowed Tower A comparison used Vulkan at 4×, Cubeb, an 80 ms audio buffer and DSP dumping. Windows process loopback recorded 18 seconds of audio per run with zero packet discontinuities in all four runs. The patched runner still slowed below real time.
 
 | CPU and video execution | Dev.14 median speed | Patched median speed | Dev.14 render interval p95 | Patched render interval p95 |
@@ -4389,6 +4391,19 @@ The staged Windows package replayed the Disc 2 checkpoint after the second gate 
 Batching increased Vulkan process CPU cost by 2.1–2.4% in the two pairs. In Direct3D 11 it lowered cost by 1.0% in the first pair and raised it by 3.8% in reverse over 19.85 shared guest seconds. The two most frequent sites in the Vulkan dispatch sample came from the adjacent cache invalidate and flush loops. The current batching path covers the invalidate loop. These samples measure dispatch frequency, and the CPU cost still needs attribution to each loop.
 
 All eight runs recorded native dispatch with zero interpreter fallback steps and shut down normally. The two Vulkan batched runs matched their full aligned DSP overlap of 22.13 seconds. Standard repeats differed on both backends. One Direct3D 11 pair matched 23.53 aligned seconds and the other matched 16.88 contiguous seconds. The launcher now points players to Direct3D 11 when Vulkan runs slowly or has fullscreen problems. The measured speed advantage covers this offscreen checkpoint on the local PC.
+
+#### Adjacent cache-flush loop batching
+
+A private Windows build extended the existing opt-in cache batching to the adjacent data-cache flush loop. It recognized the exact three-instruction loop and reused the existing checks for guest timing, address translation and native or JIT code coverage. It used the shortcut only with data-cache emulation disabled.
+
+Two opposite-order Direct3D 11 pairs replayed the final pursuit at 1× offscreen with separate CPU and video threads on two physical i5-11400 cores. The control used the current source build with the experimental invalidate batching enabled. Both trials confirmed successful batches in the flush loop.
+
+| Run order | Control CPU ms per guest second | Trial CPU ms per guest second | Control longest VBlank | Trial longest VBlank |
+| --- | ---: | ---: | ---: | ---: |
+| Control first | 909.4 | 924.1 | 84.50 ms | 37.46 ms |
+| Trial first | 966.8 | 943.0 | 43.27 ms | 37.44 ms |
+
+The four runs shared 14.96 measured guest seconds and held 99.79–100.90% sustained game speed. VBlank p95 stayed within 17.25–17.35 ms. Every run shut down normally with native dispatch and zero interpreter fallback steps. The paired DSP streams matched for 3.87 and 1.66 contiguous seconds. The two controls also differed, matching for 1.70 contiguous seconds. The flush extension stays private because CPU cost moved in opposite directions and this replay could not establish audio equivalence.
 
 #### Final-pursuit thread time under CPU contention
 
