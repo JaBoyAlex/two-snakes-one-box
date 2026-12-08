@@ -1928,6 +1928,36 @@ A rebuilt offscreen Vulkan runner with this test mode and the 75 FPS target comp
 
 Two opposite-order pairs used the same rebuilt runner and compared the spacing option during a 372-field Heliport replay at 1×. In the first pair, the spacing trial reached 54.81 rendered FPS versus 62.51 in its control and recorded a 244.94 ms maximum VBlank interval. In the reverse pair, they reached 71.22 and 70.15 FPS, with maximum VBlank intervals of 30.73 and 29.31 ms. All four started input on the same guest field and completed the route natively with zero interpreter fallback steps. Both pairs matched every player-state sample with the same guest tick and their full compared DSP intervals of 8.31 and 10.91 seconds. The spacing change stays experimental because pacing varied even inside one room.
 
+#### Windows scheduling during capped Heliport play
+
+Two opposite-order pairs used the same 1× Vulkan runner, 75 FPS target and spacing option. The runs shared a warmed shader cache, and Windows confirmed the requested process priority. The 12-second capture included the scripted movement and time in the room after the inputs ended.
+
+| Run order | Below normal rendered FPS / maximum VBlank interval | Normal rendered FPS / maximum VBlank interval |
+| --- | ---: | ---: |
+| Below normal first | 66.98 / 110.86 ms | 71.64 / 23.48 ms |
+| Normal first | 71.65 / 25.04 ms | 71.73 / 24.57 ms |
+
+The slow run's longest gap between guest draw markers lasted 137.30 ms after the scripted inputs ended. The video thread reached the first display copy 54.55 ms into that gap. Windows sampled the emulation thread ready to run in 21 of 25 snapshots and the video thread waiting in 22 of 25. The instrumented framebuffer copy waits overlapped 2.17 ms. The snapshots place some of the delay in the original draw stream on host scheduling. The cause of the earlier 245 ms hitch remains open.
+
+All four restored and completed the route at the original game clock with 100% median game speed, native dispatch and zero interpreter fallback steps. The pairs matched all 218 and 230 common player-state samples and 10.66 and 10.94 aligned seconds of DSP audio. The tests ran offscreen on the local Core i5-11400 and RTX 3060 Ti.
+
+Two more opposite-order pairs held process priority at Normal and toggled only the spacing option. The four runs reached 71.64–71.97 rendered FPS. Their longest VBlank intervals ranged from 23.08 to 26.52 ms, with zero over 50 ms. Both spacing runs drew 60 changed extra images during the input route. The controls drew 60 and 63. The pairs matched all 233 and 230 shared player-state samples and 10.99 and 10.91 aligned seconds of DSP audio. The spacing option showed no repeatable pacing improvement in these short normal-priority runs.
+
+#### Comparing higher Heliport render targets
+
+The same normal-priority test held the spacing option on and ran the warmed Heliport replay at 60, 90 and 120 FPS targets, then repeated 60. The rates below count framebuffer copies between the first and last timing samples. The extra-draw counts cover the common 372-field input route.
+
+| FPS target | Framebuffer copies/s | Changed extra draws | Render interval p05 / p95 | Longest VBlank |
+| --- | ---: | ---: | ---: | ---: |
+| 60, first | 59.91 | 0 | 16.04 / 17.34 ms | 20.12 ms |
+| 90 | 77.92 | 66 | 2.48 / 19.15 ms | 25.14 ms |
+| 120 | 70.33 | 54 | 2.63 / 20.03 ms | 29.93 ms |
+| 60, last | 59.90 | 0 | 15.14 / 18.23 ms | 23.84 ms |
+
+All four replays completed with 100% median game speed and zero interpreter fallback steps. The 90 and 120 FPS runs matched their 60 FPS controls on all 230 and 227 shared player samples, respectively, and both matched 10.91 aligned seconds of DSP audio. During the 120 FPS capture, two governor speed checks fell below 97.5% and widened the interval between eligible extra draws.
+
+The reverse-order pair reached 85.22 copies/s at 120 FPS and 78.01 copies/s at 90 FPS. The maximum VBlank intervals were 24.44 and 25.28 ms. Both completed at 100% median game speed with native dispatch and zero interpreter fallback steps. The pair matched all 227 shared player samples and 10.88 aligned seconds of DSP audio. The 90 FPS target was repeatable in this scene. The 120 FPS target varied by almost 15 copies/s, and the short render intervals in the initial runs show that the extra draws still arrive unevenly. Physical display timing remains open.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
