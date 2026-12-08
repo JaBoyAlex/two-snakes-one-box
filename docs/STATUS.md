@@ -656,6 +656,16 @@ Further dev.234 pursuit repeats held 99.37–100.20% speed across Vulkan and Dir
 
 Thread-state sampling in another Vulkan series observed the emulation thread ready in 21 of 31 snapshots during a short slowdown. The earlier 2.05-second stall did not recur. Two loaded polling pairs held 95.98–98.30% with Default and 42.13–71.04% with Reduced. The competing workload received different amounts of CPU time across those runs. The launcher help now directs players to Default polling for slowdown or stutter after trying Reduced. [Scheduler and polling measurements](PERFORMANCE.md#windows-thread-states-during-the-pursuit)
 
+## Windows dev.265 card restore candidate
+
+The Windows runtime and launcher were rebuilt from project commit `5d0a50d`. The source audit checked 40 pinned upstream checkouts, reconstructed all 100 patched files and matched the hashes of all four packaged executables to their build outputs. The 211.68 MiB Windows ZIP passed its SHA-256 check and all 11,584 indexed file checks. The matching source archive contains the 147 public project files and build provenance. The package includes three generic Direct3D shader caches for each of shader models 4.0, 4.1 and 5.0, with 81 verified shader bytecodes per model.
+
+In an isolated profile on native Windows with a system-only `PATH`, the manifest's Easy Setup completed in 98.3 seconds and reused the prepared module in 4.9 seconds. It rejected reversed discs. Play booted each disc and reached at least 80 presents with native dispatch, zero interpreter fallback steps and a normal shutdown. Setup repaired a deliberately damaged Disc 2 cache in 8.4 seconds, preserved the prepared module, settings and card save by hash, and booted Disc 2 again.
+
+The repaired installation's Play command also restored the old Load Game menu checkpoint in offscreen Direct3D 11. It delivered 409 new frames over 6.82 guest seconds at the original clock, rescanned the card and loaded the post-Raven Warehouse save. The card file remained byte-identical and the runner exited normally with native dispatch and zero interpreter fallback steps.
+
+RecompLauncher's managed-update component installed the exact dev.265 ZIP over the public dev.77 archive from a loopback catalog. It verified all 11,584 updated package files and preserved four player files byte for byte.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
