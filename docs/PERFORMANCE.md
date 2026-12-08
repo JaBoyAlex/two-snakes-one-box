@@ -2199,6 +2199,10 @@ With one logical processor on each of three physical cores, the runner selected 
 
 Both runs matched the original-cadence control on all 960 original image hashes and at least 67.04 aligned seconds of DSP audio. The largest guest framebuffer timestamp differences from the control were 6.93 ms on two cores and 4.64 ms on three. The longest intervals between original submissions were 138.93 ms and 134.35 ms, respectively, at the same original frame. These runs verify offscreen delivery through this transition. Physical older hardware and monitor pacing remain open.
 
+Two windowed repeats used the same three-core Direct3D profile on the 165 Hz primary monitor. Over originals 60–467, before the first late elevator camera cut, the compositor submitted 163.82–163.96 images/s with 6.48–6.49 ms at p95. It suppressed extra poses at the room handoff at original 562 and resumed them two originals later. Original submissions across the handoff were 18.27–18.33 ms apart.
+
+After the first 60 Heliport originals, the compositor submitted 153.14–153.31 images/s. The longest gap was 140.73–149.90 ms before original 876, the same later gap identified in the offscreen replay. Both windowed runs finished with zero interpreter fallback, matched all 960 original image hashes and at least 67.97 aligned seconds of DSP audio against the three-core offscreen run, and kept median guest speed at 100%. Neither Desktop Duplication nor swapchain statistics returned display samples. These figures measure compositor submissions. The earlier [monitor-sized Dock and Heliport checks](#monitor-sized-heliport-presentation) measured screen delivery on a different prototype.
+
 #### JIT compilation during the remaining original-frame gap
 
 The private Direct3D runner traced demand compilation during a late elevator replay with automatic selection of one worker on two physical i5-11400 cores. The trial made the x64 register preloader stop its free-register search as soon as it found the two registers it needs. Both replays kept the same preload decisions, deterministic FIFO, and Direct3D 11 feature level 10.0.
