@@ -123,6 +123,7 @@
   "patches/recompcore-vulkan-device-api-version.patch",
   "patches/recompcore-vulkan-swapchain-recovery.patch",
   "patches/recompcore-vulkan-present-semaphore-lifetime.patch",
+  "patches/recompcore-vulkan-surface-loss.patch",
   "patches/recompcore-win32-focus-speed.patch",
   "patches/recompcore-win32-fullscreen.patch",
   "patches/recompcore-win32-fullscreen-recovery.patch",

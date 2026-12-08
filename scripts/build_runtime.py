@@ -79,6 +79,8 @@ PATCH_PREREQUISITES = {
     'recompcore-opengl-cache-batch-limit.patch': ('recompcore-twin-snakes-cache-batching.patch',),
     'recompcore-twin-snakes-xfb-compatibility.patch': ('recompcore-twin-snakes-idle.patch',),
     'recompcore-vulkan-resource-submit-wait.patch': ('recompcore-vulkan-present-gap.patch',),
+    'recompcore-vulkan-surface-loss.patch': (
+        'recompcore-vulkan-swapchain-recovery.patch', 'recompcore-vulkan-present-semaphore-lifetime.patch'),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
 }
 
@@ -149,7 +151,6 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-precision-timer.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-win32-client-extent.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-diagnostics.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-swapchain-recovery.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-controller-chord.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-skip-intro.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-cutscene-framing.patch')
@@ -185,7 +186,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-device-api-version.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-frame-resources.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-resource-submit-wait.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-present-semaphore-lifetime.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-surface-loss.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-mount-log.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-disc-fst-capacity.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-disc-check.patch')

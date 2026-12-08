@@ -1,0 +1,246 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+@@ -227,8 +227,15 @@
+   CheckForSurfaceChange();
+   CheckForSurfaceResize();
+ 
+-  if (!m_swap_chain || m_swap_chain->GetSurface() == VK_NULL_HANDLE)
++  if (!m_swap_chain)
+     return false;
++
++  if (m_swap_chain->GetSurface() == VK_NULL_HANDLE)
++  {
++    if (!m_swap_chain->RecreateSurface())
++      return false;
++    OnSwapChainResized();
++  }
+ 
+   // A temporary failure can leave us without a swapchain. Try again on the next frame.
+   if (m_swap_chain->GetSwapChain() == VK_NULL_HANDLE)
+@@ -270,8 +277,12 @@
+     ExecuteCommandBuffer(false, true);
+ 
+     bool recreated;
+-    // Was this a lost exclusive fullscreen?
+-    if (res == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT)
++    if (res == VK_ERROR_SURFACE_LOST_KHR)
++    {
++      INFO_LOG_FMT(VIDEO, "Lost Vulkan surface, recreating it for the current window");
++      recreated = m_swap_chain->RecreateSurface();
++    }
++    else if (res == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT)
+     {
+       // The present keeps returning exclusive mode lost unless we re-create the swap chain.
+       INFO_LOG_FMT(VIDEO, "Lost exclusive fullscreen.");
+@@ -296,9 +307,9 @@
+     res = m_swap_chain->AcquireNextImage();
+     if (res != VK_SUCCESS && res != VK_SUBOPTIMAL_KHR)
+     {
+-      if (res == VK_ERROR_OUT_OF_DATE_KHR)
++      if (res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_ERROR_SURFACE_LOST_KHR)
+       {
+-        INFO_LOG_FMT(VIDEO, "Swapchain still out of date, will try again next frame...");
++        INFO_LOG_FMT(VIDEO, "Vulkan surface or swapchain unavailable, retrying next frame");
+       }
+       else
+       {
+@@ -383,11 +394,9 @@
+   // Clear the present failed flag, since we don't want to resize after recreating.
+   g_command_buffer_mgr->CheckLastPresentFail();
+ 
+-  // Recreate the surface. If this fails we're in trouble.
++  // A temporarily unavailable window surface is retried by BindBackbuffer.
+   if (m_swap_chain->RecreateSurface(g_presenter->GetNewSurfaceHandle()))
+     OnSwapChainResized();
+-  else if (m_swap_chain->GetSurface() == VK_NULL_HANDLE)
+-    PanicAlertFmt("Failed to recreate Vulkan surface. Cannot continue.");
+ }
+ 
+ void VKGfx::CheckForSurfaceResize()
+@@ -406,11 +415,10 @@
+   // Wait for the GPU to catch up since we're going to destroy the swap chain.
+   ExecuteCommandBuffer(false, true);
+ 
+-  // Clear the present failed flag, since we don't want to resize after recreating.
+-  g_command_buffer_mgr->CheckLastPresentFail();
+-
+-  // Resize the swap chain.
+-  if (m_swap_chain->RecreateSwapChain())
++  // A lost surface needs replacement even if the window also reported a resize.
++  const bool surface_lost = g_command_buffer_mgr->CheckLastPresentFail() &&
++                            g_command_buffer_mgr->GetLastPresentResult() == VK_ERROR_SURFACE_LOST_KHR;
++  if (surface_lost ? m_swap_chain->RecreateSurface() : m_swap_chain->RecreateSwapChain())
+     OnSwapChainResized();
+ }
+ 
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -172,13 +172,20 @@
+   if (res != VK_SUCCESS || format_count == 0)
+   {
+     LOG_VULKAN_ERROR(res, "vkGetPhysicalDeviceSurfaceFormatsKHR failed: ");
++    DiscardLostSurface(res);
+     return false;
+   }
+ 
+   std::vector<VkSurfaceFormatKHR> surface_formats(format_count);
+   res = vkGetPhysicalDeviceSurfaceFormatsKHR(g_vulkan_context->GetPhysicalDevice(), m_surface,
+                                              &format_count, surface_formats.data());
+-  ASSERT(res == VK_SUCCESS);
++  if (res != VK_SUCCESS || format_count == 0)
++  {
++    LOG_VULKAN_ERROR(res, "vkGetPhysicalDeviceSurfaceFormatsKHR failed: ");
++    DiscardLostSurface(res);
++    return false;
++  }
++  surface_formats.resize(format_count);
+ 
+   // If there is a single undefined surface format, the device doesn't care, so we'll just use RGBA8
+   if (surface_formats[0].format == VK_FORMAT_UNDEFINED)
+@@ -260,14 +267,21 @@
+                                                   &mode_count, nullptr);
+   if (res != VK_SUCCESS || mode_count == 0)
+   {
+-    LOG_VULKAN_ERROR(res, "vkGetPhysicalDeviceSurfaceFormatsKHR failed: ");
++    LOG_VULKAN_ERROR(res, "vkGetPhysicalDeviceSurfacePresentModesKHR failed: ");
++    DiscardLostSurface(res);
+     return false;
+   }
+ 
+   std::vector<VkPresentModeKHR> present_modes(mode_count);
+   res = vkGetPhysicalDeviceSurfacePresentModesKHR(g_vulkan_context->GetPhysicalDevice(), m_surface,
+                                                   &mode_count, present_modes.data());
+-  ASSERT(res == VK_SUCCESS);
++  if (res != VK_SUCCESS || mode_count == 0)
++  {
++    LOG_VULKAN_ERROR(res, "vkGetPhysicalDeviceSurfacePresentModesKHR failed: ");
++    DiscardLostSurface(res);
++    return false;
++  }
++  present_modes.resize(mode_count);
+ 
+   // If vsync is enabled, use VK_PRESENT_MODE_FIFO_KHR.
+   // This check should not fail with conforming drivers, as the FIFO present mode is mandated by
+@@ -309,6 +323,7 @@
+   if (res != VK_SUCCESS)
+   {
+     LOG_VULKAN_ERROR(res, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR failed: ");
++    DiscardLostSurface(res);
+     return false;
+   }
+ 
+@@ -380,6 +395,7 @@
+ 
+   VkSwapchainKHR old_swap_chain = m_swap_chain;
+   m_swap_chain = VK_NULL_HANDLE;
++  m_current_fullscreen_state = false;
+ 
+   // Now we can actually create the swap chain
+   VkSwapchainCreateInfoKHR swap_chain_info = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+@@ -453,7 +469,7 @@
+   }
+ #endif
+ 
+-  if (m_swap_chain == VK_NULL_HANDLE)
++  if (m_swap_chain == VK_NULL_HANDLE && res != VK_ERROR_SURFACE_LOST_KHR)
+   {
+     res = create_swap_chain();
+   }
+@@ -462,6 +478,7 @@
+     if (old_swap_chain != VK_NULL_HANDLE)
+       vkDestroySwapchainKHR(device, old_swap_chain, nullptr);
+     LOG_VULKAN_ERROR(res, "vkCreateSwapchainKHR failed: ");
++    DiscardLostSurface(res);
+     return false;
+   }
+ 
+@@ -580,6 +597,7 @@
+ 
+   vkDestroySwapchainKHR(g_vulkan_context->GetDevice(), m_swap_chain, nullptr);
+   m_swap_chain = VK_NULL_HANDLE;
++  m_current_fullscreen_state = false;
+ }
+ 
+ VkResult SwapChain::AcquireNextImage()
+@@ -659,6 +677,14 @@
+ #endif
+ }
+ 
++bool SwapChain::RecreateSurface()
++{
++  const bool fullscreen_requested = m_next_fullscreen_state;
++  const bool recreated = RecreateSurface(m_wsi.render_surface);
++  m_next_fullscreen_state = m_fullscreen_supported && fullscreen_requested;
++  return recreated;
++}
++
+ bool SwapChain::RecreateSurface(void* native_handle)
+ {
+   // Destroy the old swap chain, images, and surface.
+@@ -668,6 +694,13 @@
+ 
+   // Re-create the surface with the new native handle
+   m_wsi.render_surface = native_handle;
++  if (!native_handle)
++    return false;
++#if defined(VK_USE_PLATFORM_WIN32_KHR)
++  if (m_wsi.type == WindowSystemType::Windows && !IsWindow(static_cast<HWND>(native_handle)))
++    return false;
++#endif
++
+   m_surface = CreateVulkanSurface(g_vulkan_context->GetVulkanInstance(), m_wsi);
+   if (m_surface == VK_NULL_HANDLE)
+     return false;
+@@ -680,11 +713,14 @@
+   if (res != VK_SUCCESS)
+   {
+     LOG_VULKAN_ERROR(res, "vkGetPhysicalDeviceSurfaceSupportKHR failed: ");
++    DestroySurface();
+     return false;
+   }
+   if (!present_supported)
+   {
+     PanicAlertFmt("Recreated surface does not support presenting.");
++    DestroySurface();
++    m_wsi.render_surface = nullptr;
+     return false;
+   }
+ 
+@@ -697,6 +733,16 @@
+   return ResizeSwapChain();
+ }
+ 
++void SwapChain::DiscardLostSurface(VkResult result)
++{
++  if (result != VK_ERROR_SURFACE_LOST_KHR)
++    return;
++
++  // The caller has already released the old swapchain images.
++  DestroySwapChain();
++  DestroySurface();
++}
++
+ void SwapChain::DestroySurface()
+ {
+   vkDestroySurfaceKHR(g_vulkan_context->GetVulkanInstance(), m_surface, nullptr);
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.h b/Source/Core/VideoBackends/Vulkan/VKSwapChain.h
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.h
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.h
+@@ -53,6 +53,7 @@
+   }
+   VkResult AcquireNextImage();
+ 
++  bool RecreateSurface();
+   bool RecreateSurface(void* native_handle);
+   bool ResizeSwapChain();
+   bool RecreateSwapChain();
+@@ -81,6 +82,7 @@
+   bool SetupSwapChainImages();
+   void DestroySwapChainImages();
+ 
++  void DiscardLostSurface(VkResult result);
+   void DestroySurface();
+ 
+   struct SwapChainImage
