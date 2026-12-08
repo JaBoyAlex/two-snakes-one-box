@@ -2110,6 +2110,16 @@ Directly decoding the first shared packet could fail with Direct3D pose workers.
 
 In the timing comparison, the GPU transfer run drew 159.59 frames/s and the CPU-upload control drew 160.35 on the 2,560 × 1,440 offscreen target. GPU sharing lowered the sampled median compositor draw time on the GPU from 69 to 35 μs in this pair. Both runs retained all 960 originals, held normal game speed and matched all 555 sampled player states and 36.06 aligned seconds of DSP audio. The GPU run missed 77 pose deadlines and the CPU-upload run missed 55. All misses were in the first 60 originals. These measurements used two physical i5-11400 cores and covered one Heliport gameplay replay per transport. Display delivery through a full Direct3D route and older physical graphics cards still need verification.
 
+#### Preserving original frames after a pose worker exits
+
+The private replay supervisor signals an unexpected departure after the worker's process exits. A clean shutdown signals as soon as the worker leaves the command-reading loop, ahead of graphics teardown. The graphics packet ring can then reuse slots without waiting for that worker. The compositor stops reading its queued poses and isolates keyed-mutex errors to the affected GPU lane. Original frames keep their existing guest-clock deadlines, and any surviving pose worker still contributes to the schedule.
+
+A Heliport fault-injection run stopped the second Direct3D 11 worker while it held a shared texture lock at pose 280. The compositor kept all 960 originals and drew no further poses from that worker after observing the exit. Over the remaining 676 originals it drew 671 poses from the surviving worker, for 119.43 offscreen draws/s.
+
+When both workers were stopped while holding their locks, the compositor drew the final 669 originals at 59.96 draws/s with no additional poses. Both injected runs completed the route with native dispatch and zero interpreter fallback. They matched all 555 player-state samples and at least 35.96 aligned seconds of DSP audio against a run with both workers active. The command publisher completed its 960-frame capture in all three runs. The trials used a 1440p offscreen target and two physical cores on the i5-11400.
+
+An early clean shutdown initially filled the command queue while the supervisor waited for the process to finish tearing down. With the worker signalling as it relinquishes command slots, the publisher completed all 960 packets, and the first worker rendered all 960 frames. The compositor kept all originals and drew 643 additional poses after the second worker detached, for 117.64 draws/s over that interval. It matched all 555 player-state samples and 36.13 aligned DSP seconds against the control. The longest submission gap reached 92.81 ms shortly after detachment. This test measured offscreen recovery and leaves the teardown stall open.
+
 #### Keeping GPU-composited poses out of elevator camera cuts
 
 The private elevator pipeline now publishes camera cuts when the compositor's cut guard is enabled. The producer can do this with the diagnostic CSV disabled. The compositor admits intermediate poses only after a valid camera sample and keeps the preceding original across a mapped cut or long guest-time gap. The workers can use the same original timestamps to skip handing off poses the compositor will discard.
