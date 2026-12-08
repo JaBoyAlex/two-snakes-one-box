@@ -704,6 +704,8 @@ The updated package also booted both discs from a separate copy of actual dev.77
 
 The Windows and source archives are staged locally. Dev.77 remains the public download. Clean-account installation, the reported older hardware and the full gameplay release gates remain open.
 
+The installed dev.285 runtime replayed the Ocelot introduction and the Disc 2 pursuit on two physical cores of the local Core i5-11400. Separate threads raised Ocelot's Direct3D 11 game speed from 83.22–83.67% to 91.43–97.82%. Shared threads used 24–26% less process CPU over matched game time in the OpenGL pursuit, where all native runs held 98.64–100.21% game speed. One Separate pursuit run had a different audio sequence. Native and JIT traces both reproduced the pursuit's held image while GX kept copying to another framebuffer. Separate remains the default. Original console framebuffer selection and performance on the reported older hardware remain unverified. [Threading measurements](PERFORMANCE.md#dev285-threading-on-direct3d-11-and-opengl)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
