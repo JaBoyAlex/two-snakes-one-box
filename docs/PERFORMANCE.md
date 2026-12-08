@@ -2337,6 +2337,16 @@ All four scaled replays held 100% median game speed and exited with native dispa
 
 With the scale setting omitted, the updated Vulkan path returned to 1× and drew 163.42 images/s during the same combat window. It matched all 960 original image hashes and 35.841 aligned seconds of DSP audio against the earlier 1× control, reached the victory cut on the same guest tick and withheld extra renders from that frame onward.
 
+#### Sharing original high-resolution frames on Direct3D 11
+
+The private recorder retains the selected original XFB until it publishes the frame number. It can then copy that texture into a separate six-slot GPU pool on the same adapter. The recorder uses the full-resolution CPU path when the pool cannot accept the copy. The compositor waits for the selected original to become ready and retires its texture after submission.
+
+A matched Ocelot victory pair ran at 3× on three physical i5-11400 cores with the local RTX 3060 Ti and Direct3D 11 feature level 10.0. The trial delivered 959 of 960 originals through shared GPU textures. The one deliberately forced CPU fallback matched the control's frame hash. All 17 sampled original pixel digests matched the CPU control, and those same 17 shared textures passed the compositor pixel checks. The runs matched the victory tick, 498 player-state samples and 35.905 aligned seconds of DSP audio. They matched 907 original framebuffer timestamps, with the remaining timestamps differing by at most 4.261 ms. Both kept all 960 originals and held 100% median game speed.
+
+Measured wall time inside the original-frame transfer calls fell from 437.05 to 249.00 ms in the audited pair. Offscreen combat output was 161.70 versus 161.83 draws/s. The 95th-percentile interval fell from 7.51 to 6.28 ms. The CPU buffer retains capacity for full-resolution fallback images.
+
+With original-frame sharing requested on Vulkan at 2×, the runner used the CPU path for all 960 originals. It matched all original image hashes, 498 player-state samples, the cutscene tick and 35.873 aligned seconds of DSP audio against the earlier Vulkan control. The Direct3D pose workers continued rendering extra images during combat. The tests cover the local adapter and offscreen compositor.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
