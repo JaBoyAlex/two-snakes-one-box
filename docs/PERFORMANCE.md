@@ -2451,6 +2451,14 @@ In a matched 2,400-frame pursuit pair with one pose worker on three physical i5-
 
 Both runs submitted all 2,400 original frames, matched their hashes, matched 1,024 player-state samples and 54.161 aligned seconds of DSP audio, and replayed all 6,071 controller polls with zero tick difference or port mismatches. They resumed extra draws at the same frame and averaged 119.7 offscreen draws/s after the return. The lowest measured game speed during the cut improved from 90.91% to 92.34% in this pair. A separate pair enabled command and pixel auditing. All 2,400 command packet payload hashes matched after excluding the host enqueue timestamps. Eleven sampled extra renders matched pixel digests, two before the cut and nine after the return. Recording cost and physical display pacing remain open.
 
+#### Repeated short reads in the pursuit recorder
+
+A private trial reused verification of repeated non-dynamic snapshot reads under 128 bytes that fit in a single page. The snapshot is immutable for a packet. A write of immediate data invalidates previously verified reads on the affected pages. The recorder still compares ranges that cross a page boundary and processes dynamic reads normally.
+
+In a matched 2,400-frame pair with packet and pixel auditing enabled, the trial reused 22.26 million comparisons and reduced exact range comparisons from 44.44 million to 22.18 million. Total snapshot resolution time fell from 2.199 to 2.078 seconds. During the cut and load, game-process CPU time was 858 and 862 ms per guest second, respectively. Each run had four of 98 speed samples below 95%. Both averaged 119.1 offscreen draws/s before the cut and 119.7 after gameplay returned. Keep the previous recorder as the baseline pending a measurable game-speed benefit.
+
+Each replay matched all 2,400 original image hashes and command payload hashes, all 11 sampled extra-render pixel digests, 1,024 player-state samples, 6,071 controller polls and 54.257 aligned seconds of DSP audio. Both resumed extra scene renders on the same frame. Physical display pacing remains open.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
