@@ -2281,6 +2281,8 @@ The late elevator window before the Heliport room change covered originals 60–
 
 A seven-second synthetic DXGI probe confirmed 2560 × 1440 at 165 Hz and an unobscured test window that left focus unchanged. Desktop Duplication and swapchain statistics provided no display samples, including with a temporary display power request. This leaves screen delivery of the verified handoff unmeasured.
 
+On a later check, the interactive Windows session exposed an unobscured corner on the same 165 Hz primary monitor. A six-second flip-sequential probe submitted 782 frames without taking focus or reporting occlusion. Desktop Duplication, DXGI frame statistics and DXGI media statistics returned zero displayed frame IDs. Flushing DWM at the end yielded no display IDs. The measured count covers application submissions. [DXGI frame statistics](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-getframestatistics)
+
 #### Skipping transfers for poses the compositor already retired
 
 The private Direct3D 11 pose worker can now check the compositor's shared retirement cursor before copying a pose texture. It still decodes the entire packet and applies its graphics state. If the compositor has already moved past that slot, the worker skips the transfer and publication for that pose.
@@ -2354,6 +2356,14 @@ The private compositor creates a paging-file-backed shared mapping with reserved
 In a matched 3× Direct3D 11 victory replay, the 835.32 MiB mapping committed 0.29 MiB at startup and 8.16 MiB by the end, compared with 835.32 MiB throughout the control. Both transported 959 originals on the GPU and forced the same original through a full-resolution CPU copy. They matched that copy's hash, all 17 sampled original pixel digests, 498 player-state samples and 35.777 aligned seconds of DSP audio. Both entered the cutscene on the same guest tick. The 95th-percentile combat submission interval was about 6.3 ms in both runs. Aggregate time in source transfer calls was 251.11 ms in the control and 257.50 ms with on-demand commitment.
 
 The 2× Vulkan fallback committed 84.29 MiB of its 371.26 MiB mapping after carrying all 960 originals through the CPU path. It matched all original image hashes, 498 player-state samples, the victory tick and 35.873 aligned seconds of DSP audio against the previous full-commit run. The figures measure shared mapping commitment on the local Windows system.
+
+#### Sharing Vulkan originals with the Direct3D compositor
+
+The private Vulkan producer can now import the original-frame pool's Direct3D 11 textures from the same adapter. It submits the copy with keyed-mutex synchronization when the required Windows extensions are available. The scaled CPU transfer remains available for frames the GPU path cannot accept. [Vulkan Win32 keyed mutex](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_win32_keyed_mutex.html)
+
+In a matched 2× Ocelot victory pair, the Vulkan producer shared 958 of 960 originals directly. Both CPU fallback frames, including one forced fallback, matched their original image hashes in the control. The pair also matched 17 sampled GPU image digests, 498 player-state samples, the cutscene tick and 35.873 aligned seconds of DSP audio. The control and trial matched 902 original framebuffer timestamps. The remaining timestamps differed by at most 2.852 ms. Both preserved all original submissions and exited with native dispatch and zero interpreter fallback.
+
+Wall time inside original transfer calls fell from 330.42 to 107.91 ms. Committed shared framebuffer memory fell from 84.29 to 7.29 MiB. Combat averaged 163.41 and 163.15 offscreen draws/s respectively, with 95th-percentile draw intervals of 6.75 and 6.58 ms. Both held 100% median game speed. The comparison used the local RTX 3060 Ti and three physical i5-11400 cores.
 
 #### Cargo Dock skipped draws and sustained speed
 
