@@ -2118,7 +2118,20 @@ A Heliport fault-injection run stopped the second Direct3D 11 worker while it he
 
 When both workers were stopped while holding their locks, the compositor drew the final 669 originals at 59.96 draws/s with no additional poses. Both injected runs completed the route with native dispatch and zero interpreter fallback. They matched all 555 player-state samples and at least 35.96 aligned seconds of DSP audio against a run with both workers active. The command publisher completed its 960-frame capture in all three runs. The trials used a 1440p offscreen target and two physical cores on the i5-11400.
 
-An early clean shutdown initially filled the command queue while the supervisor waited for the process to finish tearing down. With the worker signalling as it relinquishes command slots, the publisher completed all 960 packets, and the first worker rendered all 960 frames. The compositor kept all originals and drew 643 additional poses after the second worker detached, for 117.64 draws/s over that interval. It matched all 555 player-state samples and 36.13 aligned DSP seconds against the control. The longest submission gap reached 92.81 ms shortly after detachment. This test measured offscreen recovery and leaves the teardown stall open.
+An early clean shutdown initially filled the command queue while the supervisor waited for the process to finish tearing down. With the worker signalling as it relinquishes command slots, the publisher completed all 960 packets, and the first worker rendered all 960 frames. The compositor kept all originals and drew 643 additional poses after the second worker detached, for 117.64 draws/s over that interval. It matched all 555 player-state samples and 36.13 aligned DSP seconds against the control. The longest submission gap reached 92.81 ms shortly after detachment.
+
+#### Deferring Direct3D teardown after a worker detaches
+
+Two instrumented Heliport controls reproduced the detachment hitch. The longest Direct3D flush blocked the compositor for 34.19 and 63.03 ms in the first half-second after detachment. The candidate still retires the worker from the command ring immediately. It waits on an event before destroying its graphics device, then resumes teardown after the compositor finishes. A bounded wait also lets the worker exit if the supervisor disappears.
+
+At 1440p offscreen with two physical cores and Direct3D feature level 10.0, both replay orders reduced the largest gap in the first half-second after detachment.
+
+| Replay order | Longest submission gap, immediate / deferred | Longest original-frame gap, immediate / deferred | Longest flush, immediate / deferred |
+| --- | ---: | ---: | ---: |
+| Immediate first | 43.11 / 14.99 ms | 43.16 / 19.21 ms | 34.19 / 5.01 ms |
+| Deferred first | 67.26 / 17.14 ms | 70.46 / 23.24 ms | 63.03 / 4.96 ms |
+
+All four replays retained 960 original frames and kept the surviving worker near 119 draws/s after detachment. Each pair matched all 555 player-state samples and at least 32.38 aligned seconds of DSP audio. The deferred-first replay had two of 58 guest-speed samples below 95%. The parked worker used 63–78 ms of sampled thread CPU time over about 11 seconds. It retained its graphics allocations until teardown. Monitor pacing and the cost of retaining those allocations on older GPUs remain open.
 
 #### Keeping GPU-composited poses out of elevator camera cuts
 
