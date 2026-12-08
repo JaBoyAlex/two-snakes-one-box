@@ -3528,7 +3528,9 @@ The early elevator capture contained 170 intervals between originals 60 and 840 
 
 A private compositor trial compared each eligible pose byte for byte with the following original, including its image layout. When the pose matched the following original and differed from the preceding original, the compositor skipped that submission. With the same long-gap rule enabled in both runs, the control submitted 289 such copies. The trial deferred 275 copies at matching source positions and submitted zero. It retained all 467 distinct intermediate images from the control and submitted 12 more. Both runs submitted the same 960 original image hashes in order, reached Heliport with zero interpreter fallback, and matched their full 66.57-second aligned DSP overlap.
 
-The trial's desktop capture lost access to the output window, so its result verifies the images and timing submitted by the compositor. A visible comparison and identification of camera cuts where the worker produces a distinct image are still needed.
+The first trial's desktop capture lost access to the output window. A retest on the 165 Hz display captured every submitted frame ID over originals 60 through 840. It confirmed 166 deferrals and zero early copies, compared with 167 early copies in the earlier desktop-sampled control. The retest displayed all 781 originals and 477 distinct intermediate renders. Their hashes matched the corresponding renders in the control. Two additional control renders were absent from the retest submissions and fell outside the deferral rule. Over the 22.57-second interval, desktop frame IDs fell from 1,554 to 1,370 while distinct image changes stayed near 50 per second.
+
+The retest submitted all 960 matching original hashes, reached Heliport with zero interpreter fallback and matched 67.62 aligned DSP seconds against the compositor's control run. Identifying hard cuts where the worker produces a distinct intermediate image remains open.
 
 #### JIT compilation during the elevator transition
 
