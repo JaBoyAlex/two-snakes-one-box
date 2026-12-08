@@ -2277,6 +2277,8 @@ The original-cadence replay recorded 8,143 polls. The high-refresh replay consum
 
 On three physical i5-11400 cores with Direct3D 11 feature level 10.0, the 1440p offscreen compositor drew 153.49 images/s after the first 60 Heliport originals. The original-cadence control drew 58.84 images/s. Across the full capture, original submission spacing at p95 was 20.93 ms with the extra draws and 18.52 ms in the control. The largest original submission gap with extra draws was 133.24 ms. Both exited with native dispatch and zero interpreter fallback.
 
+The late elevator window before the Heliport room change covered originals 60–561 after excluding capture startup. Across the recorded-input pair and the subsequent worker comparisons, the five three-core runs with extra poses drew 151.82–154.14 images/s, with a 7.71–10.37 ms 95th-percentile draw interval. The two single-worker runs on two cores each drew 111.59 images/s, with an 11.97–12.48 ms 95th-percentile interval. The original-cadence control drew 59.05 images/s with an 18.55 ms 95th-percentile interval. Every replay still had three draw gaps over 50 ms late in the elevator sequence. The largest was 67.17–109.48 ms in the three-core high-refresh runs and 97.51 ms in the original-cadence control. These logs cover offscreen submissions leading up to the room change, including camera cuts.
+
 A seven-second synthetic DXGI probe confirmed 2560 × 1440 at 165 Hz and an unobscured test window that left focus unchanged. Desktop Duplication and swapchain statistics provided no display samples, including with a temporary display power request. This leaves screen delivery of the verified handoff unmeasured.
 
 #### Skipping transfers for poses the compositor already retired
