@@ -2209,6 +2209,14 @@ Both completed all 960 original frames and matched all 960 image hashes and 68.0
 
 A repeat of the control enabled the producer's graphics spans. The source gap took 140.50 ms. The same compile sequence occupied 58.72 ms, and the recorded framebuffer copy and readback occupied a separate 1.52 ms. The trace leaves 80.25 ms outside those measured spans. The repeat matched all 960 original image hashes and 67.91 aligned seconds of DSP audio against the control. All three replays started from the saved checkpoint. The size of the compile burst during uninterrupted play remains unverified.
 
+#### Original frame delivery from power-on to Heliport
+
+An isolated Windows run started Disc 1 from New Game and replayed the recorded Cargo Dock inputs on Very Easy. It used the original game clock, shared CPU and video threads, and headless Vulkan at 3× internal resolution. The game went through Continue, took the elevator, and accepted movement in Heliport after the opening Codec conversation without loading a save state.
+
+The presenter recorded 27,621 new framebuffers. The final Heliport window contained 494 new framebuffers over 8.22 seconds and averaged 59.94 new frames/s at the original game speed. The run shut down normally with native dispatch and zero interpreter fallback steps. The cache trace showed five cache clears before the first framebuffer. Its writer replaced the separate compile trace at shutdown.
+
+A repeat with separate trace files logged 24,201 compile calls and the same five startup cache clears. Before the scheduled elevator attempt, it compiled 2,211 distinct addresses also present in the 3,049-address post-restore burst. The second replay was detected by a guard in the Dock and ended at the Continue screen without reaching Heliport. The comparison shows that many of the addresses from the restored run can already have compiled earlier in a fresh game. It leaves the size of the post-arrival burst in uninterrupted play unresolved.
+
 #### Rendering extra frames during the Ocelot fight
 
 The private runner admits extra draws in the Ocelot encounter only while the gameplay camera is active, the player is alive and two recent original copies supplied fresh poses. The initial room-only check allowed 11–22 extra draws after the player's health reached zero because the room ID persisted during defeat. The new check evaluates the camera and player again immediately before the additional draw.
