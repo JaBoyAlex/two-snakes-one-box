@@ -4221,6 +4221,19 @@ Two opposite-order pairs at normal process priority compared Default and Reduced
 
 In the slowest Reduced run, the guest advanced 1.15 seconds across a 5.93-second window. The emulation thread was ready in 212 of 419 snapshots, and the video thread was ready in 221. The Vulkan submission thread was waiting in 386 snapshots. The two Reduced runs matched 9.30 contiguous seconds of aligned DSP audio, and the two Default runs matched 3.81 seconds. All four replays exited normally with native dispatch and zero interpreter fallback. The launcher setting now explains when to return to Default polling after trying Reduced.
 
+#### Exact no-work checks in the video loop
+
+A diagnostic runner skipped calls to pull queued video requests, flush vertices and refresh the framebuffer peek cache only when each routine's existing checks would return without doing work. Both variants used the same executable, original game clock and standard wakeup policy. Two opposite-order pairs per scene shared warmed shaders and ran offscreen on an RTX 3060 Ti with one logical processor on each of two i5-11400 cores. Tower A ran at 4× on Direct3D 11 below normal priority. The Disc 2 pursuit ran at 1× on Vulkan with normal priority and no added CPU workload.
+
+| Replay and order | Process CPU ms per guest second, control → trial | Sustained guest speed, control → trial | Maximum VBlank interval, control → trial |
+| --- | ---: | ---: | ---: |
+| Tower A, control first | 1,601 → 1,933 | 99.47% → 99.38% | 93.23 → 69.01 ms |
+| Tower A, trial first | 1,939 → 1,658 | 48.68% → 97.16% | 615.57 → 98.29 ms |
+| Pursuit, control first | 434 → 491 | 97.30% → 88.44% | 72.19 → 118.88 ms |
+| Pursuit, trial first | 477 → 870 | 67.45% → 20.17% | 438.23 → 1,197.08 ms |
+
+The CPU figures cover 8.81 matched guest seconds in Tower A and 2.10 in the pursuit. Tower A matched the entire aligned DSP overlap in both pairs, with at least 12.02 seconds of audio. The pursuit controls matched 16.50 aligned seconds. The trial-first pair matched 6.01 seconds, and the control-first pair matched 1.76 contiguous seconds. All eight replays exited normally with native dispatch and zero interpreter fallback steps. The slow controls show substantial run-to-run variability, and both Vulkan comparisons showed higher CPU cost and longer VBlank gaps with the trial. The optimization was dropped.
+
 #### Offscreen OpenGL pacing on Windows
 
 The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.
