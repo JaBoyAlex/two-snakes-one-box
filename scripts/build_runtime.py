@@ -64,6 +64,7 @@ PATCH_PREREQUISITES = {
     'recompcore-headless-vulkan-frame-resources.patch': ('recompcore-headless-vulkan-submit.patch',),
     'recompcore-twin-snakes-codec-shortcut.patch': (
         'recompcore-gamepad-bindings.patch', 'recompcore-empty-gamepad-config.patch'),
+    'recompcore-auto-gamepad-port-one.patch': ('recompcore-twin-snakes-codec-shortcut.patch',),
     'recompcore-win32-fullscreen.patch': ('recompcore-win32-window-teardown.patch',),
     'recompcore-twin-snakes-controller-port.patch': ('recompcore-win32-fullscreen.patch',),
     'recompcore-win32-focus-speed.patch': ('recompcore-twin-snakes-controller-port.patch',),
@@ -145,6 +146,7 @@ def main():
     apply_patch(source, 'moderngekko-report-async-boot-failure.patch')
     apply_patch(source, 'moderngekko-d3d-shader-seed-feature-level.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-codec-shortcut.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-auto-gamepad-port-one.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-count-new-render-fps.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-recovery.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-local-rtc.patch')

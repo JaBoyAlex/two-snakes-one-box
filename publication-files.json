@@ -56,6 +56,7 @@
   "patches/moderngekko-windows-headless-opengl.patch",
   "patches/moderngekko-windows-utf8-paths.patch",
   "patches/moderngekko-windows-per-monitor-dpi.patch",
+  "patches/recompcore-auto-gamepad-port-one.patch",
   "patches/recompcore-auto-gamepad.patch",
   "patches/recompcore-cache-bat-translation.patch",
   "patches/recompcore-cache-dispatch.patch",
