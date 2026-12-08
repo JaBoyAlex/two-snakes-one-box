@@ -739,6 +739,16 @@ The exact dev.300 and dev.285 runners replayed the Disc 1 Ocelot introduction at
 
 At Normal and Below normal process priority, a dev.300 diagnostic build located the two-core Direct3D 11 slowdown at the emulation thread's wait for queued graphics work. Those waits rose to 234–245 ms per wall second during two-second windows below 90% speed. Direct3D 11 texture-map time stayed in the same range as faster windows. Both replays matched their aligned DSP audio and shut down normally. In the polling follow-up, each of the two threads was ready to run in substantially more snapshots during one slower default run, limiting the comparison with Reduced polling. The reason the video thread took longer to finish in the queue trace remains open. [Graphics queue measurements](PERFORMANCE.md#direct3d-11-graphics-queue-waits)
 
+## Windows dev.309 runtime compatibility candidate
+
+The staged Windows ZIP was built from commit `75d8d9a`. It includes the Direct3D 11 texel-upload compatibility fix and the inlined empty video request check. The source audit matched 40 pinned dependency checkouts, 112 patched files and all four packaged executables. The source companion includes the 155 allowlisted project files. The nine shader-cache files passed bytecode and hash checks for Shader Models 4.0, 4.1 and 5.0, with 81 shaders per model.
+
+RecompLauncher's installer component selected the Windows ZIP from a local catalog, verified the digest, installed all 11,584 indexed files and discovered Easy Setup. Its update component replaced dev.77 with the same archive, verified all updated files and preserved four player files byte for byte.
+
+Fresh Easy Setup on Windows 11 took 77.6 seconds, repeat setup took 4.8 seconds, and reversed discs returned code 20. Disc 1 booted with Direct3D 11 using the saved `960x720` value at 1×, and it also booted in OpenGL. Disc 2 booted in Vulkan. Each run reached at least 80 offscreen presents and shut down normally with native dispatch and zero interpreter fallback steps. Play rejected a deliberately damaged Disc 2 cache with code 27. Easy Setup repaired it in 7.4 seconds, preserving the native module, settings and card save, and Disc 2 booted again.
+
+The updated launcher then loaded an isolated copy of dev.77 prepared data and reached 92 Vulkan presents on each disc at the original 486 MHz guest clock. Both runs exited normally with native dispatch and zero interpreter fallback steps. The prepared record, settings, saved controller binding and card save remained byte-identical. Both archives are staged locally. These tests used isolated directories on the existing Windows account. A separate clean-account test and direct validation on the reported older hardware remain open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
