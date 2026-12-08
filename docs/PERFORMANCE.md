@@ -2229,6 +2229,10 @@ A power-on smoke run with the reconstructed targets completed all 121 recorded c
 
 A separate Direct3D 11 checkpoint replay verified both the Dock and Heliport room IDs with the same observer. On two physical cores, it completed all 960 original frames, matched their image hashes and 67.59 aligned seconds of DSP audio against the reference, and drew 113.38 offscreen images/s after the first 60 Heliport originals. This verifies the room check through the transition on the checkpoint route.
 
+The full power-on replay using the reconstructed targets completed all 437 inputs without loading a save state. The observer verified Heliport and the final capture showed Snake moving there after the Codec. Of 399 commands with enforced targets, 398 began within one video field, with a 14.43 ms 95th-percentile delay. The final 3.94-second gameplay sample averaged 59.94 new framebuffers/s at original speed in headless 3× Vulkan with shared CPU and video threads. Shutdown recorded native dispatch and zero interpreter fallback steps.
+
+Of the 3,049 addresses in the checkpointed Heliport compile burst, 2,215 compiled before the elevator and another 793 compiled during the elevator and arrival sequence before the Heliport room ID appeared. Only one of those addresses compiled after the room change through the end of the fresh replay. The fresh run logged only the five startup cache clears. This run did not reproduce the post-arrival compile burst. The checkpoint comparison used Direct3D 11 at 1× with separate CPU and video threads on two physical cores, so the pair does not isolate the effect of the restore from the runtime settings.
+
 #### Rendering extra frames during the Ocelot fight
 
 The private runner admits extra draws in the Ocelot encounter only while the gameplay camera is active, the player is alive and two recent original copies supplied fresh poses. The initial room-only check allowed 11–22 extra draws after the player's health reached zero because the room ID persisted during defeat. The new check evaluates the camera and player again immediately before the additional draw.
