@@ -3261,6 +3261,14 @@ A private follow-up skipped the vertex flush and framebuffer peek-cache refresh 
 
 The trials skipped 212,132 and 272,144 empty passes. Across the measured route intervals, graphics drains took 33–86 ms per replay while CPU lead-limit waits took 1.83–2.23 seconds. All four held 100.00–101.26% guest speed during the late section, matched all 960 player samples and at least 34.78 aligned seconds of DSP audio, and exited normally with zero interpreter fallback steps. Image hashes differed on one to four shared frames in each comparison, including three differences between the controls. Skipping the empty passes did not reduce measured video-thread CPU time, and the largest original-frame gap grew in both orders. The trial stays private.
 
+#### Queue depth during the guest-idle waits
+
+A follow-up sampled one in 32 guest-idle waits to cover the route without filling the trace buffer. In the slower control, the runtime waited 0.793 seconds across 7,678 calls. Of 241 samples, 217 started with more than eight 32-byte gathers pending and ended with the graphics read pointer advanced. They accounted for 95.9% of the sampled wait time. The queue still had pending work on exit in samples that accounted for 91.7% of the measured time. The samples establish that most of this wait occurred with actual FIFO work pending. They cover a shorter episode than the earlier runs with several seconds of sustained drains.
+
+The same two-core Dock profile compared retaining the polling grace against the existing wait in opposite orders. The trial changed total graphics drain time from 0.793 to 0.057 seconds in the first pair and from 0.052 to 0.090 seconds in reverse order. All four still spent 2.40–2.79 seconds waiting at the CPU lead limit. Late video-thread CPU cost fell from 672 to 647 ms per guest second and from 666 to 593 ms. Late game speed moved from 89.40% to 88.18% and from 87.34% to 90.46%. The tests used the same scheduled CPU bursts. Actual background scheduling varied across runs.
+
+All four completed the 960-frame route, matched every player-state sample and its guest tick, and matched at least 33.57 aligned seconds of DSP audio. All exited normally with native dispatch and zero interpreter fallbacks. Shared image hash differences also occurred between controls. The higher cost of waiting at the CPU lead limit and the variation in sustained speed leave the polling change private.
+
 #### Delaying the start of Dock midpoint replay
 
 Two opposite-order pairs enabled verified texture comparisons in both configurations. The trial started a midpoint packet at least 4 ms after its original packet's timestamp. The control started as soon as the packet was ready. Both used the same four-core allocation, scheduled CPU bursts, and an offscreen consumer that drained both lanes immediately.
