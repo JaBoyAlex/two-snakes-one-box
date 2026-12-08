@@ -2594,6 +2594,18 @@ Both producers restarted capture one original after Heliport appeared, completed
 
 Direct3D matched all 2,400 original image hashes from the six-core Direct3D run and replayed all 7,675 polls. OpenGL and Direct3D matched all 576 sampled player states, both room ticks, all 7,610 polls that OpenGL reached and 67.461 aligned seconds of DSP audio. Across backends, 1,106 of 2,400 original hashes matched. All ten common sampled midpoint hashes matched. Both shut down with native dispatch and zero interpreter fallback. Older physical hardware and display delivery for these runs remain unverified.
 
+#### Original framebuffer differences across Direct3D and OpenGL
+
+A repeat of the two-core replay sampled 20 originals at identical guest ticks across the Dock, elevator cutscene and Heliport. Both producers supplied 512 × 448 packed YUV with identical stride. The replay again matched 1,106 of 2,400 full-frame hashes. In the 20 byte-level comparisons, 11 frames matched exactly and 1,151 of the 1,181 differing source bytes were one level apart. For the remaining sample differences, the largest luminance and chroma deltas were seven and two levels, respectively.
+
+Decoding the samples with the compositor's color conversion gave 1,497 differing pixels out of 4,587,520, about 0.033%. Three pixels differed by more than eight levels in any RGB channel, with a maximum difference of ten. The samples establish the size of the pixel differences in this replay. Higher internal scales and other scenes need separate image checks.
+
+#### OpenGL shader cache during the elevator cutscene
+
+The OpenGL pixel-audit replay used a cache from the pursuit route. An asynchronous shader compiler thread used about 141 ms of CPU in the sampled interval around the largest speed dip. A repeat used the completed shader cache from the same Dock-to-Heliport route. Both used the same runner, renderer settings, controller replay and two-core affinity limit. The specialized shader cache grew from 1.31 to 2.73 MB in the first replay and stayed at 2.73 MB in the repeat.
+
+Recorded CPU time in the game's shader compiler workers fell from 500 to 109 ms across the replay. The lowest game-speed sample rose from 75.62% to 97.64%. The three samples below 95% during the cut no longer occurred in the repeat. Both matched all 2,400 original hashes, all 20 sampled original frame buffers, 576 player samples, the room ticks, common controller polls and 67.845 aligned seconds of DSP audio. Both recorded native dispatch and zero interpreter fallback. This comparison verifies a warmed route on the local GPU. First-visit performance still needs work.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
