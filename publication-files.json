@@ -46,6 +46,7 @@
   "patches/moderngekko-d3d-shader-seed-feature-level.patch",
   "patches/moderngekko-direct3d11-settings.patch",
   "patches/moderngekko-disc-pair.patch",
+  "patches/moderngekko-graphics-config-compatibility.patch",
   "patches/moderngekko-no-empty-mod-hooks.patch",
   "patches/moderngekko-skip-duplicate-game-inspection.patch",
   "patches/moderngekko-title-game-speed.patch",

@@ -53,6 +53,7 @@ PATCH_PREREQUISITES = {
     'moderngekko-windows-per-monitor-dpi.patch': ('moderngekko-windows-utf8-paths.patch',),
     'moderngekko-skip-duplicate-game-inspection.patch': ('moderngekko-disc-pair.patch',),
     'moderngekko-cache-asset-relative-paths.patch': ('moderngekko-windows-asset-hash.patch',),
+    'moderngekko-graphics-config-compatibility.patch': ('moderngekko-direct3d11-settings.patch',),
     'moderngekko-automation-throttle-clock.patch': ('moderngekko-automation-guest-ticks.patch',),
     'moderngekko-automation-pad-sequence.patch': ('moderngekko-automation-pad-fields.patch',),
     'moderngekko-automation-live-input-status.patch': (
@@ -127,6 +128,7 @@ def main():
     apply_patch(source, 'moderngekko-skip-duplicate-game-inspection.patch')
     apply_patch(source, 'moderngekko-automatic-display.patch')
     apply_patch(source, 'moderngekko-direct3d11-settings.patch')
+    apply_patch(source, 'moderngekko-graphics-config-compatibility.patch')
     apply_patch(source, 'moderngekko-title-render-fps.patch')
     apply_patch(source, 'moderngekko-windows-per-monitor-dpi.patch')
     apply_patch(source, 'moderngekko-create-shader-cache.patch')

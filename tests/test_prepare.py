@@ -439,7 +439,7 @@ class PrepareTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertNotIn('--status-dir', run.call_args.args[0])
             self.assertNotIn('--automation-dir', run.call_args.args[0])
-            (data / 'user/config.ini').write_text('performance_report=true\nbackend=D3D\nresolution=640x528\n',
+            (data / 'user/config.ini').write_text('performance_report=true\nbackend=Direct3D 11\nresolution=640x528\n',
                                                   encoding='utf-8')
             core_settings = data / 'user/Config/Dolphin.ini'
             core_settings.parent.mkdir()

@@ -57,7 +57,7 @@ RecompLauncher checks the GameCube disc ID before setup. The setup program check
 
 The two `role: disc` inputs each declare `check.ids` for `GGSEA4`. RecompLauncher's Launcher Support badge is reported separately from Easy Setup's validation. RecompLauncher's guide defers whole-image hashing for named multi-disc inputs. [RecompLauncher setup-input guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/SETUP-INPUTS.md)
 
-The Windows dev.21 runtime reads the Direct3D 11 choice from RecompLauncher’s Game Settings. For a standalone development build, the same choice is `backend = D3D` in `user/config.ini`. The first run with a new backend builds its shader cache.
+The Windows runtime reads the Direct3D 11 choice from RecompLauncher’s Game Settings. In a standalone development build, `backend = D3D`, `backend = D3D11` and `backend = Direct3D 11` all select the same backend in `user/config.ini`. The first run with a new backend builds its shader cache.
 
 Fresh game profiles on Windows default to separate CPU and video threads for the supported USA game. RecompLauncher exposes both modes under **Game Settings → Show Advanced Options → CPU and video threading**. For standalone, add `CPUThread = False` under `[Core]` in `user/Config/Dolphin.ini` to use a shared thread. Restart to apply the setting.
 
@@ -99,7 +99,7 @@ In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Au
 
 **Game Settings → Video → Real-time cutscene framing** defaults to **Original framing**. Choose **Full height** to reveal the picture behind the black bars in supported scenes. The game keeps its camera and subtitle positions. The standalone setting is `TwinSnakesFullHeightCutscenes = True` under `[Settings]` in `user/Config/GFX.ini`. Changes apply on the next launch.
 
-**Internal resolution** scales both dimensions of the GameCube's 640 × 528 embedded framebuffer. Game Settings shows the resulting framebuffer dimensions beside each scale. The `resolution=auto` option chooses an integer scale from the output area. Existing values such as `2560x1440` remain supported as setting keys. That value selects 4×, which uses a 2560 × 2112 embedded framebuffer. The game can draw into a smaller region of that buffer. Display mode and aspect ratio determine the size and shape on your screen.
+**Internal resolution** scales both dimensions of the GameCube's 640 × 528 embedded framebuffer. Game Settings shows the resulting framebuffer dimensions beside each scale. The `resolution=auto` option chooses an integer scale from the output area. Existing values such as `2560x1440` remain supported as setting keys. That value selects 4×, which uses a 2560 × 2112 embedded framebuffer. A saved `960x720` value uses 1×. The game can draw into a smaller region of that buffer. Display mode and aspect ratio determine the size and shape on your screen.
 
 The launcher allows one visible game per user across package folders. Setup and headless diagnostics use the lock for their own data directory. Close a running game before opening another package for interactive play.
 

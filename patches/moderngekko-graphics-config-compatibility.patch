@@ -1,0 +1,62 @@
+diff --git a/tools/frontend_config.cpp b/tools/frontend_config.cpp
+--- a/tools/frontend_config.cpp
++++ b/tools/frontend_config.cpp
+@@ -35,7 +35,11 @@
+ }
+ 
+ std::string NormalizeGraphicsBackend(std::string value) {
+-  const std::string lower = Lower(Trim(std::move(value)));
++  std::string lower = Lower(Trim(std::move(value)));
++#ifdef _WIN32
++  if (lower == "d3d11" || lower == "direct3d 11")
++    lower = "d3d";
++#endif
+   if (lower == "vulkan")
+     return "Vulkan";
+   if (lower == "opengl" || lower == "ogl")
+@@ -201,6 +205,12 @@
+       config.dolphin_scale = option.dolphin_scale;
+       return config;
+     }
++  }
++
++  // Recover profiles saved with 960x720 at the native integer scale.
++  if (config.resolution == "960x720") {
++    config.dolphin_scale = 1;
++    return config;
+   }
+ 
+   // Dolphin also accepts exact raw EFB multiples even when they do not have a
+diff --git a/tests/frontend_config_test.cpp b/tests/frontend_config_test.cpp
+--- a/tests/frontend_config_test.cpp
++++ b/tests/frontend_config_test.cpp
+@@ -149,6 +149,29 @@
+                                  directory) != "SDL/9/Custom Controller")
+     return 12;
+ 
++#ifdef _WIN32
++  for (const char *name : {"d3d11", "Direct3D 11"}) {
++    direct3d_config.graphics_backend = name;
++    if (!moderngekko::frontend::SaveConfig(directory, direct3d_config, &error) ||
++        moderngekko::frontend::LoadConfig(directory, false).graphics_backend != "D3D")
++      return 15;
++  }
++  std::ofstream(directory / "config.ini") << "resolution=960x720\nbackend=Direct3D 11\n";
++#else
++  std::ofstream(directory / "config.ini") << "resolution=960x720\n";
++#endif
++  const auto legacy_resolution = moderngekko::frontend::LoadConfig(directory, false);
++  if (!legacy_resolution || legacy_resolution.dolphin_scale != 1 ||
++      legacy_resolution.resolution != "960x720")
++    return 16;
++#ifdef _WIN32
++  if (legacy_resolution.graphics_backend != "D3D")
++    return 17;
++#endif
++  std::ofstream(directory / "config.ini") << "resolution=960x721\n";
++  if (moderngekko::frontend::LoadConfig(directory, false))
++    return 18;
++
+   fs::remove_all(directory);
+   return 0;
+ }

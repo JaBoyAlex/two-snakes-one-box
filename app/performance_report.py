@@ -27,7 +27,8 @@ class Sample(NamedTuple):
 
 
 PAUSED = object()
-BACKENDS = {'vulkan': 'Vulkan', 'd3d': 'Direct3D 11', 'd3d12': 'Direct3D 12',
+BACKENDS = {'vulkan': 'Vulkan', 'd3d': 'Direct3D 11', 'd3d11': 'Direct3D 11',
+            'direct3d 11': 'Direct3D 11', 'd3d12': 'Direct3D 12',
             'ogl': 'OpenGL', 'opengl': 'OpenGL', 'metal': 'Metal'}
 
 
