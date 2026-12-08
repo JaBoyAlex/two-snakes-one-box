@@ -3506,6 +3506,18 @@ A private Windows data watchpoint followed one left-channel gain across seven mi
 
 Disassembly and a follow-up watch linked the native copy to the guest voice staging block. The follow-up captured six writes to the staging gain. In its first changed buffer, the mixer again wrote 23,173. The game then stored 23,197 in the staging block about 0.10 ms after the mix and copied 23,197 into the DSP block on the next pass. The trace follows one channel through the feedback path. The updates that choose the voice's pan and ramp before the first changed mix remain open.
 
+#### Scheduling the elevator gain ramp
+
+The next watchpoint pair traced the same voice's left-channel ramp through 15 staging writes, DSP input copies, and mixer write-backs per replay. Both applied a ramp of 41 gain units per sample for one 160-frame audio buffer. The game staged that ramp one approximately 5 ms buffer earlier at the wider GPU polling interval. The copy and mixer write-back ticks matched at the first divergent ramp. The pair differed across 40 consecutive DMA blocks, about 10 ms of PCM. This measures one timing difference at cutscene entry. Earlier captures also showed longer audio differences.
+
+An original-frame replay at the 8,000-cycle limit matched all 45 ramp writes and their guest ticks against the earlier-ramp replay with the midpoint renderer. It staged a gain change from 16,613 to 23,197 and used a ramp of 41 for the next 160 samples. The original-frame run and the later-ramp replay differed across the same first 40 DMA blocks and again after entering Heliport. Both ramp timings have now occurred at the 8,000-cycle limit. The earlier timing also occurs on the original-frame path.
+
+#### Holding original frames in the timed cutscene compositor
+
+A private 119.88 Hz offscreen pair ran the live Vulkan producer, midpoint worker, and timed compositor through the early elevator cutscene. Both runs used a 40 ms presentation reserve. The trial held the preceding original across all six gaps longer than 50 ms of guest time. The control skipped four of those slots and submitted repeated pictures in the other two. The longest original-frame interval remained about 1.28 seconds in wall time, matching the roughly 1.29-second guest interval.
+
+Both runs submitted all 960 originals and 479 distinct intermediate images. Readiness misses fell from nine to six. The median age of an original frame at submission was 40.35 ms in the control and 40.34 ms in the trial. All 960 original image hashes matched by capture order, as did 68.07 seconds of aligned DSP audio. Both runs reached Heliport and shut down with native dispatch and zero interpreter fallback steps. This comparison measures timed software submissions in one offscreen pair.
+
 #### JIT compilation during the elevator transition
 
 Two native Windows Vulkan replays sampled host instructions on cores outside the four-core replay limit. The roughly 71 ms gap showed the emulation thread in memory writes routed through the runtime, with the video thread waiting. The roughly 140 ms gap showed JIT analysis and code generation in both runs. Host suspension and timer jitter made these instruction samples unevenly spaced, so they identified functions for direct timing.
