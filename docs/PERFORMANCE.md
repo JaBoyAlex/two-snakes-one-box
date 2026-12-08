@@ -2459,6 +2459,14 @@ In a matched 2,400-frame pair with packet and pixel auditing enabled, the trial 
 
 Each replay matched all 2,400 original image hashes and command payload hashes, all 11 sampled extra-render pixel digests, 1,024 player-state samples, 6,071 controller polls and 54.257 aligned seconds of DSP audio. Both resumed extra scene renders on the same frame. Physical display pacing remains open.
 
+#### Texture comparisons during the Disc 2 pursuit
+
+Two opposite-order pairs tested the SSE2 texture snapshot comparison previously measured on the elevator route. Each replay used the same 2,400-frame Disc 2 input, 2× OpenGL, one pose worker, three physical i5-11400 cores and the command and pixel audits. Each timed every 128th eligible equality check. The same 11,835 sampled checks covered 457.08 MB per replay. Their total time fell from 17.88 to 14.58 ms in the first pair and from 17.79 to 14.70 ms in reverse order.
+
+During the cut and loading interval, game-process CPU changed from 871 to 874 ms per guest second in the first pair and from 874 to 869 in reverse order. Speed samples below 95% fell from six to three in the first pair and totaled four in each reverse-order run. All those samples clustered between 15.56 and 16.78 guest seconds after the cut. The producer video thread used 383–452 ms of CPU per wall second in the surrounding 15.5–17 second window, up from 193–220 ms in the 10–12 second window. The comparison saved work in both pairs. Its effect on cutscene pacing varied, and the trial remains private.
+
+Both pairs matched all 2,400 original-frame and command-payload hashes and all 11 audited extra-render digests. All four runs matched 1,024 player-state samples, 6,071 controller polls, and at least 54.129 seconds of DSP audio after alignment. All resumed extra renders on the same frame and averaged about 119.7 offscreen draws/s after the return.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
