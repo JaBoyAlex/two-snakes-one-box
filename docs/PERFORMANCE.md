@@ -3540,6 +3540,14 @@ A private compositor trial flagged a change above 0.25 in any camera basis compo
 
 The windowed attempt logged the same 16 holds at submission. The desktop marker was obscured, leaving display verification open. Use `--camera-cut-ticks PATH_TO_TICKS` with `scripts/benchmark_frame_readiness.py` to model the hold at different refresh rates from a private capture. The file contains one cut's decimal guest-clock tick per line.
 
+#### Omitting midpoint readbacks at cutscene holds
+
+The original-frame producer published each guest timestamp before making its graphics packet available to the midpoint worker. This let the worker recognize the same long gaps and camera cuts as the compositor before capturing an image. The worker still applied the packet's memory updates and ran the full graphics command stream.
+
+In a paired 1× offscreen Vulkan replay, the trial omitted 22 output readbacks, covering all 16 camera holds and all six long gaps. Both workers executed and rendered all 960 packets. Every one of the 938 retained midpoint images matched the control's full image hash, including images the compositor passed over. Both runs submitted identical original images and reached Heliport with zero interpreter fallback. The aligned DSP overlap matched for 67.56 seconds.
+
+Worker replay and capture time summed to 75.35 ms in the control and 73.35 ms in the trial over the 22 held packets. Timing also varied across retained packets. This pair establishes image parity when the readbacks are skipped and leaves the end-to-end speed effect open.
+
 #### JIT compilation during the elevator transition
 
 Two native Windows Vulkan replays sampled host instructions on cores outside the four-core replay limit. The roughly 71 ms gap showed the emulation thread in memory writes routed through the runtime, with the video thread waiting. The roughly 140 ms gap showed JIT analysis and code generation in both runs. Host suspension and timer jitter made these instruction samples unevenly spaced, so they identified functions for direct timing.
