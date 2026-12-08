@@ -77,6 +77,7 @@ PATCH_PREREQUISITES = {
     'recompcore-fixed-dispatch-bounds.patch': ('recompcore-fixed-range-linking.patch',),
     'recompcore-trim-native-chunk-lookup.patch': ('recompcore-verified-virtual-code.patch',),
     'recompcore-fixed-fallback-lookup.patch': ('recompcore-trim-native-chunk-lookup.patch',),
+    'recompcore-jit-register-transactions.patch': ('recompcore-jit-register-locations.patch',),
     'recompcore-cache-bat-translation.patch': ('recompcore-cache-instruction-hook.patch',),
     'recompcore-opengl-cache-batch-limit.patch': ('recompcore-twin-snakes-cache-batching.patch',),
     'recompcore-twin-snakes-xfb-compatibility.patch': ('recompcore-twin-snakes-idle.patch',),
@@ -170,7 +171,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-jit-analysis-ranges.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-cache-dispatch.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-jit-move-ranges.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-jit-register-locations.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-jit-register-transactions.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-cache-bat-translation.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-cache-batch-limit.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-staging-fence-recovery.patch')
