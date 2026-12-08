@@ -2477,6 +2477,14 @@ The callback pair made the same 516,957 indexed transform loads and 573,607 vert
 
 Each pair matched all 1,024 sampled player states and replayed all 6,071 controller polls with no port mismatches. The native reference polls differed by at most 12 guest ticks from the original recording. The callback capture matched 53.937 aligned seconds of DSP audio against its native reference, and matched all 2,400 original image and packet hashes and 11 audited extra images against the earlier capture. Extra renders resumed on the same original frame.
 
+#### Repeated transform dependencies in the pursuit recorder
+
+The current pursuit replay records its indexed transform dependencies against the immutable frame snapshot. A prototype for reusing copies of immediately consumed transform bytes recorded zero eligible reads on this route. A second prototype targeted the active path. It keeps the first exact indexed transform dependency within one page and expires that entry whenever an immediate update touches that page. Each packet starts with a new cache generation. A compiled model using the same cache matched replay memory and emitted updates across 2.1 million operations, including overlapping writes, cross-page ranges and counter wrap.
+
+In a matched 2,400-frame pair with one pose worker on three physical i5-11400 cores, the trial skipped 3,513,645 of 6,780,488 eligible indexed reads. Exact comparisons in the snapshot worker fell from 44.44 million to 40.93 million and resolution time fell from 2.335 to 2.295 seconds. Game-process CPU during the cut and loading interval rose from 918 to 931 ms per guest second. Seven of 98 control speed samples and eight of 99 trial samples fell below 95%. Both replays averaged about 119.7 offscreen draws/s after the return. The dependency cache remains private because end-to-end timing did not improve in the pair.
+
+All 2,400 original-image and command-payload hashes matched, along with all 11 audited extra-render digests, 1,024 player-state samples, 6,071 controller polls and 54.033 aligned seconds of DSP audio. Both resumed extra draws on the same original frame.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
