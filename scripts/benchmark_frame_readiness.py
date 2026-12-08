@@ -2,7 +2,7 @@
 """Compare offscreen frame readiness with a fixed-refresh output schedule."""
 
 import argparse
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 import csv
 from dataclasses import dataclass
 from fractions import Fraction
@@ -53,9 +53,10 @@ def read_frames(path, *, timing_only=False):
 
 
 def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
-             allow_missing_poses=False, hold_gap_ticks=None):
-    """Select the closest pose in guest time, with optional holds across long gaps."""
+             allow_missing_poses=False, hold_gap_ticks=None, camera_cut_ticks=()):
+    """Select the closest pose in guest time, with holds across gaps and camera cuts."""
     subdivisions = pose_count + 1
+    camera_cuts = sorted(camera_cut_ticks)
     last_sequence = max((seq for lane, seq in frames if lane == 0), default=-1)
     if not 0 <= first_sequence < last_sequence:
         raise ValueError('the evaluation needs at least two consecutive native frames')
@@ -69,7 +70,9 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
                 if native.guest_tick <= previous_tick:
                     raise ValueError(f'native guest timestamps must increase at frame {sequence}')
                 interval = native.guest_tick - previous_tick
-                if hold_gap_ticks is not None and interval > hold_gap_ticks:
+                cut_index = bisect_right(camera_cuts, previous_tick)
+                crosses_cut = cut_index < len(camera_cuts) and camera_cuts[cut_index] <= native.guest_tick
+                if crosses_cut or (hold_gap_ticks is not None and interval > hold_gap_ticks):
                     held_endpoints.add(len(cadence))
                 else:
                     for lane in range(1, subdivisions):
@@ -267,6 +270,8 @@ def main():
                         help='preserve the refresh slots of missing poses and report them separately')
     parser.add_argument('--hold-original-gap-ms', type=float,
                         help='hold the earlier original across longer intervals of guest time')
+    parser.add_argument('--camera-cut-ticks', type=Path,
+                        help='text file of guest ticks at which to hold across camera cuts')
     parser.add_argument('--buffer-ms', type=float, action='append', help='startup buffer to simulate, repeatable')
     parser.add_argument('--margin-ms', type=float, default=0.75, help='time reserved before each refresh')
     parser.add_argument('--min-distinct-pose-coverage', type=float, metavar='PERCENT',
@@ -289,6 +294,9 @@ def main():
         if args.timing_only:
             parser.error('minimum distinct pose coverage requires image records')
     try:
+        camera_cut_ticks = ()
+        if args.camera_cut_ticks is not None:
+            camera_cut_ticks = tuple(map(int, args.camera_cut_ticks.read_text(encoding='ascii').split()))
         frames = read_frames(args.capture, timing_only=args.timing_only)
         if args.last_sequence is not None:
             if (0, args.last_sequence) not in frames:
@@ -298,7 +306,7 @@ def main():
             raise ValueError('the capture contains lanes outside the configured pose count')
         selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz,
                             pose_count=args.pose_count, allow_missing_poses=args.allow_missing_poses,
-                            hold_gap_ticks=hold_gap_ticks)
+                            hold_gap_ticks=hold_gap_ticks, camera_cut_ticks=camera_cut_ticks)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     native_frames = None

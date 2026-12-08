@@ -62,6 +62,17 @@ class FrameReadinessTests(unittest.TestCase):
         self.assertEqual(report['buffers'][0]['missed_input_deadlines'], 0)
         self.assertEqual(report['ideal_image_changes'], 3)
 
+    def test_camera_cut_holds_only_the_interval_ending_at_the_cut(self):
+        frames = {(0, 0): frame(0, 0, 0, 0, 'start')}
+        for sequence in range(1, 4):
+            tick = sequence * 4
+            frames[0, sequence] = frame(0, sequence, tick, 0, f'original-{sequence}')
+            frames[1, sequence] = frame(1, sequence, tick - 2, 0, f'pose-{sequence}')
+        selected = schedule(frames, 0, 1000, 1000, pose_count=1, camera_cut_ticks=[8, 0])
+        self.assertEqual(selected[2], frames[1, 1])
+        self.assertEqual(selected[4:9], [frames[0, 1]] * 4 + [frames[0, 2]])
+        self.assertEqual(selected[10], frames[1, 3])
+
     def test_late_and_identical_images_are_counted_separately(self):
         selected = [frame(0, 0, 0, 0, 'a'), frame(1, 1, 1, 5000, 'b'),
                     frame(2, 1, 2, 3000, 'a'), frame(0, 1, 3, 3000, 'c')]

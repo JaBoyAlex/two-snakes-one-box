@@ -3530,7 +3530,15 @@ A private compositor trial compared each eligible pose byte for byte with the fo
 
 The first trial's desktop capture lost access to the output window. A retest on the 165 Hz display captured every submitted frame ID over originals 60 through 840. It confirmed 166 deferrals and zero early copies, compared with 167 early copies in the earlier desktop-sampled control. The retest displayed all 781 originals and 477 distinct intermediate renders. Their hashes matched the corresponding renders in the control. Two additional control renders were absent from the retest submissions and fell outside the deferral rule. Over the 22.57-second interval, desktop frame IDs fell from 1,554 to 1,370 while distinct image changes stayed near 50 per second.
 
-The retest submitted all 960 matching original hashes, reached Heliport with zero interpreter fallback and matched 67.62 aligned DSP seconds against the compositor's control run. Identifying hard cuts where the worker produces a distinct intermediate image remains open.
+The retest submitted all 960 matching original hashes, reached Heliport with zero interpreter fallback and matched 67.62 aligned DSP seconds against the compositor's control run.
+
+#### Preserving the original timing of elevator camera cuts
+
+A read-only trace sampled the camera basis and position at the guest's draw dispatcher. It captured 1,241 view samples at a median interval of 16.83 ms. The trace run matched all 960 original and 960 intermediate image hashes against the earlier capture and matched 65.22 aligned seconds of DSP audio. Six short intervals with distinct midpoint images had large camera changes 2.53–12.74 ms before the following original. At each, the midpoint already showed the following camera view.
+
+A private compositor trial flagged a change above 0.25 in any camera basis component or above 128 guest units on any position axis. The producer passed the game-clock timestamps to the compositor, which held the preceding original when a change fell between two source images. Both runs recorded the same 16 mapped intervals. The trial held all 16, including the six cuts where the control submitted a distinct midpoint. All 960 original image hashes matched. The runs shared 465 identical distinct intermediate images outside the holds. Seven other control midpoints were absent from the trial, and one appeared only in the trial. Both runs reached Heliport with zero interpreter fallback and matched their full 66.92-second aligned DSP overlap.
+
+The windowed attempt logged the same 16 holds at submission. The desktop marker was obscured, leaving display verification open. Use `--camera-cut-ticks PATH_TO_TICKS` with `scripts/benchmark_frame_readiness.py` to model the hold at different refresh rates from a private capture. The file contains one cut's decimal guest-clock tick per line.
 
 #### JIT compilation during the elevator transition
 
