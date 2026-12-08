@@ -1,0 +1,49 @@
+diff --git a/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp b/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
+--- a/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
++++ b/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
+@@ -238,10 +238,8 @@
+ void RegCache::Start()
+ {
+   m_xregs.fill({});
+-  for (size_t i = 0; i < m_regs.size(); i++)
+-  {
+-    m_regs[i] = PPCCachedReg{GetDefaultLocation(i)};
+-  }
++  for (auto& reg : m_regs)
++    reg = PPCCachedReg{reg.GetDefaultLocation()};
+ }
+ 
+ void RegCache::SetEmitter(XEmitter* emitter)
+@@ -471,7 +469,7 @@
+   ASSERT_MSG(DYNA_REC, !m_regs[i].IsRevertable(), "Register transaction on {} is in progress!", i);
+ 
+   if (!m_regs[i].IsInDefaultLocation())
+-    StoreRegister(i, GetDefaultLocation(i), ignore_discarded_registers);
++    StoreRegister(i, m_regs[i].GetDefaultLocation(), ignore_discarded_registers);
+ 
+   if (mode == FlushMode::Full && m_regs[i].IsInHostRegister())
+     m_xregs[m_regs[i].GetHostRegister()].Unbind();
+diff --git a/Source/Core/Core/PowerPC/Jit64/RegCache/GPRRegCache.cpp b/Source/Core/Core/PowerPC/Jit64/RegCache/GPRRegCache.cpp
+--- a/Source/Core/Core/PowerPC/Jit64/RegCache/GPRRegCache.cpp
++++ b/Source/Core/Core/PowerPC/Jit64/RegCache/GPRRegCache.cpp
+@@ -11,6 +11,8 @@
+ 
+ GPRRegCache::GPRRegCache(Jit64& jit) : RegCache{jit}
+ {
++  for (size_t i = 0; i < m_regs.size(); ++i)
++    m_regs[i] = PPCCachedReg{GetDefaultLocation(i)};
+ }
+ 
+ bool GPRRegCache::IsImm(preg_t preg) const
+diff --git a/Source/Core/Core/PowerPC/Jit64/RegCache/FPURegCache.cpp b/Source/Core/Core/PowerPC/Jit64/RegCache/FPURegCache.cpp
+--- a/Source/Core/Core/PowerPC/Jit64/RegCache/FPURegCache.cpp
++++ b/Source/Core/Core/PowerPC/Jit64/RegCache/FPURegCache.cpp
+@@ -11,6 +11,8 @@
+ 
+ FPURegCache::FPURegCache(Jit64& jit) : RegCache{jit}
+ {
++  for (size_t i = 0; i < m_regs.size(); ++i)
++    m_regs[i] = PPCCachedReg{GetDefaultLocation(i)};
+ }
+ 
+ bool FPURegCache::IsImm(preg_t preg) const

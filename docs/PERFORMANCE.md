@@ -3602,6 +3602,21 @@ Both compiled 3,054 blocks during the transition. The matching address sequence 
 
 The same control executable replayed the route again from the same input field. This run compiled 3,053 transition blocks in 68.10 ms and recorded a 126.20 ms maximum VBlank interval. Its screenshot differed from the first control, and the two controls matched 10.58 contiguous aligned DSP seconds. This repeat establishes variability even with the fixed input field. The single-mask trial was dropped after measuring a longer compile burst than either control.
 
+#### Reusing JIT register locations across blocks
+
+The x64 JIT computes the PowerPC register memory operands when it constructs the integer and floating-point caches. Starting a block resets each entry with its existing operand. Stores also use that operand. The previous reset called the virtual address lookup 64 times per block. A Windows microbenchmark timed five samples of 300,000 integer and floating-point reset pairs after one warm-up. Median thread cycles per pair fell from 1,151 to 961, and wall time fell from 459 to 385 ns.
+
+Two Vulkan pairs replayed the Disc 1 elevator transition with warm shaders, two physical i5-11400 cores, and controller input beginning on the same guest field. The ordinary FIFO pair ran the control first. The deterministic FIFO pair ran the patch first.
+
+| GPU scheduling | Transition compile time | Full traced compile time |
+| --- | ---: | ---: |
+| Ordinary | 90.45 → 75.52 ms | 519.28 → 528.99 ms |
+| Deterministic | 101.47 → 77.94 ms | 534.68 → 469.45 ms |
+
+The deterministic pair compiled the same 3,053 transition blocks and all 17,198 traced blocks in the same order at identical guest ticks. Its full aligned DSP overlap matched for 63.05 seconds. The ordinary pair matched 28.42 contiguous seconds. End-of-route screenshots differed within both pairs. Game speed was 99.15–99.79% in the ordinary pair and 92.60–100.23% in the deterministic pair. All four completed with native dispatch and zero interpreter fallback steps. Host pacing varied enough that the replay-wide speed figures cannot isolate the effect of the register change. The reset microbenchmark measures its direct CPU saving.
+
+The uninstrumented Windows source build replayed the Ocelot introduction on Vulkan and the Disc 2 pursuit on Direct3D 11 at 1×. Both completed at the original 486 MHz guest clock setting with native dispatch and zero interpreter fallback steps. The short smoke runs sustained 94.20% and 85.35% game speed respectively. Sustained pacing on older physical hardware remains open.
+
 #### Deterministic FIFO as an elevator audio reference
 
 Two 1× offscreen Vulkan replays used the same Windows control executable, save, shader cache, two-core affinity and guest input field as the ordinary-FIFO controls. The trial used the runtime's deterministic `fake-completion` GPU scheduling mode with separate CPU and video threads. Both trial runs matched the entire 62.89-second aligned DSP overlap. The ordinary controls matched 10.58 contiguous aligned seconds. A comparison across scheduling modes matched 27.98 contiguous seconds, with differences elsewhere. The end-of-route screenshots differed within both settings. The deterministic runs established a repeatable audio reference for this pair.
