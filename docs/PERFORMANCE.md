@@ -2311,6 +2311,14 @@ A separate 600-field replay sampled the Ocelot introduction. The runner stayed a
 
 A separate Direct3D pixel audit compared the same three original framebuffer sequences at the two targets. Each pair had the same guest timestamp and matching image digests. These checks cover the private USA Rev 0 checkpoints and local graphics driver. Visible high-refresh delivery in this encounter remains open.
 
+#### Independent rendering in the Ocelot fight
+
+The independent Direct3D prototype now records Ocelot combat eligibility alongside each original framebuffer. The extra slot requires the same room, gameplay camera and a live player in both adjacent originals. The pose workers keep decoding the graphics commands through defeat and omit the output images while the gate is closed. The compositor checks the same eligibility before using a pose.
+
+The original-cadence run recorded 4,215 controller polls through the fight and defeat. Each high-refresh replay consumed all 4,215 at the same guest ticks with zero port mismatches. All three matched 960 original image hashes, 368 player samples and the exact guest tick of defeat. The high-refresh runs matched 958–959 original framebuffer timestamps and 35.39–35.49 aligned seconds of DSP audio against the control. All three measured 100% median guest speed and shut down with native dispatch and zero interpreter fallback.
+
+On the local i5-11400 and RTX 3060 Ti at Direct3D 11 feature level 10.0, the 1440p offscreen compositor drew 163.28 images/s with two pose workers limited to three physical cores and 119.86 images/s with one worker limited to two cores. The original-cadence control drew 61.36 images/s across the same original-frame window, starting 30 originals into combat and ending before defeat. The 95th-percentile submission intervals were 6.32 and 9.73 ms, compared with 19.35 ms in the control. The high-refresh replays added 385 and 225 scene renders. Neither submitted extras across the defeat boundary or in the following 720 original frames. The test covers the recorded combat and defeat sequence offscreen. Victory and physical display delivery with the independent renderer remain open.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
