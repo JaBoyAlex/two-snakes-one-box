@@ -3719,16 +3719,18 @@ The full desktop run matched 555 player-state samples at identical guest ticks, 
 
 The longest desktop capture interval was 98.44 ms between consecutive submission IDs with one accumulated desktop update. The second submission began 118.40 ms after its planned deadline and took 3.19 ms to update, draw and present. The source timestamp preceded the deadline by 38.18 ms. That timestamp records when the producer captured the image. The producer copied it to shared memory and committed it separately, so the timestamp alone leaves image readiness at the deadline unknown.
 
-The private compositor traced its original-image wait, timer wake, message pump, image hash and submission. Two offscreen Windows replays used the 40 ms reserve and the same 165 Hz schedule. The first used ordinary thread scheduling and the second registered the compositor thread with the Windows Games multimedia scheduling class. Both submitted all 960 originals. [Microsoft Multimedia Class Scheduler Service](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service)
+The private compositor traced its original-image wait, timer wake, message pump, image hash and submission. Two opposite-order pairs of offscreen Windows replays used the 40 ms reserve and the same 165 Hz scheduling settings. The trial registered only the compositor thread with the Windows Games multimedia scheduling class. Every replay submitted all 960 originals. [Microsoft Multimedia Class Scheduler Service](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service)
 
-| Compositor scheduling | Distinct extra renders | Changed images/s | Submission interval p95 | Longest interval | Longest timer wake overrun |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Ordinary | 1,578 | 158.66 | 6.52 ms | 122.12 ms | 37.16 ms |
-| Windows Games | 1,624 | 159.16 | 6.35 ms | 30.64 ms | 0.93 ms |
+| Run order | Compositor scheduling | Distinct extra renders | Changed images/s | Submission interval p95 | Longest interval | Longest timer wake overrun |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary first | Ordinary | 1,578 | 158.66 | 6.52 ms | 122.12 ms | 37.16 ms |
+| Ordinary first | Windows Games | 1,624 | 159.16 | 6.35 ms | 30.64 ms | 0.93 ms |
+| Windows Games first | Windows Games | 1,588 | 159.53 | 6.36 ms | 42.33 ms | 1.06 ms |
+| Windows Games first | Ordinary | 1,604 | 157.82 | 6.54 ms | 119.12 ms | 92.94 ms |
 
-In the ordinary-scheduling run, one image was readable 5.76 ms before its deadline and the timer returned 37.16 ms after the deadline. It produced a 42.98 ms gap. The 122.12 ms gap spanned a skipped pose, and the next original was already readable when its iteration began. The recorded scopes leave the cause of the longest gap unresolved. In the Games run, the longest gap ended in a submission within 0.56 ms of its deadline.
+Ordinary scheduling produced a 42.98 ms gap in the first pair and a 98.60 ms gap in the reverse pair with the next images already readable at least 5.60 ms ahead of their deadlines. The timer returned 37.16 ms and 92.94 ms late, respectively. The two longest ordinary intervals approached 120 ms and each crossed a dropped pose. The original images were available when the compositor next checked, and the recorded scopes leave the exact cause open. The reverse-order Games run's longest interval spanned 42.42 ms on the planned grid and ended within 0.54 ms of the deadline. Every recorded Games submission started within one refresh of its adjusted deadline.
 
-The pair matched all 555 sampled player states, 914 of 960 original image hashes and 35.87 aligned seconds of DSP audio. The median guest speed was 100% in both runs. One of 58 capture samples fell below 95% with ordinary scheduling and three of 59 did so with Games scheduling. Both replays shut down normally with native dispatch and zero interpreter fallbacks. The result covers one run order offscreen on the local PC. A reverse-order pair and a visible replay are still needed to assess the scheduling change.
+Both pairs matched all 555 sampled player states. They matched 914 and 928 of 960 original image hashes and 35.87 and 35.81 aligned seconds of DSP audio, respectively. All four replays held 100% median guest speed and shut down normally with native dispatch and zero interpreter fallbacks. In the first pair, one of 58 capture samples fell below 95% with ordinary scheduling and three of 59 did so with Games scheduling. Neither mode fell below 95% in the reverse pair. The primary display preflight found no clear corner for the test window. Display delivery with this scheduling change remains unverified.
 
 #### Elevator comparison with the standard cache setting
 
