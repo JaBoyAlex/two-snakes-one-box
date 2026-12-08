@@ -4201,6 +4201,16 @@ Batching increased Vulkan process CPU cost by 2.1–2.4% in the two pairs. In Di
 
 All eight runs recorded native dispatch with zero interpreter fallback steps and shut down normally. The two Vulkan batched runs matched their full aligned DSP overlap of 22.13 seconds. Standard repeats differed on both backends. One Direct3D 11 pair matched 23.53 aligned seconds and the other matched 16.88 contiguous seconds. The launcher now points players to Direct3D 11 when Vulkan runs slowly or has fullscreen problems. The measured speed advantage covers this offscreen checkpoint on the local PC.
 
+#### Final-pursuit thread time under CPU contention
+
+Four more dev.234 replays used Standard cache handling, the warmed shaders and the same two-core affinity. With no added workload, Vulkan held 99.37–100.20% game speed and Direct3D 11 held 99.54–100.12%. Across the same guest interval, Vulkan used 966–1,077 ms of process CPU per guest second and Direct3D 11 used 991–1,010 ms. The Vulkan submission thread used about 6 ms per guest second. The earlier slowdown varied between replays of the same backend and settings.
+
+Two more order-reversed pairs added 16 scheduled 150 ms CPU bursts per pinned processor. The runner and both workload processes ran at below-normal Windows priority. The workload processes received 0.78–2.16 seconds of actual CPU time each. Vulkan held 64.71–90.23% game speed, and Direct3D 11 held 62.35–86.90%. The first backend in each pair ran faster than the second.
+
+The slow Vulkan run recorded a 2.05-second VBlank interval. In the surrounding 3.43-second window, the guest advanced 0.22 seconds and the runner used 0.31 CPU seconds. The Windows System log recorded zero events from the checked display providers during that run, and the runner exited normally. The counters establish low CPU progress during the slowdown. Thread waits and host scheduling still need to be separated.
+
+All eight runs used native dispatch and recorded zero interpreter fallback steps. The Vulkan repeats without added load matched 23.44 seconds of aligned DSP audio. Under the scheduled workload, the longest contiguous aligned matches were 3.90 seconds on Vulkan and 3.81 seconds on Direct3D 11.
+
 #### Offscreen OpenGL pacing on Windows
 
 The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.

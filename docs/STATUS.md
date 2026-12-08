@@ -645,6 +645,8 @@ The staged dev.234 launcher also replayed the Underground Passage story door at 
 
 Eight 1× offscreen replays of the final pursuit on dev.234 used two physical CPU cores. Direct3D 11 held 98.95–100.12% game speed compared with 91.15–94.14% on Vulkan, and used less process CPU over the matched guest interval. Cache batching gave no repeatable CPU saving in this checkpoint. Audio differed between some repeats, including Standard runs. All eight used native dispatch with zero interpreter fallbacks and shut down normally. The launcher backend setting now mentions Direct3D 11 as an alternative when Vulkan struggles. [Pursuit measurements](PERFORMANCE.md#dev234-final-pursuit-backend-comparison)
 
+Further dev.234 pursuit repeats held 99.37–100.20% speed across Vulkan and Direct3D 11 with no added workload. With scheduled CPU work on the same two cores, both backends had a run below 65%. One Vulkan VBlank interval lasted 2.05 seconds. The surrounding 3.43-second window accrued 0.31 seconds of process CPU. This identifies a low-CPU-progress stall in the original-cadence replay. All eight runs completed with native dispatch and zero interpreter fallback. [Thread-time measurements](PERFORMANCE.md#final-pursuit-thread-time-under-cpu-contention)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
