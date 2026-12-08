@@ -2175,6 +2175,12 @@ Two scheduling trials used the same renderer binaries and deterministic FIFO. On
 
 Two opposite-order pairs kept both workers at Normal CPU priority on two physical cores and lowered only the optional workers' relative GPU priority from 0 to −1. The largest compositor flush fell from 189.11 to 79.61 ms in the first pair and from 81.19 to 41.68 ms in reverse order. Original-frame pacing varied across the whole capture. Its p95 spacing rose from 22.83 to 24.49 ms and from 24.05 to 24.27 ms. The largest original gap fell from 192.21 to 168.72 ms in the first pair and rose from 144.96 to 166.98 ms in the second. All four runs completed both workers, matched all 960 original hashes and matched at least 67.27 aligned DSP seconds. GPU priority remains a private trial pending more consistent pacing. [DXGI scheduling API](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgidevice-setgputhreadpriority)
 
+#### Committing referenced pages in graphics snapshots
+
+The private graphics recorder captures only the guest RAM pages needed by each packet. Its heap buffers each allocated the full 24 MiB guest address range. A Windows trial reserves the same address range, commits the pages as they are captured and decommits them after the publisher finishes using the snapshot. This preserves the recorder's address offsets.
+
+In a same-binary comparison on three physical i5-11400 cores, peak snapshot backing fell from 72.00 MiB of heap allocations to 1.14 MiB of committed pages. The count includes in-flight and recycled buffers. Both runs copied 95.02 MiB across the capture, and the time spent taking snapshots rose from 20.62 to 42.58 ms. The offscreen Direct3D compositor drew 153.71 and 152.97 images/s, respectively. Both workers completed all 960 packets in each run, and the runs matched all 960 original hashes and 68.00 aligned seconds of DSP audio. Total process memory, more replay orders and on-screen delivery remain open.
+
 #### Rendering extra frames during the Ocelot fight
 
 The private runner admits extra draws in the Ocelot encounter only while the gameplay camera is active, the player is alive and two recent original copies supplied fresh poses. The initial room-only check allowed 11–22 extra draws after the player's health reached zero because the room ID persisted during defeat. The new check evaluates the camera and player again immediately before the additional draw.
