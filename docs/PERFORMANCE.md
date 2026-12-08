@@ -3484,6 +3484,16 @@ The trial ran first in a second pair with the midpoint renderer active. Late cut
 
 An audit replay ran both comparators on each eligible texture lookup. All 173,151 comparisons agreed and both lanes drained all 960 frames. The trial stays private while cutscene pacing and repeatable audio remain open.
 
+#### Locating the elevator replay audio difference
+
+Six earlier replays applied their first controller input on the same guest tick. Matching their DSP dumps against a timestamped capture found an offset change of 480 stereo sample frames during the cutscene. That is 14.99 ms at the captured sample rate. The matching regions regained the earlier offset later in the scene.
+
+A private trace recorded the guest tick, source address, remaining blocks, and 32 PCM bytes for each audio DMA event. Two offscreen Vulkan runs with the 8,000-cycle GPU synchronization limit matched all 269,503 DMA blocks in their overlap, all 960 original image hashes, and 67.46 aligned DSP seconds. A third replay with a 16,000-cycle limit reproduced the earlier audio difference. All 269,719 paired reads used matching addresses and block counts. The maximum timestamp difference was 339 guest cycles, and 75,241 blocks contained different PCM bytes. The first changed block occurred about 6.44 seconds after the first controller input and one video field after the wider run entered the cutscene. The measured difference was already present when the DMA callback read guest memory.
+
+Another pair reproduced the same result. The 8,000-cycle run matched all 269,719 overlapping DMA blocks against the first control. The 16,000-cycle run changed PCM in the same 75,241 blocks at the same guest ticks. The first difference occurred before the midpoint worker's launch threshold.
+
+A trace of the active high-level DSP mixer compared 681 incoming mailbox values across a 1.13-second window around cutscene entry. The values matched throughout. All 21 mailbox writes within 18.52 ms of the first changed DMA block matched at the same guest ticks. This pair reproduced the longer PCM difference with 75,261 affected blocks and an onset one DMA buffer earlier. The command list contents, input buffers, and mixer state still need comparison. Both replays reached Heliport and shut down with native dispatch and zero interpreter fallback steps.
+
 #### JIT compilation during the elevator transition
 
 Two native Windows Vulkan replays sampled host instructions on cores outside the four-core replay limit. The roughly 71 ms gap showed the emulation thread in memory writes routed through the runtime, with the video thread waiting. The roughly 140 ms gap showed JIT analysis and code generation in both runs. Host suspension and timer jitter made these instruction samples unevenly spaced, so they identified functions for direct timing.
