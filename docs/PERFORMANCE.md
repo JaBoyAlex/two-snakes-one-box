@@ -2373,6 +2373,16 @@ The high-refresh replay consumed all 4,269 recorded controller polls with no gue
 
 On the local RTX 3060 Ti and three physical i5-11400 cores, combat averaged 163.09 draws/s with the extra renders and 60.55 at original cadence. The 95th-percentile draw interval dropped from 20.94 to 8.10 ms. The longest combat interval was about 50 ms in each run. These runs measure offscreen drawing. Physical display pacing and the fullscreen behavior reported on other Windows systems still need verification.
 
+#### Short gaps between original combat frames
+
+Original frames 355 and 356 in the recorded Ocelot fight were about 53–54 ms apart in guest time on OpenGL, Direct3D 11 and Vulkan. The next original repeated the same image. In a traced OpenGL replay, the producer took 47.65 ms to publish the next original. The trace attributed 4.99 ms to 183 demand JIT compilations and about 2.36 ms to framebuffer copy, resolve and enqueue work. The compositor reached the 50 ms guest-gap guard and withheld both intermediate draws there.
+
+The private trial permits gaps up to 60 ms when the Ocelot combat and camera guards are active. The worker and compositor use the same limit. The room, combat state, camera cut and compositor aspect checks still govern eligibility. In the matched 2× OpenGL pair on three physical i5-11400 cores, both extra scene renders fit into the 48.76 ms interval between the original submissions. The longest draw gap in that interval fell from 48.61 to 18.81 ms, and the longest combat gap overall fell from 48.61 to 19.95 ms. The 95th-percentile interval stayed near 8.3 ms.
+
+A separate pixel audit used GPU readback. With the ordinary timing reserve the first extra render missed its deadline. Adding one 165 Hz refresh interval of reserve for the audit let both renders pass the scaled compositor pixel checks. Their texture digests differed from each other. The pacing comparison used the ordinary reserve with pixel readback disabled.
+
+Both runs replayed all 4,269 controller polls at their recorded guest ticks, matched all 960 original frame hashes, 498 sampled player states and 35.969 aligned seconds of DSP audio, and reached the victory cutscene on the same guest tick. Both withheld extra draws at the two observed camera cuts and from the first victory-cutscene original onward. The scene and cutscene stayed at 100% median guest speed with native dispatch and zero interpreter fallback. The results cover offscreen submission on the local tested hardware.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
