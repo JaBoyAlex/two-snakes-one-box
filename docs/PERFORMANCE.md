@@ -3790,6 +3790,17 @@ A second ordinary-scheduling run used a 1 MiB output buffer. The longest measure
 
 With the same output buffer and Windows Games scheduling enabled for the compositor thread, the worst timer return overrun across submitted and dropped slots was 0.99 ms. The run submitted all 960 originals and 1,593 independent poses at 159.78 changed images/s with 6.37 ms p95 submission spacing. In the longest gap of 54.87 ms, the scheduler waited 19.02 ms for the next original to become readable. Around that gap, consecutive original source timestamps were 50.85–51.38 ms apart across only 14.02–18.38 ms of guest progress. This puts source delivery on the critical path once compositor wake overruns are smaller. The buffered pair matched all 555 player-state samples, 885 original image hashes and 35.84 aligned seconds of DSP audio. Both ran at 100% median guest speed and shut down normally with native dispatch and zero interpreter fallbacks. The foreground application occupied the primary display's test positions, so the comparison ran offscreen.
 
+#### Waking the compositor ahead of its deadline
+
+The private compositor trial requests the high-resolution Windows timer 300 μs before a submission deadline and finishes the bounded remaining wait against the monotonic clock. Both modes keep the same 165 Hz software grid, 40 ms reserve, buffered logs and Windows Games scheduling. [Windows high-resolution waitable timer](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)
+
+| Run order | Deadline timer p95 wake error / p95 submission interval / longest interval | Early wake p95 wake error / p95 submission interval / longest interval |
+| --- | ---: | ---: |
+| Deadline timer first | 0.561 / 6.411 / 24.402 ms | 0.259 / 6.298 / 18.295 ms |
+| Early wake first | 0.548 / 6.360 / 18.331 ms | 0.261 / 6.306 / 18.072 ms |
+
+Both pairs submitted all 960 originals and 1,665–1,668 independently rendered poses at 164.22–164.51 software submissions/s. The early wake used 16.62 ms of compositor CPU per wall second, compared with 5.87–8.81 ms in the controls. Both pairs matched all 555 movement samples and at least 36.03 aligned seconds of DSP audio. They matched 954 and 960 original image hashes and completed with native dispatch and zero interpreter fallback steps. The active test desktop exposed one 1600 × 900 display at 60 Hz and had no clear test-window placement. These comparisons measure offscreen submission timing. The early wake remains optional pending a high-refresh display test.
+
 #### Original-frame delivery on three CPU cores
 
 A Heliport diagnostic traced the original producer's video FIFO phases, thread cycles, framebuffer copies and JIT compilation. With the four-physical-core profile it submitted 161.10 changed images/s and the longest interval between source timestamps was 24.52 ms. The same build limited to one logical processor on each of three physical cores submitted 160.81 changed images/s. Its longest source gap was 81.95 ms across 19.22 ms of guest progress.
