@@ -2485,6 +2485,21 @@ In a matched 2,400-frame pair with one pose worker on three physical i5-11400 co
 
 All 2,400 original-image and command-payload hashes matched, along with all 11 audited extra-render digests, 1,024 player-state samples, 6,071 controller polls and 54.033 aligned seconds of DSP audio. Both resumed extra draws on the same original frame.
 
+#### Disc 2 pursuit delivery on the 165 Hz monitor
+
+The Windows scan-line query observed 165.06 cycles/s on the primary 2,560 × 1,440 display and 74.87 cycles/s on the secondary 75 Hz display over two seconds each. A non-activating 240 × 185 test window on the primary display produced readable desktop and DXGI frame IDs. [Windows scan-line query](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtgetscanline)
+
+The visible pursuit runs used the same 2× OpenGL producer, two Direct3D 11 feature-level 10.0 pose workers and the local six-core i5-11400. The game ran through the cut in a single session. Desktop Duplication saw every submission ID in order in the original-cadence control and both high-refresh runs, covering 2,400, 3,994 and 3,992 submissions. The window left foreground focus in place at first presentation and recorded zero occluded Presents. In the second high-refresh run, the sampler also hashed the displayed window pixels with the frame ID marker excluded. A separate static test produced 666 different marker IDs but a single picture hash, which verified the exclusion.
+
+| Gameplay window | Original-cadence submissions/s observed | High-refresh submissions/s observed | High-refresh picture changes/s observed |
+| --- | ---: | ---: | ---: |
+| Before the cut, approximately 2.5 seconds | 59.94 | 162.21–162.63 | 161.84 |
+| After the return, approximately 12.1 seconds | 59.93 | 163.51–163.75 | 163.51 |
+
+The picture-hash run changed pixels on all 1,977 consecutive submissions in the sampled window after the return, including all 530 adjacent pairs of extra renders. Its 95th-percentile desktop interval was 6.77 ms in both gameplay windows. The longest intervals were 18.27 ms before the cut and 18.05 ms after it. Both high-refresh runs withheld extra renders during the cut and displayed the first extra at original frame 1645. During the cut and load, the largest desktop intervals in those runs were 84.74–87.75 ms. Their lowest game-speed samples were 77.4–80.5%, compared with 80.87% in the capture-enabled control.
+
+All three runs matched 2,400 original frame hashes, 1,024 player-state samples, both room-transition ticks, all 6,071 controller polls and at least 53.777 aligned seconds of DSP audio. The measurements establish near-monitor-rate gameplay output for this window and route. Fullscreen high-refresh pacing, physical older hardware, and cutscene performance remain open.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
