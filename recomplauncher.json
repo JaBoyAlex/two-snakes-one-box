@@ -260,6 +260,7 @@
       "id": "backend",
       "label": "Graphics backend",
       "group": "Video",
+      "help": "Try Direct3D 11 at the same internal resolution if Vulkan runs slowly or has fullscreen problems. Restart after changing the backend.",
       "defaults": {
         "backend": "Vulkan"
       },

@@ -643,6 +643,8 @@ The native Windows dev.233-to-dev.234 update used identical SDK, disc and compil
 
 The staged dev.234 launcher also replayed the Underground Passage story door at 1× offscreen Vulkan with separate CPU and video threads. The in-game transition mounted Disc 2 with no manual swap, retained the 29,340-byte file-table capacity, and advanced 2,424 further rendered frames. Mei Ling wrote a new 24,640-byte memory-card file. A fresh Disc 2 boot of the same profile loaded the new file and resumed at story progress 209 with both saves present. Both card files retained their bytes. The runs used native dispatch, recorded zero interpreter fallbacks, and shut down normally. The test used a local checkpoint from before the door.
 
+Eight 1× offscreen replays of the final pursuit on dev.234 used two physical CPU cores. Direct3D 11 held 98.95–100.12% game speed compared with 91.15–94.14% on Vulkan, and used less process CPU over the matched guest interval. Cache batching gave no repeatable CPU saving in this checkpoint. Audio differed between some repeats, including Standard runs. All eight used native dispatch with zero interpreter fallbacks and shut down normally. The launcher backend setting now mentions Direct3D 11 as an alternative when Vulkan struggles. [Pursuit measurements](PERFORMANCE.md#dev234-final-pursuit-backend-comparison)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.

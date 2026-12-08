@@ -4188,6 +4188,19 @@ Both pairs used less CPU time with dev.217, by 13.8% and 3.3%. Dev.217 recorded 
 
 All four runs completed their 25-second measurement windows, shut down normally with native dispatch and zero interpreter fallback steps, and matched the full aligned DSP audio overlap in every comparison. Each opposite-order pair matched at least 22.89 contiguous seconds. The test compares complete packages on the local PC. It leaves the contribution of individual changes and performance on the reported older hardware open.
 
+#### Dev.234 final-pursuit backend comparison
+
+The staged Windows package replayed the Disc 2 checkpoint after the second gate with the original 486 MHz guest clock, 1× offscreen rendering, separate CPU and video threads, and warmed shader caches. Each backend ran Standard and Batched cache handling in both orders. The runner was limited to one logical processor on each of two physical Core i5-11400 cores, with an RTX 3060 Ti. CPU cost covers 18.20 seconds of guest progress common to all eight replays.
+
+| Backend | CPU ms per guest second | Sustained game speed | 95th-percentile VBlank interval | Longest VBlank interval |
+| --- | ---: | ---: | ---: | ---: |
+| Vulkan | 1,137–1,211 | 91.15–94.14% | 26.47–29.72 ms | 97.01–207.73 ms |
+| Direct3D 11 | 1,008–1,051 | 98.95–100.12% | 18.74–20.11 ms | 60.19–96.20 ms |
+
+Batching increased Vulkan process CPU cost by 2.1–2.4% in the two pairs. In Direct3D 11 it lowered cost by 1.0% in the first pair and raised it by 3.8% in reverse over 19.85 shared guest seconds. The two most frequent sites in the Vulkan dispatch sample came from the adjacent cache invalidate and flush loops. The current batching path covers the invalidate loop. These samples measure dispatch frequency, and the CPU cost still needs attribution to each loop.
+
+All eight runs recorded native dispatch with zero interpreter fallback steps and shut down normally. The two Vulkan batched runs matched their full aligned DSP overlap of 22.13 seconds. Standard repeats differed on both backends. One Direct3D 11 pair matched 23.53 aligned seconds and the other matched 16.88 contiguous seconds. The launcher now points players to Direct3D 11 when Vulkan runs slowly or has fullscreen problems. The measured speed advantage covers this offscreen checkpoint on the local PC.
+
 #### Offscreen OpenGL pacing on Windows
 
 The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.
