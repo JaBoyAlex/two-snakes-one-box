@@ -3474,6 +3474,16 @@ One follow-up doubled the private GPU synchronization interval limit from 8,000 
 
 Modeling a hold for original-frame intervals exceeding 50 ms reduced the early cutscene's modeled misses from 234 to 104 at 119.88 Hz with 50 ms of reserve. Misses waiting for originals fell from 184 to 58. The model held the previous picture through the 1.29-second guest interval. In the late cutscene, misses fell from 172 to 162, and approximately two seconds of modeled startup reserve were still required to meet every deadline. These are offscreen timing models.
 
+#### Comparing repeated texture snapshots in the elevator recorder
+
+The private recorder reused about 7.92 GB of immediate texture data over the elevator-to-Heliport route. It checked the byte content before each reuse. A trial performed the same equality check with SSE2 for full 64-byte blocks and the existing comparison for the tail. A standalone check detected a mutation at every byte position for lengths through 259 bytes and 31 offset combinations. For equal buffers from 4 KiB to 6 MiB, the trial reduced comparison time by 15–35% on warm buffers and 5–9% when rotating over two 24 MiB buffers on the i5-11400.
+
+The first pair used command capture at 1× offscreen Vulkan with warm caches, lighter tracing, and four physical cores. The trial and control reused and copied the same byte counts, matched all 960 original image hashes, matched all 67.33 aligned seconds of overlapping DSP audio, and shut down with native dispatch and zero interpreter fallback steps. Late cutscene speed rose from 74.47% to 78.39%. The 95th-percentile interval between original images rose from 29.88 to 34.16 ms.
+
+The trial ran first in a second pair with the midpoint renderer active. Late cutscene speed rose from 74.37% to 77.18%, and the 95th-percentile original-frame interval fell from 31.92 to 30.14 ms. Both workers changed geometry in 79 of 960 draws. The pair matched 508 image hashes per lane by capture order and 20.11 contiguous seconds of aligned DSP audio. Each run matched all 1,920 original and midpoint image hashes from a different earlier run with the existing comparator. The image differences reproduced an existing replay variation.
+
+An audit replay ran both comparators on each eligible texture lookup. All 173,151 comparisons agreed and both lanes drained all 960 frames. The trial stays private while cutscene pacing and repeatable audio remain open.
+
 #### JIT compilation during the elevator transition
 
 Two native Windows Vulkan replays sampled host instructions on cores outside the four-core replay limit. The roughly 71 ms gap showed the emulation thread in memory writes routed through the runtime, with the video thread waiting. The roughly 140 ms gap showed JIT analysis and code generation in both runs. Host suspension and timer jitter made these instruction samples unevenly spaced, so they identified functions for direct timing.
