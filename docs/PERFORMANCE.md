@@ -2199,6 +2199,16 @@ With one logical processor on each of three physical cores, the runner selected 
 
 Both runs matched the original-cadence control on all 960 original image hashes and at least 67.04 aligned seconds of DSP audio. The largest guest framebuffer timestamp differences from the control were 6.93 ms on two cores and 4.64 ms on three. The longest intervals between original submissions were 138.93 ms and 134.35 ms, respectively, at the same original frame. These runs verify offscreen delivery through this transition. Physical older hardware and monitor pacing remain open.
 
+#### JIT compilation during the remaining original-frame gap
+
+The private Direct3D runner traced demand compilation during a late elevator replay with automatic selection of one worker on two physical i5-11400 cores. The trial made the x64 register preloader stop its free-register search as soon as it found the two registers it needs. Both replays kept the same preload decisions, deterministic FIFO, and Direct3D 11 feature level 10.0.
+
+The largest source gap occurred before original frame 876 in both runs, after Heliport had loaded. It covered 93.01 ms of guest time. The control took 138.21 ms wall time, with 58.00 ms inside the JIT compiler. The trial took 145.17 ms, with 57.94 ms inside the compiler. Both compiled the same 3,049 blocks in order at matching guest ticks inside the gap. Across the full trace, 17,200 compile calls took 360.21 ms in the control and 369.93 ms in the trial.
+
+Both completed all 960 original frames and matched all 960 image hashes and 68.00 aligned seconds of DSP audio. They each drew 113.72 images/s offscreen after the first 60 Heliport originals. The register search trial provided no measured improvement to the compile burst or the source hitch.
+
+A repeat of the control enabled the producer's graphics spans. The source gap took 140.50 ms. The same compile sequence occupied 58.72 ms, and the recorded framebuffer copy and readback occupied a separate 1.52 ms. The trace leaves 80.25 ms outside those measured spans. The repeat matched all 960 original image hashes and 67.91 aligned seconds of DSP audio against the control. All three replays started from the saved checkpoint. The size of the compile burst during uninterrupted play remains unverified.
+
 #### Rendering extra frames during the Ocelot fight
 
 The private runner admits extra draws in the Ocelot encounter only while the gameplay camera is active, the player is alive and two recent original copies supplied fresh poses. The initial room-only check allowed 11–22 extra draws after the player's health reached zero because the room ID persisted during defeat. The new check evaluates the camera and player again immediately before the additional draw.
