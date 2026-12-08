@@ -2279,6 +2279,14 @@ On three physical i5-11400 cores with Direct3D 11 feature level 10.0, the 1440p 
 
 A seven-second synthetic DXGI probe confirmed 2560 × 1440 at 165 Hz and an unobscured test window that left focus unchanged. Desktop Duplication and swapchain statistics provided no display samples, including with a temporary display power request. This leaves screen delivery of the verified handoff unmeasured.
 
+#### Skipping transfers for poses the compositor already retired
+
+The private Direct3D 11 pose worker can now check the compositor's shared retirement cursor before copying a pose texture. It still decodes the entire packet and applies its graphics state. If the compositor has already moved past that slot, the worker skips the transfer and publication for that pose.
+
+Two opposite-order pairs used the same recorded elevator input, a 1440p offscreen compositor, and two pose workers sharing three physical i5-11400 cores. The trials skipped 58 and 61 retired transfers and kept all 960 original submissions. Both pairs matched all 960 original image hashes and at least 68.00 aligned seconds of DSP audio. After the first 60 Heliport originals, the control and trial drew 152.79 and 152.98 images/s in the first pair, and 153.31 and 154.71 images/s in reverse order. Sampled combined pose-worker CPU time moved from 188 to 149 ms per wall second in the first pair and from 154 to 174 ms in the reverse pair. The runs verify fewer redundant copies. They leave a repeatable CPU saving unproven and retain a 133–140 ms maximum original-frame gap.
+
+A two-core pair used the automatic single-worker policy at a 119.88 Hz target. The trial skipped 22 retired transfers and submitted all 960 originals and the same 886 additional draws as the control. Both reached Heliport, matched all 960 original image hashes and 68.13 aligned seconds of DSP audio, and shut down with zero interpreter fallback. In the post-arrival window, the control drew 113.55 images/s and the trial drew 113.72. The 95th-percentile draw interval was 11.07 and 11.05 ms, respectively. Sampled pose-worker CPU time rose from 73 to 85 ms per wall second. The optimization remains available in the private test runner, with no consistent CPU saving across these comparisons.
+
 #### Matched Heliport gameplay before and after a restore
 
 A private 3× Vulkan test loaded a copied in-game Heliport save with CPU and video work on a shared thread. It paused and wrote a checkpoint, ran a field-timed movement sequence, then restored that checkpoint and repeated the sequence twice in the same process. All three runs started input at the same guest tick, produced the same 647 framebuffer timestamps, and matched the sampled starting and ending player position and health. The memory-card copy remained byte-identical.
