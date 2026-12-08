@@ -2365,6 +2365,14 @@ In a matched 2× Ocelot victory pair, the Vulkan producer shared 958 of 960 orig
 
 Wall time inside original transfer calls fell from 330.42 to 107.91 ms. Committed shared framebuffer memory fell from 84.29 to 7.29 MiB. Combat averaged 163.41 and 163.15 offscreen draws/s respectively, with 95th-percentile draw intervals of 6.75 and 6.58 ms. Both held 100% median game speed. The comparison used the local RTX 3060 Ti and three physical i5-11400 cores.
 
+#### OpenGL fallback during independent rendering
+
+The private Windows runner uses the standard hidden OpenGL context to render the game at 2×. The original 1024 × 896 images go through the shared CPU buffer, with 84.29 MiB committed out of 371.26 MiB reserved. The extra images come from the Direct3D 11 feature-level 10.0 pose workers and go directly to the 1440p offscreen compositor as GPU textures.
+
+The high-refresh replay consumed all 4,269 recorded controller polls with no guest-tick difference or port mismatches. It added 815 scene renders during Ocelot combat, matched the original-cadence control's 960 frame hashes and 498 player-state samples, and reached the victory cutscene on the same guest tick. Both held 100% median game speed and exited with native dispatch and zero interpreter fallback. The full aligned overlap of 35.841 seconds of DSP audio matched byte for byte. The guard withheld extra draws at the cut and throughout the rest of the capture.
+
+On the local RTX 3060 Ti and three physical i5-11400 cores, combat averaged 163.09 draws/s with the extra renders and 60.55 at original cadence. The 95th-percentile draw interval dropped from 20.94 to 8.10 ms. The longest combat interval was about 50 ms in each run. These runs measure offscreen drawing. Physical display pacing and the fullscreen behavior reported on other Windows systems still need verification.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
