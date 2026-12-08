@@ -2675,6 +2675,27 @@ Two opposite-order pairs completed the 960-frame route. The trial reduced estima
 
 All four runs matched 555 player samples, at least 26.93 aligned seconds of DSP audio and all 2,880 byte-sampled framebuffer checksums. Native copy timestamps differed by up to 8.36 ms between runs. The trial still spent 2.82–2.84 seconds in CPU lead waits over the late segment. It recovers part of the lost time and remains a private option while game speed, live presentation and more scenes are tested.
 
+A follow-up compared maximum check intervals of 8,000 and 16,000 guest cycles at the newer 2.4-million-cycle lead limit. Both kept the original check interval near the lead limit. Two opposite-order pairs used one midpoint worker, 1× offscreen Vulkan, one logical processor on each of two i5-11400 cores and the same scheduled CPU workload.
+
+| Dock measurement | 8,000 first, control → trial | 16,000 first, control → trial |
+| --- | ---: | ---: |
+| Estimated late synchronization checks | 650,176 → 442,496 | 585,984 → 444,864 |
+| Time waiting at the lead limit | 3.60 → 2.48 s | 2.83 → 2.34 s |
+| Late guest speed | 86.16% → 100.16% | 89.56% → 99.73% |
+| Late distinct offscreen images per second | 62.78 → 100.36 | 95.17 → 107.44 |
+| Longest late original-frame gap | 74.27 → 61.47 ms | 60.40 → 85.97 ms |
+
+All four matched all 960 player samples and guest ticks, with at least 34.69 seconds of exact aligned DSP audio. They stopped normally with native dispatch and zero interpreter fallback steps. Image hashes differed on two to 35 shared frames in each comparison, including two differences between controls. The longer interval reduced checks and recovered late throughput in both run orders. The reverse-order original-frame gap and windowed delivery still need investigation.
+
+An offscreen source-build check applied the 16,000-cycle ceiling to the current native runner with no midpoint rendering. Both variants explicitly enabled synchronized GPU operation and kept its ordinary 200,000-cycle lead limit. One 1× pair per scene used the Ocelot introduction on Vulkan and Tower A on Direct3D 11 with one logical processor on each of two i5-11400 cores.
+
+| Scene | Game speed, control → trial | CPU time per matched guest second, control → trial | Aligned DSP match |
+| --- | ---: | ---: | --- |
+| Ocelot | 83.38% → 80.41% | 1,647 → 1,690 ms | All 14.13 seconds |
+| Tower A | 97.51% → 95.13% | 1,654 → 1,737 ms | 2.46 contiguous seconds |
+
+Both trials retained approximately 59.9 new images per guest second. All four runs shut down normally with native dispatch and zero interpreter fallbacks. The longer interval used more CPU and sustained less game speed in both native pairs. The Ocelot audio matched, and the Tower A pair diverged. The trial stays private.
+
 #### Batching CPU wakeups after the GPU lead limit
 
 Four further offscreen runs kept the headroom-based check interval and alternated when the producer woke after reaching the same 200,000-cycle lead limit. The trial let the GPU retire another 8,192 guest cycles before waking the CPU. The worker could also wake the CPU when it drained its pending work. The CPU rechecked the lead after each signal.
