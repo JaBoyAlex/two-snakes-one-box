@@ -676,6 +676,16 @@ RecompLauncher's managed-update component installed the exact dev.265 ZIP over t
 
 The installed dev.265 runner also replayed the Disc 2 pursuit offscreen at 1× and 4× OpenGL and 1× Direct3D 11 on the local RTX 3060 Ti. OpenGL sustained 100.81–100.95% game speed at 4×. The slower 1× runs on both backends fell below 89%, with little process CPU progress during the longest Direct3D stall. Two Direct3D follow-ups with scheduler sampling held about 100% with two and 12 logical processors available. The stall did not recur. Backend preference and compatibility on the reported older GPUs remain open. [Pursuit measurements](PERFORMANCE.md#opengl-and-direct3d-11-in-the-final-pursuit)
 
+## Windows dev.278 stability candidate
+
+The staged 211.69 MiB Windows archive includes the Vulkan surface recovery and memory-card restore fixes from source revision `c3aaa5c`. The provenance audit verified 40 pinned checkouts, 100 changed source files and the four packaged executables. All 11,584 indexed package files matched after extraction. The matching source archive contains all 148 public project files and the build provenance. Each packaged generic Direct3D shader model, 4.0, 4.1 and 5.0, has 81 verified shader bytecodes.
+
+The packaged RecompLauncher commands ran on native Windows with empty profile directories and a system-only `PATH`. Easy Setup took 71.1 seconds, and repeat setup reused the build in 4.9 seconds. Reversed discs returned code 20. Play reached 100 presents on Disc 1 with Direct3D 11, 105 on Disc 2 with Vulkan and 100 on Disc 1 with OpenGL. Each ran at the original guest clock and shut down normally with native dispatch and zero interpreter fallback steps.
+
+Play rejected an altered Disc 2 cache with code 27. Setup repaired it in 8.9 seconds, preserved the settings, card file and native module, and booted Disc 2 again. The repaired package then restored the old Load Game menu checkpoint with Direct3D 11 and advanced 403 frames over 6.71 guest seconds. It loaded the post-Raven Warehouse save and preserved the card file byte for byte.
+
+RecompLauncher beta 68's installer components downloaded the exact ZIP from a local catalog. Fresh install verified every indexed file and discovered Easy Setup. The upgrade over the public dev.77 archive verified all 11,584 installed files and preserved four player files. These component tests and gameplay checks used the existing Windows account. The archives are staged locally. A separate clean-account install, the reported older hardware, and the full gameplay gates remain open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
