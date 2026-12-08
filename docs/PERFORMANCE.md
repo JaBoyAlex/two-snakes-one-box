@@ -3218,6 +3218,18 @@ Two opposite-order offscreen 1× Vulkan Dock pairs used indexed-read reuse in al
 
 A further pair limited the producer, pose worker and compositor to one logical processor on each of two i5-11400 cores. With the existing wait, guest speed was 97.13% early and 100.57% late. With the polling grace retained, it was 100.32% early and 100.01% late. Measured drains occupied 21.67 and 21.18 ms, while lead-limit waits occupied 1.89 and 1.76 seconds. The two runs delivered 113.77 and 114.54 distinct offscreen images per late second. They matched all 960 complete player samples and 34.88 aligned seconds of DSP audio each against the reference. Two of their 1,562 shared image hashes differed, both on the original lane. The trial stays private. The imposed CPU limit reduced frame supply without reproducing the sustained idle drain episode.
 
+#### Skipping repeated work after the queue drains
+
+A private follow-up skipped the vertex flush and framebuffer peek-cache refresh on repeated empty polling passes. It still serviced asynchronous requests, updated command processor status, and completed any outstanding graphics work before releasing the guest. The two opposite-order pairs used 1× offscreen Vulkan, one midpoint worker, and one logical processor on each of two physical i5-11400 cores. All four used the existing drain wait and the same scheduled CPU workload.
+
+| Late Dock measurement | Control first, control → trial | Trial first, control → trial |
+| --- | ---: | ---: |
+| Video-thread CPU time per guest second | 549 → 602 ms | 562 → 565 ms |
+| Longest gap between original frames | 59.44 → 93.89 ms | 82.98 → 93.21 ms |
+| Distinct offscreen images per second | 108.15 → 109.50 | 113.02 → 109.19 |
+
+The trials skipped 212,132 and 272,144 empty passes. Across the measured route intervals, graphics drains took 33–86 ms per replay while CPU lead-limit waits took 1.83–2.23 seconds. All four held 100.00–101.26% guest speed during the late section, matched all 960 player samples and at least 34.78 aligned seconds of DSP audio, and exited normally with zero interpreter fallback steps. Image hashes differed on one to four shared frames in each comparison, including three differences between the controls. Skipping the empty passes did not reduce measured video-thread CPU time, and the largest original-frame gap grew in both orders. The trial stays private.
+
 #### Delaying the start of Dock midpoint replay
 
 Two opposite-order pairs enabled verified texture comparisons in both configurations. The trial started a midpoint packet at least 4 ms after its original packet's timestamp. The control started as soon as the packet was ready. Both used the same four-core allocation, scheduled CPU bursts, and an offscreen consumer that drained both lanes immediately.
