@@ -2581,6 +2581,19 @@ The two video-thread replays started capture 83 originals apart and reached the 
 
 The two video-thread runs matched all 2,317 overlapping original image hashes and 14 shared extra-image hashes, all 576 player samples, all 7,675 controller polls at exact ticks, and 68.132 aligned seconds of DSP audio. They shut down with zero interpreter fallback. The comparison with the automation-thread run also matched the overlapping originals, player state and 68.196 aligned seconds of DSP audio. Its single shared extra-image hash after the cut differed with the later pose-history start. The recorder change remains in the offscreen prototype.
 
+#### Dock-to-Heliport handoff on two available cores
+
+Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
+
+| Game producer | Dock draws/s | Heliport draws/s | Heliport interval p95 | Slowest game-speed sample |
+| --- | ---: | ---: | ---: | ---: |
+| Direct3D 11 | 119.88 | 119.88 | 8.78 ms | 96.21% |
+| OpenGL | 119.61 | 119.88 | 8.80 ms | 73.68% |
+
+Both producers restarted capture one original after Heliport appeared, completed both command streams and submitted all 2,400 originals. The longest cutscene gap remained about 1.29 seconds. Direct3D recorded zero game-speed samples below 95%. OpenGL recorded six, including five during the cut and one during Heliport startup. In the five cut samples, tracked framebuffer readback occupied 5–32 ms of each 251–267 ms observation window. Command capture was inactive at those points. The traces leave most of the elapsed time in those windows unattributed.
+
+Direct3D matched all 2,400 original image hashes from the six-core Direct3D run and replayed all 7,675 polls. OpenGL and Direct3D matched all 576 sampled player states, both room ticks, all 7,610 polls that OpenGL reached and 67.461 aligned seconds of DSP audio. Across backends, 1,106 of 2,400 original hashes matched. All ten common sampled midpoint hashes matched. Both shut down with native dispatch and zero interpreter fallback. Older physical hardware and display delivery for these runs remain unverified.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
