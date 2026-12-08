@@ -2555,6 +2555,14 @@ Both runs used 1× Direct3D 11 feature level 10.0 and six physical i5-11400 core
 
 All 2,317 overlapping original image hashes and all 14 shared audited extra-image hashes matched. All 1,024 sampled player states, 6,071 controller polls and 54.288 aligned seconds of DSP audio matched. The overlap's frame timestamps differed by up to 3.09 ms. The handoff is verified for the pursuit replay. Fullscreen display pacing, other room transitions and cutscene smoothing still need verification.
 
+#### Source timing at the pursuit cutscene hitch
+
+The two room-driven replays went 79.47 and 85.59 ms between original frame captures at the longest cutscene gap. Their offscreen submissions were 84.85 and 84.80 ms apart at that point. The guest advanced about 104 ms between the two originals. The output had no newer source image during that interval.
+
+A private probe measured guest ticks and host timestamps on each external framebuffer copy around the gap. Four native 1× replays had command capture and extra renders disabled. Direct3D 11 feature level 10.0 and OpenGL each ran once with deterministic FIFO and once with ordinary FIFO. The longest gap with no framebuffer copy was 85.77–89.43 ms of host time and 103.77–104.02 ms of guest time in all four. The copies around the gap each took at most 0.51 ms. JIT fallback compilation occupied under 0.46 ms of the long gap. An earlier 44.53–48.70 ms source gap contained 17.26–17.95 ms of JIT compilation in each replay.
+
+All four native runs shut down with zero interpreter fallback steps. Both deterministic FIFO replays and the ordinary FIFO OpenGL replay matched all 195 common player samples and their entire aligned DSP overlaps of at least 17.84 seconds. The ordinary FIFO Direct3D replay entered the cut later, matched 73 of 195 common player samples, and had a 3.77-second longest exact audio segment. Its long source gap still spanned 104.02 ms of guest time. These results locate the largest hitch before presentation on both tested backends. The game or runtime operation leaving that interval without a framebuffer copy remains unidentified.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
