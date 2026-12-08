@@ -105,13 +105,15 @@ class FrameReadinessTests(unittest.TestCase):
 
     def test_pose_images_are_compared_with_both_native_neighbors_and_each_other(self):
         frames = {(0, 0): frame(0, 0, 0, 0, 'a')}
-        for sequence, images in enumerate((('b', 'a', 'b'), ('c', 'd', 'd'), ('f', 'g', 'h')), 1):
+        for sequence, images in enumerate((('b', 'a', 'b'), ('c', 'd', 'd'),
+                                           ('f', 'g', 'h'), ('f', 'f', 'f'), ('j', 'j', 'j')), 1):
             for lane, digest in enumerate(images):
                 frames[lane, sequence] = frame(lane, sequence, sequence, 0, digest)
         self.assertEqual(audit_intermediate_images(frames, 0), {
-            'native_intervals': 3,
+            'native_intervals': 5,
             'intervals_with_new_pose_images': 2,
             'intervals_with_two_distinct_new_pose_images': 1,
+            'intervals_with_pose_matching_next_original': 2,
         })
 
     def test_trace_requires_matching_image_and_readiness_records(self):
@@ -164,6 +166,7 @@ class FrameReadinessTests(unittest.TestCase):
                 'native_intervals': 1,
                 'intervals_with_new_pose_images': 0,
                 'intervals_with_two_distinct_new_pose_images': 0,
+                'intervals_with_pose_matching_next_original': 0,
             })
             self.assertEqual(report['delivery'][0]['skip_late_poses']['native_submissions'], 2)
 

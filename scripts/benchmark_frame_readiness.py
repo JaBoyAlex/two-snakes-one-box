@@ -220,14 +220,20 @@ def audit_intermediate_images(frames, first_sequence, *, pose_count=2):
         'native_intervals': last_sequence - first_sequence,
         'intervals_with_new_pose_images': 0,
         'intervals_with_two_distinct_new_pose_images': 0,
+        'intervals_with_pose_matching_next_original': 0,
     }
     for sequence in range(first_sequence + 1, last_sequence + 1):
-        native_images = {frames[0, sequence - 1].image_key, frames[0, sequence].image_key}
+        previous_image = frames[0, sequence - 1].image_key
+        next_image = frames[0, sequence].image_key
+        native_images = {previous_image, next_image}
         pose_images = {frames[lane, sequence].image_key for lane in range(1, pose_count + 1)
                        if (lane, sequence) in frames}
         new_images = pose_images - native_images
         report['intervals_with_new_pose_images'] += bool(new_images)
         report['intervals_with_two_distinct_new_pose_images'] += len(new_images) == 2
+        report['intervals_with_pose_matching_next_original'] += (
+            next_image != previous_image and next_image in pose_images
+        )
     return report
 
 

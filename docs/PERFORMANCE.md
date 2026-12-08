@@ -2328,7 +2328,7 @@ Run `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --first-sequence 
 
 Use `--refresh-hz 120000/1001` to match the 119.88 Hz target exactly. The benchmark accepts integer, decimal and fractional rates and uses integer arithmetic to select frames on the guest timeline.
 
-The image audit counts source intervals with at least one pose image that differs from both neighboring native images. It also counts intervals where both pose images differ from the native images and from each other. This uses the full source interval even when the simulated refresh schedule selects only one of its poses. `--timing-only` omits the audit.
+The image audit counts source intervals with at least one pose image that differs from both neighboring native images. It also counts intervals where both pose images differ from the native images and from each other. `intervals_with_pose_matching_next_original` counts intervals where a pose matches only the following original, which could show that image early. The audit uses the full source interval even when the simulated refresh schedule selects only one of its poses. `--timing-only` omits the audit.
 
 Add `--timing-only` for a trace with readiness records alone. This measures missed input deadlines and the required buffer while leaving out image-change counts.
 
@@ -3521,6 +3521,14 @@ Both runs submitted all 960 originals and 479 distinct intermediate images. Read
 A Windows pair ran the same 119.88 Hz scheduler in a 240×185 D3D11 output window on a 2560×1440 display at 165 Hz. Desktop capture saw every submitted frame in the common interval from originals 60 through 840, including 781 originals per run and 476 distinct intermediate images in the control versus 479 with the hold rule. The control displayed the following original about 24 and 30 ms early in two of the six long gaps. The trial kept the preceding original visible across all six gaps. The longest hold lasted 1.28 seconds, and both runs delivered about 69 frame IDs and 50 image changes per wall-clock second over the common interval.
 
 All 960 original image hashes matched by capture order, and both runs reached Heliport and shut down with zero interpreter fallback steps. The desktop-sampled pair matched 98.11% of aligned DSP bytes, with 38.59 seconds of contiguous matching audio. A separate windowed pair with an obscured frame marker matched its full 67.85-second DSP overlap. The two control captures also differed in DSP output. Audio timing and camera cuts outside these long gaps remain open.
+
+#### Deferring copies of the next original during short cutscene intervals
+
+The early elevator capture contained 170 intervals between originals 60 and 840 where an intermediate image matched only the following original. In a desktop-sampled run with the long-gap hold already enabled, 167 such copies appeared in intervals of 50 ms or less. The six largest short-interval changes in the luma capture all had intermediate images identical to the following original. Desktop capture saw two of those changes about 30 and 20 ms before the originals' presentation slots.
+
+A private compositor trial compared each eligible pose byte for byte with the following original, including its image layout. When the pose matched the following original and differed from the preceding original, the compositor skipped that submission. With the same long-gap rule enabled in both runs, the control submitted 289 such copies. The trial deferred 275 copies at matching source positions and submitted zero. It retained all 467 distinct intermediate images from the control and submitted 12 more. Both runs submitted the same 960 original image hashes in order, reached Heliport with zero interpreter fallback, and matched their full 66.57-second aligned DSP overlap.
+
+The trial's desktop capture lost access to the output window, so its result verifies the images and timing submitted by the compositor. A visible comparison and identification of camera cuts where the worker produces a distinct image are still needed.
 
 #### JIT compilation during the elevator transition
 
