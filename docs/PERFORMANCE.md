@@ -3671,6 +3671,14 @@ The follow-up gave the workers the same guest timestamps and slot rule as the co
 
 All three runs used ordinary Vulkan GPU scheduling at 1× and completed with zero interpreter fallback steps. These tests exercised software submission on Windows. Display timing and older-hardware performance remain open.
 
+#### Aligning submissions to fixed 165 Hz slots
+
+The compositor trial aligned the projected original deadlines to a 165 Hz timer grid. It reserved a separate slot for each original and placed its two available poses on intervening slots. Replaying publication timestamps from the continuous control estimated 161.62 distinct images/s at 6.06 ms p95 spacing with a 40 ms source allowance. Replaying timestamps from the slower grid run estimated 139.69 images/s. Adding one refresh of reserve raised that estimate to 143.78 images/s.
+
+The first live grid run submitted all 960 originals and missed 536 pose readiness deadlines. Game speed reached 72.36% at the median. The producer completed the route and shut down normally. The harness stopped the workers before they finished processing all packets, so this run did not pass the full comparison.
+
+The grid repeat completed both geometry streams. Compared with the continuous schedule, it submitted the same 960 originals. Changed-image output fell from 160.49 to 128.99 images/s, and p95 submission spacing rose from 10.87 to 17.77 ms. During capture, one of 59 game-speed samples fell below 95% in the control and 24 of 61 in the repeat. Median original age at submission fell from 39.18 to 37.15 ms. The repeat matched the control on all 555 player-state samples at the same guest ticks, 899 original image hashes and 34.75 aligned seconds of DSP audio. Both completed the route and shut down normally with native dispatch and zero interpreter fallback steps. The grid trial fell short of the 165 Hz pacing target in both runs.
+
 #### Elevator comparison with the standard cache setting
 
 The same Windows Vulkan replay used the launcher’s Standard cache setting with hybrid execution, warm graphics caches, and no command recording. The previous hybrid control used the launcher’s opt-in cache batching setting. The Standard run used 698 ms of process CPU per guest second over the matched route interval, compared with 516 ms with batching. Its recurring gaps took 87.22 and 155.59 ms, compared with 83.28 and 140.49 ms in the batched control. Both reached Heliport with zero interpreter fallback steps. The comparison matched the first 443 image hashes and 41.31 contiguous seconds of aligned DSP audio. The same tracked actor word differed at two sampled ticks. The shorter gap persisted with both cache settings. This was one comparison on the i5-11400 with the runner limited to four physical cores.
