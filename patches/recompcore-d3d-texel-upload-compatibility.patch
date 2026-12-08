@@ -1,0 +1,81 @@
+diff --git a/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp b/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp
+@@ -2,6 +2,8 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/D3D/D3DVertexManager.h"
++
++#include <algorithm>
+ 
+ #include <d3d11_4.h>
+ 
+@@ -101,6 +103,12 @@
+   if (!m_texel_buffer)
+     return false;
+ 
++  D3D11_FEATURE_DATA_D3D11_OPTIONS options{};
++  m_texel_buffer_supports_no_overwrite =
++      SUCCEEDED(D3D::device->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &options,
++                                                 sizeof(options))) &&
++      options.MapNoOverwriteOnDynamicBufferSRV;
++
+   static constexpr std::array<std::pair<TexelBufferFormat, DXGI_FORMAT>, NUM_TEXEL_BUFFER_FORMATS>
+       format_mapping = {{
+           {TEXEL_BUFFER_FORMAT_R8_UINT, DXGI_FORMAT_R8_UINT},
+@@ -131,24 +139,17 @@
+ 
+ bool VertexManager::MapTexelBuffer(u32 required_size, D3D11_MAPPED_SUBRESOURCE& sr)
+ {
+-  if ((m_texel_buffer_offset + required_size) > TEXEL_STREAM_BUFFER_SIZE)
+-  {
+-    // Restart buffer.
+-    HRESULT hr = D3D::context->Map(m_texel_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &sr);
+-    ASSERT_MSG(VIDEO, SUCCEEDED(hr), "Failed to map texel buffer: {}", DX11HRWrap(hr));
+-    if (FAILED(hr))
+-      return false;
+-
++  // Dynamic shader resource buffers require driver support for NO_OVERWRITE.
++  const bool discard = !m_texel_buffer_supports_no_overwrite || m_texel_buffer_offset == 0 ||
++                       m_texel_buffer_offset + required_size > TEXEL_STREAM_BUFFER_SIZE;
++  const D3D11_MAP mode = discard ? D3D11_MAP_WRITE_DISCARD : D3D11_MAP_WRITE_NO_OVERWRITE;
++  const HRESULT hr = D3D::context->Map(m_texel_buffer.Get(), 0, mode, 0, &sr);
++  ASSERT_MSG(VIDEO, SUCCEEDED(hr), "Failed to map texel buffer: {}", DX11HRWrap(hr));
++  if (FAILED(hr))
++    return false;
++
++  if (discard)
+     m_texel_buffer_offset = 0;
+-  }
+-  else
+-  {
+-    // Don't overwrite the earlier-used space.
+-    HRESULT hr = D3D::context->Map(m_texel_buffer.Get(), 0, D3D11_MAP_WRITE_NO_OVERWRITE, 0, &sr);
+-    ASSERT_MSG(VIDEO, SUCCEEDED(hr), "Failed to map texel buffer: {}", DX11HRWrap(hr));
+-    if (FAILED(hr))
+-      return false;
+-  }
+ 
+   return true;
+ }
+@@ -186,7 +187,8 @@
+   if (reserve_size > TEXEL_STREAM_BUFFER_SIZE)
+     return false;
+ 
+-  m_texel_buffer_offset = Common::AlignUp(m_texel_buffer_offset, elem_size);
++  m_texel_buffer_offset =
++      Common::AlignUp(m_texel_buffer_offset, std::max(elem_size, palette_elem_size));
+ 
+   D3D11_MAPPED_SUBRESOURCE sr;
+   if (!MapTexelBuffer(reserve_size, sr))
+diff --git a/Source/Core/VideoBackends/D3D/D3DVertexManager.h b/Source/Core/VideoBackends/D3D/D3DVertexManager.h
+--- a/Source/Core/VideoBackends/D3D/D3DVertexManager.h
++++ b/Source/Core/VideoBackends/D3D/D3DVertexManager.h
+@@ -74,6 +74,7 @@
+   ComPtr<ID3D11Buffer> m_texel_buffer = nullptr;
+   std::array<ComPtr<ID3D11ShaderResourceView>, NUM_TEXEL_BUFFER_FORMATS> m_texel_buffer_views;
+   u32 m_texel_buffer_offset = 0;
++  bool m_texel_buffer_supports_no_overwrite = false;
+ };
+ 
+ }  // namespace DX11
