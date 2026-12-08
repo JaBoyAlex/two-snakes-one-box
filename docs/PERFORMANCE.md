@@ -3492,7 +3492,13 @@ A private trace recorded the guest tick, source address, remaining blocks, and 3
 
 Another pair reproduced the same result. The 8,000-cycle run matched all 269,719 overlapping DMA blocks against the first control. The 16,000-cycle run changed PCM in the same 75,241 blocks at the same guest ticks. The first difference occurred before the midpoint worker's launch threshold.
 
-A trace of the active high-level DSP mixer compared 681 incoming mailbox values across a 1.13-second window around cutscene entry. The values matched throughout. All 21 mailbox writes within 18.52 ms of the first changed DMA block matched at the same guest ticks. This pair reproduced the longer PCM difference with 75,261 affected blocks and an onset one DMA buffer earlier. The command list contents, input buffers, and mixer state still need comparison. Both replays reached Heliport and shut down with native dispatch and zero interpreter fallback steps.
+A trace of the active high-level DSP mixer compared 681 incoming mailbox values across a 1.13-second window around cutscene entry. The values matched throughout. All 21 mailbox writes within 18.52 ms of the first changed DMA block matched at the same guest ticks. This pair reproduced the longer PCM difference with 75,261 affected blocks and an onset one DMA buffer earlier. Both replays reached Heliport and shut down with native dispatch and zero interpreter fallback steps.
+
+#### Voice parameters during the elevator cutscene
+
+The earlier command-level probe linked the standard AX mixer object. After correcting the link input, two full traces captured 227 mixer calls apiece and agreed on all executed command lists, voice data, and PCM in the traced window. A narrower probe copied voice data for offline analysis around the first affected buffers. The narrow pair executed the same command lists on the same guest ticks in all 18 calls and used the same output addresses. Four active voices arrived at the first differing call with different mixing flags, channel gains, and gain ramps. One run held equal left and right levels for those voices. The other applied different left and right gains and nonzero ramps. All four voices had zero queued subframe updates in both runs.
+
+Against the matching full-trace control, the narrow wider-interval replay wrote the first differing DMA payload about 5.21 ms before the DMA read. Each DMA payload matched the bytes already written by its mixer. Audio also differed between two replays using the 8,000-cycle limit. The capture identifies the affected voice parameters at the mixer input. The guest-side timing that sets those parameters remains open.
 
 #### JIT compilation during the elevator transition
 
