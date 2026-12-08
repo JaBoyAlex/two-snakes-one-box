@@ -3655,6 +3655,22 @@ Two opposite-order Windows pairs replayed the same Heliport movement inputs with
 
 The player state and DSP results held across both run orders. Original image hashes matched at 938 and 932 sequences in the two pairs. The two unmodified controls matched at 937 sequences, and original frame timestamps also varied between repeats. The trial reduced typical original timing error and publication-to-submission time in both orders. Tail latency varied. The longest all-submission interval fell from 105.49 to 19.22 ms in the first pair and rose from 34.12 to 84.56 ms in reverse. These are offscreen results from the local i5-11400 and RTX 3060 Ti. Physical display timing and behavior on older hardware remain open.
 
+#### Keeping the original frames at 165 Hz
+
+Two independent Vulkan workers rendered poses at one-third and two-thirds of each original Heliport frame interval. The previous 165 Hz scheduler selected the image nearest each timer slot. The trial reserved one slot for every original frame and used elapsed guest time to decide how many extra slots fit in each interval. On intervals with room for one extra frame, it selected the two-thirds pose. The original deadline followed guest time, up to one 165 Hz interval ahead of the 40 ms publication deadline.
+
+| Offscreen schedule | Original images submitted | Changed images/s | Median original publication-to-submission time | All-submission interval p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Nearest timer slot | 881 | 162.70 | 85.38 ms | 6.35 ms |
+| Preserve every original | 960 | 161.20 | 38.92 ms | 10.78 ms |
+| Preserve originals and skip unused readbacks | 960 | 161.36 | 38.96 ms | 10.80 ms |
+
+The first trial submitted 1,615 extra images distinct from their adjacent originals and from each other within the same interval. Both runs held 100% median game speed, matched 555 player-state samples at identical guest ticks and matched 36 seconds of aligned DSP audio. Of the 881 originals observed in both runs, 833 matched by full-image hash.
+
+The follow-up gave the workers the same guest timestamps and slot rule as the compositor. The workers replayed the graphics commands and bypassed all 248 readbacks for poses outside the slot budget. The run again submitted 1,615 distinct extras, matched all 555 player-state samples and 36 seconds of aligned DSP audio, and matched 918 of 960 original image hashes against the first trial. Readiness misses fell from 36 to 29. The two workers used approximately 7.52 CPU seconds during 15.76 seconds of capture, versus 7.24 during 15.87 seconds in the first trial. One run per setting establishes the readbacks avoided. It leaves the effect on worker CPU cost and pacing open.
+
+All three runs used ordinary Vulkan GPU scheduling at 1× and completed with zero interpreter fallback steps. These tests exercised software submission on Windows. Display timing and older-hardware performance remain open.
+
 #### Elevator comparison with the standard cache setting
 
 The same Windows Vulkan replay used the launcher’s Standard cache setting with hybrid execution, warm graphics caches, and no command recording. The previous hybrid control used the launcher’s opt-in cache batching setting. The Standard run used 698 ms of process CPU per guest second over the matched route interval, compared with 516 ms with batching. Its recurring gaps took 87.22 and 155.59 ms, compared with 83.28 and 140.49 ms in the batched control. Both reached Heliport with zero interpreter fallback steps. The comparison matched the first 443 image hashes and 41.31 contiguous seconds of aligned DSP audio. The same tracked actor word differed at two sampled ticks. The shorter gap persisted with both cache settings. This was one comparison on the i5-11400 with the runner limited to four physical cores.
