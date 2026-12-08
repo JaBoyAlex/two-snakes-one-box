@@ -2102,6 +2102,14 @@ All four runs retained all 960 originals and exited with normal native dispatch 
 
 Startup image hashes varied between independent captures. A separate audit sent the same live snapshot and command stream to both workers, using the file loader in one and shared memory in the other. Both drew the same midpoint fraction, and all 17 sampled pose images had identical hashes, including the seed frame. The compositor retained all 960 originals and passed 20 scaled-pixel checks.
 
+#### Heliport high-refresh rendering on Direct3D 11
+
+The private pose workers can now open the compositor's shared Direct3D textures when they render on Direct3D 11. The worker checks the adapter identity, copies the pose into a free texture, and transfers ownership through its keyed mutex. The Heliport replay used Direct3D feature level 10.0 for the game, both workers, and the compositor on the local RTX 3060 Ti. [Direct3D shared resources](https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/nf-d3d11_1-id3d11device1-opensharedresource1)
+
+Directly decoding the first shared packet could fail with Direct3D pose workers. The startup path now reconstructs and analyzes the first frame in memory, using the command boundaries used by the file loader. In the audited two-core replays, the file path delivered the first poses in 316–400 ms and the shared path delivered them in 232–261 ms. The shared audit passed all 19 sampled pixel checks, drew all 960 originals and returned all 1,920 shared transfers. The two replays matched 555 sampled player states and 36.00 aligned DSP seconds with normal native shutdown and zero interpreter fallback.
+
+In the timing comparison, the GPU transfer run drew 159.59 frames/s and the CPU-upload control drew 160.35 on the 2,560 × 1,440 offscreen target. GPU sharing lowered the sampled median compositor draw time on the GPU from 69 to 35 μs in this pair. Both runs retained all 960 originals, held normal game speed and matched all 555 sampled player states and 36.06 aligned seconds of DSP audio. The GPU run missed 77 pose deadlines and the CPU-upload run missed 55. All misses were in the first 60 originals. These measurements used two physical i5-11400 cores and covered one Heliport gameplay replay per transport. Display delivery through a full Direct3D route and older physical graphics cards still need verification.
+
 #### Keeping GPU-composited poses out of elevator camera cuts
 
 The private elevator pipeline now publishes camera cuts when the compositor's cut guard is enabled. The producer can do this with the diagnostic CSV disabled. The compositor admits intermediate poses only after a valid camera sample and keeps the preceding original across a mapped cut or long guest-time gap. The workers can use the same original timestamps to skip handing off poses the compositor will discard.
