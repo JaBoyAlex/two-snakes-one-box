@@ -3610,7 +3610,15 @@ The deterministic runs sustained 99.13–100.19% guest speed. Over 59.63 matched
 
 A separate private pair used deterministic scheduling to compare command capture alone with capture and the midpoint renderer. The pair matched all 960 original image hashes in order and the entire 67.97-second aligned DSP overlap. Guest timestamps were identical for 954 originals and within 0.24 ms for the remaining six. Both reached Heliport with 100% median guest speed, zero samples below 95% and zero interpreter fallback steps.
 
-The midpoint worker replayed all 960 packets and changed geometry matrices in 497 draws. The timed compositor submitted 960 originals and 647 midpoints offscreen. Of the midpoints it submitted, 477 differed from both neighboring original images. It held the preceding original across six long gaps and dropped nine expired midpoints. The result covers this deterministic gameplay-to-cutscene replay on the local PC. Monitor delivery and timing with the ordinary GPU scheduler remain open.
+The midpoint worker replayed all 960 packets and changed geometry matrices in 497 draws. The timed compositor submitted 960 originals and 647 midpoints offscreen. Of the midpoints it submitted, 477 differed from both neighboring original images. It held the preceding original across six long gaps and dropped nine expired midpoints. The result covers this deterministic gameplay-to-cutscene replay on the local PC.
+
+#### Deterministic elevator frames on the 165 Hz display
+
+The initial visible run used a 240 × 185 compositor window on the primary 2560 × 1440 display at 165 Hz. Desktop capture recorded all 781 originals and all 457 distinct intermediate images in the interval spanning originals 60 through 840. The capture missed the opening and closing originals because it began after the first submission and stopped at its fixed time limit. The follow-up waited for the desktop capture to initialize before starting the replay and sampled through the compositor's last frame. The window remained out of the foreground in both valid runs.
+
+The full desktop capture observed all 1,610 submitted frame IDs, including all 960 originals and all 479 intermediate images that differed from both neighboring originals. Over 25.52 seconds, the display showed 63.05 frame IDs and 49.18 distinct image changes per second. The longest interval was 1.29 seconds during an original-frame hold. DXGI's frame-statistics polling observed 1,218 submitted IDs in the same run, while the desktop marker identified every submitted ID.
+
+Compared with the offscreen capture-only reference, the full visible run matched all 960 original image hashes and 68.07 aligned seconds of DSP audio. The guest timestamps matched exactly for 956 originals. The other four differed by no more than 0.173 ms. The run reached Heliport at 100% median game speed with zero samples below 95%, zero interpreter fallback steps and normal shutdown. Timing with the ordinary GPU scheduler remains open.
 
 #### Elevator comparison with the standard cache setting
 
