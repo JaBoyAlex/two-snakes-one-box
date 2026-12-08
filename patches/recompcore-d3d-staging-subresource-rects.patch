@@ -1,0 +1,85 @@
+diff --git a/Source/Core/VideoBackends/D3D/DXTexture.cpp b/Source/Core/VideoBackends/D3D/DXTexture.cpp
+--- a/Source/Core/VideoBackends/D3D/DXTexture.cpp
++++ b/Source/Core/VideoBackends/D3D/DXTexture.cpp
+@@ -248,30 +248,23 @@
+   ASSERT(m_type == StagingTextureType::Readback || m_type == StagingTextureType::Mutable);
+   ASSERT(src_rect.GetWidth() == dst_rect.GetWidth() &&
+          src_rect.GetHeight() == dst_rect.GetHeight());
+-  ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= src->GetWidth() &&
+-         src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= src->GetHeight());
++  const auto src_mip_rect = src->GetMipRect(src_level);
++  ASSERT(src_rect.left >= 0 && src_rect.right <= src_mip_rect.right &&
++         src_rect.top >= 0 && src_rect.bottom <= src_mip_rect.bottom);
+   ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= m_config.width &&
+          dst_rect.top >= 0 && static_cast<u32>(dst_rect.bottom) <= m_config.height);
+ 
+   if (IsMapped())
+     DXStagingTexture::Unmap();
+ 
+-  if (static_cast<u32>(src_rect.GetWidth()) == GetWidth() &&
+-      static_cast<u32>(src_rect.GetHeight()) == GetHeight())
+-  {
+-    // Copy whole resource, needed for depth textures.
+-    D3D::context->CopySubresourceRegion(
+-        m_tex.Get(), 0, 0, 0, 0, static_cast<const DXTexture*>(src)->GetD3DTexture(),
+-        D3D11CalcSubresource(src_level, src_layer, src->GetLevels()), nullptr);
+-  }
+-  else
+-  {
+-    CD3D11_BOX src_box(src_rect.left, src_rect.top, 0, src_rect.right, src_rect.bottom, 1);
+-    D3D::context->CopySubresourceRegion(
+-        m_tex.Get(), 0, static_cast<u32>(dst_rect.left), static_cast<u32>(dst_rect.top), 0,
+-        static_cast<const DXTexture*>(src)->GetD3DTexture(),
+-        D3D11CalcSubresource(src_level, src_layer, src->GetLevels()), &src_box);
+-  }
++  // Depth-stencil copies require a null box, which copies the entire source subresource.
++  const bool whole_subresource = src_rect == src_mip_rect && dst_rect == m_config.GetRect();
++  const CD3D11_BOX src_box(src_rect.left, src_rect.top, 0, src_rect.right, src_rect.bottom, 1);
++  D3D::context->CopySubresourceRegion(
++      m_tex.Get(), 0, static_cast<u32>(dst_rect.left), static_cast<u32>(dst_rect.top), 0,
++      static_cast<const DXTexture*>(src)->GetD3DTexture(),
++      D3D11CalcSubresource(src_level, src_layer, src->GetLevels()),
++      whole_subresource ? nullptr : &src_box);
+ 
+   m_needs_flush = true;
+ }
+@@ -285,29 +278,20 @@
+          src_rect.GetHeight() == dst_rect.GetHeight());
+   ASSERT(src_rect.left >= 0 && static_cast<u32>(src_rect.right) <= GetWidth() &&
+          src_rect.top >= 0 && static_cast<u32>(src_rect.bottom) <= GetHeight());
+-  ASSERT(dst_rect.left >= 0 && static_cast<u32>(dst_rect.right) <= dst->GetWidth() &&
+-         dst_rect.top >= 0 && static_cast<u32>(dst_rect.bottom) <= dst->GetHeight());
++  const auto dst_mip_rect = dst->GetMipRect(dst_level);
++  ASSERT(dst_rect.left >= 0 && dst_rect.right <= dst_mip_rect.right &&
++         dst_rect.top >= 0 && dst_rect.bottom <= dst_mip_rect.bottom);
+ 
+   if (IsMapped())
+     DXStagingTexture::Unmap();
+ 
+-  if (static_cast<u32>(src_rect.GetWidth()) == dst->GetWidth() &&
+-      static_cast<u32>(src_rect.GetHeight()) == dst->GetHeight())
+-  {
+-    D3D::context->CopySubresourceRegion(
+-        static_cast<const DXTexture*>(dst)->GetD3DTexture(),
+-        D3D11CalcSubresource(dst_level, dst_layer, dst->GetLevels()), 0, 0, 0, m_tex.Get(), 0,
+-        nullptr);
+-  }
+-  else
+-  {
+-    CD3D11_BOX src_box(src_rect.left, src_rect.top, 0, src_rect.right, src_rect.bottom, 1);
+-    D3D::context->CopySubresourceRegion(
+-        static_cast<const DXTexture*>(dst)->GetD3DTexture(),
+-        D3D11CalcSubresource(dst_level, dst_layer, dst->GetLevels()),
+-        static_cast<u32>(dst_rect.left), static_cast<u32>(dst_rect.top), 0, m_tex.Get(), 0,
+-        &src_box);
+-  }
++  const bool whole_subresource = src_rect == m_config.GetRect() && dst_rect == dst_mip_rect;
++  const CD3D11_BOX src_box(src_rect.left, src_rect.top, 0, src_rect.right, src_rect.bottom, 1);
++  D3D::context->CopySubresourceRegion(
++      static_cast<const DXTexture*>(dst)->GetD3DTexture(),
++      D3D11CalcSubresource(dst_level, dst_layer, dst->GetLevels()),
++      static_cast<u32>(dst_rect.left), static_cast<u32>(dst_rect.top), 0, m_tex.Get(), 0,
++      whole_subresource ? nullptr : &src_box);
+ }
+ 
+ bool DXStagingTexture::Map()

@@ -70,6 +70,7 @@
   "patches/recompcore-d3d-shader-failure-report.patch",
   "patches/recompcore-d3d-shader-seed.patch",
   "patches/recompcore-d3d-shader-seed-feature-level.patch",
+  "patches/recompcore-d3d-staging-subresource-rects.patch",
   "patches/recompcore-deterministic-fifo-read-pointer.patch",
   "patches/recompcore-disc-fst-capacity.patch",
   "patches/recompcore-disc-mount-log.patch",
