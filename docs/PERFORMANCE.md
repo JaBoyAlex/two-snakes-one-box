@@ -3694,6 +3694,19 @@ The first live grid run submitted all 960 originals and missed 536 pose readines
 
 The grid repeat completed both geometry streams. Compared with the continuous schedule, it submitted the same 960 originals. Changed-image output fell from 160.49 to 128.99 images/s, and p95 submission spacing rose from 10.87 to 17.77 ms. During capture, one of 59 game-speed samples fell below 95% in the control and 24 of 61 in the repeat. Median original age at submission fell from 39.18 to 37.15 ms. The repeat matched the control on all 555 player-state samples at the same guest ticks, 899 original image hashes and 34.75 aligned seconds of DSP audio. Both completed the route and shut down normally with native dispatch and zero interpreter fallback steps. The grid trial fell short of the 165 Hz pacing target in both runs.
 
+#### Heliport fixed slots with one refresh of extra reserve
+
+The offscreen prototype tested an optional 46.06 ms reserve against its 40 ms reference. The trial also anchored the first slot to startup readiness if its planned time had already passed. Both runs used the same Heliport input, 1× Vulkan rendering, two independent pose renderers and the 165 Hz software grid. The extra-reserve run went first.
+
+| Reserve | Originals submitted | Distinct extra images | Image changes/s | Submission interval p95 | Median original age at submission |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 40.00 ms | 960 | 1,628 | 162.15 | 6.36 ms | 37.28 ms |
+| 46.06 ms | 960 | 1,607 | 161.05 | 6.46 ms | 43.32 ms |
+
+Both runs submitted the originals in order, matched all 555 sampled player states and matched 35.91 aligned seconds of DSP audio. They matched 928 original images by full hash. Neither sampled game speed below 95% during capture. Both completed the route with native dispatch and zero interpreter fallback steps. Six reference submissions and ten trial submissions were at least one target refresh interval late. The extra reserve added 6.04 ms to median original age in this pair.
+
+A separate 40 ms repeat submitted all 960 originals and produced 121.39 changed images/s, with 17.98 ms p95 submission spacing and 23 of 62 capture speed samples below 95%. This repeat shows that near-target software pacing still depends on producer and worker delivery. The primary display reported 2560 × 1440 at 165 Hz. The visible test found no placement clear of the foreground application and exited before presenting. The measurements above cover offscreen submissions.
+
 #### Elevator comparison with the standard cache setting
 
 The same Windows Vulkan replay used the launcher’s Standard cache setting with hybrid execution, warm graphics caches, and no command recording. The previous hybrid control used the launcher’s opt-in cache batching setting. The Standard run used 698 ms of process CPU per guest second over the matched route interval, compared with 516 ms with batching. Its recurring gaps took 87.22 and 155.59 ms, compared with 83.28 and 140.49 ms in the batched control. Both reached Heliport with zero interpreter fallback steps. The comparison matched the first 443 image hashes and 41.31 contiguous seconds of aligned DSP audio. The same tracked actor word differed at two sampled ticks. The shorter gap persisted with both cache settings. This was one comparison on the i5-11400 with the runner limited to four physical cores.
