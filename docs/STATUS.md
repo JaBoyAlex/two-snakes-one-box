@@ -757,6 +757,16 @@ Fresh Easy Setup on Windows 11 took 77.6 seconds, repeat setup took 4.8 seconds,
 
 The updated launcher then loaded an isolated copy of dev.77 prepared data and reached 92 Vulkan presents on each disc at the original 486 MHz guest clock. Both runs exited normally with native dispatch and zero interpreter fallback steps. The prepared record, settings, saved controller binding and card save remained byte-identical. Both archives are staged locally. These tests used isolated directories on the existing Windows account. A separate clean-account test and direct validation on the reported older hardware remain open.
 
+## Windows dev.317 Direct3D 11 recovery candidate
+
+The Windows ZIP was built from commit `c237f57` with the Direct3D 11 geometry, gameplay shader constant and utility upload recovery patches. The provenance audit matched 40 pinned dependency checkouts, 129 patched files and all four packaged executables. The matching Source ZIP contains 158 allowlisted project files. Its Direct3D shader cache seed contains 81 verified shaders for each of Shader Models 4.0, 4.1 and 5.0.
+
+The RecompLauncher installer component selected the exact Windows ZIP from a loopback catalog, verified its digest, installed all 11,584 indexed files and discovered Easy Setup. The update component replaced dev.77, verified all 11,584 updated files and preserved four player files byte for byte.
+
+Fresh Easy Setup took 58.1 seconds, repeat setup took 4.3 seconds, and reversing the discs returned code 20. Disc 1 booted in Direct3D 11 using the saved `960x720` resolution string and also booted in OpenGL. Disc 2 booted in Vulkan. Play rejected a deliberately corrupted Disc 2 cache with code 27. Easy Setup repaired it in 6.7 seconds and preserved settings and the card save. The repaired disc booted again. All four launches reached at least 80 presents and exited normally with native dispatch and zero interpreter fallback steps.
+
+The updated launcher booted both discs in Vulkan with the isolated dev.77 prepared data at the original 486 MHz guest clock. Disc 1 reached 97 presents and Disc 2 reached 93. The prepared record, settings, controller binding and card save remained byte-identical. These are local development archives verified in isolated directories on the existing Windows account. Validation on the reported older hardware and on a separate account remains open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
