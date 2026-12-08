@@ -2930,6 +2930,10 @@ Two further runs added one refresh of reserve whenever an original missed its de
 
 Use `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --pose-count 1 --refresh-hz 120000/1001 --first-sequence 480 --buffer-ms 35 --compare-delivery` on a private midpoint readiness capture to model the trade-off on the same input. It reports original and pose submissions, skipped poses, distinct image changes per second, and median original-image age. It compares waiting for poses, skipping past fixed deadlines, and adjusting future deadlines after a delayed original. Monitor delivery still needs a live measurement.
 
+For a paced capture that deliberately omits poses, add `--allow-missing-poses`. The analysis keeps the refresh positions of those poses and reports unavailable refreshes separately from late frames. The startup buffer estimate applies to frames with readiness records. The minimum distinct pose coverage check still includes every original-frame interval in its denominator.
+
+A 119.88 Hz offscreen Vulkan Dock replay on two CPU cores submitted all 960 original images and 717 midpoint images. Over the analysis window starting at original frame 60, the trace omitted 216 of 899 midpoint images. The benchmark counted 216 unavailable refreshes and 74.64% distinct pose coverage. The replay matched all 960 player-state samples and 34.85 aligned seconds of DSP audio. It recorded availability when the paced consumer first observed each submitted frame. The model's deadline results describe those observations.
+
 #### Timed Dock consumption with overdue midpoints dropped
 
 Two opposite-order pairs used a live offscreen consumer with a Windows high-resolution timer targeting 119.88 Hz, one Vulkan midpoint worker, and three source sets of startup reserve. Windows verified that the producer, worker, and consumer shared four physical cores with eight logical processors on the local i5-11400. The consumer hashed each selected framebuffer when it reached the software deadline. Every run consumed all 960 original frames in order. The trial could skip an intermediate image if it missed its slot and continued to wait for any missing original.

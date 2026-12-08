@@ -1,4 +1,5 @@
 from fractions import Fraction
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -107,6 +108,43 @@ class FrameReadinessTests(unittest.TestCase):
             capture.write_text('image,0,0,2,1,4,a\nready,0,1,8,10,12\n', encoding='ascii')
             with self.assertRaisesRegex(ValueError, 'cover different frames'):
                 read_frames(capture)
+
+    def test_missing_pose_keeps_its_refresh_slot_and_reduces_coverage(self):
+        script = Path(__file__).resolve().parents[1] / 'scripts/benchmark_frame_readiness.py'
+        with TemporaryDirectory() as temporary:
+            capture = Path(temporary) / 'sparse.csv'
+            capture.write_text(
+                'image,0,0,2,1,4,a\nready,0,0,0,0,0\n'
+                'image,0,1,2,1,4,b\nready,0,1,4,4000,4000\n'
+                'image,1,2,2,1,4,midpoint\nready,1,2,6,6000,6000\n'
+                'image,0,2,2,1,4,c\nready,0,2,8,8000,8000\n',
+                encoding='ascii',
+            )
+            run = [sys.executable, str(script), str(capture), '--pose-count', '1',
+                   '--guest-tick-hz', '1000', '--refresh-hz', '500', '--buffer-ms', '0',
+                   '--margin-ms', '0', '--compare-delivery']
+            strict = subprocess.run(run, capture_output=True, text=True)
+            self.assertEqual(strict.returncode, 2)
+            self.assertIn('missing frame in lane 1, sequence 1', strict.stderr)
+            sparse = subprocess.run([*run, '--allow-missing-poses', '--min-distinct-pose-coverage', '75'],
+                                    capture_output=True, text=True)
+            self.assertEqual(sparse.returncode, 1)
+            self.assertIn('Distinct pose coverage was 50.00%', sparse.stderr)
+            report = json.loads(sparse.stdout)
+            self.assertEqual(report['selected_refreshes'], 5)
+            self.assertEqual(report['missing_pose_frames'], 1)
+            self.assertEqual(report['unavailable_pose_refreshes'], 1)
+            self.assertEqual(report['ideal_image_changes'], 3)
+            self.assertEqual(report['buffers'][0]['missed_input_deadlines'], 0)
+            delivery = report['delivery'][0]['skip_late_poses']
+            self.assertEqual(delivery['native_submissions'], 3)
+            self.assertEqual(delivery['pose_submissions'], 1)
+            self.assertEqual(delivery['refreshes_without_submissions'], 1)
+
+            frames = read_frames(capture)
+            del frames[0, 1]
+            with self.assertRaisesRegex(ValueError, 'missing frame in lane 0, sequence 1'):
+                schedule(frames, 0, 500, 1000, pose_count=1, allow_missing_poses=True)
 
     def test_minimum_pose_coverage_rejects_repeated_native_images(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/benchmark_frame_readiness.py'

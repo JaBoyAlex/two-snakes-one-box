@@ -52,7 +52,8 @@ def read_frames(path, *, timing_only=False):
     return frames
 
 
-def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2):
+def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
+             allow_missing_poses=False):
     """Select the closest rendered pose at each refresh in guest time."""
     subdivisions = pose_count + 1
     last_sequence = max((seq for lane, seq in frames if lane == 0), default=-1)
@@ -68,7 +69,7 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2)
                     raise ValueError(f'native guest timestamps must increase at frame {sequence}')
                 interval = native.guest_tick - previous_tick
                 for lane in range(1, subdivisions):
-                    pose = frames[lane, sequence]
+                    pose = frames.get((lane, sequence)) if allow_missing_poses else frames[lane, sequence]
                     cadence.append((subdivisions * previous_tick + lane * interval, pose))
         except KeyError as error:
             raise ValueError(f'missing frame in lane {error.args[0][0]}, sequence {sequence}') from error
@@ -91,8 +92,10 @@ def evaluate(selected, refresh_hz, buffers_ms, margin_ms, *, native_frames=None)
     origin_us = selected[0].source_us
     period_us = float(1_000_000 / refresh_hz)
     deadlines = [origin_us + i * period_us - margin_ms * 1000 for i in range(len(selected))]
-    complete = [frame.observed_us - deadline for frame, deadline in zip(selected, deadlines)]
-    with_images = all(frame.image_key is not None for frame in selected)
+    complete = [frame.observed_us - deadline if frame is not None else None
+                for frame, deadline in zip(selected, deadlines)]
+    available = [frame for frame in selected if frame is not None]
+    with_images = all(frame.image_key is not None for frame in available)
 
     def simulate(delay_ms):
         misses = 0
@@ -101,6 +104,8 @@ def evaluate(selected, refresh_hz, buffers_ms, margin_ms, *, native_frames=None)
         stages = {'native_frame': 0, 'pose_pipeline': 0, 'reader_observation': 0}
         delay_us = delay_ms * 1000
         for frame, deadline, deficit_us in zip(selected, deadlines, complete):
+            if frame is None:
+                continue
             if deficit_us > delay_us:
                 misses += 1
                 if native_frames is not None:
@@ -124,12 +129,16 @@ def evaluate(selected, refresh_hz, buffers_ms, margin_ms, *, native_frames=None)
 
     report = {
         'selected_refreshes': len(selected),
-        'required_start_buffer_ms': round(max(0, max(complete)) / 1000, 3),
+        'required_start_buffer_ms': round(max(0, max(delay for delay in complete
+                                                     if delay is not None)) / 1000, 3),
         'buffers': [simulate(delay) for delay in buffers_ms],
     }
+    unavailable = len(selected) - len(available)
+    if unavailable:
+        report['unavailable_pose_refreshes'] = unavailable
     if with_images:
         report['ideal_image_changes'] = sum(
-            left.image_key != right.image_key for left, right in zip(selected, selected[1:]))
+            left.image_key != right.image_key for left, right in zip(available, available[1:]))
     return report
 
 
@@ -137,7 +146,7 @@ def compare_delivery(selected, refresh_hz, buffers_ms, margin_ms):
     """Model whether waiting for a late pose delays subsequent original frames."""
     period_us = 1_000_000 / Fraction(refresh_hz)
     margin_us = 1000 * Fraction(str(margin_ms))
-    with_images = all(frame.image_key is not None for frame in selected)
+    with_images = all(frame.image_key is not None for frame in selected if frame is not None)
 
     def deliver(origin, *, skip_late_poses, retime_after_native_delay=False):
         next_slot = 0
@@ -149,6 +158,8 @@ def compare_delivery(selected, refresh_hz, buffers_ms, margin_ms):
         previous_image = None
         previous = None
         for target, frame in enumerate(selected):
+            if frame is None:
+                continue
             # A higher output refresh rate can select one rendered image more than once.
             if frame == previous:
                 continue
@@ -205,7 +216,8 @@ def audit_intermediate_images(frames, first_sequence, *, pose_count=2):
     }
     for sequence in range(first_sequence + 1, last_sequence + 1):
         native_images = {frames[0, sequence - 1].image_key, frames[0, sequence].image_key}
-        pose_images = {frames[lane, sequence].image_key for lane in range(1, pose_count + 1)}
+        pose_images = {frames[lane, sequence].image_key for lane in range(1, pose_count + 1)
+                       if (lane, sequence) in frames}
         new_images = pose_images - native_images
         report['intervals_with_new_pose_images'] += bool(new_images)
         report['intervals_with_two_distinct_new_pose_images'] += len(new_images) == 2
@@ -236,6 +248,8 @@ def main():
     parser.add_argument('--first-sequence', type=int, default=0, help='first native frame to schedule')
     parser.add_argument('--pose-count', type=int, choices=(1, 2), default=2,
                         help='number of equally spaced intermediate renders per native frame interval')
+    parser.add_argument('--allow-missing-poses', action='store_true',
+                        help='preserve the refresh slots of missing poses and report them separately')
     parser.add_argument('--buffer-ms', type=float, action='append', help='startup buffer to simulate, repeatable')
     parser.add_argument('--margin-ms', type=float, default=0.75, help='time reserved before each refresh')
     parser.add_argument('--min-distinct-pose-coverage', type=float, metavar='PERCENT',
@@ -257,7 +271,7 @@ def main():
         if any(lane not in range(args.pose_count + 1) for lane, _ in frames):
             raise ValueError('the capture contains lanes outside the configured pose count')
         selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz,
-                            pose_count=args.pose_count)
+                            pose_count=args.pose_count, allow_missing_poses=args.allow_missing_poses)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     native_frames = None
@@ -265,6 +279,12 @@ def main():
         native_frames = {seq: frame for (lane, seq), frame in frames.items() if lane == 0}
     result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms,
                       native_frames=native_frames)
+    if args.allow_missing_poses:
+        last_sequence = max(sequence for lane, sequence in frames if lane == 0)
+        result.setdefault('unavailable_pose_refreshes', 0)
+        result['missing_pose_frames'] = sum(
+            (lane, sequence) not in frames for sequence in range(args.first_sequence + 1, last_sequence + 1)
+            for lane in range(1, args.pose_count + 1))
     if args.compare_delivery:
         result['delivery'] = compare_delivery(selected, args.refresh_hz, buffers, args.margin_ms)
     if not args.timing_only:
