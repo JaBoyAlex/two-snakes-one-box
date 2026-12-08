@@ -3628,6 +3628,22 @@ The primary-monitor run matched the full 66.41-second aligned DSP overlap agains
 
 A second capture-only run matched all 960 original image hashes and the entire 62.22-second aligned DSP overlap against the first control. It recorded 43 of 118 speed samples below 95% during the capture interval, compared with zero of 102 in the first. Its original guest timestamps matched for 899 of 960 images, with a maximum difference of 11.20 ms. Its DSP audio also matched the full overlap with the primary-monitor run, and matched 41.24 contiguous seconds with the secondary-monitor run. This repeat demonstrates timing variability with capture alone. The secondary audio difference remains unattributed.
 
+#### Pacing elevator frames from guest timestamps
+
+The private offscreen compositor projected each original frame's deadline from the previous deadline and the elapsed game time. It constrained that projection to a window after the producer's publication timestamp. On a previously recorded slow replay, a schedule tied to the opening guest timestamp would have fallen behind frame availability by up to 5.51 seconds. The projection window let deadlines follow the producer through delays. Each independent midpoint draw kept the existing cutoff that reserves time for the following original.
+
+The Windows replays used warm caches, ordinary Vulkan GPU scheduling, the Standard cache setting and a 119.88 Hz compositor timer. The control targeted 40 ms after publication. The two trials allowed the game clock to advance that deadline by up to 20 ms or one nominal refresh interval (8.34 ms).
+
+| Schedule | Original interval error p95 / max | Median original publication-to-submission time | Distinct extra renders | Missing input at deadline |
+| --- | ---: | ---: | ---: | ---: |
+| Publication only | 7.15 / 45.40 ms | 40.33 ms | 476 | 7 |
+| Guest time, up to 20 ms earlier | 1.30 / 95.46 ms | 33.74 ms | 411 | 78 |
+| Guest time, up to one refresh earlier | 2.81 / 27.52 ms | 35.82 ms | 476 | 8 |
+
+Interval error is the absolute difference between the interval separating consecutive original submissions and the elapsed time on the guest clock for those same images. The one-refresh trial and control each submitted 476 images that differed from both adjacent originals. Of those, 473 matched at the same sequences. Across all submissions, including the midpoint lane, the p95 interval was 20.40 ms in the one-refresh trial and 19.22 ms in the control.
+
+All three runs submitted all 960 original images in the same order, with matching hashes and the same six long-gap holds. Both trials matched their entire aligned DSP overlap with the control, covering 67.97 and 68.16 seconds respectively. The three replays reached Heliport at 100% median game speed with zero interpreter fallback steps. During the capture, the control and one-refresh trial had zero speed samples below 95%. The 20 ms trial had two. These measurements cover one offscreen run per setting. Monitor presentation and additional gameplay routes remain unverified for this scheduler.
+
 #### Elevator comparison with the standard cache setting
 
 The same Windows Vulkan replay used the launcher’s Standard cache setting with hybrid execution, warm graphics caches, and no command recording. The previous hybrid control used the launcher’s opt-in cache batching setting. The Standard run used 698 ms of process CPU per guest second over the matched route interval, compared with 516 ms with batching. Its recurring gaps took 87.22 and 155.59 ms, compared with 83.28 and 140.49 ms in the batched control. Both reached Heliport with zero interpreter fallback steps. The comparison matched the first 443 image hashes and 41.31 contiguous seconds of aligned DSP audio. The same tracked actor word differed at two sampled ticks. The shorter gap persisted with both cache settings. This was one comparison on the i5-11400 with the runner limited to four physical cores.
