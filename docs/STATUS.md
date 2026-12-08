@@ -667,6 +667,8 @@ The repaired installation's Play command also restored the old Load Game menu ch
 
 RecompLauncher's managed-update component installed the exact dev.265 ZIP over the public dev.77 archive from a loopback catalog. It verified all 11,584 updated package files and preserved four player files byte for byte.
 
+The installed dev.265 runner also replayed the Disc 2 pursuit offscreen at 1× and 4× OpenGL and 1× Direct3D 11 on the local RTX 3060 Ti. OpenGL sustained 100.81–100.95% game speed at 4×. The slower 1× runs on both backends fell below 89%, with little process CPU progress during the longest Direct3D stall. Two Direct3D follow-ups with scheduler sampling held about 100% with two and 12 logical processors available. The stall did not recur. Backend preference and compatibility on the reported older GPUs remain open. [Pursuit measurements](PERFORMANCE.md#opengl-and-direct3d-11-in-the-final-pursuit)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.

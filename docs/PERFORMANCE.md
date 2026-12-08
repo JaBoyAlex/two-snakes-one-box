@@ -4284,6 +4284,22 @@ Two opposite-order 4× pairs on the offscreen source runner compared the existin
 
 A separate trace sampled Windows thread state during the same 4× replay about every 2.54 ms. The two longest VBlank intervals took 86.46 and 77.09 ms. The emulation thread was ready to run in 19 of 25 and 25 of 31 snapshots around those intervals. The first interval overlapped 1.15 ms of measured staging flushes and the second had none above the 0.75 ms threshold. The run held 99.30% game speed and shut down normally with native dispatch and zero interpreter fallbacks. As in the Vulkan Ocelot trace, the samples place some of the delay in host scheduling under the imposed CPU limit. [Windows CPU scheduling states](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/cpu-analysis)
 
+#### OpenGL and Direct3D 11 in the final pursuit
+
+The installed Windows dev.265 runner restored the same Disc 2 checkpoint used in the earlier Vulkan and Direct3D comparisons. The warm runs used offscreen rendering, separate CPU and video threads, Standard cache handling, and one logical processor on each of two physical i5-11400 cores with an RTX 3060 Ti. The 1× backends ran in opposite orders with the warm 4× OpenGL replay between the pairs. All replays used the original guest clock, recorded native dispatch with zero interpreter fallback steps and shut down normally.
+
+| Backend and scale | Sustained guest speed | CPU ms per guest second | VBlank 95th percentile | Longest VBlank interval |
+| --- | ---: | ---: | ---: | ---: |
+| OpenGL 1×, OpenGL first | 84.99% | 1,124 | 38.94 ms | 459.36 ms |
+| Direct3D 11 1×, OpenGL first | 86.76% | 1,022 | 24.24 ms | 753.76 ms |
+| OpenGL 4× | 100.95% | 1,011 | 19.20 ms | 44.76 ms |
+| Direct3D 11 1×, Direct3D first | 88.39% | 1,117 | 32.72 ms | 261.83 ms |
+| OpenGL 1×, Direct3D first | 99.30% | 1,028 | 19.48 ms | 89.17 ms |
+
+CPU cost uses 15.22 matched guest seconds. A separate 4× OpenGL warm-up ran at 100.81% guest speed. During the slowest Direct3D replay, the guest advanced 0.20 seconds in a 2.53-second window and the process used 0.20 CPU seconds. OpenGL advanced 0.42 guest seconds and used 0.67 CPU seconds during a 1.77-second window in its slower run. The replays also contained a gap between new images of about 2.44 seconds even when VBlank kept advancing at original speed. The longer slowdowns involved the guest clock as well. The paired DSP comparisons matched 1.63–4.06 contiguous aligned seconds, with variation even between repeats using the same backend and scale.
+
+Two more Direct3D 11 replays sampled the emulation and video thread states at about 8.3 ms intervals. The two-processor run held 100.50% guest speed with a 50.48 ms longest VBlank interval. The run with all 12 logical processors available held 100.76% with a 50.76 ms longest interval. The earlier sustained stall did not recur, so its thread states and cause remain unknown. The OpenGL replays establish that this checkpoint runs on the local GPU at both scales. Measurements on the reported older hardware are still needed to guide backend selection.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
