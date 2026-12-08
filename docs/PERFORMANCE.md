@@ -2189,6 +2189,16 @@ On two physical i5-11400 cores with both pose workers at Below normal priority, 
 
 The 32-entry trial with a 48 MiB budget reached the queue limit at frame 564, two originals after the room change. Snapshot backing peaked at 34.17 MiB. The latest pose in this run still came from before the room change. All three game runs reached Heliport with zero interpreter fallback steps, matched all 960 original image hashes and at least 67.78 aligned seconds of DSP audio, and drew about 59 original images/s offscreen after the first 60 Heliport originals. Extra output failed to recover with either wider-queue budget. The fixed single-worker profile remains the tested higher-refresh option for the two-core replay.
 
+#### Selecting the pose worker count at startup
+
+The private Direct3D runner can select its worker count before launching the game. It counts the physical cores that intersect its inherited Windows process affinity within one processor group. The policy uses one worker at a 119.88 Hz target when the count is two or fewer or topology is unavailable. Three or more available cores retain both workers and the 165 Hz target. A test on the i5-11400 counted four logical processors confined to two physical cores as two cores.
+
+With one logical processor on each of two physical cores, the runner selected one worker. It completed all 960 command packets with the usual eight-entry queue and a peak occupancy of one. It held the room change and resumed extra draws seven originals later. The 1440p offscreen compositor drew 113.73 images/s after the first 60 Heliport originals. The earlier two-worker test at the same CPU limit lost extra output before Heliport and drew 58.84 images/s in that window.
+
+With one logical processor on each of three physical cores, the runner selected both workers. Each completed all 960 packets, the queue again peaked at one, and extra draws resumed one original after the room change. The compositor drew 153.50 images/s in the same Heliport window. Both runs used deterministic FIFO and Direct3D 11 feature level 10.0 on the RTX 3060 Ti.
+
+Both runs matched the original-cadence control on all 960 original image hashes and at least 67.04 aligned seconds of DSP audio. The largest guest framebuffer timestamp differences from the control were 6.93 ms on two cores and 4.64 ms on three. The longest intervals between original submissions were 138.93 ms and 134.35 ms, respectively, at the same original frame. These runs verify offscreen delivery through this transition. Physical older hardware and monitor pacing remain open.
+
 #### Rendering extra frames during the Ocelot fight
 
 The private runner admits extra draws in the Ocelot encounter only while the gameplay camera is active, the player is alive and two recent original copies supplied fresh poses. The initial room-only check allowed 11–22 extra draws after the player's health reached zero because the room ID persisted during defeat. The new check evaluates the camera and player again immediately before the additional draw.
