@@ -4211,6 +4211,16 @@ The slow Vulkan run recorded a 2.05-second VBlank interval. In the surrounding 3
 
 All eight runs used native dispatch and recorded zero interpreter fallback steps. The Vulkan repeats without added load matched 23.44 seconds of aligned DSP audio. Under the scheduled workload, the longest contiguous aligned matches were 3.90 seconds on Vulkan and 3.81 seconds on Direct3D 11.
 
+#### Windows thread states during the pursuit
+
+Four further 1× offscreen Vulkan runs used the same two physical cores. The game and workload processes ran at the same priority within each run. The below-normal and normal priorities ran in opposite orders. Each workload process delivered 1.41–1.50 CPU seconds in 16 bounded bursts. Below-normal replays held 98.37–98.96% guest speed with maximum VBlank intervals of 76.74–99.86 ms. Normal-priority replays held 97.37–99.13% with maxima of 113.56–145.43 ms.
+
+During one 254 ms sample interval in the slower normal-priority run, the guest advanced 67 ms. Windows recorded the emulation thread ready in 21 of 31 snapshots, running in seven and waiting in three. The Vulkan submission thread was waiting in all 31 snapshots. A slow interval in a below-normal run showed the emulation thread running in 20 of 30 snapshots. The longest VBlank interval in this series was 145.43 ms. The earlier 2.05-second interval remains unattributed.
+
+Two opposite-order pairs at normal process priority compared Default and Reduced video polling with the same bounded workload. Default polling held 95.98–98.30% guest speed, with maximum VBlank intervals of 105.34–146.96 ms. Reduced held 42.13–71.04%, with maxima of 259.90–306.50 ms. Over 5.82 matched guest seconds, CPU cost fell from 790 to 674 ms per guest second in one pair and rose from 814 to 1,177 in reverse order. The workload received 0.64–1.50 seconds of CPU per core across these runs. That variation limits attribution of the slowdown to the polling change alone.
+
+In the slowest Reduced run, the guest advanced 1.15 seconds across a 5.93-second window. The emulation thread was ready in 212 of 419 snapshots, and the video thread was ready in 221. The Vulkan submission thread was waiting in 386 snapshots. The two Reduced runs matched 9.30 contiguous seconds of aligned DSP audio, and the two Default runs matched 3.81 seconds. All four replays exited normally with native dispatch and zero interpreter fallback. The launcher setting now explains when to return to Default polling after trying Reduced.
+
 #### Offscreen OpenGL pacing on Windows
 
 The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.

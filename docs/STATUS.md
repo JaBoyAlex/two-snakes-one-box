@@ -647,6 +647,8 @@ Eight 1× offscreen replays of the final pursuit on dev.234 used two physical CP
 
 Further dev.234 pursuit repeats held 99.37–100.20% speed across Vulkan and Direct3D 11 with no added workload. With scheduled CPU work on the same two cores, both backends had a run below 65%. One Vulkan VBlank interval lasted 2.05 seconds. The surrounding 3.43-second window accrued 0.31 seconds of process CPU. This identifies a low-CPU-progress stall in the original-cadence replay. All eight runs completed with native dispatch and zero interpreter fallback. [Thread-time measurements](PERFORMANCE.md#final-pursuit-thread-time-under-cpu-contention)
 
+Thread-state sampling in another Vulkan series observed the emulation thread ready in 21 of 31 snapshots during a short slowdown. The earlier 2.05-second stall did not recur. Two loaded polling pairs held 95.98–98.30% with Default and 42.13–71.04% with Reduced. The competing workload received different amounts of CPU time across those runs. The launcher help now directs players to Default polling for slowdown or stutter after trying Reduced. [Scheduler and polling measurements](PERFORMANCE.md#windows-thread-states-during-the-pursuit)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.

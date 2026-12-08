@@ -486,7 +486,7 @@
       "group": "Video",
       "in": "window",
       "advanced": true,
-      "help": "Reduced polling lets the video thread sleep sooner when its queue is empty. It can save CPU time with separate threads. This experimental setting applies after restarting the game.",
+      "help": "Reduced polling can save CPU time with separate threads. Choose Default polling if Reduced causes slowdown or stutter. Restart after changing this experimental setting.",
       "defaults": {
         "Core/TwinSnakesReducedVideoPolling": "False"
       },
