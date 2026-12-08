@@ -3642,7 +3642,18 @@ The Windows replays used warm caches, ordinary Vulkan GPU scheduling, the Standa
 
 Interval error is the absolute difference between the interval separating consecutive original submissions and the elapsed time on the guest clock for those same images. The one-refresh trial and control each submitted 476 images that differed from both adjacent originals. Of those, 473 matched at the same sequences. Across all submissions, including the midpoint lane, the p95 interval was 20.40 ms in the one-refresh trial and 19.22 ms in the control.
 
-All three runs submitted all 960 original images in the same order, with matching hashes and the same six long-gap holds. Both trials matched their entire aligned DSP overlap with the control, covering 67.97 and 68.16 seconds respectively. The three replays reached Heliport at 100% median game speed with zero interpreter fallback steps. During the capture, the control and one-refresh trial had zero speed samples below 95%. The 20 ms trial had two. These measurements cover one offscreen run per setting. Monitor presentation and additional gameplay routes remain unverified for this scheduler.
+All three runs submitted all 960 original images in the same order, with matching hashes and the same six long-gap holds. Both trials matched their entire aligned DSP overlap with the control, covering 67.97 and 68.16 seconds respectively. The three replays reached Heliport at 100% median game speed with zero interpreter fallback steps. During the capture, the control and one-refresh trial had zero speed samples below 95%. The 20 ms trial had two. These measurements cover one offscreen run per setting. Monitor presentation remains unverified for this scheduler.
+
+#### Guest-clock pacing during Heliport gameplay
+
+Two opposite-order Windows pairs replayed the same Heliport movement inputs with the elevator test's ordinary Vulkan scheduling, warm caches, and independent midpoint renderer. The private offscreen compositor used the 119.88 Hz timer and compared the 40 ms publication deadline with the one-refresh guest-clock advance. All four submitted 960 originals, matched all 555 sampled player states at the same guest ticks and ran at 100% median game speed. Each pair matched its full aligned DSP overlap, at least 35.90 seconds. All four completed the route and exited normally with zero interpreter fallback steps.
+
+| Replay order | Original interval error median / p95, control → trial | Median original publication-to-submission time, control → trial | Distinct extra renders, control → trial | Offscreen submissions/s, control → trial |
+| --- | ---: | ---: | ---: | ---: |
+| Publication first | 0.91 / 4.26 → 0.17 / 0.45 ms | 40.36 → 39.08 ms | 919 → 945 | 117.59 → 119.16 |
+| Guest clock first | 0.76 / 2.92 → 0.20 / 3.65 ms | 40.36 → 38.53 ms | 940 → 935 | 118.81 → 117.83 |
+
+The player state and DSP results held across both run orders. Original image hashes matched at 938 and 932 sequences in the two pairs. The two unmodified controls matched at 937 sequences, and original frame timestamps also varied between repeats. The trial reduced typical original timing error and publication-to-submission time in both orders. Tail latency varied. The longest all-submission interval fell from 105.49 to 19.22 ms in the first pair and rose from 34.12 to 84.56 ms in reverse. These are offscreen results from the local i5-11400 and RTX 3060 Ti. Physical display timing and behavior on older hardware remain open.
 
 #### Elevator comparison with the standard cache setting
 
