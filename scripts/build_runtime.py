@@ -200,6 +200,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-disc-check.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-load-result.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-fifo.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-async-request-empty-check.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-memcard-savestate-transfer.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-deterministic-fifo-read-pointer.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-reduced-video-polling.patch')

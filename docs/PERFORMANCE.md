@@ -4568,6 +4568,16 @@ The installed runner then compared Default and Reduced video polling at Normal p
 
 A private raster-register trial moved the guard for unchanged writes ahead of graphics state lookup. A compiled comparison matched 301,056 writes across all register addresses, including repeated writes with an active mask and registers that trigger an operation on every write. In two opposite-order 1× Direct3D 11 Ocelot pairs, the trial held 80.70–81.40% game speed while the dev.300 control held 97.26–98.99% on the same two-core limit. Video-thread cycles per guest second fell 6.2% in one pair and rose 4.2% in the other. All four completed natively and matched at least 20.71 aligned DSP seconds. The trial stays private.
 
+#### Inlining the empty video request check
+
+The video thread checks for asynchronous requests between graphics commands. The compiler can now inline the empty check and call the request handler only when work is queued. It still flushes pending draws before handling requests. A compiled Windows microbenchmark measured 79.6–80.7% fewer cycles per empty check in two run orders. The same test passed 257 ordered callbacks, including a blocking request, with each implementation.
+
+Two opposite-order 1× offscreen Direct3D 11 Ocelot pairs compared the source-built runner with dev.300 using the original clock and one logical processor on each of two physical i5-11400 cores. Across 16.50 matched guest seconds, measured video-thread cycles fell by 4.6% and 0.4%. Total process CPU cost fell 4.1% in one pair and rose 0.4% in the other. The candidate held 99.14–99.45% game speed, and the controls varied from 76.34% to 96.81%. Both pairs matched their full aligned DSP overlaps and shut down normally with native dispatch and zero interpreter fallback steps.
+
+Separate-thread Vulkan runs at 4× completed two Heliport checkpoint restores, Codec opens, screenshot requests, pauses and resumes per build. Each resume advanced at least eight presentation callbacks. Both builds showed the green Codec backdrop and shut down normally. Their captures were taken on different frames.
+
+An audit of the earlier 245 ms Heliport hitch found about 226 ms between the start of an ordinary guest draw and the video thread reaching its display copy. Extra renders were suspended around that gap. The empty-check change reduces recurring queue work. The cause of that long wait remains open. [Earlier Heliport pacing comparison](#spacing-extra-renders-after-missed-slots)
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
