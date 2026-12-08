@@ -2092,6 +2092,16 @@ Three Windows Vulkan replays used the same 1440p target and the GPU pose transfe
 
 All three drew every original, held about 100% guest speed and matched all 555 player-state samples and at least 36.06 aligned seconds of DSP audio against the shared three-core run. The two-core run recorded 33 of its 42 pose readiness misses in the first 60 originals. The sampled Direct3D time covers the compositor and excludes the Vulkan scene rendering. These are single offscreen replays on the local CPU and RTX 3060 Ti. Physical older hardware and on-screen delivery still need verification.
 
+#### Starting Heliport pose workers from a shared snapshot
+
+The private pose workers already initialize their graphics contexts before the game captures a frame. The new startup path sends the initial graphics registers and texture memory through a shared mapping. It sends the first FIFO packet through the same bounded ring as later packets, keeping its slot until both workers retire it. The existing file loader remains available for comparison.
+
+Two opposite-order pairs used the 1440p offscreen compositor and one logical processor on each of two physical i5-11400 cores. The producer's initial transfer took 38.12–46.53 ms with the file and 2.68–2.89 ms with shared memory. From capture to each worker's first pose, the file path took 197–247 ms and the shared path took 83–92 ms. The first 60 originals saw 37 and 34 pose readiness misses with the file and 14 in each shared run. Early p95 draw intervals went from 16.07 to 11.53 ms with the pixel audit enabled and from 18.14 to 11.56 ms in the timing pair.
+
+All four runs retained all 960 originals and exited with normal native dispatch and zero interpreter fallback. Each pair matched all 555 sampled player states and at least 36.06 aligned seconds of DSP audio. These are startup measurements for the pose workers in a Heliport replay. The active display reported 60 Hz, so no high-refresh screen timing was measured.
+
+Startup image hashes varied between independent captures. A separate audit sent the same live snapshot and command stream to both workers, using the file loader in one and shared memory in the other. Both drew the same midpoint fraction, and all 17 sampled pose images had identical hashes, including the seed frame. The compositor retained all 960 originals and passed 20 scaled-pixel checks.
+
 #### Keeping GPU-composited poses out of elevator camera cuts
 
 The private elevator pipeline now publishes camera cuts when the compositor's cut guard is enabled. The producer can do this with the diagnostic CSV disabled. The compositor admits intermediate poses only after a valid camera sample and keeps the preceding original across a mapped cut or long guest-time gap. The workers can use the same original timestamps to skip handing off poses the compositor will discard.
