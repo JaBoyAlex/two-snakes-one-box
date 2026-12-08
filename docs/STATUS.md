@@ -734,6 +734,8 @@ The updated launcher then used a separate copy of actual dev.77 prepared data. V
 
 The exact dev.300 and dev.285 runners replayed the Disc 1 Ocelot introduction at original timing. With two physical i5-11400 cores available, dev.300 saved 1.8–3.2% process CPU per guest second on Vulkan. Direct3D 11 fell to 86.28–94.90% game speed on dev.300 under the same limit. With all 12 logical processors available, dev.300 held 98.99–99.44% on Direct3D 11. Every comparison matched its aligned guest DSP audio, and all 12 runs exited normally with native dispatch and zero interpreter fallback steps. Direct3D 11 under CPU contention remains a stability target. [Packaged runtime measurements](PERFORMANCE.md#dev300-packaged-runtime-at-original-timing)
 
+At Normal and Below normal process priority, a dev.300 diagnostic build located the two-core Direct3D 11 slowdown at the emulation thread's wait for queued graphics work. Those waits rose to 234–245 ms per wall second during two-second windows below 90% speed. Direct3D 11 texture-map time stayed in the same range as faster windows. Both replays matched their aligned DSP audio and shut down normally. In the polling follow-up, each of the two threads was ready to run in substantially more snapshots during one slower default run, limiting the comparison with Reduced polling. The reason the video thread took longer to finish in the queue trace remains open. [Graphics queue measurements](PERFORMANCE.md#direct3d-11-graphics-queue-waits)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
