@@ -4578,6 +4578,12 @@ Separate-thread Vulkan runs at 4× completed two Heliport checkpoint restores, C
 
 An audit of the earlier 245 ms Heliport hitch found about 226 ms between the start of an ordinary guest draw and the video thread reaching its display copy. Extra renders were suspended around that gap. The empty-check change reduces recurring queue work. The cause of that long wait remains open. [Earlier Heliport pacing comparison](#spacing-extra-renders-after-missed-slots)
 
+#### Direct3D 11 geometry upload recovery
+
+The Direct3D 11 renderer now checks stream allocation and map results. A failed map clears the pending geometry bindings and leaves the stream cursor and selected buffer as they were. Indexed draws require an index buffer. Non-indexed draws with a vertex input layout require a vertex buffer. Fullscreen draws that generate their vertices in the shader can still run.
+
+A private Windows diagnostic rejected the second stream allocation and the runner exited with code 1 during graphics startup. Separate runs rejected one append map and one discard map. Each preserved the stream cursor and buffer selection, skipped the affected indexed submission and restored the bindings on the next successful upload. The production build and both map-failure trials completed the ten-second 1× offscreen Ocelot replay at the original 486 MHz guest clock. All three reached 100% median game speed, recorded zero interpreter fallback steps and exited normally. The failures were injected on an RTX 3060 Ti.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
