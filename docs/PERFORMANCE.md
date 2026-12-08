@@ -3548,6 +3548,16 @@ In a paired 1× offscreen Vulkan replay, the trial omitted 22 output readbacks, 
 
 Worker replay and capture time summed to 75.35 ms in the control and 73.35 ms in the trial over the 22 held packets. Timing also varied across retained packets. This pair establishes image parity when the readbacks are skipped and leaves the end-to-end speed effect open.
 
+#### Dropping expired cutscene midpoints
+
+After a late timer wake, a ready midpoint could still enter the submission path. The compositor then waited its minimum interval before submitting the next original. The private trial checks the host clock immediately before scheduling the midpoint and drops it when the next original is already due or too close to leave that interval.
+
+In paired 1× offscreen Vulkan replays, the compositor deliberately paused at four ready, distinct midpoints until their following originals were overdue. Once the pause ended, the control took 4.45–4.72 ms to submit those originals. The trial took 0.03–0.10 ms and skipped all four expired midpoints. It also discarded eight naturally expired midpoints. Both replays submitted 960 originals, reached Heliport at 100% median game speed and reported zero interpreter fallback steps.
+
+The two game captures started one original apart. All 959 overlapping original image hashes matched after alignment, and both runs held the same six long gaps. The DSP tracks matched for 30.66 contiguous seconds and differed elsewhere. Visible-monitor behavior remains unverified for this trial.
+
+A separate 119.88 Hz compositor test fed both runs the same generated image stream and source timestamps. All 960 original images and guest timestamps matched, and both runs held the same scripted camera cut and long gap. The control submitted all four expired midpoints and took a median 4.52 ms to submit the following original after detecting the delay. The cutoff skipped all four and took 0.002 ms.
+
 #### JIT compilation during the elevator transition
 
 Two native Windows Vulkan replays sampled host instructions on cores outside the four-core replay limit. The roughly 71 ms gap showed the emulation thread in memory writes routed through the runtime, with the video thread waiting. The roughly 140 ms gap showed JIT analysis and code generation in both runs. Host suspension and timer jitter made these instruction samples unevenly spaced, so they identified functions for direct timing.
