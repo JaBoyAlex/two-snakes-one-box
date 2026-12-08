@@ -4643,6 +4643,12 @@ The Direct3D 11 renderer now checks stream allocation and map results. A failed 
 
 A private Windows diagnostic rejected the second stream allocation and the runner exited with code 1 during graphics startup. Separate runs rejected one append map and one discard map. Each preserved the stream cursor and buffer selection, skipped the affected indexed submission and restored the bindings on the next successful upload. The production build and both map-failure trials completed the ten-second 1× offscreen Ocelot replay at the original 486 MHz guest clock. All three reached 100% median game speed, recorded zero interpreter fallback steps and exited normally. The failures were injected on an RTX 3060 Ti.
 
+#### Direct3D 11 game constant upload recovery
+
+The GX draw path now checks whether shader constants reached the GPU before it submits geometry. A failed vertex, geometry or pixel constant map leaves the affected constants marked for retry. A rejected custom constant buffer allocation preserves the existing buffer and capacity. The next draw can retry the required upload.
+
+Two private Windows fault tests each skipped a draw during the Ocelot replay. One injected a constant buffer map failure and observed a retry on the same buffer. The other rejected a custom buffer allocation, verified that the previous allocation remained available and let the next draw allocate and upload the new constants. The production build also completed the eight-second 1× offscreen Ocelot replay on Direct3D 11, Vulkan and OpenGL. All five runs reached 100% median game speed with native dispatch, zero interpreter fallback steps and normal shutdown. Utility passes such as framebuffer copies use a separate upload path and still need failure handling.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.

@@ -66,6 +66,7 @@
   "patches/recompcore-cpu-resume-address.patch",
   "patches/recompcore-count-new-render-fps.patch",
   "patches/recompcore-d3d-backbuffer-recovery.patch",
+  "patches/recompcore-d3d-game-constant-recovery.patch",
   "patches/recompcore-d3d-geometry-stream-recovery.patch",
   "patches/recompcore-d3d-default-adapter.patch",
   "patches/recompcore-d3d-lazy-occlusion-queries.patch",
