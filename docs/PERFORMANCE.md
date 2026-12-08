@@ -2217,6 +2217,18 @@ The presenter recorded 27,621 new framebuffers. The final Heliport window contai
 
 A repeat with separate trace files logged 24,201 compile calls and the same five startup cache clears. Before the scheduled elevator attempt, it compiled 2,211 distinct addresses also present in the 3,049-address post-restore burst. The second replay was detected by a guard in the Dock and ended at the Continue screen without reaching Heliport. The comparison shows that many of the addresses from the restored run can already have compiled earlier in a fresh game. It leaves the size of the post-arrival burst in uninterrupted play unresolved.
 
+#### Scheduling replay input on the guest clock
+
+The private Windows runner can queue a recorded route before boot and release its commands when the emulated video clock reaches each target. The commands keep their original controller holds. The route reused the successful power-on run's screenshots and framebuffer timestamps to estimate the targets.
+
+All 437 recorded commands ran and the process shut down normally with native dispatch and zero interpreter fallback steps. Of 399 commands with enforced timestamps, 390 started within one NTSC video field of their targets. The 95th-percentile delay was 16.13 ms. The title, opening Codec and early Dock checkpoints matched the successful run visually. Snake missed the elevator entrance and the replay ended at Continue. The timing check establishes when commands were issued. It leaves the recorded movement path unverified.
+
+The newer timing reconstruction uses the moment each command moved to the processed directory and the original framebuffer sequence to estimate when a hold actually began. Among 319 recorded holds, this moved the median target 25.75 ms later and moved 37 targets by more than 50 ms. The runner can also require a room ID read from guest memory so that a scheduled screenshot alone cannot satisfy arrival.
+
+A power-on smoke run with the reconstructed targets completed all 121 recorded commands through the first playable Dock checkpoint and verified the Dock room ID. All 113 commands with enforced targets, including the final stop, began within one video field. The run shut down normally with native dispatch and zero interpreter fallback steps.
+
+A separate Direct3D 11 checkpoint replay verified both the Dock and Heliport room IDs with the same observer. On two physical cores, it completed all 960 original frames, matched their image hashes and 67.59 aligned seconds of DSP audio against the reference, and drew 113.38 offscreen images/s after the first 60 Heliport originals. This verifies the room check through the transition on the checkpoint route.
+
 #### Rendering extra frames during the Ocelot fight
 
 The private runner admits extra draws in the Ocelot encounter only while the gameplay camera is active, the player is alive and two recent original copies supplied fresh poses. The initial room-only check allowed 11–22 extra draws after the player's health reached zero because the room ID persisted during defeat. The new check evaluates the camera and player again immediately before the additional draw.
