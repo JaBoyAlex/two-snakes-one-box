@@ -246,6 +246,8 @@ def main():
                         help='output cadence as an integer, decimal, or ratio such as 120000/1001')
     parser.add_argument('--guest-tick-hz', type=int, default=486_000_000)
     parser.add_argument('--first-sequence', type=int, default=0, help='first native frame to schedule')
+    parser.add_argument('--last-sequence', type=int,
+                        help='last native frame to schedule, inclusive')
     parser.add_argument('--pose-count', type=int, choices=(1, 2), default=2,
                         help='number of equally spaced intermediate renders per native frame interval')
     parser.add_argument('--allow-missing-poses', action='store_true',
@@ -268,6 +270,10 @@ def main():
             parser.error('minimum distinct pose coverage requires image records')
     try:
         frames = read_frames(args.capture, timing_only=args.timing_only)
+        if args.last_sequence is not None:
+            if (0, args.last_sequence) not in frames:
+                raise ValueError('the last sequence must name a native frame in the capture')
+            frames = {key: frame for key, frame in frames.items() if key[1] <= args.last_sequence}
         if any(lane not in range(args.pose_count + 1) for lane, _ in frames):
             raise ValueError('the capture contains lanes outside the configured pose count')
         selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz,

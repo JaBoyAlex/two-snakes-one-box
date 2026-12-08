@@ -141,6 +141,23 @@ class FrameReadinessTests(unittest.TestCase):
             self.assertEqual(delivery['pose_submissions'], 1)
             self.assertEqual(delivery['refreshes_without_submissions'], 1)
 
+            limited = subprocess.run([*run, '--allow-missing-poses', '--last-sequence', '1'],
+                                     capture_output=True, text=True, check=True)
+            report = json.loads(limited.stdout)
+            self.assertEqual(report['selected_refreshes'], 3)
+            self.assertEqual(report['unavailable_pose_refreshes'], 1)
+            self.assertEqual(report['intermediate_image_audit'], {
+                'native_intervals': 1,
+                'intervals_with_new_pose_images': 0,
+                'intervals_with_two_distinct_new_pose_images': 0,
+            })
+            self.assertEqual(report['delivery'][0]['skip_late_poses']['native_submissions'], 2)
+
+            missing_end = subprocess.run([*run, '--last-sequence', '3'],
+                                         capture_output=True, text=True)
+            self.assertEqual(missing_end.returncode, 2)
+            self.assertIn('the last sequence must name a native frame in the capture', missing_end.stderr)
+
             frames = read_frames(capture)
             del frames[0, 1]
             with self.assertRaisesRegex(ValueError, 'missing frame in lane 0, sequence 1'):
