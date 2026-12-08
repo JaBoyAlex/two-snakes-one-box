@@ -147,10 +147,32 @@ def file_lock(path, busy_message):
                 fcntl.flock(stream, fcntl.LOCK_UN)
 
 
-def run(command, log, *, env=None, code=22, on_line=None):
+def runtime_failure_reason(log, start):
+    runtime_errors = {'invalid config.ini', 'initialization failed', 'runtime failed', 'invalid game'}
+    try:
+        with open(log.name, 'rb') as stream:
+            end = stream.seek(0, os.SEEK_END)
+            tail = max(start, end - 16 * 1024)
+            stream.seek(tail)
+            data = stream.read(end - tail)
+    except OSError:
+        return None
+    lines = data.decode('utf-8', errors='replace').splitlines()
+    for line in reversed(lines if tail == start else lines[1:]):
+        kind, _, reason = line.partition(': ')
+        if kind in runtime_errors:
+            reason = ''.join(character for character in reason if character.isprintable()).strip()
+            if reason:
+                suffix = '…' if len(reason) > 240 else ''
+                return f'{kind.capitalize()}. {reason[:240]}{suffix}'
+    return None
+
+
+def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=False):
     # Always an argument vector. Disc paths never become shell expressions.
     log.write('\n' + json.dumps([str(p) for p in command]) + '\n')
     log.flush()
+    output_start = log.tell() if runtime_diagnostics else None
     process = subprocess.Popen([str(p) for p in command], stdout=subprocess.PIPE if on_line else log,
                                stderr=subprocess.STDOUT, env=env,
                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
@@ -168,7 +190,15 @@ def run(command, log, *, env=None, code=22, on_line=None):
         process.wait()
         raise
     if result:
-        raise SetupError(f'{Path(command[0]).name} stopped with code {result}. See the local log.', code)
+        message = f'{Path(command[0]).name} stopped with code {result}.'
+        if output_start is not None:
+            reason = runtime_failure_reason(log, output_start)
+            if reason:
+                message += f' {reason.rstrip(".")}.'
+            message += f' See {Path(log.name).name} in the local logs folder.'
+        else:
+            message += ' See the local log.'
+        raise SetupError(message, code)
 
 
 def tool(runtime, name):
@@ -535,12 +565,12 @@ def play(args, runtime, data, log):
         user_data_directory() / 'player.lock', 'Twin Snakes is already running.')
     with player_lock:
         if args.automation_dir or args.headless:
-            run(command, log, code=25, env=env)
+            run(command, log, code=25, env=env, runtime_diagnostics=True)
             return
 
         settings = performance_report.report_settings(config.read_text(encoding='utf-8', errors='replace'))
         if not settings.pop('enabled'):
-            run(command, log, code=25, env=env)
+            run(command, log, code=25, env=env, runtime_diagnostics=True)
             return
 
         core_settings = performance_report.requested_core_settings(user / 'Config/Dolphin.ini')
@@ -555,7 +585,7 @@ def play(args, runtime, data, log):
             collector.start()
             completed = False
             try:
-                run([*command, '--status-dir', directory], log, code=25, env=env)
+                run([*command, '--status-dir', directory], log, code=25, env=env, runtime_diagnostics=True)
                 completed = True
             finally:
                 stop.set()

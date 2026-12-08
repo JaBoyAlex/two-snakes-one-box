@@ -328,6 +328,26 @@ class PrepareTests(unittest.TestCase):
             self.assertIn(f'progress 0.040 Checking {filename}', stdout.buffer.getvalue().decode('utf-8'))
             self.assertIn(f'Error: Cannot read {filename}', stderr.buffer.getvalue().decode('utf-8'))
 
+    def test_play_reports_the_runner_diagnostic(self):
+        output = b"invalid config.ini: unsupported graphics backend 'Direct3D 9'\n"
+        command = [sys.executable, '-c', f'import sys; sys.stderr.buffer.write({output!r}); sys.exit(1)']
+        path = self.root / 'session-test.log'
+        with path.open('w', encoding='utf-8') as log:
+            with self.assertRaisesRegex(twin_snakes.SetupError, "unsupported graphics backend 'Direct3D 9'") as failed:
+                twin_snakes.run(command, log, code=25, runtime_diagnostics=True)
+        self.assertEqual(failed.exception.code, 25)
+        self.assertIn(path.name, str(failed.exception))
+
+    def test_play_ignores_diagnostics_from_previous_commands(self):
+        command = [sys.executable, '-c', 'import sys; sys.exit(7)']
+        path = self.root / 'session-test.log'
+        with path.open('w', encoding='utf-8') as log:
+            log.write('runtime failed: previous command\n')
+            with self.assertRaisesRegex(twin_snakes.SetupError, 'stopped with code 7') as failed:
+                twin_snakes.run(command, log, code=25, runtime_diagnostics=True)
+        self.assertNotIn('previous command', str(failed.exception))
+        self.assertIn(path.name, str(failed.exception))
+
     def test_play_uses_opted_in_ranges_only_for_the_verified_boot_module(self):
         self.write_extraction(self.root / 'disc1')
         (self.root / 'disc1.dll').write_bytes(b'linked output')
