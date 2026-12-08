@@ -4527,6 +4527,23 @@ An additional native replay completed 600 fields of controller input with firing
 
 These two checkpoints favor keeping Separate as the default and testing Shared where it can sustain original game speed. Both comparisons used a CPU limit on a newer PC. Performance on the reported older CPUs and GPUs remains open.
 
+#### Dev.300 packaged runtime at original timing
+
+The installed dev.285 and dev.300 Windows runners matched the executables in their respective ZIPs. Both restored the same Disc 1 Ocelot checkpoint using the same prepared data and native module. The 1× offscreen comparisons used opposite run orders, separate CPU and video threads, and identical starting shader caches within each backend. The host used an i5-11400 and RTX 3060 Ti. The replays used the original 486 MHz guest clock.
+
+With one logical processor on each of two physical cores, dev.300 on Vulkan used 1.8–3.2% less process CPU per guest second over 18.94 matched guest seconds. Its VBlank 95th percentile fell in both pairs, and the longest interval varied. Direct3D 11 process CPU cost changed by +0.8% and −1.9% over 18.59 matched guest seconds, while dev.300 ran slower in both pairs. All eight runs completed with native dispatch, zero interpreter fallback steps and normal shutdown. The full aligned guest DSP overlap matched in all within-backend comparisons, with at least 22.38 contiguous seconds.
+
+| Two-core run order | Dev.285 speed | Dev.300 speed | Dev.285 CPU ms per guest second | Dev.300 CPU ms per guest second | Dev.285 VBlank p95 / max | Dev.300 VBlank p95 / max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Vulkan, dev.285 first | 95.89% | 99.52% | 1,507 | 1,459 | 25.01 / 46.61 ms | 22.06 / 30.63 ms |
+| Vulkan, dev.300 first | 86.52% | 95.21% | 1,508 | 1,481 | 24.94 / 44.61 ms | 23.36 / 66.39 ms |
+| Direct3D 11, dev.285 first | 99.59% | 86.28% | 1,579 | 1,591 | 21.33 / 47.00 ms | 25.61 / 65.76 ms |
+| Direct3D 11, dev.300 first | 99.97% | 94.90% | 1,591 | 1,561 | 21.38 / 38.77 ms | 22.99 / 34.84 ms |
+
+With all 12 logical processors available for Direct3D 11, dev.300 held 98.99–99.44% speed and dev.285 held 97.92–99.14%. Dev.300 used 1.3–2.0% less process CPU over 21.60 matched guest seconds. The VBlank 95th percentile was 21.41–22.13 ms across both builds. The longest intervals were 31.02–36.95 ms on dev.300 and 39.65–58.67 ms on dev.285. All four runs shut down normally with native dispatch and zero interpreter fallback steps. Their full aligned DSP overlaps matched, with at least 25.35 contiguous seconds.
+
+Prior Ocelot instrumentation found identical staging copy arguments under both rectangle rules. The new replays reproduce the Direct3D 11 slowdown under the two-core restriction and leave its cause open. The CPU limit and local GPU provide a repeatable test case. Measurements on the reported older CPU and GPU combinations remain open. [Direct3D 11 copy tests](#direct3d-11-staging-rectangle-copies)
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.

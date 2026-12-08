@@ -732,6 +732,8 @@ The RecompLauncher update component installed the same ZIP over dev.77 from a lo
 
 The updated launcher then used a separate copy of actual dev.77 prepared data. Vulkan reached 97 presents on Disc 1 and 101 on Disc 2 with the original guest clock, native dispatch, zero interpreter fallbacks and normal shutdown. The prepared record, settings, saved controller binding and card save remained byte-identical. These checks used isolated profiles on the existing Windows account. A separate clean-account check and validation on the reported older hardware remain open. The Windows and source ZIPs are staged locally.
 
+The exact dev.300 and dev.285 runners replayed the Disc 1 Ocelot introduction at original timing. With two physical i5-11400 cores available, dev.300 saved 1.8–3.2% process CPU per guest second on Vulkan. Direct3D 11 fell to 86.28–94.90% game speed on dev.300 under the same limit. With all 12 logical processors available, dev.300 held 98.99–99.44% on Direct3D 11. Every comparison matched its aligned guest DSP audio, and all 12 runs exited normally with native dispatch and zero interpreter fallback steps. Direct3D 11 under CPU contention remains a stability target. [Packaged runtime measurements](PERFORMANCE.md#dev300-packaged-runtime-at-original-timing)
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
