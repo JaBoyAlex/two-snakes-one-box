@@ -2427,6 +2427,22 @@ Within the capture, all game-speed samples below 95% fell during the hold. The c
 
 An additional matched three-core pair extended the player-state audit across both gameplay windows. It matched 1,024 player samples, including 827 after the player became ready again. The high-refresh replay consumed all 6,071 recorded controller polls at the same guest ticks, matched all 2,400 original image hashes and 53.777 aligned DSP seconds, and resumed at the same original frame. It averaged 119.70 offscreen draws/s in the post-return gameplay window.
 
+#### Cost of capturing the Disc 2 pursuit
+
+The three-core diagnostic replays used 2× internal resolution and the same recorded Disc 2 inputs. The comparison window began at the pursuit cut and ended when the player became ready again. The same private game runner ran with capture disabled, with framebuffer capture alone, and with framebuffer and graphics-command recording enabled. The two capture-only trials drained and hashed the original frames without running a pose worker or drawing them through the compositor.
+
+| Profile | Producer CPU per wall second | Lowest game-speed sample | Samples below 95% |
+| --- | ---: | ---: | ---: |
+| OpenGL without capture, two runs | 677–683 ms | 99.88% in both | 0/195 |
+| Direct3D 11 without capture | 678 ms | 99.96% | 0/97 |
+| OpenGL framebuffer capture alone | 733 ms | 99.88% | 0/98 |
+| OpenGL framebuffer and command capture | 875 ms | 82.64% | 8/99 |
+| OpenGL capture and one active worker at original output cadence, earlier control | 916 ms | 77.77% | 11/100 |
+
+The cut and loading interval sustained 99.90–100.28% guest speed without capture, 99.90% with framebuffer capture alone and 99.21% when recording the command stream without workers. In that last replay, the timed producer stages accounted for about 50 ms of elapsed time per wall second in enqueue work, 52 ms in resolving snapshots and 17 ms in framebuffer copying. The snapshot queue peaked at one pending item. Graphics-command recording is the largest observed increase in producer CPU among these comparisons and remains a priority even while extra output is held.
+
+The capture-only trials matched all 1,024 player-state samples and consumed all 6,071 controller polls with zero tick difference or mismatches. They matched all 2,399 overlapping original image hashes after aligning the framebuffer-only capture by one frame. Standalone OpenGL and Direct3D 11 also matched all player-state samples and controller values, with a maximum poll difference of 12 guest ticks. The measured runs matched at least 53.713 aligned seconds of DSP audio against the capture-enabled control. These results cover this saved route and local offscreen graphics settings.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
