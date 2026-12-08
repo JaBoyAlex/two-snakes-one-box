@@ -48,6 +48,20 @@ class FrameReadinessTests(unittest.TestCase):
                          list(frames.values()))
         self.assertEqual(len(schedule(frames, 0, 120, 60_000, pose_count=1)), 2003)
 
+    def test_long_original_gap_holds_the_previous_frame_until_the_next_original(self):
+        frames = {
+            (0, 0): frame(0, 0, 0, 0, 'first'),
+            (1, 1): frame(1, 1, 2, 2000, 'midpoint'),
+            (0, 1): frame(0, 1, 4, 4000, 'previous'),
+            (0, 2): frame(0, 2, 24, 24000, 'next'),
+        }
+        selected = schedule(frames, 0, 500, 1000, pose_count=1, hold_gap_ticks=4)
+        self.assertEqual(selected, [frames[0, 0], frames[1, 1]] + [frames[0, 1]] * 10 + [frames[0, 2]])
+        report = evaluate(selected, 500, [0], 0)
+        self.assertEqual(report['required_start_buffer_ms'], 0)
+        self.assertEqual(report['buffers'][0]['missed_input_deadlines'], 0)
+        self.assertEqual(report['ideal_image_changes'], 3)
+
     def test_late_and_identical_images_are_counted_separately(self):
         selected = [frame(0, 0, 0, 0, 'a'), frame(1, 1, 1, 5000, 'b'),
                     frame(2, 1, 2, 3000, 'a'), frame(0, 1, 3, 3000, 'c')]

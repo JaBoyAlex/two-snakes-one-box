@@ -2955,6 +2955,8 @@ For a paced capture that deliberately omits poses, add `--allow-missing-poses`. 
 
 Pass `--first-sequence` and `--last-sequence` together to measure one inclusive range of original frames in a capture. Use the same range for timing and distinct pose coverage so slower scene transitions cannot be averaged together with later gameplay.
 
+Use `--hold-original-gap-ms 50` to model a hold across original-frame intervals longer than 50 ms in guest time. The preceding image stays on screen until the next original's guest timestamp. The model skips intermediate images in those intervals and keeps their capture records in the image audit.
+
 A 119.88 Hz offscreen Vulkan Dock replay on two CPU cores submitted all 960 original images and 717 midpoint images. Over the analysis window starting at original frame 60, the trace omitted 216 of 899 midpoint images. The benchmark counted 216 unavailable refreshes and 74.64% distinct pose coverage. The replay matched all 960 player-state samples and 34.85 aligned seconds of DSP audio. It recorded availability when the paced consumer first observed each submitted frame. The model's deadline results describe those observations.
 
 #### Timed Dock consumption with overdue midpoints dropped
@@ -3459,6 +3461,18 @@ The independent renderer produced a distinct intermediate image in 68 of 129 cap
 Over the cutscene window, a 119.88 Hz readiness model with 50 ms of reserve missed 172 of 273 refresh deadlines. Of those misses, 168 were waiting for original frames. The measured 95th-percentile interval between original images was 30.82 ms in the original-frame control and 52.06 ms with command recording and the independent renderer. Across the two runs, 508 of 960 original image hashes matched by capture order, and the longest contiguous DSP audio match was 31.21 seconds after alignment. This comparison measures the combined effect of command recording and independent rendering. The high-refresh trial remains private.
 
 An earlier capture started just before the cutscene. The eight-entry command queue filled at source frame 26 when recording began before the worker was ready. Preparing the worker before launching the producer let both lanes drain all 960 images. Within the cutscene, 481 of 952 source intervals produced a distinct intermediate image. With the same 119.88 Hz model and 50 ms reserve, 234 of 3,048 modeled refreshes missed their deadlines, including 184 while waiting for original frames. Both runs had a gap between original images that spanned about 1.29 seconds of guest time and 1.25–1.28 seconds of wall time. Both reached Heliport with native dispatch and zero interpreter fallback steps. The longest contiguous DSP audio match was 31.84 seconds after alignment.
+
+#### Separating command capture from midpoint rendering
+
+Two recorder-only replays used the same early and late cutscene windows at 1× offscreen Vulkan. Each matched all 960 original image hashes against the corresponding recording-plus-rendering run. Their aligned DSP audio was identical across 66.89 seconds early and 65.70 seconds late. The early original-frame-only control matched the recorder-only run for 31.81 contiguous DSP seconds after alignment.
+
+In the late cutscene, the two recording modes ran at 54–55% of the original game clock with detailed tracing enabled. The image-only control held 84%. Original-frame intervals at the 95th percentile were 30.82 ms for the image-only control, 48.59 ms for command capture, and 52.06 ms with the midpoint renderer. The GPU queue drains accumulated 375 ms in the control and 1,414–1,434 ms in the other two replays. The drains overlap graphics-thread work.
+
+With detailed tracing disabled, the late window ran at 90.08% with image capture, 75.77% with command capture and 76.94% with the midpoint worker. The image-only and midpoint runs matched 67.53 aligned DSP seconds exactly. The recorder-only and midpoint runs matched 32.61 contiguous seconds. The slower recorder path persisted without detailed tracing, and DSP alignment varied across replay repeats.
+
+One follow-up doubled the private GPU synchronization interval limit from 8,000 to 16,000 guest cycles between two 8,000-cycle midpoint controls. The wider limit reduced route-wide synchronization checks by about 5%, down to 4.26 million from 4.49–4.50 million. Late-cutscene speed fell to 71.00% from 76.17–76.94%. The trial matched all 960 original image hashes against the second control. DSP differences occurred between the two controls as well. All three reached Heliport and shut down with native dispatch and zero interpreter fallback steps. The private cutscene test keeps the 8,000-cycle limit.
+
+Modeling a hold for original-frame intervals exceeding 50 ms reduced the early cutscene's modeled misses from 234 to 104 at 119.88 Hz with 50 ms of reserve. Misses waiting for originals fell from 184 to 58. The model held the previous picture through the 1.29-second guest interval. In the late cutscene, misses fell from 172 to 162, and approximately two seconds of modeled startup reserve were still required to meet every deadline. These are offscreen timing models.
 
 #### JIT compilation during the elevator transition
 

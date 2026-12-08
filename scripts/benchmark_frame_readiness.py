@@ -53,13 +53,14 @@ def read_frames(path, *, timing_only=False):
 
 
 def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
-             allow_missing_poses=False):
-    """Select the closest rendered pose at each refresh in guest time."""
+             allow_missing_poses=False, hold_gap_ticks=None):
+    """Select the closest pose in guest time, with optional holds across long gaps."""
     subdivisions = pose_count + 1
     last_sequence = max((seq for lane, seq in frames if lane == 0), default=-1)
     if not 0 <= first_sequence < last_sequence:
         raise ValueError('the evaluation needs at least two consecutive native frames')
     cadence = []
+    held_endpoints = set()
     previous_tick = None
     for sequence in range(first_sequence, last_sequence + 1):
         try:
@@ -68,9 +69,12 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
                 if native.guest_tick <= previous_tick:
                     raise ValueError(f'native guest timestamps must increase at frame {sequence}')
                 interval = native.guest_tick - previous_tick
-                for lane in range(1, subdivisions):
-                    pose = frames.get((lane, sequence)) if allow_missing_poses else frames[lane, sequence]
-                    cadence.append((subdivisions * previous_tick + lane * interval, pose))
+                if hold_gap_ticks is not None and interval > hold_gap_ticks:
+                    held_endpoints.add(len(cadence))
+                else:
+                    for lane in range(1, subdivisions):
+                        pose = frames.get((lane, sequence)) if allow_missing_poses else frames[lane, sequence]
+                        cadence.append((subdivisions * previous_tick + lane * interval, pose))
         except KeyError as error:
             raise ValueError(f'missing frame in lane {error.args[0][0]}, sequence {sequence}') from error
         cadence.append((subdivisions * native.guest_tick, native))
@@ -83,7 +87,10 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
     for target in range(times[0], times[-1] + 1, target_step):
         right = bisect_left(times, target)
         left = right - 1
-        index = left if right and target - times[left] < times[right] - target else right
+        index = right
+        if right and target < times[right]:
+            if right in held_endpoints or target - times[left] < times[right] - target:
+                index = left
         result.append(cadence[index][1])
     return result
 
@@ -252,6 +259,8 @@ def main():
                         help='number of equally spaced intermediate renders per native frame interval')
     parser.add_argument('--allow-missing-poses', action='store_true',
                         help='preserve the refresh slots of missing poses and report them separately')
+    parser.add_argument('--hold-original-gap-ms', type=float,
+                        help='hold the earlier original across longer intervals of guest time')
     parser.add_argument('--buffer-ms', type=float, action='append', help='startup buffer to simulate, repeatable')
     parser.add_argument('--margin-ms', type=float, default=0.75, help='time reserved before each refresh')
     parser.add_argument('--min-distinct-pose-coverage', type=float, metavar='PERCENT',
@@ -262,6 +271,11 @@ def main():
         parser.error('guest clock rate must be positive')
     if any(not math.isfinite(delay) or delay < 0 for delay in [args.margin_ms, *buffers]):
         parser.error('margin and buffers must be finite and nonnegative')
+    hold_gap_ticks = None
+    if args.hold_original_gap_ms is not None:
+        if not math.isfinite(args.hold_original_gap_ms) or args.hold_original_gap_ms <= 0:
+            parser.error('the original-frame gap threshold must be positive and finite')
+        hold_gap_ticks = Fraction(str(args.hold_original_gap_ms)) * args.guest_tick_hz / 1000
     minimum_coverage = args.min_distinct_pose_coverage
     if minimum_coverage is not None:
         if not 0 <= minimum_coverage <= 100:
@@ -277,7 +291,8 @@ def main():
         if any(lane not in range(args.pose_count + 1) for lane, _ in frames):
             raise ValueError('the capture contains lanes outside the configured pose count')
         selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz,
-                            pose_count=args.pose_count, allow_missing_poses=args.allow_missing_poses)
+                            pose_count=args.pose_count, allow_missing_poses=args.allow_missing_poses,
+                            hold_gap_ticks=hold_gap_ticks)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     native_frames = None
