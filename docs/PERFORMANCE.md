@@ -3715,6 +3715,21 @@ The Desktop Duplication sampler initially read the two ID bytes in reverse order
 
 The full desktop run matched 555 player-state samples at identical guest ticks, 951 of 960 original image hashes and 36.10 seconds of aligned DSP audio against the offscreen reference. The median game speed during capture was 100%, with one of 58 samples below 95%. The game completed the route with native dispatch and zero interpreter fallbacks. The test covers this scene on the local PC.
 
+#### Submission delays during Heliport pacing
+
+The longest desktop capture interval was 98.44 ms between consecutive submission IDs with one accumulated desktop update. The second submission began 118.40 ms after its planned deadline and took 3.19 ms to update, draw and present. The source timestamp preceded the deadline by 38.18 ms. That timestamp records when the producer captured the image. The producer copied it to shared memory and committed it separately, so the timestamp alone leaves image readiness at the deadline unknown.
+
+The private compositor traced its original-image wait, timer wake, message pump, image hash and submission. Two offscreen Windows replays used the 40 ms reserve and the same 165 Hz schedule. The first used ordinary thread scheduling and the second registered the compositor thread with the Windows Games multimedia scheduling class. Both submitted all 960 originals. [Microsoft Multimedia Class Scheduler Service](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service)
+
+| Compositor scheduling | Distinct extra renders | Changed images/s | Submission interval p95 | Longest interval | Longest timer wake overrun |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 1,578 | 158.66 | 6.52 ms | 122.12 ms | 37.16 ms |
+| Windows Games | 1,624 | 159.16 | 6.35 ms | 30.64 ms | 0.93 ms |
+
+In the ordinary-scheduling run, one image was readable 5.76 ms before its deadline and the timer returned 37.16 ms after the deadline. It produced a 42.98 ms gap. The 122.12 ms gap spanned a skipped pose, and the next original was already readable when its iteration began. The recorded scopes leave the cause of the longest gap unresolved. In the Games run, the longest gap ended in a submission within 0.56 ms of its deadline.
+
+The pair matched all 555 sampled player states, 914 of 960 original image hashes and 35.87 aligned seconds of DSP audio. The median guest speed was 100% in both runs. One of 58 capture samples fell below 95% with ordinary scheduling and three of 59 did so with Games scheduling. Both replays shut down normally with native dispatch and zero interpreter fallbacks. The result covers one run order offscreen on the local PC. A reverse-order pair and a visible replay are still needed to assess the scheduling change.
+
 #### Elevator comparison with the standard cache setting
 
 The same Windows Vulkan replay used the launcher’s Standard cache setting with hybrid execution, warm graphics caches, and no command recording. The previous hybrid control used the launcher’s opt-in cache batching setting. The Standard run used 698 ms of process CPU per guest second over the matched route interval, compared with 516 ms with batching. Its recurring gaps took 87.22 and 155.59 ms, compared with 83.28 and 140.49 ms in the batched control. Both reached Heliport with zero interpreter fallback steps. The comparison matched the first 443 image hashes and 41.31 contiguous seconds of aligned DSP audio. The same tracked actor word differed at two sampled ticks. The shorter gap persisted with both cache settings. This was one comparison on the i5-11400 with the runner limited to four physical cores.
