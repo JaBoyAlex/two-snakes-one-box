@@ -690,6 +690,20 @@ Play rejected an altered Disc 2 cache with code 27. Setup repaired it in 8.9 sec
 
 RecompLauncher beta 68's installer components downloaded the exact ZIP from a local catalog. Fresh install verified every indexed file and discovered Easy Setup. The upgrade over the public dev.77 archive verified all 11,584 installed files and preserved four player files. These component tests and gameplay checks used the existing Windows account. The archives are staged locally. A separate clean-account install, the reported older hardware, and the full gameplay gates remain open.
 
+## Windows dev.285 controller and display candidate
+
+The staged 211.69 MiB Windows ZIP was built from project commit `03a0614`. It includes the automatic port 1 controller mapping fix for saved profiles and the Direct3D 11 backbuffer recovery fix. The source audit verified 40 pinned upstream checkouts and 104 patched files, and matched the four packaged executables to their build outputs. The matching source archive contains 150 public project files and the build provenance.
+
+All 11,584 indexed files matched after extraction. Fresh Easy Setup took 58.4 seconds in an isolated Windows profile with a system-only `PATH`. Repeat setup reused the build in 4.8 seconds, and reversed discs returned code 20. The initial test fixture put both the data and temporary folders beyond the build path limit. Easy Setup reported the path error, and the fresh test passed with shorter isolated paths.
+
+Play booted Disc 1 with Direct3D 11 and OpenGL and Disc 2 with Vulkan. Each boot reached at least 80 presents with native dispatch, zero interpreter fallbacks and a normal shutdown. Play returned code 27 after deliberate Disc 2 cache damage. Easy Setup repaired it in 7.5 seconds, preserving the native module, settings and card save by hash. Disc 2 booted again after repair.
+
+RecompLauncher beta 68's update component fetched the exact candidate ZIP from a local catalog and upgraded the public dev.77 package. It verified all 11,584 installed files and preserved four player files byte for byte.
+
+The updated package also booted both discs from a separate copy of actual dev.77 prepared data. Headless Vulkan reached 93 presents on Disc 1 and 101 on Disc 2 before shutdown. Both ran at the original guest clock with native dispatch and zero interpreter fallbacks. The prepared record, player settings, test controller binding and memory-card save remained byte-identical. These checks used an isolated profile on the existing Windows account. The reported physical controller still needs a retest.
+
+The Windows and source archives are staged locally. Dev.77 remains the public download. Clean-account installation, the reported older hardware and the full gameplay release gates remain open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.
