@@ -3754,6 +3754,18 @@ A follow-up registered the producer's video thread with Windows Games scheduling
 
 The follow-up kept all 960 originals, matched all 555 player-state samples and 31.40 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks. It was one offscreen trial. The video thread keeps ordinary scheduling in the prototype.
 
+#### CPU affinity for Heliport pose workers
+
+The production trace runner tested process affinity on the same three physical i5-11400 cores, with one logical processor per core. The video producer used ordinary thread scheduling and the compositor used Windows Games scheduling. The dedicated layout gave the producer two cores and placed both pose workers and the compositor on the third. The shared layout let all four processes use the same three cores. A third layout let the producer and compositor use all three while both pose workers were limited to two. The benchmark read back the actual Windows process masks before assessing each capture.
+
+| Process affinity | Changed images/s | Submission interval p95 | Longest source gap | Source gaps over 50 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Two cores exclusively for the producer | 146.89 | 12.10 ms | 69.60 ms | 6 |
+| Three shared cores | 135.06 | 12.32 ms | 128.74 ms | 9 |
+| One core clear of pose workers | 155.83 | 6.50 ms | 67.39 ms | 1 |
+
+All three runs submitted all 960 originals, matched the shared run on all 555 sampled player states and at least 31.75 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks. Same-index original hashes matched the shared run for 570 images in the dedicated layout and 594 with one core clear. Ten of 60 speed samples fell below 95% in the dedicated layout, 19 of 64 in this shared run and one of 58 with one core clear. The earlier shared three-core run reached 160.81 changed images/s, with one of 59 speed samples below 95%. Keeping one core clear of pose workers is a private test candidate pending repeat runs and physical display verification.
+
 #### Elevator comparison with the standard cache setting
 
 The same Windows Vulkan replay used the launcher’s Standard cache setting with hybrid execution, warm graphics caches, and no command recording. The previous hybrid control used the launcher’s opt-in cache batching setting. The Standard run used 698 ms of process CPU per guest second over the matched route interval, compared with 516 ms with batching. Its recurring gaps took 87.22 and 155.59 ms, compared with 83.28 and 140.49 ms in the batched control. Both reached Heliport with zero interpreter fallback steps. The comparison matched the first 443 image hashes and 41.31 contiguous seconds of aligned DSP audio. The same tracked actor word differed at two sampled ticks. The shorter gap persisted with both cache settings. This was one comparison on the i5-11400 with the runner limited to four physical cores.
