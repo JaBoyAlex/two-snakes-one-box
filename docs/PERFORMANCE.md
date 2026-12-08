@@ -4127,6 +4127,21 @@ The Windows wait now checks that the timer was armed before blocking. A private 
 
 Two 35-second Ocelot pairs used the staged source runners with CPU cache batching disabled. Both updated runs held 100.12% game speed, and both controls also held roughly original speed. Each run had one gap of roughly half a second between new renders. The controls peaked at 483.60–483.72 ms and the updated runs at 486.69–493.15 ms. One updated run matched both controls for the full 38.69-second aligned DSP overlap. The other differed on 289 sample frames in a roughly 15 ms interval and matched an earlier Vulkan control's audio there. Both known variants occurred with the updated runner. [Earlier audio comparison](PERFORMANCE.md#gpu-texture-decoding-in-the-ocelot-encounter)
 
+#### Longer Windows high-resolution timer waits
+
+A diagnostic build compared the existing 0.95 ms limit on each timer arm with letting the high-resolution timer wait until the existing 200 μs spin margin. Both modes ran the same executable at the original guest clock. The tests used warm shaders, offscreen output, separate CPU and video threads and one logical processor on each of two physical i5-11400 cores with an RTX 3060 Ti. At shutdown, the CPU thread reported about 2.6–6.8 timer arms per timed call with the cap and one per timed call with the longer wait.
+
+| Replay and order | Process CPU ms per guest second, control → trial | Sustained guest speed, control → trial | VBlank 95th percentile, control → trial | Maximum VBlank interval, control → trial |
+| --- | ---: | ---: | ---: | ---: |
+| Tower A 4× Direct3D 11, control first | 1,549 → 1,599 | 100.25% → 100.00% | 19.14 → 19.49 ms | 45.08 → 40.99 ms |
+| Tower A 4× Direct3D 11, trial first | 1,479 → 1,602 | 100.63% → 99.36% | 18.27 → 19.92 ms | 38.48 → 43.32 ms |
+| Pursuit 1× Vulkan, control first | 1,006 → 832 | 99.48% → 100.12% | 27.57 → 18.82 ms | 119.88 → 36.81 ms |
+| Pursuit 1× Vulkan, trial first | 826 → 784 | 99.99% → 99.60% | 17.31 → 17.07 ms | 70.22 → 32.89 ms |
+| Tower A 4× Vulkan, control first | 2,119 → 1,686 | 58.41% → 90.53% | 79.70 → 28.58 ms | 278.72 → 113.09 ms |
+| Tower A 4× Vulkan, trial first | 1,616 → 1,385 | 91.17% → 86.33% | 26.70 → 40.04 ms | 298.97 → 174.74 ms |
+
+The CPU comparisons cover 7.19–12.88 matched guest seconds per scene and backend. Each Tower A pair matched its entire aligned DSP overlap of at least 10.93 seconds. In the pursuit, controls themselves differed in draw counts and DSP output, with aligned audio matching for 1.57 contiguous seconds between controls and 1.57–1.73 seconds in the trial comparisons. All twelve replays used native dispatch with zero interpreter fallback steps and shut down normally. The longer wait saved CPU time in the Vulkan runs and cost 3.2–8.4% more in Direct3D 11. The slower control and opposite speed changes in Vulkan Tower A leave the pacing effect unresolved. The longer wait stays a diagnostic option.
+
 #### OpenGL staging and Tower A frame gaps
 
 Three private windowed Tower A traces used the i5-11400 and RTX 3060 Ti, with the process pinned to one logical processor on each of two physical cores. In the warm 1× and 4× traces, OpenGL buffer swaps occupied 6.97 and 6.90 seconds of each 18-second sample. The CPU spent 4.40 and 3.10 seconds in sampled waits for the graphics queue. Sampled framebuffer copies to guest memory took 0.52 and 0.80 seconds. The scopes can overlap. No sampled shader links of 0.2 ms or longer occurred during warm gameplay. An empty emulator shader cache added 107 sampled links totaling 1.21 seconds before the measurement window. Sustained guest speed was 98.75–100.58% across the three traces.
