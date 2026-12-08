@@ -15,27 +15,33 @@ from package_windows import check_package_tree, copy_game_runtime, generate_d3d_
 
 class PackageWindowsTests(unittest.TestCase):
     def test_shader_seed_keeps_only_generic_cache_files(self):
-        with TemporaryDirectory() as directory:
-            runtime = Path(directory)
+        models = {'11.0': '', '10.1': 'sm41-', '10.0': 'sm40-'}
+        for highest_level, requested in [('11.0', ['10.1', '10.0']), ('10.1', ['10.0']), ('10.0', [])]:
+            with self.subTest(highest_level=highest_level), TemporaryDirectory() as directory:
+                runtime = Path(directory)
+                shader_stages = ('uber-vs', 'uber-ps', 'gs')
 
-            def mock_runner(command, **options):
-                self.assertEqual(command[:2], [runtime / 'moderngekko-run.exe', '--generate-d3d-shader-cache'])
-                self.assertEqual(options['cwd'], runtime)
-                profile = command[2]
-                self.assertFalse(profile.exists())
-                cache = profile / 'Cache' / 'Shaders'
-                cache.mkdir(parents=True)
-                for name in ('D3D-uber-vs-2461FF40.cache', 'D3D-uber-ps-2461FF40.cache',
-                             'D3D-gs-2461FF40.cache', 'D3D-specialized-ps-GGSEA4-2461FF40.cache',
-                             'Vulkan-uber-ps-2461FF40.cache'):
-                    (cache / name).write_bytes(b'DCAC' + bytes(60))
-                (cache / 'D3D-uber-ps-000000.cache').write_bytes(b'wrong format' + bytes(60))
+                def mock_runner(command, **options):
+                    self.assertEqual(command[:2], [runtime / 'moderngekko-run.exe', '--generate-d3d-shader-cache'])
+                    self.assertEqual(options['cwd'], runtime)
+                    profile = command[2]
+                    self.assertFalse(profile.exists())
+                    cache = profile / 'Cache' / 'Shaders'
+                    cache.mkdir(parents=True)
+                    level = command[3] if len(command) == 4 else highest_level
+                    for shader in shader_stages:
+                        (cache / f'D3D-{models[level]}{shader}-2461FF40.cache').write_bytes(b'DCAC' + bytes(60))
+                    (cache / 'D3D-specialized-ps-GGSEA4-2461FF40.cache').write_bytes(b'DCAC' + bytes(60))
+                    (cache / 'Vulkan-uber-ps-2461FF40.cache').write_bytes(b'DCAC' + bytes(60))
+                    (cache / 'D3D-uber-ps-000000.cache').write_bytes(b'wrong format' + bytes(60))
 
-            with patch('package_windows.subprocess.run', side_effect=mock_runner):
-                generate_d3d_shader_seed(runtime)
-            self.assertEqual({path.name for path in (runtime / 'd3d-shader-seed').iterdir()},
-                             {'D3D-uber-vs-2461FF40.cache', 'D3D-uber-ps-2461FF40.cache',
-                              'D3D-gs-2461FF40.cache'})
+                with patch('package_windows.subprocess.run', side_effect=mock_runner) as run:
+                    generate_d3d_shader_seed(runtime)
+                self.assertEqual([call.args[0][3:] for call in run.call_args_list],
+                                 [[], *([level] for level in requested)])
+                self.assertEqual({path.name for path in (runtime / 'd3d-shader-seed').iterdir()},
+                                 {f'D3D-{models[level]}{shader}-2461FF40.cache'
+                                  for level in [highest_level, *requested] for shader in shader_stages})
 
     def test_packages_settings_for_supported_builds_and_keeps_shared_assets(self):
         keep = {'Sys/GameSettings/G.ini', 'Sys/GameSettings/GGS.ini',

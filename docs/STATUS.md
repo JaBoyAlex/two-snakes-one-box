@@ -615,6 +615,17 @@ Fresh Easy Setup took 61.1 seconds and repeat setup took 4.7 seconds. Reversed d
 
 The upgraded Play command also booted both discs from a separate copy of dev.77 prepared data. In a fresh Direct3D 11 shader profile, Disc 1 reached its first frame 17.33 seconds after invoking Play. An end-to-end dev.231 control with an empty shader cache and the same Disc 1 data took 36.94 seconds. The subsequent dev.233 Disc 2 launch reached its first frame in 16.11 seconds. Both dev.233 launches retained the three packaged cache files' bytes, advanced at least 80 presents and shut down normally with native dispatch and zero interpreter fallbacks. The card save, configuration and prepared record remained identical to the test inputs. The clean-account check, full playthrough and direct older-hardware tests remain open.
 
+The staged dev.234 Windows build extends generic Direct3D shader seeding to feature levels 10.0 and 10.1. The package inventory verified nine caches with 81 shaders per model. Every shader's DXBC version matched its cache name. Replaying Disc 2 Tower A on the RTX 3060 Ti with the driver forced to negotiate each older feature level measured the following first-frame times.
+
+| Direct3D feature level | Empty shader cache | Packaged shader cache | Identical aligned DSP audio |
+| --- | ---: | ---: | ---: |
+| 10.0 | 50.95 s | 5.31 s | 13.56 s |
+| 10.1 | 39.88 s | 4.77 s | 13.68 s |
+
+All four offscreen runs used native dispatch and shut down normally with zero interpreter fallbacks. Sustained game speed ranged from 98.30% to 101.29%. The seeded profiles kept the three matching cache files byte for byte. One seeded 10.1 replay recorded an 87.18 ms VBlank interval. The tests establish the first-start benefit for the matched renderer configurations on the test PC. Startup and frame pacing on physical older GPUs remain unverified.
+
+The native Windows install check verified all 11,584 indexed files and ran the RecompLauncher manifest commands with empty profile directories and a system-only PATH. Fresh Easy Setup took 50.9 seconds and repeat setup took 4.5 seconds. Reversed discs returned code 20. Both discs booted with native dispatch and zero interpreter fallbacks, and the renderer loaded only its matching Shader Model 5.0 seeds. The damaged-cache test returned code 27. Repair took 7.4 seconds, preserved the settings and card save, and booted Disc 2 again. This test used the existing Windows account. The separate clean-account RecompLauncher check remains open.
+
 ## December 1 Windows installation checks
 
 - The dev.72 capture candidate ZIP passed its SHA-256 check and matched all 11,573 indexed files after extraction. The documented notice files and 37 additional RecompCore dependency notices were present.

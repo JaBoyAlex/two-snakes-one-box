@@ -18,7 +18,7 @@ PRIVATE_SUFFIXES = {
     '.iso', '.gcm', '.rvz', '.gcz', '.dol', '.rel', '.gci', '.raw', '.sav', '.dtm',
     '.log', '.dmp', '.trace', '.profraw', '.profdata',
 }
-D3D_GENERIC_SHADER = re.compile(r'D3D-(?:sm4[01]-)?(uber-vs|uber-ps|gs)-[0-9A-F]{6,8}\.cache')
+D3D_GENERIC_SHADER = re.compile(r'D3D-(?:(sm4[01])-)?(uber-vs|uber-ps|gs)-[0-9A-F]{6,8}\.cache')
 
 
 def check_package_tree(root, *, runtime=False):
@@ -53,21 +53,40 @@ def copy_game_runtime(runtime, destination, builds):
     shutil.copytree(runtime, destination, ignore=omit_unused_resources)
 
 
+def generate_d3d_shader_profile(runtime, profile, feature_level=None):
+    command = [runtime / 'moderngekko-run.exe', '--generate-d3d-shader-cache', profile]
+    if feature_level is not None:
+        command.append(feature_level)
+    subprocess.run(command, cwd=runtime, check=True, timeout=300)
+    models = set()
+    stages = set()
+    qualifying = []
+    for path in (profile / 'Cache/Shaders').glob('D3D-*.cache'):
+        match = D3D_GENERIC_SHADER.fullmatch(path.name)
+        if not match or not path.is_file() or path.stat().st_size <= 48:
+            continue
+        with path.open('rb') as stream:
+            if stream.read(4) == b'DCAC':
+                models.add(match.group(1) or 'sm50')
+                stages.add(match.group(2))
+                qualifying.append(path)
+    if len(models) != 1 or not {'uber-vs', 'uber-ps'} <= stages:
+        raise SystemExit('Direct3D 11 did not generate generic vertex and pixel caches for one shader model.')
+    return models.pop(), qualifying
+
+
 def generate_d3d_shader_seed(runtime):
     with TemporaryDirectory(prefix='tsb-shaders-') as directory:
-        profile = Path(directory) / 'profile'
-        subprocess.run([runtime / 'moderngekko-run.exe', '--generate-d3d-shader-cache', profile],
-                       cwd=runtime, check=True, timeout=300)
-        qualifying = {}
-        for path in (profile / 'Cache/Shaders').glob('D3D-*.cache'):
-            match = D3D_GENERIC_SHADER.fullmatch(path.name)
-            if not match or not path.is_file() or path.stat().st_size <= 48:
+        profiles = Path(directory)
+        highest_model, qualifying = generate_d3d_shader_profile(runtime, profiles / 'default')
+        # Only request levels below the highest one that the build adapter negotiated.
+        for model, feature_level in [('sm41', '10.1'), ('sm40', '10.0')]:
+            if model >= highest_model:
                 continue
-            with path.open('rb') as stream:
-                if stream.read(4) == b'DCAC':
-                    qualifying[path] = match.group(1)
-        if not {'uber-vs', 'uber-ps'} <= set(qualifying.values()):
-            raise SystemExit('Direct3D 11 did not generate the generic vertex and pixel shader caches.')
+            actual_model, files = generate_d3d_shader_profile(runtime, profiles / model, feature_level)
+            if actual_model != model:
+                raise SystemExit(f'Direct3D 11 feature level {feature_level} produced {actual_model} caches.')
+            qualifying.extend(files)
         output = runtime / 'd3d-shader-seed'
         output.mkdir()
         for path in qualifying:

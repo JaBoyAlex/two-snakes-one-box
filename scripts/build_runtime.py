@@ -58,6 +58,8 @@ PATCH_PREREQUISITES = {
     'moderngekko-automation-live-input-status.patch': (
         'moderngekko-automation-pad-sequence.patch', 'moderngekko-automation-throttle-clock.patch'),
     'moderngekko-status-runner-cpu-time.patch': ('moderngekko-automation-graphics-status.patch',),
+    'moderngekko-d3d-shader-seed-feature-level.patch': ('moderngekko-generate-d3d-shader-cache.patch',),
+    'recompcore-d3d-shader-seed-feature-level.patch': ('recompcore-d3d-default-adapter.patch',),
     'recompcore-gamepad-bindings.patch': ('recompcore-auto-gamepad.patch',),
     'recompcore-headless-vulkan-frame-resources.patch': ('recompcore-headless-vulkan-submit.patch',),
     'recompcore-twin-snakes-codec-shortcut.patch': (
@@ -139,7 +141,7 @@ def main():
     apply_patch(source, 'moderngekko-automation-graphics-status.patch')
     apply_patch(source, 'moderngekko-status-runner-cpu-time.patch')
     apply_patch(source, 'moderngekko-report-async-boot-failure.patch')
-    apply_patch(source, 'moderngekko-generate-d3d-shader-cache.patch')
+    apply_patch(source, 'moderngekko-d3d-shader-seed-feature-level.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-codec-shortcut.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-count-new-render-fps.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-recovery.patch')
@@ -178,7 +180,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-cache-model.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-failure-report.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-seed.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-default-adapter.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-seed-feature-level.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-lazy-occlusion-queries.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-device-api-version.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-frame-resources.patch')

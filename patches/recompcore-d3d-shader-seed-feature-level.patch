@@ -1,0 +1,100 @@
+diff --git a/Source/Core/VideoBackends/D3D/D3DBase.h b/Source/Core/VideoBackends/D3D/D3DBase.h
+--- a/Source/Core/VideoBackends/D3D/D3DBase.h
++++ b/Source/Core/VideoBackends/D3D/D3DBase.h
+@@ -7,6 +7,7 @@
+ #include <d3dcompiler.h>
+ #include <dxgi1_6.h>
+ #include <fmt/format.h>
++#include <optional>
+ #include <vector>
+ #include <wrl/client.h>
+ 
+@@ -26,7 +27,8 @@
+ extern ComPtr<ID3D11DeviceContext> context;
+ extern D3D_FEATURE_LEVEL feature_level;
+ 
+-bool Create(u32 adapter_index, bool enable_debug_layer);
++bool Create(u32 adapter_index, bool enable_debug_layer,
++            std::optional<D3D_FEATURE_LEVEL> requested_feature_level);
+ void Destroy();
+ 
+ // Returns a list of supported AA modes for the current device.
+diff --git a/Source/Core/VideoBackends/D3D/D3DBase.cpp b/Source/Core/VideoBackends/D3D/D3DBase.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DBase.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DBase.cpp
+@@ -42,8 +42,14 @@
+   return adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE;
+ }
+ 
+-bool Create(u32 adapter_index, bool enable_debug_layer)
+-{
++bool Create(u32 adapter_index, bool enable_debug_layer,
++            std::optional<D3D_FEATURE_LEVEL> requested_feature_level)
++{
++  const D3D_FEATURE_LEVEL* feature_levels =
++      requested_feature_level ? &*requested_feature_level : s_supported_feature_levels.data();
++  const UINT feature_level_count =
++      requested_feature_level ? 1 : static_cast<UINT>(s_supported_feature_levels.size());
++
+   PFN_D3D11_CREATE_DEVICE d3d11_create_device;
+   if (!s_d3d11_library.Open("d3d11.dll") ||
+       !s_d3d11_library.GetSymbol("D3D11CreateDevice", &d3d11_create_device))
+@@ -81,8 +87,7 @@
+   if (enable_debug_layer)
+   {
+     hr = d3d11_create_device(adapter.Get(), DriverTypeForAdapter(adapter.Get()), nullptr,
+-                             D3D11_CREATE_DEVICE_DEBUG, s_supported_feature_levels.data(),
+-                             static_cast<UINT>(s_supported_feature_levels.size()),
++                             D3D11_CREATE_DEVICE_DEBUG, feature_levels, feature_level_count,
+                              D3D11_SDK_VERSION, &device, &feature_level, &context);
+ 
+     // Debugbreak on D3D error
+@@ -111,8 +116,7 @@
+   if (!enable_debug_layer || FAILED(hr))
+   {
+     hr = d3d11_create_device(adapter.Get(), DriverTypeForAdapter(adapter.Get()), nullptr,
+-                             0, s_supported_feature_levels.data(),
+-                             static_cast<UINT>(s_supported_feature_levels.size()),
++                             0, feature_levels, feature_level_count,
+                              D3D11_SDK_VERSION, &device, &feature_level, &context);
+   }
+ 
+diff --git a/Source/Core/VideoBackends/D3D/VideoBackend.h b/Source/Core/VideoBackends/D3D/VideoBackend.h
+--- a/Source/Core/VideoBackends/D3D/VideoBackend.h
++++ b/Source/Core/VideoBackends/D3D/VideoBackend.h
+@@ -3,6 +3,8 @@
+ 
+ #pragma once
+ 
++#include <d3dcommon.h>
++#include <optional>
+ #include <string>
+ #include "VideoCommon/VideoBackendBase.h"
+ 
+@@ -12,6 +14,8 @@
+ {
+ public:
+   bool Initialize(const WindowSystemInfo& wsi) override;
++  bool InitializeWithFeatureLevel(const WindowSystemInfo& wsi,
++                                  std::optional<D3D_FEATURE_LEVEL> requested_feature_level);
+   void Shutdown() override;
+ 
+   std::string GetConfigName() const override;
+diff --git a/Source/Core/VideoBackends/D3D/D3DMain.cpp b/Source/Core/VideoBackends/D3D/D3DMain.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DMain.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DMain.cpp
+@@ -148,7 +148,13 @@
+ 
+ bool VideoBackend::Initialize(const WindowSystemInfo& wsi)
+ {
+-  if (!D3D::Create(g_Config.iAdapter, g_Config.bEnableValidationLayer))
++  return InitializeWithFeatureLevel(wsi, std::nullopt);
++}
++
++bool VideoBackend::InitializeWithFeatureLevel(
++    const WindowSystemInfo& wsi, std::optional<D3D_FEATURE_LEVEL> requested_feature_level)
++{
++  if (!D3D::Create(g_Config.iAdapter, g_Config.bEnableValidationLayer, requested_feature_level))
+     return false;
+ 
+   FillBackendInfo();
