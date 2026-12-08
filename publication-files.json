@@ -82,6 +82,7 @@
   "patches/recompcore-disc-mount-log.patch",
   "patches/recompcore-efb-copy-allocation-recovery.patch",
   "patches/recompcore-xfb-allocation-recovery.patch",
+  "patches/recompcore-xfb-overlapping-copy-hashes.patch",
   "patches/recompcore-empty-gamepad-config.patch",
   "patches/recompcore-f64-classification.patch",
   "patches/recompcore-fallback-fastmem.patch",

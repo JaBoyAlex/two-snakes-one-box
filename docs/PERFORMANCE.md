@@ -4644,6 +4644,12 @@ The shared on-screen renderer now checks that a font staging texture was allocat
 
 A Windows diagnostic changed two noncontiguous rectangles in the 512 × 128 font atlas and read back every pixel. OpenGL matched the expected pixels after an ordinary partial upload and after injected allocation and mapping failures on the second rectangle. Direct3D 11 also matched after an injected allocation failure. Each windowed Tower A replay advanced gameplay and shut down normally with zero interpreter fallback steps. The source build without diagnostics completed a separate 10-second OpenGL replay. These tests simulate resource failures on the local RTX 3060 Ti. Driver behavior on older GPUs remains open.
 
+#### Reusing overlapping framebuffer copies
+
+After a deferred framebuffer copy reached guest RAM, the texture cache calculated updated hashes for each overlapping XFB. It assigned those hashes to the texture that had just finished copying. The update now goes to the overlapping texture whose memory was hashed, so both entries describe the bytes they cover.
+
+A native Direct3D diagnostic wrote two synthetic XFBs that shared two rows. The control copied the correct bytes, left both cache hashes stale, and missed the cached texture on the next lookup. The fixed Direct3D, Vulkan and OpenGL runs kept the same bytes, updated both hashes and reused the cached texture. Clean source-built runners also completed the offscreen Ocelot checkpoint on all three backends at the original clock, with native dispatch and zero interpreter fallback. At 4× Direct3D 11, the Heliport Codec capture matched all 4,182,528 pixels from the previous build.
+
 #### Direct3D 11 staging rectangle copies
 
 The Direct3D 11 backend now passes an explicit source box for partial staging copies. The previous path could request the entire source when the rectangle filled only the destination, as can happen when capturing a cropped frame. The whole-subresource path remains available for matched rectangles, including depth readback. The bounds checks use the dimensions of the selected mip. [Direct3D 11 copy requirements](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-copysubresourceregion)
