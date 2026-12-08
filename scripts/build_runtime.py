@@ -193,6 +193,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-texel-upload-compatibility.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-geometry-stream-recovery.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-game-constant-recovery.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-utility-constant-recovery.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-device-api-version.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-frame-resources.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-resource-submit-wait.patch')

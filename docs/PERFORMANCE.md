@@ -4647,7 +4647,13 @@ A private Windows diagnostic rejected the second stream allocation and the runne
 
 The GX draw path now checks whether shader constants reached the GPU before it submits geometry. A failed vertex, geometry or pixel constant map leaves the affected constants marked for retry. A rejected custom constant buffer allocation preserves the existing buffer and capacity. The next draw can retry the required upload.
 
-Two private Windows fault tests each skipped a draw during the Ocelot replay. One injected a constant buffer map failure and observed a retry on the same buffer. The other rejected a custom buffer allocation, verified that the previous allocation remained available and let the next draw allocate and upload the new constants. The production build also completed the eight-second 1× offscreen Ocelot replay on Direct3D 11, Vulkan and OpenGL. All five runs reached 100% median game speed with native dispatch, zero interpreter fallback steps and normal shutdown. Utility passes such as framebuffer copies use a separate upload path and still need failure handling.
+Two private Windows fault tests each skipped a draw during the Ocelot replay. One injected a constant buffer map failure and observed a retry on the same buffer. The other rejected a custom buffer allocation, verified that the previous allocation remained available and let the next draw allocate and upload the new constants. The production build also completed the eight-second 1× offscreen Ocelot replay on Direct3D 11, Vulkan and OpenGL. All five runs reached 100% median game speed with native dispatch, zero interpreter fallback steps and normal shutdown.
+
+#### Direct3D 11 utility constant upload recovery
+
+Utility passes now receive the upload result before submitting a draw or consuming its output. A rejected VRAM framebuffer copy can use the RAM copy path. A rejected RAM copy leaves a successful VRAM copy usable. If neither copy succeeds, the failed operation leaves the previous cache entries and RAM contents available. GPU texture decoding can use the existing CPU fallback. Direct3D 11 also allocates a larger utility constant buffer for parameters that exceed the shared game vertex buffer.
+
+Private Windows diagnostics injected one map failure per test in the VRAM copy, RAM copy and GPU texture decode paths. They observed a synchronous RAM fallback, preservation of a valid VRAM copy and a CPU decode, respectively. A fourth test redirected an oversized upload to a buffer with verified capacity. All four diagnostics and the production build on Direct3D 11, Vulkan and OpenGL completed the nine-second 1× Ocelot replay with native dispatch, zero interpreter fallback steps and normal shutdown. The new and previous production builds each opened the Heliport Codec on Direct3D 11 at 4× with the green backdrop at 2,334 × 1,792. Those captures came from different animation frames.
 
 #### Tank Hangar display pacing under host load
 
