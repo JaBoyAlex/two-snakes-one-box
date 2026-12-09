@@ -92,6 +92,8 @@ The private Direct3D 11 compositor has an option to skip its black clear when th
 
 An offscreen Windows WARP comparison at Direct3D feature level 10.0 matched all 14 full RGBA readbacks at 2560 × 1440 and 512 × 448. The fixtures exercised packed YUY2, RGBA uploads, a pose texture, scaling and native pixel draws. Alternating full-coverage, 4:3, ultrawide and square views preserved the exact black borders and covered every pixel of each intended viewport. The candidate skipped eight full-target clears in the tested sequence. Physical GPU pacing and monitor delivery still need measurement.
 
+A follow-up drew the picture and its black borders in the same shader pass. All 28 full output readbacks matched the existing clear-and-draw path across the RTX 3060 Ti and WARP at both target sizes. In six matched 1440p timing runs, median GPU time for the shared RGBA path was 36.86–37.68 µs with one pass and 29.70–32.77 µs with the clear. CPU-uploaded RGBA and YUY2 showed no repeatable improvement. The preview keeps the existing clear for bordered frames.
+
 ## Recovering when shared framebuffer allocation fails
 
 The private compositor formerly exited if it could not initialize the optional shared pose textures. It now continues through its CPU upload path. The compositor publishes each shared pool only after all textures and handles are ready. If initialization fails, it releases partially allocated resources before the producers check for a pool.
@@ -211,3 +213,9 @@ Vulkan and OpenGL repeated the same tape in the same primary-display corner wind
 | OpenGL | 164.09 | 100.00% | 18.18 ms | 3,649 of 3,649 |
 
 The p95 capture interval was 6.06 ms for all three renderers. Vulkan completed the visible test normally. The corner became occupied during OpenGL playback, so the guard ended that capture after 36.15 seconds of verified pictures at 164.12 changes/s. OpenGL submitted all 4,800 originals and the native runner logged a normal shutdown. All three preserved the cut and return ticks and matched 1,125 common player samples. Against Direct3D 11, Vulkan matched 98.858 aligned seconds of DSP audio, and OpenGL matched 82.092 seconds up to the end of its recording. OpenGL also matched all 4,800 original image digests from its warm offscreen run. The measurements cover one windowed pursuit route on the RTX 3060 Ti. Fullscreen, variable refresh, a clean full-length OpenGL capture, and physical older hardware still need validation.
+
+## Fullscreen-size pursuit swap chain
+
+The private preview paired the Vulkan game producer with the Direct3D 11 compositor on the primary 2560 × 1440, 165 Hz display. A visible check verified a monitor-sized borderless client and correctly centered pillarboxing. The desktop-input guard stopped the test when input resumed, before the gameplay capture interval.
+
+The follow-up kept the fullscreen-size swap chain hidden while the desktop was active. It completed all 4,800 original submissions in order and added 5,742 extra renders. After the handoff it submitted 163.55 draws/s at 100.05% of original game speed, with a 6.26 ms p95 submission interval and an 18.40 ms maximum interval. It matched all original image digests, 1,125 common player samples, both transition ticks and 98.462 aligned seconds of DSP audio against the prior Vulkan offscreen run. Input playback and native shutdown completed with zero interpreter fallback. The test measured submissions to the hidden swap chain. Physical fullscreen picture cadence still needs capture.
