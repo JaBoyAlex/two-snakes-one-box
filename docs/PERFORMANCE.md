@@ -2757,6 +2757,12 @@ The first 75 Hz offscreen test submitted only 597 of the 960 originals because t
 
 The 120 Hz profile on two available i5-11400 cores also submitted all 960 originals once and in order, plus 905 extra poses. It reached 112.92 offscreen submissions/s with a 16.14 ms 95th-percentile interval and a 28.73 ms maximum. Median sampled source speed was 100%, with 18 samples below 95%. Both replays steered through the live input bridge and exited normally. Physical scanout at 75 and 120 Hz and the remaining two-core pacing dips need follow-up.
 
+#### Skipping unused work with one pose worker
+
+The private producer now distinguishes one midpoint worker from two pose workers when it predicts available refresh slots. On an interval with exactly one extra slot, the single worker keeps its midpoint. Intervals with only a slot for the original can omit the extra pose's framebuffer capture while the worker continues to process the graphics stream. A compiled test exercised the shared plan at 75, 119.88 and 165 Hz.
+
+Replaying the 75 Hz and 119.88 Hz timing records through the planner matched all 960 original slot decisions in each run. The plan would omit 723 opportunities at 75 Hz and 39 at 119.88 Hz. All 230 and 905 extra poses already submitted by the respective replays kept their slots. These counts measure scheduling opportunities. The timing comparison stopped during host CPU saturation, including a startup timeout with the previously verified producer. Native parity and runtime cost with the candidate enabled remain unmeasured.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
