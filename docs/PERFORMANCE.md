@@ -2735,7 +2735,19 @@ The steering trace recorded one view sample per original frame. All 34 held orig
 
 The trial removed holds on 28 originals and retained six in the steering window. The desktop capture saw all 879 submitted steering frames. All 48 newly admitted extras that could be compared with both adjacent originals changed the visible crop relative to both originals. The longest steering interval remained 24.24 ms at a retained hold. During the remaining playback, the longest captured interval rose from 12.12 to 18.18 ms.
 
-The two visible runs matched all 960 original image hashes, all 2,072 common player samples and 34.881 aligned seconds of DSP audio. An offscreen pair also matched its originals, shared player samples and audited common extra images. The easing rule remains experimental. It was tested on this gameplay checkpoint, and real-time cutscenes and other camera paths still need validation.
+The two visible runs matched all 960 original image hashes, all 2,072 common player samples and 34.881 aligned seconds of DSP audio. An offscreen pair also matched its originals, shared player samples and audited common extra images.
+
+On two available i5-11400 cores using one 120 Hz pose worker, replaying the short checkpoint with the easing rule delivered 118.70 offscreen draws/s during steering versus 113.04 in the earlier recording. The longest submission interval during steering fell from 20.92 to 16.90 ms. In the remaining playback, output moved from 114.91 to 113.42 draws/s and the longest interval rose from 18.24 to 21.20 ms. The repeat matched all 960 original image hashes, 2,119 common player samples and 35.617 aligned seconds of audio. It replayed 4,238 of 4,248 recorded polls with no timing or content mismatch on the polls reached.
+
+#### Camera guard through the Disc 2 pursuit cutscene
+
+Two 2,400-frame 1× Direct3D 11 feature-level 10.0 replays used the same pursuit inputs and differed only in the easing rule. The cut began at original 181, the room returned at 1,455 and gameplay became eligible for extra renders at 1,643. Both runs rendered all 1,462 originals at their original cadence during the cut and room startup. They held the same four camera jumps in gameplay. Extra renders resumed at original 1,646 in the control and 1,645 in the trial. After gameplay returned, the pair delivered 164.42 and 164.75 offscreen draws/s. The longest submission interval during the cut and restart was 84.63 ms in the control and 78.57 ms in the trial.
+
+Both runs matched all 2,400 original image hashes, 6,071 controller polls, 1,024 common player samples, 11 audited extra images and 54.288 aligned seconds of DSP audio. Both ended normally after native dispatch with zero interpreter fallback. The windowed Heliport and offscreen pursuit measurements cover selected camera paths. Monitor delivery through the pursuit cut and the rest of the game's cutscenes still need validation.
+
+#### Live input at the Heliport checkpoint
+
+A private Windows launcher opens an isolated post-intro Heliport checkpoint at 1× for about 16 seconds of gameplay. It targets 165 Hz and accepts keyboard and XInput bindings. In the offscreen input test, the actor held its horizontal position across 43 consecutive samples with neutral input. The native runner then recorded 38 and 40 distinct horizontal positions while steering in the two tested directions. The compositor submitted all 960 originals and 1,731 additional poses at 160.11 submissions/s. Median sampled game speed was 100% over the source session, with brief dips during the run. The native runner exited normally with zero interpreter fallback. This test injected stick states at the live input bridge. Device testing and windowed input-to-display timing remain open.
 
 #### Dock-to-Heliport handoff on two available cores
 
