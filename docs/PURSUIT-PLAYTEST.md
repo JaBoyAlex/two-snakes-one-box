@@ -148,6 +148,14 @@ A Vulkan game session loaded the same pursuit checkpoint twice on the same two D
 
 The OpenGL replay restricted the i5-11400 to two available cores, used one Direct3D 11 pose worker at a 119.88 Hz target, and forced SSE2 for texture comparison in the recorder. The same worker resumed extra draws 209 ms after the first restored original. The run preserved all 3,200 originals and submitted 643 extra GPU draws after the load. After 30 recovered originals it averaged 109.17 submissions/s at 100.19% guest speed over 12.67 seconds. Steering and native shutdown passed with zero interpreter fallback steps. These runs cover a hidden window and one pursuit route. Fullscreen delivery, other scenes and physical older hardware remain open.
 
+## Losing pose workers after a reload
+
+The private preview reports worker exits to the active command stream. The worker reports a normal exit, and the preview supervisor reports an abrupt process exit. When the last reader leaves, the recorder stops capturing commands for extra poses. Original frames and gameplay continue independently.
+
+A hidden Direct3D 11 pursuit replay restored a checkpoint and resumed high refresh. It then stopped the earlier-pose worker through its shutdown command and terminated the later-pose worker 3.37 seconds after the first exit. The surviving worker submitted 196 extra draws in that interval. The compositor kept all 3,384 originals in order. After both exits it submitted 59.92 originals/s at 99.96% guest speed over 8.61 seconds. Steering worked after both exits, and the game shut down normally with zero interpreter fallback steps. The title counter's first one-second sample overlapped the transition. Each of the seven subsequent samples read 60 FPS.
+
+A Vulkan replay reversed the exit order. The earlier-pose worker submitted 138 extra draws during the 3.35 seconds after the later-pose worker stopped. All 3,407 originals stayed in sequence. After the final exit, the compositor submitted 59.95 originals/s at 100.02% guest speed over 9.22 seconds, and eight title counter samples read 60 FPS. Steering and native shutdown passed with zero interpreter fallback steps. Both tests used the Disc 2 pursuit in a hidden window at a 165 Hz target.
+
 ## Direct3D 11 hardware pursuit at a 165 Hz target
 
 A matched offscreen pair used the same native producer executable, six i5-11400 cores, two pose workers and Direct3D feature level 10.0 on the RTX 3060 Ti. The game rendered at 1×, and the compositor drew to a 2560 × 1440 target. Both replays used the same Disc 2 checkpoint and recorded inputs. The table covers original frames 1,645–4,799 after control returned.
