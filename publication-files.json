@@ -155,6 +155,7 @@
   "docs/ROADMAP.md",
   "docs/STATUS.md",
   "docs/PERFORMANCE.md",
+  "docs/PURSUIT-PLAYTEST.md",
   "docs/assets/two-snakes-one-box-cover.webp",
   "tests/test_benchmark_boot.py",
   "tests/test_benchmark_frame_readiness.py",
