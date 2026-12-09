@@ -2780,6 +2780,18 @@ Two opposite-order native Heliport pairs used Direct3D 11 at 1×, one pose worke
 
 The control-first pair lost guest speed with the guard enabled. Host load differed substantially in the reverse pair, so that improvement cannot establish a runtime benefit. The experiment remains private. The worker's command processing and the producer's capture work continue while the guard holds extra images.
 
+#### Reusing certified pages for short Heliport reads
+
+Across the slowdown-guard runs, the snapshot worker spent about 106–114 ms per wall second resolving captured memory after steering. A private trial reused an existing exact page comparison for short, non-dynamic reads from that same immutable snapshot page. The original invalidation rule still clears the certificate when an immediate update can change the shadow page.
+
+One offscreen Direct3D 11 pair used all six available physical cores, one pose worker, and a 119.88 Hz target. The candidate reused 11,099,237 page comparisons, reducing precise comparisons from 23,635,877 to 12,536,640. Total snapshot resolution fell from 1,683.50 to 1,564.26 ms. Whole-window submissions moved from 114.56 to 114.95/s, and speed samples below 95% increased from 12 to 17. Both runs matched all 958 command packet sizes and payload digests, all 960 original image hashes, 2,115 common player samples, 12 audited extra images, and 35.585 aligned seconds of audio. An earlier two-core candidate filled the eight-packet capture queue after emitting 18 packets. All 18 matched the control. The optimization removes measured snapshot work. Its effect on pacing and sustained performance with two available cores remains open.
+
+#### Stopping work after a failed Heliport capture
+
+The former recorder kept capturing snapshots after the optional command stream failed. The two-core replay that filled the queue at packet 26 copied 819,662,848 bytes of snapshot data in total. The private recovery path stops recording when the writer fails and releases queued snapshots. Original frames travel through an independent path and continue to reach the compositor.
+
+A test injected the same failure at packet 26. The recovery path stopped after 15,495,168 bytes of snapshot copying. It submitted all 960 originals and shut down normally with native dispatch and zero interpreter fallback. Against the completed unmodified replay, all 960 original image hashes, 1,775 common player samples, all 26 published packet digests, and 29.926 aligned seconds of audio matched. The forced-failure control ran out of capture time under host contention. The byte counts describe work observed around the failure. A matched end-to-end speed comparison remains open. The recovery remains in the private development build.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
