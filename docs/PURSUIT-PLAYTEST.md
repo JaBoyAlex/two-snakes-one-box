@@ -134,6 +134,14 @@ The Direct3D 11 repeat disabled per-frame compositor diagnostics. Both workers d
 
 An OpenGL backward-load replay used two available i5-11400 cores, one Direct3D 11 pose worker, a 119.88 Hz target and the recorder's forced SSE2 texture comparison. The worker drained 749 packets. The renderer submitted all 3,192 originals, including 799 from the restored frame onward. Steering and native shutdown passed with zero interpreter fallback steps. Post-load guest speed averaged 81.29%, and the late title counter averaged 51.1 FPS. The two-core OpenGL configuration needs further pacing work.
 
+## Resuming extra renders after a checkpoint load
+
+The private pursuit preview can now hand a checkpoint restore to replacement pose workers. They receive a new capture of the restored graphics state and use a separate command stream. Original frames keep flowing during the handoff. The compositor keeps its original frame sequence and reuses the shared GPU textures once the previous workers release them.
+
+In a hidden Direct3D 11 run targeting 165 Hz, the first resumed extra draw followed the restored original by 8.27 wall seconds. The compositor submitted all 3,193 originals and 505 resumed GPU draws within that sequence. After the first 30 recovered originals it averaged 164.54 submissions/s at 99.99% guest speed for 4.39 seconds. All three sampled pairs of extra poses on the rebuilt stream differed. Steering worked after loading, and the runtime shut down with zero interpreter fallback steps.
+
+Preparing the replacement workers before the load reduced the gap from the first restored original to the first extra draw to 0.26 seconds. That Direct3D 11 run kept all 3,186 originals in order and submitted 1,341 resumed GPU draws within the same sequence. After 30 recovered originals it held 164.04 submissions/s at 100.39% of original game speed for 12.48 seconds. All seven sampled pairs of extra poses differed. The game accepted fresh steering and shut down normally with zero interpreter fallback. While both replacement workers waited for the load, their combined private memory commit was about 1.56 GiB. Prewarming is an optional test path. Lower-memory recovery, repeated loads and other backends still need validation.
+
 ## Direct3D 11 hardware pursuit at a 165 Hz target
 
 A matched offscreen pair used the same native producer executable, six i5-11400 cores, two pose workers and Direct3D feature level 10.0 on the RTX 3060 Ti. The game rendered at 1×, and the compositor drew to a 2560 × 1440 target. Both replays used the same Disc 2 checkpoint and recorded inputs. The table covers original frames 1,645–4,799 after control returned.
