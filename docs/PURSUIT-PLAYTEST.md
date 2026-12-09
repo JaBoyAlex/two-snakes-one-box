@@ -120,7 +120,19 @@ The private recorder now detects the rewind, drops its in-progress command buffe
 
 The Vulkan game renderer repeated the rewind with Direct3D 11 pose workers. Both workers completed 744 packets and the compositor submitted all 3,192 original frames, including 805 from the restored frame onward. It submitted zero extra poses from the restored frame onward. After the first 30 restored frames, the game advanced at 96.30% of original speed and the compositor submitted 57.71 originals/s over 13.41 seconds. The early and late capture queues stayed within their limits, and the runner shut down normally with zero interpreter fallback steps.
 
-In a second Vulkan run, the test had the input bridge to itself during the hidden replay. The game applied fresh steering after the restore. Both pose workers completed the late stream, the compositor submitted all 3,190 originals in order, and the runner shut down normally with zero interpreter fallback steps. The game clock averaged 92.96% of original speed after the load and missed the 97% timing threshold. These runs verify the original-frame fallback for a backward load during pursuit gameplay. Resuming high refresh, loads that do not move the guest clock backward, and fullscreen delivery remain open.
+In a second Vulkan run, the test had the input bridge to itself during the hidden replay. The game applied fresh steering after the restore. Both pose workers completed the late stream, the compositor submitted all 3,190 originals in order, and the runner shut down normally with zero interpreter fallback steps. The game clock averaged 92.96% of original speed after the load and missed the 97% timing threshold. These runs verify the original-frame fallback for a backward load during pursuit gameplay.
+
+## Detecting a checkpoint load from graphics state
+
+The private preview now marks a restore before the runtime reads saved graphics state and stops recording commands for the old pose stream. The first restored original carries that marker to the compositor. The scheduler holds both extra poses at the boundary and rebases its timing even when the guest clock stays put or jumps forward.
+
+Six WARP fixtures at a 165 Hz target checked backward, equal and forward guest timestamps with source-clock and fixed-grid scheduling. Each submitted all 12 originals, held both poses across the marked frame, and submitted later poses when the fixture supplied valid new renders. Each fixed-grid run kept increasing original slots.
+
+A real hidden Direct3D 11 pursuit replay loaded a checkpoint about 4.2 guest seconds ahead. Both workers completed the pre-load stream of 246 packets. The compositor preserved all 2,687 originals, including 797 from the restored frame onward, and the game applied fresh steering. The run shut down cleanly with zero interpreter fallback steps. With per-frame compositor diagnostics enabled, guest speed averaged 93.79% after loading and missed the 97% timing threshold. Restarting the live pose workers from a fresh graphics snapshot remains open.
+
+The Direct3D 11 repeat disabled per-frame compositor diagnostics. Both workers drained, the game accepted new steering, and all 2,691 originals were submitted in order. The late 7.79-second sample averaged 92.26% guest speed and the title counter averaged 55.4 FPS. Removing the detailed diagnostics did not resolve the pacing shortfall in this repeat.
+
+An OpenGL backward-load replay used two available i5-11400 cores, one Direct3D 11 pose worker, a 119.88 Hz target and the recorder's forced SSE2 texture comparison. The worker drained 749 packets. The renderer submitted all 3,192 originals, including 799 from the restored frame onward. Steering and native shutdown passed with zero interpreter fallback steps. Post-load guest speed averaged 81.29%, and the late title counter averaged 51.1 FPS. The two-core OpenGL configuration needs further pacing work.
 
 ## Direct3D 11 hardware pursuit at a 165 Hz target
 
