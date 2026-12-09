@@ -126,3 +126,14 @@ A matched offscreen pair used the same native producer executable, six i5-11400 
 The AVX2 replay used 4.2% less native-process CPU in the matched interval and had a longer worst submission gap. Its widest late gap tracked the 30.30 ms interval between the compositor's scheduled original deadlines, with both intervening poses unavailable. Both retained all 4,800 originals and matched their image digests, all 3,155 post-handoff capture timestamps, 1,125 player-state samples and 99.182 seconds of aligned DSP audio. Earlier capture timestamps differed by at most 2.73 ms. The cut and return occurred on the same guest ticks. Both completed the input route and shut down with native dispatch and zero main dispatcher fallback steps. Both still logged about 117.4 million instruction fallback hook calls. These measurements count offscreen submissions.
 
 The AVX2 continuous preview also crossed the cut and input handoff in a hidden Direct3D 11 window. It submitted 5,408 originals in order and 6,805 extra poses. The title counter averaged 163.7 FPS over ten late samples. The guest clock held 100.00% of original speed after input returned, and closing the hidden window stopped the runner normally. The title counter measures accepted presents. Monitor delivery and repeatability across graphics backends remain open.
+
+## OpenGL hardware pursuit and shader-cache reuse
+
+Two further offscreen runs used the OpenGL game renderer, the AVX2 recorder, two Direct3D pose workers and the same 165 Hz pursuit input. The second run used the private shader cache written by the first run. Both OpenGL pipeline cache files matched that seed byte for byte at the end of the repeat.
+
+| OpenGL cache seed | Late offscreen draws/s | Late guest speed | Largest gap, whole replay | Largest gap, after handoff |
+| --- | ---: | ---: | ---: | ---: |
+| Previous seed | 163.37 | 100.03% | 405.83 ms | 193.93 ms |
+| Updated seed from the first replay | 162.87 | 100.07% | 84.86 ms | 41.37 ms |
+
+The source arrivals at original frames 1,642 and 1,785 were 406.61 ms and 201.55 ms apart from their preceding originals in the first run. With the updated seed, those gaps were 82.24 ms and 16.86 ms. Late p95 submission intervals were 6.28 ms and 6.27 ms. Both runs matched all 4,800 original image digests, 1,125 player samples, the cut and return ticks, and 98.708 aligned seconds of DSP audio. The first OpenGL run also matched 1,125 player samples and 98.791 aligned audio seconds against the Direct3D 11 run. Exact image digests agreed on 363 of 4,800 frames across the two APIs. All runs completed input playback and shut down normally with native dispatch and zero main dispatcher fallback steps. The updated seed is available for private repeats. The first-run hitches, monitor delivery and performance on older hardware remain open.
