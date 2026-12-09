@@ -2824,6 +2824,16 @@ The first hidden-window run on the primary monitor lost both post-cut render wor
 
 The corrected hidden-window run passed the cut and input handoff, submitted the first 1,784 originals in sequence and added 230 poses after the cut. Neither post-cut worker detached before close. The game handled the close request and shut down normally with zero interpreter fallback. The local Pursuit preview includes the title-bar FPS counter. Full on-screen pursuit pacing and other transitions still need validation.
 
+#### Preserving pursuit gameplay when capture fails
+
+The preview can stop either optional capture without stopping the native game. If the first stream fails, the supervisor opens an independent capture for the next room. If the second fails, gameplay continues on the original image stream. Both paths wait for the native runner and verify that the complete sequence of originals reached the compositor.
+
+Two offscreen tests injected a failure at packet 26 in one stream at a time. Both used Direct3D 11 feature level 10.0 at 1× with a 165 Hz target and six available i5-11400 cores. Every one of the 2,400 originals reached the compositor in order. Both matched the 1,644 original images before the input handoff against the tape-only control, reached the same two room-change ticks and accepted live stick input on the same guest tick as the earlier fault-free run. Both shut down normally with zero interpreter fallback.
+
+After the first-stream failure, the fresh capture resumed extra poses at original 1,646 and the post-return window averaged 163.51 offscreen submissions/s. After the second-stream failure, the original-only stream averaged 59.94 submissions/s in the same window, and both tested live steering directions still changed the rendered output.
+
+The same build passed its normal hidden-window check on the primary monitor using the shortcut's local PowerShell and Python paths. It resumed extra frames after the cut and closed normally. The existing Pursuit shortcut now uses this build.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
