@@ -41,3 +41,17 @@ The single-worker trial with the game-speed guard changed hold state 21 times. T
 A separate 1× OpenGL trial read the cached framebuffer texture through a reusable staging buffer in place of the normal game-memory framebuffer copy. The first 4,800 staged reads averaged 3.23 ms. Game speed fell to 87.54% overall and 84.71% between the input handoff and the old cutoff. The late title counter averaged 96.3 FPS. The native runner still submitted 5,412 originals, acknowledged the stop request and reported zero interpreter fallback. OpenGL uses the game-memory copy by default.
 
 The Direct3D 11 control used the same strengthened clock check with two workers at a 165 Hz target. It submitted 5,420 originals and 5,154 extra poses and stopped cleanly. The late title counter averaged 152.1 FPS while the guest clock ran at 93.86% overall and 91.61% after the input handoff. In the earlier 164.4 FPS run, the game advanced 66.25 guest seconds between room return and shutdown over approximately 66.05 wall seconds measured from the late capture bootstrap to the stop request. The earlier result reached original pacing by that estimate. The latest control did not reproduce it. The check now requires original-speed progression both across the run and during its player-controlled interval.
+
+## Command capture cost after input returns
+
+Three private OpenGL runs used the same 1× pursuit checkpoint, input recording, hidden window and six available i5-11400 cores. Each passed the same cut and input-handoff ticks, submitted every original in order through the selected endpoint and shut down cleanly. The clock sample covered approximately 26 seconds of guest time after input returned.
+
+| Capture configuration | Game speed after handoff | Frames per second in the late sample |
+| --- | ---: | ---: |
+| Full recording and one pose worker, targeting 120 Hz | 97.34% | 112.9 |
+| Late recording stopped at packet 26 | 100.04% | 59.8 |
+| Full command recording with no pose workers | 85.94% | 50.2 |
+
+The commands-only run reproduced the slowdown without extra renders. The fault control continued presenting original images at the original pace. With one worker, snapshot resolution and publication averaged 1.32 ms per captured frame after handoff. They averaged 1.39 ms in the commands-only run. The spans cover work on multiple threads. These comparisons identify recording as a contributor and leave the variation in slowdown severity unresolved.
+
+A follow-up commands-only pair used the same producer executable with a trial that certifies an unchanged snapshot page after repeated short reads. The recorder checked 33,993 pages and certified 7,563 of them in its first 1,200 late packets. All 181 shared early command payloads and 1,756 shared late command payloads matched by size and digest. The player-controlled interval held 98.60% of original speed in the control and 98.61% in the trial. The alternate comparison path measured no meaningful game-speed gain and remains a private experiment.
