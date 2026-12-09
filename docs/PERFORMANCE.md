@@ -4348,6 +4348,21 @@ Both compiled 3,054 blocks during the transition. The matching address sequence 
 
 The same control executable replayed the route again from the same input field. This run compiled 3,053 transition blocks in 68.10 ms and recorded a 126.20 ms maximum VBlank interval. Its screenshot differed from the first control, and the two controls matched 10.58 contiguous aligned DSP seconds. This repeat establishes variability even with the fixed input field. The single-mask trial was dropped after measuring a longer compile burst than either control.
 
+#### Reusing JIT code range nodes
+
+When the JIT uses the front of a free code range, the runtime reuses its nodes in the address and size indexes. The remaining range keeps its position in address order and is reinserted under its new size. In a Windows microbenchmark, 210,000 trims allocated 420,140 nodes in the control and 140 in the trial, including the same 140 initial allocations. A randomized comparison matched the address and size order after all 250,000 insert and erase operations in optimized and iterator-checked Windows builds.
+
+Two opposite-order pairs replayed the recorded Dock-to-Heliport input through the 144 Hz offscreen prototype. All four used the same six physical i5-11400 cores, RTX 3060 Ti, Direct3D 11 feature level 10.0 and 1× internal scale. The pairs compiled the same 3,049 blocks at the same game ticks in the post-arrival gap.
+
+| Replay order | Compilation in the gap, control → trial | Source-frame gap, control → trial |
+| --- | ---: | ---: |
+| Control first | 65.84 → 61.62 ms | 151.88 → 144.92 ms |
+| Trial first | 64.66 → 61.31 ms | 148.95 → 144.43 ms |
+
+All four matched the 2,400 original hashes, shared audited extra images, 576 sampled player states, 7,675 controller polls and at least 68.13 aligned seconds of DSP audio against the export-budget reference. They shut down normally with native dispatch and zero interpreter fallbacks. These measurements cover the checkpoint replay. The post-arrival gap still spans multiple refreshes.
+
+The standard Windows runner rebuilt from 40 verified pinned checkouts and passed nine-second 1× headless checks on Vulkan with the Disc 1 Ocelot checkpoint and on Direct3D 11 and OpenGL with the Disc 2 pursuit checkpoint. All three used the original 486 MHz clock, sustained 99.39–99.57% guest speed and shut down with native dispatch and zero interpreter fallback. The two pursuit checks still recorded long render holds while video fields advanced, with maximum frame intervals of 2.43 seconds on Direct3D 11 and 3.01 seconds on OpenGL. This checks the standard runner at original cadence. Older physical hardware and fullscreen high refresh remain open.
+
 #### Reusing JIT register locations across blocks
 
 The x64 JIT computes the PowerPC register memory operands when it constructs the integer and floating-point caches. Starting a block resets each entry with its existing operand. Stores also use that operand. The previous reset called the virtual address lookup 64 times per block. A Windows microbenchmark timed five samples of 300,000 integer and floating-point reset pairs after one warm-up. Median thread cycles per pair fell from 1,151 to 961, and wall time fell from 459 to 385 ns.

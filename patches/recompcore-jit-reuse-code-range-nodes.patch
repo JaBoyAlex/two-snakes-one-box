@@ -1,0 +1,24 @@
+diff --git a/Source/Core/Common/RangeSizeSet.h b/Source/Core/Common/RangeSizeSet.h
+--- a/Source/Core/Common/RangeSizeSet.h
++++ b/Source/Core/Common/RangeSizeSet.h
+@@ -506,9 +506,17 @@
+   typename MapT::iterator reduce_from(typename MapT::iterator it, T from)
+   {
+     assert(get_from(it) < from);
+-    T itto = get_to(it);
+-    erase_range(it);
+-    return insert_range(from, itto);
++    // Shrinking the front preserves the order of the remaining ranges.
++    auto hint = it;
++    ++hint;
++    auto size_node = Sizes.extract(it->second.SizeIt);
++    auto range_node = Map.extract(it);
++    range_node.key() = from;
++    auto resized = Map.insert(hint, std::move(range_node));
++    size_node.key() = calc_size(from, get_to(resized));
++    size_node.mapped() = resized;
++    resized->second.SizeIt = Sizes.insert(std::move(size_node));
++    return resized;
+   }
+ 
+   void maybe_expand_to(typename MapT::iterator it, T to)

@@ -174,6 +174,7 @@ def main():
     apply_patch(source / 'vendor/dolphin', 'recompcore-cache-dispatch.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-jit-move-ranges.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-jit-register-transactions.patch')
+    apply_patch(source / 'vendor/dolphin', 'recompcore-jit-reuse-code-range-nodes.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-cache-bat-translation.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-cache-batch-limit.patch')
     apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-staging-fence-recovery.patch')

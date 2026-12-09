@@ -103,6 +103,7 @@
   "patches/recompcore-jit-move-ranges.patch",
   "patches/recompcore-jit-register-locations.patch",
   "patches/recompcore-jit-register-transactions.patch",
+  "patches/recompcore-jit-reuse-code-range-nodes.patch",
   "patches/recompcore-memcard-savestate-transfer.patch",
   "patches/recompcore-llvm-region-check.patch",
   "patches/recompcore-opengl-cache-batch-limit.patch",
