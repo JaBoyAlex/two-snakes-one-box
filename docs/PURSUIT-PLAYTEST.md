@@ -157,3 +157,15 @@ The run submitted all 4,800 originals and 3,246 additional poses. Against the si
 The Direct3D 11 AVX2 preview replayed the same pursuit tape in a 240 × 185 client window on the primary 2560 × 1440, 165 Hz display. The window stayed clear of the foreground application and opened without taking focus. Windows Graphics Capture checked the game region on that display for 44.285 seconds spanning originals 2,145–4,799. It identified 7,253 of the 7,259 submitted frames in that window, averaging 163.76 distinct frame markers and 163.76 sampled picture changes per second. The p95 capture interval was 6.06 ms and the largest gap was 36.36 ms. All 4,598 sampled extra images with both adjacent originals available differed from both originals in the sampled region outside the marker. DXGI also reported 7,098 display timing events for the window.
 
 After the handoff the game ran at 100.06% of original speed and the compositor submitted 163.94 draws/s. The full run delivered all 4,800 original frames in order. The original image digests, 1,125 player samples, cut and return ticks and 99.182 seconds of aligned DSP audio matched the earlier offscreen Direct3D 11 AVX2 run. The visible run completed input playback and shut down normally with native dispatch. This validates windowed pursuit delivery on the local display. Fullscreen, variable refresh, other scenes and older hardware still need validation.
+
+## Visible delivery across the three game renderers
+
+Vulkan and OpenGL repeated the same tape in the same primary-display corner window, using the AVX2 recorder, two Direct3D 11 pose workers and the same compositor. The table uses the common capture interval from original 2,200 through 4,300. The OpenGL run used the updated private shader cache.
+
+| Game renderer | Visible picture changes/s | Guest speed | Largest capture interval | Sampled extra pictures distinct from both neighboring originals |
+| --- | ---: | ---: | ---: | ---: |
+| Direct3D 11 | 164.26 | 100.00% | 18.18 ms | 3,655 of 3,655 |
+| Vulkan | 162.93 | 99.27% | 24.24 ms | 3,649 of 3,649 |
+| OpenGL | 164.09 | 100.00% | 18.18 ms | 3,649 of 3,649 |
+
+The p95 capture interval was 6.06 ms for all three renderers. Vulkan completed the visible test normally. The corner became occupied during OpenGL playback, so the guard ended that capture after 36.15 seconds of verified pictures at 164.12 changes/s. OpenGL submitted all 4,800 originals and the native runner logged a normal shutdown. All three preserved the cut and return ticks and matched 1,125 common player samples. Against Direct3D 11, Vulkan matched 98.858 aligned seconds of DSP audio, and OpenGL matched 82.092 seconds up to the end of its recording. OpenGL also matched all 4,800 original image digests from its warm offscreen run. The measurements cover one windowed pursuit route on the RTX 3060 Ti. Fullscreen, variable refresh, a clean full-length OpenGL capture, and physical older hardware still need validation.
