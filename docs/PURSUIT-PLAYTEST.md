@@ -22,4 +22,10 @@ A hidden-window run on the 165 Hz primary monitor went past the old 4,800-frame 
 
 A variant that suppressed more producer and GPU retirement diagnostics submitted 5,420 originals and 1,470 extra poses in the same hidden-window scenario. The title counter read 75 FPS in all 11 samples past the old cutoff. The native runner acknowledged the stop request and reported zero interpreter fallback. This variant missed the high-refresh verification threshold.
 
-Restoring those diagnostics brought the title counter back to an average of 162.8 FPS across ten samples past the cutoff. The run submitted 5,413 originals in order and 6,516 extra poses before a clean native shutdown. The continuous-window check now requires at least seven late title samples averaging 120 FPS or more. The test did not isolate which diagnostic change affected pacing.
+Restoring those diagnostics brought the title counter back to an average of 162.8 FPS across ten samples past the cutoff. The run submitted 5,413 originals in order and 6,516 extra poses before a clean native shutdown. The continuous-window check now requires at least seven late title samples averaging 120 FPS or more.
+
+Suppressing only the compositor's per-frame GPU retirement trace held 164.6 FPS across ten samples past the cutoff. It submitted 5,414 originals in order and 6,832 extra poses and shut down cleanly. The compositor log dropped from 150,909 to 465 bytes.
+
+Suppressing the producer's per-frame framebuffer checksum calculation and trace as well held 164.4 FPS past the cutoff. The run submitted 5,414 originals and 6,809 extra poses and stopped cleanly. The producer log dropped from approximately 1.11 MB to 423 kB, with palette diagnostics still enabled.
+
+Suppressing the palette trace with the same binaries also held 164.4 FPS across ten samples past the cutoff. The run submitted 5,410 originals and 6,802 extra poses. The producer log was 3,492 bytes, and the compositor log was 465 bytes. The native runner acknowledged the stop and reported zero interpreter fallback. The earlier 75 FPS result did not recur. The private continuous build uses this configuration and keeps the diagnostics available when explicitly requested.
