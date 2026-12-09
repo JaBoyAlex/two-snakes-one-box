@@ -2765,7 +2765,20 @@ The interactive preview skips the sampled pose-texture readbacks, producer span 
 
 The private producer now distinguishes one midpoint worker from two pose workers when it predicts available refresh slots. On an interval with exactly one extra slot, the single worker keeps its midpoint. Intervals with only a slot for the original can omit the extra pose's framebuffer capture while the worker continues to process the graphics stream. A compiled test exercised the shared plan at 75, 119.88 and 165 Hz.
 
-Replaying the 75 Hz and 119.88 Hz timing records through the planner matched all 960 original slot decisions in each run. The plan would omit 723 opportunities at 75 Hz and 39 at 119.88 Hz. All 230 and 905 extra poses already submitted by the respective replays kept their slots. These counts measure scheduling opportunities. The timing comparison stopped during host CPU saturation, including a startup timeout with the previously verified producer. Native parity and runtime cost with the candidate enabled remain unmeasured.
+Replaying the 75 Hz and 119.88 Hz timing records through the planner matched all 960 original slot decisions in each run. The plan would omit 723 opportunities at 75 Hz and 39 at 119.88 Hz. All 230 and 905 extra poses already submitted by the respective replays kept their slots. These counts measure scheduling opportunities. The first timing comparison stopped during host CPU saturation, including a startup timeout with the previously verified producer. The cost of enabling the one-worker budget by itself remains unmeasured.
+
+#### Holding extra poses when the Heliport source falls behind
+
+The private renderer can detect sustained slowdown from the original frames' guest ticks and host publication times. It holds extra output after two consecutive 16-original windows below 93% of the original play speed. It resumes after a 48-original window reaches 98%. The producer publishes the hold before each corresponding original. The pose worker keeps processing the graphics command stream while omitting the extra image capture. The compositor uses the same decision to move directly to the original. Timing-trace tests preserved all 960 original slots at both 75 Hz and 119.88 Hz. The 75 Hz trace needed no hold. The two-core 119.88 Hz trace held 432 frames in its slow section.
+
+Two opposite-order native Heliport pairs used Direct3D 11 at 1×, one pose worker, and two physical i5-11400 cores. Both arms used the one-worker slot budget. The guarded side held 496 and 288 originals respectively, and submitted no extra frame for any held original. The reverse run resumed extra rendering at originals 160 and 784. All four runs submitted every original in order and shut down with native dispatch and zero interpreter fallback. Each pair matched every original image hash, at least 1,400 common player samples, and at least 23.723 aligned seconds of DSP audio. The reached controller polls matched the tape exactly. The fixed wall-clock runs reached different lengths of the input recording.
+
+| Run order | Host CPU utilization, control → guard | Guest speed after steering, control → guard | Offscreen submissions/s, control → guard |
+| --- | ---: | ---: | ---: |
+| Control first | 17.7% → 17.9% | 92.79% → 86.82% | 113.23 → 80.02 |
+| Guard first | 53.3% → 16.7% | 74.71% → 93.85% | 96.78 → 91.99 |
+
+The control-first pair lost guest speed with the guard enabled. Host load differed substantially in the reverse pair, so that improvement cannot establish a runtime benefit. The experiment remains private. The worker's command processing and the producer's capture work continue while the guard holds extra images.
 
 #### Dock-to-Heliport handoff on two available cores
 
