@@ -136,6 +136,38 @@ class FrameReadinessTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'cover different frames'):
                 read_frames(capture)
 
+    def test_source_gap_report_distinguishes_guest_time_and_matching_pictures(self):
+        script = Path(__file__).resolve().parents[1] / 'scripts' / 'benchmark_frame_readiness.py'
+        with TemporaryDirectory() as temporary:
+            capture = Path(temporary) / 'source-gaps.csv'
+            capture.write_text(
+                'image,0,0,2,1,4,title\nready,0,0,0,0,0\n'
+                'image,0,1,2,1,4,fade\nready,0,1,2000,2000000,2000000\n'
+                'image,0,2,2,1,4,fade\nready,0,2,2990,3000000,3001000\n'
+                'image,0,3,2,1,4,room\nready,0,3,3010,3090000,3090000\n',
+                encoding='ascii',
+            )
+            command = [sys.executable, str(script), str(capture), '--pose-count', '1',
+                       '--guest-tick-hz', '1000', '--refresh-hz', '60', '--first-sequence', '1',
+                       '--allow-missing-poses', '--report-source-gaps']
+            output = subprocess.check_output(command, text=True)
+            gaps = json.loads(output)['source_gaps']
+            self.assertEqual(gaps['largest_gap'], {
+                'after_sequence': 1, 'before_sequence': 2, 'wall_ms': 1000.0, 'guest_ms': 990.0,
+                'wall_minus_guest_ms': 10.0, 'same_image': True,
+            })
+            self.assertEqual(gaps['largest_gap_same_image'], gaps['largest_gap'])
+            self.assertEqual(gaps['largest_gap_changed_image'], {
+                'after_sequence': 2, 'before_sequence': 3, 'wall_ms': 90.0, 'guest_ms': 20.0,
+                'wall_minus_guest_ms': 70.0, 'same_image': False,
+            })
+            self.assertEqual(gaps['largest_wall_minus_guest'], gaps['largest_gap_changed_image'])
+
+            output = subprocess.check_output([*command, '--timing-only'], text=True)
+            timing = json.loads(output)['source_gaps']
+            self.assertEqual(set(timing), {'largest_gap', 'largest_wall_minus_guest'})
+            self.assertNotIn('same_image', timing['largest_gap'])
+
     def test_missing_pose_keeps_its_refresh_slot_and_reduces_coverage(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/benchmark_frame_readiness.py'
         with TemporaryDirectory() as temporary:

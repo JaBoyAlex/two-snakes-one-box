@@ -240,6 +240,37 @@ def audit_intermediate_images(frames, first_sequence, *, pose_count=2):
     return report
 
 
+def audit_source_gaps(frames, first_sequence, guest_tick_hz):
+    """Locate long gaps between consecutive native frame publications."""
+    originals = sorted((frame for frame in frames.values()
+                        if frame.lane == 0 and frame.sequence >= first_sequence),
+                       key=lambda frame: frame.sequence)
+    longest = {}
+    for previous, current in zip(originals, originals[1:]):
+        source_us = current.source_us - previous.source_us
+        guest_ticks = current.guest_tick - previous.guest_tick
+        wall_ms = source_us / 1000
+        guest_ms = guest_ticks * 1000 / guest_tick_hz
+        excess = source_us * guest_tick_hz - guest_ticks * 1_000_000
+        gap = {
+            'after_sequence': previous.sequence,
+            'before_sequence': current.sequence,
+            'wall_ms': round(wall_ms, 3),
+            'guest_ms': round(guest_ms, 3),
+            'wall_minus_guest_ms': round(excess / (1000 * guest_tick_hz), 3),
+        }
+        candidates = [('largest_gap', source_us), ('largest_wall_minus_guest', excess)]
+        if previous.image_key is not None and current.image_key is not None:
+            same_image = previous.image_key == current.image_key
+            gap['same_image'] = same_image
+            category = 'largest_gap_same_image' if same_image else 'largest_gap_changed_image'
+            candidates.append((category, source_us))
+        for category, weight in candidates:
+            if category not in longest or weight > longest[category][0]:
+                longest[category] = weight, gap
+    return {category: gap for category, (_, gap) in longest.items()}
+
+
 def parse_refresh_hz(value):
     try:
         refresh_hz = Fraction(value)
@@ -256,6 +287,8 @@ def main():
     parser.add_argument('--timing-only', action='store_true', help='measure deadlines without image hashes')
     parser.add_argument('--attribute-misses', action='store_true',
                         help='report where each missed frame was held up')
+    parser.add_argument('--report-source-gaps', action='store_true',
+                        help='compare long original-frame intervals in host and guest time, using image hashes when present')
     parser.add_argument('--compare-delivery', action='store_true',
                         help='model waiting for late poses versus skipping them while preserving selected originals')
     parser.add_argument('--refresh-hz', type=parse_refresh_hz, default=165,
@@ -314,6 +347,8 @@ def main():
         native_frames = {seq: frame for (lane, seq), frame in frames.items() if lane == 0}
     result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms,
                       native_frames=native_frames)
+    if args.report_source_gaps:
+        result['source_gaps'] = audit_source_gaps(frames, args.first_sequence, args.guest_tick_hz)
     if args.allow_missing_poses:
         last_sequence = max(sequence for lane, sequence in frames if lane == 0)
         result.setdefault('unavailable_pose_refreshes', 0)

@@ -2603,6 +2603,12 @@ A follow-up trace at 1× on Direct3D 11 feature level 10.0 with both workers cou
 
 The instrumented replay matched the export-budget control on all 2,400 original images, all 11 shared sampled extra images, all 576 player samples, all 7,675 controller polls and the full 68.164-second aligned DSP audio overlap.
 
+#### Separating the elevator hold from new-picture delays
+
+A pixel probe repeated the 144 Hz offscreen Direct3D 11 replay at 1× with two pose workers. The longest interval between original images was 1,285.72 ms of wall time across 1,285.67 ms of game time. The images on either side were byte-identical by full-image hash, with the same 16–60 luma range across all 512 × 448 pixels. Five consecutive originals shared that hash. The compositor kept the picture for 1,333.56 ms from its first submission until the next distinct original. The source span trace recorded only the copies and readbacks at the edges of the 1,285.72 ms interval.
+
+The largest interval between consecutive originals with different hashes was 116.76 ms during the cut, spanning 123.04 ms of game time. After Heliport loaded, the largest such interval was 143.44 ms across 93.01 ms of game time. That post-arrival interval includes about 50 ms of elapsed host time beyond the guest interval, on the same guest-time span as the earlier [checkpoint JIT measurements](#jit-compilation-during-the-remaining-original-frame-gap). The pixel-probe run matched the export-budget control on all 2,400 original hashes, 11 sampled extra images, 576 player samples, 7,675 controller polls and 68.164 aligned seconds of DSP audio.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
@@ -3067,6 +3073,8 @@ Add `--timing-only` for a trace with readiness records alone. This measures miss
 Use `--min-distinct-pose-coverage 95` on a replay with continuous motion to require all configured intermediate images to differ from both neighboring original images and from one another in at least 95 percent of source intervals. The benchmark prints its measurements and exits with status 1 when the trace falls below the requested coverage. Select a threshold for the scene's expected motion and record image hashes for this check.
 
 Add `--attribute-misses` to identify whether each missed deadline came before the corresponding native framebuffer was produced, during the command and pose pipeline, or while the reader was waiting to observe an already-complete frame. A late native timestamp may reflect competition for CPU time, guest execution, graphics work or synchronization.
+
+Add `--report-source-gaps` to report the longest interval between native framebuffer publications and the interval with the greatest excess of wall time over guest time. With image hashes, it also reports the longest native interval with matching pictures and the longest with different pictures. The benchmark compares adjacent originals in the selected frame range, so a held picture can span several reported intervals.
 
 | Offscreen replay | Modeled buffer for every 165 Hz deadline | Buffer when the model starts at frame 60 | Image changes after frame 60 with all input ready |
 | --- | ---: | ---: | ---: |
