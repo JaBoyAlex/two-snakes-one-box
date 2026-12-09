@@ -2624,6 +2624,8 @@ The Dock windows covered about 3.9 seconds and the Heliport windows about 9.6 se
 
 Both runs matched all 2,400 original framebuffer hashes, all 576 player samples, all 7,675 controller polls, both room ticks and 68.164 aligned seconds of DSP audio against the offscreen control. Extra renders paused through the cut and resumed 5.45–5.49 seconds of guest time after Heliport appeared. The largest cutscene submission interval remained about 1.28 seconds in the unchanged picture hold. The checks cover this route on one fixed-refresh monitor. Longer continuous play, other transitions, variable refresh and older hardware still need verification.
 
+A follow-up compared the two extra pictures within each interval using the same desktop capture. All 447 captured pairs in Heliport matched each other in the sampled crop. In the Dock, 122 of 175 pairs showed different crops. The different results across these comparisons explain how an extra image can differ from both originals while matching its companion pose.
+
 #### Starting Heliport capture when the player is ready
 
 After the room ID changed to Heliport, the game published 313 consecutive original images without a live player. The private trial starts the later command stream after two consecutive original frames show the same live player and a gameplay camera. This moved the first captured packet from original 1471 to 1786 and reduced the later stream from 929 to 614 packets per worker. The ordinary source images continued throughout the wait.
@@ -2648,6 +2650,19 @@ On the two-core Direct3D 11 feature-level 10.0 replay, the later worker unpacked
 A separate replay also let capture start on the first valid player sample after the game had reported an unready player in Heliport. The compositor still required eligibility in both adjacent originals. Capture began one original earlier and its bootstrap packet contained no memory updates. Each worker still avoided 314 packets compared with starting capture at the room change. Extra renders resumed 5.487 guest seconds after arrival, compared with 5.471 seconds in the earlier room-change capture on two cores. The late gameplay window held 119.88 offscreen draws/s, and the lowest speed sample before the first extra render was 99.93%.
 
 All four replays on the two physical i5-11400 cores matched the 2,400 original frame hashes and 576 player samples. Both trials matched all 613 shared Heliport worker output digests, the ten shared sampled extra-image hashes and at least 68.00 aligned seconds of DSP audio in the comparisons. The move-only run reached 7,659 of the 7,675 recorded controller polls with zero tick difference or mismatch. All three other runs consumed all polls. The results establish lower bootstrap load cost and leave display pacing with this capture policy open.
+
+#### Sustaining Heliport output through a longer replay
+
+The Windows prototype captured 4,800 original frames through the Dock-to-Heliport route. The first attempt hit the compositor's 80-second deadline after submitting original 3063 while the game and pose workers were still producing. The updated deadline starts a new wait interval after each original submission. Both corrected runs submitted all 4,800 originals and shut down with native dispatch and zero interpreter fallback.
+
+The 1× Direct3D 11 feature-level 10.0 runs used the same local i5-11400 and RTX 3060 Ti. Both reached the same room ticks, matched all original image hashes and matched all 576 sampled player states. Guest publication timestamps matched by sequence for 4,741 of 4,800 originals. Both runs replayed all 7,675 controller polls at exact guest ticks and used neutral input from original 3129. Their aligned DSP audio matched for 114.108 seconds. The two capture queues peaked at one pending packet on six cores and two on the two-core run, within the eight-packet limit. Each later command stream used 9.27 MiB of committed mapping storage.
+
+| Gameplay profile | Heliport window after startup | Offscreen draws/s | Submission interval p95 / maximum | Minimum sampled game speed |
+| --- | ---: | ---: | ---: | ---: |
+| Two workers on six physical cores | 49.68 s | 164.98 | 6.37 / 11.93 ms | 100.00% |
+| One worker on two physical cores | 49.66 s | 119.88 | 8.71 / 15.84 ms | 99.98% |
+
+The two-worker run submitted both extra poses with verified GPU picture hashes in 26 sampled Heliport intervals, including 15 during the neutral-input tail. All 26 pairs had matching pixels. Two audited Dock pairs showed different images. The same Heliport result recurred in all 446 captured two-pose crops from the shorter [player-readiness fullscreen run](#starting-heliport-capture-when-the-player-is-ready). The second Heliport pose still needs distinct scene motion before the two-worker draw rate can be counted as distinct picture updates.
 
 #### Dock-to-Heliport handoff on two available cores
 
@@ -3106,7 +3121,7 @@ Run `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --first-sequence 
 
 Use `--refresh-hz 120000/1001` to match the 119.88 Hz target exactly. The benchmark accepts integer, decimal and fractional rates and uses integer arithmetic to select frames on the guest timeline.
 
-The image audit counts source intervals with at least one pose image that differs from both neighboring native images. It also counts intervals where both pose images differ from the native images and from each other. `intervals_with_pose_matching_next_original` counts intervals where a pose matches only the following original, which could show that image early. The audit uses the full source interval even when the simulated refresh schedule selects only one of its poses. `--timing-only` omits the audit.
+The image audit counts source intervals with at least one pose image that differs from both neighboring native images. It also counts intervals where both pose images differ from the native images and from each other. For a two-pose trace, `pose_pair_audit` reports how many full pairs were observed and how many produced matching images. `intervals_with_pose_matching_next_original` counts intervals where a pose matches only the following original, which could show that image early. The audit uses the full source interval even when the simulated refresh schedule selects only one of its poses. `--timing-only` omits the audit.
 
 Add `--timing-only` for a trace with readiness records alone. This measures missed input deadlines and the required buffer while leaving out image-change counts.
 

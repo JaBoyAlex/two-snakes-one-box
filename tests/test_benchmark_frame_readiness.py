@@ -125,7 +125,11 @@ class FrameReadinessTests(unittest.TestCase):
             'intervals_with_new_pose_images': 2,
             'intervals_with_two_distinct_new_pose_images': 1,
             'intervals_with_pose_matching_next_original': 2,
+            'pose_pair_audit': {'observed_pairs': 5, 'matching_pairs': 3},
         })
+        del frames[2, 4]
+        self.assertEqual(audit_intermediate_images(frames, 0)['pose_pair_audit'],
+                         {'observed_pairs': 4, 'matching_pairs': 2})
 
     def test_trace_requires_matching_image_and_readiness_records(self):
         with TemporaryDirectory() as temporary:

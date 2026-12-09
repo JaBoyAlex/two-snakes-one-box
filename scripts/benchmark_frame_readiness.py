@@ -225,18 +225,25 @@ def audit_intermediate_images(frames, first_sequence, *, pose_count=2):
         'intervals_with_two_distinct_new_pose_images': 0,
         'intervals_with_pose_matching_next_original': 0,
     }
+    pair_audit = {'observed_pairs': 0, 'matching_pairs': 0} if pose_count == 2 else None
     for sequence in range(first_sequence + 1, last_sequence + 1):
         previous_image = frames[0, sequence - 1].image_key
         next_image = frames[0, sequence].image_key
         native_images = {previous_image, next_image}
-        pose_images = {frames[lane, sequence].image_key for lane in range(1, pose_count + 1)
-                       if (lane, sequence) in frames}
+        observed_poses = [frames[lane, sequence].image_key for lane in range(1, pose_count + 1)
+                          if (lane, sequence) in frames]
+        pose_images = set(observed_poses)
+        if pair_audit is not None and len(observed_poses) == 2:
+            pair_audit['observed_pairs'] += 1
+            pair_audit['matching_pairs'] += len(pose_images) == 1
         new_images = pose_images - native_images
         report['intervals_with_new_pose_images'] += bool(new_images)
         report['intervals_with_two_distinct_new_pose_images'] += len(new_images) == 2
         report['intervals_with_pose_matching_next_original'] += (
             next_image != previous_image and next_image in pose_images
         )
+    if pair_audit is not None:
+        report['pose_pair_audit'] = pair_audit
     return report
 
 
