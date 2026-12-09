@@ -2757,6 +2757,8 @@ The first 75 Hz offscreen test submitted only 597 of the 960 originals because t
 
 The 120 Hz profile on two available i5-11400 cores also submitted all 960 originals once and in order, plus 905 extra poses. It reached 112.92 offscreen submissions/s with a 16.14 ms 95th-percentile interval and a 28.73 ms maximum. Median sampled source speed was 100%, with 18 samples below 95%. Both replays steered through the live input bridge and exited normally. Physical scanout at 75 and 120 Hz and the remaining two-core pacing dips need follow-up.
 
+The launcher now resolves the worker count and effective refresh rate together. On two available cores, a 165 Hz request selects one worker at 119.88 Hz. The preview disables the two-worker pose budget in that case because it reserves lone extra slots for the second worker. Configuration checks covered 60, 75, 144 and 165 Hz requests, unknown core counts, and one- and two-worker budgets. A launch-script dry run on two physical cores assembled the 119.88 Hz pipeline from a 165 Hz request with both producer configurations. This check did not measure gameplay throughput.
+
 #### Skipping unused work with one pose worker
 
 The private producer now distinguishes one midpoint worker from two pose workers when it predicts available refresh slots. On an interval with exactly one extra slot, the single worker keeps its midpoint. Intervals with only a slot for the original can omit the extra pose's framebuffer capture while the worker continues to process the graphics stream. A compiled test exercised the shared plan at 75, 119.88 and 165 Hz.
