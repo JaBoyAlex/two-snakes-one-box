@@ -50,7 +50,7 @@ Use the existing checkpoints to reproduce and fix runtime faults during stabiliz
 
 ## 5. Frame-rate work
 
-Read-only timing traces can run alongside baseline testing. The private prototype now replays independent poses in the Dock and in player-controlled Heliport while keeping the original simulation schedule. The current offscreen profiles target 120 Hz and 165 Hz. Use matched checkpoints and inputs to extend validation to monitor delivery, real-time cutscenes and more hardware. Before exposing the mode, verify the stable playthrough and display gates above. [Gameplay measurements](PERFORMANCE.md#player-controlled-heliport-motion-after-the-full-introduction)
+Read-only timing traces can run alongside baseline testing. The private prototype now replays independent poses in the Dock and in player-controlled Heliport while keeping the original simulation schedule. The current offscreen profiles target 120 Hz and 165 Hz. The short Heliport replay also has a windowed measurement on a 165 Hz monitor. Use matched checkpoints and inputs to extend validation to fullscreen, variable refresh, real-time cutscenes and more hardware. Before exposing the mode, verify the stable playthrough and display gates above. [Gameplay measurements](PERFORMANCE.md#player-controlled-heliport-motion-after-the-full-introduction) and [windowed monitor measurements](PERFORMANCE.md#heliport-steering-on-the-165-hz-primary-monitor)
 
 - Trace gameplay updates, animation, physics, camera transforms, input sampling and decoder frame timing using replays at the original game speed.
 - Prototype direct rendering from camera and animation evaluated at the presentation cadence. Compare gameplay state, script timing, and audio against the original run.

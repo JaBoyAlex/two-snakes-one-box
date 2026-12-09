@@ -2710,6 +2710,33 @@ During the 4.80-second post-admission steering interval, Vulkan held 100.00% min
 
 A separate native Vulkan run restored a private checkpoint after the introduction and replayed a directional sequence. It recorded 341 presentation callbacks during the sequence and 368 distinct world positions among 371 samples. It shut down with native dispatch and zero interpreter fallback. A shorter Direct3D 11 test from that checkpoint submitted 960 originals and drained all 958 command packets with one midpoint worker on two available cores. It recorded 544 steering polls and 316 distinct player positions among 318 samples. The steering interval delivered 113.04 offscreen draws/s, and the lowest sampled guest speed was 97.33%. The source measurement took 32.14 seconds. The shorter window supports repeat tests of player-controlled motion and display delivery.
 
+#### Heliport steering on the 165 Hz primary monitor
+
+The 960-frame checkpoint replay used a non-activating 240 × 185 window on the primary 2560 × 1440, 165 Hz monitor. It used Direct3D 11 at 1×, two pose workers and six physical cores of the i5-11400. Windows Graphics Capture read a 224 × 128 crop, identified the frame IDs and excluded the marker from the picture hash. The test window was visible without changing foreground focus.
+
+| Gameplay window | Picture changes/s in the crop | Observed frame IDs/s | Capture coverage | Capture intervals p95 / maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Steering, 5.46 seconds | 152.90 | 152.90 | 835 of 837 | 7.58 / 24.24 ms |
+| Remaining playback, 10.04 seconds | 157.63 | 159.72 | 1,604 of 1,611 | 6.06 / 12.12 ms |
+
+All 231 pairs of extra pictures observed during steering differed within the pair. All 514 sampled extras with both adjacent originals available also differed from both originals. The longest steering gaps came during camera holds. The scheduler withheld 68 extra slots in those intervals and omitted another 52 slots to meet the refresh budget.
+
+The visible and offscreen runs matched all 960 original image hashes, all 2,072 common player samples and 34.881 aligned seconds of DSP audio. All 4,144 polls reached by the visible run matched at exact guest ticks. The unused 104 neutral polls started 18.58 seconds after the last captured original. The measurements cover windowed monitor delivery from the gameplay checkpoint.
+
+#### Rendering between samples of a decelerating Heliport camera pan
+
+The steering trace recorded one view sample per original frame. All 34 held originals exceeded the translation threshold, while the rotation-component change stayed below its threshold. The camera moved in progressively smaller steps after each pan began. The private trial retained the first large move and still held on rotation jumps, reversals, renewed acceleration, irregular sample timing and changes in the calling function. It admitted additional poses after consecutive translation steps continued in nearly the same direction and decreased in magnitude.
+
+| Window on the primary 165 Hz monitor | Original rule, picture changes/s | Easing rule, picture changes/s | Original → easing interval p95 |
+| --- | ---: | ---: | ---: |
+| Entire steering window | 152.90 | 160.40 | 7.58 → 6.06 ms |
+| Camera pan | 110.00 | 147.96 | 24.24 → 6.06 ms |
+| Remaining playback | 157.63 | 156.70 | 6.06 → 6.06 ms |
+
+The trial removed holds on 28 originals and retained six in the steering window. The desktop capture saw all 879 submitted steering frames. All 48 newly admitted extras that could be compared with both adjacent originals changed the visible crop relative to both originals. The longest steering interval remained 24.24 ms at a retained hold. During the remaining playback, the longest captured interval rose from 12.12 to 18.18 ms.
+
+The two visible runs matched all 960 original image hashes, all 2,072 common player samples and 34.881 aligned seconds of DSP audio. An offscreen pair also matched its originals, shared player samples and audited common extra images. The easing rule remains experimental. It was tested on this gameplay checkpoint, and real-time cutscenes and other camera paths still need validation.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
