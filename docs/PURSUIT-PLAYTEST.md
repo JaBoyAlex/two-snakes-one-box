@@ -91,3 +91,9 @@ The combined private trial selects AVX2 when the OS reports support and SSE2 oth
 The private Direct3D 11 compositor has an option to skip its black clear when the next draw covers every pixel of the target. Draws with pillarboxing or letterboxing still clear the target before drawing. Both modes are available through the same test executable.
 
 An offscreen Windows WARP comparison at Direct3D feature level 10.0 matched all 14 full RGBA readbacks at 2560 × 1440 and 512 × 448. The fixtures exercised packed YUY2, RGBA uploads, a pose texture, scaling and native pixel draws. Alternating full-coverage, 4:3, ultrawide and square views preserved the exact black borders and covered every pixel of each intended viewport. The candidate skipped eight full-target clears in the tested sequence. Physical GPU pacing and monitor delivery still need measurement.
+
+## Recovering when shared framebuffer allocation fails
+
+The private compositor formerly exited if it could not initialize the optional shared pose textures. It now continues through its CPU upload path. The compositor publishes each shared pool only after all textures and handles are ready. If initialization fails, it releases partially allocated resources before the producers check for a pool.
+
+An offscreen Direct3D 11 WARP fixture at feature level 10.0 rejected both the original and pose pools after each exported its first texture handle. Neither incomplete pool remained visible to the feeder. The compositor uploaded and drew all 12 originals and 22 extra frames, matching the CPU-upload control's 34 source image hashes and guest timestamps. In the healthy case, a second device imported all 18 handles and acquired and released their keyed mutexes. All three fixtures exited normally. These checks exercise startup allocation failure and the CPU upload path on Windows. Physical GPU failure recovery and high-refresh pacing still need validation.
