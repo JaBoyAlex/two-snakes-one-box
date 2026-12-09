@@ -2597,6 +2597,12 @@ The workers skipped 533 pose exports. Every omission corresponded to a composito
 
 Both runs held 144.00 offscreen draws/s in gameplay before the cut and after the return. They matched every original image, all 11 shared sampled extra images, 576 player samples, all 7,675 controller polls, both room ticks and 68.228 aligned seconds of DSP audio.
 
+#### Framebuffer dependencies of excluded poses
+
+A follow-up trace at 1× on Direct3D 11 feature level 10.0 with both workers counted 76,636 indexed draw batches in 159 excluded Dock poses and 12,904 in 374 excluded Heliport poses. Of those, 20,922 Dock batches and 11,908 Heliport batches followed the last non-display framebuffer copy command in their packet. Every excluded packet ended with a single 512 × 448 display copy and left framebuffer color and depth intact. In the next packet on the same worker, no copy command cleared the framebuffer before the first draw. The workers keep replaying the draw commands because later packets can still depend on that framebuffer content.
+
+The instrumented replay matched the export-budget control on all 2,400 original images, all 11 shared sampled extra images, all 576 player samples, all 7,675 controller polls and the full 68.164-second aligned DSP audio overlap.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
