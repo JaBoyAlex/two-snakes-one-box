@@ -2624,6 +2624,23 @@ The Dock windows covered about 3.9 seconds and the Heliport windows about 9.6 se
 
 Both runs matched all 2,400 original framebuffer hashes, all 576 player samples, all 7,675 controller polls, both room ticks and 68.164 aligned seconds of DSP audio against the offscreen control. Extra renders paused through the cut and resumed 5.45–5.49 seconds of guest time after Heliport appeared. The largest cutscene submission interval remained about 1.28 seconds in the unchanged picture hold. The checks cover this route on one fixed-refresh monitor. Longer continuous play, other transitions, variable refresh and older hardware still need verification.
 
+#### Starting Heliport capture when the player is ready
+
+After the room ID changed to Heliport, the game published 313 consecutive original images without a live player. The private trial starts the later command stream after two consecutive original frames show the same live player and a gameplay camera. This moved the first captured packet from original 1471 to 1786 and reduced the later stream from 929 to 614 packets per worker. The ordinary source images continued throughout the wait.
+
+Both offscreen Direct3D 11 feature-level 10.0 comparisons used 1× internal scale and the same recorded route. The six-core pair used two workers and the 165 Hz schedule. The two-core pair used one worker on two physical i5-11400 cores and the 119.88 Hz schedule.
+
+| Replay profile | First extra render after room arrival, control → trial | Late Heliport draws/s, control → trial | Lowest sampled game speed before the first extra render, control → trial |
+| --- | ---: | ---: | ---: |
+| Six available cores | 5.454 → 5.521 s | 165.00 → 165.00 | 99.84% → 99.94% |
+| Two available cores | 5.471 → 5.521 s | 119.88 → 119.89 | 99.89% → 96.04% |
+
+The trial removed 315 unused packets per worker and resumed three to four original frames later. The slower two-core speed sample overlapped 3,053 JIT compiles and the first capture packet. The post-arrival source gap spanning the same two originals fell from 149.74 to 144.48 ms in that pair. The trace leaves the cause of the lower speed sample open.
+
+All four runs matched the same room ticks, all 2,400 original frame hashes, 576 player samples and 7,675 controller polls. Each pair matched all shared sampled extra images, 14 on six cores and 10 on two. Aligned DSP audio matched for 68.132 and 68.228 seconds, respectively. All runs shut down with native dispatch and zero interpreter fallback.
+
+The delayed capture also completed the route in 2560 × 1440 borderless fullscreen on the primary 165 Hz monitor. Windows capture observed 158.64 frame IDs/s in the Dock and 163.33 after extra rendering resumed in Heliport. Both gameplay windows had a 6.06 ms 95th-percentile display interval. All 977 sampled Heliport extra renders with both adjacent originals available changed the visible crop relative to both originals. The run matched all original frame hashes, sampled player states, inputs and 68.196 aligned seconds of DSP audio against the offscreen reference. The capture policy remains experimental.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
