@@ -2747,7 +2747,15 @@ Both runs matched all 2,400 original image hashes, 6,071 controller polls, 1,024
 
 #### Live input at the Heliport checkpoint
 
-A private Windows launcher opens an isolated post-intro Heliport checkpoint at 1× for about 16 seconds of gameplay. It targets 165 Hz and accepts keyboard and XInput bindings. In the offscreen input test, the actor held its horizontal position across 43 consecutive samples with neutral input. The native runner then recorded 38 and 40 distinct horizontal positions while steering in the two tested directions. The compositor submitted all 960 originals and 1,731 additional poses at 160.11 submissions/s. Median sampled game speed was 100% over the source session, with brief dips during the run. The native runner exited normally with zero interpreter fallback. This test injected stick states at the live input bridge. Device testing and windowed input-to-display timing remain open.
+A private Windows launcher opens an isolated post-intro Heliport checkpoint at 1× for about 16 seconds of gameplay and accepts keyboard and XInput bindings. In the first 165 Hz offscreen input test, the actor held its horizontal position across 43 consecutive samples with neutral input. The native runner then recorded 38 and 40 distinct horizontal positions while steering in the two tested directions. The compositor submitted all 960 originals and 1,731 additional poses at 160.11 submissions/s. Median sampled game speed was 100% over the source session, with brief dips during the run. The native runner exited normally with zero interpreter fallback. This test injected stick states at the live input bridge. Device testing and windowed input-to-display timing remain open.
+
+#### Monitor-aware Heliport playtest
+
+The private launcher now reads the primary monitor's current refresh rate, targets between 60 and 165 Hz, and centers the window within the monitor's usable desktop area. It starts one pose worker for targets up to 120 Hz. A hidden-window test initialized a Direct3D 11 swap chain in a 784 × 585 client area on the 165 Hz primary monitor, submitted original frames, and exited normally after a window-close message. The native runner recorded zero interpreter fallback on shutdown.
+
+The first 75 Hz offscreen test submitted only 597 of the 960 originals because the one-worker compositor sampled a nominal 120 Hz stream at the lower target. The corrected scheduler reserves a slot for each original and admits extra poses only in available slots. A repeat submitted all 960 originals once and in order, plus 230 extra poses. It reached 74.84 submissions/s with a 13.62 ms 95th-percentile interval and a 26.88 ms maximum. The lowest sampled source speed was 96.10%.
+
+The 120 Hz profile on two available i5-11400 cores also submitted all 960 originals once and in order, plus 905 extra poses. It reached 112.92 offscreen submissions/s with a 16.14 ms 95th-percentile interval and a 28.73 ms maximum. Median sampled source speed was 100%, with 18 samples below 95%. Both replays steered through the live input bridge and exited normally. Physical scanout at 75 and 120 Hz and the remaining two-core pacing dips need follow-up.
 
 #### Dock-to-Heliport handoff on two available cores
 
