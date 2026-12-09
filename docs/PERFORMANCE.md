@@ -2842,6 +2842,14 @@ The matched 165 Hz Direct3D 11 offscreen replay showed no spikes in those ten sa
 
 The updated preview boots with the usual display settings, resumes extra frames after the cut, and shuts down cleanly in the hidden-window test. The local Pursuit shortcut uses the corrected worker.
 
+#### Reusing frame metadata across the pursuit
+
+The private trial reuses 128 shared slots each for original timestamps, room readiness and refresh decisions. Readers check the frame number before and after loading the data, so a late worker discards a slot that has been reused. The worker omits an extra image when it can no longer verify the timestamps it needs. Each of the three mappings occupies one committed 4 KiB page, compared with 48 KiB total in the previous 2,400-frame layout. The fixed metadata size is independent of run length.
+
+A concurrency test published 50,000 frames, checked 23,311 concurrent reads and rejected overwritten slots. It also exercised a room change on a ring boundary and matched the published refresh decisions through five passes over the slots. The 165 Hz offscreen pursuit replay reused each metadata ring 18 times across 2,400 originals. It matched all 1,644 original image hashes before the input handoff, reached both room changes and the first live poll on the established guest ticks, and accepted both live steering directions. Extra poses resumed at original 1,646 and averaged 160.81 total submissions/s after the return. The runner submitted every original and shut down with zero interpreter fallback. The separate command-packet index and session limit still cap the playable preview.
+
+The first two-core trial filled the post-cut capture queue at packet 853. It fell back to original frames, completed all 2,400 original submissions and shut down normally. The previous build and a repeat of the trial both completed capture at a 119.88 Hz target with one worker. They averaged 110.41 and 99.31 submissions/s, respectively, after gameplay returned. Both matched the 1,644 images before handoff and accepted live input on the established tick. The worker reported no unavailable source timestamps in either trial. The trial stays private while the two-core pacing difference is investigated.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
