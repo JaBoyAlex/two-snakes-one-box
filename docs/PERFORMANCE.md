@@ -2696,6 +2696,20 @@ The trial kept the normal-matrix checks and their per-frame totals. Individual r
 
 The two OpenGL runs matched all 6,400 original image hashes, all 4,545 common player samples, the five common audited midpoint images and 152.922 aligned seconds of DSP audio. Both replayed all 17,840 controller polls at exact guest ticks. Against the same two-core Direct3D 11 run, the quieter OpenGL run matched all 17 common audited midpoint images, all 4,547 common player samples and 152.954 aligned seconds of DSP audio. The game producers matched 1,586 original images byte for byte across APIs. These results cover the OpenGL producer on the test PC with a Direct3D 11 worker and compositor.
 
+#### Comparing three game renderers through the full Heliport introduction
+
+A 6,400-frame Vulkan game replay used one midpoint worker, a Direct3D 11 feature-level 10.0 compositor, 1× internal resolution, and two available physical i5-11400 cores. It completed the same controller route and drained all 4,615 late command packets. The Vulkan run and the earlier Direct3D 11 and OpenGL runs used the same guest input recording. Each backend started with a shader-cache seed for its API.
+
+| Game renderer | Offscreen draws/s after admission during steering | Offscreen draws/s across the established Heliport window | Maximum post-admission submission gap |
+| --- | ---: | ---: | ---: |
+| Direct3D 11 | 119.65 | 119.79 | 16.87 ms |
+| OpenGL | 120.09 | 119.75 | 30.54 ms |
+| Vulkan | 119.76 | 119.59 | 18.07 ms |
+
+During the 4.80-second post-admission steering interval, Vulkan held 100.00% minimum sampled guest speed. Its 16.11-second post-admission window stayed at or above 97.04%. Vulkan matched all 4,533 common player state samples and all 17 common audited midpoint images with each of the other two backends. Aligned DSP audio matched for 152.730 seconds with Direct3D 11 and 152.698 seconds with OpenGL. All 17,829 controller polls reached by Vulkan matched at exact guest ticks. The 11 remaining polls were neutral and began about 30 seconds after the captured window.
+
+A separate native Vulkan run restored a private checkpoint after the introduction and replayed a directional sequence. It recorded 341 presentation callbacks during the sequence and 368 distinct world positions among 371 samples. It shut down with native dispatch and zero interpreter fallback. A shorter Direct3D 11 test from that checkpoint submitted 960 originals and drained all 958 command packets with one midpoint worker on two available cores. It recorded 544 steering polls and 316 distinct player positions among 318 samples. The steering interval delivered 113.04 offscreen draws/s, and the lowest sampled guest speed was 97.33%. The source measurement took 32.14 seconds. The shorter window supports repeat tests of player-controlled motion and display delivery.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
