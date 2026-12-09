@@ -30,6 +30,17 @@ PAUSED = object()
 BACKENDS = {'vulkan': 'Vulkan', 'd3d': 'Direct3D 11', 'd3d11': 'Direct3D 11',
             'direct3d 11': 'Direct3D 11', 'd3d12': 'Direct3D 12',
             'ogl': 'OpenGL', 'opengl': 'OpenGL', 'metal': 'Metal'}
+DISPLAY_MODES = {'auto': 'automatic', 'false': 'windowed', 'true': 'borderless'}
+DISPLAY_LOG_BYTES = 64 * 1024
+BORDERLESS_EVENT = re.compile(
+    rb'\[display\] borderless monitor=-?\d{1,10},-?\d{1,10} (\d{1,5}x\d{1,5}) '
+    rb'client=(\d{1,5}x\d{1,5}) dpi=(\d{1,5}) result=(\d{1,10})'
+)
+VULKAN_EVENT = re.compile(
+    rb'\[display\] Vulkan client=(\d{1,5}x\d{1,5}) surface=(\d{1,10}x\d{1,10}) '
+    rb'min=(\d{1,10}x\d{1,10}) max=(\d{1,10}x\d{1,10}) '
+    rb'swapchain=(\d{1,5}x\d{1,5}) dpi=(\d{1,5})'
+)
 
 
 def report_settings(config):
@@ -44,9 +55,52 @@ def report_settings(config):
     return {
         'enabled': settings.get('performance_report') == 'true',
         'requested_backend': BACKENDS.get(backend),
+        'requested_display_mode': DISPLAY_MODES.get(settings.get('fullscreen', 'auto')),
         'requested_resolution': (resolution
                                  if re.fullmatch(r'auto|[0-9]{1,5}x[0-9]{1,5}', resolution) else None),
     }
+
+
+def display_events(log, start):
+    """Read only bounded parts of this launch's log and export allowlisted geometry."""
+    path = getattr(log, 'name', None)
+    if not isinstance(path, (str, os.PathLike)):
+        return []
+    try:
+        log.flush()
+        with open(path, 'rb') as stream:
+            end = stream.seek(0, os.SEEK_END)
+            stream.seek(start)
+            if end - start <= 2 * DISPLAY_LOG_BYTES:
+                lines = stream.read(max(0, end - start)).splitlines()
+            else:
+                head = stream.read(DISPLAY_LOG_BYTES)
+                lines = head.splitlines() if head.endswith(b'\n') else head.splitlines()[:-1]
+                stream.seek(end - DISPLAY_LOG_BYTES)
+                lines.extend(stream.read(DISPLAY_LOG_BYTES).splitlines()[1:])
+    except OSError:
+        return []
+
+    events = deque(maxlen=12)
+    for line in lines:
+        match = BORDERLESS_EVENT.fullmatch(line)
+        if match:
+            monitor, client, dpi, result = match.groups()
+            event = {'type': 'borderless', 'monitor_size': monitor.decode('ascii'),
+                     'client_size': client.decode('ascii'), 'dpi': int(dpi), 'win32_result': int(result)}
+        else:
+            match = VULKAN_EVENT.fullmatch(line)
+            if not match:
+                continue
+            client, surface, minimum, maximum, swapchain, dpi = match.groups()
+            event = {'type': 'vulkan_swapchain', 'client_size': client.decode('ascii'),
+                     'surface_size': ('application-selected' if surface == b'4294967295x4294967295'
+                                      else surface.decode('ascii')),
+                     'min_surface_size': minimum.decode('ascii'), 'max_surface_size': maximum.decode('ascii'),
+                     'swapchain_size': swapchain.decode('ascii'), 'dpi': int(dpi)}
+        if not events or events[-1] != event:
+            events.append(event)
+    return list(events)
 
 
 def requested_core_settings(path):

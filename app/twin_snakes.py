@@ -580,6 +580,7 @@ def play(args, runtime, data, log):
         with tempfile.TemporaryDirectory(prefix='two-snakes-performance-') as directory:
             stop = Event()
             samples = performance_report.new_sample_buffer()
+            output_start = log.tell()
             collector = Thread(target=performance_report.collect,
                                args=(Path(directory) / 'status.txt', samples, stop))
             collector.start()
@@ -591,6 +592,9 @@ def play(args, runtime, data, log):
                 stop.set()
                 collector.join()
                 try:
+                    events = performance_report.display_events(log, output_start)
+                    if events:
+                        settings['display_events'] = events
                     atomic_json(data / 'logs/performance-report.json', {
                         'format': 1, 'boot_disc': args.boot_disc, 'exited_normally': completed,
                         **settings, **performance_report.host_info(), **performance_report.summarize(samples),

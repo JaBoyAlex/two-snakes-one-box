@@ -315,7 +315,7 @@
       "label": "Save a performance report",
       "group": "Video",
       "advanced": true,
-      "help": "Saves recent game speed, frame counts, CPU use, active graphics settings, and available GPU and driver details to a local logs/performance-report.json when you quit.",
+      "help": "Saves recent game speed, frame counts, CPU use, display sizes, and available GPU and driver details to a local logs/performance-report.json when you quit.",
       "defaults": {
         "performance_report": "false"
       },

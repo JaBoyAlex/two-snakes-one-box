@@ -423,7 +423,7 @@ class PrepareTests(unittest.TestCase):
         def collect(path, samples, stop):
             status = ('state=running\nbooted=1\nframe_count=60\npresent_count=120\n'
                       'guest_ticks=486000000\nthrottle_clock_hz=486000000\nspeed=1\nfps=60\n'
-                      'active_graphics_backend=OGL\nefb_width=1280\nefb_height=1056\n'
+                      'active_graphics_backend=Vulkan\nefb_width=1280\nefb_height=1056\n'
                       f'last_error={data / "private"}\n')
             path.write_text(status, encoding='utf-8')
             with patch.object(report_module.time, 'monotonic', return_value=1.0):
@@ -439,8 +439,9 @@ class PrepareTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertNotIn('--status-dir', run.call_args.args[0])
             self.assertNotIn('--automation-dir', run.call_args.args[0])
-            (data / 'user/config.ini').write_text('performance_report=true\nbackend=Direct3D 11\nresolution=640x528\n',
-                                                  encoding='utf-8')
+            (data / 'user/config.ini').write_text(
+                'performance_report=true\nbackend=Direct3D 11\nresolution=640x528\nfullscreen=true\n',
+                encoding='utf-8')
             core_settings = data / 'user/Config/Dolphin.ini'
             core_settings.parent.mkdir()
             core_settings.write_text('[Core]\nCPUThread = True\nSyncGPU = false\n'
@@ -451,7 +452,17 @@ class PrepareTests(unittest.TestCase):
                                      f'DefaultISO = {data / "private"}\n'
                                      '[Other]\nTwinSnakesReducedFifoWrites = True\n',
                                      encoding='utf-8-sig')
-            twin_snakes.play(args, data, data, io.StringIO())
+            def runtime_output(command, log, **kwargs):
+                log.write('[display] borderless monitor=-1600,602 1600x900 client=1600x900 dpi=144 result=0\n')
+                log.write(f'[runtime] private path {data / "private"}\n' * 4000)
+                swapchain = ('[display] Vulkan client=1600x900 surface=4294967295x4294967295 '
+                             'min=1x1 max=8192x8192 swapchain=1366x768 dpi=144')
+                log.write(f'{swapchain}\n{swapchain}\n{swapchain} {data / "private"}\n')
+
+            run.side_effect = runtime_output
+            with (data / 'session.log').open('w', encoding='utf-8') as log:
+                log.write('[display] borderless monitor=0,0 640x480 client=640x480 dpi=96 result=5\n')
+                twin_snakes.play(args, data, data, log)
             self.assertIn('--status-dir', run.call_args.args[0])
             self.assertNotIn('--automation-dir', run.call_args.args[0])
             self.assertFalse(Path(run.call_args.args[0][-1]).exists())
@@ -459,6 +470,13 @@ class PrepareTests(unittest.TestCase):
         parsed = json.loads(payload)
         self.assertEqual(parsed['requested_backend'], 'Direct3D 11')
         self.assertEqual(parsed['requested_resolution'], '640x528')
+        self.assertEqual(parsed['requested_display_mode'], 'borderless')
+        self.assertEqual(parsed['display_events'], [
+            {'type': 'borderless', 'monitor_size': '1600x900', 'client_size': '1600x900',
+             'dpi': 144, 'win32_result': 0},
+            {'type': 'vulkan_swapchain', 'client_size': '1600x900', 'surface_size': 'application-selected',
+             'min_surface_size': '1x1', 'max_surface_size': '8192x8192', 'swapchain_size': '1366x768', 'dpi': 144},
+        ])
         self.assertEqual(parsed['requested_core_settings'], {
             'separate_cpu_and_video_threads': True,
             'synchronize_gpu': False,
@@ -466,7 +484,7 @@ class PrepareTests(unittest.TestCase):
             'reduced_video_polling': False,
             'gpu_determinism_mode': 'fake-completion',
         })
-        self.assertEqual(parsed['active_graphics_backend'], 'OpenGL')
+        self.assertEqual(parsed['active_graphics_backend'], 'Vulkan')
         self.assertEqual(parsed['active_internal_resolution'], '1280x1056')
         self.assertEqual(parsed['samples_below_95_percent'], 1)
         self.assertEqual(parsed['longest_guest_pause_seconds'], 1)
