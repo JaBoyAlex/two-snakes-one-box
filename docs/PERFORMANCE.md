@@ -2606,6 +2606,14 @@ The OpenGL pixel-audit replay used a cache from the pursuit route. An asynchrono
 
 Recorded CPU time in the game's shader compiler workers fell from 500 to 109 ms across the replay. The lowest game-speed sample rose from 75.62% to 97.64%. The three samples below 95% during the cut no longer occurred in the repeat. Both matched all 2,400 original hashes, all 20 sampled original frame buffers, 576 player samples, the room ticks, common controller polls and 67.845 aligned seconds of DSP audio. Both recorded native dispatch and zero interpreter fallback. This comparison verifies a warmed route on the local GPU. First-visit performance still needs work.
 
+#### Lowering OpenGL shader worker CPU priority
+
+The private Windows runner tested ordinary and below-normal priority for the game's OpenGL shader workers. Windows confirmed the requested priority on each worker. Both pairs used the same 1× replay, two-core affinity, one pose worker and a shader cache from the pursuit route. The second pair ran in reverse order and used distinct GLSL source line numbers to exercise compilation again.
+
+In the first pair the normal-priority run held at least 98.43% game speed. The lower-priority run fell to 53.58% during Heliport startup, after the cut. The SDL hotplug thread used substantial CPU during that cluster. In the source-line pair, lowering priority raised the minimum from 80.21% to 94.72% and reduced cut samples below 95% from three to one. Recorded shader-worker CPU time fell from 437.5 to 187.5 ms in that pair. The largest cutscene draw gap stayed about 1.29 seconds, and Heliport averaged 119.66–119.88 offscreen draws/s across all four runs.
+
+Within each pair, all 2,400 original images, 576 player-state samples, room ticks, shared input polls and at least 67.525 aligned seconds of DSP audio matched. All four recorded native dispatch with zero interpreter fallback. The different timing results across the two pairs leave the priority change experimental.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
