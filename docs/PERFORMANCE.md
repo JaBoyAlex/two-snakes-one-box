@@ -2589,6 +2589,14 @@ The two rates matched all 2,400 original hashes, the ten common sampled extra re
 
 The Windows desktop preflight reported the 165 Hz mode and successful test submissions. Desktop Duplication and DXGI yielded zero display samples. The 144 Hz figures cover compositor submissions. Physical display delivery for this route remains open.
 
+#### Skipping pose exports outside the 144 Hz refresh budget
+
+The private producer published each original frame's grid slot and which of its two poses would fit. Both replays used the fixed 144 Hz schedule with the fallback to an earlier pose disabled. The producer's slot matched the compositor's independently calculated slot for all 2,400 originals in each replay. Both workers continued replaying graphics commands to preserve state for later packets.
+
+The workers skipped 533 pose exports. Every omission corresponded to a compositor refresh-budget exclusion. Worker presentations fell from 1,760 to 1,227, and the compositor submitted 1,214 and 1,215 extras in the control and trial. Across the omitted packets, measured replay wall time fell from 847.54 to 828.09 ms. The median fell from 3.157 to 3.044 ms in the Dock and rose from 0.863 to 0.882 ms in Heliport. These are elapsed times for individual packets across both workers.
+
+Both runs held 144.00 offscreen draws/s in gameplay before the cut and after the return. They matched every original image, all 11 shared sampled extra images, 576 player samples, all 7,675 controller polls, both room ticks and 68.228 aligned seconds of DSP audio.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
