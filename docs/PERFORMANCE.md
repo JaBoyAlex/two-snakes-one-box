@@ -2832,7 +2832,15 @@ Two offscreen tests injected a failure at packet 26 in one stream at a time. Bot
 
 After the first-stream failure, the fresh capture resumed extra poses at original 1,646 and the post-return window averaged 163.51 offscreen submissions/s. After the second-stream failure, the original-only stream averaged 59.94 submissions/s in the same window, and both tested live steering directions still changed the rendered output.
 
-The same build passed its normal hidden-window check on the primary monitor using the shortcut's local PowerShell and Python paths. It resumed extra frames after the cut and closed normally. The existing Pursuit shortcut now uses this build.
+The same build passed its normal hidden-window check on the primary monitor using the shortcut's local PowerShell and Python paths. It resumed extra frames after the cut and closed normally. The Pursuit preview includes this capture recovery.
+
+#### Keeping the bandana intact in extra pursuit renders
+
+The original images kept Snake's bandana in shape. In ten matching extra-pose samples from the first part of the post-cut pursuit, its tails stretched into spikes. The affine pose worker could still move a joint's translation after rejecting an unsafe rotation, scale or basis change. The corrected worker keeps the joint's current matrix together when that check fails. It still renders extra poses for joints that pass the check.
+
+The matched 165 Hz Direct3D 11 offscreen replay showed no spikes in those ten samples. It matched all 2,400 original hashes, all 6,071 recorded controller polls and both room-change ticks. The reference and corrected replay submitted 1,587 and 1,588 extra poses, respectively. The post-return window averaged 164.09 and 162.46 submissions/s. Both runs exited normally with zero interpreter fallback. These image checks cover the sampled pursuit views.
+
+The updated preview boots with the usual display settings, resumes extra frames after the cut, and shuts down cleanly in the hidden-window test. The local Pursuit shortcut uses the corrected worker.
 
 #### Dock-to-Heliport handoff on two available cores
 
