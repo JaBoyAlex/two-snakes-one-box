@@ -2581,6 +2581,14 @@ The two video-thread replays started capture 83 originals apart and reached the 
 
 The two video-thread runs matched all 2,317 overlapping original image hashes and 14 shared extra-image hashes, all 576 player samples, all 7,675 controller polls at exact ticks, and 68.132 aligned seconds of DSP audio. They shut down with zero interpreter fallback. The comparison with the automation-thread run also matched the overlapping originals, player state and 68.196 aligned seconds of DSP audio. Its single shared extra-image hash after the cut differed with the later pose-history start. The recorder change remains in the offscreen prototype.
 
+#### Scheduling the Dock-to-Heliport handoff at 144 Hz
+
+The same 1× Direct3D 11 feature-level 10.0 replay with two pose workers ran on a 144.00 Hz offscreen timer grid. It averaged 143.75 draws/s before the elevator cut and 144.00 in Heliport, with 95th-percentile submission intervals of 7.25 and 7.23 ms. Extra draws stopped at the same cut and resumed at the same original frame as the 165 Hz replay. The longest cutscene interval was still 1.28 seconds.
+
+The two rates matched all 2,400 original hashes, the ten common sampled extra renders, 576 player samples, all 7,675 controller polls and 68.196 aligned seconds of DSP audio. Both replay workers together generated 1,760 extra renders at either target. The 144 Hz run submitted 1,213 of them and logged 532 exclusions for the refresh budget, compared with 1,517 submissions and 227 budget exclusions at 165 Hz. This identifies extra geometry work the workers could avoid if they knew the schedule earlier.
+
+The Windows desktop preflight reported the 165 Hz mode and successful test submissions. Desktop Duplication and DXGI yielded zero display samples. The 144 Hz figures cover compositor submissions. Physical display delivery for this route remains open.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
