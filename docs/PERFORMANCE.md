@@ -2686,7 +2686,15 @@ The longest gap in the full steering window was 96.97 ms before pose admission. 
 
 A clean replay on two available physical cores of the same processor used one midpoint worker and Direct3D 11 feature level 10.0. Over the same post-admission steering frames it reached 119.65 offscreen draws/s at 100.00% minimum sampled guest speed. Across the full 16.08-second post-admission window it reached 119.79 draws/s, with a 16.87 ms maximum submission interval. The particular native-frame gap during the checkpoint write fell to 16.64 ms in this run.
 
-The two profiles matched all 6,400 original hashes, all 4,538 common player state samples and 152.826 aligned seconds of DSP audio. The two-core profile replayed all 17,840 controller polls at exact guest ticks. Extra-image hashes from the midpoint were sampled separately from the one-third and two-thirds poses. Monitor delivery, other graphics backends and physical older hardware remain to be verified on this route.
+The two profiles matched all 6,400 original hashes, all 4,538 common player state samples and 152.826 aligned seconds of DSP audio. The two-core profile replayed all 17,840 controller polls at exact guest ticks. Extra-image hashes from the midpoint were sampled separately from the one-third and two-thirds poses. Monitor delivery and physical older hardware remain to be verified on this route.
+
+#### OpenGL pose worker diagnostics through the full introduction
+
+Two 1× replays used an OpenGL game producer, a Direct3D 11 feature-level 10.0 pose worker and compositor, the same shader-cache seed and two available physical cores of the i5-11400. With the earlier logging policy, the late worker wrote 191,902 individual normal-matrix mismatch records and processed 3,372 of 4,615 command packets before the test ended. The game completed all 6,400 originals at original speed during steering. The compositor submitted no midpoints in the steering window.
+
+The trial kept the normal-matrix checks and their per-frame totals. Individual records became opt-in. The late worker counted 204,582 mismatches, drained all 4,615 packets, and wrote 1.05 MB of logs compared with 22.33 MB in the verbose run. During post-admission steering the offscreen rate rose from 59.95 to 120.09 draws/s. The trial held 119.75 draws/s over the full 16-second post-admission window, with a 9.68 ms 95th-percentile submission interval and a 30.54 ms maximum.
+
+The two OpenGL runs matched all 6,400 original image hashes, all 4,545 common player samples, the five common audited midpoint images and 152.922 aligned seconds of DSP audio. Both replayed all 17,840 controller polls at exact guest ticks. Against the same two-core Direct3D 11 run, the quieter OpenGL run matched all 17 common audited midpoint images, all 4,547 common player samples and 152.954 aligned seconds of DSP audio. The game producers matched 1,586 original images byte for byte across APIs. These results cover the OpenGL producer on the test PC with a Direct3D 11 worker and compositor.
 
 #### Dock-to-Heliport handoff on two available cores
 
