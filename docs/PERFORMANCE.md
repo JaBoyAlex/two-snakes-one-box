@@ -2794,6 +2794,16 @@ A test injected the same failure at packet 26. The recovery path stopped after 1
 
 The local Heliport preview now uses both the short-read optimization and capture recovery. The wrapper waits for the preview to finish and recognizes the runner's acknowledgment of its stop command. In a hidden 75 Hz window, a forced capture failure at packet 26 left all 960 originals in order and completed the launcher with exit code 0. A separate hidden 165 Hz test initialized both pose workers and closed normally after submitting original frames. The wrapper tests rejected incomplete original sequences, unrecognized display failures and failed native shutdown. These checks cover startup, early close and recovery in the local checkpoint.
 
+#### Forty-second live Heliport checkpoint
+
+The local preview extends the same playable Heliport checkpoint from 960 to 2,400 original game frames, about 40 seconds of game time. It keeps the original simulation cadence and renders extra scene poses between original images. It uses the short-read optimization and capture recovery from the shorter preview.
+
+The 165 Hz diagnostic run used Direct3D 11 at 1×, feature level 10.0, two pose workers and six available physical i5-11400 cores. It submitted all 2,400 originals and 4,197 extra poses at 159.51 submissions/s offscreen. Over the last 600 originals it submitted 1,108 extra poses at 149.66 submissions/s. The whole-window 95th-percentile submission interval was 6.41 ms and the longest interval was 30.47 ms. Sixteen eligible slots missed their extra pose. Over the longer source measurement window the median game speed was 100%, with 43 of 256 samples below 95% and a minimum of 74.74%.
+
+The live input bridge began steering about 32 seconds into the checkpoint. The player held position before the injection, then registered 32 and 40 distinct horizontal positions in the two tested directions. The runner completed with native dispatch, zero interpreter fallback, and exit code 0. The measured submission rates describe offscreen output from this checkpoint. Sustained display delivery, physical controller input, and other player-controlled scenes still need validation.
+
+The lightweight path opened a hidden window on the primary monitor, initialized its swap chain and submitted original frames. The preview accepted a window-close message and shut down normally with zero interpreter fallback. The local playtest shortcut now uses the longer build.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
