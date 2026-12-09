@@ -113,3 +113,16 @@ With continuous preview enabled, the previous compositor retired an unavailable 
 The high-refresh compositor skips the pose interval when an original's guest timestamp moves backward. It delivers the restored original in sequence and uses its guest tick as the new origin for the source-clock refresh budget. The fixed refresh grid continues to use the monotonic host clock.
 
 Four offscreen Windows WARP fixtures at a 165 Hz target fed a backward guest timestamp on original 5. The previous source-clock and fixed-grid schedules drew two and one extra poses across the discontinuity, respectively. Both corrected schedules drew zero extra poses across it and resumed extra draws on the subsequent frames. Each comparison matched all 12 original hashes and guest timestamps in order. The fixed grid's original slots kept increasing. The fixtures model the timing of a restore. A real checkpoint load during sustained high-refresh gameplay and monitor delivery still need validation.
+
+## Direct3D 11 hardware pursuit at a 165 Hz target
+
+A matched offscreen pair used the same native producer executable, six i5-11400 cores, two pose workers and Direct3D feature level 10.0 on the RTX 3060 Ti. The game rendered at 1×, and the compositor drew to a 2560 × 1440 target. Both replays used the same Disc 2 checkpoint and recorded inputs. The table covers original frames 1,645–4,799 after control returned.
+
+| Texture comparison | Offscreen draws/s | Guest speed | Native process CPU per guest second | p95 / largest submission gap |
+| --- | ---: | ---: | ---: | ---: |
+| `memcmp` | 164.11 | 100.05% | 1,116.38 ms | 6.25 / 18.34 ms |
+| AVX2 | 163.84 | 100.05% | 1,069.05 ms | 6.25 / 30.29 ms |
+
+The AVX2 replay used 4.2% less native-process CPU in the matched interval and had a longer worst submission gap. Its widest late gap tracked the 30.30 ms interval between the compositor's scheduled original deadlines, with both intervening poses unavailable. Both retained all 4,800 originals and matched their image digests, all 3,155 post-handoff capture timestamps, 1,125 player-state samples and 99.182 seconds of aligned DSP audio. Earlier capture timestamps differed by at most 2.73 ms. The cut and return occurred on the same guest ticks. Both completed the input route and shut down with native dispatch and zero main dispatcher fallback steps. Both still logged about 117.4 million instruction fallback hook calls. These measurements count offscreen submissions.
+
+The AVX2 continuous preview also crossed the cut and input handoff in a hidden Direct3D 11 window. It submitted 5,408 originals in order and 6,805 extra poses. The title counter averaged 163.7 FPS over ten late samples. The guest clock held 100.00% of original speed after input returned, and closing the hidden window stopped the runner normally. The title counter measures accepted presents. Monitor delivery and repeatability across graphics backends remain open.
