@@ -54,6 +54,7 @@ PATCH_PREREQUISITES = {
     'moderngekko-skip-duplicate-game-inspection.patch': ('moderngekko-disc-pair.patch',),
     'moderngekko-cache-asset-relative-paths.patch': ('moderngekko-windows-asset-hash.patch',),
     'moderngekko-graphics-config-compatibility.patch': ('moderngekko-direct3d11-settings.patch',),
+    'moderngekko-opengl-ubershader-setting.patch': ('moderngekko-twin-snakes-xfb-default.patch',),
     'moderngekko-automation-throttle-clock.patch': ('moderngekko-automation-guest-ticks.patch',),
     'moderngekko-automation-pad-sequence.patch': ('moderngekko-automation-pad-fields.patch',),
     'moderngekko-automation-live-input-status.patch': (
@@ -139,6 +140,7 @@ def main():
     apply_patch(source, 'moderngekko-automation-pad-sequence.patch')
     apply_patch(source, 'moderngekko-twin-snakes-threading-default.patch')
     apply_patch(source, 'moderngekko-twin-snakes-xfb-default.patch')
+    apply_patch(source, 'moderngekko-opengl-ubershader-setting.patch')
     apply_patch(source, 'moderngekko-automation-throttle-clock.patch')
     apply_patch(source, 'moderngekko-automation-live-input-status.patch')
     apply_patch(source, 'moderngekko-automation-atomic-status.patch')

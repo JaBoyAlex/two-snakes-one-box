@@ -49,6 +49,7 @@
   "patches/moderngekko-disc-pair.patch",
   "patches/moderngekko-graphics-config-compatibility.patch",
   "patches/moderngekko-no-empty-mod-hooks.patch",
+  "patches/moderngekko-opengl-ubershader-setting.patch",
   "patches/moderngekko-skip-duplicate-game-inspection.patch",
   "patches/moderngekko-title-game-speed.patch",
   "patches/moderngekko-title-render-fps.patch",

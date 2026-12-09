@@ -1,0 +1,19 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -818,8 +818,14 @@
+     Config::SetBase(Config::GFX_EFB_SCALE,
+                     *impl->config.graphics.internal_resolution_scale);
+   Config::SetBase(Config::GFX_SHADER_CACHE, true);
++  static const Config::Info<bool> exclusive_ubershaders{
++      {Config::System::Main, "Core", "TwinSnakesOpenGLExclusiveUbershaders"}, false};
++  const bool use_exclusive_ubershaders =
++      !s_external_ui_common && impl->metadata.disc_id == "GGSEA4" &&
++      Config::Get(Config::MAIN_GFX_BACKEND) == "OGL" && Config::Get(exclusive_ubershaders);
+   Config::SetBase(Config::GFX_SHADER_COMPILATION_MODE,
+-                  ShaderCompilationMode::AsynchronousUberShaders);
++                  use_exclusive_ubershaders ? ShaderCompilationMode::SynchronousUberShaders :
++                                             ShaderCompilationMode::AsynchronousUberShaders);
+   Config::SetBase(Config::GFX_WAIT_FOR_SHADERS_BEFORE_STARTING, true);
+   // The Twin Snakes reads XFB data back for the Codec and Photo Album.
+   if (!s_external_ui_common && impl->metadata.disc_id == "GGSEA4" &&

@@ -286,6 +286,31 @@
       ]
     },
     {
+      "id": "opengl_shader_compilation",
+      "label": "Shader compilation (OpenGL)",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Exclusive ubershaders can reduce first-visit shader stutter and may cost more GPU time. Applies only to OpenGL. Restart after changing this experimental setting.",
+      "defaults": {
+        "Core/TwinSnakesOpenGLExclusiveUbershaders": "False"
+      },
+      "choices": [
+        {
+          "label": "Hybrid (default)",
+          "set": {
+            "Core/TwinSnakesOpenGLExclusiveUbershaders": "False"
+          }
+        },
+        {
+          "label": "Exclusive ubershaders (experimental)",
+          "set": {
+            "Core/TwinSnakesOpenGLExclusiveUbershaders": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "performance_report",
       "label": "Save a performance report",
       "group": "Video",
