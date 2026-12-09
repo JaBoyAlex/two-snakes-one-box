@@ -2609,6 +2609,21 @@ A pixel probe repeated the 144 Hz offscreen Direct3D 11 replay at 1× with two p
 
 The largest interval between consecutive originals with different hashes was 116.76 ms during the cut, spanning 123.04 ms of game time. After Heliport loaded, the largest such interval was 143.44 ms across 93.01 ms of game time. That post-arrival interval includes about 50 ms of elapsed host time beyond the guest interval, on the same guest-time span as the earlier [checkpoint JIT measurements](#jit-compilation-during-the-remaining-original-frame-gap). The pixel-probe run matched the export-budget control on all 2,400 original hashes, 11 sampled extra images, 576 player samples, 7,675 controller polls and 68.164 aligned seconds of DSP audio.
 
+#### Borderless fullscreen through the Dock-to-Heliport handoff
+
+The private prototype replayed the same controller recording at 144 and 165 Hz with a 2560 × 1440 borderless output on the 165 Hz primary display. Both runs used a 1× Direct3D 11 feature-level 10.0 game producer, two pose workers, the RTX 3060 Ti and six physical i5-11400 cores. The compositor kept the existing foreground focus and recorded zero occluded presents. Windows Graphics Capture sampled a 224 × 128 crop on that monitor and decoded each frame marker. A static probe verified that changing the marker left the picture digest unchanged. [Windows Graphics Capture monitor targeting](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createformonitor)
+
+| Target and gameplay window | Compositor submissions/s | Observed frame IDs/s | Picture changes/s in the crop | 95th-percentile capture interval |
+| --- | ---: | ---: | ---: | ---: |
+| 144 Hz, Dock before the cut | 142.72 | 142.19 | 135.35 | 12.12 ms |
+| 144 Hz, Heliport after extra renders resumed | 144.00 | 140.90 | 115.54 | 12.12 ms |
+| 165 Hz, Dock before the cut | 162.97 | 160.67 | 147.94 | 6.06 ms |
+| 165 Hz, Heliport after extra renders resumed | 164.59 | 163.34 | 118.60 | 6.06 ms |
+
+The Dock windows covered about 3.9 seconds and the Heliport windows about 9.6 seconds. Capture identified 3,573 of 3,607 submissions at 144 Hz and 3,879 of 3,901 at 165 Hz. DXGI reported display timestamps for 3,589 and 3,896 submission IDs, respectively. At 165 Hz the sampled crop differed from both adjacent original pictures on all 389 Dock extra renders and all 988 Heliport extra renders for which both originals were observed. The crop can miss motion elsewhere in the frame.
+
+Both runs matched all 2,400 original framebuffer hashes, all 576 player samples, all 7,675 controller polls, both room ticks and 68.164 aligned seconds of DSP audio against the offscreen control. Extra renders paused through the cut and resumed 5.45–5.49 seconds of guest time after Heliport appeared. The largest cutscene submission interval remained about 1.28 seconds in the unchanged picture hold. The checks cover this route on one fixed-refresh monitor. Longer continuous play, other transitions, variable refresh and older hardware still need verification.
+
 #### Dock-to-Heliport handoff on two available cores
 
 Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
