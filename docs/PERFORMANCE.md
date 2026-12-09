@@ -2614,6 +2614,18 @@ In the first pair the normal-priority run held at least 98.43% game speed. The l
 
 Within each pair, all 2,400 original images, 576 player-state samples, room ticks, shared input polls and at least 67.525 aligned seconds of DSP audio matched. All four recorded native dispatch with zero interpreter fallback. The different timing results across the two pairs leave the priority change experimental.
 
+#### OpenGL shader synchronization and the program cache lock
+
+A private trial released the program cache mutex before the shader worker called `glFinish`. It reacquired the mutex before publishing the program and reused an existing entry if another context had published first. The required GPU synchronization stayed in both builds. The two 1× two-core replays used distinct GLSL source line numbers to exercise compilation and the same pursuit-route shader cache seed.
+
+Both recorded 24 worker synchronizations. The longest took about 238 ms with the original mutex scope and 240 ms with the shorter scope. None of the 176 measured rendering-thread cache lookups in either replay waited a millisecond. The lowest game-speed sample rose from 77.61% to 82.37%, while the number of samples below 95% rose from two to three and the longest cutscene draw gap stayed near 1.29 seconds. Heliport averaged about 119.88 offscreen draws/s in both. All 2,400 original image hashes, 576 player samples, shared polls and 67.845 aligned seconds of DSP audio matched. The measured lookup waits do not explain this slowdown, and the mutex change stays in the private prototype.
+
+#### Using only ubershaders on OpenGL during the elevator route
+
+The same 1× two-core replay used OpenGL's existing exclusive ubershader mode. The normal-priority hybrid control and the exclusive run started from the same pursuit-route shader cache. Both kept the original program cache locking. The hybrid run recorded 24 shader worker GPU synchronizations and grew its specialized shader cache from 1.31 to 2.74 MB. The exclusive run recorded zero compiler synchronizations and its specialized cache stayed at 1.31 MB. Recorded shader-worker CPU time fell from 500 to 125 ms.
+
+The lowest game-speed sample rose from 77.61% to 94.34%. The two samples below 95% in the hybrid control became one in the exclusive run. After returning to Heliport, the single worker maintained 119.68 offscreen draws/s. The 1.29-second cutscene draw gap recurred in both cases. Both matched all 2,400 original images, 576 sampled player states, room ticks, common controller polls and 67.845 aligned seconds of DSP audio, with native dispatch and zero interpreter fallback. The exclusive replay consumed all 7,675 recorded input polls. This tests one partially seeded route on the local RTX 3060 Ti. The mode's cost on older GPUs and at higher internal resolutions still needs measurement.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
