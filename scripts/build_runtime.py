@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS_EXTERNAL_NOTICES = (
@@ -89,15 +90,51 @@ PATCH_PREREQUISITES = {
 }
 
 
+def read_patch(name):
+    return (ROOT / 'patches' / name).read_bytes().replace(b'\r\n', b'\n')
+
+
 def apply_patch(source, name):
-    patch = ROOT / 'patches' / name
+    patch = read_patch(name)
     command = ['git', '-C', str(source), 'apply']
-    if not subprocess.run([*command, '--reverse', '--check', str(patch)], capture_output=True).returncode:
+    if not subprocess.run([*command, '--reverse', '--check', '-'], input=patch,
+                          capture_output=True).returncode:
         return
     for prerequisite in PATCH_PREREQUISITES.get(name, ()):
         apply_patch(source, prerequisite)
-    subprocess.run([*command, '--check', str(patch)], check=True)
-    subprocess.run([*command, str(patch)], check=True)
+    subprocess.run([*command, '-'], input=patch, check=True)
+
+
+def patch_dependencies(name):
+    for prerequisite in PATCH_PREREQUISITES.get(name, ()):
+        yield from patch_dependencies(prerequisite)
+    yield name
+
+
+def apply_patch_stack(source, names):
+    git = ['git', '-C', str(source)]
+    ordered = dict.fromkeys(patch for name in names for patch in patch_dependencies(name))
+    patches = b'\n'.join(map(read_patch, ordered))
+    # Build the net change from the pinned revision. Later patches can replace the
+    # hunks needed to reverse an earlier patch, even when the whole stack is applied.
+    with TemporaryDirectory() as temporary:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(temporary) / 'index'))
+        subprocess.run([*git, 'read-tree', 'HEAD'], env=env, check=True)
+        subprocess.run([*git, 'apply', '--cached', '-'], input=patches, env=env, check=True)
+        net_patch = subprocess.check_output(
+            [*git, 'diff', '--cached', '--binary', '--no-renames', '--no-ext-diff', '--no-textconv',
+             '--src-prefix=a/', '--dst-prefix=b/', 'HEAD'], env=env)
+
+    if not net_patch:
+        return
+    command = [*git, 'apply']
+    if not subprocess.run([*command, '--reverse', '--check', '-'], input=net_patch,
+                          capture_output=True).returncode:
+        return
+    if not subprocess.run([*command, '-'], input=net_patch, capture_output=True).returncode:
+        return
+    for name in names:
+        apply_patch(source, name)
 
 
 def stage_windows_external_notices(externals, output):
@@ -125,105 +162,117 @@ def main():
         revision = subprocess.check_output(['git', '-C', str(directory), 'rev-parse', 'HEAD'], text=True).strip()
         if revision != expected:
             raise SystemExit(f'Source revision does not match dependencies.lock.json: {directory.name}')
-    apply_patch(source, 'moderngekko-auto-gamepad.patch')
-    apply_patch(source, 'moderngekko-no-empty-mod-hooks.patch')
-    apply_patch(source, 'moderngekko-skip-duplicate-game-inspection.patch')
-    apply_patch(source, 'moderngekko-automatic-display.patch')
-    apply_patch(source, 'moderngekko-direct3d11-settings.patch')
-    apply_patch(source, 'moderngekko-graphics-config-compatibility.patch')
-    apply_patch(source, 'moderngekko-title-render-fps.patch')
-    apply_patch(source, 'moderngekko-windows-per-monitor-dpi.patch')
-    apply_patch(source, 'moderngekko-create-shader-cache.patch')
-    apply_patch(source, 'moderngekko-cache-asset-relative-paths.patch')
-    apply_patch(source, 'moderngekko-automation-load-result.patch')
-    apply_patch(source, 'moderngekko-automation-present-count.patch')
-    apply_patch(source, 'moderngekko-automation-pad-sequence.patch')
-    apply_patch(source, 'moderngekko-twin-snakes-threading-default.patch')
-    apply_patch(source, 'moderngekko-twin-snakes-xfb-default.patch')
-    apply_patch(source, 'moderngekko-opengl-ubershader-setting.patch')
-    apply_patch(source, 'moderngekko-automation-throttle-clock.patch')
-    apply_patch(source, 'moderngekko-automation-live-input-status.patch')
-    apply_patch(source, 'moderngekko-automation-atomic-status.patch')
-    apply_patch(source, 'moderngekko-automation-screenshot-present.patch')
-    apply_patch(source, 'moderngekko-windows-headless-opengl.patch')
-    apply_patch(source, 'moderngekko-automation-graphics-status.patch')
-    apply_patch(source, 'moderngekko-status-runner-cpu-time.patch')
-    apply_patch(source, 'moderngekko-report-async-boot-failure.patch')
-    apply_patch(source, 'moderngekko-d3d-shader-seed-feature-level.patch')
-    apply_patch(source, 'moderngekko-automation-restore-clock.patch')
-    apply_patch(source, 'moderngekko-automation-state-generation.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-codec-shortcut.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-auto-gamepad-port-one.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-count-new-render-fps.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-recovery.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-win32-local-rtc.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-win32-precision-timer.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-win32-client-extent.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-win32-fullscreen-diagnostics.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-controller-chord.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-skip-intro.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-cutscene-framing.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-crt-gamma.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-throttle-clock.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-standard-timing-advance.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-f64-classification.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-paired-single-sse2.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-fallback-fastmem.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-fixed-dispatch-bounds.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-fixed-fallback-lookup.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-jit-analysis-ranges.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-cache-dispatch.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-jit-move-ranges.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-jit-register-transactions.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-jit-reuse-code-range-nodes.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-cache-bat-translation.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-cache-batch-limit.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-staging-fence-recovery.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-opengl-staging-allocation.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-imgui-font-upload-recovery.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-efb-copy-allocation-recovery.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-xfb-allocation-recovery.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-register-sync.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-x64-condition-register.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-headless-shader-progress.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-unused-tev-constants.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-headless-frame-timing.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-windows-headless-opengl.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-cache-model.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-failure-report.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-seed.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-shader-seed-feature-level.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-lazy-occlusion-queries.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-backbuffer-recovery.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-staging-subresource-rects.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-texel-upload-compatibility.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-geometry-stream-recovery.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-game-constant-recovery.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-d3d-utility-constant-recovery.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-xfb-overlapping-copy-hashes.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-device-api-version.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-headless-vulkan-frame-resources.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-resource-submit-wait.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-vulkan-surface-loss.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-disc-mount-log.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-disc-fst-capacity.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-disc-check.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-load-result.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-fifo.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-savestate-generation.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-async-request-empty-check.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-memcard-savestate-transfer.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-deterministic-fifo-read-pointer.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-reduced-video-polling.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-reduced-fifo-writes.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-fifo-write-pointer.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-cpu-resume-address.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-windows-fst-rename-retry.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-twin-snakes-xfb-compatibility.patch')
-    apply_patch(source / 'vendor/dolphin', 'recompcore-llvm-region-check.patch')
-    apply_patch(source / 'vendor/dolphin/DolRecomp', 'dolrecomp-win64-llvm-returns.patch')
-    apply_patch(source / 'vendor/dolphin/DolRecomp', 'dolrecomp-windows-reproducible-link.patch')
-    apply_patch(source / 'vendor/dolphin/Externals/zlib-ng/zlib-ng', 'zlib-ng-x86-os-register-state.patch')
+    stacks = (
+        (source, (
+            'moderngekko-auto-gamepad.patch',
+            'moderngekko-no-empty-mod-hooks.patch',
+            'moderngekko-skip-duplicate-game-inspection.patch',
+            'moderngekko-automatic-display.patch',
+            'moderngekko-direct3d11-settings.patch',
+            'moderngekko-graphics-config-compatibility.patch',
+            'moderngekko-title-render-fps.patch',
+            'moderngekko-windows-per-monitor-dpi.patch',
+            'moderngekko-create-shader-cache.patch',
+            'moderngekko-cache-asset-relative-paths.patch',
+            'moderngekko-automation-load-result.patch',
+            'moderngekko-automation-present-count.patch',
+            'moderngekko-automation-pad-sequence.patch',
+            'moderngekko-twin-snakes-threading-default.patch',
+            'moderngekko-twin-snakes-xfb-default.patch',
+            'moderngekko-opengl-ubershader-setting.patch',
+            'moderngekko-automation-throttle-clock.patch',
+            'moderngekko-automation-live-input-status.patch',
+            'moderngekko-automation-atomic-status.patch',
+            'moderngekko-automation-screenshot-present.patch',
+            'moderngekko-windows-headless-opengl.patch',
+            'moderngekko-automation-graphics-status.patch',
+            'moderngekko-status-runner-cpu-time.patch',
+            'moderngekko-report-async-boot-failure.patch',
+            'moderngekko-d3d-shader-seed-feature-level.patch',
+            'moderngekko-automation-restore-clock.patch',
+            'moderngekko-automation-state-generation.patch',
+        )),
+        (source / 'vendor/dolphin', (
+            'recompcore-twin-snakes-codec-shortcut.patch',
+            'recompcore-auto-gamepad-port-one.patch',
+            'recompcore-count-new-render-fps.patch',
+            'recompcore-win32-fullscreen-recovery.patch',
+            'recompcore-win32-local-rtc.patch',
+            'recompcore-win32-precision-timer.patch',
+            'recompcore-vulkan-win32-client-extent.patch',
+            'recompcore-win32-fullscreen-diagnostics.patch',
+            'recompcore-twin-snakes-controller-chord.patch',
+            'recompcore-twin-snakes-skip-intro.patch',
+            'recompcore-twin-snakes-cutscene-framing.patch',
+            'recompcore-twin-snakes-crt-gamma.patch',
+            'recompcore-throttle-clock.patch',
+            'recompcore-standard-timing-advance.patch',
+            'recompcore-f64-classification.patch',
+            'recompcore-paired-single-sse2.patch',
+            'recompcore-fallback-fastmem.patch',
+            'recompcore-fixed-dispatch-bounds.patch',
+            'recompcore-fixed-fallback-lookup.patch',
+            'recompcore-jit-analysis-ranges.patch',
+            'recompcore-cache-dispatch.patch',
+            'recompcore-jit-move-ranges.patch',
+            'recompcore-jit-register-transactions.patch',
+            'recompcore-jit-reuse-code-range-nodes.patch',
+            'recompcore-cache-bat-translation.patch',
+            'recompcore-opengl-cache-batch-limit.patch',
+            'recompcore-opengl-staging-fence-recovery.patch',
+            'recompcore-opengl-staging-allocation.patch',
+            'recompcore-imgui-font-upload-recovery.patch',
+            'recompcore-efb-copy-allocation-recovery.patch',
+            'recompcore-xfb-allocation-recovery.patch',
+            'recompcore-register-sync.patch',
+            'recompcore-x64-condition-register.patch',
+            'recompcore-headless-shader-progress.patch',
+            'recompcore-unused-tev-constants.patch',
+            'recompcore-headless-frame-timing.patch',
+            'recompcore-windows-headless-opengl.patch',
+            'recompcore-d3d-shader-cache-model.patch',
+            'recompcore-d3d-shader-failure-report.patch',
+            'recompcore-d3d-shader-seed.patch',
+            'recompcore-d3d-shader-seed-feature-level.patch',
+            'recompcore-d3d-lazy-occlusion-queries.patch',
+            'recompcore-d3d-backbuffer-recovery.patch',
+            'recompcore-d3d-staging-subresource-rects.patch',
+            'recompcore-d3d-texel-upload-compatibility.patch',
+            'recompcore-d3d-geometry-stream-recovery.patch',
+            'recompcore-d3d-game-constant-recovery.patch',
+            'recompcore-d3d-utility-constant-recovery.patch',
+            'recompcore-xfb-overlapping-copy-hashes.patch',
+            'recompcore-vulkan-device-api-version.patch',
+            'recompcore-headless-vulkan-frame-resources.patch',
+            'recompcore-vulkan-resource-submit-wait.patch',
+            'recompcore-vulkan-surface-loss.patch',
+            'recompcore-disc-mount-log.patch',
+            'recompcore-disc-fst-capacity.patch',
+            'recompcore-savestate-disc-check.patch',
+            'recompcore-savestate-load-result.patch',
+            'recompcore-savestate-fifo.patch',
+            'recompcore-savestate-generation.patch',
+            'recompcore-async-request-empty-check.patch',
+            'recompcore-memcard-savestate-transfer.patch',
+            'recompcore-deterministic-fifo-read-pointer.patch',
+            'recompcore-reduced-video-polling.patch',
+            'recompcore-reduced-fifo-writes.patch',
+            'recompcore-fifo-write-pointer.patch',
+            'recompcore-cpu-resume-address.patch',
+            'recompcore-windows-fst-rename-retry.patch',
+            'recompcore-twin-snakes-xfb-compatibility.patch',
+            'recompcore-llvm-region-check.patch',
+        )),
+        (source / 'vendor/dolphin/DolRecomp', (
+            'dolrecomp-win64-llvm-returns.patch',
+            'dolrecomp-windows-reproducible-link.patch',
+        )),
+        (source / 'vendor/dolphin/Externals/zlib-ng/zlib-ng', (
+            'zlib-ng-x86-os-register-state.patch',
+        )),
+    )
+    for directory, names in stacks:
+        apply_patch_stack(directory, names)
     subprocess.run(['cmake', '-S', str(source), '-B', str(build), '-G', 'Ninja',
                     '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTING=OFF',
                     f'-DPython3_EXECUTABLE={os.sys.executable}',

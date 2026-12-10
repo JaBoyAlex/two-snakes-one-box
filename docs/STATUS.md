@@ -6,6 +6,7 @@ The Windows prototype reaches the title screen with a native boot module. The US
 | --- | --- |
 | Public source project | Available on GitHub with source CI. |
 | Recompiler/runtime build | DolRecomp, ModernGekko, the disc conversion tool and Windows launcher built locally. |
+| Runtime patch reapplication | All 99 build-script patch entries applied across the four pinned source trees and produced the same files as sequential application. A second application preserved the Git index and all 131 affected file modification times. |
 | Performance reports after save-state loads | The Windows Direct3D 11 runner started a new measurement window after jumps of 124.76 guest seconds forward and 127.94 seconds backward. A rejected save file preserved the current window, and the runner shut down normally. The report keeps the load counter local. |
 | Disc identity and revision validation | Both discs: GGSEA4, revision 0; main executables have identical SHA-256. Full normalized-disc hashes recorded in supported-builds.json. |
 | Native game module | Local setup built one shared native boot module. Both discs share the same main REL. The reconstructed REL executable bytes matched seven local checkpoints and fresh boots of both discs. The full experimental module linked and ran verified REL code during gameplay. It reached about 42% of normal speed on a headless gameplay replay, with about 71% of the busiest thread's CPU samples in native module code. |

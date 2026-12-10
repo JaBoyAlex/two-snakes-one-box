@@ -1,6 +1,7 @@
 import hashlib
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -70,24 +71,38 @@ class PackageWindowsTests(unittest.TestCase):
             root = Path(directory)
             patch_dir = root / 'patches'
             patch_dir.mkdir()
-            target = root / 'source.txt'
+            source = root / 'upstream'
+            source.mkdir()
+            target = source / 'source.txt'
             target.write_bytes(b'original\n')
             for name, before, after in [('base', 'original', 'base'),
                                         ('middle', 'base', 'middle'),
                                         ('top', 'middle', 'top')]:
-                (patch_dir / name).write_bytes(
+                contents = (
                     f'diff --git a/source.txt b/source.txt\n--- a/source.txt\n+++ b/source.txt\n'
-                    f'@@ -1 +1 @@\n-{before}\n+{after}\n'.encode())
+                    f'@@ -1 +1 @@\n-{before}\n+{after}\n')
+                (patch_dir / name).write_bytes(contents.replace('\n', '\r\n').encode())
 
             prerequisites = {'middle': ('base',), 'top': ('middle',)}
             with (patch.dict(os.environ, {'GIT_CONFIG_COUNT': '0'}),
                   patch.object(build_runtime, 'ROOT', root),
                   patch.object(build_runtime, 'PATCH_PREREQUISITES', prerequisites)):
-                build_runtime.apply_patch(root, 'middle')
-                self.assertEqual(target.read_text(encoding='ascii'), 'middle\n')
-                build_runtime.apply_patch(root, 'top')
-                build_runtime.apply_patch(root, 'top')
-                self.assertEqual(target.read_text(encoding='ascii'), 'top\n')
+                git = ['git', '-C', str(source), '-c', 'core.autocrlf=false']
+                subprocess.run([*git, 'init', '-q'], check=True)
+                subprocess.run([*git, 'add', target.name], check=True)
+                subprocess.run([*git, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com',
+                                '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Pinned source'], check=True)
+                scratch = source / 'user.txt'
+                scratch.write_bytes(b'user change\n')
+                subprocess.run([*git, 'add', scratch.name], check=True)
+
+                for initial in (b'original\n', b'middle\n'):
+                    target.write_bytes(initial)
+                    for _ in range(2):
+                        build_runtime.apply_patch_stack(source, ('middle', 'top'))
+                        self.assertEqual(target.read_text(encoding='ascii'), 'top\n')
+                        self.assertEqual(subprocess.check_output([*git, 'diff', '--cached', '--name-only']),
+                                         b'user.txt\n')
 
     def test_prepares_pinned_archive_and_license_together(self):
         with TemporaryDirectory() as directory:
