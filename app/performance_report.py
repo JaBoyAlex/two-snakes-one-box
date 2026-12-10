@@ -24,6 +24,7 @@ class Sample(NamedTuple):
     active_backend: str | None = None
     efb_resolution: str | None = None
     runner_cpu_time_100ns: int | None = None
+    state_load_generation: int | None = None
 
 
 PAUSED = object()
@@ -152,8 +153,10 @@ def read_sample(status_path):
             resolution = 'x'.join(dimensions)
         cpu_time = values.get('runner_cpu_time_100ns', '')
         cpu_time = int(cpu_time) if re.fullmatch(r'[0-9]{1,20}', cpu_time) else None
+        generation = values.get('state_load_generation', '')
+        generation = int(generation) if re.fullmatch(r'[0-9]{1,20}', generation) else None
         return Sample(time.monotonic(), ticks, frames, presents, clock, speed, fps, backend, resolution,
-                      cpu_time)
+                      cpu_time, generation)
     except (OSError, UnicodeError, ValueError, KeyError):
         return None
 
@@ -169,10 +172,11 @@ def collect(status_path, samples, stop):
             continue
         if samples:
             last = samples[-1]
-            # Start a separate measurement window after a reset, pause, or configuration change.
+            # Keep measurements within one continuous stretch of game time.
             if (paused or sample.host_time - last.host_time > 1.5 or sample.throttle != last.throttle
                     or sample.active_backend != last.active_backend
                     or sample.efb_resolution != last.efb_resolution
+                    or sample.state_load_generation != last.state_load_generation
                     or any(current < previous for current, previous in zip(sample[1:4], last[1:4]))):
                 samples.clear()
         paused = False

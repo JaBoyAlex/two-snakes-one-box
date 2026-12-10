@@ -515,6 +515,32 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(list(samples), [resized])
         self.assertEqual(report.summarize(samples)['active_internal_resolution'], '1280x1056')
 
+    def test_performance_sampling_starts_a_new_window_after_state_load(self):
+        report = twin_snakes.performance_report
+        status = self.root / 'status.txt'
+        base = ('state=running\nbooted=1\nframe_count=60\npresent_count=120\n'
+                'throttle_clock_hz=486000000\nspeed=1\nfps=30\n')
+
+        def status_sample(time, ticks, generation):
+            status.write_text(base + f'guest_ticks={ticks}\n{generation}', encoding='utf-8')
+            with patch.object(report.time, 'monotonic', return_value=time):
+                return report.read_sample(status)
+
+        for generation in ('state_load_generation=2\n', '', 'state_load_generation=invalid\n'):
+            first = status_sample(1.0, 486_000_000, generation)
+            for ticks in (486_000_000, 1_215_000_000):
+                for updated in (generation, 'state_load_generation=4\n'):
+                    with self.subTest(generation=generation, ticks=ticks, updated=updated):
+                        next_sample = status_sample(1.5, ticks, updated)
+                        samples = report.new_sample_buffer()
+                        stop = Mock()
+                        stop.wait.side_effect = [False, False, True]
+                        with patch.object(report, 'read_sample', side_effect=[first, next_sample]):
+                            report.collect(status, samples, stop)
+                        expected = [first, next_sample] if updated == generation else [next_sample]
+                        self.assertEqual(list(samples), expected)
+                        self.assertNotIn('state_load_generation', report.summarize(samples))
+
     def test_performance_report_reads_only_gpu_models_and_driver_versions(self):
         report = twin_snakes.performance_report
         values = [

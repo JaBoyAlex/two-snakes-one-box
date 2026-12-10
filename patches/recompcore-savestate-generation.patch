@@ -1,0 +1,48 @@
+diff --git a/Source/Core/Core/State.cpp b/Source/Core/Core/State.cpp
+--- a/Source/Core/Core/State.cpp
++++ b/Source/Core/Core/State.cpp
+@@ -5,6 +5,7 @@
+ #include "Core/StateFile.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <filesystem>
+ #include <locale>
+ #include <map>
+@@ -57,6 +58,14 @@
+ namespace State
+ {
+ 
++// Odd values mark a deserialize in progress. Even values identify settled game time.
++static std::atomic<u64> s_load_generation{0};
++
++u64 GetLoadGeneration()
++{
++  return s_load_generation.load(std::memory_order_acquire);
++}
++
+ static AfterLoadCallbackFunc s_on_after_load_callback;
+ static Common::EventHook s_flush_unsaved_data_hook;
+ 
+@@ -189,6 +198,8 @@
+ {
+   u8* ptr = buffer.data();
+   PointerWrap p(&ptr, buffer.size(), PointerWrap::Mode::Read);
++  s_load_generation.fetch_add(1, std::memory_order_acq_rel);
++  Common::ScopeGuard finish_load([] { s_load_generation.fetch_add(1, std::memory_order_release); });
+   DoState(system, p);
+   return p.IsReadMode();
+ }
+diff --git a/Source/Core/Core/State.h b/Source/Core/Core/State.h
+--- a/Source/Core/Core/State.h
++++ b/Source/Core/Core/State.h
+@@ -82,6 +82,9 @@
+ void Init(Core::System& system);
+ void Shutdown();
+ 
++// Process-local counter. Odd while a state is being applied, even once settled.
++u64 GetLoadGeneration();
++
+ // Returns a string containing information of the savestate in the given slot
+ // which can be presented to the user for identification purposes
+ std::string GetInfoStringOfSlot(int slot, bool translate = true);
