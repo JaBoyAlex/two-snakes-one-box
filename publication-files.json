@@ -114,6 +114,7 @@
   "patches/recompcore-opengl-program-lifetime.patch",
   "patches/recompcore-opengl-staging-allocation.patch",
   "patches/recompcore-opengl-staging-fence-recovery.patch",
+  "patches/recompcore-opengl-worker-program-binding.patch",
   "patches/recompcore-paired-single-sse2.patch",
   "patches/recompcore-reduced-fifo-writes.patch",
   "patches/recompcore-reduced-video-polling.patch",

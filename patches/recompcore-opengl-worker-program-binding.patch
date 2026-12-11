@@ -1,0 +1,33 @@
+diff --git a/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp b/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp
+--- a/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp
++++ b/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp
+@@ -91,8 +91,18 @@
+   if (g_backend_info.bSupportsBindingLayout)
+     return;
+ 
+-  // To set uniform blocks/uniforms, the program must be active. We restore the
+-  // current binding at the end of this method to maintain the invariant.
++  // Shader workers have their own current program binding.
++  GLuint previous_program;
++  if (s_is_shared_context)
++  {
++    GLint bound_program = 0;
++    glGetIntegerv(GL_CURRENT_PROGRAM, &bound_program);
++    previous_program = static_cast<GLuint>(bound_program);
++  }
++  else
++  {
++    previous_program = CurrentProgram;
++  }
+   glUseProgram(glprogid);
+ 
+   // Bind UBO and texture samplers
+@@ -121,7 +131,7 @@
+   }
+ 
+   // Restore previous program binding.
+-  glUseProgram(CurrentProgram);
++  glUseProgram(previous_program);
+ }
+ 
+ void SHADER::SetProgramBindings(bool is_compute)

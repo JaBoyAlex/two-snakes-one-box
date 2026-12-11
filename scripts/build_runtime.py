@@ -222,6 +222,7 @@ def main():
             'recompcore-opengl-program-lifetime.patch',
             'recompcore-opengl-staging-fence-recovery.patch',
             'recompcore-opengl-staging-allocation.patch',
+            'recompcore-opengl-worker-program-binding.patch',
             'recompcore-imgui-font-upload-recovery.patch',
             'recompcore-efb-copy-allocation-recovery.patch',
             'recompcore-xfb-allocation-recovery.patch',
