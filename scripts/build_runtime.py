@@ -219,6 +219,7 @@ def main():
             'recompcore-jit-reuse-code-range-nodes.patch',
             'recompcore-cache-bat-translation.patch',
             'recompcore-opengl-cache-batch-limit.patch',
+            'recompcore-opengl-program-lifetime.patch',
             'recompcore-opengl-staging-fence-recovery.patch',
             'recompcore-opengl-staging-allocation.patch',
             'recompcore-imgui-font-upload-recovery.patch',
