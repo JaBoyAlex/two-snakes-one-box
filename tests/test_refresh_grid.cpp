@@ -1,0 +1,35 @@
+#include "../src/refresh_grid.h"
+
+#include <cstdint>
+
+using twin_snakes::NextOriginalSlot;
+
+// Original frames arrive just short of every second refresh at 119.88 Hz.
+// They should still get two slots apiece, including one for an extra pose.
+constexpr bool DoubledCadence()
+{
+  constexpr std::uint64_t origin = 1'000'000;
+  std::uint64_t previous = 0;
+  for (std::uint64_t original = 1; original <= 720; ++original)
+  {
+    const auto projected = origin + original * 1001 * 1'000'000 / 60'000 - 50;
+    const auto slot = NextOriginalSlot(projected, origin, 119'880, previous);
+    if (slot != original * 2)
+      return false;
+    previous = slot;
+  }
+  return true;
+}
+
+static_assert(DoubledCadence());
+static_assert(NextOriginalSlot(20'833, 0, 120'000, 0) == 2);
+static_assert(NextOriginalSlot(20'834, 0, 120'000, 0) == 3);
+static_assert(NextOriginalSlot(50'000, 0, 165'000, 5) == 8);
+// A burst or backward clock change must not reuse an original's slot.
+static_assert(NextOriginalSlot(33'300, 0, 120'000, 4) == 5);
+static_assert(NextOriginalSlot(10, 20, 165'000, 8) == 9);
+
+int main()
+{
+  return 0;
+}

@@ -13,11 +13,12 @@ python app/twin_snakes.py --prepare --disc1 'D:\Games\Twin Snakes Disc 1.rvz' --
 python app/twin_snakes.py
 ```
 
-The experimental camera-cut history has a standalone native regression test. From the same Windows developer shell, build the `test_camera_cut_history` target and run the executable from the launcher build directory.
+The experimental camera-cut history and refresh grid have standalone native regression tests. Build and run them from the same Windows developer shell.
 
 ```powershell
-cmake --build .local/build/launcher --target test_camera_cut_history
+cmake --build .local/build/launcher --target test_camera_cut_history test_refresh_grid
 .local/build/launcher/test_camera_cut_history.exe
+.local/build/launcher/test_refresh_grid.exe
 ```
 
 The builder writes private disc-derived files under the chosen data directory. For a development checkout, use `--data .local/player`. Use `--runtime PATH` to select a staged open-source runtime; the default development location is `.local/runtime`.

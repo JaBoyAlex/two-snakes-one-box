@@ -13,6 +13,8 @@ target_compile_features(test_camera_cut_history PRIVATE cxx_std_17)
 
 add_executable(test_room_transition EXCLUDE_FROM_ALL tests/test_room_transition.cpp)
 target_compile_features(test_room_transition PRIVATE cxx_std_17)
+add_executable(test_refresh_grid EXCLUDE_FROM_ALL tests/test_refresh_grid.cpp)
+target_compile_features(test_refresh_grid PRIVATE cxx_std_17)
 
 if(MSVC)
   set_property(TARGET TwinSnakes PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
