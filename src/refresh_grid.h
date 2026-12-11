@@ -35,4 +35,37 @@ constexpr std::uint64_t NextOriginalSlot(std::uint64_t projected_us, std::uint64
   const auto nearest = (elapsed_us * refresh_millihertz + RefreshUnits / 2) / RefreshUnits;
   return std::max(previous_slot + 1, nearest);
 }
+
+constexpr std::uint64_t RefreshSlotDeadline(std::uint64_t origin_us,
+                                            std::uint64_t refresh_millihertz,
+                                            std::uint64_t slot)
+{
+  return origin_us + (slot * RefreshUnits + refresh_millihertz / 2) / refresh_millihertz;
+}
+
+// Prefer one midpoint between originals when guest time advances by two refreshes.
+// The caller passes zero elapsed time across clock discontinuities.
+constexpr std::uint64_t NextDoubledOriginalSlot(std::uint64_t projected_us,
+                                               std::uint64_t published_us,
+                                               std::uint64_t advance_limit_us,
+                                               std::uint64_t origin_us,
+                                               std::uint64_t refresh_millihertz,
+                                               std::uint64_t previous_slot,
+                                               std::uint64_t guest_elapsed_us)
+{
+  // Allow 0.05 refreshes of variation in the measured guest interval.
+  constexpr auto min_interval = 2 * RefreshUnits - RefreshUnits / 20;
+  constexpr auto max_interval = 2 * RefreshUnits + RefreshUnits / 20;
+  if (guest_elapsed_us >= (min_interval + refresh_millihertz - 1) / refresh_millihertz &&
+      guest_elapsed_us <= max_interval / refresh_millihertz)
+  {
+    const auto preferred_slot = previous_slot + 2;
+    const auto deadline_us = RefreshSlotDeadline(origin_us, refresh_millihertz, preferred_slot);
+    const auto earliest_us = published_us - std::min(published_us, advance_limit_us);
+    const auto period_us = (RefreshUnits + refresh_millihertz - 1) / refresh_millihertz;
+    if (deadline_us >= earliest_us && deadline_us <= published_us + period_us / 2)
+      return preferred_slot;
+  }
+  return NextOriginalSlot(projected_us, origin_us, refresh_millihertz, previous_slot);
+}
 }  // namespace twin_snakes
