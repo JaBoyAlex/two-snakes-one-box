@@ -1,0 +1,77 @@
+diff --git a/Source/Core/VideoCommon/Present.h b/Source/Core/VideoCommon/Present.h
+--- a/Source/Core/VideoCommon/Present.h
++++ b/Source/Core/VideoCommon/Present.h
+@@ -43,6 +43,16 @@
+ 
+   void Present(PresentInfo* present_info = nullptr);
+   void ClearLastXfbId() { m_last_xfb_id = std::numeric_limits<u64>::max(); }
++
++  struct PresentedXfb
++  {
++    const AbstractTexture* texture = nullptr;
++    MathUtil::Rectangle<int> source_rect;
++    u64 id = 0;
++  };
++
++  // Borrowed on the video thread until the next XFB fetch or renderer shutdown.
++  PresentedXfb GetPresentedXfb() const;
+ 
+   bool Initialize();
+ 
+diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -255,9 +255,20 @@
+   m_next_swap_estimated_time = host_time;
+ }
+ 
++Presenter::PresentedXfb Presenter::GetPresentedXfb() const
++{
++  if (!m_xfb_entry)
++    return {};
++  return {m_xfb_entry->texture.get(), m_xfb_rect, m_last_xfb_id};
++}
++
+ void Presenter::ProcessFrameDumping(u64 ticks) const
+ {
+-  if (g_frame_dumper->IsFrameDumping() && m_xfb_entry)
++  if (!g_frame_dumper->IsFrameDumping())
++    return;
++
++  const auto xfb = GetPresentedXfb();
++  if (xfb.texture)
+   {
+     MathUtil::Rectangle<int> target_rect;
+     switch (Config::Get(Config::GFX_FRAME_DUMPS_RESOLUTION_TYPE))
+@@ -274,10 +285,11 @@
+     }
+     case FrameDumpResolutionType::XFBAspectRatioCorrectedResolution:
+     {
+-      target_rect = m_xfb_rect;
++      target_rect = xfb.source_rect;
+       const bool allow_stretch = false;
+       auto [float_width, float_height] =
+-          ScaleToDisplayAspectRatio(m_xfb_rect.GetWidth(), m_xfb_rect.GetHeight(), allow_stretch);
++          ScaleToDisplayAspectRatio(xfb.source_rect.GetWidth(), xfb.source_rect.GetHeight(),
++                                    allow_stretch);
+       const float draw_aspect_ratio = CalculateDrawAspectRatio(allow_stretch);
+       auto [int_width, int_height] =
+           FindClosestIntegerResolution(float_width, float_height, draw_aspect_ratio);
+@@ -286,7 +298,7 @@
+     }
+     case FrameDumpResolutionType::XFBRawResolution:
+     {
+-      target_rect = m_xfb_rect;
++      target_rect = xfb.source_rect;
+       break;
+     }
+     }
+@@ -315,7 +327,7 @@
+ 
+     // TODO: any scaling done by this won't be gamma corrected,
+     // we should either apply post processing as well, or port its gamma correction code
+-    g_frame_dumper->DumpCurrentFrame(m_xfb_entry->texture.get(), m_xfb_rect, target_rect, ticks,
++    g_frame_dumper->DumpCurrentFrame(xfb.texture, xfb.source_rect, target_rect, ticks,
+                                      m_frame_count);
+   }
+ }

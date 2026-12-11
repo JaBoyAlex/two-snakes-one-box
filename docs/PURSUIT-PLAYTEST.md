@@ -414,6 +414,14 @@ A 138.25 ms OpenGL submission gap in the missing-plan replay occurred immediatel
 
 The repeat with raw capture enabled recorded 157.02 ms of GPU readback and 0.54 ms of file output for one original. A separate pose pixel check took most of a 176.11 ms submission call. These readbacks run in the offscreen verifier. The pair matched all 2,100 original images, both transition ticks, 13 sampled extra hashes, 1,975 player samples and 48.465 aligned seconds of audio. Measure submission pacing without raw captures or pose readback audits, and use the audited replays to check image correctness.
 
+### Capturing the display image from power-on
+
+The preview launched Disc 1 through the ordinary setup and player entry point with a fresh profile and no save-state load. The old capture path counted 527 XFB copies in a run where the game presenter selected 383 images. Some startup copies target buffers the presenter never displays. The runtime now makes the presenter's selected texture and crop rectangle available together on the video thread. The preview uses this view when the selected image changes, and the frame dumper uses the same view for screenshots.
+
+With the game at its standard 486 MHz guest clock, the Direct3D 11 Disc 1 run submitted all 391 selected images. The Vulkan Disc 2 and OpenGL Disc 1 runs each submitted all 385. Every original matched the presenter's guest tick in order. All three produced a screenshot, recorded native dispatch with zero interpreter fallback, and stopped the game and compositor normally. The compositor drained the originals already queued when the game exited. These power-on tests used the existing launcher validation with a privately staged preview runner, a fresh profile and an offscreen compositor. Pose workers were inactive during the startup checks.
+
+A separate Disc 1 repeat forced the Direct3D 11 game producer to feature level 10.0 on the RTX 3060 Ti. It matched all 388 selected images by guest tick, saved a screenshot and drained the queue before clean shutdown. This exercises the lower feature-level path on the available GPU. Physical older adapters remain unverified.
+
 ### OpenGL program lifetime and first-visit timing
 
 An OpenGL cache lookup could acquire a program after its last owner began deleting it. The source patch removes the entry while holding the lookup mutex, then calls the driver to delete the program after releasing the mutex. A test compiled the pinned lookup and release methods with an OpenGL test double that held deletion open during a second thread's lookup. The original code returned the program being deleted. The patched code returned a new program in all 200 attempts and preserved the shared program when another owner still held a reference.

@@ -226,6 +226,7 @@ def main():
             'recompcore-imgui-font-upload-recovery.patch',
             'recompcore-efb-copy-allocation-recovery.patch',
             'recompcore-xfb-allocation-recovery.patch',
+            'recompcore-presented-xfb-view.patch',
             'recompcore-register-sync.patch',
             'recompcore-x64-condition-register.patch',
             'recompcore-headless-shader-progress.patch',
