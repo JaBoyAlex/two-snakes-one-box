@@ -19,7 +19,7 @@ public:
 
   Event Observe(std::string_view name)
   {
-    if (name == std::string_view(m_stage.data(), m_stage.size()))
+    if (IsCurrent(name))
       return Event::None;
     // The USA build exposes seven-character stage names. Ignore incomplete
     // names while the game updates its stage data.
@@ -44,6 +44,11 @@ public:
   }
 
   void Reset() { m_stage = {}; }
+
+  bool IsCurrent(std::string_view name) const
+  {
+    return m_stage[0] != '\0' && name == std::string_view(m_stage.data(), m_stage.size());
+  }
 
 private:
   std::array<char, 7> m_stage{};

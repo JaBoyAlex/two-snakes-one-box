@@ -1,0 +1,110 @@
+#pragma once
+
+#include "room_transition.h"
+
+#include <cstdint>
+
+namespace twin_snakes
+{
+// Tracks the published originals that a new pose stream may use after a transition.
+// The recorder owns the streams and applies these decisions on its video thread.
+class PoseCaptureTransition
+{
+public:
+  enum class Phase
+  {
+    Waiting,
+    InitialGameplay,
+    Cutscene,
+    GameplayAfterTransition,
+  };
+
+  struct Readiness
+  {
+    bool actor;
+    bool geometry;
+  };
+
+  using Event = RoomTransition::Event;
+
+  Event ObserveStage(std::string_view stage, std::uint32_t original)
+  {
+    const auto event = m_room.Observe(stage);
+    if (event == Event::None)
+      return event;
+
+    m_entry_original = original;
+    ResetReadiness();
+    if (event == Event::EnteredCutscene)
+      m_phase = Phase::Cutscene;
+    else if (event == Event::EnteredGameplay && !m_restoring)
+      m_phase = Phase::InitialGameplay;
+    else
+      m_phase = Phase::GameplayAfterTransition;
+    m_restoring = false;
+    return event;
+  }
+
+  void Restore()
+  {
+    m_room.Reset();
+    m_phase = Phase::Waiting;
+    m_restoring = true;
+    ResetReadiness();
+  }
+
+  Phase CurrentPhase() const { return m_phase; }
+
+  bool IsGameplay(std::string_view stage) const
+  {
+    return (m_phase == Phase::InitialGameplay || m_phase == Phase::GameplayAfterTransition) &&
+           m_room.IsCurrent(stage);
+  }
+
+  bool AfterTransition(std::string_view stage, std::uint32_t original) const
+  {
+    return m_phase == Phase::GameplayAfterTransition && m_room.IsCurrent(stage) &&
+           original > m_entry_original;
+  }
+
+  Readiness ObserveReadiness(std::string_view stage, std::uint32_t original, std::uint32_t actor,
+                             bool require_geometry, bool indexed_geometry,
+                             bool accept_first_actor_after_absence = false)
+  {
+    if (!AfterTransition(stage, original))
+    {
+      ResetReadiness();
+      return {false, !require_geometry};
+    }
+
+    if (original - 1 != m_previous_original)
+      ResetReadiness();
+    const bool actor_ready = actor && (actor == m_previous_actor ||
+                                       (accept_first_actor_after_absence && m_observed_absent_actor));
+    const bool geometry_ready = !require_geometry || (indexed_geometry && m_previous_geometry);
+    m_previous_original = original;
+    m_previous_actor = actor;
+    m_previous_geometry = indexed_geometry;
+    m_observed_absent_actor = !actor;
+    return {actor_ready, geometry_ready};
+  }
+
+private:
+  void ResetReadiness()
+  {
+    m_previous_actor = 0;
+    m_previous_original = 0;
+    m_previous_geometry = false;
+    m_observed_absent_actor = false;
+  }
+
+  RoomTransition m_room;
+  Phase m_phase = Phase::Waiting;
+  std::uint32_t m_entry_original = 0;
+  std::uint32_t m_previous_original = 0;
+  std::uint32_t m_previous_actor = 0;
+  bool m_previous_geometry = false;
+  bool m_observed_absent_actor = false;
+  bool m_restoring = false;
+};
+}  // namespace twin_snakes

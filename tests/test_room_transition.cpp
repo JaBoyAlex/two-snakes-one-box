@@ -1,12 +1,14 @@
 #include "../src/room_transition.h"
+#include "../src/pose_capture_transition.h"
 
 #include <cstdio>
 #include <utility>
 
 using twin_snakes::RoomTransition;
+using twin_snakes::PoseCaptureTransition;
 using Event = RoomTransition::Event;
 
-int main()
+bool TestRoomTransition()
 {
   using namespace std::literals;
   RoomTransition transition;
@@ -34,15 +36,71 @@ int main()
     if (transition.Observe(name) != expected)
     {
       std::fprintf(stderr, "Unexpected transition at %.*s\n", static_cast<int>(name.size()), name.data());
-      return 1;
+      return false;
     }
   }
   transition.Reset();
   if (transition.Observe("area03b") != Event::EnteredGameplay)
-    return 1;
+    return false;
   transition.Reset();
   if (transition.Observe("demo02a") != Event::EnteredCutscene ||
       transition.Observe("area02a") != Event::ReturnedToGameplay)
-    return 1;
-  return 0;
+    return false;
+  return true;
+}
+
+bool TestPoseCaptureTransition()
+{
+  using Phase = PoseCaptureTransition::Phase;
+  PoseCaptureTransition capture;
+  constexpr std::uint32_t actor = 42;
+  capture.ObserveStage("area01a", 100);
+  if (capture.CurrentPhase() != Phase::InitialGameplay || !capture.IsGameplay("area01a") ||
+      capture.AfterTransition("area01a", 101))
+    return false;
+
+  capture.ObserveStage("demo02a", 103);
+  if (capture.CurrentPhase() != Phase::Cutscene || capture.IsGameplay("area01a"))
+    return false;
+
+  capture.ObserveStage("area02a", 115);
+  const auto first = capture.ObserveReadiness("area02a", 115, actor, true, true);
+  const auto next = capture.ObserveReadiness("area02a", 116, actor, true, true);
+  const auto ready = capture.ObserveReadiness("area02a", 117, actor, true, true);
+  if (first.actor || first.geometry || next.actor || next.geometry || !ready.actor || !ready.geometry)
+    return false;
+
+  // A later cutscene can reuse the stage name from the previous cut.
+  capture.ObserveStage("demo02a", 200);
+  capture.ObserveStage("area02a", 210);
+  const auto returned = capture.ObserveReadiness("area02a", 211, actor, true, true);
+  const auto skipped = capture.ObserveReadiness("area02a", 213, actor, true, true);
+  const auto different_actor = capture.ObserveReadiness("area02a", 214, actor + 1, true, true);
+  if (returned.actor || returned.geometry || skipped.actor || skipped.geometry ||
+      different_actor.actor || !different_actor.geometry)
+    return false;
+
+  capture.Restore();
+  capture.ObserveStage("area03a", 300);
+  if (capture.CurrentPhase() != Phase::GameplayAfterTransition || capture.IsGameplay("area02a"))
+    return false;
+  const auto restored = capture.ObserveReadiness("area03a", 301, actor, true, true, true);
+  const auto no_actor = capture.ObserveReadiness("area03a", 302, 0, true, false, true);
+  const auto first_actor = capture.ObserveReadiness("area03a", 303, actor, false, false, true);
+  const auto replaced_actor = capture.ObserveReadiness("area03a", 304, actor + 1, false, false, true);
+  if (restored.actor || restored.geometry || no_actor.actor || no_actor.geometry ||
+      !first_actor.actor || !first_actor.geometry || replaced_actor.actor)
+    return false;
+
+  capture.ObserveStage("area04a", 305);
+  return capture.CurrentPhase() == Phase::GameplayAfterTransition &&
+         !capture.AfterTransition("area04a", 305) && capture.AfterTransition("area04a", 306);
+}
+
+int main()
+{
+  if (TestRoomTransition() && TestPoseCaptureTransition())
+    return 0;
+  std::fputs("Room transition or pose capture readiness failed\n", stderr);
+  return 1;
 }

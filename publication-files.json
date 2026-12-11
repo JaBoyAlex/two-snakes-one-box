@@ -17,6 +17,7 @@
   "app/twin_snakes.py",
   "src/camera_cut_history.h",
   "src/launcher.cpp",
+  "src/pose_capture_transition.h",
   "src/room_transition.h",
   "scripts/bootstrap.py",
   "scripts/benchmark_boot.py",
