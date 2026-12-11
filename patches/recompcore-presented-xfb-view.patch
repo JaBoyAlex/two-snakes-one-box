@@ -21,7 +21,30 @@ diff --git a/Source/Core/VideoCommon/Present.h b/Source/Core/VideoCommon/Present
 diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
 --- a/Source/Core/VideoCommon/Present.cpp
 +++ b/Source/Core/VideoCommon/Present.cpp
-@@ -255,9 +255,20 @@
+@@ -172,6 +172,7 @@
+ 
+   PresentInfo present_info{
+       .present_count = m_present_count++,
++      .has_new_xfb = m_xfb_entry && !is_duplicate,
+       .emulated_timestamp = ticks,
+       .intended_present_time = presentation_time,
+   };
+@@ -229,12 +230,13 @@
+ 
+   const u64 ticks = m_next_swap_estimated_ticks;
+ 
+-  FetchXFB(xfb_addr, fb_width, fb_stride, fb_height, ticks);
++  const bool is_duplicate = FetchXFB(xfb_addr, fb_width, fb_stride, fb_height, ticks);
+ 
+   PresentInfo present_info{
+       .frame_count = m_frame_count++,
+       .present_count = m_present_count++,
+       .reason = PresentInfo::PresentReason::Immediate,
++      .has_new_xfb = m_xfb_entry && !is_duplicate,
+       .emulated_timestamp = ticks,
+       .intended_present_time = m_next_swap_estimated_time,
+   };
+@@ -255,9 +257,20 @@
    m_next_swap_estimated_time = host_time;
  }
  
@@ -43,7 +66,7 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
    {
      MathUtil::Rectangle<int> target_rect;
      switch (Config::Get(Config::GFX_FRAME_DUMPS_RESOLUTION_TYPE))
-@@ -274,10 +285,11 @@
+@@ -274,10 +287,11 @@
      }
      case FrameDumpResolutionType::XFBAspectRatioCorrectedResolution:
      {
@@ -57,7 +80,7 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
        const float draw_aspect_ratio = CalculateDrawAspectRatio(allow_stretch);
        auto [int_width, int_height] =
            FindClosestIntegerResolution(float_width, float_height, draw_aspect_ratio);
-@@ -286,7 +298,7 @@
+@@ -286,7 +300,7 @@
      }
      case FrameDumpResolutionType::XFBRawResolution:
      {
@@ -66,7 +89,7 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
        break;
      }
      }
-@@ -315,7 +327,7 @@
+@@ -315,7 +329,7 @@
  
      // TODO: any scaling done by this won't be gamma corrected,
      // we should either apply post processing as well, or port its gamma correction code
@@ -75,3 +98,16 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
                                       m_frame_count);
    }
  }
+diff --git a/Source/Core/VideoCommon/VideoEvents.h b/Source/Core/VideoCommon/VideoEvents.h
+--- a/Source/Core/VideoCommon/VideoEvents.h
++++ b/Source/Core/VideoCommon/VideoEvents.h
+@@ -32,6 +32,9 @@
+ 
+   // The frame is identical to the previous frame
+   PresentReason reason = PresentReason::Immediate;
++
++  // True when this event refers to a newly selected, nonblank external framebuffer.
++  bool has_new_xfb = false;
+ 
+   // The exact emulated time of the when real hardware would have presented this frame
+   u64 emulated_timestamp = 0;
