@@ -97,9 +97,29 @@ bool TestPoseCaptureTransition()
          !capture.AfterTransition("area04a", 305) && capture.AfterTransition("area04a", 306);
 }
 
+bool TestDirectRoomReturn()
+{
+  PoseCaptureTransition capture;
+  constexpr std::uint32_t actor = 42;
+  capture.ObserveStage("area02a", 0);
+  if (capture.ObserveStage("area04a", 585) != Event::ChangedRoom)
+    return false;
+  const auto first_hangar = capture.ObserveReadiness("area04a", 586, actor, true, true);
+  const auto settled_hangar = capture.ObserveReadiness("area04a", 587, actor, true, true);
+  if (first_hangar.actor || first_hangar.geometry || !settled_hangar.actor || !settled_hangar.geometry)
+    return false;
+
+  if (capture.ObserveStage("area02a", 1215) != Event::ChangedRoom || capture.IsGameplay("area04a"))
+    return false;
+  const auto first_heliport = capture.ObserveReadiness("area02a", 1216, actor, true, true);
+  const auto settled_heliport = capture.ObserveReadiness("area02a", 1217, actor, true, true);
+  return !first_heliport.actor && !first_heliport.geometry && settled_heliport.actor &&
+         settled_heliport.geometry;
+}
+
 int main()
 {
-  if (TestRoomTransition() && TestPoseCaptureTransition())
+  if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);
   return 1;
