@@ -18,6 +18,8 @@ int main()
       {"demo02a"sv, Event::EnteredCutscene},
       {"demo02a"sv, Event::None},
       {"area02a"sv, Event::ReturnedToGameplay},
+      {"demo02a"sv, Event::EnteredCutscene},
+      {"area02a"sv, Event::ReturnedToGameplay},
       {"area03b"sv, Event::ChangedRoom},
       {"movie01"sv, Event::None},
       {"area03A"sv, Event::None},
