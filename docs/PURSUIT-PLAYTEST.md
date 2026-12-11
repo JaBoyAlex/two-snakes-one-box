@@ -366,6 +366,16 @@ In a 165 Hz Windows display replay, the producer and compositor selected identic
 
 The two-core OpenGL run used the broader readiness checks, forced SSE2 texture comparison, both OpenGL stability patches and a warm shader cache. It reached 81.39 offscreen submissions/s at 100.33% game speed in the duct and 119.80 at 100.20% in Heliport. All 2,100 original hashes, both transitions, 1,977 player samples and 48.492 aligned seconds of DSP audio matched the earlier warm OpenGL replay. Both runners shut down normally with zero interpreter fallback. Earlier runs already reached 119.88 offscreen submissions/s after returning on this warm OpenGL route.
 
+### Resetting refresh timing after a save-state load
+
+A hidden-window pursuit replay paused before loading a nearby forward checkpoint. The guest jumped 383.65 ms. The producer carried its earlier clock projection across the load and assigned different slots from the compositor for the first two original frames. Both now use the current original's publication time to start a fresh projection on an explicit restore. The producer also declines both optional poses on the restored original.
+
+With the change, the 450.16 ms forward-load replay agreed on all 2,914 original slots. Extra draws resumed seven original frames and 115.23 ms after the load. After a 30-frame settling period the Vulkan producer and Direct3D 11 compositor delivered 164.45 submissions/s at 100.31% original game speed.
+
+The patched backward-load trial jumped 4.25 and 7.64 guest seconds backward and agreed on all 3,655 original slots. The same two workers resumed rendering after eight and five originals, with submission delays of 127.24 and 90.66 ms. The settled intervals reached 164.71 and 164.69 submissions/s at 100.51% and 100.31% game speed, respectively. Each load accepted new steering. Both Windows trials completed native shutdown with zero interpreter fallback. The hidden swap chain measured submissions.
+
+A separate forward-load pair enabled silent DSP capture. Both runs submitted 2,912 originals and applied the same fresh stick input after the load. The control disagreed on one refresh slot and the patched run agreed on all slots. All 800 common post-load originals matched by guest tick. Audio from 37.00 through 49.75 seconds of the control capture matched the patched capture sample for sample after alignment. The patched run resumed extra draws 133.30 ms after loading and sustained 163.50 submissions/s at 100.25% game speed in the settled interval.
+
 ### OpenGL program lifetime and first-visit timing
 
 An OpenGL cache lookup could acquire a program after its last owner began deleting it. The source patch removes the entry while holding the lookup mutex, then calls the driver to delete the program after releasing the mutex. A test compiled the pinned lookup and release methods with an OpenGL test double that held deletion open during a second thread's lookup. The original code returned the program being deleted. The patched code returned a new program in all 200 attempts and preserved the shared program when another owner still held a reference.

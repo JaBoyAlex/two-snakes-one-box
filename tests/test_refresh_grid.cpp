@@ -3,6 +3,7 @@
 #include <cstdint>
 
 using twin_snakes::NextOriginalSlot;
+using twin_snakes::ProjectOriginalDeadline;
 
 // Original frames arrive just short of every second refresh at 119.88 Hz.
 // They should still get two slots apiece, including one for an extra pose.
@@ -28,6 +29,16 @@ static_assert(NextOriginalSlot(50'000, 0, 165'000, 5) == 8);
 // A burst or backward clock change must not reuse an original's slot.
 static_assert(NextOriginalSlot(33'300, 0, 120'000, 4) == 5);
 static_assert(NextOriginalSlot(10, 20, 165'000, 8) == 9);
+
+static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 16'683, 0, false) == 55'683);
+static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 2'000, 0, false) == 53'939);
+// A short forward load or a reload at the same tick starts a fresh projection.
+static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 2'000, 0, true) == 60'000);
+static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 0, 0, true) == 60'000);
+static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 0, 2'000, false) == 60'000);
+static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 90'000, 0, false) == 60'000);
+constexpr auto after_load = ProjectOriginalDeadline(99'000, 6'061, 40'000, 20'000, 0, true);
+static_assert(NextOriginalSlot(after_load, 0, 165'000, 14) == 16);
 
 int main()
 {
