@@ -400,6 +400,20 @@ The OpenGL comparison reached 108.14 submissions/s with 48 missing midpoints in 
 
 In the hidden-window Vulkan pursuit replay on two cores, a short forward save-state load held extras at the restore and resumed them six originals later. The producer and compositor agreed on all 2,922 original slots. The restored game applied fresh stick input, submitted 804 originals and 772 extras after the load, and recorded 118.9 FPS across seven late samples before clean shutdown.
 
+### Using the producer's refresh plan
+
+The preview producer now computes the slot and worker budget together in the shared source scheduler. It publishes both before the original becomes available. The compositor takes the slot from that record in the fixed-grid profile with a worker budget. It can also hold extra draws immediately when the producer reports slow guest timing. If the record is unavailable, the compositor schedules the original locally and withholds the extra draw for that interval.
+
+The two-core Direct3D 11 replay used the producer plan for all 2,100 originals and returned to 119.88 offscreen submissions/s at 99.97% game speed after the workload. It held 89 extra intervals on the producer's game-speed signal. Against the earlier preview with a separate compositor schedule, all original image hashes, both room-change ticks, 12 sampled extra hashes, 1,963 player samples and 48.282 seconds of aligned DSP audio matched. Both runs reported native dispatch and zero interpreter fallback.
+
+The OpenGL replay ignored the producer's plan for original 1,900 to exercise the local fallback. It submitted that original in order, withheld its midpoint, and used the producer plan and rendered the next midpoint at original 1,901. All other originals used the producer's slot. The settled window delivered 119.63 offscreen submissions/s at 99.98% game speed with exactly one omitted midpoint. All 2,100 original image hashes, both transition ticks, 12 sampled extra hashes, 1,960 player samples and 48.215 seconds of aligned DSP audio matched the earlier run using a separate schedule.
+
+The 165 Hz hidden-window Vulkan pursuit replay used the producer plan for all 2,913 originals with two pose workers. It resumed extra draws seven originals after a short forward save-state load, accepted fresh controller input and reported 164.3 FPS across seven late samples. The runner shut down normally.
+
+A 138.25 ms OpenGL submission gap in the missing-plan replay occurred immediately after a 133.96 ms submission call on a frame selected for raw pixel capture. The producer supplied the next original only 12.11 ms later. With raw pixel capture disabled and frame hashes still collected, a separate repeat had a 50.07 ms longest gap under load and an 8.93 ms longest gap after load. It recovered to 119.88 submissions/s and matched all 2,100 originals and 48.215 seconds of aligned DSP audio against the missing-plan replay. The two-core guest clock still dipped under load.
+
+The repeat with raw capture enabled recorded 157.02 ms of GPU readback and 0.54 ms of file output for one original. A separate pose pixel check took most of a 176.11 ms submission call. These readbacks run in the offscreen verifier. The pair matched all 2,100 original images, both transition ticks, 13 sampled extra hashes, 1,975 player samples and 48.465 aligned seconds of audio. Measure submission pacing without raw captures or pose readback audits, and use the audited replays to check image correctness.
+
 ### OpenGL program lifetime and first-visit timing
 
 An OpenGL cache lookup could acquire a program after its last owner began deleting it. The source patch removes the entry while holding the lookup mutex, then calls the driver to delete the program after releasing the mutex. A test compiled the pinned lookup and release methods with an OpenGL test double that held deletion open during a second thread's lookup. The original code returned the program being deleted. The patched code returned a new program in all 200 attempts and preserved the shared program when another owner still held a reference.

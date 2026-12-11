@@ -1,0 +1,104 @@
+#pragma once
+
+#include "guest_speed_guard.h"
+#include "refresh_grid.h"
+
+#include <algorithm>
+#include <cstdint>
+
+namespace twin_snakes
+{
+struct PoseFramePlan
+{
+  static constexpr std::uint8_t ExtraLanes = (1u << 1) | (1u << 2);
+  static constexpr std::uint8_t SlowGuest = 1u << 3;
+
+  std::uint64_t slot = 0;
+  std::uint8_t flags = 0;
+
+  constexpr bool UnderPressure() const { return (flags & SlowGuest) != 0; }
+  constexpr bool Excludes(unsigned lane) const
+  {
+    return lane >= 1 && lane <= 2 && (flags & (1u << lane)) != 0;
+  }
+};
+
+// One producer plans successive original frames. Workers and the presenter can use the same plan.
+class PoseFrameSchedule
+{
+public:
+  struct Config
+  {
+    std::uint64_t refresh_millihertz;
+    std::uint64_t reserve_us;
+    bool single_pose;
+    bool prefer_doubled;
+    bool protect_guest_speed;
+  };
+
+  constexpr explicit PoseFrameSchedule(Config config) : m_config(config) {}
+
+  constexpr PoseFramePlan Plan(std::uint64_t source_us, std::uint64_t tick, bool restored_clock)
+  {
+    if (!m_config.refresh_millihertz)
+      return {0, PoseFramePlan::ExtraLanes};
+
+    constexpr std::uint64_t guest_ticks_per_us = 486;
+    const auto rate = m_config.refresh_millihertz;
+    const auto advance_us = std::min(m_config.reserve_us / 2, (RefreshUnits + rate - 1) / rate);
+    const auto published_us = source_us + m_config.reserve_us;
+    const bool discontinuity = restored_clock || (m_started && tick < m_previous_tick);
+    std::uint64_t projected_us = published_us;
+    std::uint64_t slot = 0;
+    std::uint8_t flags = 0;
+
+    if (m_started)
+    {
+      const auto guest_us = tick / guest_ticks_per_us;
+      const auto previous_guest_us = m_previous_tick / guest_ticks_per_us;
+      projected_us = ProjectOriginalDeadline(published_us, advance_us, m_previous_projected_us,
+                                             guest_us, previous_guest_us, discontinuity);
+      if (m_config.single_pose && m_config.prefer_doubled)
+      {
+        slot = NextDoubledOriginalSlot(projected_us, published_us, advance_us, m_origin_us, rate,
+                                       m_previous_slot,
+                                       discontinuity ? 0 : guest_us - previous_guest_us);
+      }
+      else
+      {
+        slot = NextOriginalSlot(projected_us, m_origin_us, rate, m_previous_slot);
+      }
+
+      const auto slots = slot - m_previous_slot;
+      if (slots == 1)
+        flags = PoseFramePlan::ExtraLanes;
+      else if (slots == 2 && !m_config.single_pose)
+        flags = 1u << 1;
+    }
+    else
+    {
+      m_origin_us = published_us;
+      m_started = true;
+    }
+
+    if (discontinuity)
+      flags |= PoseFramePlan::ExtraLanes;
+    if (m_config.protect_guest_speed && m_guest_speed.Observe(source_us, tick, discontinuity))
+      flags |= PoseFramePlan::ExtraLanes | PoseFramePlan::SlowGuest;
+
+    m_previous_projected_us = projected_us;
+    m_previous_tick = tick;
+    m_previous_slot = slot;
+    return {slot, flags};
+  }
+
+private:
+  Config m_config;
+  GuestSpeedGuard m_guest_speed;
+  std::uint64_t m_origin_us = 0;
+  std::uint64_t m_previous_projected_us = 0;
+  std::uint64_t m_previous_tick = 0;
+  std::uint64_t m_previous_slot = 0;
+  bool m_started = false;
+};
+}  // namespace twin_snakes

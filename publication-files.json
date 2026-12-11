@@ -19,6 +19,7 @@
   "src/guest_speed_guard.h",
   "src/launcher.cpp",
   "src/pose_capture_transition.h",
+  "src/pose_frame_schedule.h",
   "src/refresh_grid.h",
   "src/room_transition.h",
   "scripts/bootstrap.py",
