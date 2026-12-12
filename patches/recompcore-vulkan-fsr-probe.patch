@@ -483,7 +483,7 @@ diff --git a/Source/Core/VideoCommon/DisplayFunctions.inc b/Source/Core/VideoCom
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/DisplayFunctions.inc
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,127 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +bool DisplayCopyRequested()
@@ -494,7 +494,9 @@ new file mode 100644
 +
 +bool DisplayBlitRequested()
 +{
-+  static const bool enabled = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_DISPLAY_BLIT") != nullptr;
++  static const bool enabled = !FsrProbe::LivePresentation() &&
++                              (FsrProbe::OutputDirectory() ||
++                               std::getenv("TSB_PRIVATE_DISPLAY_BLIT") != nullptr);
 +  return enabled;
 +}
 +
@@ -549,8 +551,14 @@ new file mode 100644
 +void PublishDisplayCopy(const std::shared_ptr<TCacheEntry>& entry, DisplayCopy&& key,
 +                        std::unique_ptr<AbstractTexture> alternate)
 +{
-+  auto native_capture = DisplayPass::RecordReadback(*entry->texture);
-+  auto alt_capture = alternate ? DisplayPass::RecordReadback(*alternate) : nullptr;
++  std::unique_ptr<AbstractStagingTexture> native_capture;
++  std::unique_ptr<AbstractStagingTexture> alt_capture;
++  if (!FsrProbe::LivePresentation())
++  {
++    native_capture = DisplayPass::RecordReadback(*entry->texture);
++    if (alternate)
++      alt_capture = DisplayPass::RecordReadback(*alternate);
++  }
 +  key.composed.reset();
 +  std::fprintf(stderr, "[GPU XFB] published frame=%u id=%llu addr=%08x stride=%u alternate=%d\n",
 +               key.frame, static_cast<unsigned long long>(entry->id), key.address, key.stride,
@@ -591,6 +599,10 @@ new file mode 100644
 +      SaveTexture(*ready->alternate_capture, base.string() + "-source-fsr-xfb.rgba");
 +      ready->alternate_capture.reset();
 +    }
++  }
++  if (!ready->selected)
++  {
++    ready->selected = true;
 +    std::fprintf(stderr, "[GPU XFB] presenter selected frame=%u id=%llu source=%s size=%ux%u\n",
 +                 key.frame, static_cast<unsigned long long>(entry->id),
 +                 ready->alternate ? "composed" : "native",
@@ -603,7 +615,7 @@ diff --git a/Source/Core/VideoCommon/DisplayState.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/DisplayState.inc
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,29 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace DisplayPass
@@ -616,6 +628,7 @@ new file mode 100644
 +  std::unique_ptr<AbstractTexture> alternate;
 +  std::unique_ptr<AbstractStagingTexture> native_capture;
 +  std::unique_ptr<AbstractStagingTexture> alternate_capture;
++  bool selected = false;
 +  bool blit_captured = false;
 +};
 +
@@ -772,7 +785,7 @@ diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/EpisodeGuard.inc
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,266 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace Episode
@@ -939,8 +952,9 @@ new file mode 100644
 +  admission.start_view = view;
 +  admission.start_tick = tick;
 +  admission.started = true;
-+  admission.admitted = SupportedRoom(room) && view.has_value() && tick >= FirstAuditTick() && admission.room_samples < RoomSamples() &&
-+                        probe.Enabled() && FsrAudit::Enabled();
++  admission.admitted = SupportedRoom(room) && view.has_value() && tick >= FirstAuditTick() &&
++                       (FsrProbe::LivePresentation() || admission.room_samples < RoomSamples()) &&
++                       probe.Enabled() && FsrAudit::Enabled();
 +  admission.first_event = event;
 +  // The first picture after a discontinuity still renders at guest pixel centers.
 +  FsrAudit::SetJitterFrame(probe.xfb_index, admission.admitted && !event);
@@ -993,7 +1007,7 @@ new file mode 100644
 +  if (finish)
 +  {
 +    auto composed = HudPass::Finish(true);
-+    if (!composed || !ExportScene("final"))
++    if (!composed || (!FsrProbe::LivePresentation() && !ExportScene("final")))
 +      throw std::runtime_error("Could not audit the complete temporal frame");
 +    DisplayPass::pending = DisplayCopy{std::move(composed), probe.directory, probe.xfb_index,
 +                                       bpmem.copyTexDest << 5, bpmem.copyDestStride << 5,
@@ -1042,11 +1056,13 @@ diff --git a/Source/Core/VideoCommon/FsrAudit.h b/Source/Core/VideoCommon/FsrAud
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/FsrAudit.h
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,22 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#pragma once
 +#include <array>
++#include <memory>
++class AbstractPipeline;
 +class AbstractTexture;
 +
 +namespace FsrAudit
@@ -1059,15 +1075,15 @@ new file mode 100644
 +struct RenderedScene;
 +RenderedScene Dispatch(AbstractTexture& color, AbstractTexture& depth, AbstractTexture& motion,
 +              const char* path, bool sliced_history);
++void RetainPipeline(std::unique_ptr<AbstractPipeline> pipeline);
 +void Invalidate();
 +void Shutdown();
 +}
 diff --git a/Source/Core/VideoCommon/FsrAudit.inc b/Source/Core/VideoCommon/FsrAudit.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..554a3e1db9dc3b6613c6cc986be645ba990fe5c7
 --- /dev/null
 +++ b/Source/Core/VideoCommon/FsrAudit.inc
-@@ -0,0 +1,531 @@
+@@ -0,0 +1,546 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "FsrAudit.h"
@@ -1080,6 +1096,7 @@ index 0000000000000000000000000000000000000000..554a3e1db9dc3b6613c6cc986be645ba
 +#include <cmath>
 +#include <cstdio>
 +#include <cstdlib>
++#include <deque>
 +#include <fstream>
 +#include <limits>
 +#include <stdexcept>
@@ -1130,6 +1147,7 @@ index 0000000000000000000000000000000000000000..554a3e1db9dc3b6613c6cc986be645ba
 +};
 +
 +AuditState state;
++std::deque<std::pair<u64, std::unique_ptr<AbstractPipeline>>> pending_pipelines;
 +
 +bool EnabledInternal()
 +{
@@ -1353,7 +1371,6 @@ index 0000000000000000000000000000000000000000..554a3e1db9dc3b6613c6cc986be645ba
 +{
 +  std::unique_ptr<AbstractTexture> texture;
 +  std::unique_ptr<AbstractFramebuffer> target;
-+  std::unique_ptr<AbstractPipeline> pipeline;
 +};
 +
 +DepthInput NormalizeDepth(AbstractTexture& source, float scale)
@@ -1404,7 +1421,8 @@ index 0000000000000000000000000000000000000000..554a3e1db9dc3b6613c6cc986be645ba
 +  g_gfx->SetSamplerState(0, RenderState::GetPointSamplerState());
 +  g_gfx->Draw(0, 3);
 +  g_gfx->EndUtilityDrawing();
-+  return {std::move(depth), std::move(target), std::move(pipeline)};
++  RetainPipeline(std::move(pipeline));
++  return {std::move(depth), std::move(target)};
 +}
 +
 +void Save(AbstractTexture& texture, const char* path)
@@ -1582,6 +1600,17 @@ index 0000000000000000000000000000000000000000..554a3e1db9dc3b6613c6cc986be645ba
 +  return {std::move(output), std::move(normalized_depth)};
 +}
 +
++void RetainPipeline(std::unique_ptr<AbstractPipeline> pipeline)
++{
++  // These utility pipelines are recorded synchronously on the Vulkan graphics thread.
++  // Keep them until the command buffers that reference them finish executing.
++  auto& commands = *Vulkan::g_command_buffer_mgr;
++  const u64 completed = commands.GetCompletedFenceCounter();
++  while (!pending_pipelines.empty() && pending_pipelines.front().first <= completed)
++    pending_pipelines.pop_front();
++  pending_pipelines.emplace_back(commands.GetCurrentFenceCounter(), std::move(pipeline));
++}
++
 +void Invalidate()
 +{
 +  state.first_or_reset = true;
@@ -1590,9 +1619,11 @@ index 0000000000000000000000000000000000000000..554a3e1db9dc3b6613c6cc986be645ba
 +void Shutdown()
 +{
 +  DlssProbe::Shutdown();
++  if (state.context || !pending_pipelines.empty())
++    Vulkan::VKGfx::GetInstance()->ExecuteCommandBuffer(false, true);
++  pending_pipelines.clear();
 +  if (!state.context)
 +    return;
-+  Vulkan::VKGfx::GetInstance()->ExecuteCommandBuffer(false, true);
 +  const auto result = ffxDestroyContext(&state.context, nullptr);
 +  std::fprintf(stderr, "[fsr audit] context destroy=%u\n", static_cast<unsigned>(result));
 +  state.context = nullptr;
@@ -1603,12 +1634,13 @@ diff --git a/Source/Core/VideoCommon/FsrProbeConfig.h b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/FsrProbeConfig.h
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,35 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#pragma once
 +
 +#include <cstdlib>
++#include <string_view>
 +
 +#include "Core/Config/ConfigManager.h"
 +#include "Core/System.h"
@@ -1619,6 +1651,15 @@ new file mode 100644
 +{
 +  static const auto* value = std::getenv("TWIN_SNAKES_FSR_PROBE_DIR");
 +  return value && *value ? value : nullptr;
++}
++
++inline bool LivePresentation()
++{
++  static const bool live = [] {
++    const auto* value = std::getenv("TWIN_SNAKES_FSR_PROBE_LIVE");
++    return OutputDirectory() && value && std::string_view(value) == "1";
++  }();
++  return live;
 +}
 +
 +inline bool SupportsGuest()
@@ -1667,10 +1708,9 @@ index 0000000000000000000000000000000000000000..4be8feb209cd43cc7195e5cc7a4272c3
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.inc b/Source/Core/VideoCommon/GpuHud.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b75596416d77da70ebec96363c13aef27f520345
 --- /dev/null
 +++ b/Source/Core/VideoCommon/GpuHud.inc
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,153 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace HudPass
@@ -1684,7 +1724,6 @@ index 0000000000000000000000000000000000000000..b75596416d77da70ebec96363c13aef2
 +  std::unique_ptr<AbstractTexture> color;
 +  std::unique_ptr<AbstractTexture> depth;
 +  std::unique_ptr<AbstractFramebuffer> framebuffer;
-+  std::unique_ptr<AbstractPipeline> seed_pipeline;
 +  std::unique_ptr<AbstractStagingTexture> pre_color;
 +  std::unique_ptr<AbstractStagingTexture> pre_depth;
 +  unsigned scale = 1;
@@ -1726,9 +1765,7 @@ index 0000000000000000000000000000000000000000..b75596416d77da70ebec96363c13aef2
 +                                   AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray);
 +  curr->color = g_gfx->CreateTexture(color_config, "Private same-frame HUD color");
 +  curr->depth = g_gfx->CreateTexture(depth_config, "Private same-frame HUD depth");
-+  curr->pre_color = g_gfx->CreateStagingTexture(StagingTextureType::Readback, color_config);
-+  curr->pre_depth = g_gfx->CreateStagingTexture(StagingTextureType::Readback, depth_config);
-+  if (!curr->color || !curr->depth || !curr->pre_color || !curr->pre_depth)
++  if (!curr->color || !curr->depth)
 +    throw std::runtime_error("Could not allocate same-frame HUD resources");
 +  curr->framebuffer = g_gfx->CreateFramebuffer(curr->color.get(), curr->depth.get());
 +  if (!curr->framebuffer)
@@ -1757,8 +1794,8 @@ index 0000000000000000000000000000000000000000..b75596416d77da70ebec96363c13aef2
 +  config.blending_state = RenderState::GetNoBlendingBlendState();
 +  config.framebuffer_state = manager.GetEFBFramebufferState();
 +  config.usage = AbstractPipelineUsage::Utility;
-+  curr->seed_pipeline = g_gfx->CreatePipeline(config);
-+  if (!curr->seed_pipeline)
++  auto seed_pipeline = g_gfx->CreatePipeline(config);
++  if (!seed_pipeline)
 +    throw std::runtime_error("Could not create same-frame HUD seeding pipeline");
 +
 +  g_gfx->BeginUtilityDrawing();
@@ -1767,7 +1804,7 @@ index 0000000000000000000000000000000000000000..b75596416d77da70ebec96363c13aef2
 +  curr->native_depth->FinishedRendering();
 +  g_gfx->SetAndDiscardFramebuffer(curr->framebuffer.get());
 +  g_gfx->SetViewportAndScissor(curr->framebuffer->GetRect());
-+  g_gfx->SetPipeline(curr->seed_pipeline.get());
++  g_gfx->SetPipeline(seed_pipeline.get());
 +  g_gfx->SetTexture(0, curr->result.output.get());
 +  g_gfx->SetTexture(1, curr->native_color.get());
 +  g_gfx->SetTexture(2, curr->native_depth.get());
@@ -1775,10 +1812,18 @@ index 0000000000000000000000000000000000000000..b75596416d77da70ebec96363c13aef2
 +    g_gfx->SetSamplerState(sampler, RenderState::GetPointSamplerState());
 +  g_gfx->Draw(0, 3);
 +  g_gfx->EndUtilityDrawing();
++  FsrAudit::RetainPipeline(std::move(seed_pipeline));
 +
-+  // Record both snapshots now and map them only after the overlay has drawn.
-+  curr->pre_color->CopyFromTexture(curr->color.get());
-+  curr->pre_depth->CopyFromTexture(curr->depth.get());
++  if (!FsrProbe::LivePresentation())
++  {
++    // Record both snapshots now and map them only after the overlay has drawn.
++    curr->pre_color = g_gfx->CreateStagingTexture(StagingTextureType::Readback, color_config);
++    curr->pre_depth = g_gfx->CreateStagingTexture(StagingTextureType::Readback, depth_config);
++    if (!curr->pre_color || !curr->pre_depth)
++      throw std::runtime_error("Could not allocate seeded HUD readback");
++    curr->pre_color->CopyFromTexture(curr->color.get());
++    curr->pre_depth->CopyFromTexture(curr->depth.get());
++  }
 +  frame = std::move(curr);
 +  std::fprintf(stderr, "[GPU HUD] same-frame color, depth and alpha seeded; no readback yet\n");
 +}
@@ -1796,19 +1841,24 @@ index 0000000000000000000000000000000000000000..b75596416d77da70ebec96363c13aef2
 +  }
 +  if (!curr->draws)
 +    throw std::runtime_error("No GX overlay draws reached the same-frame HUD target");
-+  auto final_color = g_gfx->CreateStagingTexture(StagingTextureType::Readback, curr->color->GetConfig());
-+  auto final_depth = g_gfx->CreateStagingTexture(StagingTextureType::Readback, curr->depth->GetConfig());
-+  if (!final_color || !final_depth)
-+    throw std::runtime_error("Could not allocate completed HUD readback");
-+  final_color->CopyFromTexture(curr->color.get());
-+  final_depth->CopyFromTexture(curr->depth.get());
++  if (curr->pre_color)
++  {
++    auto final_color =
++        g_gfx->CreateStagingTexture(StagingTextureType::Readback, curr->color->GetConfig());
++    auto final_depth =
++        g_gfx->CreateStagingTexture(StagingTextureType::Readback, curr->depth->GetConfig());
++    if (!final_color || !final_depth)
++      throw std::runtime_error("Could not allocate completed HUD readback");
++    final_color->CopyFromTexture(curr->color.get());
++    final_depth->CopyFromTexture(curr->depth.get());
 +
-+  const auto prefix = std::to_string(probe.xfb_index);
-+  SaveTexture(*curr->pre_color, probe.directory / (prefix + "-gpu-pre.rgba"));
-+  SaveTexture(*curr->pre_depth, probe.directory / (prefix + "-gpu-pre.depth"));
-+  SaveTexture(*final_color, probe.directory / (prefix + "-gpu-post.rgba"));
-+  SaveTexture(*final_depth, probe.directory / (prefix + "-gpu-post.depth"));
-+  FsrAudit::Save(*curr->result.output, (probe.directory / (prefix + "-before.fsr16")).string().c_str());
++    const auto prefix = std::to_string(probe.xfb_index);
++    SaveTexture(*curr->pre_color, probe.directory / (prefix + "-gpu-pre.rgba"));
++    SaveTexture(*curr->pre_depth, probe.directory / (prefix + "-gpu-pre.depth"));
++    SaveTexture(*final_color, probe.directory / (prefix + "-gpu-post.rgba"));
++    SaveTexture(*final_depth, probe.directory / (prefix + "-gpu-post.depth"));
++    FsrAudit::Save(*curr->result.output, (probe.directory / (prefix + "-before.fsr16")).string().c_str());
++  }
 +  std::fprintf(stderr, "[GPU HUD] frame=%u mirrored indexed draws=%u size=%ux%u\n",
 +               probe.xfb_index, curr->draws, curr->color->GetWidth(), curr->color->GetHeight());
 +  return std::move(curr->color);
@@ -2055,10 +2105,9 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
    if (m_onscreen_ui)
 diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoCommon/TemporalCapture.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5098f0618b61268f1da214fdefff05b6644574b6
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,510 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2121,7 +2170,8 @@ index 0000000000000000000000000000000000000000..5098f0618b61268f1da214fdefff05b6
 +
 +  bool Enabled() const
 +  {
-+    return !provider_failed && !directory.empty() && xfb_index < max_copies && g_backend_info.api_type == APIType::Vulkan;
++    return !provider_failed && !directory.empty() && g_backend_info.api_type == APIType::Vulkan &&
++           (FsrProbe::LivePresentation() || xfb_index < max_copies);
 +  }
 +
 +  std::filesystem::path directory;
@@ -2183,9 +2233,7 @@ index 0000000000000000000000000000000000000000..5098f0618b61268f1da214fdefff05b6
 +
 +  auto color = g_gfx->CreateTexture(color_config, "Private pre-HUD scene color");
 +  auto depth = g_gfx->CreateTexture(depth_config, "Private pre-HUD scene depth");
-+  auto color_readback = g_gfx->CreateStagingTexture(StagingTextureType::Readback, color_config);
-+  auto depth_readback = g_gfx->CreateStagingTexture(StagingTextureType::Readback, depth_config);
-+  if (!color || !depth || !color_readback || !depth_readback)
++  if (!color || !depth)
 +    return false;
 +  auto depth_target = g_gfx->CreateFramebuffer(depth.get(), nullptr);
 +  if (!depth_target)
@@ -2225,15 +2273,26 @@ index 0000000000000000000000000000000000000000..5098f0618b61268f1da214fdefff05b6
 +  g_gfx->SetSamplerState(0, RenderState::GetPointSamplerState());
 +  g_gfx->Draw(0, 3);
 +  g_gfx->EndUtilityDrawing();
++  FsrAudit::RetainPipeline(std::move(depth_copy));
 +
-+  color_readback->CopyFromTexture(color.get());
-+  depth_readback->CopyFromTexture(depth.get());
 +  const auto name = std::to_string(probe.xfb_index) + "-" + phase;
-+  SaveTexture(*color_readback, probe.directory / (name + ".rgba"));
-+  SaveTexture(*depth_readback, probe.directory / (name + ".depth"));
++  std::unique_ptr<AbstractStagingTexture> color_readback;
++  if (!FsrProbe::LivePresentation())
++  {
++    color_readback = g_gfx->CreateStagingTexture(StagingTextureType::Readback, color_config);
++    auto depth_readback = g_gfx->CreateStagingTexture(StagingTextureType::Readback, depth_config);
++    if (!color_readback || !depth_readback)
++      return false;
++    color_readback->CopyFromTexture(color.get());
++    depth_readback->CopyFromTexture(depth.get());
++    SaveTexture(*color_readback, probe.directory / (name + ".rgba"));
++    SaveTexture(*depth_readback, probe.directory / (name + ".depth"));
++  }
 +  if (before_hud)
 +  {
-+    auto motion = VulkanMotion::Capture(*depth, (probe.directory / (name + ".motion16")).string().c_str());
++    const auto motion_path = (probe.directory / (name + ".motion16")).string();
++    const auto* motion_destination = FsrProbe::LivePresentation() ? nullptr : motion_path.c_str();
++    auto motion = VulkanMotion::Capture(*depth, motion_destination);
 +    if (motion)
 +    {
 +      if (HudPass::Requested())
@@ -2248,7 +2307,7 @@ index 0000000000000000000000000000000000000000..5098f0618b61268f1da214fdefff05b6
 +      }
 +    }
 +  }
-+  if (color && std::string_view(phase) == "before")
++  if (color && color_readback && before_hud)
 +    ComposeHudFixture(manager, region, *color, *color_readback, name);
 +  std::fprintf(stderr, "[vulkan capture] copy=%u phase=%s width=%u height=%u\n",
 +               probe.xfb_index, phase, width, height);
@@ -2819,7 +2878,7 @@ diff --git a/Source/Core/VideoCommon/VulkanMotion.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/VulkanMotion.inc
-@@ -0,0 +1,415 @@
+@@ -0,0 +1,419 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "VulkanMotion.h"
@@ -2892,7 +2951,8 @@ new file mode 100644
 +    return value ? static_cast<unsigned>(std::strtoul(value, nullptr, 10)) : FsrProbe::OutputDirectory() ? 3u : 2u;
 +  }();
 +  return enabled && (!FsrProbe::OutputDirectory() || FsrProbe::SupportsGuest()) &&
-+         frame_index < limit && g_backend_info.api_type == APIType::Vulkan && g_framebuffer_manager;
++         (FsrProbe::LivePresentation() || frame_index < limit) &&
++         g_backend_info.api_type == APIType::Vulkan && g_framebuffer_manager;
 +}
 +
 +std::vector<Geometry> current;
@@ -3210,7 +3270,10 @@ new file mode 100644
 +    flush();
 +  }
 +  g_gfx->EndUtilityDrawing();
-+  Save(*image, destination);
++  for (auto& pipeline : pipelines)
++    FsrAudit::RetainPipeline(std::move(pipeline));
++  if (destination)
++    Save(*image, destination);
 +  std::fprintf(stderr, "[gpu motion] candidates=%zu paired=%u triangles=%u width=%u height=%u\n",
 +               current.size(), matched, emitted, width, height);
 +  return image;

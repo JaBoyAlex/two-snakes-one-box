@@ -1223,6 +1223,20 @@ The temporal camera fixture passed first-move, easing, reversal, acceleration, r
 
 The native fixture also verified continuity across different sample intervals. The rule treats a smaller step over a nearly halved interval as a discontinuity when the camera's distance per guest tick increases. A decelerating step across those same intervals keeps history.
 
+## December 12 windowed temporal playback
+
+The three-frame FSR capture mode reached the Windows presenter at 1,024 × 896 during the Dock steering route on llvmpipe. The isolated window replay completed 122 original display copies, 4,886,888 native dispatches and zero ordinary fallback steps. The three-frame audit ended while the original display path continued.
+
+In the existing RTX 3060 Ti Dock Super Resolution capture, the motion field covered 3,587 moving samples within the 4,650-pixel character mask. Reprojecting the prior picture reduced mean RGB error from 7.56 to 3.27 levels per channel. The adjacent stationary sample had no motion over the 0.1-pixel threshold. The HUD left the character mask unchanged in all three samples. [Moving character measurements](GRAPHICS-INTEGRATION.md#checking-motion-on-the-moving-character)
+
+The opt-in continuous preview keeps scene and HUD work on the GPU without exporting per-frame images. Removing the snapshot waits exposed utility pipelines that were destroyed while Vulkan still referenced them. The probe now retains those pipelines until their completion fences pass.
+
+On llvmpipe in a Windows window, the corrected replay selected 113 FSR 3.1 composites before loading the elevator and 12 after returning to the Dock. Both elevator cuts published original images. The presentation trace matched the first cut to the swapchain. The return was requested before the second cut reached the swapchain. FSR reset history on the first resumed frame. The run recorded 286 original copies, 283 successful Vulkan presents, zero validation warnings or errors and zero ordinary fallback steps. The preview generated no per-frame image files. A separate capture-mode replay on the same build still exported three complete samples.
+
+A second Dock replay waited for both elevator cuts to reach the swapchain before it returned to the Dock. It selected the original image at both cuts, made zero temporal dispatches in the elevator, and reset on the first resumed FSR frame. It presented 29 Dock composites before the cutscene and 12 after it. A Heliport steering replay delivered 91 FSR composites, each with 150 draws sampling mirrored texture feedback. Both windowed replays used the original guest clock and completed with zero ordinary fallback steps and zero Vulkan validation warnings or errors. Testing used an isolated software Vulkan adapter while stability tests used the RTX. The new preview still needs physical-GPU comparison in FSR, DLSS and DLAA modes.
+
+The 72 feature-branch source tests, native temporal camera fixture and RecompLauncher schema passed. The ordinary Windows QA archive still matched all 11,578 hashes and the byte-identical normal runner. The optional probe and its provider DLLs remained in ignored storage. The dry-run merge against stability commit `240cf67` passed 73 source tests and the manifest and source allowlist checks.
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.

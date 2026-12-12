@@ -70,6 +70,8 @@ try {
 }
 ```
 
+Set `TWIN_SNAKES_FSR_PROBE_LIVE=1` before that launch to preview consecutive eligible frames without exporting the per-frame images. Keep the capture directory configured for diagnostics and NVIDIA provider logs. The Dock and Heliport use temporal output when their scene and HUD checks pass. The original display path covers camera cuts and frames outside those checks. Unset `TWIN_SNAKES_FSR_PROBE_LIVE` to capture the three-frame audit again.
+
 #### Optional NVIDIA provider
 
 Add `--dlss-sdk PATH` to the probe build command, pointing to a local checkout of NVIDIA DLSS SDK 310.9.16. The builder checks the headers, x64 import library, signed release DLL and license against the digests in `dependencies.lock.json`. It stages the NVIDIA provider alongside the probe under `.local/runtime-dlss-probe`. [Pinned NVIDIA SDK](https://github.com/NVIDIA/DLSS/releases/tag/v310.9.16)
