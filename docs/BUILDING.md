@@ -200,6 +200,8 @@ On Windows, use **File → Controls** or **F3** in the game window. The dialog p
 
 Select a GameCube input and choose **Detect input**, or select a new input and click **Assign input**. **Clear input** removes the selected binding. **Save** writes the player mapping to user/Config/GCPadNew.ini and preserves saved mappings on other ports. Existing Dolphin PadProfile1 settings take precedence.
 
+The **WASD and mouse** preset uses the arrow keys for the D-pad and F for the right trigger. Select the preset again to apply its current defaults to a saved profile.
+
 The controls menu labels face buttons using the detected controller family. **Game Settings → Controls → Controller button icons** lets you override it. Standalone players can set prompt_style to auto, xbox, playstation, nintendo or gamecube in user/config.ini.
 
 Built-in Xbox, PlayStation and Nintendo icons replace four standalone face-button textures when those inputs are mapped to standard gamepad face buttons. The game also contains prompts baked into larger textures. The replacements refresh when automatic controller selection switches families or you save an in-game remap.
