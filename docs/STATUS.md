@@ -1021,4 +1021,16 @@ The stable release gate uses targeted gameplay checkpoints on the exact package.
 
 The late Disc 2 input replay reached pursuit progress 345. The ending, credits, score screen and cleared-game save remain unverified. The next combined package also needs clean-account RecompLauncher validation and the representative older-hardware checks in the roadmap. [Release checkpoint requirements](ROADMAP.md#2-gameplay-compatibility)
 
+## December 11 combined package installation
+
+The local dev.501 Windows archive combined the player features and FXAA with the optimization snapshot at 1b269c3. RecompLauncher beta 68's download, staging and install components verified all 11,577 indexed files from a loopback catalog and found Easy Setup. The installed package ran its manifest commands with an empty data folder and system-only PATH on the existing Windows account. Fresh setup took 171.0 seconds and repeat setup took 5.0 seconds. Reversed discs returned code 20. Both discs reached at least 80 offscreen Vulkan presents with native dispatch, zero interpreter fallback steps and normal shutdown.
+
+Changing one byte in the extracted Disc 2 gameplay module triggered repair with exit code 27. Easy Setup repaired the cache in 18.9 seconds, preserved the prepared record, graphics and controller settings, and a memory-card save, and then booted Disc 2 with native dispatch and zero interpreter fallback steps. The RecompLauncher managed-update component also upgraded an isolated dev.77 install, verified 11,577 installed files and preserved its prepared record, settings and two card saves byte for byte. The updated game booted both discs from isolated copies of the preserved caches, with 99 and 102 Vulkan presents at the original guest clock and zero interpreter fallback steps.
+
+The same dev.501 package also passed the story-door checkpoint on 1× Vulkan, mounted Disc 2 in-game, and drew 2,419 further frames after the Tower A swap check. Mei Ling created a new save, and a fresh Disc 2 process loaded it at story progress 209. Both sessions exited normally with native dispatch and zero interpreter fallback steps. Both card files remained byte-identical through restart.
+
+Two longer dev.501 runs restored the late Disc 2 checkpoint at pursuit progress 345 with 57 of 100 life. Held fire and screenshot-guided aiming both reached zero life while story progress remained at 345. Both exited normally with native dispatch and zero interpreter fallback steps. The ending, credits and cleared-game save remain open.
+
+The source checks passed all 71 Python tests, the manifest schema and the publication allowlist. The Windows guest-speed guard test also built and passed. The independent clean Windows account, desktop and Big Picture flows, and physical older-hardware checks remain open. [Installation gate](ROADMAP.md#3-easy-installation)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
