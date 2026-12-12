@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -11,10 +12,49 @@ from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from bootstrap import prepare_windows_tools
 import build_runtime
+import package_windows
 from package_windows import check_package_tree, copy_game_runtime, generate_d3d_shader_seed
 
 
 class PackageWindowsTests(unittest.TestCase):
+    def test_discord_application_id_is_optional_and_indexed(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = root / 'runtime'
+            tools = root / 'tools'
+            crt = root / 'crt'
+            stages = root / 'stages'
+            launcher = root / 'TwinSnakes.exe'
+            inputs = [launcher, *(runtime / name for name in
+                                  ('moderngekko-run.exe', 'dolrecomp.exe', 'dolphin-tool.exe')),
+                      *(crt / name for name in package_windows.VC_FILES),
+                      *(tools / name for name in
+                        ('python/python.exe', 'python/LICENSE.txt', 'cmake/bin/cmake.exe',
+                         'cmake/doc/cmake/LICENSE.rst', 'ninja/ninja.exe', 'ninja/COPYING',
+                         'llvm-mingw/bin/clang.exe', 'llvm-mingw/LICENSE.TXT'))]
+            for file in inputs:
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+
+            args = ['package_windows.py', '--runtime', str(runtime), '--launcher', str(launcher),
+                    '--tools', str(tools), '--vc-runtime-dir', str(crt), '--staging-root', str(stages),
+                    '--stage-only']
+            relative = 'app/discord-application-id.txt'
+            client_id = '123456789012345678'
+            for version, options in [('1.0.0', []), ('1.0.1', ['--discord-application-id', client_id])]:
+                with patch.object(sys, 'argv', args + ['--version', version] + options), \
+                     patch('package_windows.subprocess.run'):
+                    package_windows.main()
+                stage = stages / version
+                manifest = json.loads((stage / 'package-files.json').read_text(encoding='utf-8'))
+                if options:
+                    data = (stage / relative).read_bytes()
+                    self.assertEqual(data, client_id.encode('ascii') + b'\n')
+                    self.assertEqual(manifest[relative], hashlib.sha256(data).hexdigest())
+                else:
+                    self.assertFalse((stage / relative).exists())
+                    self.assertNotIn(relative, manifest)
+
     def test_shader_seed_keeps_only_generic_cache_files(self):
         models = {'11.0': '', '10.1': 'sm41-', '10.0': 'sm40-'}
         for highest_level, requested in [('11.0', ['10.1', '10.0']), ('10.1', ['10.0']), ('10.0', [])]:

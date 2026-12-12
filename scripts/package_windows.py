@@ -107,6 +107,8 @@ def main():
     parser.add_argument('--staging-root', type=Path, default=ROOT / '.local/packages',
                         help='Directory where the versioned build folder is staged')
     parser.add_argument('--version', default='0.1.0-dev')
+    parser.add_argument('--discord-application-id', metavar='ID',
+                        help='Bundle the public Application ID registered for this game')
     parser.add_argument('--stage-only', action='store_true',
                         help='Prepare a local RecompLauncher build folder without creating an archive')
     parser.add_argument('--seed-d3d-shaders', action='store_true',
@@ -114,6 +116,8 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?', args.version):
         parser.error('--version must be a version such as 0.1.0-dev')
+    if args.discord_application_id is not None and not re.fullmatch(r'[1-9][0-9]{16,19}', args.discord_application_id):
+        parser.error('--discord-application-id must be the numeric ID from the Discord Developer Portal')
     vc_runtime = args.vc_runtime_dir
     if vc_runtime is None and os.environ.get('VCToolsRedistDir'):
         vc_runtime = Path(os.environ['VCToolsRedistDir']) / 'x64/Microsoft.VC143.CRT'
@@ -140,6 +144,9 @@ def main():
         destination = stage / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, destination)
+    if args.discord_application_id is not None:
+        (stage / 'app/discord-application-id.txt').write_text(
+            args.discord_application_id + '\n', encoding='ascii', newline='\n')
     shutil.copytree(ROOT / 'docs', stage / 'docs')
     shutil.copy2(args.launcher, stage / 'TwinSnakes.exe')
     builds = json.loads((ROOT / 'supported-builds.json').read_text(encoding='utf-8'))['builds']

@@ -48,6 +48,29 @@ class DiscordPresenceTests(unittest.TestCase):
             self.assertEqual(settings['backend'], 'Vulkan')
             self.assertEqual(discord_presence.application_id(settings), '123456789012345678')
 
+    def test_package_id_supports_opt_in_and_profile_override(self):
+        with TemporaryDirectory() as base:
+            root = Path(base)
+            config = root / 'user/config.ini'
+            bundled = root / 'discord-application-id.txt'
+            bundled_id = '123456789012345678'
+            override_id = '987654321098765432'
+            bundled.write_text(bundled_id + '\n', encoding='ascii')
+            with patch.object(discord_presence, 'PACKAGED_APPLICATION_ID', bundled):
+                self.assertIsNone(discord_presence.application_id({}))
+                twin_snakes.configure_presence(config, client_id=None, enabled=True)
+                settings = twin_snakes.read_player_settings(config.read_text(encoding='utf-8'))
+                self.assertEqual(discord_presence.application_id(settings), bundled_id)
+                self.assertNotIn('discord_application_id', settings)
+                twin_snakes.configure_presence(config, client_id=override_id, enabled=None)
+                settings = twin_snakes.read_player_settings(config.read_text(encoding='utf-8'))
+                self.assertEqual(discord_presence.application_id(settings), override_id)
+                self.assertIsNone(discord_presence.application_id(
+                    settings | {'discord_application_id': 'invalid'}))
+                twin_snakes.configure_presence(config, client_id=None, enabled=False)
+                settings = twin_snakes.read_player_settings(config.read_text(encoding='utf-8'))
+                self.assertIsNone(discord_presence.application_id(settings))
+
     def test_ipc_waits_for_ready_echoes_ping_and_clears_activity(self):
         class Pipe:
             def __init__(self):

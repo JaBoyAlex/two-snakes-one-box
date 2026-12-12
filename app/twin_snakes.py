@@ -534,7 +534,7 @@ def read_prompt_style(data):
 
 
 def configure_presence(config, *, client_id, enabled):
-    if client_id is not None and not re.fullmatch(r'[1-9][0-9]{16,19}', client_id):
+    if client_id is not None and not discord_presence.valid_application_id(client_id):
         raise SetupError('Use the numeric Application ID from the Discord Developer Portal.')
     config.parent.mkdir(parents=True, exist_ok=True)
     previous = config.read_text(encoding='utf-8-sig') if config.is_file() else DEFAULT_PLAYER_CONFIG
@@ -542,8 +542,8 @@ def configure_presence(config, *, client_id, enabled):
     if client_id is not None:
         changes['discord_application_id'] = client_id
     if enabled is not None:
-        if enabled and client_id is None and not re.fullmatch(
-                r'[1-9][0-9]{16,19}', read_player_settings(previous).get('discord_application_id', '')):
+        if enabled and not discord_presence.configured_application_id(
+                read_player_settings(previous) | changes):
             raise SetupError('Set a Discord Application ID with --discord-application-id first.')
         changes['discord_presence'] = 'true' if enabled else 'false'
     retained = [line for line in previous.splitlines()

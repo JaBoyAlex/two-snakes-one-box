@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import json
 import os
+from pathlib import Path
 import re
 import struct
 from threading import Event, Thread
@@ -9,11 +10,27 @@ import time
 import uuid
 
 
-def application_id(settings):
+PACKAGED_APPLICATION_ID = Path(__file__).with_name('discord-application-id.txt')
+
+
+def valid_application_id(value):
+    return bool(re.fullmatch(r'[1-9][0-9]{16,19}', value))
+
+
+def configured_application_id(settings):
     value = settings.get('discord_application_id', '').strip()
+    if not value:
+        try:
+            value = PACKAGED_APPLICATION_ID.read_text(encoding='ascii').strip()
+        except (OSError, UnicodeError):
+            return None
+    return value if valid_application_id(value) else None
+
+
+def application_id(settings):
     if settings.get('discord_presence', '').strip().lower() not in {'true', '1', 'on'}:
         return None
-    return value if re.fullmatch(r'[1-9][0-9]{16,19}', value) else None
+    return configured_application_id(settings)
 
 
 def packet(opcode, body):
