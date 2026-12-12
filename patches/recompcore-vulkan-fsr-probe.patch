@@ -96,8 +96,6 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBacke
  void VKGfx::DrawIndexed(u32 base_index, u32 num_indices, u32 base_vertex)
  {
 -  if (!StateTracker::GetInstance()->Bind())
--    return;
--
 +  auto* tracker = StateTracker::GetInstance();
 +  auto* original = m_current_framebuffer;
 +  const auto* pipeline = tracker->GetPipeline();
@@ -127,8 +125,8 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBacke
 +      TemporalCapture::InvalidateAuxiliaryScene("original GX bind failed");
 +    return;
 +  }
-   vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
-                    base_vertex, 0);
++  vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
++                   base_vertex, 0);
 +  if (jittered)
 +  {
 +    SetFramebuffer(jittered);
@@ -147,7 +145,8 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBacke
 +    SetFramebuffer(original);
 +    return;
 +  }
-+  auto* alternate = TemporalCapture::AlternateHudFramebuffer();
++  unsigned scale = 1;
++  auto* alternate = TemporalCapture::AlternateHudFramebuffer(scale);
 +  if (!alternate || m_current_framebuffer != g_framebuffer_manager->GetEFBFramebuffer())
 +    return;
 +
@@ -155,33 +154,32 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBacke
 +    throw std::runtime_error("HUD mirroring would also repeat a guest bounding-box write");
 +
 +  auto viewport = last_native_viewport;
-+  // The uploaded GX constants use the 1x raster's pixel center. Halving that
-+  // correction in the 2x viewport is equivalent to shifting its origin.
++  // Counter the additional pixel-center offset from scaling the GX viewport.
 +  constexpr float correction = 7.0f / 12.0f - 0.5f;
-+  const float shift = g_ActiveConfig.UseVertexRounding() ? 0.0f : correction;
-+  viewport.x = viewport.x * 2 + shift;
-+  viewport.y = viewport.y * 2 + shift;
-+  viewport.width *= 2;
-+  viewport.height *= 2;
++  const float shift = g_ActiveConfig.UseVertexRounding() ? 0.0f : (scale - 1) * correction;
++  viewport.x = viewport.x * scale + shift;
++  viewport.y = viewport.y * scale + shift;
++  viewport.width *= scale;
++  viewport.height *= scale;
 +  auto scissor = last_native_scissor;
-+  scissor.offset.x *= 2;
-+  scissor.offset.y *= 2;
++  scissor.offset.x *= static_cast<s32>(scale);
++  scissor.offset.y *= static_cast<s32>(scale);
 +  const u32 x = static_cast<u32>(scissor.offset.x);
 +  const u32 y = static_cast<u32>(scissor.offset.y);
 +  if (x >= alternate->GetWidth() || y >= alternate->GetHeight())
 +    return;
-+  scissor.extent.width = std::min(scissor.extent.width * 2, alternate->GetWidth() - x);
-+  scissor.extent.height = std::min(scissor.extent.height * 2, alternate->GetHeight() - y);
++  scissor.extent.width = std::min(scissor.extent.width * scale, alternate->GetWidth() - x);
++  scissor.extent.height = std::min(scissor.extent.height * scale, alternate->GetHeight() - y);
 +  if (!scissor.extent.width || !scissor.extent.height)
-+    return;
-+
+     return;
+ 
 +  SetFramebuffer(alternate);
 +  tracker->SetViewport(viewport);
 +  tracker->SetScissor(scissor);
 +  if (!tracker->Bind())
 +    throw std::runtime_error("Could not bind alternate game HUD draw");
-+  vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
-+                   base_vertex, 0);
+   vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
+                    base_vertex, 0);
 +  TemporalCapture::RecordMirroredDraw();
 +  SetFramebuffer(original);
 +  tracker->SetViewport(last_native_viewport);
@@ -1590,6 +1588,7 @@ new file mode 100644
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.h b/Source/Core/VideoCommon/GpuHud.h
 new file mode 100644
+index 0000000000000000000000000000000000000000..2b76eed155773cdafcf3eb75b59e48249a3dcbbb
 --- /dev/null
 +++ b/Source/Core/VideoCommon/GpuHud.h
 @@ -0,0 +1,20 @@
@@ -1605,7 +1604,7 @@ new file mode 100644
 +
 +namespace TemporalCapture
 +{
-+AbstractFramebuffer* AlternateHudFramebuffer();
++AbstractFramebuffer* AlternateHudFramebuffer(unsigned& scale);
 +void RecordMirroredDraw();
 +void DiscardGpuHud();
 +bool IsolatedJitterRequested();
@@ -1615,9 +1614,10 @@ new file mode 100644
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.inc b/Source/Core/VideoCommon/GpuHud.inc
 new file mode 100644
+index 0000000000000000000000000000000000000000..b75596416d77da70ebec96363c13aef27f520345
 --- /dev/null
 +++ b/Source/Core/VideoCommon/GpuHud.inc
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,143 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace HudPass
@@ -1634,6 +1634,7 @@ new file mode 100644
 +  std::unique_ptr<AbstractPipeline> seed_pipeline;
 +  std::unique_ptr<AbstractStagingTexture> pre_color;
 +  std::unique_ptr<AbstractStagingTexture> pre_depth;
++  unsigned scale = 1;
 +  unsigned draws = 0;
 +};
 +
@@ -1662,6 +1663,10 @@ new file mode 100644
 +  curr->motion = std::move(motion);
 +  const u32 w = curr->result.output->GetWidth();
 +  const u32 h = curr->result.output->GetHeight();
++  curr->scale = w / curr->native_color->GetWidth();
++  if (curr->scale == 0 || w != curr->native_color->GetWidth() * curr->scale ||
++      h != curr->native_color->GetHeight() * curr->scale)
++    throw std::runtime_error("HUD replay requires a whole-number scene scale");
 +  const TextureConfig color_config(w, h, 1, 1, 1, AbstractTextureFormat::RGBA8,
 +                                   AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray);
 +  const TextureConfig depth_config(w, h, 1, 1, 1, AbstractTextureFormat::D32F,
@@ -1683,7 +1688,8 @@ new file mode 100644
 +layout(location = 0) out vec4 value;
 +void main() {
 +  ivec2 px = ivec2(gl_FragCoord.xy);
-+  ivec3 src = ivec3(px / 2, 0);
++  ivec2 scale = textureSize(fsrScene, 0) / textureSize(nativeScene, 0).xy;
++  ivec3 src = ivec3(px / scale, 0);
 +  value = vec4(texelFetch(fsrScene, px, 0).rgb, texelFetch(nativeScene, src, 0).a);
 +  gl_FragDepth = texelFetch(nativeDepth, src, 0).r;
 +})";
@@ -1978,9 +1984,10 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
    if (m_onscreen_ui)
 diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoCommon/TemporalCapture.inc
 new file mode 100644
+index 0000000000000000000000000000000000000000..ab921c76bb11fb6f9447ae7e1802b2186431bc8e
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,411 @@
+@@ -0,0 +1,414 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2223,9 +2230,12 @@ new file mode 100644
 +  Episode::admission.generation.fetch_add(1, std::memory_order_release);
 +}
 +
-+AbstractFramebuffer* AlternateHudFramebuffer()
++AbstractFramebuffer* AlternateHudFramebuffer(unsigned& scale)
 +{
-+  return HudPass::frame ? HudPass::frame->framebuffer.get() : nullptr;
++  if (!HudPass::frame)
++    return nullptr;
++  scale = HudPass::frame->scale;
++  return HudPass::frame->framebuffer.get();
 +}
 +
 +void RecordMirroredDraw()
@@ -2406,13 +2416,18 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
  
  #include <algorithm>
  #include <chrono>
-@@ -2895,57 +2899,94 @@
+@@ -2895,57 +2899,98 @@
        is_depth_copy ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
                        g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
  
 -  g_gfx->BeginUtilityDrawing();
 -  src_texture->FinishedRendering();
--
++  const auto record_copy = [&](AbstractTexture& source, AbstractFramebuffer& target,
++                               const MathUtil::Rectangle<int>& source_rect, u32 source_width,
++                               u32 source_height, float row_step, bool sample_linear) {
++    g_gfx->BeginUtilityDrawing();
++    source.FinishedRendering();
+ 
 -  // Fill uniform buffer.
 -  struct Uniforms
 -  {
@@ -2423,12 +2438,30 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
 -    float clamp_bottom;
 -    float pixel_height;
 -    u32 padding;
-+  const auto record_copy = [&](AbstractTexture& source, AbstractFramebuffer& target,
-+                               const MathUtil::Rectangle<int>& source_rect, u32 source_width,
-+                               u32 source_height, float row_step, bool sample_linear) {
-+    g_gfx->BeginUtilityDrawing();
-+    source.FinishedRendering();
-+
+-  };
+-  Uniforms uniforms;
+-  const float rcp_efb_width = 1.0f / static_cast<float>(g_framebuffer_manager->GetEFBWidth());
+-  const u32 efb_height = g_framebuffer_manager->GetEFBHeight();
+-  const float rcp_efb_height = 1.0f / static_cast<float>(efb_height);
+-  uniforms.src_left = framebuffer_rect.left * rcp_efb_width;
+-  uniforms.src_top = framebuffer_rect.top * rcp_efb_height;
+-  uniforms.src_width = framebuffer_rect.GetWidth() * rcp_efb_width;
+-  uniforms.src_height = framebuffer_rect.GetHeight() * rcp_efb_height;
+-  uniforms.filter_coefficients = filter_coefficients;
+-  uniforms.gamma_rcp = 1.0f / gamma;
+-  //   NOTE: when the clamp bits aren't set, the hardware will happily read beyond the EFB,
+-  //         which returns random garbage from the empty bus (confirmed by hardware tests).
+-  //
+-  //         In our implementation, the garbage just so happens to be the top or bottom row.
+-  //         Statistically, that could happen.
+-  const u32 top_coord = clamp_top ? framebuffer_rect.top : 0;
+-  uniforms.clamp_top = (static_cast<float>(top_coord) + .5f) * rcp_efb_height;
+-  const u32 bottom_coord = (clamp_bottom ? framebuffer_rect.bottom : efb_height) - 1;
+-  uniforms.clamp_bottom = (static_cast<float>(bottom_coord) + .5f) * rcp_efb_height;
+-  uniforms.pixel_height = g_ActiveConfig.bCopyEFBScaled ? rcp_efb_height : 1.0f / EFB_HEIGHT;
+-  uniforms.padding = 0;
+-  if (!g_vertex_manager->UploadUtilityUniforms(&uniforms, sizeof(uniforms)))
+-  {
 +    // Fill uniform buffer.
 +    struct Uniforms
 +    {
@@ -2474,41 +2507,12 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
 +    g_gfx->SetSamplerState(0, sample_linear ? RenderState::GetLinearSamplerState() :
 +                                              RenderState::GetPointSamplerState());
 +    g_gfx->Draw(0, 3);
-+    g_gfx->EndUtilityDrawing();
-+    return true;
-   };
--  Uniforms uniforms;
--  const float rcp_efb_width = 1.0f / static_cast<float>(g_framebuffer_manager->GetEFBWidth());
--  const u32 efb_height = g_framebuffer_manager->GetEFBHeight();
--  const float rcp_efb_height = 1.0f / static_cast<float>(efb_height);
--  uniforms.src_left = framebuffer_rect.left * rcp_efb_width;
--  uniforms.src_top = framebuffer_rect.top * rcp_efb_height;
--  uniforms.src_width = framebuffer_rect.GetWidth() * rcp_efb_width;
--  uniforms.src_height = framebuffer_rect.GetHeight() * rcp_efb_height;
--  uniforms.filter_coefficients = filter_coefficients;
--  uniforms.gamma_rcp = 1.0f / gamma;
--  //   NOTE: when the clamp bits aren't set, the hardware will happily read beyond the EFB,
--  //         which returns random garbage from the empty bus (confirmed by hardware tests).
--  //
--  //         In our implementation, the garbage just so happens to be the top or bottom row.
--  //         Statistically, that could happen.
--  const u32 top_coord = clamp_top ? framebuffer_rect.top : 0;
--  uniforms.clamp_top = (static_cast<float>(top_coord) + .5f) * rcp_efb_height;
--  const u32 bottom_coord = (clamp_bottom ? framebuffer_rect.bottom : efb_height) - 1;
--  uniforms.clamp_bottom = (static_cast<float>(bottom_coord) + .5f) * rcp_efb_height;
--  uniforms.pixel_height = g_ActiveConfig.bCopyEFBScaled ? rcp_efb_height : 1.0f / EFB_HEIGHT;
--  uniforms.padding = 0;
--  if (!g_vertex_manager->UploadUtilityUniforms(&uniforms, sizeof(uniforms)))
--  {
--    g_gfx->EndUtilityDrawing();
-+
-+  const u32 native_height = g_framebuffer_manager->GetEFBHeight();
-+  const float pixel_height = g_ActiveConfig.bCopyEFBScaled ? 1.0f / native_height : 1.0f / EFB_HEIGHT;
-+  if (!record_copy(*src_texture, *entry->framebuffer, framebuffer_rect,
-+                   g_framebuffer_manager->GetEFBWidth(), native_height, pixel_height, linear_filter))
-     return false;
+     g_gfx->EndUtilityDrawing();
+-    return false;
 -  }
--
++    return true;
++  };
+ 
 -  // Use the copy pipeline to render the VRAM copy.
 -  g_gfx->SetAndDiscardFramebuffer(entry->framebuffer.get());
 -  g_gfx->SetViewportAndScissor(entry->framebuffer->GetRect());
@@ -2518,6 +2522,11 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
 -                                            RenderState::GetPointSamplerState());
 -  g_gfx->Draw(0, 3);
 -  g_gfx->EndUtilityDrawing();
++  const u32 native_height = g_framebuffer_manager->GetEFBHeight();
++  const float pixel_height = g_ActiveConfig.bCopyEFBScaled ? 1.0f / native_height : 1.0f / EFB_HEIGHT;
++  if (!record_copy(*src_texture, *entry->framebuffer, framebuffer_rect,
++                   g_framebuffer_manager->GetEFBWidth(), native_height, pixel_height, linear_filter))
++    return false;
    entry->texture->FinishedRendering();
 +
 +  if (dst_format != EFBCopyFormat::XFB)
@@ -2537,8 +2546,12 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
 +    if (!framebuffer)
 +      throw std::runtime_error("Could not allocate the upscaled display copy");
 +    // The alternate source contains only the guest copy rectangle.
-+    const float line_step = g_ActiveConfig.bCopyEFBScaled ? 1.0f / height : 2.0f / height;
-+    if (!record_copy(*composed, *framebuffer, composed->GetRect(), width, height, line_step, true))
++    const u32 filter_height = g_ActiveConfig.bCopyEFBScaled ? height : alternate_copy->height;
++    const float line_step = 1.0f / filter_height;
++    const bool scale_filter =
++        linear_filter || width != alternate_copy->width || height != alternate_copy->height;
++    if (!record_copy(*composed, *framebuffer, composed->GetRect(), width, height, line_step,
++                     scale_filter))
 +      throw std::runtime_error("Could not filter the upscaled display copy");
 +    alternate->FinishedRendering();
 +    std::fprintf(stderr, "[GPU XFB] filter frame=%u coeff=%u/%u/%u gamma=%g clamp=%d/%d row=%g\n",
