@@ -45,6 +45,33 @@ For a fresh native build, you can pass the same short, local `--source PATH` to 
 
 The MSVC builds of DolRecomp and ModernGekko use a per-process UTF-8 manifest so Windows can pass paths with non-ASCII characters through setup and play. That manifest setting requires Windows 10 version 1903 or later. [Microsoft's UTF-8 code page documentation](https://learn.microsoft.com/en-us/windows/apps/design/globalizing/use-utf8-code-page#set-a-process-code-page-to-utf-8)
 
+### Windows Vulkan FSR probe
+
+Build the regular runtime first. Use its configured Ninja build directory for the probe. The probe builder applies the renderer patch to copies of the pinned RecompCore sources, builds a separate executable, and restores the regular CMake configuration. It verifies the AMD headers, import library, signed DLL and license against the SDK pin. [FidelityFX SDK 1.1.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v1.1.4)
+
+```powershell
+git clone --depth 1 --branch v1.1.4 https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK .local/fsr-sdk
+python scripts/build_fsr_probe.py --build .local/build/runtime --sdk .local/fsr-sdk
+```
+
+The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 Dock or Heliport gameplay checkpoint. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
+
+In the example, `$preparedDisc`, `$nativeModule`, and `$checkpoint` point to your private extracted disc, compiled native module, and gameplay save.
+
+```powershell
+$captures = New-Item -ItemType Directory -Force .local/fsr-probe-captures
+$env:TWIN_SNAKES_FSR_PROBE_DIR = $captures.FullName
+try {
+    & .local/runtime-fsr-probe/moderngekko-fsr-probe.exe --graphics Vulkan `
+        --game $preparedDisc --module $nativeModule --load-state $checkpoint `
+        --user-dir .local/fsr-probe-user
+} finally {
+    Remove-Item Env:TWIN_SNAKES_FSR_PROBE_DIR
+}
+```
+
+Use the normal staged runtime for launcher compatibility and packaging checks. Keep the probe captures under `.local`. [Probe measurements](GRAPHICS-INTEGRATION.md#keeping-projection-jitter-out-of-the-original-framebuffer)
+
 The regular build uses the C backend. For a separate LLVM experiment, build the patched DolRecomp source with `DOLRECOMP_ENABLE_LLVM=ON` and point `LLVM_DIR` at LLVM's CMake package. In the Windows test, DolRecomp built against LLVM 19 emitted objects with `DOLRECOMP_LLVM_TARGET=x86_64-w64-windows-gnu`, `--backend=llvm` and `--runtime=recompcore` for linking with llvm-mingw. Use the patched staged SDK and keep the generated module in a private test directory.
 
 The portable package bundles Python, CMake, Ninja and llvm-mingw for setup. Run `python scripts/bootstrap.py --windows-tools PATH` with a new local directory, then pass the same directory as `--tools PATH` to `scripts/package_windows.py`. Bootstrap verifies the official archives and Ninja's license against the SHA-256 pins in `dependencies.lock.json` before it publishes the finished tool directory. If you supply another tool directory for development, include each distribution's license, with Ninja's `COPYING` beside `ninja.exe`.
