@@ -1235,9 +1235,27 @@ The opt-in continuous preview keeps scene and HUD work on the GPU without export
 
 On llvmpipe in a Windows window, the corrected replay selected 113 FSR 3.1 composites before loading the elevator and 12 after returning to the Dock. Both elevator cuts published original images. The presentation trace matched the first cut to the swapchain. The return was requested before the second cut reached the swapchain. FSR reset history on the first resumed frame. The run recorded 286 original copies, 283 successful Vulkan presents, zero validation warnings or errors and zero ordinary fallback steps. The preview generated no per-frame image files. A separate capture-mode replay on the same build still exported three complete samples.
 
-A second Dock replay waited for both elevator cuts to reach the swapchain before it returned to the Dock. It selected the original image at both cuts, made zero temporal dispatches in the elevator, and reset on the first resumed FSR frame. It presented 29 Dock composites before the cutscene and 12 after it. A Heliport steering replay delivered 91 FSR composites, each with 150 draws sampling mirrored texture feedback. Both windowed replays used the original guest clock and completed with zero ordinary fallback steps and zero Vulkan validation warnings or errors. Testing used an isolated software Vulkan adapter while stability tests used the RTX. The new preview still needs physical-GPU comparison in FSR, DLSS and DLAA modes.
+A second Dock replay waited for both elevator cuts to reach the swapchain before it returned to the Dock. It selected the original image at both cuts, made zero temporal dispatches in the elevator, and reset on the first resumed FSR frame. It presented 29 Dock composites before the cutscene and 12 after it. A Heliport steering replay delivered 91 FSR composites, each with 150 draws sampling mirrored texture feedback. Both windowed replays used the original guest clock and completed with zero ordinary fallback steps and zero Vulkan validation warnings or errors. Testing used an isolated software Vulkan adapter while stability tests used the RTX.
 
 The 72 feature-branch source tests, native temporal camera fixture and RecompLauncher schema passed. The ordinary Windows QA archive still matched all 11,578 hashes and the byte-identical normal runner. The optional probe and its provider DLLs remained in ignored storage. The dry-run merge against stability commit `240cf67` passed 73 source tests and the manifest and source allowlist checks.
+
+## December 12 RTX 3060 Ti temporal playback
+
+The continuous Vulkan probe replayed the same Dock steering and elevator checkpoints on the RTX 3060 Ti at the original guest clock. The tests selected the original image at both camera cuts in each mode and reset temporal history when gameplay resumed. The Vulkan validation layer reported zero warnings or errors. All three runs shut down normally with zero ordinary interpreter fallback steps.
+
+| Mode | Composite size | Dock composite presents before and after the elevator | Successful Vulkan presents |
+| --- | --- | ---: | ---: |
+| FSR 3.1 | 1,024 × 896 | 30 and 15 | 210 |
+| DLSS Super Resolution | 1,024 × 896 | 30 and 13 | 203 |
+| DLAA | 512 × 448 | 31 and 13 | 205 |
+
+Two llvmpipe Heliport steering replays matched the guest tick and camera data on all 39 original copies. They used 756 × 324 and 1,152 × 324 swapchains for 21:9 and 32:9. Each delivered 38 FSR composites and mirrored 150 texture-feedback bindings per frame.
+
+At 32:9 on the RTX, FSR and DLAA used the same three Heliport inputs. Their original display copies, scene color, depth and motion each matched byte for byte. The radar border kept its position and width within one internal pixel after normalizing for scale. The 2× FSR composite matched the exact 1× seeded alpha and depth after nearest expansion. DLAA verified the same seeding at native size. These checks sampled the presented source texture. The DLSS capture also matched all three input frames byte for byte. Its window-sizing check stopped at a 1,152 × 304 client, leaving the DLSS 32:9 window check open. Moving-image quality over longer segments and additional rooms remains open. [HUD and hardware results](GRAPHICS-INTEGRATION.md#previewing-consecutive-temporal-frames-in-a-window)
+
+A software replay from the South Lockers checkpoint selected 23 FSR composites and shut down normally. The validation layer reported zero warnings or errors, and the runtime recorded zero ordinary fallback steps. The renderer observed the same `area01a` stage tag it uses in the Dock. Coverage still depends on the checkpoint and the recognized HUD boundary in each frame.
+
+The 72 source tests and the RecompLauncher schema passed. The ordinary Windows QA archive matched its checksum and all 11,578 indexed files. The merge dry run against stability commit `299e075` passed all 73 merged source tests, the manifest and the source allowlist.
 
 ## Dev.501 Tower A with CPU contention
 
