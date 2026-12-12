@@ -104,19 +104,28 @@ constexpr bool PlansExtraLanesAndStartsFreshAfterLoad()
   const auto resumed = schedule.Plan(67'683, 3 * frame_ticks + 486'000, false);
   const auto rewound = schedule.Plan(84'366, frame_ticks, false);
   return first.slot == 0 && second.slot == 3 && !second.Excludes(1) && !second.Excludes(2) &&
-         third.slot == 6 && loaded.slot > third.slot && loaded.Excludes(1) && loaded.Excludes(2) &&
+         !second.UsesMidpoint() && third.slot == 6 && loaded.slot > third.slot &&
+         loaded.Excludes(1) && loaded.Excludes(2) && !loaded.UsesMidpoint() &&
          resumed.slot > loaded.slot && !resumed.Excludes(2) && rewound.slot > resumed.slot &&
-         rewound.Excludes(1) && rewound.Excludes(2) && !rewound.Excludes(0);
+         rewound.Excludes(1) && rewound.Excludes(2) && !rewound.Excludes(0) &&
+         !rewound.UsesMidpoint();
 }
 
 constexpr bool HoldsWorkerLanesUnderPressure()
 {
-  PoseFrameSchedule schedule({119'880, 40'000, true, true, true});
+  PoseFrameSchedule schedule({110'000, 40'000, false, false, true});
+  PoseFrameSchedule control({110'000, 40'000, false, false, false});
   schedule.Plan(0, 0, false);
+  control.Plan(0, 0, false);
   twin_snakes::PoseFramePlan current{};
+  twin_snakes::PoseFramePlan unrestricted{};
   for (std::uint64_t original = 1; original <= 32; ++original)
+  {
     current = schedule.Plan(original * 20'000, original * 16'683 * 486, false);
-  return current.UnderPressure() && current.Excludes(1) && !current.Excludes(32);
+    unrestricted = control.Plan(original * 20'000, original * 16'683 * 486, false);
+  }
+  return unrestricted.UsesMidpoint() && current.UnderPressure() && current.Excludes(1) &&
+         current.Excludes(2) && !current.Excludes(32) && !current.UsesMidpoint();
 }
 
 constexpr bool ReservesOnePoseForTwoAvailableSlots()
@@ -128,12 +137,45 @@ constexpr bool ReservesOnePoseForTwoAvailableSlots()
   one_pose.Plan(0, 0, false);
   const auto midpoint = one_pose.Plan(16'683, 16'683 * 486, false);
   return later_pose.slot == 2 && later_pose.Excludes(1) && !later_pose.Excludes(2) &&
+         later_pose.UsesMidpoint() &&
          midpoint.slot == 2 && !midpoint.Excludes(1);
+}
+
+constexpr bool UsesMidpointsAtMixedRefreshRate(std::uint64_t refresh_millihertz)
+{
+  PoseFrameSchedule schedule({refresh_millihertz, 40'000, false, false, false});
+  auto previous = schedule.Plan(0, 0, false);
+  bool saw_midpoint = false;
+  bool saw_two_poses = false;
+  for (std::uint64_t frame = 1; frame <= 120; ++frame)
+  {
+    const auto source_us = frame * 16'683;
+    const auto current = schedule.Plan(source_us, source_us * 486, false);
+    switch (current.slot - previous.slot)
+    {
+    case 2:
+      if (!current.UsesMidpoint() || !current.Excludes(1) || current.Excludes(2))
+        return false;
+      saw_midpoint = true;
+      break;
+    case 3:
+      if (current.UsesMidpoint() || current.Excludes(1) || current.Excludes(2))
+        return false;
+      saw_two_poses = true;
+      break;
+    default:
+      return false;
+    }
+    previous = current;
+  }
+  return saw_midpoint && saw_two_poses;
 }
 
 static_assert(PlansExtraLanesAndStartsFreshAfterLoad());
 static_assert(HoldsWorkerLanesUnderPressure());
 static_assert(ReservesOnePoseForTwoAvailableSlots());
+static_assert(UsesMidpointsAtMixedRefreshRate(144'000));
+static_assert(UsesMidpointsAtMixedRefreshRate(165'000));
 
 int main()
 {

@@ -23,11 +23,14 @@ struct PoseFramePlan
 {
   static constexpr std::uint8_t ExtraLanes = (1u << 1) | (1u << 2);
   static constexpr std::uint8_t SlowGuest = 1u << 3;
+  // The only extra slot lies midway between the original slots at a two-refresh gap.
+  static constexpr std::uint8_t Midpoint = 1u << 4;
 
   std::uint64_t slot = 0;
   std::uint8_t flags = 0;
 
   constexpr bool UnderPressure() const { return (flags & SlowGuest) != 0; }
+  constexpr bool UsesMidpoint() const { return (flags & Midpoint) != 0; }
   constexpr bool Excludes(unsigned lane) const
   {
     return lane >= 1 && lane <= 2 && (flags & (1u << lane)) != 0;
@@ -84,7 +87,7 @@ public:
       if (slots == 1)
         flags = PoseFramePlan::ExtraLanes;
       else if (slots == 2 && !m_config.single_pose)
-        flags = 1u << 1;
+        flags = (1u << 1) | PoseFramePlan::Midpoint;
     }
     else
     {
@@ -93,9 +96,9 @@ public:
     }
 
     if (discontinuity)
-      flags |= PoseFramePlan::ExtraLanes;
+      flags = PoseFramePlan::ExtraLanes;
     if (m_config.protect_guest_speed && m_guest_speed.Observe(source_us, tick, discontinuity))
-      flags |= PoseFramePlan::ExtraLanes | PoseFramePlan::SlowGuest;
+      flags = PoseFramePlan::ExtraLanes | PoseFramePlan::SlowGuest;
 
     m_previous_projected_us = projected_us;
     m_previous_tick = tick;
