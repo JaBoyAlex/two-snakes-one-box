@@ -211,6 +211,12 @@ The normal game and checkpoint arguments produced three successive Dock composit
 
 Requesting DLSS on llvmpipe retained the original display path. The sampled native copy matched all 917,504 bytes of its reference. The same runner in FSR mode presented all three original 2× FSR composites. Its third native copy retained the one-level difference in 71 RGB bytes seen in the earlier software runs. The regular executable retained its SHA-256. The regular CMake configuration contained no probe settings after the build. The fresh Windows control archive passed all 11,578 manifest digest checks and excluded the experimental executable and provider binaries.
 
+A live DLSS run presented the initial three Dock composites, then loaded the elevator cutscene. The renderer published and presented the original 512 × 448 image at both observed camera cuts. It issued zero DLSS dispatches after the state load. The run completed 187 original display copies and 10,635,470 native dispatches with zero ordinary fallback steps or Vulkan validation warnings or errors.
+
+A separate Dock run applied a scripted steering input through the game's automation interface. All three DLSS composites matched their filtered headless blits. The two frames with history contained 5,040 and 191,142 valid motion samples of at least 0.1 input pixels. The first of those frames had less than 0.001 guest units of camera translation. The run completed 126 original display copies with zero ordinary fallback steps or Vulkan validation warnings or errors. This checks moving input through the renderer. A visible comparison is still needed to judge ghosting and fine detail.
+
+With the same provider selected at the Heliport, the auxiliary jitter path rejected all 229 sampled frames after a full-size guest EFB texture copy. The original display path advanced through the steering sequence with zero ordinary fallback steps or validation warnings or errors. Extending temporal coverage to this copy pattern requires preserving the texture feedback used by the guest.
+
 ### Compositing native-size and upscaled HUDs
 
 The Vulkan HUD mirror derives its viewport, clip rectangle, source depth and alpha from the scene output scale. The display-copy filter uses the original guest line spacing when scaled EFB copies are disabled. This lets a native-resolution temporal AA output and a 2× upscaler share the same HUD and presentation path.
