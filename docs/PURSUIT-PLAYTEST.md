@@ -660,3 +660,38 @@ Pausing optional capture on the same two cores raised matched-interval game spee
 The worker now observes the producer's exit signal while it waits for a replacement command stream. A separate test withheld that stream at the pursuit cutscene and stopped the game while the worker was waiting. The compositor drained all 2,087 selected originals. The worker confirmed that it observed the exit before receiving a replacement stream. Both consumers exited within 622.8 ms of the game.
 
 The full replay with the fix kept all 4,760 originals in order and all 6,071 recorded controller polls. The same worker handled eight captured streams through seven pressure retirements and the cutscene handoff. It resumed extra draws 133.35 ms after the room returned. The matched interval delivered 97.68 compositor submissions/s at 98.75% game speed, with a maximum submission gap of 41.92 ms. The worker and compositor exited within 415.6 ms of the game. The cut and return occurred five video fields later than in the control. Capture pausing remains opt-in because the two trials gave different pacing results.
+
+#### Avoiding unused Direct3D 11 pose transfers
+
+The Windows package replay used two available i5-11400 cores and measured worker and compositor CPU time for about 15 guest seconds starting three guest seconds after the pursuit room return. All runs used one Direct3D 11 feature-level 10.0 worker on the local RTX 3060 Ti, 1× resolution, a 119.88 Hz target and a hidden compositor. Audio output was disabled. The producer shared original frames on the GPU. The worker offered shared extra frames in the control, and the compositor used the CPU copy for all of those frames. The CPU-only runs omitted the worker's GPU offers.
+
+| Extra-frame transfer | Worker CPU time | Compositor CPU time | Game speed | Compositor submissions/s | Longest source gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CPU transfer with duplicate GPU offers | 5.17 s | 0.94 s | 80.68% | 53.73 | 100.14 ms |
+| CPU transfer only | 4.05 s | 1.05 s | 98.54% | 96.18 | 40.26 ms |
+| CPU transfer only with unused pose pool omitted | 4.36 s | 1.14 s | 100.39% | 102.97 | 46.78 ms |
+
+All three runs kept every selected original in order, replayed all 6,071 controller polls and shut down with zero interpreter fallback steps. The control and the pool-skip run matched both transition ticks. The other CPU-only run differed by one video field at the cut and 34 at the return. Over the longer interval ending at 162.5 billion guest ticks, the two CPU-only runs delivered 98.57 and 92.62 submissions/s at 98.77% and 97.04% game speed. The earlier CPU-only trial had lower sustained game speed than its control. The pacing benefit varies across trials, so CPU-only transfer remains a preview option.
+
+The private compositor skips the unused shared pose pool in CPU-only mode while keeping the original-frame pool. At 1× this omits twelve 512×448 RGBA textures, or 10.5 MiB of texture payload. A Direct3D 11 feature-level 10.0 fixture imported all six original textures with the pose pool disabled. All 12 originals and 22 supplemental submissions matched the control's image digests and guest ticks. The pool-skip gameplay replay submitted all 4,818 originals through the GPU transfer path.
+
+#### Measuring game speed across different original frame cadences
+
+The optional render guard now measures elapsed game time over each speed sample. At normal speed it requires about 0.8 guest seconds to recover, whether the original frames arrive at 60, 30 or 15 FPS. Two slow samples still trigger the hold, with host time limiting how long a sample can wait for a slow game clock. A checkpoint load or a large jump between adjacent timestamps starts a fresh sample.
+
+Both implementations started in the held state and processed the same recorded pursuit timestamps. The replay then repeated with every other original and every fourth original retained. With every other original, the updated guard recovered after 817 ms of guest time compared with 1,718 ms for the frame-count guard. With every fourth original it recovered after 851 ms. The frame-count guard stayed held through the seven-second sample. These tests change the observations seen by the guard and preserve the recorded game clock.
+
+The rebuilt Disc 2 producer and compositor completed the private Windows package replay on two available i5-11400 cores with Direct3D 11 and one pose worker. The cut and return matched the earlier CPU-only pool-skip run's guest ticks. All 4,365 originals arrived in order, all 6,071 controller polls replayed, and the game shut down with zero interpreter fallback steps. The 119.88 Hz preview delivered 109.24 submissions/s at 100.09% game speed over the 23.95-second post-return interval. This hidden-window run verified the updated guard in the game. Pacing has varied across live trials.
+
+#### Pausing pursuit capture under a bounded CPU load
+
+Two private Windows package runs used the elapsed-time speed guard, two available i5-11400 cores and one Direct3D 11 feature-level 10.0 worker. The 1× preview used CPU transfer for supplemental frames and GPU transfer for originals. After the pursuit room returned, a process pinned to one of those cores delivered twelve CPU load pulses over about three seconds.
+
+| Pressure policy | Workload CPU time | Game speed during load | Longest original gap under load | Held originals during load |
+| --- | ---: | ---: | ---: | ---: |
+| Hold extra output while recording continues | 0.875 s | 81.46% | 51.69 ms | 128 of 128 |
+| Hold extra output and pause recording | 0.906 s | 99.22% | 46.09 ms | 9 of 166 |
+
+Both runs entered the load with the guard already holding extra output. In the output-hold run it cleared 986 ms after the load ended and the next extra frame arrived at 1,032 ms. In the capture-pause run it cleared during the load and extra rendering continued before the load ended. The cut and return occurred at different guest ticks across the trials. The load CPU times were close, and the different starting conditions limit what the comparison can establish about the two policies.
+
+The runs delivered every original in order, 4,556 and 5,320 respectively, and submitted zero extra frames while the speed guard held. Both replayed all 6,071 controller polls and shut down with zero interpreter fallback. The capture-pause run retired seven streams for pressure outside the load window and reused the same worker for eight total replacements. Three pressure-retired streams drained fewer than 48 packets each. Capture pausing stays opt-in while frequent restarts remain possible.
