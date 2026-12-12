@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,6 +12,33 @@ import benchmark_boot
 
 
 class BenchmarkTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows processor affinity')
+    def test_benchmark_affinity_is_inherited_and_restored_after_failure(self):
+        query_child = [sys.executable, '-c', """
+import ctypes as c
+from ctypes import wintypes as w
+
+kernel = c.WinDLL('kernel32', use_last_error=True)
+kernel.GetCurrentProcess.restype = w.HANDLE
+kernel.GetProcessAffinityMask.argtypes = [
+    w.HANDLE, c.POINTER(c.c_size_t), c.POINTER(c.c_size_t)]
+kernel.GetActiveProcessorGroupCount.restype = w.WORD
+mask, system = c.c_size_t(), c.c_size_t()
+if not kernel.GetProcessAffinityMask(kernel.GetCurrentProcess(), c.byref(mask), c.byref(system)):
+    raise c.WinError(c.get_last_error())
+print(kernel.GetActiveProcessorGroupCount(), mask.value)
+"""]
+        groups, original = map(int, subprocess.check_output(query_child).split())
+        if groups != 1:
+            self.skipTest('Benchmark affinity requires one processor group')
+        constrained = original & -original
+        with self.assertRaisesRegex(RuntimeError, 'test launch failure'):
+            with benchmark_boot.benchmark_cpu_affinity(constrained):
+                self.assertEqual(subprocess.check_output(query_child).split(),
+                                 [b'1', str(constrained).encode()])
+                raise RuntimeError('test launch failure')
+        self.assertEqual(subprocess.check_output(query_child).split(), [b'1', str(original).encode()])
+
     def test_static_recomp_shutdown_separates_fallback_steps_from_instruction_hooks(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'runtime.log'

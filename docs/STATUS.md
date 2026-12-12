@@ -1194,6 +1194,14 @@ On the newly installed dev.502 runtime and prepared data, the Disc 1 story-door 
 
 Two manual Codec controls used the exact archived Windows runner at 1× and the original 486 MHz guest clock. At the Heliport, Vulkan advanced 339 new framebuffers during 5.72 guest seconds and reached Mei Ling's save menu at 140.96. In the Warehouse after Raven, Direct3D 11 advanced 1,011 new framebuffers during 16.90 guest seconds after dialing 141.80, then returned to gameplay and accepted movement. The Warehouse card stayed byte-identical. Both runs shut down normally with native dispatch and zero interpreter fallback.
 
+## Dev.502 Tower A on two available cores
+
+The exact archived Windows runner replayed the Tower A alarm at 4× with separate CPU and video threads and warm shader caches. The benchmark started each runner on one logical processor from each of two i5-11400 cores, using the same Windows affinity mask throughout. Opposite-order trials held 98.96–99.30% sustained game speed on Direct3D 11 and 95.79–100.29% on OpenGL. All four runs used offscreen rendering without audio output or injected load.
+
+Across 9.61 shared guest seconds, the runs selected 59.83–59.94 new framebuffers per guest second. The longest VBlank interval was 43.79 ms on Direct3D 11 and 35.54 ms on OpenGL. All four sessions shut down with native dispatch and zero interpreter fallback. The new benchmark affinity option makes this constraint reproducible on Windows. Physical older GPUs, processors and drivers still require direct testing.
+
+Four more Direct3D 11 replays compared Standard and Batched CPU cache operations in both run orders with 12 below-normal CPU pulses on one of the two available processors. Batching saved 19.76–21.82% process CPU over the common 9.76 guest seconds. Sustained speed during the load was 98.25–100.77% with Standard and 89.94–99.42% with Batched. The load process received 0.88–1.75 CPU seconds across the runs, so the pacing comparison needs better-matched contention.
+
 ## Dev.502 post-Raven story replay
 
 The exact Windows dev.502 runner completed the Disc 2 Raven fight from an in-game checkpoint using controller input at 1× offscreen Vulkan. The victory cutscene opened the story Codec at 141.80. A second process restored a victory-cutscene checkpoint taken before the call and replayed the transition at 3× offscreen Direct3D 11. In both runs the dialogue advanced through the reported failure point, closed on its own and returned control to Snake in the Warehouse. Both runs accepted movement afterward. [Reported story transition](https://github.com/gminustwo/mgs-snakes/issues/10)

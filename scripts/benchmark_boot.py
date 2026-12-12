@@ -1,6 +1,7 @@
 """Benchmark CPU modes, graphics backends, runners and modules in isolated profiles."""
 import argparse
 from bisect import bisect_left
+from contextlib import contextmanager
 import json
 import math
 import os
@@ -106,6 +107,44 @@ def process_cpu_seconds(pid):
         kernel.CloseHandle(handle)
 
 
+@contextmanager
+def benchmark_cpu_affinity(mask):
+    if mask is None:
+        yield
+        return
+
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.GetActiveProcessorGroupCount.argtypes = []
+    kernel.GetActiveProcessorGroupCount.restype = wintypes.WORD
+    kernel.GetCurrentProcess.argtypes = []
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    mask_pointer = ctypes.POINTER(ctypes.c_size_t)
+    kernel.GetProcessAffinityMask.argtypes = [wintypes.HANDLE, mask_pointer, mask_pointer]
+    kernel.GetProcessAffinityMask.restype = wintypes.BOOL
+    kernel.SetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
+    kernel.SetProcessAffinityMask.restype = wintypes.BOOL
+
+    if kernel.GetActiveProcessorGroupCount() != 1:
+        raise ValueError('--cpu-affinity requires a single Windows processor group')
+    process = kernel.GetCurrentProcess()
+    previous, system = ctypes.c_size_t(), ctypes.c_size_t()
+    if not kernel.GetProcessAffinityMask(process, ctypes.byref(previous), ctypes.byref(system)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if mask <= 0 or mask & previous.value != mask:
+        raise ValueError(f'CPU affinity mask {mask:#x} must be a nonzero subset of {previous.value:#x}')
+    if not kernel.SetProcessAffinityMask(process, mask):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        # Windows passes the mask to the child at creation, before runner startup.
+        yield
+    finally:
+        if not kernel.SetProcessAffinityMask(process, previous.value):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+
 def draw_counter_for_samples(samples):
     return 'new_xfb_count' if all('new_xfb_count' in sample for sample in samples) else 'frame_count'
 
@@ -181,7 +220,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
               min_new_frame_rate=None, max_vblank_interval_ms=None, vulkan_present_gap_ms=None, pad_sequence=None,
-              reduced_video_polling=None, cache_batching=None, reduced_fifo_writes=None):
+              reduced_video_polling=None, cache_batching=None, reduced_fifo_writes=None, cpu_affinity=None):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -249,7 +288,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     log_path = work / 'runtime.log'
     with log_path.open('wb') as log:
         start = time.monotonic()
-        process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
+        process = None
         booted_at = None
         began_sampling = None
         checkpoint_error = None
@@ -263,6 +302,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         completed = False
         forced_stop = False
         try:
+            with benchmark_cpu_affinity(cpu_affinity):
+                process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
             while process.poll() is None and time.monotonic() - start < seconds + 90:
                 time.sleep(0.25)
                 try:
@@ -333,7 +374,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     completed = True
                     break
         finally:
-            if process.poll() is None:
+            if process is not None and process.poll() is None:
                 command_file = control / 'stop.tmp'
                 command_file.write_text('command=stop\n', encoding='ascii')
                 command_file.rename(command_dir / 'stop.txt')
@@ -361,6 +402,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                'startup_seconds': round(booted_at - start, 2) if booted_at is not None else None,
                'sample_count': len(samples), 'samples': samples,
                'internal_scale_requested': internal_scale, 'fullscreen_requested': fullscreen}
+    if cpu_affinity is not None:
+        summary['cpu_affinity_mask'] = hex(cpu_affinity)
     if mode == 'aot':
         summary['static_recomp_shutdown'] = read_static_recomp_shutdown(log_path)
     if max_video_pause is not None:
@@ -496,6 +539,8 @@ def main():
     parser.add_argument('--dispatch-samples', action='store_true', help='Log the busiest native dispatch sites on shutdown')
     parser.add_argument('--process-cpu', action='store_true',
                         help='Sample Windows process CPU time and compare matching guest clock intervals')
+    parser.add_argument('--cpu-affinity', type=lambda value: int(value, 0), metavar='MASK',
+                        help='Limit the Windows runner to a logical processor mask, such as 0x5')
     parser.add_argument('--output', type=Path,
                         help='Directory for isolated profiles and logs (default: system temporary directory)')
     parser.add_argument('--seconds', type=int, default=20)
@@ -574,6 +619,8 @@ def main():
         parser.error('--compare-cpu uses both CPU modes')
     if args.process_cpu and os.name != 'nt':
         parser.error('--process-cpu is available on Windows')
+    if args.cpu_affinity is not None and (os.name != 'nt' or args.cpu_affinity <= 0):
+        parser.error('--cpu-affinity requires Windows and a positive processor mask')
     backend = args.windowed or args.offscreen or 'Null'
     if args.compare_backend and (backend in ('Null', args.compare_backend) or args.mode == 'both'):
         parser.error('--compare-backend requires a different --windowed or --offscreen backend and a single CPU mode')
@@ -685,7 +732,8 @@ def main():
                                   vulkan_present_gap_ms=args.vulkan_present_gap_ms, pad_sequence=pad_sequence,
                                   reduced_video_polling=polling_by_case.get(label),
                                   cache_batching=batching_by_case.get(label),
-                                  reduced_fifo_writes=fifo_writes_by_case.get(label)))
+                                  reduced_fifo_writes=fifo_writes_by_case.get(label),
+                                  cpu_affinity=args.cpu_affinity))
     if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
                 for case in cases}
