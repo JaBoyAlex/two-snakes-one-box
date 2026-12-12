@@ -1080,3 +1080,15 @@ The private two-core Direct3D 11 preview combined protected texture range reuse 
 | Capture pauses, reverse order | 97.82% | 94.51% | 699 | 93.45 | 3 |
 
 All six native replays preserved every original's source guest tick and matched all 6,071 controller polls with zero interpreter fallback. Exact DSP comparisons aligned by unique PCM blocks after the startup prefix. The original-frame reference and the capture-pause run matched for 5.039 contiguous seconds. The same reference and the combined runs matched for 3.216 and 31.122 contiguous seconds. Two original-frame-only runs also differed after 5.011 contiguous matching seconds, while both held 100% game speed through the measured cutscene. The original-frame control therefore has its own PCM variation. The DTK recordings were silent. Host audio playback and audio-to-display latency need their own measurements.
+
+#### Repeating pursuit audio with deterministic graphics scheduling
+
+Two original-frame controls and the combined high-refresh preview repeated the same Direct3D 11 route using the runtime's deterministic FIFO mode (`GPUDeterminismMode=fake-completion`). All three ran on the same two i5-11400 cores with the hidden 119.88 Hz compositor. The producer binary, guest clock and input tape matched the earlier comparisons, and the audio backend remained No Audio Output.
+
+The original-frame controls matched all 55.34 aligned seconds of DSP audio after discarding the startup prefix. The preview matched each control's entire aligned overlap, 55.46 and 55.36 seconds. Both controls also matched the full overlap of one of the earlier default-FIFO controls.
+
+The deterministic preview preserved all 3,035 originals at their source guest ticks, replayed all 6,071 input polls and completed with zero interpreter fallback steps. It held 95.28% game speed and submitted 89.12 images/s in the matched 17 guest seconds with 665 extra renders. The four-second slowdown window reached 90.56% game speed. The earlier runs with default FIFO scheduling reached 98.02–98.08% in that window.
+
+A second pair added a bounded in-memory trace of guest audio DMA ticks and ran the high-refresh preview first. Starting at the checkpoint restore, all 216,167 DMA blocks arrived at the same guest ticks across 53.99 guest seconds. The corresponding 1,729,336 stereo PCM frames matched byte for byte. Both replays preserved every original and all controller polls with zero interpreter fallback. The instrumented preview reached 94.77% game speed in the slow window and averaged 92.09 hidden submissions/s over the 17-second interval.
+
+Deterministic FIFO provides a repeatable audio reference for this route. The preview still needs repeatable audio at normal game speed, host playback and measurements of sound against visible motion.
