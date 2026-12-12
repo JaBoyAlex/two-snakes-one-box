@@ -25,12 +25,14 @@ struct PoseFramePlan
   static constexpr std::uint8_t SlowGuest = 1u << 3;
   // The only extra slot lies midway between the original slots at a two-refresh gap.
   static constexpr std::uint8_t Midpoint = 1u << 4;
+  static constexpr std::uint8_t RepeatedOriginal = 1u << 5;
 
   std::uint64_t slot = 0;
   std::uint8_t flags = 0;
 
   constexpr bool UnderPressure() const { return (flags & SlowGuest) != 0; }
   constexpr bool UsesMidpoint() const { return (flags & Midpoint) != 0; }
+  constexpr bool HoldsRepeatedOriginal() const { return (flags & RepeatedOriginal) != 0; }
   constexpr bool Excludes(unsigned lane) const
   {
     return lane >= 1 && lane <= 2 && (flags & (1u << lane)) != 0;
@@ -52,7 +54,8 @@ public:
 
   constexpr explicit PoseFrameSchedule(Config config) : m_config(config) {}
 
-  constexpr PoseFramePlan Plan(std::uint64_t source_us, std::uint64_t tick, bool restored_clock)
+  constexpr PoseFramePlan Plan(std::uint64_t source_us, std::uint64_t tick, bool restored_clock,
+                               std::optional<std::uint64_t> repeated_field = std::nullopt)
   {
     if (!m_config.refresh_millihertz)
       return {0, PoseFramePlan::ExtraLanes};
@@ -62,6 +65,15 @@ public:
     const auto advance_us = std::min(m_config.reserve_us / 2, (RefreshUnits + rate - 1) / rate);
     const auto published_us = source_us + m_config.reserve_us;
     const bool discontinuity = restored_clock || (m_started && tick < m_previous_tick);
+    constexpr std::uint64_t cadence_tolerance_ticks = guest_ticks_per_us * 500;
+    const auto gap = m_started && !discontinuity ? tick - m_previous_tick : 0;
+    // Duplicate video fields are ordinary at lower source cadences. Hold only a
+    // repeat at or beyond the next update predicted by two matching intervals.
+    const bool missed_original = !discontinuity && m_expected_gap > cadence_tolerance_ticks &&
+                                 repeated_field && *repeated_field > m_previous_tick &&
+                                 *repeated_field < tick &&
+                                 *repeated_field - m_previous_tick >=
+                                     m_expected_gap - cadence_tolerance_ticks;
     std::uint64_t projected_us = published_us;
     std::uint64_t slot = 0;
     std::uint8_t flags = 0;
@@ -99,6 +111,13 @@ public:
       flags = PoseFramePlan::ExtraLanes;
     if (m_config.protect_guest_speed && m_guest_speed.Observe(source_us, tick, discontinuity))
       flags = PoseFramePlan::ExtraLanes | PoseFramePlan::SlowGuest;
+    if (missed_original)
+      flags = (flags & PoseFramePlan::SlowGuest) | PoseFramePlan::ExtraLanes |
+              PoseFramePlan::RepeatedOriginal;
+
+    const auto cadence_change = std::max(gap, m_previous_gap) - std::min(gap, m_previous_gap);
+    m_expected_gap = gap && m_previous_gap && cadence_change <= cadence_tolerance_ticks ? gap : 0;
+    m_previous_gap = gap;
 
     m_previous_projected_us = projected_us;
     m_previous_tick = tick;
@@ -113,6 +132,8 @@ private:
   std::uint64_t m_previous_projected_us = 0;
   std::uint64_t m_previous_tick = 0;
   std::uint64_t m_previous_slot = 0;
+  std::uint64_t m_previous_gap = 0;
+  std::uint64_t m_expected_gap = 0;
   bool m_started = false;
 };
 }  // namespace twin_snakes

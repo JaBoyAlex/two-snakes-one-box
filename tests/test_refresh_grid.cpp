@@ -171,11 +171,60 @@ constexpr bool UsesMidpointsAtMixedRefreshRate(std::uint64_t refresh_millihertz)
   return saw_midpoint && saw_two_poses;
 }
 
+constexpr bool HoldsAnOriginalRepeatedAtTheExpectedCadence()
+{
+  PoseFrameSchedule schedule({165'000, 40'000, false, false, false});
+  PoseFrameSchedule control({165'000, 40'000, false, false, false});
+  constexpr std::uint64_t field_us = 16'683;
+  constexpr auto field_ticks = field_us * 486;
+  for (unsigned index = 0; index < 3; ++index)
+  {
+    schedule.Plan(index * field_us, index * field_ticks, false);
+    control.Plan(index * field_us, index * field_ticks, false);
+  }
+
+  const auto held = schedule.Plan(4 * field_us, 4 * field_ticks, false, 3 * field_ticks);
+  const auto unchanged = control.Plan(4 * field_us, 4 * field_ticks, false);
+  const auto resumed = schedule.Plan(5 * field_us, 5 * field_ticks, false);
+  const auto loaded = schedule.Plan(7 * field_us, 7 * field_ticks, true, 6 * field_ticks);
+  return held.HoldsRepeatedOriginal() && held.Excludes(1) && held.Excludes(2) &&
+         !held.UsesMidpoint() && held.slot == unchanged.slot && !unchanged.Excludes(2) &&
+         !resumed.HoldsRepeatedOriginal() && !resumed.Excludes(2) &&
+         !loaded.HoldsRepeatedOriginal() && loaded.Excludes(2);
+}
+
+constexpr bool PreservesLowerCadencesWithOrdinaryRepeatedFields()
+{
+  constexpr std::uint64_t field_us = 16'683;
+  constexpr auto field_ticks = field_us * 486;
+  for (const auto cadence : {2u, 4u})
+  {
+    PoseFrameSchedule schedule({144'000, 40'000, false, false, false});
+    schedule.Plan(0, 0, false);
+    for (unsigned index = 1; index <= 4; ++index)
+    {
+      const auto field = index * cadence;
+      const auto plan = schedule.Plan(field * field_us, field * field_ticks, false,
+                                      (field - 1) * field_ticks);
+      if (plan.HoldsRepeatedOriginal() || plan.Excludes(2))
+        return false;
+    }
+    const auto missed = schedule.Plan((5 * cadence + 1) * field_us,
+                                      (5 * cadence + 1) * field_ticks, false,
+                                      5 * cadence * field_ticks);
+    if (!missed.HoldsRepeatedOriginal() || !missed.Excludes(1) || !missed.Excludes(2))
+      return false;
+  }
+  return true;
+}
+
 static_assert(PlansExtraLanesAndStartsFreshAfterLoad());
 static_assert(HoldsWorkerLanesUnderPressure());
 static_assert(ReservesOnePoseForTwoAvailableSlots());
 static_assert(UsesMidpointsAtMixedRefreshRate(144'000));
 static_assert(UsesMidpointsAtMixedRefreshRate(165'000));
+static_assert(HoldsAnOriginalRepeatedAtTheExpectedCadence());
+static_assert(PreservesLowerCadencesWithOrdinaryRepeatedFields());
 
 int main()
 {
