@@ -275,6 +275,7 @@ def main():
             'recompcore-twin-snakes-fxaa-menu.patch',
             'recompcore-twin-snakes-2d-aspect.patch',
             'recompcore-twin-snakes-radar-aspect.patch',
+            'recompcore-twin-snakes-title-aspect.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
             'dolrecomp-win64-llvm-returns.patch',
