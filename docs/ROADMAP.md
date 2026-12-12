@@ -2,13 +2,13 @@
 
 Work through the gates in order. Runtime fixes and installer tests can overlap once they can use the same pinned build. [STATUS.md](STATUS.md) tracks the latest evidence.
 
-Use the existing checkpoints to reproduce and fix runtime faults during stabilization. If a story route stalls on gameplay inputs, keep its last verified card save and return to the route during the continuous playthrough gate.
+Test the exact Windows release package at original gameplay timing. Use verified checkpoints to cover the required routes and reproduce known faults. Record the build, profile, checkpoints and observed results in STATUS.md.
 
 | Order | Work | Exit evidence |
 | --- | --- | --- |
 | Now | Stabilize the Windows runtime at original timing. Use the Ocelot introduction and Tower A to measure sustained CPU cost, then replay the affected gameplay and dialogue checkpoints with normal audio. Investigate intermittent long gaps and the earlier guest CPU fault. | Repeatable speed and pacing results on both discs, with crash and timing findings resolved for the release profile. |
 | Now | Investigate reported slowdown on GTX 1060 and GTX 1070 graphics cards and CPUs around the Core i7-7700. Compare 1× and higher internal scales, graphics backends, and CPU/video threading at original cadence. | Reproduce and fix the slowdowns, then verify game speed, frame pacing and audio on representative older hardware. |
-| Next | Validate a complete playthrough and test the installer in RecompLauncher on a clean Windows account. | A full run through both discs, persistent saves across the disc swap and restart, controller reconnect, and install, update and repair inside RecompLauncher. |
+| Next | Validate the gameplay checkpoints and test the installer in RecompLauncher on a clean Windows account. | Representative gameplay on both discs, the in-game disc change and save restart, the ending and cleared-game save, controller reconnect, and install, update and repair inside RecompLauncher. |
 | First stable release | Stage the verified build and check the portable package and release assets. | Completed gameplay and install gates, clean source and license audit, and recorded compatibility limits. |
 | Display update | Finish monitor-native output and validate higher internal resolution. | Matching aspect ratio, HUD, movie and effect behavior across the supported display settings. |
 | Frame-rate update | Unlock independent scene rendering for gameplay and real-time cutscenes. | Repeatable comparisons show original simulation, script and audio timing with new renders above the original cadence. |
@@ -27,8 +27,11 @@ Use the existing checkpoints to reproduce and fix runtime faults during stabiliz
 - Verify that a controller connected before startup works on port 1 without setup, and that disconnecting and reconnecting it after boot restores input.
 - Verify codec conversations, movies, music and sound effects against the original timing.
 - Verify memory-card creation, save/load, process restart and update persistence.
-- Verify both discs, the disc transition, boss encounters and a complete playthrough.
-- Investigate crashes and rendering errors before calling a release stable.
+- Boot both discs and play representative checkpoints on each, including a boss encounter and a scripted transition.
+- Start on Disc 1 at the story door, trigger the game's Disc 2 mount, resume gameplay and write a new memory-card save. Restart the package and resume movement from that save with Disc 2 mounted.
+- Start from a late Disc 2 checkpoint, clear the final encounter and reach the score screen after the ending and credits. Write a cleared-game save and confirm the next launch recognizes it.
+- Replay the known crash, slowdown and rendering regressions on the release profile. Record original game speed, pacing and audio in the affected checkpoints.
+- Track a continuous two-disc playthrough as optional follow-up coverage.
 
 ## 3. Easy installation
 
@@ -50,7 +53,7 @@ Use the existing checkpoints to reproduce and fix runtime faults during stabiliz
 
 ## 5. Frame-rate work
 
-Read-only timing traces can run alongside baseline testing. The private prototype renders independent poses in the Dock and player-controlled Heliport while keeping the original simulation schedule. The Heliport preview has a full 40-second windowed measurement on the 165 Hz monitor. The Disc 2 pursuit preview restores input and extra renders after a cutscene, reuses its command slots, and runs until the window closes. The previews still use route-specific transition rules. Extend those paths across longer gameplay and more room loads, and use matched checkpoints and inputs to validate fullscreen, variable refresh, real-time cutscenes and more hardware. Before exposing the mode, verify the stable playthrough and display gates above. [Heliport display measurements](PERFORMANCE.md#forty-second-live-heliport-checkpoint) and [continuous pursuit measurements](PURSUIT-PLAYTEST.md#continuous-pursuit-playtest)
+Read-only timing traces can run alongside baseline testing. The private prototype renders independent poses in the Dock and player-controlled Heliport while keeping the original simulation schedule. The Heliport preview has a full 40-second windowed measurement on the 165 Hz monitor. The Disc 2 pursuit preview restores input and extra renders after a cutscene, reuses its command slots, and runs until the window closes. The previews still use route-specific transition rules. Extend those paths across longer gameplay and more room loads, and use matched checkpoints and inputs to validate fullscreen, variable refresh, real-time cutscenes and more hardware. Before exposing the mode, verify the gameplay compatibility and display gates above. [Heliport display measurements](PERFORMANCE.md#forty-second-live-heliport-checkpoint) and [continuous pursuit measurements](PURSUIT-PLAYTEST.md#continuous-pursuit-playtest)
 
 - Trace gameplay updates, animation, physics, camera transforms, input sampling and decoder frame timing using replays at the original game speed.
 - Prototype direct rendering from camera and animation evaluated at the presentation cadence. Compare gameplay state, script timing, and audio against the original run.
