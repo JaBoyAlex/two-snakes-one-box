@@ -1394,4 +1394,12 @@ A separate windowed diagnostic used this source with an SDL virtual Xbox control
 
 The later source at `9c4fad4` includes the Disc 2 scissor correction. The exact dev.506 runner and the rebuilt runtime replayed the same Raven dialogue at 1× and 32:9 with Full height enabled on Vulkan llvmpipe. The two text lines measured 399 and 603 pixels on dev.506 and 146 and 215 pixels after the correction, consistently across three samples per build. At the matched guest tick, only pixels inside the subtitle area differed. Each run recorded 80 presents at the original guest clock and closed normally with zero interpreter fallback. The dev.506 archive predates this correction.
 
+## Dev.507 Windows release candidate checks
+
+The private dev.507 candidate at `1c3016e` includes both the Briefing aspect and the Disc 2 subtitle corrections. The build audit matched 144 patched files across 40 pinned checkouts. The Windows ZIP passed its checksum and all 11,587 indexed file hashes. A matching source ZIP was built from the same commit. The RecompLauncher beta 68 installer component downloaded the exact ZIP from a local catalog, verified its digest, installed all indexed files, and discovered Easy Setup.
+
+The packaged launcher booted Disc 1 on Vulkan, Disc 2 on OpenGL, and Disc 2 on Direct3D 11 with only Windows system directories on `PATH` and previously prepared player data. These runs produced 123, 115 and 119 new framebuffers, respectively. The exact packaged runner also replayed the post-Raven Codec checkpoint on Direct3D 11 with Cubeb. It held 100.00% original game speed and averaged 59.89 new framebuffers/s in the sampled interval. All 1,799 captured audio packets contained nonzero signal, with zero packet discontinuities or valid timestamp gaps above 2 ms. All four runs closed normally at the original 486 MHz guest clock with zero interpreter fallback.
+
+These checks used the existing Windows account and isolated profiles. The candidate still needs end-to-end installation, Easy Setup, update and repair in RecompLauncher on a separate clean account, physical controller reconnect, the remaining release-profile gameplay checkpoints, and representative older hardware. The independent high-refresh preview is separate from this candidate. [Release gates](ROADMAP.md)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
