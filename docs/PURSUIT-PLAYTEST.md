@@ -925,7 +925,20 @@ The Windows preview timer now accepts a shorter spin margin when the high-resolu
 
 The 100 μs margin used 10.0–11.6% less compositor CPU. At the 95th percentile, original submissions started 197 μs later relative to their software deadlines, and the gap between consecutive submissions grew by 0.11–0.12 ms. All 11,898 original framebuffers matched their source guest ticks and producer slots. Each run matched all 6,071 controller polls, drained both workers, and shut down with zero interpreter fallback.
 
-A standalone 165 Hz Windows fixture also exercised the timed wait with high-resolution creation disabled. In that path, shortening the margin can replace a spin with repeated scheduler yields, so the existing 300 μs fallback margin remains in effect when early wakeup is enabled. The shorter high-resolution margin is available to the preview for further testing. Monitor scanout, variable refresh, and physical older hardware remain open.
+A standalone 165 Hz Windows fixture also exercised the timed wait with high-resolution creation disabled. In that path, shortening the margin can replace a spin with repeated scheduler yields, so the existing 300 μs fallback margin remains in effect when early wakeup is enabled. The shorter high-resolution margin is available to the preview. Variable refresh and physical older hardware remain open.
+
+#### Checking the shorter timer margin on the primary display
+
+The Direct3D 11 pursuit preview repeated the two margins on the primary 2,560 × 1,440 monitor at 165 Hz. The preview used a 40 ms reserve and software deadline timing. Each run opened a borderless window for 6.50 seconds after the desktop met the idle guard. Both runs retained the foreground window. Windows Graphics Capture decoded the display markers and hashed the same picture crop in each sample.
+
+| High-resolution timer margin | Verified display markers | Picture changes/s | 95th-percentile interval | Game speed through the displayed originals |
+| --- | ---: | ---: | ---: | ---: |
+| 100 μs | 903 of 905 | 138.97 | 18.18 ms | 97.93% |
+| 300 μs | 1,065 of 1,066 | 163.77 | 6.06 ms | 95.45% |
+
+One initial pair of markers in the 100 μs capture shared a timestamp. The timing analysis used the later marker. The 533 sampled extra pictures at 100 μs and all 691 at 300 μs with both adjacent originals available differed from both originals. The two extra poses also differed in every interval that showed both. The complete 100 μs display intervals included 88 guest-speed holds and 24 repeated-field holds. The complete 300 μs intervals had neither hold. Over the overlapping guest-tick range the monitor showed 140.29 and 163.90 changes/s respectively, with guest speeds of 98.99% and 95.51%.
+
+All 6,016 original frames matched their source timestamps and producer slots over the full replays. The runs completed all 6,071 controller polls, drained both workers and shut down with zero interpreter fallback. The shorter margin can deliver distinct additional pictures in fullscreen. The two runs differed in original pacing and the number of withheld poses, so the display results leave the default margin at 300 μs. A comparison at matched game speed and variable-refresh testing remain open.
 
 #### Testing shorter sleeps with the Windows timer fallback
 
