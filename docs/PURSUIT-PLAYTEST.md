@@ -716,4 +716,18 @@ The private compositor now checks whether its earliest scheduled time to draw a 
 
 A Direct3D 11 feature-level 10.0 WARP fixture supplied twelve originals as well as optional poses at 119.88 and 179.82 Hz targets. It shifted the scheduled time for poses ahead of original four to 12 ms after that original's deadline. Both versions omitted the delayed poses. The control began submitting the affected original 12.019–12.022 ms after its target. The updated compositor began within 0.014–0.017 ms. All twelve original image digests and guest ticks matched at each target. The test used synthetic frames and measured submission start time in the compositor.
 
+The 119.88 Hz repeat with both pose lanes enabled began the affected original 12.016 ms late in the control and 0.017 ms late with the new check. A separate fixture then withheld the later pose before original six while leaving one refresh slot for an extra draw. The compositor used the earlier pose in that slot and still skipped the unrelated late pose before original four. All twelve original image digests, guest ticks and grid slots matched the run with the later pose available. Both checks ran offscreen with WARP.
+
 The private 119.88 Hz Disc 2 package replay on two available cores kept all 5,321 originals, reused the graphics worker after the cutscene, replayed all 6,071 controller polls and shut down with zero interpreter fallback. The first attempt timed out during startup before any presents. The repeat allowed more time for startup and used the same executables. It reached 83.16% game speed in the measured post-return interval and the existing speed guard often held extra output. The new early deadline check did not trigger naturally during this replay. The synthetic runs cover the conflicting deadlines, and the gameplay run covers integration and original-frame continuity.
+
+#### Measuring pose-worker packet logging
+
+Three hidden Direct3D 11 pursuit runs used the same private worker binary with two available i5-11400 cores, a 119.88 Hz target and one pose worker. The control wrote 2,433 per-packet timing and hold records. Both trial runs suppressed those two records and retained diagnostics for errors, stream restarts and shutdown. All three kept their selected originals in order, reused the worker after the transition, replayed all 6,071 controller polls and shut down with zero interpreter fallback.
+
+| Run | Game speed over 14.56 shared guest seconds | Submissions per second | Extra submissions | Worker CPU over approximately 15 guest seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Packet logging enabled | 93.00% | 91.11 | 581 | 4.81 s |
+| Packet logging suppressed | 50.93% | 29.87 | 0 | 6.19 s |
+| Packet logging suppressed, repeat | 81.09% | 46.65 | 0 | 5.16 s |
+
+The first quiet run overlapped a separate static audit. The repeat ran after that audit and started its graphics capture at a different original frame. The speed guard held the extra poses in both quiet runs over the shared interval. With one control and these differences in startup and pacing, the comparison leaves the logging cost unverified. The preview retains packet logging.
