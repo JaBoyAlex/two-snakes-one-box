@@ -118,6 +118,7 @@
   "patches/recompcore-llvm-region-check.patch",
   "patches/recompcore-opengl-cache-batch-limit.patch",
   "patches/recompcore-opengl-program-lifetime.patch",
+  "patches/recompcore-opengl-duplicate-program-retirement.patch",
   "patches/recompcore-opengl-staging-allocation.patch",
   "patches/recompcore-opengl-staging-fence-recovery.patch",
   "patches/recompcore-opengl-worker-program-binding.patch",

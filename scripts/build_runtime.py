@@ -220,6 +220,7 @@ def main():
             'recompcore-cache-bat-translation.patch',
             'recompcore-opengl-cache-batch-limit.patch',
             'recompcore-opengl-program-lifetime.patch',
+            'recompcore-opengl-duplicate-program-retirement.patch',
             'recompcore-opengl-staging-fence-recovery.patch',
             'recompcore-opengl-staging-allocation.patch',
             'recompcore-opengl-worker-program-binding.patch',

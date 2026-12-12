@@ -1,0 +1,22 @@
+diff --git a/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp b/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp
+--- a/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp
++++ b/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp
+@@ -639,12 +639,14 @@
+   // Lock to insert. A duplicate program may have been created in the meantime.
+-  std::lock_guard guard{s_pipeline_program_lock};
++  std::unique_lock guard{s_pipeline_program_lock};
+   auto iter = s_pipeline_programs.find(key);
+   if (iter != s_pipeline_programs.end())
+   {
+-    // Destroy this program, and use the one which was created first.
++    // Keep the cached program alive while the driver deletes our duplicate.
++    auto* existing = iter->second.get();
++    existing->reference_count++;
++    guard.unlock();
+     prog->shader.Destroy();
+-    iter->second->reference_count++;
+-    return iter->second.get();
++    return existing;
+   }
+ 
+   // Set program variables on the shader which will be returned.

@@ -498,6 +498,16 @@ Preallocating the first worker program at startup left a 262.46 ms source interv
 
 The existing experimental Exclusive ubershaders setting avoided background pipeline creation in the duct. A later matched pair reached 81.63–81.71 offscreen submissions/s at 100.54–100.64% original speed there, with longest submission intervals of 25.27 ms in Exclusive and 33.44 ms in Hybrid. All 2,100 original digests, both transition ticks, 1,961 shared player samples and 48.353 aligned seconds of DSP audio matched. Exclusive spent 197.10 ms in one foreground shader compile before capture. Both had normal native shutdown.
 
+### OpenGL cache contention in the packaged preview
+
+Two contexts can finish linking the same OpenGL program. The losing context now takes a reference to the cached program under the lookup lock, releases the lock, and then deletes its duplicate. A native test used the actual insertion code and held driver deletion open. The original code blocked another context in all three control attempts. The patched code let that context finish its lookup and release its reference before deletion completed in all 200 attempts.
+
+The standard runtime compiled from the pinned sources with the new patch. Through the packaged Windows launcher it booted Disc 1 using OpenGL, presented 84 frames, and shut down normally with zero interpreter fallback.
+
+The OpenGL producer passed the packaged Heliport route with an empty shader cache. It delivered all 3,179 originals. In 2560 × 1440 borderless output, Windows Graphics Capture verified all 1,023 sampled submissions. It measured 151.26 picture changes/s across 6.19 seconds at 99.93% game speed, with 164.02 picture changes/s during the best steering interval.
+
+The repeat started with the shader cache from that run and used the patched program cache. The first original arrived 4.42 seconds after the launcher session started, compared with 15.60 seconds in the cold run. This compares different cache conditions and includes any driver cache reuse. Both tests used OpenGL for the game and Direct3D 11 for the two pose workers and the compositor. All 3,180 originals in the repeat used CPU readback. The monitor capture verified all 1,024 sampled submissions, reaching 150.96 picture changes/s at 100.03% game speed over 6.20 seconds and 164.49 picture changes/s during the best steering interval. Its longest sampled capture interval was 6.06 ms. All 650 sampled extra pictures differed from both neighboring originals. The repeat used native dispatch with zero interpreter fallback and exited normally. The intermittent first-visit driver stall and physical older OpenGL hardware remain open.
+
 ### Restoring shader bindings on older OpenGL paths
 
 OpenGL drivers without shader binding layouts need the runtime to bind a program temporarily to set up its uniform blocks and samplers. The worker's context previously restored the renderer's program ID at the end of that setup. The worker now reads and restores its own binding. A two-context test of the pinned method reproduced the incorrect restore and verified the fix with both an empty binding and an already bound program.
