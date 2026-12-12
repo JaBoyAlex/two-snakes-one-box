@@ -6,6 +6,20 @@
     "recompcore_commit": "cf8ceb81b47d6172164cd0572f57aa7624719f33",
     "dolrecomp_commit": "71ce7f97419b1bb1ba9a9596c41507f6629e0fb0"
   },
+  "fidelityfx_vulkan_probe": {
+    "url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+    "commit": "c6efa6bf7f2027b3ec94f28578bb5965eabb9e55",
+    "sha256": {
+      "ffx-api/include/ffx_api/ffx_api.h": "408b4203545e8299ed188fbb1d9ddfe0932b73ea6e8b14fe10edcf1f45771561",
+      "ffx-api/include/ffx_api/ffx_api_types.h": "dee2782813d22047c068e0fb27d1347324f8ce79d280a4672848b3b294cb12fe",
+      "ffx-api/include/ffx_api/ffx_upscale.h": "1155bcdcea9c10e6a95507bc9422ca062a853ac84250f0b09a637a66836b3ac1",
+      "ffx-api/include/ffx_api/vk/ffx_api_vk.h": "a50a8d5ff5689a10a6ce378f2df5569fd880c89ec46e8356aaf35eb40512edd9",
+      "LICENSE.txt": "82cf74fc23885107c7f69249ac3f1dac55898ff68320eb2c753984cae6b2d78a",
+      "PrebuiltSignedDLL/amd_fidelityfx_vk.dll": "a1624cc4238fef046f30c4d80ce3f47be63fc5f5373f49e3ee9edb9960f54c78",
+      "PrebuiltSignedDLL/amd_fidelityfx_vk.lib": "dc8a08f7f7ce6b74a3305c3c287a856c5ed53978de961b5ac7a64ab0f5c213d6",
+      "sdk/LICENSE.txt": "82cf74fc23885107c7f69249ac3f1dac55898ff68320eb2c753984cae6b2d78a"
+    }
+  },
   "windows_tools": {
     "python": {
       "url": "https://www.python.org/ftp/python/3.13.16/python-3.13.16-embed-amd64.zip",

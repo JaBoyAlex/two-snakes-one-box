@@ -181,6 +181,14 @@ A three-frame Dock repeat deliberately rejected the second frame after the FSR d
 
 The diagnostic repeats scene draws and framebuffer switches. Physical GPU cost, visible-window image quality, additional EFB copy patterns, multisampling and threaded rendering still need validation.
 
+### Building the Vulkan FSR probe from source
+
+The Windows probe compiles the renderer changes through the normal CMake runtime targets and writes a separate executable. The builder verifies the pinned FidelityFX SDK files and preserves the regular executable and CMake configuration. With the probe enabled, the normal ModernGekko game and save arguments drive the same source-frame selection, scene export, FSR dispatch, HUD composition and presenter path. The probe also handles Vulkan ubershader draws. [Build instructions](BUILDING.md#windows-vulkan-fsr-probe)
+
+On llvmpipe, the rebuilt software provider reached FSR 3.1.4 and delivered all three headless Dock composites at 1,024 × 896. Input history covered 0, 228,981 and 228,973 motion pixels. Each headless blit matched its filtered composite byte for byte. The first two original frames matched the no-FSR run at the same guest timestamps. In the third frame, two probe repeats differed from the same control by one level in 71 and 77 RGB channel bytes. Both repeats reached native shutdown.
+
+The signed provider returned an error after allocating Vulkan objects on the shared-memory CPU adapter. The probe now checks that this provider has a device-local-only memory type before attempting context creation. With that check, the signed run kept the original display path and matched all 917,504 reference bytes on the sampled fallback frame. Both the preflight run and the rebuilt-provider run reported zero Vulkan validation warnings or errors and zero ordinary fallback steps. [Pinned Vulkan memory selection](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/c6efa6bf7f2027b3ec94f28578bb5965eabb9e55/sdk/src/backends/vk/ffx_vk.cpp#L397)
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
