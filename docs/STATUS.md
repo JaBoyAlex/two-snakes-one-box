@@ -1067,6 +1067,12 @@ The Ocelot introduction exposed separate draws for the subtitle text and its out
 
 At 32:9 and 1× internal resolution, the subtitle crop contained 1,040 bright pixels compared with 1,262 at original aspect. Forcing linear texture filtering produced the same subtitle pixels. The private Windows QA archive matched the tested runtime and passed its checksum and all 11,578 indexed file hashes.
 
+The Disc 2 Raven dialogue uses the same subtitle draws with bitmap padding past the guest scissor. Scaling the scissor with the draws restored the two lines from 399 and 603 pixels to 146 and 215 pixels at 32:9. The original-aspect lines measured 146 and 216 pixels. Three pairs of screenshots at matching guest ticks differed only inside the subtitle area. The corrected replay completed 80 presents with zero ordinary fallback steps.
+
+A 32:9 Ocelot comparison at a verified 1,280 × 1,056 internal framebuffer reduced foreground luma root-mean-square error against the original-aspect subtitle from 59.78 at 1× to 33.21 at 2×. The comparison used the centered 422-pixel-wide subtitle area at the same output height. Thin glyph strokes remain softer at 1×.
+
+After the scissor change, a matched 32:9 Ocelot screenshot was byte-identical to the first correction and the elevator credit again measured 115 pixels. The follow-up Windows QA archive reused the earlier verified package contents with the updated runtime and build notes. Its checksum and all 11,578 indexed file hashes passed, and its runtime matched the tested binary.
+
 ## December 11 FXAA compatibility
 
 The Windows package keeps the FXAA shader from pinned RecompCore and exposes it in the Windows View menu and RecompLauncher Video settings. A packaged Vulkan run drew 352 frames while switching FXAA on and off, saved the final setting and shut down with native dispatch and zero interpreter fallback steps.
