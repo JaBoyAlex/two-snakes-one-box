@@ -1301,6 +1301,8 @@ The Windows archive completed fresh Easy Setup in 108.2 seconds and repeat setup
 
 Separate Disc 1 launches used the same packaged runtime at 1× with Direct3D 11 and OpenGL. The offscreen boots reached 81 and 88 new framebuffers, respectively, at the original guest clock. Both shut down normally with zero interpreter fallback.
 
+The exact packaged runner restored the post-Raven story Codec at 1× with windowed Cubeb audio in an isolated desktop. Vulkan and Direct3D 11 sustained 99.62% and 99.64% original game speed, respectively. The Windows process-loopback captures contained 17.99 and 18.00 seconds of output and logged zero packet discontinuities or valid timestamp gaps above 2 ms. The guest DSP dumps matched sample for sample over 19.33 aligned seconds. Both runs closed normally with zero interpreter fallback. This sample covers the active Codec dialogue.
+
 The installed archive also ran the Disc 1 story-door checkpoint. It mounted Disc 2 in-game, retained the 29,340-byte file table, and advanced another 2,424 frames to story progress 209. Mei Ling wrote a new card save. The first scripted restart reached the game and then failed on an automation pause. A fresh Disc 2 process loaded the same save at progress 209 and accepted movement input. The save survived the restart unchanged. The successful runs shut down normally with native dispatch and zero interpreter fallback.
 
 These setup and update checks used isolated directories on the existing Windows account. The exact package still needs the remaining release-profile gameplay and audio checks, installation inside RecompLauncher on a separate clean Windows account, and testing on representative physical older hardware. [Release gates](ROADMAP.md)

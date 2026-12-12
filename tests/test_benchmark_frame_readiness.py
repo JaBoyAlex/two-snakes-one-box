@@ -8,7 +8,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from benchmark_frame_readiness import (
-    Frame, audit_intermediate_images, compare_delivery, evaluate, read_frames, schedule,
+    Frame, audit_intermediate_images, audit_source_gaps, compare_delivery, evaluate, read_frames,
+    schedule,
 )
 
 
@@ -72,6 +73,26 @@ class FrameReadinessTests(unittest.TestCase):
         self.assertEqual(selected[2], frames[1, 1])
         self.assertEqual(selected[4:9], [frames[0, 1]] * 4 + [frames[0, 2]])
         self.assertEqual(selected[10], frames[1, 3])
+
+    def test_restore_uses_the_wall_gap_and_resumes_the_new_guest_cadence(self):
+        frames = {}
+        for index, (guest_tick, host_ms) in enumerate(((1000, 0), (1004, 4), (5000, 10),
+                                                       (5004, 14), (20, 19), (24, 23))):
+            source = host_ms * 1000
+            frames[0, index] = Frame(0, index, guest_tick, source, source, (2, 1, 4, str(index)))
+            if index in (1, 3, 5):
+                frames[1, index] = frame(1, index, guest_tick - 2, source, f'pose-{index}')
+
+        restores = {2, 4}
+        selected = schedule(frames, 0, 1000, 1000, pose_count=1, restore_sequences=restores)
+        self.assertEqual(len(selected), 24)
+        self.assertEqual(selected[4:11], [frames[0, 1]] * 6 + [frames[0, 2]])
+        self.assertEqual(selected[14:20], [frames[0, 3]] * 5 + [frames[0, 4]])
+        self.assertEqual([selected[i] for i in (2, 12, 21)], [frames[1, i] for i in (1, 3, 5)])
+        self.assertEqual(audit_source_gaps(frames, 0, 1000,
+                                          restore_sequences=restores)['largest_gap']['wall_ms'], 4.0)
+        self.assertEqual(audit_intermediate_images(frames, 0, pose_count=1,
+                                                   restore_sequences=restores)['native_intervals'], 3)
 
     def test_late_and_identical_images_are_counted_separately(self):
         selected = [frame(0, 0, 0, 0, 'a'), frame(1, 1, 1, 5000, 'b'),

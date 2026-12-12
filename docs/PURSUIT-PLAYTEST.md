@@ -951,3 +951,9 @@ The Direct3D 11 pursuit preview forced the Windows timer fallback while keeping 
 | Shorter cutoff after eight prompt sleeps | 99.52–100.01% | 136.27–145.61 | 268.32–301.57 | 1.97–2.07 | 12.12–18.18 ms |
 
 Each run covered the same 20.57 guest-second interval for the comparison. Original submissions remained within 9 μs of their deadlines at the 95th percentile. All 17,858 original timestamps across the six replays matched their source frames, and all 6,071 controller polls matched in each replay. Both workers drained and all sessions shut down with zero interpreter fallback. The shorter cutoff ran with more guest-speed holds and delivered fewer extra frames in both replays. Compositor CPU cost per submission overlapped the existing policy for both trials. The preview retains the existing fallback wait. Older Windows and physical older-hardware coverage remain open.
+
+#### Analyzing traces across a checkpoint restore
+
+The frame-readiness benchmark accepts `--restore-sequences PATH`. Give it the original frame sequence from each `video_restore_frame` record as a decimal integer. The model holds the last original across the measured host interval for the restore, then resumes scheduling from the new guest clock. It omits restore intervals from the ordinary source-gap and pose coverage measurements.
+
+Both captured 165.003 Hz fullscreen replays had a 272.956-second guest clock jump at sequence 249. The corresponding host publication gaps were 97 and 296 ms. Feeding the recorded restore marker into the original-only model reduced the modeled timelines from 55,219 to 10,196 refreshes and from 55,191 to 10,202. The live compositor used 10,208 and 10,379 slots, including the initial slot. The offline estimates use original publication timestamps. The live preview also accounts for deadline projection and display delays.

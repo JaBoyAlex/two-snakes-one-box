@@ -53,35 +53,48 @@ def read_frames(path, *, timing_only=False):
 
 
 def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
-             allow_missing_poses=False, hold_gap_ticks=None, camera_cut_ticks=()):
+             allow_missing_poses=False, hold_gap_ticks=None, camera_cut_ticks=(),
+             restore_sequences=()):
     """Select the closest pose in guest time, with holds across gaps and camera cuts."""
     subdivisions = pose_count + 1
     camera_cuts = sorted(camera_cut_ticks)
+    restores = set(restore_sequences)
     last_sequence = max((seq for lane, seq in frames if lane == 0), default=-1)
     if not 0 <= first_sequence < last_sequence:
         raise ValueError('the evaluation needs at least two consecutive native frames')
     cadence = []
     held_endpoints = set()
-    previous_tick = None
+    previous = None
+    timeline_tick = 0
     for sequence in range(first_sequence, last_sequence + 1):
         try:
             native = frames[0, sequence]
-            if previous_tick is not None:
-                if native.guest_tick <= previous_tick:
+            if previous is not None:
+                restored = sequence in restores
+                interval = native.guest_tick - previous.guest_tick
+                if restored:
+                    wall_us = native.source_us - previous.source_us
+                    if wall_us < 0:
+                        raise ValueError(f'native host timestamps must not go backward at restore {sequence}')
+                    # The restored guest tick belongs to a new epoch. Bridge the last image
+                    # and the restored original using their observed publication interval.
+                    interval = max(1, (wall_us * guest_tick_hz + 500_000) // 1_000_000)
+                elif interval <= 0:
                     raise ValueError(f'native guest timestamps must increase at frame {sequence}')
-                interval = native.guest_tick - previous_tick
-                cut_index = bisect_right(camera_cuts, previous_tick)
+
+                cut_index = bisect_right(camera_cuts, previous.guest_tick)
                 crosses_cut = cut_index < len(camera_cuts) and camera_cuts[cut_index] <= native.guest_tick
-                if crosses_cut or (hold_gap_ticks is not None and interval > hold_gap_ticks):
+                if restored or crosses_cut or (hold_gap_ticks is not None and interval > hold_gap_ticks):
                     held_endpoints.add(len(cadence))
                 else:
                     for lane in range(1, subdivisions):
                         pose = frames.get((lane, sequence)) if allow_missing_poses else frames[lane, sequence]
-                        cadence.append((subdivisions * previous_tick + lane * interval, pose))
+                        cadence.append((subdivisions * timeline_tick + lane * interval, pose))
+                timeline_tick += interval
         except KeyError as error:
             raise ValueError(f'missing frame in lane {error.args[0][0]}, sequence {sequence}') from error
-        cadence.append((subdivisions * native.guest_tick, native))
-        previous_tick = native.guest_tick
+        cadence.append((subdivisions * timeline_tick, native))
+        previous = native
 
     # Integer arithmetic keeps long captures and halfway selections reproducible.
     times = [tick * refresh_hz.numerator for tick, _ in cadence]
@@ -217,16 +230,20 @@ def compare_delivery(selected, refresh_hz, buffers_ms, margin_ms):
     return reports
 
 
-def audit_intermediate_images(frames, first_sequence, *, pose_count=2):
+def audit_intermediate_images(frames, first_sequence, *, pose_count=2, restore_sequences=()):
     last_sequence = max(sequence for lane, sequence in frames if lane == 0)
+    restores = set(restore_sequences)
     report = {
-        'native_intervals': last_sequence - first_sequence,
+        'native_intervals': 0,
         'intervals_with_new_pose_images': 0,
         'intervals_with_two_distinct_new_pose_images': 0,
         'intervals_with_pose_matching_next_original': 0,
     }
     pair_audit = {'observed_pairs': 0, 'matching_pairs': 0} if pose_count == 2 else None
     for sequence in range(first_sequence + 1, last_sequence + 1):
+        if sequence in restores:
+            continue
+        report['native_intervals'] += 1
         previous_image = frames[0, sequence - 1].image_key
         next_image = frames[0, sequence].image_key
         native_images = {previous_image, next_image}
@@ -247,13 +264,16 @@ def audit_intermediate_images(frames, first_sequence, *, pose_count=2):
     return report
 
 
-def audit_source_gaps(frames, first_sequence, guest_tick_hz):
+def audit_source_gaps(frames, first_sequence, guest_tick_hz, *, restore_sequences=()):
     """Locate long gaps between consecutive native frame publications."""
     originals = sorted((frame for frame in frames.values()
                         if frame.lane == 0 and frame.sequence >= first_sequence),
                        key=lambda frame: frame.sequence)
     longest = {}
+    restores = set(restore_sequences)
     for previous, current in zip(originals, originals[1:]):
+        if current.sequence in restores:
+            continue
         source_us = current.source_us - previous.source_us
         guest_ticks = current.guest_tick - previous.guest_tick
         wall_ms = source_us / 1000
@@ -312,6 +332,8 @@ def main():
                         help='hold the earlier original across longer intervals of guest time')
     parser.add_argument('--camera-cut-ticks', type=Path,
                         help='text file of guest ticks at which to hold across camera cuts')
+    parser.add_argument('--restore-sequences', type=Path,
+                        help='text file of original sequences at which the guest clock was restored')
     parser.add_argument('--buffer-ms', type=float, action='append', help='startup buffer to simulate, repeatable')
     parser.add_argument('--margin-ms', type=float, default=0.75, help='time reserved before each refresh')
     parser.add_argument('--min-distinct-pose-coverage', type=float, metavar='PERCENT',
@@ -335,9 +357,14 @@ def main():
             parser.error('minimum distinct pose coverage requires image records')
     try:
         camera_cut_ticks = ()
+        restore_sequences = set()
         if args.camera_cut_ticks is not None:
             camera_cut_ticks = tuple(map(int, args.camera_cut_ticks.read_text(encoding='ascii').split()))
         frames = read_frames(args.capture, timing_only=args.timing_only)
+        if args.restore_sequences is not None:
+            restore_sequences = set(map(int, args.restore_sequences.read_text(encoding='ascii').split()))
+            if any((0, sequence) not in frames for sequence in restore_sequences):
+                raise ValueError('every restore sequence must name a native frame in the capture')
         if args.last_sequence is not None:
             if (0, args.last_sequence) not in frames:
                 raise ValueError('the last sequence must name a native frame in the capture')
@@ -346,7 +373,8 @@ def main():
             raise ValueError('the capture contains lanes outside the configured pose count')
         selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz,
                             pose_count=args.pose_count, allow_missing_poses=args.allow_missing_poses,
-                            hold_gap_ticks=hold_gap_ticks, camera_cut_ticks=camera_cut_ticks)
+                            hold_gap_ticks=hold_gap_ticks, camera_cut_ticks=camera_cut_ticks,
+                            restore_sequences=restore_sequences)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     native_frames = None
@@ -354,25 +382,32 @@ def main():
         native_frames = {seq: frame for (lane, seq), frame in frames.items() if lane == 0}
     result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms,
                       native_frames=native_frames)
+    if args.restore_sequences is not None:
+        result['restored_native_sequences'] = sorted(sequence for sequence in restore_sequences
+                                                    if sequence > args.first_sequence and (0, sequence) in frames)
     if args.report_source_gaps:
-        result['source_gaps'] = audit_source_gaps(frames, args.first_sequence, args.guest_tick_hz)
+        result['source_gaps'] = audit_source_gaps(frames, args.first_sequence, args.guest_tick_hz,
+                                                 restore_sequences=restore_sequences)
     if args.allow_missing_poses:
         last_sequence = max(sequence for lane, sequence in frames if lane == 0)
         result.setdefault('unavailable_pose_refreshes', 0)
         result['missing_pose_frames'] = sum(
             (lane, sequence) not in frames for sequence in range(args.first_sequence + 1, last_sequence + 1)
+            if sequence not in restore_sequences
             for lane in range(1, args.pose_count + 1))
     if args.compare_delivery:
         result['delivery'] = compare_delivery(selected, args.refresh_hz, buffers, args.margin_ms)
     if not args.timing_only:
         result['intermediate_image_audit'] = audit_intermediate_images(
-            frames, args.first_sequence, pose_count=args.pose_count)
+            frames, args.first_sequence, pose_count=args.pose_count, restore_sequences=restore_sequences)
     print(json.dumps(result, indent=2), flush=True)
     if minimum_coverage is not None:
         audit = result['intermediate_image_audit']
         metric = ('intervals_with_new_pose_images' if args.pose_count == 1
                   else 'intervals_with_two_distinct_new_pose_images')
         distinct_intervals = audit[metric]
+        if not audit['native_intervals']:
+            parser.exit(1, 'No native intervals are eligible for distinct pose coverage.\n')
         coverage = 100 * distinct_intervals / audit['native_intervals']
         if coverage < minimum_coverage:
             parser.exit(1, f'Distinct pose coverage was {coverage:.2f}%, below {minimum_coverage:g}%.\n')
