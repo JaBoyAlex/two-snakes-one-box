@@ -1061,4 +1061,6 @@ In the same VM, the original dev.501 launcher returned code 25 after 237 Direct3
 
 With a virtual audio device attached, the patched runner initialized Cubeb on WASAPI and produced audio during the Disc 1 opening. It returned zero on window close after 1,616 Direct3D 11 presents at the original guest clock, with native dispatch and zero interpreter fallback.
 
+The local `0.1.0-dev.501-audio-close-qa` Windows ZIP contains that runner and has a matching source ZIP from commit `e80a35e`. RecompLauncher beta 68's installer downloaded the exact archive from a loopback catalog, verified its digest, installed all 11,577 indexed files, and found Easy Setup. Its managed-update component replaced the runner in a separate dev.501 installation, verified all updated files and preserved the prepared record, settings and two memory-card saves byte for byte. These were installer component checks on the private QA archive.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
