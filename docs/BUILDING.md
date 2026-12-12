@@ -219,6 +219,8 @@ Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnake
 | Dolphin Gecko and Action Replay codes | GameSettings/GGSEA4.ini with the corresponding enabled sections | **Dolphin Gecko and Action Replay codes** |
 | ModernGekko native code mods | Mods. Use ModernGekko packages with the .mgm extension | **ModernGekko code mods** |
 
+For block-compressed DDS replacements, the top mip level needs a width and height that are multiples of four.
+
 Put Gecko definitions under `[Gecko]` and Action Replay definitions under `[ActionReplay]`. List the exact dollar-prefixed names of the codes you want in `[Gecko_Enabled]` or `[ActionReplay_Enabled]`. Then turn on **Dolphin Gecko and Action Replay codes** in the profile. Both USA revision 0 discs use the same game ID and read the same game settings file.
 
 Standalone installations use HiresTextures and EnableMods under [Settings] in user/Config/GFX.ini, EnableCheats under [Core] in user/Config/Dolphin.ini, and native_mods in user/config.ini. Native mods execute local machine code. Gecko and Action Replay compatibility depends on the code. Changes to statically recompiled instructions may require a ModernGekko mod built for the supported revision. [Dolphin resource pack format](https://github.com/dolphin-emu/dolphin/blob/master/docs/ResourcePacks.md)
