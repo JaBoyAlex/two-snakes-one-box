@@ -1067,4 +1067,12 @@ The packaged runner replayed Tower A at 4× with two available i5-11400 cores, s
 
 The longest Direct3D 11 VBlank intervals with batching were 33.04 and 126.21 ms. OpenGL reached 72.66 and 179.88 ms with batching and 39.32 and 53.33 ms with Standard. The CPU saving was repeatable in this checkpoint, with mixed frame pacing. Cache batching remains opt-in. Physical older CPUs and GPUs remain unverified.
 
+## Dev.501 OpenGL batching under a bounded CPU load
+
+Four more 4× OpenGL Tower A replays used the same checkpoint and two-core profile in opposite run orders. Twelve CPU load pulses ran on one of the two cores for an interval of about three seconds. The workload received 1.17–1.30 CPU seconds across the four runs. During the pulses, the default achieved 86.28–87.81% game speed and the existing eight-line batches achieved 100.29–103.75%. Across the full shared 15.38 guest seconds, batching saved 15.8–18.8% of process CPU time. The brief speed overshoot and variable long gaps remain relevant to pacing.
+
+The emulation thread was Ready in 26–30% of the Windows snapshots during the load and 10–11% afterward. The video thread was Ready in 19–23% during the load and 6–11% afterward. The runs still differed in VBlank intervals over 50 ms, with counts of two and four at Standard and one and five with batching over the full samples. These thread samples show scheduling pressure during the load. They do not identify the cause of each long gap. All runs shut down normally with zero interpreter fallback.
+
+The follow-up compared an isolated four-line runtime build with the packaged eight-line runtime in two opposite-order pairs. In the shared 10.13 guest seconds, the four-line build used 1.40 and 1.45 process CPU seconds per guest second. The eight-line package used 1.34 and 1.70. The four-line run in the first pair had one VBlank interval over 50 ms, compared with four in its reference. The last eight-line run had 41 such intervals and both threads were already Ready in roughly 48% of snapshots before the injected workload began. The workload itself received 1.05–1.36 CPU seconds across the trials. All four runs activated batching and completed natively. Background scheduling varied enough to leave the smaller batch's benefit unverified. The eight-line limit remains the opt-in configuration.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
