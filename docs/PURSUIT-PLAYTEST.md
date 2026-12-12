@@ -1162,3 +1162,13 @@ Three warm-cache replays used the same two-core load with a bounded trace in the
 Median staging copy time was 0.25–0.32 ms, and median flush time was 0.17–0.21 ms. The longest gap in the delayed run included an unusually long readback and several guest fields without a new original. The two existing-retry maxima accumulated before the next lookup. The additional producer trace covered 31.04 ms of a separate 57.10 ms gap inside an XFB copy from the game's graphics commands. Its measured spans covered 0.57 ms of the 62.72 ms gap. The probes establish several timing patterns and leave the longest pre-lookup waits unattributed.
 
 All three runs preserved all 9,076 originals at their source guest ticks and matched the 6,071 controller polls per run. Windows loopback reported zero discontinuities, timestamp errors or valid gaps above 2 ms across 15,599 audio packets. Every producer shut down normally with zero interpreter fallback. The comparison uses hidden output and timing probes on the local PC.
+
+The follow-up replay used the bounded retry policy and the same two-core OpenGL producer. It matched 912 selected originals and measured 420 consecutive intervals in the late gameplay window. It added video-thread CPU accounting and queue-drain spans on the emulation thread. A relink with identical executable code mapped the observed drain call site to `CoreTimingManager::Idle`.
+
+| Original-frame gap | Time before next lookup | Emulation thread waiting in idle synchronization | Video thread in FIFO drain loop |
+| ---: | ---: | ---: | ---: |
+| 58.64 ms | 52.31 ms | 49.20 ms | 49.16 ms |
+| 47.70 ms | 41.89 ms | 38.68 ms | 38.67 ms |
+| 42.67 ms | 41.99 ms | 5.18 ms | 5.15 ms |
+
+The thread spans overlap. The two longest original gaps in the table included extended idle synchronization. The FIFO drain scope includes command decoding and graphics work issued by the commands. The third gap remains largely unattributed. The replay preserved all 3,036 originals at their source ticks and submitted 992 extra renders. Windows loopback reported zero discontinuities in 5,200 packets. The runner shut down normally with zero ordinary interpreter fallback. These are hidden-output measurements on the local PC.
