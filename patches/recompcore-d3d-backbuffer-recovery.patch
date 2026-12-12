@@ -1,7 +1,7 @@
 diff --git a/Source/Core/VideoBackends/D3D/D3DGfx.cpp b/Source/Core/VideoBackends/D3D/D3DGfx.cpp
 --- a/Source/Core/VideoBackends/D3D/D3DGfx.cpp
 +++ b/Source/Core/VideoBackends/D3D/D3DGfx.cpp
-@@ -160,46 +160,83 @@
+@@ -160,46 +160,103 @@
  
  bool Gfx::BindBackbuffer(const ClearColor& clear_color)
  {
@@ -32,7 +32,7 @@ diff --git a/Source/Core/VideoBackends/D3D/D3DGfx.cpp b/Source/Core/VideoBackend
 +  if (!m_swap_chain || !(bits & (CONFIG_CHANGE_BIT_STEREO_MODE | CONFIG_CHANGE_BIT_HDR)))
 +    return;
 +
-+  m_resize_retry.reset();
++  m_swap_chain_retry.reset();
 +  ReleaseBackbufferBindings();
    // Quad-buffer changes require swap chain recreation.
 -  if (bits & CONFIG_CHANGE_BIT_STEREO_MODE && m_swap_chain)
@@ -65,18 +65,38 @@ diff --git a/Source/Core/VideoBackends/D3D/D3DGfx.cpp b/Source/Core/VideoBackend
 +                               (has_swap_chain && m_swap_chain->CheckForFullscreenChange());
 +  if (surface_changed)
 +  {
-+    m_resize_retry.reset();
++    m_replacement_surface = g_presenter->GetNewSurfaceHandle();
++    m_swap_chain_retry.reset();
++  }
++
++  if (surface_changed || m_replacement_surface)
++  {
++    if (m_swap_chain_retry && std::chrono::steady_clock::now() < *m_swap_chain_retry)
++      return;
++
++    if (m_replacement_surface && !IsWindow(static_cast<HWND>(m_replacement_surface)))
++      m_replacement_surface = nullptr;
++
 +    ReleaseBackbufferBindings();
-+    m_swap_chain->ChangeSurface(g_presenter->GetNewSurfaceHandle());
++    const bool replaced = m_swap_chain->ChangeSurface(m_replacement_surface);
++    if (replaced || !m_replacement_surface)
++    {
++      m_replacement_surface = nullptr;
++      m_swap_chain_retry.reset();
++    }
++    else
++    {
++      m_swap_chain_retry = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
++    }
 +  }
 +  else if (has_swap_chain &&
-+           (surface_resized || (m_resize_retry && std::chrono::steady_clock::now() >= *m_resize_retry)))
++           (surface_resized || (m_swap_chain_retry && std::chrono::steady_clock::now() >= *m_swap_chain_retry)))
 +  {
 +    ReleaseBackbufferBindings();
 +    if (m_swap_chain->ResizeSwapChain())
-+      m_resize_retry.reset();
++      m_swap_chain_retry.reset();
 +    else
-+      m_resize_retry = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
++      m_swap_chain_retry = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
 +  }
 +  else if (has_swap_chain && !m_swap_chain->GetFramebuffer())
 +  {
@@ -103,7 +123,7 @@ diff --git a/Source/Core/VideoBackends/D3D/D3DGfx.cpp b/Source/Core/VideoBackend
  }
  
  void Gfx::SetFramebuffer(AbstractFramebuffer* framebuffer)
-@@ -266,13 +303,13 @@
+@@ -266,13 +323,13 @@
  
  void Gfx::SetFullscreen(bool enable_fullscreen)
  {
@@ -132,7 +152,7 @@ diff --git a/Source/Core/VideoBackends/D3D/D3DGfx.h b/Source/Core/VideoBackends/
  
  #include <d3d11_4.h>
  #include <string_view>
-@@ -76,10 +79,12 @@
+@@ -76,11 +79,14 @@
    SurfaceInfo GetSurfaceInfo() const override;
  
  private:
@@ -143,8 +163,10 @@ diff --git a/Source/Core/VideoBackends/D3D/D3DGfx.h b/Source/Core/VideoBackends/
  
    float m_backbuffer_scale;
    std::unique_ptr<SwapChain> m_swap_chain;
-+  std::optional<std::chrono::steady_clock::time_point> m_resize_retry;
++  std::optional<std::chrono::steady_clock::time_point> m_swap_chain_retry;
++  void* m_replacement_surface = nullptr;
  };
+ }  // namespace DX11
 diff --git a/Source/Core/VideoBackends/D3D/D3DSwapChain.cpp b/Source/Core/VideoBackends/D3D/D3DSwapChain.cpp
 --- a/Source/Core/VideoBackends/D3D/D3DSwapChain.cpp
 +++ b/Source/Core/VideoBackends/D3D/D3DSwapChain.cpp
@@ -211,6 +233,24 @@ diff --git a/Source/Core/VideoBackends/D3D/D3DSwapChain.h b/Source/Core/VideoBac
 diff --git a/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp b/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp
 --- a/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp
 +++ b/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp
+@@ -138,7 +138,7 @@
+ 
+   if (FAILED(hr))
+   {
+-    PanicAlertFmt("Failed to create swap chain: {}", Common::HRWrap(hr));
++    ERROR_LOG_FMT(VIDEO, "Failed to create swap chain: {}", Common::HRWrap(hr));
+     return false;
+   }
+ 
+@@ -182,7 +182,7 @@
+ 
+   if (!CreateSwapChainBuffers())
+   {
+-    PanicAlertFmt("Failed to create swap chain buffers");
++    ERROR_LOG_FMT(VIDEO, "Failed to create swap chain buffers");
+     DestroySwapChainBuffers();
+     m_swap_chain.Reset();
+     return false;
 @@ -210,7 +210,8 @@
    HRESULT hr = m_swap_chain->ResizeBuffers(SWAP_CHAIN_BUFFER_COUNT, 0, 0, DXGI_FORMAT_UNKNOWN,
                                             GetSwapChainFlags());
@@ -233,3 +273,23 @@ diff --git a/Source/Core/VideoBackends/D3DCommon/SwapChain.cpp b/Source/Core/Vid
  }
  
  void SwapChain::SetStereo(bool stereo)
+@@ -316,8 +320,17 @@
+ {
+   DestroySwapChain();
+   m_wsi.render_surface = native_handle;
+-  // We only keep the swap chain settings (HDR/Stereo) that had successfully applied before
+-  return CreateSwapChain(m_stereo, m_hdr);
++  if (!native_handle)
++    return false;
++
++  // Restore the last working mode if the backend needs to retry creation.
++  const bool stereo = m_stereo;
++  const bool hdr = m_hdr;
++  if (CreateSwapChain(stereo, hdr))
++    return true;
++  m_stereo = stereo;
++  m_hdr = hdr;
++  return false;
+ }
+ 
+ }  // namespace D3DCommon
