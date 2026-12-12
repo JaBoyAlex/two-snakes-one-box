@@ -79,7 +79,7 @@ Under **Game Settings → Video → Show Advanced Options**, **CPU cache batchin
 
 OpenGL limits each batch to eight cache lines with ordinary asynchronous scheduling. A profile that enables `SyncGPU` under `[Core]` uses the regular batch limit. On Windows, use `scripts/benchmark_boot.py --compare-cache-batching --windowed OGL --frame-times --process-cpu` with the runner, prepared data and a Tower A checkpoint to compare both choices in both run orders. The benchmark reports whether the cache loop activated in each replay.
 
-On Windows, run `scripts/benchmark_boot.py` with `--compare-video-polling --windowed Vulkan --frame-times --process-cpu` and the usual data, runner and checkpoint arguments. It tests each polling setting twice in opposite orders with separate CPU and video threads. The profiles and reports are isolated from the player's install. The CPU comparison uses the guest-clock interval shared by all four replays.
+On Windows, run `scripts/benchmark_boot.py` with `--compare-video-polling --windowed Vulkan --frame-times --process-cpu` and the usual data, runner and checkpoint arguments. It tests each polling setting twice in opposite orders with separate CPU and video threads. The profiles and reports are isolated from the player's install. `cpu-comparison.json` measures CPU time, game speed and presents per wall-clock second over the guest-clock interval shared by all four replays.
 
 Use `--compare-fifo-writes` in place of `--compare-video-polling` to isolate the FIFO watermark optimization. The comparison sets separate CPU and video threads and ordinary asynchronous GPU scheduling in the isolated profiles. The run summary records the requested choice. Use `--windowed OGL` or `--windowed D3D` to compare on those backends.
 

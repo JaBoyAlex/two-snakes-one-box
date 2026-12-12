@@ -38,6 +38,20 @@ class BenchmarkTests(unittest.TestCase):
             'drawn_frames_per_guest_second': {'reference': 30.0, 'candidate': 60.0},
             'presents_per_guest_second': {'reference': 60.0, 'candidate': 60.0},
         })
+
+        for sample, timestamp in zip(runs['reference']['samples'], (50_000_000, 54_000_000)):
+            sample['host_clock_us'] = timestamp
+        for sample, timestamp in zip(runs['candidate']['samples'], (20_000_000, 21_000_000)):
+            sample['host_clock_us'] = timestamp
+        aligned = benchmark_boot.compare_aligned_cpu(runs)
+        self.assertEqual(aligned['sustained_guest_speed'], {'reference': 0.5, 'candidate': 1.0})
+        self.assertEqual(aligned['presents_per_host_second'], {'reference': 30.0, 'candidate': 60.0})
+
+        runs['candidate']['samples'][1]['host_clock_us'] = 20_000_000
+        legacy_metrics = benchmark_boot.compare_aligned_cpu(runs)
+        self.assertNotIn('sustained_guest_speed', legacy_metrics)
+        self.assertEqual(legacy_metrics['cpu_ms_per_guest_second'], aligned['cpu_ms_per_guest_second'])
+
         runs['candidate']['samples'][1]['throttle_clock_hz'] = 200
         self.assertIsNone(benchmark_boot.compare_aligned_cpu(runs))
         runs['candidate'] = run([(350, 5.0, 100, 200), (450, 5.5, 160, 260)])

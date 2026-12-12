@@ -131,6 +131,14 @@ def compare_aligned_cpu(runs):
     if not clock or clock < 0 or end <= start:
         return None
 
+    # Older reports may have CPU counters without a monotonic host timestamp.
+    host_field = 'host_clock_us'
+    host_times = [[point.get(host_field) for point in points] for points in series.values()]
+    has_host_time = all(all(isinstance(value, int) for value in times) and
+                        all(left < right for left, right in zip(times, times[1:]))
+                        for times in host_times)
+    value_fields = fields[1:] + ((host_field,) if has_host_time else ())
+
     def counters_at_tick(points, tick):
         index = bisect_left(points, tick, key=lambda point: point['guest_ticks'])
         right = points[index]
@@ -140,19 +148,26 @@ def compare_aligned_cpu(runs):
         left = points[index - 1]
         left_tick = left['guest_ticks']
         fraction = (tick - left_tick) / (right_tick - left_tick)
-        return {counter: left[counter] + (right[counter] - left[counter]) * fraction
-                for counter, _, _ in counters}
+        return {field: left[field] + (right[field] - left[field]) * fraction for field in value_fields}
 
     guest_seconds = (end - start) / clock
     result = {'guest_tick_range': {'start': start, 'end': end},
               'guest_seconds': round(guest_seconds, 6)}
     for _, metric, _ in counters:
         result[metric] = {}
+    if has_host_time:
+        result['sustained_guest_speed'] = {}
+        result['presents_per_host_second'] = {}
     for name, points in series.items():
         first = counters_at_tick(points, start)
         last = counters_at_tick(points, end)
         for counter, metric, scale in counters:
             result[metric][name] = round((last[counter] - first[counter]) * scale / guest_seconds, 3)
+        if has_host_time:
+            host_seconds = (last[host_field] - first[host_field]) / 1_000_000
+            result['sustained_guest_speed'][name] = round(guest_seconds / host_seconds, 6)
+            result['presents_per_host_second'][name] = round(
+                (last['present_count'] - first['present_count']) / host_seconds, 3)
     return result
 
 
