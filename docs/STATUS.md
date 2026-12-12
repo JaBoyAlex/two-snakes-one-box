@@ -1059,4 +1059,6 @@ A debugger reproduced the dev.501 exception on the Windows VM with no audio devi
 
 In the same VM, the original dev.501 launcher returned code 25 after 237 Direct3D 11 presents on Disc 2. Using the same launcher and prepared data with the patched native runner, windowed Disc 2 and borderless Disc 1 both returned zero after 249 presents when sent the standard window-close message. An offscreen Disc 2 control also returned zero after 162 presents when sent an automation stop. All four runs reported the original 486 MHz guest clock, native dispatch and zero interpreter fallback. The fix was verified with a rebuilt runner in the staged installation. A release archive still needs to include the fix and pass the release gates.
 
+With a virtual audio device attached, the patched runner initialized Cubeb on WASAPI and produced audio during the Disc 1 opening. It returned zero on window close after 1,616 Direct3D 11 presents at the original guest clock, with native dispatch and zero interpreter fallback.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
