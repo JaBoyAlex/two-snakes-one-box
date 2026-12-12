@@ -621,3 +621,20 @@ The second trace attributed 77.42 ms of the burst to host code generation, 10.71
 Both replays delivered every selected original in order, replayed all 4,274 controller polls and reached the victory cut at the same guest tick. Both shut down normally with zero interpreter fallback.
 
 A third preview build incorporated the standard runtime's register-location and pending-transaction changes across all affected x64 JIT objects. It compiled the same 4,468 blocks in the same order and at the same guest ticks. Code generation took 75.99 ms, and total JIT time was 96.16 ms compared with 96.68 ms in the phase-traced control. The first two source intervals took 177.95 ms. The speed guard held twice during combat, and settled offscreen delivery measured 93.31 submissions/s compared with 109.55 in the control. The trial kept all 3,017 originals and 4,274 input polls, reached the same victory tick and exited without interpreter fallback. The preview trial remains opt-in because the compile-time difference was small and settled pacing varied.
+
+#### Pausing and restarting optional capture in the Windows package
+
+The private package preview now exercises the existing capture-pause policy through the normal Play entry point. The game retires its optional command stream when the guest clock slows. The supervisor reserves the next shared stream and lets the same worker signal readiness before capture resumes. The game keeps publishing originals during the pause. Both the game and compositor still withhold supplemental pictures across the victory cut.
+
+The initial replay retired capture under pressure and resumed extra renders from a fresh snapshot on the same worker. It delivered all 2,975 originals and the compositor drained after the game exited. The worker stalled during shutdown while waiting for a scene after the victory cut. It called the CPU manager's synchronous stop from its own active CPU run loop. The updated worker returns an unsuccessful scene load to that loop, which exits through its ordinary shutdown path.
+
+Both follow-up runs used the updated worker, 1× Direct3D 11, two available i5-11400 cores and the same twelve CPU load pulses over about three seconds. The load ran on one of the two cores. The output-only guard withheld extras while graphics recording continued. The capture-pause trial stopped recording and restarted on the existing worker during recovery.
+
+| Policy | Load process CPU time | Game speed under load | Largest source gap under load | First extra submission after load | Settled offscreen submissions/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hold extra output | 1.469 s | 88.79% | 47.76 ms | 698.80 ms | 119.89 |
+| Pause capture and reuse worker | 0.906 s | 87.56% | 101.79 ms | 148.91 ms | 119.24 |
+
+The pause trial entered the workload with capture already retired after an earlier game-speed hold. The workload received different CPU time in the two runs. This comparison verifies that capture can recover and drain under pressure. Original-frame pacing improvements are still unverified in the packaged Ocelot path.
+
+The two runs preserved all 2,873 and 3,039 selected originals in order, replayed all 4,274 controller polls and reached the same victory tick. The capture-pause worker completed its restarted stream, then returned from its wait for a new scene at shutdown. The worker and compositor exited 387.1 ms after the producer. Both runs exited with zero interpreter fallback. Capture pausing remains an opt-in preview test.
