@@ -1135,3 +1135,16 @@ Two opposite-order pairs used the same private runner, a hidden Direct3D feature
 | Existing retry, reverse order | 98.43% | 97.45 | 67.95 ms | 1 |
 
 The delayed captures resumed after 1.60–1.62 guest seconds. The existing policy resumed after 0.80–0.85 seconds. All four replays rendered poses in the cutscene, retained every original's source guest tick, reproduced all 6,071 controller polls and shut down with zero interpreter fallback. All 20,799 Windows audio packets contained signal with zero reported discontinuities, timestamp errors or valid timestamp gaps above 2 ms. The delayed policy protected game speed in both pairs. The longest original-frame gap grew in both pairs, and the reverse-order trial submitted fewer images with the delay. It remains an opt-in preview pending visible pacing tests and wider backend coverage.
+
+#### Repeating the retry test with an OpenGL game renderer
+
+The private Windows runner repeated the two-core pursuit route with OpenGL producing the original images, CPU readback transferring them and one Direct3D 11 worker rendering extra poses. Both runs started from the shader caches produced by a separate warm-up replay. The two OpenGL cache files each matched across all three profiles after shutdown. The warm pair used Cubeb, the hidden 119.88 Hz target and the same 1.31 seconds of measured CPU contention as the Direct3D 11 pair.
+
+| Trial | Game speed over seven guest seconds of load and recovery | Submissions per wall second | 95th-percentile original-frame interval | Longest original-frame interval |
+| --- | ---: | ---: | ---: | ---: |
+| Bounded retry delay | 100.00% | 73.86 | 21.74 ms | 78.28 ms |
+| Existing retry | 99.76% | 89.64 | 28.62 ms | 126.36 ms |
+
+The delayed policy held the restarted streams for 1.60, 1.63 and 3.20 guest seconds, exercising the retry cap in gameplay. Its longest original-frame gap fell by 48.08 ms in this pair. It submitted 15.78 fewer images per wall second during the same interval. The delayed and existing policies returned to 99.99% and 99.82% game speed in the following three-guest-second sample. Both maximum gaps fell between stream transitions. Their cause remains open.
+
+The two warm runs kept all 5,953 originals at their source guest ticks and matched all 6,071 controller polls per run. Both rendered extra cutscene poses and shut down with zero interpreter fallback. All 10,399 Windows audio packets contained signal, with zero reported discontinuities, timestamp errors or valid timestamp gaps above 2 ms. This covers one warm-cache pair with an OpenGL producer. Physical older GPU testing and visible pacing remain open.
