@@ -1,0 +1,162 @@
+diff --git a/Source/Core/Core/HW/VideoInterface.cpp b/Source/Core/Core/HW/VideoInterface.cpp
+index 0ffcea4..d60fb08 100644
+--- a/Source/Core/Core/HW/VideoInterface.cpp
++++ b/Source/Core/Core/HW/VideoInterface.cpp
+@@ -44,19 +44,26 @@ namespace VideoInterface
+ {
+ namespace
+ {
+-bool ReadTwinSnakesTitleScreen(Core::System& system)
++TwinSnakes::DisplayStage ReadTwinSnakesDisplayStage(Core::System& system)
+ {
++  using TwinSnakes::DisplayStage;
+   const auto& game = SConfig::GetInstance();
+   if (game.GetGameID() != "GGSEA4" || game.GetRevision() != 0)
+-    return false;
++    return DisplayStage::Other;
+ 
+   // The two USA revision stage slots agree once the game switches screens.
+   constexpr char title[] = "n_title";
++  constexpr char briefing[] = "area99a";
+   auto& memory = system.GetMemory();
+   const u8* stage = memory.GetPointerForRange(0x805a1928, sizeof(title));
+   const u8* scene = memory.GetPointerForRange(0x805a348c, sizeof(title));
+-  return stage && scene && std::memcmp(stage, title, sizeof(title)) == 0 &&
+-         std::memcmp(scene, title, sizeof(title)) == 0;
++  if (!stage || !scene || std::memcmp(stage, scene, sizeof(title)) != 0)
++    return DisplayStage::Other;
++  if (std::memcmp(stage, title, sizeof(title)) == 0)
++    return DisplayStage::Title;
++  if (std::memcmp(stage, briefing, sizeof(briefing)) == 0)
++    return DisplayStage::Briefing;
++  return DisplayStage::Other;
+ }
+ }  // namespace
+ 
+@@ -79,7 +86,7 @@ static constexpr u32 NUM_HALF_LINES_FOR_SI_POLL = (7 * 2) + 1;  // this is how l
+ void VideoInterfaceManager::DoState(PointerWrap& p)
+ {
+   if (p.IsReadMode())
+-    TwinSnakes::SetTitleScreen(false);
++    TwinSnakes::SetDisplayStage(TwinSnakes::DisplayStage::Other);
+ 
+   p.Do(m_vertical_timing_register);
+   p.Do(m_display_control_register);
+@@ -119,7 +126,7 @@ void VideoInterfaceManager::DoState(PointerWrap& p)
+ // Executed after Init, before game boot
+ void VideoInterfaceManager::Preset(bool _bNTSC)
+ {
+-  TwinSnakes::SetTitleScreen(false);
++  TwinSnakes::SetDisplayStage(TwinSnakes::DisplayStage::Other);
+ 
+   // NOTE: Make sure all registers are set to the correct initial state. The
+   //	variables are not going to start zeroed if another game has been run
+@@ -664,7 +671,7 @@ void VideoInterfaceManager::OutputField(FieldType field, u64 ticks)
+ 
+ void VideoInterfaceManager::BeginField(FieldType field, u64 ticks)
+ {
+-  TwinSnakes::SetTitleScreen(ReadTwinSnakesTitleScreen(m_system));
++  TwinSnakes::SetDisplayStage(ReadTwinSnakesDisplayStage(m_system));
+ 
+   // Outputting the frame at the beginning of scanout reduces latency. This assumes the game isn't
+   // going to change the VI registers while a frame is scanning out.
+diff --git a/Source/Core/VideoCommon/TwinSnakesTitleScreen.h b/Source/Core/VideoCommon/TwinSnakesTitleScreen.h
+index 16eb05a..84f4de4 100644
+--- a/Source/Core/VideoCommon/TwinSnakesTitleScreen.h
++++ b/Source/Core/VideoCommon/TwinSnakesTitleScreen.h
+@@ -6,16 +6,28 @@
+ 
+ namespace TwinSnakes
+ {
++enum class DisplayStage
++{
++  Other,
++  Title,
++  Briefing
++};
++
+ // The emulated video interface updates this on the CPU thread.
+-inline std::atomic_bool s_title_screen{false};
++inline std::atomic<DisplayStage> s_display_stage{DisplayStage::Other};
+ 
+-inline void SetTitleScreen(bool title)
++inline void SetDisplayStage(DisplayStage stage)
+ {
+-  s_title_screen.store(title, std::memory_order_relaxed);
++  s_display_stage.store(stage, std::memory_order_relaxed);
+ }
+ 
+ inline bool IsTitleScreen()
+ {
+-  return s_title_screen.load(std::memory_order_relaxed);
++  return s_display_stage.load(std::memory_order_relaxed) == DisplayStage::Title;
++}
++
++inline bool IsBriefingScreen()
++{
++  return s_display_stage.load(std::memory_order_relaxed) == DisplayStage::Briefing;
+ }
+ }  // namespace TwinSnakes
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+index 5749da1..169a7a2 100644
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -39,6 +39,7 @@
+ #include "VideoCommon/PixelShaderManager.h"
+ #include "VideoCommon/Statistics.h"
+ #include "VideoCommon/TextureCacheBase.h"
++#include "VideoCommon/TwinSnakesTitleScreen.h"
+ #include "VideoCommon/VertexLoaderManager.h"
+ #include "VideoCommon/VertexShaderManager.h"
+ #include "VideoCommon/VideoBackendBase.h"
+@@ -140,6 +141,22 @@ bool IsTwinSnakesCutsceneOverlay(VertexShaderManager& shader,
+   return bounds->left > 0.f && bounds->right < 512.f;
+ }
+ 
++bool IsTwinSnakesBriefingOverlay(VertexShaderManager& shader,
++                                const PortableVertexDeclaration& format, const u8* end, u32 count)
++{
++  // The Briefing timer, camera label and position are batches of letter quads at the left edge.
++  if (count < 8 || count > 128 || count % 4 != 0 || bpmem.blendmode.hex != 0x0004ad ||
++      bpmem.zmode.hex != 0x000017 || bpmem.scissorTL.hex != 0x156156 ||
++      bpmem.scissorBR.hex != 0x355315 || bpmem.genMode.numtexgens != 1 ||
++      bpmem.genMode.numtevstages != 0 || !TwinSnakes::IsBriefingScreen())
++    return false;
++
++  const auto bounds = GetTwinSnakesDrawBounds(shader, format, end, count);
++  return bounds && std::abs(bounds->left - 10.f) < .125f &&
++         bounds->top >= 35.f && bounds->bottom <= 140.f &&
++         bounds->left < bounds->right && bounds->right <= 300.f;
++}
++
+ enum class OverlayScissor
+ {
+   Unchanged,
+@@ -811,6 +828,10 @@ void VertexManagerBase::Flush()
+             can_adjust_overlay && !radar_contents && !radar_border &&
+             IsTwinSnakesCutsceneOverlay(vertex_shader_manager, declaration, m_cur_buffer_pointer,
+                                         vertices);
++        const bool briefing_overlay =
++            can_adjust_overlay &&
++            IsTwinSnakesBriefingOverlay(vertex_shader_manager, declaration, m_cur_buffer_pointer,
++                                        vertices);
+         if (radar_contents || radar_border)
+         {
+           SetTwinSnakesOverlayViewport(496.f, radar_contents ? OverlayScissor::Radar :
+@@ -821,11 +842,15 @@ void VertexManagerBase::Flush()
+         {
+           SetTwinSnakesOverlayViewport(256.f, OverlayScissor::Cutscene, overlay_scale);
+         }
++        else if (briefing_overlay)
++        {
++          SetTwinSnakesOverlayViewport(0.f, OverlayScissor::Unchanged, overlay_scale);
++        }
+ 
+         RenderDrawCall(pixel_shader_manager, geometry_shader_manager, custom_pixel_shader_contents,
+                        custom_pixel_shader_uniforms, m_current_primitive_type, pipeline_object);
+ 
+-        if (radar_contents || radar_border || cutscene_overlay)
++        if (radar_contents || radar_border || cutscene_overlay || briefing_overlay)
+         {
+           BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), bpmem.scissorTL,
+                                             bpmem.scissorBR, bpmem.scissorOffset, xfmem.viewport);
