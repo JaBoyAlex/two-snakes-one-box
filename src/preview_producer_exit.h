@@ -10,6 +10,14 @@ namespace twin_snakes
 class PreviewProducerExit
 {
 public:
+  enum class ProgressWait
+  {
+    Ready,
+    Stopped,
+    Timeout,
+    Failed,
+  };
+
   explicit PreviewProducerExit(const char* display_mapping, DWORD supervisor_id = 0)
   {
     if (display_mapping && *display_mapping)
@@ -48,6 +56,28 @@ public:
   }
 
   bool IsSignaled() const { return WaitForSignal(0); }
+
+  ProgressWait WaitForProgress(HANDLE ready, DWORD timeout_ms) const
+  {
+    if (!ready)
+      return ProgressWait::Failed;
+
+    HANDLE handles[3];
+    DWORD count = 0;
+    if (m_event)
+      handles[count++] = m_event;
+    if (m_supervisor)
+      handles[count++] = m_supervisor;
+    // Prefer shutdown if readiness and producer exit are signaled together.
+    const DWORD ready_result = WAIT_OBJECT_0 + count;
+    handles[count++] = ready;
+    const DWORD result = WaitForMultipleObjects(count, handles, FALSE, timeout_ms);
+    if (result == ready_result)
+      return ProgressWait::Ready;
+    if (result < ready_result)
+      return ProgressWait::Stopped;
+    return result == WAIT_TIMEOUT ? ProgressWait::Timeout : ProgressWait::Failed;
+  }
 
 private:
   HANDLE m_event = nullptr;
