@@ -1050,13 +1050,12 @@ diff --git a/Source/Core/VideoCommon/FsrAudit.inc b/Source/Core/VideoCommon/FsrA
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/FsrAudit.inc
-@@ -0,0 +1,515 @@
+@@ -0,0 +1,507 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "FsrAudit.h"
 +#include "FsrProbeConfig.h"
 +
-+#include <algorithm>
 +#include <array>
 +#include <cmath>
 +#include <cstdio>
@@ -1274,18 +1273,11 @@ new file mode 100644
 +  static const auto handler = AddVectoredExceptionHandler(0, LogAccessViolation);
 +  (void)handler;
 +  auto& vk = *Vulkan::g_vulkan_context;
-+  if (FsrProbe::OutputDirectory() && !std::getenv("TSB_PRIVATE_REBUILT_VULKAN_PROVIDER"))
++  if (FsrProbe::OutputDirectory())
 +  {
-+    VkPhysicalDeviceMemoryProperties memory{};
-+    vkGetPhysicalDeviceMemoryProperties(vk.GetPhysicalDevice(), &memory);
-+    constexpr auto flags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
-+    const bool has_private_memory =
-+        std::any_of(memory.memoryTypes, memory.memoryTypes + memory.memoryTypeCount,
-+                    [](const VkMemoryType& type) {
-+                      return (type.propertyFlags & flags) == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-+                    });
-+    if (!has_private_memory)
-+      throw std::runtime_error("the signed FidelityFX provider requires device-local-only Vulkan memory");
++    const auto provider = GetModuleHandleW(L"amd_fidelityfx_vk.dll");
++    if (!provider || !GetProcAddress(provider, "ffxTsbVulkanProbeProviderV1"))
++      throw std::runtime_error("the Vulkan FSR probe requires its patched FidelityFX provider");
 +  }
 +  state.backend = {};
 +  state.backend.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK;

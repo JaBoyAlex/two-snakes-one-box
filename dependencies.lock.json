@@ -15,8 +15,6 @@
       "ffx-api/include/ffx_api/ffx_upscale.h": "1155bcdcea9c10e6a95507bc9422ca062a853ac84250f0b09a637a66836b3ac1",
       "ffx-api/include/ffx_api/vk/ffx_api_vk.h": "a50a8d5ff5689a10a6ce378f2df5569fd880c89ec46e8356aaf35eb40512edd9",
       "LICENSE.txt": "82cf74fc23885107c7f69249ac3f1dac55898ff68320eb2c753984cae6b2d78a",
-      "PrebuiltSignedDLL/amd_fidelityfx_vk.dll": "a1624cc4238fef046f30c4d80ce3f47be63fc5f5373f49e3ee9edb9960f54c78",
-      "PrebuiltSignedDLL/amd_fidelityfx_vk.lib": "dc8a08f7f7ce6b74a3305c3c287a856c5ed53978de961b5ac7a64ab0f5c213d6",
       "sdk/LICENSE.txt": "82cf74fc23885107c7f69249ac3f1dac55898ff68320eb2c753984cae6b2d78a"
     }
   },

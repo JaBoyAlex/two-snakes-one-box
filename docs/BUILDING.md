@@ -47,14 +47,14 @@ The MSVC builds of DolRecomp and ModernGekko use a per-process UTF-8 manifest so
 
 ### Windows Vulkan FSR probe
 
-Build the regular runtime first. Use its configured Ninja build directory for the probe. The probe builder applies the renderer patch to copies of the pinned RecompCore sources, builds a separate executable, and restores the regular CMake configuration. It verifies the AMD headers, import library, signed DLL and license against the SDK pin. [FidelityFX SDK 1.1.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v1.1.4)
+Build the regular runtime first. Use its configured Ninja build directory for the probe. The probe builder applies the renderer patch to copies of the pinned RecompCore sources, builds a separate executable, and restores the regular CMake configuration. It verifies the AMD checkout, headers and license against the SDK pin, then builds its patched Vulkan provider. [FidelityFX SDK 1.1.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v1.1.4)
 
 ```powershell
 git clone --depth 1 --branch v1.1.4 https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK .local/fsr-sdk
 python scripts/build_fsr_probe.py --build .local/build/runtime --sdk .local/fsr-sdk
 ```
 
-The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 Dock or Heliport gameplay checkpoint. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
+The provider build uses the x64 Vulkan loader import library. Set `VULKAN_SDK` or supply that library with `--vulkan-lib`. The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and source-built FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 Dock or Heliport gameplay checkpoint. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
 
 In the example, `$preparedDisc`, `$nativeModule`, and `$checkpoint` point to your private extracted disc, compiled native module, and gameplay save.
 

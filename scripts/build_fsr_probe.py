@@ -11,6 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "patches/recompcore-vulkan-fsr-probe.patch"
+SDK_PATCH = ROOT / "patches/fidelityfx-vulkan-probe.patch"
 HOOK = Path(__file__).with_name("fsr_probe.cmake")
 
 
@@ -30,10 +31,29 @@ def verify_sdk(path, pin):
         file = path / relative
         if not file.is_file():
             raise SystemExit(f"Missing pinned FidelityFX SDK file: {file}")
-        with file.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        if digest != expected:
+        contents = file.read_bytes()
+        if expected not in (hashlib.sha256(contents).hexdigest(),
+                            hashlib.sha256(contents.replace(b"\r\n", b"\n")).hexdigest()):
             raise SystemExit(f"FidelityFX SDK file does not match {pin['commit']}: {file}")
+
+
+def build_provider(cmake, dolphin, sdk, build, vulkan_library, jobs, pin):
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=sdk, text=True).strip()
+    if revision != pin["commit"]:
+        raise SystemExit(f"FidelityFX SDK source does not match {pin['commit']}: {sdk}")
+    verify_sdk(sdk, pin)
+    patch = SDK_PATCH.read_bytes().replace(b"\r\n", b"\n")
+    applied = subprocess.run(["git", "apply", "--reverse", "--check", "-"], cwd=sdk, input=patch,
+                             capture_output=True).returncode == 0
+    if not applied:
+        subprocess.run(["git", "apply", "-"], cwd=sdk, input=patch, check=True)
+    vulkan_headers = dolphin / "Externals/Vulkan-Headers/include"
+    subprocess.run([cmake, "-S", str(sdk / "ffx-api"), "-B", str(build),
+                    "-G", "Visual Studio 17 2022", "-A", "x64", "-DFFX_API_BACKEND=VK_X64",
+                    f"-DVulkan_INCLUDE_DIR={vulkan_headers.as_posix()}",
+                    f"-DVulkan_LIBRARY={vulkan_library.as_posix()}"], check=True)
+    subprocess.run([cmake, "--build", str(build), "--config", "Release",
+                    "--target", "amd_fidelityfx_vk", "--parallel", str(jobs)], check=True)
 
 
 def prepare_overlay(dolphin, destination):
@@ -68,7 +88,7 @@ def stage_probe(build, dolphin, sdk, output):
     shutil.copy2(runners[0], output / "moderngekko-fsr-probe.exe")
     for library in runners[0].parent.glob("*.dll"):
         shutil.copy2(library, output)
-    shutil.copy2(sdk / "PrebuiltSignedDLL/amd_fidelityfx_vk.dll", output)
+    shutil.copy2(sdk / "ffx-api/bin/amd_fidelityfx_vk.dll", output)
     shutil.copytree(dolphin / "Data/Sys", output / "Sys", dirs_exist_ok=True)
     notices = output / "licenses"
     notices.mkdir(exist_ok=True)
@@ -77,7 +97,7 @@ def stage_probe(build, dolphin, sdk, output):
         shutil.copy2(ROOT / name, notices)
 
 
-def build_probe(build, sdk, output, jobs):
+def build_probe(build, sdk, sdk_build, vulkan_library, output, jobs):
     cache = cmake_cache(build / "CMakeCache.txt")
     source = Path(cache["CMAKE_HOME_DIRECTORY"])
     dolphin = source / "vendor/dolphin"
@@ -90,7 +110,7 @@ def build_probe(build, sdk, output, jobs):
         if actual != expected:
             raise SystemExit(f"Runtime source does not match dependencies.lock.json: {directory}")
 
-    verify_sdk(sdk, pins["fidelityfx_vulkan_probe"])
+    build_provider(cmake, dolphin, sdk, sdk_build, vulkan_library, jobs, pins["fidelityfx_vulkan_probe"])
 
     configure = [cmake, "-S", str(source), "-B", str(build)]
     original_hook = cache.get("CMAKE_PROJECT_INCLUDE")
@@ -123,7 +143,9 @@ def build_probe(build, sdk, output, jobs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", required=True, type=Path, help="configured Windows native runtime build")
-    parser.add_argument("--sdk", required=True, type=Path, help="root of the pinned FidelityFX SDK")
+    parser.add_argument("--sdk", required=True, type=Path, help="dedicated checkout of the pinned FidelityFX SDK")
+    parser.add_argument("--sdk-build", type=Path, default=ROOT / ".local/fx")
+    parser.add_argument("--vulkan-lib", type=Path, help="x64 Vulkan loader import library")
     parser.add_argument("--output", type=Path, default=ROOT / ".local/runtime-fsr-probe")
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
@@ -133,7 +155,13 @@ def main():
         parser.error("--jobs must be at least one")
     if not (args.build / "CMakeCache.txt").is_file():
         parser.error("--build must contain a configured native runtime build")
-    build_probe(args.build.resolve(), args.sdk.resolve(), args.output.resolve(), args.jobs)
+    vulkan_library = args.vulkan_lib
+    if vulkan_library is None and os.environ.get("VULKAN_SDK"):
+        vulkan_library = Path(os.environ["VULKAN_SDK"]) / "Lib/vulkan-1.lib"
+    if vulkan_library is None or not vulkan_library.is_file():
+        parser.error("set VULKAN_SDK or pass the x64 loader import library with --vulkan-lib")
+    build_probe(args.build.resolve(), args.sdk.resolve(), args.sdk_build.resolve(),
+                vulkan_library.resolve(), args.output.resolve(), args.jobs)
     print(f"Experimental Vulkan runner staged at {args.output.resolve()}")
 
 

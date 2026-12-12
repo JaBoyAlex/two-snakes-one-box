@@ -27,7 +27,7 @@ function(tsb_configure_fsr_probe)
   tsb_replace_sources(videovulkan "${vulkan}"
     VKGfx.cpp VKMain.cpp VKVertexManager.cpp VulkanContext.cpp)
   target_link_libraries(moderngekko-run PRIVATE
-    "${TSB_FSR_PROBE_SDK}/PrebuiltSignedDLL/amd_fidelityfx_vk.lib")
+    "${TSB_FSR_PROBE_SDK}/ffx-api/bin/amd_fidelityfx_vk.lib")
   set_target_properties(moderngekko-run PROPERTIES OUTPUT_NAME "moderngekko-fsr-probe")
 endfunction()
 

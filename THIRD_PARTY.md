@@ -7,7 +7,7 @@
 
 Exact dependency revisions are recorded in `dependencies.lock.json`. Bundled open-source runtime files must retain their license notices, and distributions must provide the corresponding source as required by those licenses. The runtime staging directory is private build output, not game content. Do not add generated game modules, extracted disc data or proprietary SDK/source files to a distribution.
 
-The optional Vulkan FSR probe uses AMD FidelityFX SDK 1.1.4. Its builder verifies the SDK inputs against `dependencies.lock.json` and stages the SDK notice as `licenses/FidelityFX-SDK-LICENSE.txt` beside the experimental output. The ordinary Windows package uses the regular runtime. [Pinned FidelityFX source and notice](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/c6efa6bf7f2027b3ec94f28578bb5965eabb9e55)
+The optional Vulkan FSR probe uses AMD FidelityFX SDK 1.1.4. Its builder verifies the SDK inputs against `dependencies.lock.json`, applies `patches/fidelityfx-vulkan-probe.patch` and stages the SDK notice as `licenses/FidelityFX-SDK-LICENSE.txt` beside the experimental output. The ordinary Windows package uses the regular runtime. [Pinned FidelityFX source and notice](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/c6efa6bf7f2027b3ec94f28578bb5965eabb9e55)
 
 Windows runtime staging copies notices for the linked dependencies and Vulkan headers from the pinned RecompCore tree to `runtime/licenses/RecompCore/Externals`. It includes source-file notices for the Bochs disassembler, FreeSurround and Kiss FFT.
 
