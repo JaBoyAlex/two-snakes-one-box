@@ -2,6 +2,15 @@
 
 #include <cstdint>
 
+#ifdef _WIN32
+#include "../src/windows_monitor_refresh.h"
+
+static_assert(twin_snakes::RefreshMillihertz({60'000, 1001}) == 59'940);
+static_assert(twin_snakes::RefreshMillihertz({120'000, 1001}) == 119'880);
+static_assert(twin_snakes::RefreshMillihertz({165'003, 1000}) == 165'003);
+static_assert(twin_snakes::RefreshMillihertz({165, 0}) == 0);
+#endif
+
 using twin_snakes::NextDoubledOriginalSlot;
 using twin_snakes::NextOriginalSlot;
 using twin_snakes::PoseFrameSchedule;
