@@ -1029,6 +1029,10 @@ In two isolated Vulkan smoke runs through the Windows package, Disc 1 advanced 3
 
 Discord IPC passed a local Windows named-pipe exchange for handshake, activity and cleanup. Verification with a registered Discord application and desktop client, visual verification of controller prompts and third-party texture packs, and playthrough tests with mods remain open. The development build has no release approval.
 
+Two private windowed Vulkan runs began with fresh controller profiles and an SDL virtual gamepad. The runtime automatically assigned a DualSense Wireless Controller or Xbox Series Controller to port 1 and generated four distinct 96 × 96 face-button textures per family with general texture packs disabled. Both runs advanced 38 presents and shut down with zero ordinary fallback steps. The diagnostic build supplied virtual devices to the normal automatic-selection path. Physical controllers, reconnection and visible in-game replacement remain open.
+
+The Windows QA package loaded a synthetic 320 × 78 Dolphin-format PNG from `Load/Textures/GGSEA4` and rendered it over the sampled elevator credit. With the pack disabled, the original credit returned. A separate `Load/GraphicMods/GGSEA4` fixture used a texture-targeted skip action. It removed the credit and darkened the wider elevator picture. The previous Windows runtime rendered that same modded image pixel for pixel. Disabling the mod in its profile restored the unmodified frame byte for byte with graphics mods still enabled globally. The replays used 32:9 Vulkan on llvmpipe and completed 53–55 presents with zero ordinary fallback steps. Third-party packs and broader mod compatibility remain open.
+
 ### Ultrawide output and 2D proportions
 
 The packaged-source Vulkan runner on an RTX 3060 Ti used the same screen-fit settings as RecompLauncher and captured Heliport gameplay, the Codec frequency menu and the elevator cutscene through the Windows presenter. The 16:9, 21:9 and 32:9 client and swapchain sizes were 576 × 324, 756 × 324 and 1,152 × 324, respectively. The wider gameplay and cutscene frames showed more 3D scene at the sides. All three runs shut down normally with 150–162 presents, at least 12 million native dispatches and zero ordinary fallback steps.
@@ -1043,13 +1047,21 @@ At 32:9 on llvmpipe, six startup cards used the original 422 × 324 draw area. A
 
 A private Windows package contained the same runtime binary used in the scheduled replay. The archive checksum and all 11,578 indexed file digests passed. The separate radar QA archive passed the same checks and included the binary tested at all three ratios.
 
-The radar correction scales both the map contents and the outline while keeping the right edge in place. The Heliport radar measured 101, 101 and 99 pixels wide at 16:9, 21:9 and 32:9, compared with 101 pixels in the original-aspect control. The llvmpipe replays kept the full gameplay width. Five paired 32:9 presentations matched pixel for pixel outside the radar rectangle. The radar still needs coverage in more rooms and on physical GPUs. Cutscene credits and other HUD elements still stretch.
+The radar correction scales both the map contents and the outline while keeping the right edge in place. The Heliport radar measured 101, 101 and 99 pixels wide at 16:9, 21:9 and 32:9, compared with 101 pixels in the original-aspect control. The llvmpipe replays kept the full gameplay width. Five paired 32:9 presentations matched pixel for pixel outside the radar rectangle. The radar still needs coverage in more rooms and on physical GPUs.
 
 The title correction keeps the game's original framing when both guest stage slots report the title screen. A fresh 32:9 llvmpipe run returned from the opening movie to a 422 × 324 title view. Its opening credit card matched the previous build byte for byte. A combined title and radar build loaded a title save at 422 × 324 and then restored Heliport gameplay at 1,152 × 324 with a 100-pixel radar. That replay recorded 64 presents and 2,089,930 native dispatches with zero ordinary fallback steps.
 
 The private combined Windows archive passed its checksum and all 11,578 indexed file hashes. Its runtime matched the binary used in the title-to-gameplay replay.
 
 Independent Windows checks on the same ZIP completed fresh Easy Setup in 73.2 seconds. Both discs booted natively and closed normally with zero interpreter fallback steps. Deliberate damage to the extracted Disc 2 module triggered repair. Setup restored it in 14.7 seconds, preserved the settings and card save, and booted Disc 2 again. RecompLauncher beta 68's managed-update component installed all 11,578 files over dev.77 from a loopback catalog and preserved four player files. These checks used isolated directories on the existing Windows account. The ZIP used the worker's runtime, whose automation status did not include the exact framebuffer count from the integration branch. The merged source needs its own release package checks.
+
+The elevator credit correction narrows the textured credit quad around the center of the original picture. In 324-pixel-high Vulkan windows, the first credit measured 116 pixels wide at 16:9 and 115 pixels at both 21:9 and 32:9. The previous 32:9 runtime measured 314 pixels on the same credit. All 69 paired 32:9 frames matched pixel for pixel outside the credit region, including the letterbox and the widened scene. The three corrected runs completed 93–95 presents with zero ordinary fallback steps. These checks used llvmpipe on one idle-priority logical processor while stability testing used the RTX. Subtitles, later credits, and other HUD overlays still need wider coverage.
+
+At the same guest tick, Original aspect rendered a 116-pixel credit inside a 422 × 324 picture. With 32:9 output and Full height enabled, the credit measured 115 pixels wide and the visible scene extended from rows 23–254 to all 324 rows. Both modes completed 94 presents with zero ordinary fallback steps.
+
+The private Windows archive for the cutscene correction passed its checksum and all 11,578 indexed file hashes. Its runtime matched the replayed binary. All 72 source tests, the RecompLauncher manifest schema and the 215-file publication allowlist passed. The 104 renderer patches reproduced the compiled credit sources and accepted the optional FSR, DLSS and Reflex overlays.
+
+The merge dry run against the stability branch at `bc51855` was conflict-free. The resulting source tree passed all 73 tests and the RecompLauncher manifest schema.
 
 ## December 11 FXAA compatibility
 

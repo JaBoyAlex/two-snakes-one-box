@@ -1,0 +1,243 @@
+diff --git a/Source/Core/VideoCommon/VertexLoaderManager.cpp b/Source/Core/VideoCommon/VertexLoaderManager.cpp
+index 2541c02..82e01ff 100644
+--- a/Source/Core/VideoCommon/VertexLoaderManager.cpp
++++ b/Source/Core/VideoCommon/VertexLoaderManager.cpp
+@@ -63,8 +63,21 @@ std::array<VertexLoaderBase*, CP_NUM_VAT_REG> g_main_vertex_loaders;
+ std::array<VertexLoaderBase*, CP_NUM_VAT_REG> g_preprocess_vertex_loaders;
+ bool g_needs_cp_xf_consistency_check;
+ 
++static bool s_twin_snakes_cutscene_mask = false;
++
++bool SawTwinSnakesCutsceneMask()
++{
++  return s_twin_snakes_cutscene_mask;
++}
++
++void ResetTwinSnakesCutsceneMask()
++{
++  s_twin_snakes_cutscene_mask = false;
++}
++
+ void Init()
+ {
++  ResetTwinSnakesCutsceneMask();
+   MarkAllDirty();
+   g_main_vertex_loaders.fill(nullptr);
+   g_preprocess_vertex_loaders.fill(nullptr);
+@@ -550,14 +563,19 @@ int RunVertices(int vtx_attr_group, OpcodeDecoder::Primitive primitive, int coun
+       const int num_loaded = loader->RunVertices(src, dst.GetPointer(), run);
+       src += loader->m_vertex_size * max_vertices;
+ 
+-      if (g_ActiveConfig.bTwinSnakesFullHeightCutscenes &&
++      if ((g_ActiveConfig.bTwinSnakesFullHeightCutscenes ||
++           g_ActiveConfig.bTwinSnakesPreserve2DAspect) &&
+           IsTwinSnakesCutsceneMask(primitive, num_loaded, loader->m_native_vtx_decl,
+                                   dst.GetPointer()))
+       {
+-        // Keep the guest draw in the batch but give the two masks zero area.
+-        // This preserves vertex offsets and the render state of adjacent draws.
+-        for (int i = 1; i < num_loaded; ++i)
+-          std::memcpy(dst.GetPointer() + i * stride, dst.GetPointer(), stride);
++        s_twin_snakes_cutscene_mask = true;
++        if (g_ActiveConfig.bTwinSnakesFullHeightCutscenes)
++        {
++          // Keep the guest draw in the batch but give the two masks zero area.
++          // This preserves vertex offsets and the render state of adjacent draws.
++          for (int i = 1; i < num_loaded; ++i)
++            std::memcpy(dst.GetPointer() + i * stride, dst.GetPointer(), stride);
++        }
+       }
+ 
+       if (can_cpu_cull && !cullall)
+diff --git a/Source/Core/VideoCommon/VertexLoaderManager.h b/Source/Core/VideoCommon/VertexLoaderManager.h
+index 0e1caa6..8df63f1 100644
+--- a/Source/Core/VideoCommon/VertexLoaderManager.h
++++ b/Source/Core/VideoCommon/VertexLoaderManager.h
+@@ -54,6 +54,9 @@ VertexLoaderBase* GetOrCreateLoader(int vtx_attr_group);
+ 
+ NativeVertexFormat* GetCurrentVertexFormat();
+ 
++bool SawTwinSnakesCutsceneMask();
++void ResetTwinSnakesCutsceneMask();
++
+ // Resolved pointers to array bases. Used by vertex loaders.
+ extern Common::EnumMap<u8*, CPArray::TexCoord7> cached_arraybases;
+ void UpdateVertexArrayPointers();
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+index ca49fbc..f652364 100644
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -7,6 +7,7 @@
+ #include <cmath>
+ #include <cstring>
+ #include <memory>
++#include <optional>
+ 
+ #include "Common/ChunkFile.h"
+ #include "Common/CommonTypes.h"
+@@ -53,21 +54,26 @@ using OpcodeDecoder::Primitive;
+ 
+ namespace
+ {
+-bool IsTwinSnakesRadarBorder(VertexShaderManager& shader, const PortableVertexDeclaration& format,
+-                            const u8* end, u32 count)
++struct DrawBounds
+ {
+-  if (count != 8 || bpmem.blendmode.hex != 0x00310e || bpmem.zmode.hex != 0x00000f ||
+-      format.position.type != ComponentFormat::Float ||
++  float left = 640.f;
++  float top = 528.f;
++  float right = 0.f;
++  float bottom = 0.f;
++};
++
++std::optional<DrawBounds> GetTwinSnakesDrawBounds(VertexShaderManager& shader,
++                                                const PortableVertexDeclaration& format,
++                                                const u8* end, u32 count)
++{
++  if (format.position.type != ComponentFormat::Float ||
+       (format.position.components != 2 && format.position.components != 3))
+-    return false;
++    return std::nullopt;
+ 
+   const u8* first = end - count * format.stride;
+   const float origin_x = xfmem.viewport.xOrig - bpmem.scissorOffset.x * 2;
+   const float origin_y = xfmem.viewport.yOrig - bpmem.scissorOffset.y * 2;
+-  float left = 640.f;
+-  float top = 528.f;
+-  float right = 0.f;
+-  float bottom = 0.f;
++  DrawBounds bounds;
+   for (u32 i = 0; i < count; ++i)
+   {
+     const u8* vertex = first + i * format.stride;
+@@ -78,31 +84,59 @@ bool IsTwinSnakesRadarBorder(VertexShaderManager& shader, const PortableVertexDe
+     float clip[4]{};
+     shader.TransformToClipSpace(position, clip, matrix);
+     if (clip[3] <= 0.f)
+-      return false;
++      return std::nullopt;
+ 
+     const float x = origin_x + (clip[0] / clip[3]) * xfmem.viewport.wd;
+     const float y = origin_y + (clip[1] / clip[3]) * xfmem.viewport.ht;
+     if (!std::isfinite(x) || !std::isfinite(y))
+-      return false;
+-    left = std::min(left, x);
+-    top = std::min(top, y);
+-    right = std::max(right, x);
+-    bottom = std::max(bottom, y);
++      return std::nullopt;
++    bounds.left = std::min(bounds.left, x);
++    bounds.top = std::min(bounds.top, y);
++    bounds.right = std::max(bounds.right, x);
++    bounds.bottom = std::max(bounds.bottom, y);
+   }
++  return bounds;
++}
++
++bool IsTwinSnakesRadarBorder(VertexShaderManager& shader, const PortableVertexDeclaration& format,
++                            const u8* end, u32 count)
++{
++  if (count != 8 || bpmem.blendmode.hex != 0x00310e || bpmem.zmode.hex != 0x00000f)
++    return false;
+ 
++  const auto bounds = GetTwinSnakesDrawBounds(shader, format, end, count);
+   constexpr float tolerance = .125f;
+-  return std::abs(left - 375.5f) < tolerance && std::abs(top - 28.25f) < tolerance &&
+-         std::abs(right - 495.5f) < tolerance && std::abs(bottom - 133.25f) < tolerance;
++  return bounds && std::abs(bounds->left - 375.5f) < tolerance &&
++         std::abs(bounds->top - 28.25f) < tolerance &&
++         std::abs(bounds->right - 495.5f) < tolerance &&
++         std::abs(bounds->bottom - 133.25f) < tolerance;
+ }
+ 
+-void SetTwinSnakesRadarViewport(bool contents, float scale)
++bool IsTwinSnakesCutsceneCredit(VertexShaderManager& shader, const PortableVertexDeclaration& format,
++                               const u8* end, u32 count)
++{
++  // The credits use a single textured quad after the paired letterbox bars.
++  if (!VertexLoaderManager::SawTwinSnakesCutsceneMask() || count != 4 ||
++      bpmem.blendmode.hex != 0x0004a9 || bpmem.zmode.hex != 0x00000f ||
++      bpmem.scissorTL.hex != 0x156156 || bpmem.scissorBR.hex != 0x355315 ||
++      bpmem.genMode.numtexgens != 1 || bpmem.genMode.numtevstages != 0)
++    return false;
++
++  // Leave full-frame fades and effects in the original widescreen viewport.
++  const auto bounds = GetTwinSnakesDrawBounds(shader, format, end, count);
++  return bounds && bounds->left > 0.f && bounds->right < 512.f &&
++         bounds->top > 0.f && bounds->bottom < 448.f &&
++         bounds->left < bounds->right && bounds->top < bounds->bottom;
++}
++
++void SetTwinSnakesOverlayViewport(float anchor_x, bool clip_radar, float scale)
+ {
+   auto viewport = xfmem.viewport;
+   auto clip_left = bpmem.scissorTL;
+-  const float anchor = 496.f + bpmem.scissorOffset.x * 2;
++  const float anchor = anchor_x + bpmem.scissorOffset.x * 2;
+   viewport.xOrig = anchor + (viewport.xOrig - anchor) * scale;
+   viewport.wd *= scale;
+-  if (contents)
++  if (clip_radar)
+   {
+     const u32 exclusive_right = bpmem.scissorBR.x.Value() + 1;
+     const auto scaled_width = static_cast<u32>(std::round((exclusive_right - clip_left.x.Value()) * scale));
+@@ -392,6 +426,7 @@ auto VertexManagerBase::ResetFlushAspectRatioCount() -> FlushStatistics
+ {
+   const auto result = m_flush_statistics;
+   m_flush_statistics = {};
++  VertexLoaderManager::ResetTwinSnakesCutsceneMask();
+   return result;
+ }
+ 
+@@ -731,26 +766,32 @@ void VertexManagerBase::Flush()
+             pipeline_object = custom_pipeline;
+           }
+         }
+-        const float radar_scale = g_ActiveConfig.fAspectRatioHackW;
+-        const bool can_adjust_radar =
++        const float overlay_scale = g_ActiveConfig.fAspectRatioHackW;
++        const bool can_adjust_overlay =
+             g_ActiveConfig.bTwinSnakesPreserve2DAspect && m_flush_statistics.has_world_perspective &&
+             xfmem.projection.type == ProjectionType::Orthographic &&
+             xfmem.viewport.wd == 256.f && xfmem.viewport.ht == -224.f &&
+-            radar_scale > 0.f && radar_scale < 1.f;
++            overlay_scale > 0.f && overlay_scale < 1.f;
++        const auto& declaration = VertexLoaderManager::GetCurrentVertexFormat()->GetVertexDeclaration();
++        const u32 vertices = m_index_generator.GetNumVerts();
+         const bool radar_contents =
+-            can_adjust_radar && bpmem.scissorTL.hex == 0x2ce173 && bpmem.scissorBR.hex == 0x3451da;
++            can_adjust_overlay && bpmem.scissorTL.hex == 0x2ce173 && bpmem.scissorBR.hex == 0x3451da;
+         const bool radar_border =
+-            can_adjust_radar && !radar_contents &&
+-            IsTwinSnakesRadarBorder(vertex_shader_manager,
+-                                   VertexLoaderManager::GetCurrentVertexFormat()->GetVertexDeclaration(),
+-                                   m_cur_buffer_pointer, m_index_generator.GetNumVerts());
++            can_adjust_overlay && !radar_contents &&
++            IsTwinSnakesRadarBorder(vertex_shader_manager, declaration, m_cur_buffer_pointer, vertices);
++        const bool cutscene_credit =
++            can_adjust_overlay && !radar_contents && !radar_border &&
++            IsTwinSnakesCutsceneCredit(vertex_shader_manager, declaration, m_cur_buffer_pointer,
++                                      vertices);
+         if (radar_contents || radar_border)
+-          SetTwinSnakesRadarViewport(radar_contents, radar_scale);
++          SetTwinSnakesOverlayViewport(496.f, radar_contents, overlay_scale);
++        else if (cutscene_credit)
++          SetTwinSnakesOverlayViewport(256.f, false, overlay_scale);
+ 
+         RenderDrawCall(pixel_shader_manager, geometry_shader_manager, custom_pixel_shader_contents,
+                        custom_pixel_shader_uniforms, m_current_primitive_type, pipeline_object);
+ 
+-        if (radar_contents || radar_border)
++        if (radar_contents || radar_border || cutscene_credit)
+         {
+           BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), bpmem.scissorTL,
+                                             bpmem.scissorBR, bpmem.scissorOffset, xfmem.viewport);
+@@ -781,6 +822,7 @@ void VertexManagerBase::DoState(PointerWrap& p)
+     Flush();
+     if (g_ActiveConfig.bTwinSnakesPreserve2DAspect)
+       m_flush_statistics = {};
++    VertexLoaderManager::ResetTwinSnakesCutsceneMask();
+   }
+ 
+   p.Do(m_zslope);
