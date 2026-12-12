@@ -1092,3 +1092,16 @@ The deterministic preview preserved all 3,035 originals at their source guest ti
 A second pair added a bounded in-memory trace of guest audio DMA ticks and ran the high-refresh preview first. Starting at the checkpoint restore, all 216,167 DMA blocks arrived at the same guest ticks across 53.99 guest seconds. The corresponding 1,729,336 stereo PCM frames matched byte for byte. Both replays preserved every original and all controller polls with zero interpreter fallback. The instrumented preview reached 94.77% game speed in the slow window and averaged 92.09 hidden submissions/s over the 17-second interval.
 
 Deterministic FIFO provides a repeatable audio reference for this route. The preview still needs repeatable audio at normal game speed, host playback and measurements of sound against visible motion.
+
+#### Checking Windows audio output through the pursuit
+
+Two opposite-order pairs repeated the same Direct3D 11 route on two physical i5-11400 cores at the hidden 119.88 Hz target. The private producer used Cubeb at 1% volume and ordinary graphics FIFO scheduling. Windows per-process loopback recorded about 44 seconds per run, beginning after the checkpoint restore and continuing through the pursuit cutscene and its return to gameplay.
+
+| Trial | Game speed over 17 guest seconds | Game speed during seconds 10–14 | Extra renders over 17 guest seconds | Submissions per wall second |
+| --- | ---: | ---: | ---: | ---: |
+| Original frames | 99.39% | 97.52% | 0 | 54.20 |
+| Texture reuse and capture pauses | 99.35% | 98.54% | 707 | 95.49 |
+| Texture reuse and capture pauses, reverse order | 97.30% | 89.47% | 752 | 96.10 |
+| Original frames, reverse order | 99.66% | 98.59% | 0 | 54.17 |
+
+All 17,599 Windows audio packets contained signal. The loopback capture reported zero packet discontinuities, timestamp errors or gaps above 2 ms. All runs kept every original submission at its source guest tick, replayed all 6,071 controller polls and shut down with zero interpreter fallback. The controls' DSP recordings matched 4.96 contiguous seconds. The corresponding control and preview runs matched 4.97 and 3.08 seconds. The return from the cutscene varied by up to 0.57 guest seconds across the four runs, including variation between the original-frame controls. Windows audio delivery stayed continuous through that variation. Repeated full-speed playback, audio-to-display sync and other hardware remain open.
