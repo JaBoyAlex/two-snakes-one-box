@@ -2,6 +2,7 @@
 
 #include "room_transition.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -44,6 +45,7 @@ public:
       return event;
 
     m_entry_original = original;
+    m_cutscene_pressure_hold = 0;
     ResetReadiness();
     if (event == Event::EnteredCutscene)
       m_phase = Phase::Cutscene;
@@ -60,10 +62,36 @@ public:
     m_room.Reset();
     m_phase = Phase::Waiting;
     m_restoring = true;
+    m_cutscene_pressure_hold = 0;
     ResetReadiness();
   }
 
   Phase CurrentPhase() const { return m_phase; }
+
+  void HoldCutsceneAfterPressure(std::uint64_t guest_tick)
+  {
+    if (m_phase != Phase::Cutscene)
+      return;
+
+    constexpr std::uint64_t ticks_per_second = 486'000'000;
+    constexpr std::uint64_t initial_hold = 4 * ticks_per_second / 5;
+    const bool repeated = m_cutscene_pressure_hold && guest_tick >= m_cutscene_pressure_tick &&
+                          guest_tick - m_cutscene_pressure_tick <=
+                              m_cutscene_pressure_hold + 2 * ticks_per_second;
+    // Reopening a stream requires a fresh snapshot. Space retries when the cutscene
+    // becomes slow again soon after capture resumes.
+    m_cutscene_pressure_hold =
+        repeated ? std::min(2 * m_cutscene_pressure_hold, 4 * initial_hold) : initial_hold;
+    m_cutscene_pressure_tick = guest_tick;
+  }
+
+  bool CanResumeCutsceneAt(std::uint64_t guest_tick) const
+  {
+    return m_phase == Phase::Cutscene &&
+           (!m_cutscene_pressure_hold || (guest_tick >= m_cutscene_pressure_tick &&
+                                           guest_tick - m_cutscene_pressure_tick >=
+                                               m_cutscene_pressure_hold));
+  }
 
   bool IsGameplay(std::string_view stage) const
   {
@@ -118,6 +146,8 @@ private:
   std::uint32_t m_entry_original = 0;
   std::uint32_t m_previous_original = 0;
   std::uint32_t m_previous_actor = 0;
+  std::uint64_t m_cutscene_pressure_tick = 0;
+  std::uint64_t m_cutscene_pressure_hold = 0;
   bool m_previous_geometry = false;
   bool m_observed_absent_actor = false;
   bool m_restoring = false;

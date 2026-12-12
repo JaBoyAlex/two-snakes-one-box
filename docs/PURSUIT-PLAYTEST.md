@@ -1013,3 +1013,20 @@ The private Direct3D 11 producer treats a full writer queue as a stream boundary
 A native two-core replay held the writer for 250 ms during post-cutscene gameplay. The eight-packet queue filled at original 1,610. The writer completed its 129 accepted packets, and the same worker loaded the next snapshot at original 1,661, 835.49 ms later. The compositor submitted the first new extra render at original 1,663, 916.61 ms after the queue filled, and another 1,035 afterward. No extra renders appeared between the old stream's last eligible original and the new snapshot. The game preserved all 2,976 originals and 6,071 input polls, and native shutdown reported zero interpreter fallback. This checks a forced full queue with hidden output. Sustained pressure, other renderers and monitor delivery still need validation.
 
 The same binary repeated the 250 ms stall with recovery disabled. The queue filled at the same packet and capture stopped for the rest of the route. The compositor still kept all 2,958 originals in order, the game matched all 6,071 input polls, and native shutdown reported zero interpreter fallback. The timing slowdown during the cutscene is a separate open issue.
+
+#### Pausing optional capture during the pursuit cutscene
+
+The two-core Direct3D 11 preview replayed the same hidden 119.88 Hz route with only original-frame capture and the compositor active. The same producer binary ran the full optional capture and pose-rendering workload in a follow-up. Both used the original 486 MHz clock and the same source guest ticks for comparison. Original-frame capture held 100.02% game speed in the four-second slowdown window. The full pipeline reached 80.14% there. The difference isolates the extra pipeline's cost as a group. It leaves the relative cost of command recording, packet publishing and pose rendering open.
+
+An opt-in build also retired the cutscene's graphics stream when the existing game-speed guard held extra output. It drained the accepted packets, waited for the guard to recover, and rearmed only with an eligible scene and valid indexed geometry. The comparison covers a matched 17 guest seconds beginning four seconds after cutscene entry. All runs kept every original in order, matched all 6,071 input polls, and shut down with zero interpreter fallback.
+
+| Trial | Game speed over 17 guest seconds | Game speed during seconds 10–14 | Extra renders over 17 guest seconds |
+| --- | ---: | ---: | ---: |
+| Original-frame capture only | 100.00% | 100.02% | 0 |
+| Full pipeline | 93.21% | 80.14% | 717 |
+| Pause capture under pressure | 96.70% | 92.01% | 675 |
+| Full pipeline repeat on the pause-capable build | 84.14% | 72.70% | 395 |
+| Pause with longer retry delays under repeated pressure | 97.19% | 92.64% | 730 |
+| Pause without longer retry delays on the same build | 97.53% | 90.27% | 740 |
+
+The first pause trial retired three streams inside the cutscene. One resumed at original 1,180 and fell under pressure again nine originals later. The follow-up doubles the minimum wait after a quick recurrence, from 0.8 guest seconds up to 3.2, and resets it on a stage change or restore. The two successive restarts with the longer delays waited 0.93 and 1.62 guest seconds. The native fixture covers the delay cap and the reset after an extended stable interval. The additional delay changed retry timing, and the paired replay had similar overall speed with either policy. Normal speed through the full cutscene, audible sync, and validation across more hardware remain open. The Windows release candidate keeps its original timing and renderer path.

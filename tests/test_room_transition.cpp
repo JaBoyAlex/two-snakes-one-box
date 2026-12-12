@@ -157,10 +157,54 @@ bool TestCutsceneCaptureReadinessAfterRestore()
          !observe_cutscene(2001).cutscene && observe_cutscene(2002).cutscene;
 }
 
+bool TestCutscenePressureBackoff()
+{
+  constexpr std::uint64_t ticks_per_ms = 486'000;
+  PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 10);
+  capture.HoldCutsceneAfterPressure(100 * ticks_per_ms);
+  if (capture.CanResumeCutsceneAt(100 * ticks_per_ms))
+    return false;
+
+  capture.ObserveStage("demo27b", 20);
+  if (!capture.CanResumeCutsceneAt(150 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(200 * ticks_per_ms);
+  if (capture.ObserveStage("demo27b", 21) != Event::None ||
+      capture.CanResumeCutsceneAt(199 * ticks_per_ms) ||
+      capture.CanResumeCutsceneAt(999 * ticks_per_ms) ||
+      !capture.CanResumeCutsceneAt(1000 * ticks_per_ms))
+    return false;
+
+  capture.HoldCutsceneAfterPressure(1100 * ticks_per_ms);
+  if (capture.CanResumeCutsceneAt(2699 * ticks_per_ms) ||
+      !capture.CanResumeCutsceneAt(2700 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(2800 * ticks_per_ms);
+  if (capture.CanResumeCutsceneAt(5999 * ticks_per_ms) ||
+      !capture.CanResumeCutsceneAt(6000 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(6100 * ticks_per_ms);
+  if (!capture.CanResumeCutsceneAt(9300 * ticks_per_ms))
+    return false;
+
+  capture.HoldCutsceneAfterPressure(12000 * ticks_per_ms);
+  if (!capture.CanResumeCutsceneAt(12800 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(12900 * ticks_per_ms);
+  capture.ObserveStage("demo27c", 30);
+  if (!capture.CanResumeCutsceneAt(12901 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(13000 * ticks_per_ms);
+  capture.Restore();
+  capture.ObserveStage("demo27c", 2);
+  return capture.CanResumeCutsceneAt(500 * ticks_per_ms);
+}
+
 int main()
 {
   if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
-      TestCutsceneCaptureReadinessAfterRestore())
+      TestCutsceneCaptureReadinessAfterRestore() && TestCutscenePressureBackoff())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);
   return 1;
