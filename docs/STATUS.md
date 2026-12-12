@@ -1035,4 +1035,6 @@ Two longer dev.501 runs restored the late Disc 2 checkpoint at pursuit progress 
 
 The source checks passed all 71 Python tests, the manifest schema and the publication allowlist. The Windows guest-speed guard test also built and passed. The independent clean Windows account, desktop and Big Picture flows, and physical older-hardware checks remain open. [Installation gate](ROADMAP.md#3-easy-installation)
 
+The candidate's Windows ZIP and matching source archive were staged with SHA-256 sidecars. The ZIP audit matched all 11,577 indexed files, four built executables, and the build's 139 patched files across 40 pinned source checkouts. The release worktree includes the player-features branch and matches the candidate's runtime, launcher, scripts, and manifest source. [Candidate build source](https://github.com/JaBoyAlex/two-snakes-one-box/commit/daa7e95d81d2cb0ec93d7515275ff82816500d58)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
