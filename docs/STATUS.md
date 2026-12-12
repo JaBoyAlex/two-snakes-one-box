@@ -1056,4 +1056,15 @@ The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 
 
 Within each backend the samples shared at least 5.58 guest seconds. Those spans delivered 59.76–59.94 presents per guest second. Direct3D 11 used 1.72–1.88 process CPU seconds per guest second at 1× and 1.92–1.96 at 4×. OpenGL used 1.71–1.89 at 1× and 1.78–1.83 at 4×. These measurements show the slowdown under contention. Controlled baseline comparisons, audible playback and physical older hardware remain open. [Older hardware targets](ROADMAP.md#8-older-hardware-compatibility)
 
+## Dev.501 Tower A cache batching
+
+The packaged runner replayed Tower A at 4× with two available i5-11400 cores, separate CPU and video threads and warm shaders. The two pairs on each backend reversed the order of Standard and Batched. All eight offscreen runs shut down normally with zero interpreter fallback. Only the Batched runs reported that the optimization activated. Audio output was disabled.
+
+| Backend | Shared guest interval | CPU time saved in the two pairs | Standard game speed | Batched game speed |
+| --- | ---: | ---: | ---: | ---: |
+| Direct3D 11 | 12.90 s | 22.07–23.11% | 88.16–93.22% | 98.74–100.18% |
+| OpenGL | 13.66 s | 8.00–16.44% | 98.83–99.50% | 91.69–98.36% |
+
+The longest Direct3D 11 VBlank intervals with batching were 33.04 and 126.21 ms. OpenGL reached 72.66 and 179.88 ms with batching and 39.32 and 53.33 ms with Standard. The CPU saving was repeatable in this checkpoint, with mixed frame pacing. Cache batching remains opt-in. Physical older CPUs and GPUs remain unverified.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
