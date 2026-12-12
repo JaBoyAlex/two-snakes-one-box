@@ -1033,7 +1033,11 @@ Discord IPC passed a local Windows named-pipe exchange for handshake, activity a
 
 The packaged-source Vulkan runner on an RTX 3060 Ti used the same screen-fit settings as RecompLauncher and captured Heliport gameplay, the Codec frequency menu and the elevator cutscene through the Windows presenter. The 16:9, 21:9 and 32:9 client and swapchain sizes were 576 × 324, 756 × 324 and 1,152 × 324, respectively. The wider gameplay and cutscene frames showed more 3D scene at the sides. All three runs shut down normally with 150–162 presents, at least 12 million native dispatches and zero ordinary fallback steps.
 
-The Codec panel's horizontal border at output row 133 measured 202, 264 and 402 pixels across the three ratios at the same 324-pixel output height. The gameplay radar also stretched. The visible elevator credit text measured 151, 199 and 304 pixels across under the same sampling threshold. The captures came from windows on an inactive desktop. The current presets need 2D proportion correction, and the title menu and prerecorded movies still need coverage.
+The Codec panel's horizontal border at output row 133 measured 202, 264 and 402 pixels across the three ratios at the same 324-pixel output height. The radar border measured 137, 179 and 273 pixels across, and the visible elevator credit text measured 151, 199 and 304 pixels across. The captures came from windows on an inactive desktop.
+
+The Vulkan 2D aspect patch preserves the original game proportions for frames such as the full-screen Codec menu. With scheduled presentation in a 32:9 window, the Codec used the same 422 × 324 draw area and 148-pixel panel border as the original-aspect control. The 3D scene used the full 1,152 × 324 view before and after the Codec, and again in the elevator cutscene. The run completed 241 presents and 17,746,277 native dispatches with zero ordinary fallback steps. The radar and credits still stretch when drawn over a 3D scene.
+
+A private Windows package contained the same runtime binary used in the scheduled replay. The archive checksum and all 11,578 indexed file digests passed.
 
 ## December 11 FXAA compatibility
 
