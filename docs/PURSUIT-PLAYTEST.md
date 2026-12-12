@@ -597,3 +597,17 @@ Both runs submitted every frame selected by their source presenter, replayed all
 A separate offscreen audit used Direct3D feature level 10.0 for the game and pose worker. It shared 2,870 originals on the GPU and submitted the forced CPU fallback in sequence. All 40 sampled original texture digests matched between the game and compositor. Their scaled pixels and black bars passed exact checks. Both Direct3D paths were tested on the local RTX 3060 Ti.
 
 The packaged Heliport test used Direct3D sharing at 1× with two pose workers and the 165 Hz primary monitor. It delivered all 3,142 originals in order, including one through CPU readback, and reached the Heliport with zero interpreter fallback. The 6.127-second fullscreen capture recorded 165.00 displays of new submission markers per second, 151.29 picture changes per second and 100.02% game speed. During the three steering intervals, the picture-change rates were 159.62, 163.55 and 131.90 per second. All 643 sampled supplemental renders differed from both neighboring originals.
+
+#### Replaying the first Direct3D scene packet from the command ring
+
+The Direct3D preview worker normally copies the first shared packet into a replay frame, then analyzes its commands before issuing them. An experimental path loads the graphics registers from the same shared bootstrap and applies packet zero through the direct reader used for subsequent packets. The reader retires packet zero after applying it. Both paths used the same GPU-transfer producer, 1× resolution, one feature-level 10.0 pose worker, two available CPU cores and a 119.88 Hz offscreen target.
+
+| Worker startup | Scene load time | Capture to first extra | Largest gap in first 25 captured originals | Settled submissions/s |
+| --- | ---: | ---: | ---: | ---: |
+| Expanded frame | 37.39 ms | 429.08 ms | 98.12 ms | 117.06 |
+| Direct ring replay, first run | 8.39 ms | 370.98 ms | 110.51 ms | 92.65 |
+| Direct ring replay, repeat | 0.95 ms | 430.26 ms | 107.80 ms | 117.57 |
+
+The first direct trial reached the capture boundary 101 originals after the checkpoint restore, compared with 53 for the expanded frame. Its longest gap was 129.60 ms while the worker was still waiting for the initial scene. The repeat and the expanded run both started capture 53 originals after restore, drained 440 packets and submitted 359 extra renders. They matched 313 of 341 extra image digests at shared original guest ticks. Separate runs of the expanded path matched 197 of 351 extra digests by the same comparison. The timing and selected pose images can vary between runs.
+
+All three runs replayed all 4,274 input polls, reached the victory cut at the same guest tick, delivered every selected original in order and stopped extra output at the cut. The direct path removed the separate command analysis. In the repeat, the first ring packet still finished 210.54 ms after source publication, and the first extra submission arrived within 1.2 ms of the expanded run's delay. The startup hitch persists. Direct bootstrap remains an opt-in for preview testing.
