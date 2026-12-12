@@ -1361,4 +1361,10 @@ The combined source at `4021fbb` includes the cutscene credit and subtitle corre
 
 The same runner recovered all three interrupted Direct3D 11 caches byte for byte and reached Tower A in 7.19 seconds at the original clock, with 153 new framebuffers and zero interpreter fallback. These combined checks used the staged runtime. The dev.505 archive predates this integration.
 
+## Dev.506 combined Windows package
+
+The private dev.506 archive at `b0b7347` contains the exact runner used for the combined cache and cutscene checks. The ZIP checksum and all 11,587 indexed file hashes passed. With only Windows system directories on `PATH`, the packaged `TwinSnakes.exe` launched Disc 1 on Vulkan and Disc 2 on both OpenGL and Direct3D 11. The three runs produced 117, 119 and 119 new framebuffers respectively at the original 486 MHz guest clock. Each shut down normally with zero interpreter fallback. The portable launch tests used an isolated profile with previously prepared discs and native modules.
+
+A separate windowed diagnostic used this source with an SDL virtual Xbox controller. It exercised the normal port 1 assignments with command automation disabled. The game received the A button and an analog X value of 183 before disconnect. The runtime switched to keyboard controls while frames continued, then reassigned a newly enumerated SDL device to port 1. It reported the same button and analog value after reconnect, and returned to neutral on release. The run produced 102 new framebuffers and shut down with zero interpreter fallback. The diagnostic allowed background input on its private desktop. It is excluded from the package. Physical reconnect on the current archive, fresh installation through RecompLauncher on a separate Windows account, and representative older hardware remain open.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
