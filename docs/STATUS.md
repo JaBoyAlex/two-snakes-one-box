@@ -1039,6 +1039,8 @@ The Vulkan 2D aspect patch preserves the original game proportions for frames su
 
 A private Windows package contained the same runtime binary used in the scheduled replay. The archive checksum and all 11,578 indexed file digests passed.
 
+Independent Windows checks on the same ZIP completed fresh Easy Setup in 73.2 seconds. Both discs booted natively and closed normally with zero interpreter fallback steps. Deliberate damage to the extracted Disc 2 module triggered repair. Setup restored it in 14.7 seconds, preserved the settings and card save, and booted Disc 2 again. RecompLauncher beta 68's managed-update component installed all 11,578 files over dev.77 from a loopback catalog and preserved four player files. These checks used isolated directories on the existing Windows account. The ZIP used the worker's runtime, whose automation status did not include the exact framebuffer count from the integration branch. The merged source needs its own release package checks.
+
 ## December 11 FXAA compatibility
 
 The Windows package keeps the FXAA shader from pinned RecompCore and exposes it in the Windows View menu and RecompLauncher Video settings. A packaged Vulkan run drew 352 frames while switching FXAA on and off, saved the final setting and shut down with native dispatch and zero interpreter fallback steps.
