@@ -104,6 +104,7 @@
   "patches/recompcore-d3d-shader-failure-report.patch",
   "patches/recompcore-d3d-shader-seed.patch",
   "patches/recompcore-d3d-shader-seed-feature-level.patch",
+  "patches/recompcore-d3d-stale-shader-seed.patch",
   "patches/recompcore-d3d-staging-subresource-rects.patch",
   "patches/recompcore-d3d-texel-upload-compatibility.patch",
   "patches/recompcore-d3d-utility-constant-recovery.patch",

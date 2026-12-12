@@ -1311,8 +1311,22 @@ The exact packaged runner restored the post-Raven story Codec at 1× with window
 
 The installed archive also ran the Disc 1 story-door checkpoint. It mounted Disc 2 in-game, retained the 29,340-byte file table, and advanced another 2,424 frames to story progress 209. Mei Ling wrote a new card save. The first scripted restart reached the game and then failed on an automation pause. A fresh Disc 2 process loaded the same save at progress 209 and accepted movement input. The save survived the restart unchanged. The successful runs shut down normally with native dispatch and zero interpreter fallback.
 
+The exact dev.503 runner cleared the final pursuit from the 33-life checkpoint using controller input at 1× offscreen Vulkan. It played the ending, credits and post-credits dialogue at the original 486 MHz guest clock and reached the score screen. The game wrote a new 24,640-byte cleared-game file. A fresh process using the same archived runner loaded it and reached the new-game difficulty menu. Both memory-card files matched their saved bytes after restart. Both runs closed normally with zero interpreter fallback. The ending run recorded 1,446.88 seconds of guest DSP output with the host audio backend disabled.
+
 These setup and update checks used isolated directories on the existing Windows account. The exact package still needs the remaining release-profile gameplay and audio checks, installation inside RecompLauncher on a separate clean Windows account, and testing on representative physical older hardware. [Release gates](ROADMAP.md)
 
-The later radar correction is preserved at `083f7d9` on the player-features branch. The patch applies to the ordinary runtime and the Vulkan experimental overlay. Its pixel comparisons used llvmpipe, with physical GPU and additional room coverage pending.
+## Dev.504 widescreen integration
+
+The later radar and title corrections are integrated at `bc51855`. Both patches apply ahead of the optional Vulkan FSR and Reflex overlay. The Windows build matched all 142 patched files against 40 pinned checkouts. The private dev.504 Windows archive passed its checksum and all 11,587 indexed file hashes.
+
+On the RTX 3060 Ti, the worker's combined package showed the title at 422 × 324 inside a 1,152 × 324 Vulkan window. The Heliport returned to the full 32:9 view with a 100-pixel radar. The exact integrated dev.504 package also kept the 422 × 324 title framing on Direct3D 11, then drew the South Lockers at 1,152 × 324. Both runs used isolated desktops, shut down normally, and reported zero interpreter fallback. The South Lockers capture did not establish a comparable radar outline measurement.
+
+Four opposite-order Direct3D 11 Tower A replays compared dev.503 and dev.504 at 1× on two logical processors from distinct i5-11400 cores. Across 17.92 matched guest seconds, game speed was 99.23–100.31% and new framebuffer output was 59.31–60.06 per host second. Process CPU changed direction with run order and the first pair had long frame gaps on both builds. Both dev.503 checkpoint loads took roughly 35–39 seconds, compared with about five seconds on dev.504. The seeded user caches used the dev.504 revision header. All four runs closed normally with zero interpreter fallback. Actual older CPU and GPU coverage remains open.
+
+## Direct3D 11 shader-cache recovery after updates
+
+An incompatible generic shader cache could prevent Direct3D 11 from using the package's compatible seed. The runtime now checks both cache headers before reseeding an incompatible or header-only generic cache. A compatible local cache with entries takes priority.
+
+Four opposite-order Windows runs reloaded Tower A at the original clock on two available i5-11400 cores. Each started with the same three outdated generic shader caches and the current package's matching seeds. The unmodified dev.504 runner took 38.09–38.95 seconds to reach the checkpoint. The source-built recovery runner took 4.77–5.06 seconds. Over 7.87 matched guest seconds, the new runner delivered 59.61–60.40 framebuffers per host second. CPU cost varied with run order. All four completed normally with zero interpreter fallback. The rebuilt runtime passed a pinned-source audit of all 143 patched files. The shader recovery has runtime validation and still needs packaging and fresh-install coverage.
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

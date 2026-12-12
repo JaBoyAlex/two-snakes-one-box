@@ -1,0 +1,101 @@
+diff --git a/Source/Core/Common/LinearDiskCache.h b/Source/Core/Common/LinearDiskCache.h
+--- a/Source/Core/Common/LinearDiskCache.h
++++ b/Source/Core/Common/LinearDiskCache.h
+@@ -10,6 +10,7 @@
+ #include <type_traits>
+ 
+ #include "Common/CommonTypes.h"
++#include "Common/FileUtil.h"
+ #include "Common/IOFile.h"
+ #include "Common/Version.h"
+ 
+@@ -53,7 +54,8 @@
+ {
+ public:
+   // return number of read entries
+-  u32 OpenAndRead(const std::string& filename, LinearDiskCacheReader<K, V>& reader)
++  u32 OpenAndRead(const std::string& filename, LinearDiskCacheReader<K, V>& reader,
++                  const std::string& seed_filename = {})
+   {
+     // Since we're reading/writing directly to the storage of K instances,
+     // K must be trivially copyable.
+@@ -66,10 +68,29 @@
+     // try opening for reading/writing
+     m_file.Open(filename, "r+b");
+ 
+-    const u64 file_size = m_file.GetSize();
++    u64 file_size = m_file.GetSize();
++    m_header.Init();
++    bool valid_header = m_file.IsOpen() && ValidateHeader(m_file);
+ 
+-    m_header.Init();
+-    if (m_file.IsOpen() && ValidateHeader())
++    // The packaged seed is useful after an update if the old cache is incompatible
++    // or only contains a header. Keep valid user entries when they are available.
++    if ((!valid_header || file_size == sizeof(Header)) && !seed_filename.empty())
++    {
++      File::IOFile seed(seed_filename, "rb");
++      if (seed.IsOpen() && seed.GetSize() > sizeof(Header) && ValidateHeader(seed))
++      {
++        seed.Close();
++        Close();
++        valid_header = false;
++        if (File::Copy(seed_filename, filename, true) && m_file.Open(filename, "r+b"))
++        {
++          file_size = m_file.GetSize();
++          valid_header = ValidateHeader(m_file);
++        }
++      }
++    }
++
++    if (valid_header)
+     {
+       // good header, read some key/value pairs
+       K key;
+@@ -136,12 +157,12 @@
+ 
+ private:
+   void WriteHeader() { m_file.WriteArray(&m_header, 1); }
+-  bool ValidateHeader()
++  bool ValidateHeader(File::IOFile& file) const
+   {
+     char file_header[sizeof(Header)];
+ 
+-    return (m_file.ReadArray(file_header, sizeof(Header)) &&
+-            !memcmp((const char*)&m_header, file_header, sizeof(Header)));
++    return file.ReadArray(file_header, sizeof(Header)) &&
++           std::memcmp(&m_header, file_header, sizeof(Header)) == 0;
+   }
+ 
+   struct Header
+diff --git a/Source/Core/VideoCommon/ShaderCache.cpp b/Source/Core/VideoCommon/ShaderCache.cpp
+--- a/Source/Core/VideoCommon/ShaderCache.cpp
++++ b/Source/Core/VideoCommon/ShaderCache.cpp
+@@ -283,20 +283,19 @@
+     T& cache;
+   };
+ 
+-  std::string filename = GetDiskShaderCacheFileName(api_type, type, include_gameid, true);
++  const std::string filename = GetDiskShaderCacheFileName(api_type, type, include_gameid, true);
++  std::string seed;
+ #ifdef _WIN32
+   // Only the generic shaders can be supplied by the package. The cache filename
+   // already encodes the shader model and the active renderer configuration.
+-  if (api_type == APIType::D3D && !include_gameid && !File::Exists(filename))
+-  {
+-    const std::string seed = fmt::format("{}/d3d-shader-seed/{}", File::GetExeDirectory(),
+-                                         PathToString(StringToPath(filename).filename()));
+-    if (File::IsFile(seed))
+-      File::Copy(seed, filename);
++  if (api_type == APIType::D3D && !include_gameid)
++  {
++    seed = fmt::format("{}/d3d-shader-seed/{}", File::GetExeDirectory(),
++                       PathToString(StringToPath(filename).filename()));
+   }
+ #endif
+   CacheReader reader(cache);
+-  u32 count = cache.disk_cache.OpenAndRead(filename, reader);
++  u32 count = cache.disk_cache.OpenAndRead(filename, reader, seed);
+   INFO_LOG_FMT(VIDEO, "Loaded {} cached shaders from {}", count, filename);
+ }
+ 
