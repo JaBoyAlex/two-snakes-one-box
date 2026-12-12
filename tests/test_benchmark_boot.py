@@ -85,6 +85,15 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
         self.assertEqual(exact['draw_counter'], 'new_xfb_count')
         self.assertEqual(exact['drawn_frames_per_guest_second'], {'reference': 20.0, 'candidate': 30.0})
 
+        for name, counters in {'reference': [(100, 1000), (160, 1200)],
+                               'candidate': [(300, 4000), (330, 4400)]}.items():
+            for sample, (idle, total) in zip(runs[name]['samples'], counters):
+                sample.update(host_cpu_idle_ticks=idle, host_cpu_total_ticks=total)
+        with_load = benchmark_boot.compare_aligned_cpu(runs)
+        self.assertEqual(with_load['host_cpu_busy_ratio'], {'reference': 0.7, 'candidate': 0.925})
+        del runs['reference']['samples'][0]['host_cpu_idle_ticks']
+        self.assertNotIn('host_cpu_busy_ratio', benchmark_boot.compare_aligned_cpu(runs))
+
         runs['candidate']['samples'][1]['host_clock_us'] = 20_000_000
         legacy_metrics = benchmark_boot.compare_aligned_cpu(runs)
         self.assertNotIn('sustained_guest_speed', legacy_metrics)

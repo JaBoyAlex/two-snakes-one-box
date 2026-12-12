@@ -14,6 +14,9 @@ import tempfile
 import time
 
 
+HOST_CPU_FIELDS = ('host_cpu_idle_ticks', 'host_cpu_total_ticks')
+
+
 def log_size(path):
     try:
         return path.stat().st_size
@@ -83,6 +86,10 @@ def summarize_counter_pauses(samples, counter):
     return {'longest_seconds': round(longest, 2), 'ending_seconds': round(tail, 2)}
 
 
+def filetime_ticks(value):
+    return (value.dwHighDateTime << 32) | value.dwLowDateTime
+
+
 def process_cpu_seconds(pid):
     import ctypes
     from ctypes import wintypes
@@ -100,11 +107,33 @@ def process_cpu_seconds(pid):
         if not kernel.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited),
                                       ctypes.byref(kernel_time), ctypes.byref(user_time)):
             return None
-        kernel_ticks = (kernel_time.dwHighDateTime << 32) | kernel_time.dwLowDateTime
-        user_ticks = (user_time.dwHighDateTime << 32) | user_time.dwLowDateTime
-        return (kernel_ticks + user_ticks) / 10_000_000
+        return (filetime_ticks(kernel_time) + filetime_ticks(user_time)) / 10_000_000
     finally:
         kernel.CloseHandle(handle)
+
+
+def host_cpu_sample():
+    import ctypes
+    from ctypes import wintypes
+
+    get_times = ctypes.windll.kernel32.GetSystemTimes
+    get_times.argtypes = [ctypes.POINTER(wintypes.FILETIME)] * 3
+    get_times.restype = wintypes.BOOL
+    idle, kernel, user = [wintypes.FILETIME() for _ in range(3)]
+    if not get_times(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+        return {}
+    return {'host_cpu_idle_ticks': filetime_ticks(idle),
+            'host_cpu_total_ticks': filetime_ticks(kernel) + filetime_ticks(user)}
+
+
+def host_cpu_busy_ratio(first, last):
+    if not all(field in first and field in last for field in HOST_CPU_FIELDS):
+        return None
+    idle = last['host_cpu_idle_ticks'] - first['host_cpu_idle_ticks']
+    total = last['host_cpu_total_ticks'] - first['host_cpu_total_ticks']
+    if total <= 0 or idle < 0 or idle > total:
+        return None
+    return round((total - idle) / total, 6)
 
 
 @contextmanager
@@ -182,6 +211,10 @@ def compare_aligned_cpu(runs):
                         all(left < right for left, right in zip(times, times[1:]))
                         for times in host_times)
     value_fields = fields[1:] + ((host_field,) if has_host_time else ())
+    has_host_cpu = all(all(field in point for field in HOST_CPU_FIELDS)
+                       for points in series.values() for point in points)
+    if has_host_cpu:
+        value_fields += HOST_CPU_FIELDS
 
     def counters_at_tick(points, tick):
         index = bisect_left(points, tick, key=lambda point: point['guest_ticks'])
@@ -202,6 +235,7 @@ def compare_aligned_cpu(runs):
     if has_host_time:
         result['sustained_guest_speed'] = {}
         result['presents_per_host_second'] = {}
+    host_cpu_ratios = {}
     for name, points in series.items():
         first = counters_at_tick(points, start)
         last = counters_at_tick(points, end)
@@ -212,6 +246,12 @@ def compare_aligned_cpu(runs):
             result['sustained_guest_speed'][name] = round(guest_seconds / host_seconds, 6)
             result['presents_per_host_second'][name] = round(
                 (last['present_count'] - first['present_count']) / host_seconds, 3)
+        if has_host_cpu:
+            busy = host_cpu_busy_ratio(first, last)
+            if busy is not None:
+                host_cpu_ratios[name] = busy
+    if host_cpu_ratios:
+        result['host_cpu_busy_ratio'] = host_cpu_ratios
     return result
 
 
@@ -366,6 +406,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                         cpu_time = process_cpu_seconds(process.pid)
                         if cpu_time is not None:
                             sample['process_cpu_seconds'] = cpu_time
+                        sample.update(host_cpu_sample())
                     if windowed:
                         sample.update({'vps': vps, 'fps': fps})
                     samples.append(sample)
@@ -409,6 +450,9 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     if max_video_pause is not None:
         summary.update(max_video_pause_seconds=max_video_pause, video_pause_exceeded=video_pause_exceeded)
     if samples:
+        host_busy = host_cpu_busy_ratio(samples[0], samples[-1])
+        if host_busy is not None:
+            summary['host_cpu_busy_ratio'] = host_busy
         summary['draw_counter'] = draw_counter
         summary['counter_pauses'] = counter_pauses
         if 'guest_ticks' in samples[0] and 'guest_ticks' in samples[-1]:
@@ -538,7 +582,7 @@ def main():
                         help='Submit a local pad_sequence command at the start of sampling')
     parser.add_argument('--dispatch-samples', action='store_true', help='Log the busiest native dispatch sites on shutdown')
     parser.add_argument('--process-cpu', action='store_true',
-                        help='Sample Windows process CPU time and compare matching guest clock intervals')
+                        help='Sample Windows process CPU time and host CPU load over matching guest clock intervals')
     parser.add_argument('--cpu-affinity', type=lambda value: int(value, 0), metavar='MASK',
                         help='Limit the Windows runner to a logical processor mask, such as 0x5')
     parser.add_argument('--output', type=Path,

@@ -81,6 +81,8 @@ OpenGL limits each batch to eight cache lines with ordinary asynchronous schedul
 
 On Windows, run `scripts/benchmark_boot.py` with `--compare-video-polling --windowed Vulkan --frame-times --process-cpu` and the usual data, runner and checkpoint arguments. It tests each polling setting twice in opposite orders with separate CPU and video threads. The profiles and reports are isolated from the player's install. `cpu-comparison.json` measures CPU time, game speed and presents per wall-clock second over the guest-clock interval shared by all four replays.
 
+`--process-cpu` also records `host_cpu_busy_ratio` so benchmark reports show the CPU load alongside runner timing. A ratio of 1 means the sampled processors were fully busy over that interval. Windows reports the combined load across logical processors, or across the primary processor group on systems with more than 64 processors. [Windows system timing counters](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes)
+
 Use `--compare-fifo-writes` in place of `--compare-video-polling` to isolate the FIFO watermark optimization. The comparison sets separate CPU and video threads and ordinary asynchronous GPU scheduling in the isolated profiles. The run summary records the requested choice. Use `--windowed OGL` or `--windowed D3D` to compare on those backends.
 
 Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to select a starting point on the Windows desktop. Monitors to the left of or above the primary display use negative coordinates. With `--fullscreen`, the runner uses the bounds of the monitor containing that point.
