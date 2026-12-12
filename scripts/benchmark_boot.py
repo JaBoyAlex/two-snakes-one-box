@@ -106,11 +106,16 @@ def process_cpu_seconds(pid):
         kernel.CloseHandle(handle)
 
 
+def draw_counter_for_samples(samples):
+    return 'new_xfb_count' if all('new_xfb_count' in sample for sample in samples) else 'frame_count'
+
+
 def compare_aligned_cpu(runs):
     if len(runs) < 2:
         return None
+    draw_counter = draw_counter_for_samples(sample for run in runs.values() for sample in run['samples'])
     counters = (('process_cpu_seconds', 'cpu_ms_per_guest_second', 1000),
-                ('frame_count', 'drawn_frames_per_guest_second', 1),
+                (draw_counter, 'drawn_frames_per_guest_second', 1),
                 ('present_count', 'presents_per_guest_second', 1))
     fields = ('guest_ticks', *(counter for counter, _, _ in counters))
     series = {}
@@ -152,7 +157,7 @@ def compare_aligned_cpu(runs):
 
     guest_seconds = (end - start) / clock
     result = {'guest_tick_range': {'start': start, 'end': end},
-              'guest_seconds': round(guest_seconds, 6)}
+              'guest_seconds': round(guest_seconds, 6), 'draw_counter': draw_counter}
     for _, metric, _ in counters:
         result[metric] = {}
     if has_host_time:
@@ -265,6 +270,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     speed = float(state['speed'])
                     frame = int(state['frame_count'])
                     presents = int(state['present_count'])
+                    new_xfb_count = int(state['new_xfb_count']) if 'new_xfb_count' in state else None
                     guest_ticks = int(state['guest_ticks']) if 'guest_ticks' in state else None
                     throttle_clock = int(state['throttle_clock_hz']) if 'throttle_clock_hz' in state else None
                     if windowed:
@@ -299,16 +305,18 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     began_sampling = now
                 if now - began_sampling >= 3:
                     if not samples:
-                        sample_start = now, frame, presents
+                        sample_start = now
                         interval_start = {name: log_size(path) for name, path in interval_logs.items()}
                         if pad_sequence is not None:
                             pending = control / 'benchmark-pad-sequence.tmp'
                             pending.write_text(pad_sequence, encoding='utf-8')
                             pending.rename(command_dir / sequence_command)
-                    sample_end = now, frame, presents
+                    sample_end = now
                     sample = {'seconds_since_boot': round(now - booted_at, 2),
                               'host_clock_us': host_clock_us, 'speed': speed,
                               'frame_count': frame, 'present_count': presents}
+                    if new_xfb_count is not None:
+                        sample['new_xfb_count'] = new_xfb_count
                     if guest_ticks is not None:
                         sample['guest_ticks'] = guest_ticks
                     if throttle_clock is not None:
@@ -336,11 +344,13 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     process.terminate()
                     process.wait(timeout=5)
 
-    presentation_advanced = sample_start is not None and sample_end[2] > sample_start[2]
-    drawn_frames_advanced = sample_start is not None and sample_end[1] > sample_start[1]
+    presents = samples[-1]['present_count'] - samples[0]['present_count'] if samples else 0
+    presentation_advanced = presents > 0
+    draw_counter = draw_counter_for_samples(samples) if samples else 'frame_count'
+    drawn_frames_advanced = bool(samples) and samples[-1][draw_counter] > samples[0][draw_counter]
     replay_advanced = presentation_advanced and drawn_frames_advanced
     counter_pauses = {
-        'drawn_frames': summarize_counter_pauses(samples, 'frame_count'),
+        'drawn_frames': summarize_counter_pauses(samples, draw_counter),
         'presents': summarize_counter_pauses(samples, 'present_count'),
     } if samples else {}
     video_pause_exceeded = max_video_pause is not None and any(
@@ -356,12 +366,13 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     if max_video_pause is not None:
         summary.update(max_video_pause_seconds=max_video_pause, video_pause_exceeded=video_pause_exceeded)
     if samples:
+        summary['draw_counter'] = draw_counter
         summary['counter_pauses'] = counter_pauses
         if 'guest_ticks' in samples[0] and 'guest_ticks' in samples[-1]:
             summary['guest_tick_range'] = {
                 'start': samples[0]['guest_ticks'], 'end': samples[-1]['guest_ticks'],
             }
-            elapsed = sample_end[0] - sample_start[0]
+            elapsed = sample_end - sample_start
             ticks = [sample.get('guest_ticks') for sample in samples]
             if elapsed > 0 and all(previous is not None and current is not None and previous <= current
                                    for previous, current in zip(ticks, ticks[1:])):
@@ -388,11 +399,10 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
             speed_check = 'passed' if minimum <= sustained_speed <= maximum else 'failed'
         summary['guest_speed_check'] = speed_check
     if len(samples) > 1:
-        elapsed = sample_end[0] - sample_start[0]
-        if elapsed > 0 and all(a['frame_count'] <= b['frame_count'] and a['present_count'] <= b['present_count']
+        elapsed = sample_end - sample_start
+        if elapsed > 0 and all(a[draw_counter] <= b[draw_counter] and a['present_count'] <= b['present_count']
                                for a, b in zip(samples, samples[1:])):
-            new_frames = sample_end[1] - sample_start[1]
-            presents = sample_end[2] - sample_start[2]
+            new_frames = samples[-1][draw_counter] - samples[0][draw_counter]
             summary['drawn_fps'] = round(new_frames / elapsed, 3)
             summary['presents_per_second'] = round(presents / elapsed, 3)
             if presents >= new_frames:

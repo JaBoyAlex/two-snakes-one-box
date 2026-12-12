@@ -193,6 +193,7 @@ def main():
             'moderngekko-automation-restore-clock.patch',
             'moderngekko-automation-state-generation.patch',
             'moderngekko-player-settings.patch',
+            'moderngekko-automation-new-xfb-count.patch',
         )),
         (source / 'vendor/dolphin', (
             'recompcore-twin-snakes-codec-shortcut.patch',

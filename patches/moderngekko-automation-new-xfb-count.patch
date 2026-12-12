@@ -1,0 +1,97 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -221,7 +221,8 @@
+   std::string pending_screenshot;
+   mutable std::mutex mutex;
+   std::atomic<std::uint64_t> frame_count{0};
+-  std::atomic<std::uint64_t> present_count{0};
++  std::uint64_t present_count = 0;
++  std::uint64_t new_xfb_count = 0;
+   // A pending state-load callback can outlive the automation worker at shutdown.
+   std::shared_ptr<RuntimeAutomationClock> clock = std::make_shared<RuntimeAutomationClock>();
+   std::string active_graphics_backend;
+@@ -563,8 +564,6 @@
+   const auto clock = impl.automation_state.clock->Read();
+   status.frame_count =
+       impl.automation_state.frame_count.load(std::memory_order_relaxed);
+-  status.present_count =
+-      impl.automation_state.present_count.load(std::memory_order_relaxed);
+   const auto generation = State::GetLoadGeneration();
+   if (generation % 2 != 0 || clock.state_load_generation != generation)
+     return;
+@@ -574,6 +573,8 @@
+   status.state_load_generation = generation;
+   {
+     std::lock_guard lock(impl.automation_state.mutex);
++    status.present_count = impl.automation_state.present_count;
++    status.new_xfb_count = impl.automation_state.new_xfb_count;
+     status.active_graphics_backend = impl.automation_state.active_graphics_backend;
+     status.efb_width = impl.automation_state.efb_width;
+     status.efb_height = impl.automation_state.efb_height;
+@@ -1034,7 +1035,8 @@
+   }
+   m_impl->booted = true;
+   m_impl->automation_state.frame_count.store(0, std::memory_order_relaxed);
+-  m_impl->automation_state.present_count.store(0, std::memory_order_relaxed);
++  m_impl->automation_state.present_count = 0;
++  m_impl->automation_state.new_xfb_count = 0;
+   m_impl->automation_state.active_graphics_backend.clear();
+   m_impl->automation_state.efb_width = 0;
+   m_impl->automation_state.efb_height = 0;
+@@ -1043,11 +1045,13 @@
+       GetVideoEvents().after_present_event.Register([this, record_graphics](const PresentInfo &info) {
+         auto& state = m_impl->automation_state;
+         state.frame_count.store(info.frame_count, std::memory_order_relaxed);
+-        state.present_count.fetch_add(1, std::memory_order_relaxed);
+         if (record_graphics) {
+           // The framebuffer belongs to the video thread and can be recreated during play.
+           const auto& perf = Core::System::GetInstance().GetPerfMetrics();
+           std::lock_guard lock(state.mutex);
++          ++state.present_count;
++          if (info.has_new_xfb)
++            ++state.new_xfb_count;
+           if (state.active_graphics_backend.empty())
+             state.active_graphics_backend = g_video_backend->GetConfigName();
+           state.efb_width = perf.GetEFBWidth();
+diff --git a/tools/automation_protocol.hpp b/tools/automation_protocol.hpp
+--- a/tools/automation_protocol.hpp
++++ b/tools/automation_protocol.hpp
+@@ -64,6 +64,7 @@
+   double speed = 0.0;
+   std::uint64_t frame_count = 0;
+   std::uint64_t present_count = 0;
++  std::uint64_t new_xfb_count = 0;
+   std::uint64_t guest_ticks = 0;
+   std::uint32_t throttle_clock_hz = 0;
+   std::uint64_t state_load_generation = 0;
+diff --git a/tools/automation_protocol.cpp b/tools/automation_protocol.cpp
+--- a/tools/automation_protocol.cpp
++++ b/tools/automation_protocol.cpp
+@@ -598,6 +598,7 @@
+   output << "speed=" << status.speed << '\n';
+   output << "frame_count=" << status.frame_count << '\n';
+   output << "present_count=" << status.present_count << '\n';
++  output << "new_xfb_count=" << status.new_xfb_count << '\n';
+   output << "guest_ticks=" << status.guest_ticks << '\n';
+   output << "throttle_clock_hz=" << status.throttle_clock_hz << '\n';
+   output << "state_load_generation=" << status.state_load_generation << '\n';
+diff --git a/tests/automation_protocol_test.cpp b/tests/automation_protocol_test.cpp
+--- a/tests/automation_protocol_test.cpp
++++ b/tests/automation_protocol_test.cpp
+@@ -74,6 +74,7 @@
+   status.fps = 60.0;
+   status.frame_count = 120;
+   status.present_count = 121;
++  status.new_xfb_count = 117;
+   status.guest_ticks = 5000000000ull;
+   status.throttle_clock_hz = 486000000;
+   status.state_load_generation = 2;
+@@ -94,6 +95,7 @@
+       !formatted.contains("booted=1\n") ||
+       !formatted.contains("frame_count=120\n") ||
+       !formatted.contains("present_count=121\n") ||
++      !formatted.contains("new_xfb_count=117\n") ||
+       !formatted.contains("guest_ticks=5000000000\n") ||
+       !formatted.contains("throttle_clock_hz=486000000\n") ||
+       !formatted.contains("state_load_generation=2\n") ||

@@ -34,6 +34,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(benchmark_boot.compare_aligned_cpu(runs), {
             'guest_tick_range': {'start': 150, 'end': 250},
             'guest_seconds': 1.0,
+            'draw_counter': 'frame_count',
             'cpu_ms_per_guest_second': {'reference': 1000.0, 'candidate': 500.0},
             'drawn_frames_per_guest_second': {'reference': 30.0, 'candidate': 60.0},
             'presents_per_guest_second': {'reference': 60.0, 'candidate': 60.0},
@@ -46,6 +47,15 @@ class BenchmarkTests(unittest.TestCase):
         aligned = benchmark_boot.compare_aligned_cpu(runs)
         self.assertEqual(aligned['sustained_guest_speed'], {'reference': 0.5, 'candidate': 1.0})
         self.assertEqual(aligned['presents_per_host_second'], {'reference': 30.0, 'candidate': 60.0})
+
+        for sample, count in zip(runs['candidate']['samples'], (20, 50)):
+            sample['new_xfb_count'] = count
+        self.assertEqual(benchmark_boot.compare_aligned_cpu(runs)['draw_counter'], 'frame_count')
+        for sample, count in zip(runs['reference']['samples'], (10, 50)):
+            sample['new_xfb_count'] = count
+        exact = benchmark_boot.compare_aligned_cpu(runs)
+        self.assertEqual(exact['draw_counter'], 'new_xfb_count')
+        self.assertEqual(exact['drawn_frames_per_guest_second'], {'reference': 20.0, 'candidate': 30.0})
 
         runs['candidate']['samples'][1]['host_clock_us'] = 20_000_000
         legacy_metrics = benchmark_boot.compare_aligned_cpu(runs)
@@ -366,9 +376,11 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(succeeded, expected == 'passed')
 
     def test_distinguishes_new_frames_from_duplicate_presents(self):
-        cases = ((False, False, 100), (True, False, 100), (True, True, 100), (True, False, 30))
-        for advancing, reset_clock, threshold in cases:
-            with self.subTest(advancing=advancing, reset_clock=reset_clock, threshold=threshold), TemporaryDirectory() as directory:
+        cases = ((False, False, 100, False), (True, False, 100, False), (True, True, 100, False),
+                 (True, False, 30, False), (False, False, 30, True), (True, False, 30, True))
+        for advancing, reset_clock, threshold, exact_count in cases:
+            with self.subTest(advancing=advancing, reset_clock=reset_clock, threshold=threshold,
+                              exact_count=exact_count), TemporaryDirectory() as directory:
                 work = Path(directory)
                 elapsed = 0.0
 
@@ -376,6 +388,8 @@ class BenchmarkTests(unittest.TestCase):
                     nonlocal elapsed
                     elapsed += interval
                     frame = int(elapsed * 30) if advancing else 1
+                    raw_frame = int(elapsed * 120) if exact_count else frame
+                    xfb_status = f'new_xfb_count={frame}\n' if exact_count else ''
                     ticks = 5_000_000_000 + int(elapsed * 486_000_000)
                     if reset_clock and elapsed >= 4.0:
                         ticks -= 1_000_000_000
@@ -383,7 +397,7 @@ class BenchmarkTests(unittest.TestCase):
                              f'throttle_clock_hz={486_000_000 if elapsed < 4.0 else 0}\n') if advancing else ''
                     (work / 'control/status.txt').write_text(
                         f'booted=1\nstate=running\nspeed=1\nvps=60\nfps=30\n'
-                        f'frame_count={frame}\npresent_count={int(elapsed * 120)}\n{clock}')
+                        f'frame_count={raw_frame}\npresent_count={int(elapsed * 120)}\n{xfb_status}{clock}')
 
                 with (patch.object(benchmark_boot.subprocess, 'Popen') as launch,
                       patch.object(benchmark_boot.time, 'monotonic', side_effect=lambda: elapsed),
@@ -399,7 +413,8 @@ class BenchmarkTests(unittest.TestCase):
                 summary = json.loads((work / 'summary.json').read_text())
                 self.assertTrue(summary['presentation_advanced'])
                 self.assertEqual(summary['drawn_frames_advanced'], advancing)
-                passed = threshold == 30
+                self.assertEqual(summary['draw_counter'], 'new_xfb_count' if exact_count else 'frame_count')
+                passed = advancing and threshold == 30
                 self.assertEqual(summary['completed'], passed)
                 self.assertEqual(succeeded, passed)
                 self.assertEqual(summary['new_frame_rate_check'], 'passed' if passed else 'failed')

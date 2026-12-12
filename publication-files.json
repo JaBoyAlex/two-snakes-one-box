@@ -42,6 +42,7 @@
   "patches/moderngekko-automation-guest-ticks.patch",
   "patches/moderngekko-automation-live-input-status.patch",
   "patches/moderngekko-automation-load-result.patch",
+  "patches/moderngekko-automation-new-xfb-count.patch",
   "patches/moderngekko-automation-pad-fields.patch",
   "patches/moderngekko-automation-pad-sequence.patch",
   "patches/moderngekko-automation-present-count.patch",
