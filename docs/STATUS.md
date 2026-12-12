@@ -1193,4 +1193,8 @@ Cold headless dev.502 boots on Disc 1 with Direct3D 11 and Disc 2 with Vulkan re
 
 A Windows runner rebuilt with corrected verification diagnostics named the JIT fallback in both native boot tests. It reproduced the same four changes, advanced the opening sequence and shut down with native dispatch and zero interpreter-fallback steps on both discs.
 
+## Dev.502 final pursuit replay
+
+The exact archived runner restored the Disc 2 pursuit in offscreen Vulkan at 1×. A controller-only trial tested first-person and third-person aiming, landed visible hits on the pursuing driver and traversed another tunnel section. The run selected 1,824 new framebuffers in 30.53 guest seconds at the original clock. Life went from 57 to 47 and story progress stayed at 345. The runner saved a private continuation checkpoint and shut down normally with native dispatch and zero interpreter fallback. The pursuit clear, credits and cleared-game save still need validation.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
