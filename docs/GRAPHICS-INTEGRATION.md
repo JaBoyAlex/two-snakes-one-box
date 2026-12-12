@@ -15,6 +15,17 @@ The first Vulkan capture should prove the draw boundary on a steady gameplay cam
 
 The AMD FSR API supports Vulkan and Direct3D 12, which makes Vulkan the initial target among our existing renderers. Use the shared scene inputs for FSR 3.1 first, then DLSS Super Resolution and DLAA. Confirm adapter and driver support at runtime before making either feature available. Direct3D 11 and OpenGL can continue to use the existing scaling and FXAA paths. [AMD backend requirements](https://gpuopen.com/manuals/fsr_sdk/whats-new/version_1_1/) · [FSR upscaler inputs](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/) · [DLSS resource tags](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md#40-tag-all-required-resources)
 
+### Checking the guest draw order
+
+An offline probe used the pinned GX command decoder to track projection changes, depth and blend state, and embedded framebuffer (EFB) copies through the captured command stream. A synthetic control matched the expected command order, depth settings, blending and copy flags. The game sample covered 60 consecutive Dock frames and 94 distinct one-frame pursuit bootstrap captures. The empty boot fixture lacked the register snapshot required for analysis.
+
+| Capture | XFB copies | Returned to perspective after an orthographic draw | Trailing orthographic draws with depth-dependent comparisons | Trailing orthographic draws with depth writes enabled |
+| --- | ---: | ---: | ---: | ---: |
+| Dock | 60 | 60 | 60 | 60 |
+| Pursuit bootstrap | 94 | 94 | 50 | 50 |
+
+All 154 copies had a trailing orthographic group that used blending. Each also had at least one intermediate EFB copy, and 110 captured intervals included an intermediate clear. The intermediate copies all occurred before the final perspective draw. All 154 final copies selected the same top-left 512 × 448 region at unit vertical scale. Start the paired color and depth probe after the last perspective draw and use that copy rectangle for both inputs. Later orthographic commands can still affect scene depth and color, so the probe should tag the guest view calls and check the layers against the original output. Earlier traces identified five ordered `RenderView` call sites before the display copy in both Dock and flashback scenes. They provide a concrete place to start tracking layer ownership. [Guest render-call measurements](PERFORMANCE.md#frame-rate-investigation)
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |

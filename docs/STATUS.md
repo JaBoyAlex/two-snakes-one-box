@@ -1067,4 +1067,6 @@ The local `0.1.0-dev.501-audio-close-qa` Windows ZIP contains that runner and ha
 
 The dev.501 Disc 2 offscreen capture contained the game HUD in the presented XFB. Across three saved hidden-window preview traces, all 6,250 submission records matched queue IDs, and 76–308 original sequence numbers per run had multiple submissions. A pre-HUD capture point and input-to-display measurement are the next prerequisites for temporal upscaling and Reflex. [Graphics integration audit](GRAPHICS-INTEGRATION.md)
 
+The offline GX audit decoded 60 Dock frames and 94 pursuit bootstrap captures. Every frame returned to perspective drawing after orthographic work. Trailing orthographic draws used depth comparisons and enabled depth writes in all 60 Dock frames and 50 pursuit samples. All intermediate framebuffer copies preceded the last perspective draw. [Guest draw order](GRAPHICS-INTEGRATION.md#checking-the-guest-draw-order)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
