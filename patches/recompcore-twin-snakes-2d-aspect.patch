@@ -1,0 +1,220 @@
+diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -290,10 +290,11 @@ void Presenter::ProcessFrameDumping(u64 ticks) const
+     {
+       target_rect = xfb.source_rect;
+       const bool allow_stretch = false;
++      const bool native_aspect = ShouldPreserve2DAspect();
++      const float draw_aspect_ratio = CalculateDrawAspectRatio(allow_stretch, native_aspect);
+       auto [float_width, float_height] =
+           ScaleToDisplayAspectRatio(xfb.source_rect.GetWidth(), xfb.source_rect.GetHeight(),
+-                                    allow_stretch);
+-      const float draw_aspect_ratio = CalculateDrawAspectRatio(allow_stretch);
++                                    allow_stretch, native_aspect);
+       auto [int_width, int_height] =
+           FindClosestIntegerResolution(float_width, float_height, draw_aspect_ratio);
+       target_rect = MathUtil::Rectangle<int>(0, 0, int_width, int_height);
+@@ -490,9 +491,15 @@ float Presenter::AdjustAspectRatioForCustomCrop(float input_aspect_ratio) const
+   return input_aspect_ratio * (relative_width_difference / relative_height_difference);
+ }
+ 
+-float Presenter::CalculateDrawAspectRatio(bool allow_stretch) const
++bool Presenter::ShouldPreserve2DAspect() const
+ {
+-  auto aspect_mode = g_ActiveConfig.aspect_mode;
++  return g_ActiveConfig.bTwinSnakesPreserve2DAspect && m_xfb_entry &&
++         m_xfb_entry->use_native_aspect;
++}
++
++float Presenter::CalculateDrawAspectRatio(bool allow_stretch, bool native_aspect) const
++{
++  auto aspect_mode = native_aspect ? AspectMode::Auto : g_ActiveConfig.aspect_mode;
+   float resulting_aspect_ratio;
+ 
+   if (!allow_stretch && aspect_mode == AspectMode::Stretch)
+@@ -718,7 +725,7 @@ std::tuple<float, float> Presenter::ApplyStandardAspectCrop(float width, float h
+ 
+ void Presenter::UpdateDrawRectangle()
+ {
+-  const float draw_aspect_ratio = CalculateDrawAspectRatio();
++  const float projection_aspect_ratio = CalculateDrawAspectRatio();
+ 
+   // Update aspect ratio hack values
+   // Won't take effect until next frame
+@@ -732,7 +739,7 @@ void Presenter::UpdateDrawRectangle()
+     if (g_widescreen->IsGameWidescreen())
+       source_aspect_ratio = SourceAspectRatioToWidescreen(source_aspect_ratio);
+ 
+-    const float adjust = source_aspect_ratio / draw_aspect_ratio;
++    const float adjust = source_aspect_ratio / projection_aspect_ratio;
+     if (adjust > 1)
+     {
+       // Vert+
+@@ -753,6 +760,11 @@ void Presenter::UpdateDrawRectangle()
+     g_Config.fAspectRatioHackH = 1;
+   }
+ 
++  // Keep the wide projection ready for the next 3D scene even while displaying 2D art.
++  const bool native_aspect = ShouldPreserve2DAspect();
++  const float draw_aspect_ratio =
++      native_aspect ? CalculateDrawAspectRatio(true, true) : projection_aspect_ratio;
++
+   // The rendering window size
+   const float win_width = static_cast<float>(m_backbuffer_width);
+   const float win_height = static_cast<float>(m_backbuffer_height);
+@@ -768,7 +780,11 @@ void Presenter::UpdateDrawRectangle()
+   float draw_height = 1;
+ 
+   // Crop the picture to a standard aspect ratio. (if enabled)
+-  auto [crop_width, crop_height] = ApplyStandardAspectCrop(draw_width, draw_height);
++  const auto [target_width, target_height] =
++      native_aspect ? std::tuple{draw_width, draw_height} :
++                      ApplyStandardAspectCrop(draw_width, draw_height);
++  float crop_width = target_width;
++  float crop_height = target_height;
+   const float crop_aspect_ratio = crop_width / crop_height;
+ 
+   // scale the picture to fit the rendering window
+@@ -827,13 +843,14 @@ void Presenter::UpdateDrawRectangle()
+ }
+ 
+ std::tuple<float, float> Presenter::ScaleToDisplayAspectRatio(const int width, const int height,
+-                                                              bool allow_stretch) const
++                                                              bool allow_stretch,
++                                                              bool native_aspect) const
+ {
+   // Scale either the width or height depending the content aspect ratio.
+   // This way we preserve as much resolution as possible when scaling.
+   float scaled_width = static_cast<float>(width);
+   float scaled_height = static_cast<float>(height);
+-  const float draw_aspect = CalculateDrawAspectRatio(allow_stretch);
++  const float draw_aspect = CalculateDrawAspectRatio(allow_stretch, native_aspect);
+   if (scaled_width / scaled_height >= draw_aspect)
+     scaled_height = scaled_width / draw_aspect;
+   else
+diff --git a/Source/Core/VideoCommon/Present.h b/Source/Core/VideoCommon/Present.h
+--- a/Source/Core/VideoCommon/Present.h
++++ b/Source/Core/VideoCommon/Present.h
+@@ -81,7 +81,7 @@ public:
+   float AdjustAspectRatioForCustomCrop(float input_aspect_ratio) const;
+ 
+   // Returns the target aspect ratio the XFB output should be drawn with.
+-  float CalculateDrawAspectRatio(bool allow_stretch = true) const;
++  float CalculateDrawAspectRatio(bool allow_stretch = true, bool native_aspect = false) const;
+ 
+   // Crops the target rectangle to the framebuffer dimensions, reducing the size of the source
+   // rectangle if it is greater. Works even if the source and target rectangles don't have a
+@@ -124,6 +124,7 @@ private:
+   // Returns true the contents have changed since last time
+   bool FetchXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, u64 ticks);
+ 
++  bool ShouldPreserve2DAspect() const;
+   void ProcessFrameDumping(u64 ticks) const;
+ 
+   void OnBackBufferSizeChanged();
+@@ -136,7 +137,7 @@ private:
+                                                    bool allow_stretch = true) const;
+   // Scales a raw XFB resolution to the target (display) aspect ratio
+   std::tuple<float, float> ScaleToDisplayAspectRatio(int width, int height,
+-                                                     bool allow_stretch = true) const;
++                                                     bool allow_stretch = true, bool native_aspect = false) const;
+ 
+   // Use this to convert a single target rectangle to two stereo rectangles
+   std::tuple<MathUtil::Rectangle<int>, MathUtil::Rectangle<int>>
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -2324,6 +2324,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(
+       {
+         entry->should_force_safe_hashing = is_xfb_copy;
+         entry->SetXfbCopy(dstStride);
++        entry->use_native_aspect =
++            g_ActiveConfig.bTwinSnakesPreserve2DAspect && g_vertex_manager->FrameHasOnly2D();
+       }
+       else
+       {
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.h b/Source/Core/VideoCommon/TextureCacheBase.h
+--- a/Source/Core/VideoCommon/TextureCacheBase.h
++++ b/Source/Core/VideoCommon/TextureCacheBase.h
+@@ -136,6 +136,7 @@ struct TCacheEntry
+   bool has_arbitrary_mips = false;
+   bool should_force_safe_hashing = false;  // for XFB
+   bool is_xfb_copy = false;
++  bool use_native_aspect = false;
+   bool is_xfb_container = false;
+   u64 id = 0;
+   u32 content_semaphore = 0;  // Counts up
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -524,6 +524,12 @@ void VertexManagerBase::Flush()
+     // TODO: Potentially the viewport size could be used as weight for the flush count average.
+     // This way a small minimap would have less effect than a fullscreen projection.
+     const auto& viewport = xfmem.viewport;
++    // Exclude small perspective viewports used by the radar and other interface elements.
++    if (g_ActiveConfig.bTwinSnakesPreserve2DAspect && is_perspective &&
++        std::abs(viewport.wd) >= 200.f && std::abs(viewport.ht) >= 150.f)
++    {
++      m_flush_statistics.has_world_perspective = true;
++    }
+ 
+     // FYI: This average is based on flushes.
+     // It doesn't look at vertex counts like the heuristic does.
+@@ -686,6 +692,8 @@ void VertexManagerBase::DoState(PointerWrap& p)
+   {
+     // Flush old vertex data before loading state.
+     Flush();
++    if (g_ActiveConfig.bTwinSnakesPreserve2DAspect)
++      m_flush_statistics = {};
+   }
+ 
+   p.Do(m_zslope);
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.h b/Source/Core/VideoCommon/VertexManagerBase.h
+--- a/Source/Core/VideoCommon/VertexManagerBase.h
++++ b/Source/Core/VideoCommon/VertexManagerBase.h
+@@ -85,6 +85,7 @@ private:
+ 
+     ProjectionCounts perspective;
+     ProjectionCounts orthographic;
++    bool has_world_perspective = false;
+   };
+ 
+ public:
+@@ -124,6 +125,11 @@ public:
+   void DoState(PointerWrap& p);
+ 
+   FlushStatistics ResetFlushAspectRatioCount();
++  bool FrameHasOnly2D() const
++  {
++    return !m_flush_statistics.has_world_perspective &&
++           m_flush_statistics.orthographic.GetTotalFlushCount() != 0;
++  }
+ 
+   // State setters, called from register update functions.
+   void SetRasterizationStateChanged() { m_rasterization_state_changed = true; }
+diff --git a/Source/Core/VideoCommon/VideoConfig.cpp b/Source/Core/VideoCommon/VideoConfig.cpp
+--- a/Source/Core/VideoCommon/VideoConfig.cpp
++++ b/Source/Core/VideoCommon/VideoConfig.cpp
+@@ -95,6 +95,10 @@ void VideoConfig::Refresh()
+   aspect_mode = Config::Get(Config::GFX_ASPECT_RATIO);
+   custom_aspect_width = Config::Get(Config::GFX_CUSTOM_ASPECT_RATIO_WIDTH);
+   custom_aspect_height = Config::Get(Config::GFX_CUSTOM_ASPECT_RATIO_HEIGHT);
++  bTwinSnakesPreserve2DAspect = bWidescreenHack && aspect_mode == AspectMode::CustomStretch &&
++                                custom_aspect_height > 0 &&
++                                GetCustomAspectRatio() >= 16.f / 9.f &&
++                                game.GetGameID() == "GGSEA4" && game.GetRevision() == 0;
+   suggested_aspect_mode = Config::Get(Config::GFX_SUGGESTED_ASPECT_RATIO);
+   widescreen_heuristic_transition_threshold =
+       Config::Get(Config::GFX_WIDESCREEN_HEURISTIC_TRANSITION_THRESHOLD);
+diff --git a/Source/Core/VideoCommon/VideoConfig.h b/Source/Core/VideoCommon/VideoConfig.h
+--- a/Source/Core/VideoCommon/VideoConfig.h
++++ b/Source/Core/VideoCommon/VideoConfig.h
+@@ -201,6 +201,7 @@ struct VideoConfig final
+   bool bVSyncActive = false;
+   bool bWidescreenHack = false;
+   bool bTwinSnakesFullHeightCutscenes = false;
++  bool bTwinSnakesPreserve2DAspect = false;
+   AspectMode aspect_mode{};
+   int custom_aspect_width = 1;
+   int custom_aspect_height = 1;
