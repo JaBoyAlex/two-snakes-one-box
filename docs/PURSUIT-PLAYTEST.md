@@ -582,3 +582,18 @@ Two more tests launched the checkpoint through the Windows package's Play entry 
 | After guest clock recovery | 0.84 s | 82.15% | 92.85 ms | 117.58 |
 
 The checkpoint replays submitted every selected original from power-on, 2,878 and 2,880 frames. They replayed all 4,274 controller polls and reached the victory cut at the same guest tick. They withheld supplemental output after that cut. Their combat captures shared 491 original image digests in order. The gated trial ran at 102.86% game speed across the first 50 original images and 67.89% over the following 47. Waiting for clock recovery reduced the worst early gap in this pair. The slowdown recurred after optional capture began, leaving the cost of taking and processing the first scene snapshot open.
+
+#### Direct3D 11 texture sharing at native scale
+
+The selected-framebuffer path can hand a full-size Direct3D 11 texture to the preview compositor at 1× internal resolution. The CPU route handles transfers when a shared texture is unavailable. Two Ocelot checkpoint runs used the Windows package's Play entry point, two available i5-11400 cores, one pose worker and a 119.88 Hz target. One ran all original transfers through CPU readback. The shared run exercised one forced CPU fallback at original 1,500 and returned to GPU transfer on the following original.
+
+| Handoff | Original frames | Host time in transfer calls | Settled combat submissions/s | Longest early source gap |
+| --- | ---: | ---: | ---: | ---: |
+| CPU readback | 2,874 | 2.625 s | 111.42 | 90.77 ms |
+| Shared GPU textures with one CPU fallback | 2,874 | 0.434 s | 117.42 | 94.75 ms |
+
+Both runs submitted every frame selected by their source presenter, replayed all 4,274 input polls and reached the victory cut on the same guest tick. The optional output guard held through the cut. The GPU run recovered from the early speed guard after 48 frames. The CPU run took 96 frames. These are offscreen results with pixel readback for auditing disabled. The early source-frame stall remains.
+
+A separate offscreen audit used Direct3D feature level 10.0 for the game and pose worker. It shared 2,870 originals on the GPU and submitted the forced CPU fallback in sequence. All 40 sampled original texture digests matched between the game and compositor. Their scaled pixels and black bars passed exact checks. Both Direct3D paths were tested on the local RTX 3060 Ti.
+
+The packaged Heliport test used Direct3D sharing at 1× with two pose workers and the 165 Hz primary monitor. It delivered all 3,142 originals in order, including one through CPU readback, and reached the Heliport with zero interpreter fallback. The 6.127-second fullscreen capture recorded 165.00 displays of new submission markers per second, 151.29 picture changes per second and 100.02% game speed. During the three steering intervals, the picture-change rates were 159.62, 163.55 and 131.90 per second. All 643 sampled supplemental renders differed from both neighboring originals.
