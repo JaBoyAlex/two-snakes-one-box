@@ -1,0 +1,71 @@
+diff --git a/Source/Core/DolphinNoGUI/PlatformWin32.cpp b/Source/Core/DolphinNoGUI/PlatformWin32.cpp
+index d42b379f2b..b3a51633ce 100644
+--- a/Source/Core/DolphinNoGUI/PlatformWin32.cpp
++++ b/Source/Core/DolphinNoGUI/PlatformWin32.cpp
+@@ -4,6 +4,7 @@
+ #include "DolphinNoGUI/Platform.h"
+ #include "DolphinNoGUI/TwinSnakesControlsWin32.h"
+ 
++#include "Core/Config/GraphicsSettings.h"
+ #include "Core/Config/MainSettings.h"
+ #include "Core/Config/ConfigManager.h"
+ #include "Core/Core.h"
+@@ -24,6 +25,7 @@
+ #include <mutex>
+ #include <optional>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ #include <windows.h>
+ #include <climits>
+@@ -31,6 +33,7 @@
+ #include <thread>
+ 
+ #include "VideoCommon/Present.h"
++#include "VideoCommon/VideoConfig.h"
+ #include "resource.h"
+ 
+ namespace
+@@ -43,6 +46,8 @@ constexpr UINT ID_MUTE = 41003;
+ constexpr UINT ID_FULLSCREEN = 41004;
+ constexpr UINT ID_CONTROLLER_PORT = 41005;
+ constexpr UINT ID_CONTROLS = 41006;
++constexpr UINT ID_FXAA = 41007;
++constexpr std::string_view FXAA_SHADER = "FXAA";
+ constexpr UINT ID_LOAD_STATE_FIRST = 41100;
+ constexpr UINT ID_LOAD_STATE_LAST = 41199;
+ constexpr UINT WM_UPDATE_WINDOW_TITLE = WM_APP + 1;
+@@ -279,6 +284,7 @@ bool PlatformWin32::CreateMenus()
+ 
+   AppendMenuW(m_view_menu, MF_STRING, ID_FULLSCREEN, L"&Fullscreen\tAlt+Enter");
+   AppendMenuW(m_view_menu, MF_STRING, ID_MUTE, L"&Mute Audio");
++  AppendMenuW(m_view_menu, MF_STRING, ID_FXAA, L"&FXAA Anti-Aliasing");
+ 
+   AppendMenuW(m_menu, MF_POPUP, reinterpret_cast<UINT_PTR>(m_file_menu), L"&File");
+   AppendMenuW(m_menu, MF_POPUP, reinterpret_cast<UINT_PTR>(m_view_menu), L"&View");
+@@ -304,6 +310,12 @@ void PlatformWin32::RefreshMenu(const HMENU menu)
+                       (Config::Get(Config::MAIN_AUDIO_MUTED) ? MF_CHECKED : MF_UNCHECKED));
+     CheckMenuItem(m_view_menu, ID_FULLSCREEN,
+                   MF_BYCOMMAND | (IsWindowFullscreen() ? MF_CHECKED : MF_UNCHECKED));
++    CheckMenuItem(m_view_menu, ID_FXAA,
++                  MF_BYCOMMAND | (Config::Get(Config::GFX_ENHANCE_POST_SHADER) == FXAA_SHADER ?
++                                      MF_CHECKED :
++                                      MF_UNCHECKED));
++    EnableMenuItem(m_view_menu, ID_FXAA,
++                   MF_BYCOMMAND | (g_backend_info.bSupportsPostProcessing ? MF_ENABLED : MF_GRAYED));
+     return;
+   }
+ 
+@@ -662,6 +674,12 @@ LRESULT PlatformWin32::WndProc(const HWND hwnd, const UINT msg, const WPARAM wPa
+     {
+       Config::SetCurrent(Config::MAIN_AUDIO_MUTED, !Config::Get(Config::MAIN_AUDIO_MUTED));
+     }
++    else if (command == ID_FXAA && g_backend_info.bSupportsPostProcessing)
++    {
++      const bool enabled = Config::Get(Config::GFX_ENHANCE_POST_SHADER) == FXAA_SHADER;
++      const std::string shader = enabled ? std::string{} : std::string{FXAA_SHADER};
++      Config::SetBase(Config::GFX_ENHANCE_POST_SHADER, shader);
++    }
+     else if (command == ID_CONTROLS)
+     {
+       platform->OpenControls();

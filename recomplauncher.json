@@ -316,6 +316,30 @@
       ]
     },
     {
+      "id": "anti_aliasing",
+      "label": "Anti-aliasing",
+      "group": "Video",
+      "in": "graphics",
+      "help": "FXAA smooths visible edges in the finished image. It works at native internal resolution and can soften text and fine details.",
+      "defaults": {
+        "Enhancements/PostProcessingShader": ""
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Enhancements/PostProcessingShader": ""
+          }
+        },
+        {
+          "label": "FXAA",
+          "set": {
+            "Enhancements/PostProcessingShader": "FXAA"
+          }
+        }
+      ]
+    },
+    {
       "id": "opengl_shader_compilation",
       "label": "Shader compilation (OpenGL)",
       "group": "Video",

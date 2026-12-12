@@ -86,6 +86,7 @@ PATCH_PREREQUISITES = {
     'recompcore-vulkan-resource-submit-wait.patch': ('recompcore-vulkan-present-gap.patch',),
     'recompcore-vulkan-surface-loss.patch': (
         'recompcore-vulkan-swapchain-recovery.patch', 'recompcore-vulkan-present-semaphore-lifetime.patch'),
+    'recompcore-twin-snakes-fxaa-menu.patch': ('recompcore-twin-snakes-player-features.patch',),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
 }
 
@@ -268,6 +269,7 @@ def main():
             'recompcore-twin-snakes-xfb-compatibility.patch',
             'recompcore-llvm-region-check.patch',
             'recompcore-twin-snakes-player-features.patch',
+            'recompcore-twin-snakes-fxaa-menu.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
             'dolrecomp-win64-llvm-returns.patch',

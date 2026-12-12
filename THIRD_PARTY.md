@@ -21,3 +21,5 @@ The Windows package includes these tool distributions. Their download digests ar
 Original code in this repository is licensed under GPL-3.0-or-later; dependency licenses remain with their respective authors.
 
 The four USA Twin Snakes prompt texture hashes are documented by MGS Snakes at commit 1df97e16141511d99018f85d77c11718cabcc50d. The glyph rendering in this project is original. [MGS Snakes prompt texture identifiers](https://github.com/gminustwo/mgs-snakes/blob/1df97e16141511d99018f85d77c11718cabcc50d/src/runtime/gfx/button_icons.cpp)
+
+The bundled FXAA shader by mudlord retains its WTFPL v2 notice in runtime/Sys/Shaders/FXAA.glsl. [Pinned FXAA source](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Data/Sys/Shaders/FXAA.glsl)

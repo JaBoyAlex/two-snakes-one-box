@@ -1004,4 +1004,10 @@ In two isolated Vulkan smoke runs through the Windows package, Disc 1 advanced 3
 
 Discord IPC passed a local Windows named-pipe exchange for handshake, activity and cleanup. Verification with a registered Discord application and desktop client, visual verification of controller prompts and third-party texture packs, and playthrough tests with mods remain open. The development build has no release approval.
 
+## December 11 FXAA compatibility
+
+The Windows package keeps the FXAA shader from pinned RecompCore and exposes it in the Windows View menu and RecompLauncher Video settings. A packaged Vulkan run drew 352 frames while switching FXAA on and off, saved the final setting and shut down with native dispatch and zero interpreter fallback steps.
+
+At 1× internal resolution on the RTX 3060 Ti, renderer traces confirmed that the FXAA shader drew through both live toggles on Direct3D 11 forced to feature level 10.0, Vulkan and OpenGL. The tests drew 361, 355 and 350 frames, respectively, with zero interpreter fallback steps. The feature-level restriction checks the legacy API path. Frame-time cost on physical low-end hardware remains unmeasured.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
