@@ -74,6 +74,54 @@ constexpr bool ColdStartWaitsForNormalGameSpeed()
 
 static_assert(ColdStartWaitsForNormalGameSpeed());
 
+constexpr bool RecoversAtTheSameGameTimeAcrossCadences(std::uint64_t frame_us)
+{
+  GuestSpeedGuard guard{true};
+  if (!guard.Observe(0, 0, false))
+    return false;
+  for (std::uint64_t time = frame_us; time < 800'000; time += frame_us)
+  {
+    if (!guard.Observe(time, time * 486, false))
+      return false;
+  }
+  const auto first_at_recovery = (800'000 + frame_us - 1) / frame_us * frame_us;
+  return !guard.Observe(first_at_recovery, first_at_recovery * 486, false);
+}
+
+constexpr bool StationaryWallClockGapDoesNotCountAsSlowdown()
+{
+  GuestSpeedGuard guard;
+  guard.Observe(0, 0, false);
+  for (std::uint64_t frame = 1; frame <= 16; ++frame)
+    guard.Observe(frame * 20'000, frame * 16'667 * 486, false);
+  if (guard.Observe(3'000'000, 16 * 16'667 * 486, false))
+    return false;
+  for (std::uint64_t frame = 1; frame <= 16; ++frame)
+  {
+    if (guard.Observe(3'000'000 + frame * 20'000, (16 + frame) * 16'667 * 486, false))
+      return false;
+  }
+  return true;
+}
+
+constexpr bool SlowGuestEntersHoldEvenAtLowImageCadence()
+{
+  GuestSpeedGuard guard;
+  guard.Observe(0, 0, false);
+  for (std::uint64_t frame = 1; frame <= 22; ++frame)
+  {
+    if (guard.Observe(frame * 140'000, frame * 12'500 * 486, false) != (frame >= 8))
+      return false;
+  }
+  return true;
+}
+
+static_assert(RecoversAtTheSameGameTimeAcrossCadences(16'667));
+static_assert(RecoversAtTheSameGameTimeAcrossCadences(33'334));
+static_assert(RecoversAtTheSameGameTimeAcrossCadences(66'667));
+static_assert(StationaryWallClockGapDoesNotCountAsSlowdown());
+static_assert(SlowGuestEntersHoldEvenAtLowImageCadence());
+
 int main()
 {
   return 0;

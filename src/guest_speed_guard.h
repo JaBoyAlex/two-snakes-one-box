@@ -13,8 +13,11 @@ public:
 
   constexpr bool Observe(std::uint64_t source_us, std::uint64_t guest_ticks, bool restored_clock)
   {
+    constexpr std::uint64_t guest_ticks_per_us = 486;
+    constexpr std::uint64_t max_gap_us = 2'000'000;
     if (!m_has_anchor || restored_clock || source_us <= m_last_source_us ||
-        guest_ticks < m_last_guest_ticks)
+        guest_ticks < m_last_guest_ticks || source_us - m_last_source_us > max_gap_us ||
+        guest_ticks - m_last_guest_ticks > max_gap_us * guest_ticks_per_us)
     {
       StartWindow(source_us, guest_ticks);
       m_slow_windows = 0;
@@ -23,15 +26,16 @@ public:
 
     m_last_source_us = source_us;
     m_last_guest_ticks = guest_ticks;
-    const unsigned window_frames = m_holding ? 48 : 16;
-    if (++m_samples < window_frames)
-      return m_holding;
-
-    constexpr std::uint64_t guest_ticks_per_us = 486;
     const auto wall_us = source_us - m_window_source_us;
     const auto guest_us = (guest_ticks - m_window_guest_ticks) / guest_ticks_per_us;
+    const std::uint64_t window_us = m_holding ? 800'000 : 266'666;
+    // Keep the same guest-time window at different render cadences. Bound the host wait
+    // when the guest is barely advancing, and require several intervals for each decision.
+    if (++m_samples < 4 || (guest_us < window_us && wall_us < 2 * window_us))
+      return m_holding;
+
     StartWindow(source_us, guest_ticks);
-    if (!guest_us || guest_us > 2'000'000 || wall_us > 2'000'000)
+    if (!guest_us)
     {
       m_slow_windows = 0;
       return m_holding;
