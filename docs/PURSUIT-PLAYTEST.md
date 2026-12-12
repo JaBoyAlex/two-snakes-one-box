@@ -1105,3 +1105,18 @@ Two opposite-order pairs repeated the same Direct3D 11 route on two physical i5-
 | Original frames, reverse order | 99.66% | 98.59% | 0 | 54.17 |
 
 All 17,599 Windows audio packets contained signal. The loopback capture reported zero packet discontinuities, timestamp errors or gaps above 2 ms. All runs kept every original submission at its source guest tick, replayed all 6,071 controller polls and shut down with zero interpreter fallback. The controls' DSP recordings matched 4.96 contiguous seconds. The corresponding control and preview runs matched 4.97 and 3.08 seconds. The return from the cutscene varied by up to 0.57 guest seconds across the four runs, including variation between the original-frame controls. Windows audio delivery stayed continuous through that variation. Repeated full-speed playback, audio-to-display sync and other hardware remain open.
+
+#### Testing capture restarts in late pursuit gameplay
+
+The private Direct3D 11 producer kept Cubeb output, the 119.88 Hz hidden compositor, texture-range reuse and the cutscene capture pause. Two opposite-order comparisons changed whether the recorder also retired its capture when the game-speed guard held extra output during gameplay. All runs used two i5-11400 cores. A fixed workload used 1.31 seconds of measured CPU time on one of those cores, delivered in 12 bursts about 14 guest seconds after the return to gameplay.
+
+| Trial | Game speed in first four guest seconds of load | Game speed over seven guest seconds of load and recovery | Submissions per wall second over seven guest seconds | Longest original-frame interval over seven guest seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Keep recording during gameplay pressure | 93.41% | 96.12% | 88.98 | 70.33 ms |
+| Retire capture during gameplay pressure | 89.75% | 93.89% | 88.26 | 261.46 ms |
+| Retire capture during gameplay pressure, reverse order | 43.97% | 57.94% | 47.84 | 581.67 ms |
+| Keep recording during gameplay pressure, reverse order | 94.62% | 96.90% | 94.83 | 75.22 ms |
+
+The retirement runs restarted the optional stream repeatedly. The longest gap in the first run ended at a second retirement, and the longest gap in the repeat followed a restart by two originals. The repeat also missed cutscene pose capture entirely and failed that harness check. It still completed gameplay and the late-load measurements. All four runs preserved every original's source guest tick and replayed all 6,071 controller polls with zero interpreter fallback. All 20,797 Windows audio packets contained signal and had zero reported discontinuities, timestamp errors or gaps above 2 ms.
+
+The pursuit preview keeps recording when the gameplay guard holds extra output. These measurements identify a pacing regression in the retirement policy and leave the work inside the long original-frame gaps unattributed.
