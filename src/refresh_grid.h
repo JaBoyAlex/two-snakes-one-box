@@ -5,6 +5,13 @@
 
 namespace twin_snakes
 {
+// A supplemental frame must leave room for the next original's submission.
+constexpr bool PoseFitsBeforeOriginal(std::uint64_t pose_us, std::uint64_t original_us,
+                                      std::uint64_t minimum_interval_us)
+{
+  return pose_us < original_us && original_us - pose_us > minimum_interval_us;
+}
+
 // Re-anchor at the newly published original when the guest changes clock epochs.
 constexpr std::uint64_t ProjectOriginalDeadline(std::uint64_t published_us,
                                                 std::uint64_t advance_limit_us,

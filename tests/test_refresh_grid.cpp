@@ -25,6 +25,7 @@ static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(false, true, true))
 
 using twin_snakes::NextDoubledOriginalSlot;
 using twin_snakes::NextOriginalSlot;
+using twin_snakes::PoseFitsBeforeOriginal;
 using twin_snakes::PoseFrameSchedule;
 using twin_snakes::PoseGapExceedsLimit;
 using twin_snakes::ProjectOriginalDeadline;
@@ -54,6 +55,11 @@ static_assert(NextOriginalSlot(50'000, 0, 165'000, 5) == 8);
 // A burst or backward clock change must not reuse an original's slot.
 static_assert(NextOriginalSlot(33'300, 0, 120'000, 4) == 5);
 static_assert(NextOriginalSlot(10, 20, 165'000, 8) == 9);
+
+static_assert(PoseFitsBeforeOriginal(10'000, 16'683, 4'167));
+static_assert(!PoseFitsBeforeOriginal(12'516, 16'683, 4'167));
+static_assert(!PoseFitsBeforeOriginal(17'000, 16'683, 4'167));
+static_assert(!PoseFitsBeforeOriginal(UINT64_MAX - 4, UINT64_MAX, 4));
 
 // The same long original interval is safe to extend only with confirmed camera continuity.
 static_assert(!PoseGapExceedsLimit(24'300'000, false, std::nullopt));
