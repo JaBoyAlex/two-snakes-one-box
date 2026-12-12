@@ -22,6 +22,7 @@
   "src/pose_capture_transition.h",
   "src/pose_copy_boundary.h",
   "src/pose_frame_schedule.h",
+  "src/preview_pose_plan_ready.h",
   "src/preview_producer_exit.h",
   "src/refresh_grid.h",
   "src/room_transition.h",

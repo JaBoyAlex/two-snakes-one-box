@@ -1,4 +1,5 @@
 #include "../src/preview_producer_exit.h"
+#include "../src/preview_pose_plan_ready.h"
 
 #include <iostream>
 #include <string>
@@ -20,7 +21,10 @@ int wmain(int argc, wchar_t** argv)
     const auto stopped_name = display + "-producer-stopped";
     const auto release_name = L"Local\\TwinSnakesExitFixture-release-" + std::to_wstring(id);
     const HANDLE stopped = CreateEventA(nullptr, TRUE, FALSE, stopped_name.c_str());
-    const HANDLE progress = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    const twin_snakes::PreviewPosePlanReady publisher(display.c_str());
+    const twin_snakes::PreviewPosePlanReady worker(display.c_str());
+    const twin_snakes::PreviewPosePlanReady disabled(nullptr);
+    const HANDLE progress = worker.Handle();
     const HANDLE release = CreateEventW(nullptr, TRUE, FALSE, release_name.c_str());
     std::wstring command = L"\"" + std::wstring(argv[0]) + L"\" " + release_name;
     STARTUPINFOW startup{};
@@ -35,13 +39,14 @@ int wmain(int argc, wchar_t** argv)
         twin_snakes::PreviewProducerExit watched(display.c_str(), process.dwProcessId);
         twin_snakes::PreviewProducerExit event_only(display.c_str());
         passed = watched.HasSupervisor() && event_only.IsAvailable() && !event_only.HasSupervisor() &&
-                 watched.WaitForProgress(progress, 0) == ProgressWait::Timeout && SetEvent(progress) &&
+                 !disabled.Handle() && !disabled.Notify() &&
+                 watched.WaitForProgress(progress, 0) == ProgressWait::Timeout && publisher.Notify() &&
                  watched.WaitForProgress(progress, 1000) == ProgressWait::Ready &&
                  watched.WaitForProgress(progress, 0) == ProgressWait::Timeout && !watched.IsSignaled() &&
-                 SetEvent(progress) && SetEvent(stopped) && watched.WaitForSignal(1000) &&
+                 publisher.Notify() && publisher.Notify() && SetEvent(stopped) && watched.WaitForSignal(1000) &&
                  watched.WaitForProgress(progress, 0) == ProgressWait::Stopped && event_only.IsSignaled() &&
                  ResetEvent(stopped) && watched.WaitForProgress(progress, 0) == ProgressWait::Ready &&
-                 !watched.IsSignaled();
+                 watched.WaitForProgress(progress, 0) == ProgressWait::Timeout && !watched.IsSignaled();
         const BOOL released = SetEvent(release);
         passed = passed && released && watched.WaitForProgress(progress, 5000) == ProgressWait::Stopped &&
                  watched.WaitForSignal(0) && !event_only.IsSignaled();
@@ -52,8 +57,6 @@ int wmain(int argc, wchar_t** argv)
     }
     if (release)
         CloseHandle(release);
-    if (progress)
-        CloseHandle(progress);
     if (stopped)
         CloseHandle(stopped);
     if (!passed)

@@ -878,7 +878,7 @@ Each of the 551 sampled extra crops with both neighboring originals available di
 
 #### Notifying the worker when the next plan is ready
 
-The private Direct3D 11 preview can notify the second pose worker through a Windows event after publishing the next plan. The worker still checks that the record belongs to the requested original. The event and the producer's shutdown handles share one wait. The Windows fixture covers a readiness signal, a timeout, and both shutdown paths, including simultaneous readiness and shutdown.
+The private Direct3D 11 preview can notify the second pose worker through a named Windows event after publishing the next plan. The worker still checks that the record belongs to the requested original because Windows can coalesce notifications. The event and the producer's shutdown handles share one wait. The source fixture checks that separately opened handles share the signal, that the signal resets after a wait, and that simultaneous shutdown takes precedence.
 
 At 165.003 Hz with hidden output, the timer run made 10,405 waits across 1,448 lookups. The event trial made 1,459 waits across 1,462 lookups, an 86.1% reduction per lookup. Median time to a ready plan was 10.12 ms with the timer and 9.77 ms with the event. Both runs matched all 6,071 controller polls, preserved every original timestamp and shut down with zero interpreter fallback. The timer run reached 152.04 submissions/s at 100.10% game speed. The event trial reached 147.19 submissions/s at 99.99%, with 180 optional slot holds for guest speed. The timer run recorded zero speed holds during active capture. This pair establishes the reduction in wait calls. Sustained delivery varied across the runs.
 
