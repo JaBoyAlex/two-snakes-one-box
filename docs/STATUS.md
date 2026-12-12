@@ -1251,11 +1251,19 @@ The continuous Vulkan probe replayed the same Dock steering and elevator checkpo
 
 Two llvmpipe Heliport steering replays matched the guest tick and camera data on all 39 original copies. They used 756 × 324 and 1,152 × 324 swapchains for 21:9 and 32:9. Each delivered 38 FSR composites and mirrored 150 texture-feedback bindings per frame.
 
-At 32:9 on the RTX, FSR and DLAA used the same three Heliport inputs. Their original display copies, scene color, depth and motion each matched byte for byte. The radar border kept its position and width within one internal pixel after normalizing for scale. The 2× FSR composite matched the exact 1× seeded alpha and depth after nearest expansion. DLAA verified the same seeding at native size. These checks sampled the presented source texture. The DLSS capture also matched all three input frames byte for byte. Its window-sizing check stopped at a 1,152 × 304 client, leaving the DLSS 32:9 window check open. Moving-image quality over longer segments and additional rooms remains open. [HUD and hardware results](GRAPHICS-INTEGRATION.md#previewing-consecutive-temporal-frames-in-a-window)
+At 32:9 on the RTX, FSR, DLSS Super Resolution and DLAA used the same three Heliport inputs. All three runs presented through a 1,152 × 324 swapchain. Their original display copies, scene color, depth and motion each matched byte for byte. The radar border kept its position and width within one internal pixel after normalizing for scale. All three modes preserved seeded alpha and depth exactly. These checks sampled the source textures selected for presentation. Moving-image quality over longer segments and additional rooms remains open. [HUD and hardware results](GRAPHICS-INTEGRATION.md#previewing-consecutive-temporal-frames-in-a-window)
 
 A software replay from the South Lockers checkpoint selected 23 FSR composites and shut down normally. The validation layer reported zero warnings or errors, and the runtime recorded zero ordinary fallback steps. The renderer observed the same `area01a` stage tag it uses in the Dock. Coverage still depends on the checkpoint and the recognized HUD boundary in each frame.
 
 The 72 source tests and the RecompLauncher schema passed. The ordinary Windows QA archive matched its checksum and all 11,578 indexed files. The merge dry run against stability commit `299e075` passed all 73 merged source tests, the manifest and the source allowlist.
+
+## December 12 Tank Hangar temporal preview
+
+The optional Vulkan probe now admits the Tank Hangar stage `area04a` through its existing camera, projection and HUD checks. A 32:9 balcony replay on llvmpipe selected all three FSR audit composites. At each matched guest tick, the original display copy matched all 917,504 RGBA bytes of the paired original-rendering run. The mirrored HUD preserved seeded alpha and depth and changed depth at 9,859–11,941 pixels across the three samples.
+
+The ground-floor checkpoint accepted scripted controller input and produced 69 FSR composites on llvmpipe and 72 on the RTX 3060 Ti. Both ran at the original guest clock in a 1,152 × 324 window and shut down normally with zero ordinary fallback steps. The Vulkan validation layer reported zero warnings or errors. Coverage was measured on these two checkpoints. [Temporal rendering checks](GRAPHICS-INTEGRATION.md#tank-hangar-coverage)
+
+All 72 source tests and the RecompLauncher schema passed. The ordinary Windows QA archive matched all 11,578 indexed hashes and the original normal runner. The merge dry run against stability commit `ff39f07` passed 73 tests and the manifest and source allowlist checks.
 
 ## Dev.501 Tower A with CPU contention
 
