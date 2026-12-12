@@ -209,6 +209,7 @@
   "tests/test_benchmark_boot.py",
   "tests/test_benchmark_frame_readiness.py",
   "tests/test_camera_cut_history.cpp",
+  "tests/test_check_reflex_trace.py",
   "tests/test_guest_speed_guard.cpp",
   "tests/test_player_features.py",
   "tests/test_preview_producer_exit.cpp",
