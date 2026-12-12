@@ -731,3 +731,20 @@ Three hidden Direct3D 11 pursuit runs used the same private worker binary with t
 | Packet logging suppressed, repeat | 81.09% | 46.65 | 0 | 5.16 s |
 
 The first quiet run overlapped a separate static audit. The repeat ran after that audit and started its graphics capture at a different original frame. The speed guard held the extra poses in both quiet runs over the shared interval. With one control and these differences in startup and pacing, the comparison leaves the logging cost unverified. The preview retains packet logging.
+
+#### Changing pose-worker priority during pursuit
+
+One hidden 119.88 Hz Direct3D 11 replay on two available i5-11400 cores alternated the optional worker between Normal, Below normal, Below normal and Normal priority. Each change used the same running worker and preserved the producer's priority. After the first 0.5 guest seconds of each interval, the sample covered approximately 3.5 guest seconds. Game speed measured 62.05% and 66.12% at Normal and 53.47% and 62.67% at Below normal. Worker CPU time per guest second ranged from 369 to 386 ms at Normal and 332 to 398 ms at Below normal.
+
+All 6,001 originals and 6,071 controller polls arrived in order. Native shutdown reported zero interpreter fallbacks. The speed guard held during almost every original in the sampled intervals, and the replay produced no extra draws after the room returned. The original integration check expected at least one such draw and therefore reported a failure despite the complete native replay. The reverse-order attempt stopped after two samples when the harness read an incomplete status record. The completed pass did not establish a pacing benefit from reducing worker priority.
+
+#### Delaying repeated capture restarts under load
+
+The private producer now has an experimental retry delay. If pressure retires a capture less than one guest second after it starts, the next attempt waits for 0.8 healthy guest seconds after the usual speed gate clears. Consecutive short captures increase that delay to 1.6 and 3.2 seconds. A longer capture, a room change or a state restore clears the sequence. The policy check exercised the delay cap, an interrupted recovery and a backward guest clock. The first live trial timed out during shader warmup. The follow-up pair used two different physical i5-11400 cores with the same binaries, 119.88 Hz Direct3D 11 hidden output, one pose worker and the same twelve CPU load pulses.
+
+| Capture restart policy | Pressure retirements in 14.33 shared guest seconds | Game speed | Submissions/s | Longest original publication gap |
+| --- | ---: | ---: | ---: | ---: |
+| Resume after the usual speed gate | 7 | 95.70% | 79.45 | 52.20 ms |
+| Add the retry delay after short captures | 4 | 96.35% | 85.37 | 100.62 ms |
+
+Both runs preserved every selected original, replayed all 6,071 controller polls and shut down with zero interpreter fallback. The delayed build used the 0.8-second tier twice during the whole route. Its capture restarts followed those retirements by roughly 1.62 guest seconds. The workload received 1.25 CPU seconds in the control and 1.33 with the delay. The delayed run took 1.43 seconds to submit an extra draw after the load ended, compared with 0.45 seconds in the control. The pair reached the room return at different guest ticks. The lower restart count and higher submission rate accompanied a longer worst original-frame gap, so the retry delay remains experimental.
