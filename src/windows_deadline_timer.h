@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <windows.h>
 #include <mmsystem.h>
@@ -12,7 +13,12 @@ public:
   using Clock = std::chrono::steady_clock;
 
   WindowsDeadlineTimer(bool prefer_high_resolution, bool prepare_early)
-      : m_prepare_early(prepare_early)
+      : WindowsDeadlineTimer(prefer_high_resolution, prepare_early ? MaxSpinLead : std::chrono::microseconds{})
+  {
+  }
+
+  WindowsDeadlineTimer(bool prefer_high_resolution, std::chrono::microseconds high_resolution_spin_lead)
+      : m_spin_lead(std::clamp(high_resolution_spin_lead, std::chrono::microseconds{}, MaxSpinLead))
   {
     if (prefer_high_resolution)
     {
@@ -43,17 +49,16 @@ public:
     if (left <= Clock::duration::zero())
       return;
 
-    constexpr auto preparation = std::chrono::microseconds(300);
-    const auto lead = m_prepare_early ? preparation : std::chrono::microseconds::zero();
     if (m_timer)
     {
       using TimerTicks = std::chrono::duration<LONGLONG, std::ratio<1, 10'000'000>>;
       LARGE_INTEGER due{};
-      due.QuadPart = -std::chrono::ceil<TimerTicks>(left - lead).count();
-      if (left <= lead || (SetWaitableTimer(m_timer, &due, 0, nullptr, nullptr, FALSE) &&
-                           WaitForSingleObject(m_timer, INFINITE) == WAIT_OBJECT_0))
+      due.QuadPart = -std::chrono::ceil<TimerTicks>(left - m_spin_lead).count();
+      if (left <= m_spin_lead ||
+          (SetWaitableTimer(m_timer, &due, 0, nullptr, nullptr, FALSE) &&
+           WaitForSingleObject(m_timer, INFINITE) == WAIT_OBJECT_0))
       {
-        if (m_prepare_early && deadline - Clock::now() <= preparation)
+        if (m_spin_lead.count() && deadline - Clock::now() <= m_spin_lead)
           SpinUntil(deadline);
         return;
       }
@@ -63,16 +68,20 @@ public:
       EnableFallback();
     }
 
+    // Keep the fallback's spin margin when early wakeup is enabled. A shorter margin
+    // here replaces the spin with more calls to SwitchToThread.
     const auto remaining = deadline - Clock::now();
     if (remaining > std::chrono::milliseconds(2))
       Sleep(1);
-    else if (m_prepare_early && remaining <= preparation)
+    else if (m_spin_lead.count() && remaining <= MaxSpinLead)
       SpinUntil(deadline);
     else if (remaining > Clock::duration::zero())
       SwitchToThread();
   }
 
 private:
+  static constexpr auto MaxSpinLead = std::chrono::microseconds(300);
+
   void EnableFallback() { m_requested_period = timeBeginPeriod(1) == TIMERR_NOERROR; }
 
   static void SpinUntil(Clock::time_point deadline)
@@ -81,7 +90,7 @@ private:
       YieldProcessor();
   }
 
-  const bool m_prepare_early;
+  const std::chrono::microseconds m_spin_lead;
   HANDLE m_timer = nullptr;
   bool m_requested_period = false;
 };

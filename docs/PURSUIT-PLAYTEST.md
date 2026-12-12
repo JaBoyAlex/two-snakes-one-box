@@ -911,3 +911,18 @@ The loaded pair used the same three cores, a 165.003 Hz hidden Direct3D 11 windo
 | Retire the earlier worker | 75.84% | 54.54 ms | 96.90% | 102.18 |
 
 The game requested retirement at original 1,704. The earlier worker gave up its slot after processing 192 packets. The later worker drained all 1,463 packets and continued submitting extra frames after the load. Across both runs, all 5,979 originals kept their guest timestamps and matched the producer's slots. Both completed all 6,071 input polls and shut down with zero interpreter fallback. The retirement policy reduced replay work for the rest of the session and left fewer extra images after game speed recovered. The loaded pair favors the existing output-hold policy. A fallback that can resume the second lane still needs testing.
+
+#### Reducing the high-resolution timer spin margin
+
+The Windows preview timer now accepts a shorter spin margin when the high-resolution timer is available. Two opposite-order pursuit pairs compared 300 and 100 μs with the same Direct3D 11 compositor at feature level 10.0, two pose workers, a 165.003 Hz refresh grid, and a 40 ms presentation reserve. The compositor was hidden and reported CPU time between submissions spanning 20.57 guest seconds in each run.
+
+| Run order | Margin | Game speed | Submissions/s | Compositor CPU ms per wall second | 95th-percentile submission gap | 95th-percentile original deadline lateness |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 300 μs | 100.00% | 156.30 | 129.14 | 6.31 ms | 264 μs |
+| Second | 100 μs | 99.95% | 155.53 | 116.19 | 6.41 ms | 461 μs |
+| Third | 100 μs | 100.00% | 150.91 | 116.23 | 6.45 ms | 462 μs |
+| Fourth | 300 μs | 100.00% | 150.56 | 131.42 | 6.33 ms | 265 μs |
+
+The 100 μs margin used 10.0–11.6% less compositor CPU. At the 95th percentile, original submissions started 197 μs later relative to their software deadlines, and the gap between consecutive submissions grew by 0.11–0.12 ms. All 11,898 original framebuffers matched their source guest ticks and producer slots. Each run matched all 6,071 controller polls, drained both workers, and shut down with zero interpreter fallback.
+
+A standalone 165 Hz Windows fixture also exercised the timed wait with high-resolution creation disabled. In that path, shortening the margin can replace a spin with repeated scheduler yields, so the existing 300 μs fallback margin remains in effect when early wakeup is enabled. The shorter high-resolution margin is available to the preview for further testing. Monitor scanout, variable refresh, and physical older hardware remain open.
