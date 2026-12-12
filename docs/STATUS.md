@@ -1036,6 +1036,8 @@ The Codec panel's horizontal border at output row 133 measured 202, 264 and 402 
 
 The Vulkan 2D aspect patch preserves the original game proportions for frames such as the full-screen Codec menu. With scheduled presentation in a 32:9 window, the Codec used the same 422 × 324 draw area and 148-pixel panel border as the original-aspect control. The 3D scene used the full 1,152 × 324 view before and after the Codec, and again in the elevator cutscene. The run completed 241 presents and 17,746,277 native dispatches with zero ordinary fallback steps. The radar and credits still stretch when drawn over a 3D scene.
 
+A private Windows package contained the same runtime binary used in the scheduled replay. The archive checksum and all 11,578 indexed file digests passed.
+
 ## December 11 FXAA compatibility
 
 The Windows package keeps the FXAA shader from pinned RecompCore and exposes it in the Windows View menu and RecompLauncher Video settings. A packaged Vulkan run drew 352 frames while switching FXAA on and off, saved the final setting and shut down with native dispatch and zero interpreter fallback steps.
