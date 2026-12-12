@@ -65,6 +65,18 @@ Two bootstrap pixel replays covered the other draw patterns. In the radar sample
 
 Use the earlier boundary in frames with the radar group. The late boundary is the candidate for frames that go directly to the depth-independent overlays. Any replay of the early radar should preserve its depth test, depth writes and blend order. This experiment used the software backend with captured GX commands at native EFB resolution. A live Vulkan capture and scaled overlay composition still need validation.
 
+### Exporting the pair through the Vulkan backend
+
+A private Windows build replayed captured Dock and pursuit GX commands through the project's Vulkan backend. The Vulkan loader exposed only the lavapipe 26.2.4 CPU adapter. At the earlier radar boundary in Dock and the late overlay boundary in pursuit, the probe flushed pending draws, copied the same scaled EFB rectangle to a separate RGBA8 texture, and point-sampled the depth attachment into a separate R32F texture. It restored the EFB and the saved viewport and scissor before the next guest draw. The control and capture runs both read the final EFB immediately before the display copy.
+
+| Capture | Scale | Compared frames | Capture size | RGB pixels changed by later draws per frame | Depth pixels changed by later draws per frame |
+| --- | ---: | ---: | --- | ---: | ---: |
+| Dock | 1× | 3 | 512 × 448 | 15,926 | 12,480 |
+| Dock | 2× | 2 | 1,024 × 896 | 63,907 | 49,920 |
+| Pursuit corridor | 1× | 1 | 512 × 448 | 8,135 | 0 |
+
+The final RGBA8 and R32F buffers were byte-identical to the corresponding controls in all six frame pairs. The exported depth was finite and used the backend's reversed convention. Only the scaled Dock radar rectangle changed depth after capture. The probe used synchronous readback and single-sample EFBs. Hardware validation and live game execution still need checks, along with a GPU-resident export, motion vectors and scaled HUD composition. [Windows software Vulkan build](https://github.com/jakoch/rasterizers/releases/tag/20261006)
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
