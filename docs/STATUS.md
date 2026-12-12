@@ -1355,4 +1355,10 @@ This test used the installer component and an isolated directory on the existing
 
 An additional source fix checks the full cache record size before allocating and looks for a complete local entry before deciding whether to use the seed. A Windows Tower A replay tested three interrupted first records, one each in the record size, key and shader data. The source-built runner reached the checkpoint in 7.53 seconds and restored all three seed files byte for byte. The exact dev.505 runner took 27.05 seconds and had one matching file after that replay. A control with complete entries followed by a short tail loaded in 7.39 seconds and preserved all three local cache files. All runs used Direct3D 11 at the original clock and shut down with zero interpreter fallback. This follow-up was tested before packaging.
 
+## Combined cutscene and cache fixes
+
+The combined source at `4021fbb` includes the cutscene credit and subtitle corrections alongside both shader-cache fixes. The Windows build matched 144 patched files across 40 pinned checkouts. At 1× in a 1,152 × 324 Vulkan window, Full height filled all 324 rows in both the elevator and Ocelot introduction. The sampled elevator credit measured 114–115 pixels wide. The two Ocelot subtitle lines measured 286 and 242 pixels in each of five samples. Both RTX 3060 Ti replays closed normally with zero interpreter fallback.
+
+The same runner recovered all three interrupted Direct3D 11 caches byte for byte and reached Tower A in 7.19 seconds at the original clock, with 153 new framebuffers and zero interpreter fallback. These combined checks used the staged runtime. The dev.505 archive predates this integration.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
