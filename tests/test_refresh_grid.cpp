@@ -95,6 +95,33 @@ static_assert(NextDoubledOriginalSlot(23'500, 24'000, 8'000, 0, 120'000, 0, 16'2
 static_assert(NextDoubledOriginalSlot(23'500, 24'000, 8'000, 0, 120'000, 0, 16'249) == 3);
 static_assert(NextDoubledOriginalSlot(18'500, 18'500, 6'061, 0, 165'000, 0, 16'683) == 3);
 
+constexpr bool ShorterPresentationReserveKeepsRelativeSlots()
+{
+  PoseFrameSchedule standard({165'003, 40'000, false, false, true});
+  PoseFrameSchedule shorter({165'003, 30'000, false, false, true});
+  constexpr std::uint64_t field_us = 16'683;
+  constexpr std::uint64_t field_ticks = field_us * 486;
+  constexpr std::uint64_t source_origin = 1'000'000;
+  const auto baseline_origin = source_origin + 40'000;
+  const auto shorter_origin = source_origin + 30'000;
+  for (unsigned original = 0; original < 240; ++original)
+  {
+    const auto source = source_origin + original * field_us + (original % 3) * 1'400;
+    const auto tick = (original < 150 ? original : original - 145) * field_ticks;
+    const bool restored = original == 150;
+    const auto baseline = standard.Plan(source, tick, restored);
+    const auto candidate = shorter.Plan(source, tick, restored);
+    const auto baseline_deadline = RefreshSlotDeadline(baseline_origin, 165'003, baseline.slot);
+    const auto shorter_deadline = RefreshSlotDeadline(shorter_origin, 165'003, candidate.slot);
+    if (baseline.slot != candidate.slot || baseline.flags != candidate.flags ||
+        baseline_deadline != shorter_deadline + 10'000)
+      return false;
+  }
+  return true;
+}
+
+static_assert(ShorterPresentationReserveKeepsRelativeSlots());
+
 constexpr bool PlansExtraLanesAndStartsFreshAfterLoad()
 {
   PoseFrameSchedule schedule({165'000, 40'000, false, false, false});

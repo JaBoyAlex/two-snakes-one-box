@@ -883,3 +883,18 @@ The private Direct3D 11 preview can notify the second pose worker through a name
 At 165.003 Hz with hidden output, the timer run made 10,405 waits across 1,448 lookups. The event trial made 1,459 waits across 1,462 lookups, an 86.1% reduction per lookup. Median time to a ready plan was 10.12 ms with the timer and 9.77 ms with the event. Both runs matched all 6,071 controller polls, preserved every original timestamp and shut down with zero interpreter fallback. The timer run reached 152.04 submissions/s at 100.10% game speed. The event trial reached 147.19 submissions/s at 99.99%, with 180 optional slot holds for guest speed. The timer run recorded zero speed holds during active capture. This pair establishes the reduction in wait calls. Sustained delivery varied across the runs.
 
 The follow-up signaled the event after publishing the original framebuffer. It made 1,464 waits across 1,467 lookups, and the median time to a ready plan was 7.63 ms. Active capture reached 154.48 submissions/s at 99.77% game speed, with 84 optional slot holds for guest speed. All 3,001 originals kept their timestamps, both workers retired all 1,468 packets, and all 6,071 input polls matched. Native shutdown reported zero interpreter fallback and one code-verification mismatch. The event path remains a preview option pending repeated pacing and CPU measurements on more hardware.
+
+#### Shortening the original-frame presentation reserve
+
+The hidden Direct3D 11 preview at 165.003 Hz compared 40 ms and 30 ms reserves with two pose workers and a notification after the original was published. The compositor used Direct3D feature level 10.0 on a GeForce RTX 3060 Ti. The producer and compositor used the same reserve in each measured run. The schedule fixture feeds both reserves the same jittered timestamps and one backward state restore. Both schedules pick the same relative slots and hold flags, and every deadline moves 10 ms earlier with the shorter reserve.
+
+The native comparison covers 24.06 shared guest seconds after all four runs had started capturing poses. Frame age measures the time from the original framebuffer's source timestamp to the compositor starting submission.
+
+| Run order | Reserve | Game speed | Submissions/s | Original frame age p95 | Original submission gap p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First | 40 ms | 96.55% | 105.43 | 38.90 ms | 18.42 ms |
+| Second | 30 ms | 96.84% | 109.65 | 32.05 ms | 24.25 ms |
+| Third | 30 ms | 100.04% | 152.90 | 32.15 ms | 18.45 ms |
+| Fourth | 40 ms | 100.31% | 152.15 | 42.32 ms | 18.43 ms |
+
+The shorter reserve reduced 95th-percentile frame age by 6.85–10.17 ms. The slower pair showed longer gaps between original submissions at 30 ms, while the faster pair reached essentially the same submission rate and 95th-percentile original gap. All 11,914 original framebuffers kept their source guest ticks and matched the producer's slots. Both workers drained their packets, all 6,071 controller polls matched in each run, and native shutdown reported zero interpreter fallback. Two earlier trial passes used 30 ms in the producer and 40 ms in the compositor. The comparison uses the four matched configurations above. The preview retains its 40 ms default pending more checks under load, across renderers, and on the display. Input-to-display latency still needs measurement.
