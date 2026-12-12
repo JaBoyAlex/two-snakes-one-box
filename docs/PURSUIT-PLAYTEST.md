@@ -638,3 +638,25 @@ Both follow-up runs used the updated worker, 1× Direct3D 11, two available i5-1
 The pause trial entered the workload with capture already retired after an earlier game-speed hold. The workload received different CPU time in the two runs. This comparison verifies that capture can recover and drain under pressure. Original-frame pacing improvements are still unverified in the packaged Ocelot path.
 
 The two runs preserved all 2,873 and 3,039 selected originals in order, replayed all 4,274 controller polls and reached the same victory tick. The capture-pause worker completed its restarted stream, then returned from its wait for a new scene at shutdown. The worker and compositor exited 387.1 ms after the producer. Both runs exited with zero interpreter fallback. Capture pausing remains an opt-in preview test.
+
+### Replaying the Disc 2 pursuit through the Windows package
+
+The private preview booted Disc 2 through the package's Play entry point, loaded a local pursuit checkpoint and replayed 6,071 recorded controller polls. The game used a 486 MHz guest clock and 1× internal resolution. The producer delivered originals through the cutscene, withheld extra poses through the room return and then restarted the command stream on the same graphics workers. Both graphics backends reached the cut and return at exactly the same guest ticks and shut down with zero interpreter fallback.
+
+| Game backend and preview configuration | Selected originals in order | Extra renders | First extra after room return | Game speed in matched interval | Compositor submissions/s in matched interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct3D 11, two workers, 165.003 Hz target | 4,454 | 2,038 | 78.81 ms | 98.35% | 124.03 |
+| Vulkan, two workers, 165.003 Hz target | 4,336 | 2,557 | 84.97 ms | 99.90% | 146.08 |
+| Direct3D 11, two cores, one worker, 119.88 Hz target | 4,247 | 1,135 | 108.47 ms | 98.76% | 95.46 |
+| Same two-core profile with shared pose textures | 4,235 | 288 | 100.02 ms | 87.30% | 56.13 |
+| Same two-core profile with pose sharing disabled at the worker | 4,157 | 940 | 83.38 ms | 95.55% | 85.72 |
+
+The matched interval starts one guest second after the return and runs for about 24.5 guest seconds. Both unrestricted producers transferred every selected original on the GPU. The pose workers used Direct3D 11 feature level 10.0 on the local RTX 3060 Ti. The Vulkan compositor opened its 2560×1440 borderless client without taking focus. Occlusion and the desktop activity guard prevented verification of fullscreen display cadence.
+
+The two-core control uploaded supplemental pictures from CPU memory even after the worker had offered a shared texture. Switching delivery to shared textures covered all 288 extra renders in that trial, while the game-speed guard held across much of the run. Disabling the duplicate offers at the worker shortened the first recovery but also produced lower sustained game speed in its trial. The private preview keeps the control's transfer policy pending a repeatable pacing improvement.
+
+Pausing optional capture on the same two cores raised matched-interval game speed from 98.76% to 99.14% in one run and delivered 94.92 compositor submissions/s. It retired capture 11 times and reused the same worker for 11 captured streams. All 4,689 originals and all 6,071 input polls reached their consumers. The cut and return occurred two video fields later than in the other trials. The game and compositor drained, and the worker missed its shutdown deadline while waiting for a twelfth stream. This wait precedes the first scene load and has its own timeout.
+
+The worker now observes the producer's exit signal while it waits for a replacement command stream. A separate test withheld that stream at the pursuit cutscene and stopped the game while the worker was waiting. The compositor drained all 2,087 selected originals. The worker confirmed that it observed the exit before receiving a replacement stream. Both consumers exited within 622.8 ms of the game.
+
+The full replay with the fix kept all 4,760 originals in order and all 6,071 recorded controller polls. The same worker handled eight captured streams through seven pressure retirements and the cutscene handoff. It resumed extra draws 133.35 ms after the room returned. The matched interval delivered 97.68 compositor submissions/s at 98.75% game speed, with a maximum submission gap of 41.92 ms. The worker and compositor exited within 415.6 ms of the game. The cut and return occurred five video fields later than in the control. Capture pausing remains opt-in because the two trials gave different pacing results.
