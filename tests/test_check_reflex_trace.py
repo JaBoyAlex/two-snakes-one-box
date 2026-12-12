@@ -1,0 +1,55 @@
+from collections import defaultdict
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from check_reflex_trace import validate
+
+
+def host_row(frame, present, result=0):
+    stamp = frame * 100
+    begin, end = present
+    return (
+        f"[reflex host] id={frame} xfb={frame} fence={frame} guest_tick={stamp} "
+        f"poll={frame} poll_tick={stamp} poll_us={stamp} copy_us={stamp + 10} queue_us={stamp + 15} "
+        f"submit={stamp + 20}/{stamp + 25} result=0 present={begin}/{end} result={result}"
+    )
+
+
+class ReflexTraceTests(unittest.TestCase):
+    def assert_trace(self, rows, windowed, require_driver):
+        samples = defaultdict(list)
+        with TemporaryDirectory() as directory:
+            trace = Path(directory) / "trace.log"
+            trace.write_text("\n".join(rows), encoding="utf-8")
+            counts = validate(trace, windowed, require_driver, samples)
+            self.assertEqual(counts, validate(trace, windowed, require_driver))
+        return counts, samples
+
+    def test_windowed_timings_exclude_failed_presents_and_missing_gpu_stamps(self):
+        counts, samples = self.assert_trace([
+            host_row(1, (130, 132)),
+            host_row(2, (234, 260), -1000001004),
+            host_row(3, (333, 338), 1000001003),
+            "[reflex driver] id=1 submit=110/111 present=112/114 gpu=119/127",
+            "[reflex driver] id=3 submit=310/313 present=315/319 gpu=0/0",
+        ], windowed=True, require_driver=True)
+
+        self.assertEqual(counts, (3, 3, 2, 2))
+        self.assertEqual(samples["Host guest poll to XFB copy"], [10, 10, 10])
+        self.assertEqual(samples["Host queue handoff to submit start"], [5, 5, 5])
+        self.assertEqual(samples["Host present call"], [2, 5])
+        self.assertEqual(samples["Host guest poll to present start"], [30, 33])
+        self.assertEqual(samples["Host successful original present spacing"], [203])
+        self.assertEqual(samples["Driver GPU render"], [8])
+
+    def test_headless_timings_end_at_submission(self):
+        counts, samples = self.assert_trace([host_row(1, (0, 0)), host_row(2, (0, 0))],
+                                            windowed=False, require_driver=False)
+
+        self.assertEqual(counts, (2, 2, 0, 0))
+        self.assertEqual(samples["Host submit call"], [5, 5])
+        self.assertNotIn("Host guest poll to present start", samples)
+        self.assertNotIn("Driver GPU render", samples)

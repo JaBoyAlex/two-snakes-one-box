@@ -80,7 +80,7 @@ Run `.local/runtime-dlss-probe/moderngekko-fsr-probe.exe` with the same game, ch
 
 #### Optional Reflex trace
 
-Use the experimental Vulkan executable with `TWIN_SNAKES_REFLEX_TRACE=1` and the shared CPU and video thread profile used by the temporal probe. Leave `TWIN_SNAKES_FSR_PROBE_DIR` unset for an original-rendering timing sample. Save the process output in ignored storage. Run `python scripts/check_reflex_trace.py PATH` for an offscreen sample. Add `--windowed` to require successful Vulkan presents or `--require-driver` to also require matched NVIDIA timing reports.
+Use the experimental Vulkan executable with `TWIN_SNAKES_REFLEX_TRACE=1` and the shared CPU and video thread profile used by the temporal probe. Leave `TWIN_SNAKES_FSR_PROBE_DIR` unset for an original-rendering timing sample. Save the process output in ignored storage. Run `python scripts/check_reflex_trace.py PATH` for an offscreen sample. Add `--windowed` to require successful Vulkan presents or `--require-driver` to also require matched NVIDIA timing reports. Add `--timings` for the sample count, median, 95th percentile and maximum duration of each observed phase. Host present times describe Vulkan calls. Driver GPU durations are listed when both GPU timestamps are present.
 
 The trace tracks original XFBs through the existing Vulkan submission path. Its port-one poll is the newest eligible guest input sample available before that XFB copy. A supported Windows swapchain emits NVIDIA submission and present markers with Reflex Off. On adapters without the extension, the trace retains host timestamps.
 
