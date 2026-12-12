@@ -19,7 +19,8 @@ def validate(path, windowed, require_driver, samples=None):
     host_ids = set()
     polls = {}
     driver_rows = []
-    previous_id = previous_fence = presented = 0
+    previous_id = previous_fence = 0
+    successful_presents = set()
     previous_present = 0
     for number, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         if "Validation Error:" in raw or "Validation Warning:" in raw:
@@ -57,10 +58,17 @@ def validate(path, windowed, require_driver, samples=None):
             if not (submit_end <= present_begin <= present_end):
                 raise ValueError(f"Vulkan present timing is invalid for frame {frame}")
         elif present_end:
-            raise ValueError(f"Vulkan present begins without a timestamp for frame {frame}")
+            raise ValueError(f"Vulkan present ends without a start timestamp for frame {frame}")
 
         successful_present = present_begin > 0 and presented_result in {0, 1000001003}
-        presented += successful_present
+        present_spacing = None
+        if successful_present:
+            successful_presents.add(frame)
+            if previous_present:
+                if present_begin < previous_present:
+                    raise ValueError(f"Host present starts are out of order for frame {frame}")
+                present_spacing = present_begin - previous_present
+            previous_present = present_begin
         if samples is None:
             continue
         if poll:
@@ -73,17 +81,14 @@ def validate(path, windowed, require_driver, samples=None):
             samples["Host present call"].append(present_end - present_begin)
             if poll:
                 samples["Host guest poll to present start"].append(present_begin - poll_time)
-            if previous_present:
-                if present_begin < previous_present:
-                    raise ValueError(f"Host present starts are out of order for frame {frame}")
-                samples["Host successful original present spacing"].append(present_begin - previous_present)
-            previous_present = present_begin
+            if present_spacing is not None:
+                samples["Host successful original present spacing"].append(present_spacing)
 
     if len(host_ids) < 2 or not polls:
         raise ValueError("Expected multiple original submissions and at least one candidate input poll")
-    if windowed and not presented:
+    if windowed and not successful_presents:
         raise ValueError("Expected successful Vulkan present calls")
-    if not windowed and (presented or driver_rows):
+    if not windowed and (successful_presents or driver_rows):
         raise ValueError("A headless trace should have no swapchain presents or driver timing reports")
 
     driver_ids = set()
@@ -95,21 +100,23 @@ def validate(path, windowed, require_driver, samples=None):
         if gpu_begin and gpu_end and gpu_end < gpu_begin:
             raise ValueError(f"Driver GPU times are out of order for frame {frame}")
         driver_ids.add(frame)
-        if samples is not None:
+        if samples is not None and frame in successful_presents:
             samples["Driver render submit markers"].append(submit_end - submit_begin)
             samples["Driver present markers"].append(present_end - present_begin)
             if gpu_begin and gpu_end:
                 samples["Driver GPU render"].append(gpu_end - gpu_begin)
-    if require_driver and not driver_ids:
-        raise ValueError("Expected driver latency timing reports")
-    return len(host_ids), len(polls), presented, len(driver_ids)
+    matched_driver_ids = driver_ids & successful_presents
+    if require_driver and not matched_driver_ids:
+        raise ValueError("Expected driver latency timing reports for successful Vulkan presents")
+    return len(host_ids), len(polls), len(successful_presents), len(matched_driver_ids)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--windowed", action="store_true", help="expect successful Vulkan presents")
-    parser.add_argument("--require-driver", action="store_true", help="require matched NVIDIA timing reports")
+    parser.add_argument("--require-driver", action="store_true",
+                        help="require NVIDIA timing reports matched to successful Vulkan presents")
     parser.add_argument("--timings", action="store_true",
                         help="report duration distributions for the observed host and driver phases")
     args = parser.parse_args()

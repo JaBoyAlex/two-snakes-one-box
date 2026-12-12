@@ -34,6 +34,7 @@ class ReflexTraceTests(unittest.TestCase):
             host_row(2, (234, 260), -1000001004),
             host_row(3, (333, 338), 1000001003),
             "[reflex driver] id=1 submit=110/111 present=112/114 gpu=119/127",
+            "[reflex driver] id=2 submit=210/211 present=212/260 gpu=215/250",
             "[reflex driver] id=3 submit=310/313 present=315/319 gpu=0/0",
         ], windowed=True, require_driver=True)
 
@@ -43,7 +44,24 @@ class ReflexTraceTests(unittest.TestCase):
         self.assertEqual(samples["Host present call"], [2, 5])
         self.assertEqual(samples["Host guest poll to present start"], [30, 33])
         self.assertEqual(samples["Host successful original present spacing"], [203])
+        self.assertEqual(samples["Driver present markers"], [2, 4])
         self.assertEqual(samples["Driver GPU render"], [8])
+
+    def test_require_driver_rejects_reports_only_for_failed_presents(self):
+        with self.assertRaisesRegex(ValueError, "reports for successful Vulkan presents"):
+            self.assert_trace([
+                host_row(1, (130, 132)),
+                host_row(2, (234, 260), -1000001004),
+                "[reflex driver] id=2 submit=210/211 present=212/260 gpu=215/250",
+            ], windowed=True, require_driver=True)
+
+    def test_rejects_reversed_host_present_starts_without_timing_report(self):
+        with TemporaryDirectory() as directory:
+            trace = Path(directory) / "trace.log"
+            trace.write_text("\n".join([host_row(1, (230, 232)), host_row(2, (228, 230))]),
+                             encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "present starts are out of order"):
+                validate(trace, windowed=True, require_driver=False)
 
     def test_headless_timings_end_at_submission(self):
         counts, samples = self.assert_trace([host_row(1, (0, 0)), host_row(2, (0, 0))],
