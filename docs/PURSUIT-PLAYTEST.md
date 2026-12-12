@@ -926,3 +926,15 @@ The Windows preview timer now accepts a shorter spin margin when the high-resolu
 The 100 μs margin used 10.0–11.6% less compositor CPU. At the 95th percentile, original submissions started 197 μs later relative to their software deadlines, and the gap between consecutive submissions grew by 0.11–0.12 ms. All 11,898 original framebuffers matched their source guest ticks and producer slots. Each run matched all 6,071 controller polls, drained both workers, and shut down with zero interpreter fallback.
 
 A standalone 165 Hz Windows fixture also exercised the timed wait with high-resolution creation disabled. In that path, shortening the margin can replace a spin with repeated scheduler yields, so the existing 300 μs fallback margin remains in effect when early wakeup is enabled. The shorter high-resolution margin is available to the preview for further testing. Monitor scanout, variable refresh, and physical older hardware remain open.
+
+#### Testing shorter sleeps with the Windows timer fallback
+
+The Direct3D 11 pursuit preview forced the Windows timer fallback while keeping a 165.003 Hz grid, a 40 ms presentation reserve, and the 300 μs spin margin. The existing policy only calls `Sleep(1)` with over 2 ms left. One trial adjusted that cutoff between 1.5 and 2 ms according to measured wake times. A second trial used 1.5 ms after eight prompt sleeps and returned to 2 ms after a sleep took 2 ms or longer. The second policy used its shorter cutoff for about 56% of measured sleeps in each run. Windows can vary the granted timer resolution for hidden windows, so these results describe the local Windows 11 fallback. [Windows timer resolution](https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod)
+
+| Policy | Game speed | Submissions/s | Compositor CPU ms per wall second | Compositor CPU ms per submission | 95th-percentile submission gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Existing 2 ms cutoff | 99.96–100.00% | 149.99–154.70 | 294.74–308.99 | 1.91–2.06 | 6.07–6.09 ms |
+| Cutoff adjusted after each sleep | 99.36–100.33% | 146.98–157.69 | 290.66–308.65 | 1.96–1.98 | 6.07–12.12 ms |
+| Shorter cutoff after eight prompt sleeps | 99.52–100.01% | 136.27–145.61 | 268.32–301.57 | 1.97–2.07 | 12.12–18.18 ms |
+
+Each run covered the same 20.57 guest-second interval for the comparison. Original submissions remained within 9 μs of their deadlines at the 95th percentile. All 17,858 original timestamps across the six replays matched their source frames, and all 6,071 controller polls matched in each replay. Both workers drained and all sessions shut down with zero interpreter fallback. The shorter cutoff ran with more guest-speed holds and delivered fewer extra frames in both replays. Compositor CPU cost per submission overlapped the existing policy for both trials. The preview retains the existing fallback wait. Older Windows and physical older-hardware coverage remain open.
