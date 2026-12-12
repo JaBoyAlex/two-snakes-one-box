@@ -1,0 +1,120 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include <array>
+ #include <cmath>
++#include <cstring>
+ #include <memory>
+ 
+ #include "Common/ChunkFile.h"
+@@ -20,6 +21,7 @@
+ #include "Core/System.h"
+ 
+ #include "VideoCommon/AbstractGfx.h"
++#include "VideoCommon/BPFunctions.h"
+ #include "VideoCommon/BPMemory.h"
+ #include "VideoCommon/BoundingBox.h"
+ #include "VideoCommon/DataReader.h"
+@@ -48,6 +50,69 @@ std::unique_ptr<VertexManagerBase> g_vertex_manager;
+ 
+ using OpcodeDecoder::Primitive;
+ 
++
++namespace
++{
++bool IsTwinSnakesRadarBorder(VertexShaderManager& shader, const PortableVertexDeclaration& format,
++                            const u8* end, u32 count)
++{
++  if (count != 8 || bpmem.blendmode.hex != 0x00310e || bpmem.zmode.hex != 0x00000f ||
++      format.position.type != ComponentFormat::Float ||
++      (format.position.components != 2 && format.position.components != 3))
++    return false;
++
++  const u8* first = end - count * format.stride;
++  const float origin_x = xfmem.viewport.xOrig - bpmem.scissorOffset.x * 2;
++  const float origin_y = xfmem.viewport.yOrig - bpmem.scissorOffset.y * 2;
++  float left = 640.f;
++  float top = 528.f;
++  float right = 0.f;
++  float bottom = 0.f;
++  for (u32 i = 0; i < count; ++i)
++  {
++    const u8* vertex = first + i * format.stride;
++    float position[3]{};
++    std::memcpy(position, vertex + format.position.offset, sizeof(float) * format.position.components);
++    const u32 matrix = format.posmtx.enable ? vertex[format.posmtx.offset] :
++                                            xfmem.MatrixIndexA.PosNormalMtxIdx.Value();
++    float clip[4]{};
++    shader.TransformToClipSpace(position, clip, matrix);
++    if (clip[3] <= 0.f)
++      return false;
++
++    const float x = origin_x + (clip[0] / clip[3]) * xfmem.viewport.wd;
++    const float y = origin_y + (clip[1] / clip[3]) * xfmem.viewport.ht;
++    if (!std::isfinite(x) || !std::isfinite(y))
++      return false;
++    left = std::min(left, x);
++    top = std::min(top, y);
++    right = std::max(right, x);
++    bottom = std::max(bottom, y);
++  }
++
++  constexpr float tolerance = .125f;
++  return std::abs(left - 375.5f) < tolerance && std::abs(top - 28.25f) < tolerance &&
++         std::abs(right - 495.5f) < tolerance && std::abs(bottom - 133.25f) < tolerance;
++}
++
++void SetTwinSnakesRadarViewport(bool contents, float scale)
++{
++  auto viewport = xfmem.viewport;
++  auto clip_left = bpmem.scissorTL;
++  const float anchor = 496.f + bpmem.scissorOffset.x * 2;
++  viewport.xOrig = anchor + (viewport.xOrig - anchor) * scale;
++  viewport.wd *= scale;
++  if (contents)
++  {
++    const u32 exclusive_right = bpmem.scissorBR.x.Value() + 1;
++    const auto scaled_width = static_cast<u32>(std::round((exclusive_right - clip_left.x.Value()) * scale));
++    clip_left.x = exclusive_right - scaled_width;
++  }
++  BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), clip_left, bpmem.scissorBR,
++                                    bpmem.scissorOffset, viewport);
++}
++}  // namespace
++
+ // GX primitive -> RenderState primitive, no primitive restart
+ constexpr Common::EnumMap<PrimitiveType, Primitive::GX_DRAW_POINTS> primitive_from_gx{
+     PrimitiveType::Triangles,  // GX_DRAW_QUADS
+@@ -666,8 +731,30 @@ void VertexManagerBase::Flush()
+             pipeline_object = custom_pipeline;
+           }
+         }
++        const float radar_scale = g_ActiveConfig.fAspectRatioHackW;
++        const bool can_adjust_radar =
++            g_ActiveConfig.bTwinSnakesPreserve2DAspect && m_flush_statistics.has_world_perspective &&
++            xfmem.projection.type == ProjectionType::Orthographic &&
++            xfmem.viewport.wd == 256.f && xfmem.viewport.ht == -224.f &&
++            radar_scale > 0.f && radar_scale < 1.f;
++        const bool radar_contents =
++            can_adjust_radar && bpmem.scissorTL.hex == 0x2ce173 && bpmem.scissorBR.hex == 0x3451da;
++        const bool radar_border =
++            can_adjust_radar && !radar_contents &&
++            IsTwinSnakesRadarBorder(vertex_shader_manager,
++                                   VertexLoaderManager::GetCurrentVertexFormat()->GetVertexDeclaration(),
++                                   m_cur_buffer_pointer, m_index_generator.GetNumVerts());
++        if (radar_contents || radar_border)
++          SetTwinSnakesRadarViewport(radar_contents, radar_scale);
++
+         RenderDrawCall(pixel_shader_manager, geometry_shader_manager, custom_pixel_shader_contents,
+                        custom_pixel_shader_uniforms, m_current_primitive_type, pipeline_object);
++
++        if (radar_contents || radar_border)
++        {
++          BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), bpmem.scissorTL,
++                                            bpmem.scissorBR, bpmem.scissorOffset, xfmem.viewport);
++        }
+       }
+     }
+ 
