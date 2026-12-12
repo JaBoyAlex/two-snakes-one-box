@@ -1089,6 +1089,8 @@ In 12 headless CPU replays of captured Dock frames, the late boundary removed th
 
 A private Windows Vulkan replay running on lavapipe exported paired pre-HUD RGBA8 color and R32F depth at 1× and 2×. All five Dock frame pairs and one pursuit pair matched the control's final color and depth byte for byte. The renderer has yet to validate the export on a physical adapter during live gameplay. [Vulkan renderer export](GRAPHICS-INTEGRATION.md#exporting-the-pair-through-the-vulkan-backend)
 
+A software rasterization probe exported pre-HUD motion on 60 captured Dock frames. It had history for 190,937–221,309 pixels per frame after the first frame. The stationary wall stayed below 0.05 pixels of measured motion, and reprojection reduced mean absolute RGB error from 2.2028 to 1.7897 levels per channel on 67,184 moving samples in the region around Snake. The final color and depth buffers matched in all 60 replays. A controlled history reset temporarily cleared motion and recovered on the next frame. The live Vulkan velocity pass and game-driven reset detection remain open. [Motion rasterization replay](GRAPHICS-INTEGRATION.md#rasterizing-motion-from-the-captured-geometry)
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
