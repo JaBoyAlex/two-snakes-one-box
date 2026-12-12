@@ -137,7 +137,17 @@ In three replay frames and three native Dock frames, every seeded RGB pixel matc
 
 Correcting the viewport for the source pixel center brought the mirrored HUD within two RGB levels of the separate 2× replay at every pixel in both compared frames. Across the two frames, 1,834,485 of 1,835,008 RGB pixels were identical. In the live Dock checkpoint, all 917,504 RGB pixels matched the independent 2× HUD render in each of the three frames. The live overlay changed 57,064 RGB pixels and 49,920 depth pixels per frame. The run recorded 212,698 native dispatches, zero ordinary fallback steps, 46,312 instruction-hook fallbacks and one self-modifying-code verification mismatch at normal shutdown.
 
-This probe kept the composited texture on an alternate target. Selection and filtering through the guest XFB and presenter, visible output, room and camera transitions, and physical GPU validation remain open.
+This probe produced a separate composited texture at the pre-display-copy boundary.
+
+### Filtering and selecting the composited display copy
+
+The Windows Vulkan diagnostic reused the guest's VRAM display-copy shader for the composed texture alongside the original XFB copy. The replay alternated between two guest addresses and sometimes selected the previous copy after the next one was ready. The diagnostic retained alternate surfaces by native texture-cache entry and checked the entry's identity, address, dimensions and stride when the presenter selected its source. In the replay, each of the three composed surfaces reached the matching cache entry, including the two frames that reused the same address.
+
+The default Dock copy settings used coefficients 0/64/0 and reproduced the input RGB pixel for pixel. With the game's vertical filter enabled, the copy used 16/32/16 coefficients, unity gamma and clamping at both crop edges. All 917,504 RGB pixels matched the corresponding CPU calculation in each of three replay and three native gameplay frames. The filter changed 467,967–469,486 pixels per replay frame and 468,177–468,632 per live frame. The original 1× XFB and guest color, depth and motion captures matched their corresponding same-settings control byte for byte in all three replay and all three live frames. The validated replay reported zero Vulkan warnings or errors.
+
+The normal presenter entry point selected the corresponding alternate surface and used its usual blit at 1,024 × 896 into a headless target. Its RGB matched the filtered source exactly across all six frames. All three live filtered surfaces also matched a separate 2× live render through the original XFB copy shader at every RGB pixel. The live alternate path logged 212,698 native dispatches and 46,312 instruction-hook fallbacks at shutdown. The 1× and 2× live controls each logged 173,297 native dispatches and 38,032 hook fallbacks. All three recorded zero ordinary fallback steps and one self-modifying-code verification mismatch.
+
+The headless audit used the original XFB for guest memory and frame identity. Visible window and monitor output, room and camera transitions, and physical GPU validation remain open.
 
 ## Reflex and input latency
 
