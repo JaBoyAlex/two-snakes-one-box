@@ -5,9 +5,20 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 namespace twin_snakes
 {
+// Extend a combat gap only when room eligibility is established and camera history
+// confirms the interval is continuous. An absent value means coverage is unknown.
+constexpr bool PoseGapExceedsLimit(std::uint64_t gap_ticks, bool extend_combat_gap,
+                                   std::optional<std::uint64_t> first_camera_cut)
+{
+  constexpr std::uint64_t ticks_per_ms = 486'000;
+  const bool continuous_combat = extend_combat_gap && first_camera_cut == 0;
+  return gap_ticks > (continuous_combat ? 60 : 50) * ticks_per_ms;
+}
+
 struct PoseFramePlan
 {
   static constexpr std::uint8_t ExtraLanes = (1u << 1) | (1u << 2);
