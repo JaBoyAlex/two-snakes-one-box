@@ -1069,4 +1069,6 @@ The dev.501 Disc 2 offscreen capture contained the game HUD in the presented XFB
 
 The offline GX audit decoded 60 Dock frames and 94 pursuit bootstrap captures. Every frame returned to perspective drawing after orthographic work. Trailing orthographic draws used depth comparisons and enabled depth writes in all 60 Dock frames and 50 pursuit samples. All intermediate framebuffer copies preceded the last perspective draw. [Guest draw order](GRAPHICS-INTEGRATION.md#checking-the-guest-draw-order)
 
+The CPU motion reference passed 924 controlled point projections using those captured viewports at 1× and 2×. In 17 of 59 adjacent Dock pairs, at least one shared unique primitive signature moved to a different position in the draw list. Those results support using guest object and view identity to match moving geometry across frames. [Motion vector coordinates](GRAPHICS-INTEGRATION.md#checking-motion-vector-coordinates)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

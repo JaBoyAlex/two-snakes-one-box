@@ -26,6 +26,14 @@ An offline probe used the pinned GX command decoder to track projection changes,
 
 All 154 copies had a trailing orthographic group that used blending. Each also had at least one intermediate EFB copy, and 110 captured intervals included an intermediate clear. The intermediate copies all occurred before the final perspective draw. All 154 final copies selected the same top-left 512 × 448 region at unit vertical scale. Start the paired color and depth probe after the last perspective draw and use that copy rectangle for both inputs. Later orthographic commands can still affect scene depth and color, so the probe should tag the guest view calls and check the layers against the original output. Earlier traces identified five ordered `RenderView` call sites before the display copy in both Dock and flashback scenes. They provide a concrete place to start tracking layer ownership. [Guest render-call measurements](PERFORMANCE.md#frame-rate-investigation)
 
+### Checking motion vector coordinates
+
+A CPU reference extracted the projection, viewport and scissor offset in effect at the last perspective draw of those same 154 captures. The 512 × 448 copy had a local center of (256, 224), with the GX viewport's signed half-height of −224. The reference made 924 projection round trips across three logical depth samples at 1× and 2×. A fixed point produced zero motion after subtracting the test jitter. Controlled translations matched the expected current-to-previous direction and doubled in pixel magnitude at 2×. A synthetic off-axis projection with a nonzero crop origin also passed, and the projection rejected a point behind the camera. [FSR motion-vector convention](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/#providing-motion-vectors)
+
+The motion test used recorded projection registers with controlled points and displacements. Live velocity export still needs paired transforms for the same objects, aligned color and depth textures, and backend rasterization checks.
+
+An adjacent-frame Dock comparison found that 5,986 of 186,465 shared unique perspective draw signatures changed ordinal. This happened in 17 of 59 adjacent pairs, with shifts of up to 63 positions. The probe hashed each primitive's vertex payload and input layout and counted signatures that occurred exactly once in each frame of a pair. Those signatures are diagnostics. Moving-object history needs an identity tied to the guest object and view rather than a position in the draw list.
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
