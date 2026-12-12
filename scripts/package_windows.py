@@ -18,6 +18,9 @@ PRIVATE_SUFFIXES = {
     '.iso', '.gcm', '.rvz', '.gcz', '.dol', '.rel', '.gci', '.raw', '.sav', '.dtm',
     '.log', '.dmp', '.trace', '.profraw', '.profdata',
 }
+EXPERIMENTAL_RUNTIME_FILES = {
+    'moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll', 'tsb-dlss-probe.dll', 'nvngx_dlss.dll',
+}
 D3D_GENERIC_SHADER = re.compile(r'D3D-(?:(sm4[01])-)?(uber-vs|uber-ps|gs)-[0-9A-F]{6,8}\.cache')
 
 
@@ -29,7 +32,8 @@ def check_package_tree(root, *, runtime=False):
         if any(part.casefold() in private_directories for part in relative.parts):
             raise SystemExit(f'Private path in package input: {relative.as_posix()}')
         if path.is_file() and (path.suffix.casefold() in PRIVATE_SUFFIXES
-                               or path.name.casefold().endswith('_recomp.dll')):
+                               or path.name.casefold().endswith('_recomp.dll')
+                               or path.name.casefold() in EXPERIMENTAL_RUNTIME_FILES):
             raise SystemExit(f'Private file in package input: {relative.as_posix()}')
 
 
