@@ -448,6 +448,14 @@ The packaged `TwinSnakes.exe` and its bundled Python then started the separate p
 
 All 3,110 original submissions matched the presenter's guest ticks in order. The worker consumed all 345 packets and supplied 339 extra renders with changed geometry. The settled steering window reached 119.88 offscreen submissions/s at 100.00% original game speed. The 95th percentile submission interval was 8.56 ms and the maximum was 9.07 ms. The compositor and worker exited 475 ms after the producer. The preview test used offscreen output, a warm shader cache and the private runtime override. Clean-account installation and RecompLauncher UI validation for this build remain open.
 
+### Starting the graphics worker without a recording file
+
+The private worker now accepts a live graphics boot request containing the GameCube game ID. It builds the empty startup state in memory, keeps the game's graphics settings, and waits for the producer to supply the first scene. The packaged launcher reached playable Heliport through the same menu and memory-card route. The test produced no `.dff` file.
+
+With the warm shader cache, the compositor kept all 3,119 originals in order and the worker consumed all 346 packets. The first of 312 extra renders arrived 34 originals after capture. All 312 used changed geometry. The settled steering window reached 119.88 offscreen submissions/s at 100.02% game speed, with an 8.63 ms 95th percentile and an 8.96 ms maximum interval. The compositor and worker drained and exited 283 ms after producer shutdown.
+
+A separate run used the updated Windows launcher, the native module from the cancelled-and-retried Easy Setup test, and a fresh profile with only the package's generic Direct3D 11 shaders available. The first attempt reached gameplay but exceeded the harness's 18-second wait for a live snapshot. With a longer observation window, the worker reported graphics readiness after 24.81 seconds. The compositor kept all 4,063 originals and the worker consumed all 342 packets. It supplied 332 additional renders with changed geometry. Settled steering reached 119.88 offscreen submissions/s at 99.99% game speed, with an 8.58 ms 95th percentile and an 8.90 ms maximum interval. The worker and compositor exited 590 ms after the producer. The cold graphics preparation delay remains open.
+
 ### OpenGL program lifetime and first-visit timing
 
 An OpenGL cache lookup could acquire a program after its last owner began deleting it. The source patch removes the entry while holding the lookup mutex, then calls the driver to delete the program after releasing the mutex. A test compiled the pinned lookup and release methods with an OpenGL test double that held deletion open during a second thread's lookup. The original code returned the program being deleted. The patched code returned a new program in all 200 attempts and preserved the shared program when another owner still held a reference.
