@@ -1,4 +1,5 @@
 #include "../src/pose_frame_schedule.h"
+#include "../src/pose_copy_boundary.h"
 
 #include <cstdint>
 #include <optional>
@@ -266,6 +267,30 @@ static_assert(HoldsAnOriginalRepeatedAtTheExpectedCadence());
 static_assert(PreservesLowerCadencesWithOrdinaryRepeatedFields());
 static_assert(HoldsBurstsOfMissedOriginalsWithoutChangingOriginalSlots());
 static_assert(LearnsALowerCadenceAfterConsecutiveRepeatedFields());
+
+constexpr bool PublishesOnlyTheLastCopyForOneFramebuffer()
+{
+  using twin_snakes::PoseCopyBoundary;
+  PoseCopyBoundary absent;
+  PoseCopyBoundary single{1};
+  PoseCopyBoundary repeated{2};
+  PoseCopyBoundary separate{3};
+  PoseCopyBoundary resized{2};
+  constexpr PoseCopyBoundary::Target target{0x1000, 512, 448, 1024};
+  const auto first = repeated.Observe(target);
+  const auto last = repeated.Observe(target);
+  separate.Observe(target);
+  separate.Observe({0x2000, 512, 448, 1024});
+  const auto split = separate.Observe(target);
+  resized.Observe(target);
+  const auto changed = resized.Observe({0x1000, 512, 224, 1024});
+  return !absent.Observe(target).can_publish && single.Observe(target).can_publish &&
+         !first.final && !first.can_publish && last.final && last.can_publish &&
+         !repeated.Observe(target).can_publish && split.final && !split.can_publish &&
+         changed.final && !changed.can_publish;
+}
+
+static_assert(PublishesOnlyTheLastCopyForOneFramebuffer());
 
 int main()
 {
