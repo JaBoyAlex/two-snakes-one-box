@@ -1043,4 +1043,17 @@ The verified package ran its manifest's Play command with isolated Windows profi
 
 Vulkan, Direct3D 11 and OpenGL continued presenting through F11, a repeated F11 keydown, and Alt+Enter. The first keydown filled the monitor, the repeated keydown kept the borderless geometry, and Alt+Enter restored the original window. The launcher and runtime binaries matched the staged ZIP, and each run shut down with native dispatch and zero interpreter fallback. The tests ran on an inactive desktop on the existing account using RecompLauncher mode values. The launcher UI on a clean Windows account and physical older hardware remain unverified. [Installation gate](ROADMAP.md#3-easy-installation)
 
+## Dev.501 Tower A with CPU contention
+
+The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
+
+| Backend and scale | Sustained game speed | Maximum VBlank interval across the two runs |
+| --- | ---: | ---: |
+| Direct3D 11, 1× | 65.35–80.74% | 291.38 ms |
+| Direct3D 11, 4× | 46.49–70.56% | 210.47 ms |
+| OpenGL, 1× | 81.74–87.19% | 152.43 ms |
+| OpenGL, 4× | 87.48–91.03% | 118.62 ms |
+
+Within each backend the samples shared at least 5.58 guest seconds. Those spans delivered 59.76–59.94 presents per guest second. Direct3D 11 used 1.72–1.88 process CPU seconds per guest second at 1× and 1.92–1.96 at 4×. OpenGL used 1.71–1.89 at 1× and 1.78–1.83 at 4×. These measurements show the slowdown under contention. Controlled baseline comparisons, audible playback and physical older hardware remain open. [Older hardware targets](ROADMAP.md#8-older-hardware-compatibility)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
