@@ -1501,6 +1501,8 @@ The packaged launcher used prepared data and a system-only `PATH` to boot Disc 1
 
 The copy installed by RecompLauncher replayed the Disc 1 story door on offscreen Vulkan, mounted Disc 2 in-game and retained the 29,340-byte file-table capacity. The game reached Tower A at story progress 209 and produced another 2,416 new framebuffers after the swap check. Mei Ling wrote a new 24,640-byte memory-card save. A fresh Disc 2 process loaded that save with both card files present and replayed steering at the same progress. Both files retained their exact bytes. Both Windows processes ran at the original guest clock and shut down normally with native dispatch and zero interpreter fallback.
 
+At 1× offscreen Vulkan, the exact dev.508 installation cleared the final pursuit from the late checkpoint. It reached the score screen after 1,381 guest seconds at the original 486 MHz clock and wrote a new 24,640-byte cleared-game save. A fresh process on the same build selected the new entry from the two-file card, confirmed the load and entered the new-game difficulty menu. Both card files retained their exact bytes. The ending and restart ran with native dispatch and zero ordinary interpreter fallback, and shut down normally. Host audio was disabled for the ending replay.
+
 These checks used isolated profiles on the existing Windows account. The release gates still require clean-account Easy Setup, update and repair, the remaining gameplay checkpoints on the final package, physical controller reconnect and representative older hardware. The high-refresh and temporal Vulkan previews remain separate. [Release gates](ROADMAP.md)
 
 ## Combined Windows runner after dev.508
@@ -1515,6 +1517,8 @@ The exact staged runner took the Disc 1 story door at 1× offscreen Vulkan, moun
 
 Separate post-Raven Codec replays used the packaged runner on Vulkan and Direct3D 11 with Cubeb. Each delivered 18 seconds of host loopback audio at original timing with 1,800 non-silent packets, zero discontinuities and zero valid timestamp gaps above 2 ms. The measured game speeds were 100.31% and 99.84%, and the runs averaged 60.13 and 59.84 new framebuffers per second. Both had native dispatch, zero interpreter fallback and normal shutdown.
 
-RecompLauncher beta 68 selected the exact ZIP from a local catalog and verified its download. The lab Windows volume ran out of space during extraction on both attempts. Clean-account setup, update and repair, cleared-game save on the exact candidate, physical controller reconnect and representative older hardware remain release checks. [Release gates](ROADMAP.md)
+A fresh dev.509 process loaded the cleared-game file written by dev.508. The two versions produced byte-identical card-list and load-confirmation captures. Both entered the new-game difficulty menu, preserved the two memory-card files byte for byte and shut down normally with native execution and zero ordinary interpreter fallback. Menu verification compared the static text to the archived run so that the animated background did not affect the result.
+
+RecompLauncher beta 68 selected the exact ZIP from a local catalog and verified its download. The lab Windows volume ran out of space during extraction on both attempts. Clean-account setup, update and repair, completing the ending and writing a cleared-game save on the exact candidate, physical controller reconnect and representative older hardware remain release checks. [Release gates](ROADMAP.md)
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
