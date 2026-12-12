@@ -1499,4 +1499,8 @@ The copy installed by RecompLauncher replayed the Disc 1 story door on offscreen
 
 These checks used isolated profiles on the existing Windows account. The release gates still require clean-account Easy Setup, update and repair, the remaining gameplay checkpoints on the final package, physical controller reconnect and representative older hardware. The high-refresh and temporal Vulkan previews remain separate. [Release gates](ROADMAP.md)
 
+## Combined Windows runner after dev.508
+
+The merged source at `0146b68` adds the optional packaged Discord application ID and separates the D-pad from the right trigger in the WASD-and-mouse preset. The pinned Windows runtime linked with the updated controls header. A private Play staging folder used that runner, the merged launcher scripts and manifest, and the verified dev.508 launcher and support files. At 1× offscreen, it booted Disc 1 on Vulkan and Disc 2 on OpenGL and Direct3D 11, producing 120, 116 and 126 new framebuffers respectively. All three used the original 486 MHz guest clock, recorded native execution with zero interpreter fallback and shut down normally. The 77 source tests, manifest schema and 221-file public-source check passed. A release archive and validation of that exact archive are pending.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
