@@ -1,0 +1,80 @@
+# FSR, DLSS and Reflex prerequisites
+
+The December 12 audit used the dev.501 runtime sources, an offscreen Disc 2 graphics capture and three saved Direct3D 11 preview traces. The traces came from hidden windows at a 165 Hz target. This work used existing captures and required no timing, graphics or input changes in the runtime.
+
+## Temporal upscaling
+
+| Input | Finding |
+| --- | --- |
+| Scene color before the game HUD | The Disc 2 pursuit capture already contains the life bar, alert timer and radar message. It comes from the guest's external framebuffer (XFB), which the presenter also passes to FXAA. The presenter draws its own ImGui overlays afterward. A clean input needs an earlier point in the guest draw stream. |
+| Sampleable depth | `FramebufferManager::ResolveEFBDepthTexture` can expose embedded framebuffer depth. A capture must pair that depth with the same scene render, viewport and crop as the color. The backend's normal or reversed depth convention also needs to be recorded. |
+| Motion vectors and jitter | The vertex stage has the current projection and transforms, and the preview replays poses. Producing a dense per-pixel velocity buffer remains an implementation task. Static camera reprojection can establish coordinate conventions for a fixture. The moving characters and vehicles need previous transforms or previous positions from the same objects. |
+| History and composition | The presenter reports whether it selected a new XFB. That signal is available alongside separate preview submission IDs. The history path also needs explicit resets for camera cuts, room changes, save-state loads, size changes and a return from movies or other passthrough content. |
+
+The first Vulkan capture should prove the draw boundary on a steady gameplay camera at original timing. Capture aligned scene color and depth, save the later HUD draws separately, and compare the recomposed frame with the ordinary output. Then verify that an unmoving object gives zero motion after jitter is removed, that a controlled camera move gives the expected direction and scale, and that a moving actor gets a vector independent of the camera. Repeat the checks around alpha-blended effects, codec overlays and a camera cut. Keep history on the same scene sample for repeated XFBs and reset it on a return from passthrough. Keep the scene render resolution and target viewport explicit so scaling and letterboxing can be verified separately.
+
+The AMD FSR API supports Vulkan and Direct3D 12, which makes Vulkan the initial target among our existing renderers. Use the shared scene inputs for FSR 3.1 first, then DLSS Super Resolution and DLAA. Confirm adapter and driver support at runtime before making either feature available. Direct3D 11 and OpenGL can continue to use the existing scaling and FXAA paths. [AMD backend requirements](https://gpuopen.com/manuals/fsr_sdk/whats-new/version_1_1/) · [FSR upscaler inputs](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/) · [DLSS resource tags](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md#40-tag-all-required-resources)
+
+### Checking the guest draw order
+
+An offline probe used the pinned GX command decoder to track projection changes, depth and blend state, and embedded framebuffer (EFB) copies through the captured command stream. A synthetic control matched the expected command order, depth settings, blending and copy flags. The game sample covered 60 consecutive Dock frames and 94 distinct one-frame pursuit bootstrap captures. The empty boot fixture lacked the register snapshot required for analysis.
+
+| Capture | XFB copies | Returned to perspective after an orthographic draw | Trailing orthographic draws with depth-dependent comparisons | Trailing orthographic draws with depth writes enabled |
+| --- | ---: | ---: | ---: | ---: |
+| Dock | 60 | 60 | 60 | 60 |
+| Pursuit bootstrap | 94 | 94 | 50 | 50 |
+
+All 154 copies had a trailing orthographic group that used blending. Each also had at least one intermediate EFB copy, and 110 captured intervals included an intermediate clear. The intermediate copies all occurred before the final perspective draw. All 154 final copies selected the same top-left 512 × 448 region at unit vertical scale. Use that copy rectangle for both inputs. Orthographic commands after the last perspective draw can still affect scene depth and color. The follow-up below locates the first draw in the depth-independent suffix. Earlier traces identified five ordered `RenderView` call sites before the display copy in both Dock and flashback scenes. They provide a concrete place to start tracking layer ownership. [Guest render-call measurements](PERFORMANCE.md#frame-rate-investigation)
+
+### Checking motion vector coordinates
+
+A CPU reference extracted the projection, viewport and scissor offset in effect at the last perspective draw of those same 154 captures. The 512 × 448 copy had a local center of (256, 224), with the GX viewport's signed half-height of −224. The reference made 924 projection round trips across three logical depth samples at 1× and 2×. A fixed point produced zero motion after subtracting the test jitter. Controlled translations matched the expected current-to-previous direction and doubled in pixel magnitude at 2×. A synthetic off-axis projection with a nonzero crop origin also passed, and the projection rejected a point behind the camera. [FSR motion-vector convention](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/#providing-motion-vectors)
+
+The motion test used recorded projection registers with controlled points and displacements. Live velocity export still needs paired transforms for the same objects, aligned color and depth textures, and backend rasterization checks.
+
+An adjacent-frame Dock comparison found that 5,986 of 186,465 shared unique perspective draw signatures changed ordinal. This happened in 17 of 59 adjacent pairs, with shifts of up to 63 positions. The probe hashed each primitive's vertex payload and input layout and counted signatures that occurred exactly once in each frame of a pair. Those signatures are diagnostics. Moving-object history needs an identity tied to the guest object and view rather than a position in the draw list.
+
+### Checking the color and depth capture
+
+A Vulkan 1.3 software fixture on Mesa lavapipe 25.2.8 used a 640 × 528 framebuffer and the 512 × 448 top-left crop observed in the GX traces. The scene contained an opaque background and a nearer occluder. A later translucent overlay blended over the background, updated its depth and failed the depth test where the occluder was nearer. The fixture compared uninterrupted rendering with two split paths. Both copied the cropped scene color. One also copied the D32F depth aspect and the other sampled the live depth into an R32F texture. Each then resumed rendering with the original color and depth attachments loaded.
+
+| EFB scale | Crop | Pre-overlay pixel pairs checked per depth convention | Final pixel pairs checked per depth convention |
+| --- | --- | ---: | ---: |
+| 1× | 512 × 448 | 229,376 | 337,920 |
+| 2× | 1,024 × 896 | 917,504 | 1,351,680 |
+
+With forward and reversed depth, the two cropped snapshots matched each other bit for bit and retained the expected values after the overlay rendered. Both split paths also produced final color and depth identical to the uninterrupted render. The Khronos validation layer reported zero warnings or errors with synchronization validation enabled. The fixture used single-sample synthetic geometry and Vulkan dynamic rendering. The game's EFB, hardware GPU drivers, multisampling and the placement of the guest overlay boundary still need validation. [Vulkan image copy](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdCopyImage.html) · [Vulkan synchronization examples](https://docs.vulkan.org/guide/latest/synchronization_examples.html)
+
+In the pinned backend, `VKTexture::CopyRectangleFromTexture` ends the active render pass and uses the color aspect for both images. `StateTracker::BeginRenderPass` resumes with the framebuffer's load pass. For a game capture, use the same scaled EFB rectangle for color and depth and allocate independent snapshots. The EFB resolve helpers can return live attachment pointers in single-sample mode. Use the existing color copy for RGBA8 and exercise a shader export to R32F for depth. Confirm the copy and resumed GX draw preserve viewport, scissor, color and depth at a tagged guest view boundary before adding temporal history. [Pinned Vulkan copy](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoBackends/Vulkan/VKTexture.cpp#L278-L319) · [Pinned render pass](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoBackends/Vulkan/StateTracker.cpp#L286-L330) · [Pinned EFB resolve](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoCommon/FramebufferManager.cpp#L319-L380)
+
+### Locating the capture point in the guest draw stream
+
+A second offline GX pass examined 773,121 primitives across the same 60 Dock frames and 94 pursuit bootstrap captures. Each frame ended with orthographic draws that left depth unchanged and used a depth comparison that always passes. The Dock suffix contained one draw in 23 frames and two in 37 frames. Its last draw wrote color with a logic operation. Pursuit had four draws in each of the 50 captures with earlier depth-dependent orthographic draws and ten draws in each of the other 44 captures. Its last draw blended color in all 94 captures.
+
+The streaming probe used the projection, viewport and scissor recorded at the start of the suffix in the first Dock frame. It looked for the first color-writing orthographic draw with those settings and no depth dependence after a perspective draw. Its candidate matched the boundary found by inspecting the complete frame in the other 59 Dock frames and all 94 pursuit captures. The scan found zero earlier matches. A synthetic control matched early, invalidated the candidate on a return to perspective and reseeded at the eventual boundary. A second synthetic case ended after invalidating the candidate and produced no boundary.
+
+Draw-state matching identifies where the depth-independent suffix begins. The pixel replay below checks which overlays that command position separates. The Dock sample was consecutive and the pursuit sample consisted of bootstrap frames. Recheck the detector on codec, movie and pause transitions before using it to feed an upscaler.
+
+### Checking the radar and late overlays in captured pixels
+
+A headless CPU replay rendered 12 consecutive Dock frames from the captured GX stream. It saved the original 512 × 448 EFB color and depth at the late boundary and at the display copy. The final color and depth matched an uninterrupted control bit for bit in all 12 frames. Suppressing the late draws removed the credits and radar border and changed 3,616–3,627 RGB pixels per frame. The radar map remained visible and depth was identical across those late draws.
+
+The earlier radar draws used a 120 × 104 scissor at (376, 29). In all 60 decoded Dock frames and 50 pursuit bootstrap samples, this group started immediately after the last perspective primitive and ended just before the late overlays. The other 44 pursuit samples reached the late overlays directly. In the 12 Dock pixel replays, the early radar group changed both color and depth at all 12,480 pixels of its scissor and left both attachments identical elsewhere. Taking the earlier snapshot and completing the original draws produced final color and depth identical to the control. Suppressing both produced the same color and depth as the earlier snapshot, with the full radar and credits absent.
+
+Two bootstrap pixel replays covered the other draw patterns. In the radar sample, the late boundary removed the radar border and stealth icon and left the map visible. The earlier boundary separated the complete radar, with the same 12,480-pixel color and depth changes as in Dock. In the other sample, the late boundary removed the alert panel and timer from the pursuit corridor, changing 8,137 RGB pixels and leaving depth intact. In both samples, recording snapshots and finishing the original draws reproduced the uninterrupted final color and depth exactly.
+
+Use the earlier boundary in frames with the radar group. The late boundary is the candidate for frames that go directly to the depth-independent overlays. Any replay of the early radar should preserve its depth test, depth writes and blend order. This experiment used the software backend with captured GX commands at native EFB resolution. A live Vulkan capture and scaled overlay composition still need validation.
+
+## Reflex and input latency
+
+| Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
+| --- | ---: | ---: | ---: |
+| Ready handoff, first run | 1,791 | 293 | 170 |
+| Ready handoff, second run | 1,784 | 522 | 308 |
+| Frame audit | 1,781 | 79 | 76 |
+
+In all three traces, the submission queue IDs increased by one and matched the submit records by original sequence and phase. The combination of sequence and phase was unique within each capture. The source and submission timestamps establish ordering. Measuring end-to-end latency also requires physical input sample timestamps and display observations.
+
+Start with original cadence and give each measured frame an ID that can be joined across controller sampling, the guest update that consumes the sample, GPU submission and the actual present call. Use one host clock for the markers. Keep a source input ID when a source frame feeds more than one presentation, and skip fabricated simulation markers for supplemental frames and repeated images. The guest controller polling function, video-interface timing and presenter events are candidate observation points. The current presenter stamps its host time before calling the graphics backend and labels it as a present in progress. Use visible-window display timing or an external measurement to validate what reached the monitor.
+
+Start the Reflex test with PCL markers and the project pacing policy, then compare **Off**, **On** and **On + Boost** on adapters that report the feature. Streamline calls for PCL markers in every supported mode, including Off. Measure CPU-bound and GPU-bound scenes at the same original guest speed, and compare latency, pacing, clocks and power. Review the documented On-default recommendation before choosing the public default. [NVIDIA PCL Stats integration](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuidePCL.md) · [NVIDIA Reflex integration and checklist](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideReflex.md#80-nvidia-reflex-qa-checklist)

@@ -12,7 +12,7 @@ Test the exact Windows release package at original gameplay timing. Use verified
 | First stable release | Stage the verified build and check the portable package and release assets. | Completed gameplay and install gates, clean source and license audit, and recorded compatibility limits. |
 | Display update | Finish monitor-native output and validate higher internal resolution. | Matching aspect ratio, HUD, movie and effect behavior across the supported display settings. |
 | Frame-rate update | Unlock independent scene rendering for gameplay and real-time cutscenes. | Repeatable comparisons show original simulation, script and audio timing with new renders above the original cadence. |
-| PC graphics follow-ups | Evaluate NVIDIA Reflex with On + Boost, then DLSS Super Resolution or DLAA once the renderer can supply their inputs. | Measured latency or image-quality results on supported hardware. |
+| PC graphics follow-ups | Evaluate NVIDIA Reflex with On + Boost once presentation pacing is stable. Prepare shared temporal inputs for FSR 3.1 upscaling, then evaluate DLSS Super Resolution and DLAA. | Measured latency, GPU cost and image quality on supported hardware. |
 
 ## 1. Reproducible bring-up
 
@@ -66,9 +66,13 @@ Read-only timing traces can run alongside baseline testing. The private prototyp
 
 ## 6. Optional PC graphics features
 
+The [graphics integration audit](GRAPHICS-INTEGRATION.md) records the capture points, missing frame inputs and timing evidence for this work.
+
 - After presentation pacing is stable, evaluate NVIDIA Reflex Low Latency and expose **Off**, **On** and **On + Boost** on supported GPU, driver and renderer combinations. Use **Off** by default and check that the baseline presentation path works on unsupported systems. [NVIDIA Reflex integration guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideReflex.md)
 - Compare the three Reflex modes at original game timing in CPU-bound and GPU-bound scenes. Record input, simulation, submission and present markers. Measure input-to-present latency, frame pacing, GPU clocks and power to document the trade-off of **On + Boost**. Check fullscreen and variable refresh before exposing the setting. [NVIDIA Reflex verification checklist](https://developer.nvidia.com/rtx/streamline/get-started)
-- Evaluate DLSS Super Resolution and DLAA if the renderer can supply scene color before the HUD, depth, motion vectors, jitter and frame history resets. Check camera cuts, HUD, movies and effects for ghosting. Keep a baseline display path for other GPUs.
+- After monitor-native output is validated, build shared temporal inputs for both upscalers. Capture scene color before compositing the HUD, expose depth and motion vectors for the camera and moving objects, and track jitter and history resets across camera cuts and room loads. Keep native scaling and FXAA available on the baseline graphics path. [AMD FSR 3.1 upscaler guide](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/) and [NVIDIA DLSS integration guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md)
+- Prototype FSR 3.1 upscaling first, then use the same renderer inputs to evaluate DLSS Super Resolution and DLAA. Compare GPU frame time and image quality against native output with FXAA. Check characters, effects, camera cuts, the HUD, and prerecorded movies at each supported aspect ratio.
+- Evaluate optional FSR 3.1 Frame Generation after baseline presentation and the independent native high-refresh mode are validated. Measure its effect on latency and pacing, and verify that generated frames preserve HUD placement and original gameplay timing. [AMD FSR 3.1 frame generation guide](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-interpolation/)
 
 ## 7. Other platforms and extras
 

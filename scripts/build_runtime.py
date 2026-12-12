@@ -196,6 +196,7 @@ def main():
             'moderngekko-automation-new-xfb-count.patch',
         )),
         (source / 'vendor/dolphin', (
+            'recompcore-cubeb-failed-init-cleanup.patch',
             'recompcore-twin-snakes-codec-shortcut.patch',
             'recompcore-auto-gamepad-port-one.patch',
             'recompcore-count-new-render-fps.patch',

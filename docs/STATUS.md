@@ -1049,7 +1049,41 @@ The staged package loaded a later Disc 2 chase state at progress 345 with 20 of 
 
 The verified package ran its manifest's Play command with isolated Windows profile directories and only system directories on `PATH`. Desktop Automatic restored the saved 1366 × 768 window with a 1346 × 705 client on Vulkan and Direct3D 11. Big Picture Automatic used a 2560 × 1440 borderless client at the monitor origin on both backends. Vulkan also passed Desktop Borderless and Big Picture Window, and its swap chain matched the client size in all four configurations.
 
-Vulkan, Direct3D 11 and OpenGL continued presenting through F11, a repeated F11 keydown, and Alt+Enter. The first keydown filled the monitor, the repeated keydown kept the borderless geometry, and Alt+Enter restored the original window. The launcher and runtime binaries matched the staged ZIP, and each run shut down with native dispatch and zero interpreter fallback. The tests ran on an inactive desktop on the existing account using RecompLauncher mode values. The launcher UI on a clean Windows account and physical older hardware remain unverified. [Installation gate](ROADMAP.md#3-easy-installation)
+Vulkan, Direct3D 11 and OpenGL continued presenting through F11, a repeated F11 keydown, and Alt+Enter. The first keydown filled the monitor, the repeated keydown kept the borderless geometry, and Alt+Enter restored the original window. The launcher and runtime binaries matched the staged ZIP, and each run shut down with native dispatch and zero interpreter fallback. The tests ran on an inactive desktop on the existing account using RecompLauncher mode values.
+
+## December 12 dev.501 RecompLauncher VM checks
+
+RecompLauncher beta 68 installed the exact dev.501 Windows ZIP from a loopback catalog on a Windows 11 standard account with fresh launcher and game profiles. The account's system PATH had no compiler, Python, CMake or Ninja. The desktop Easy Setup dialog accepted both USA revision 0 RVZs, showed native compilation progress and reached **Ready to Play**. A parallel command-line verifier matched the SHA-256 and all 11,577 indexed files before its separate setup hit the harness's 900-second timeout.
+
+Desktop Play rendered the opening at 1× in Direct3D 11 with FXAA selected. F3 opened the in-game Controls dialog. Saving a new keyboard binding for GameCube A updated the dialog, and the saved binding remained in the profile across launches. Big Picture showed the saved FXAA setting, accepted a change to Off and launched the opening with a borderless 1280 × 800 client. Both launcher paths recorded native dispatch and zero interpreter fallback in the shutdown counter.
+
+Alt+F4 returned launcher code 25 during both desktop and Big Picture testing. A standalone Disc 1 run returned runtime exception `0xC0000409` after logging native shutdown. Windows Application Error named `ucrtbase.dll` as the faulting module. Disc 2 also rendered the opening in a standalone window and returned the same exception when closed with the title-bar button. The failure reproduced with FXAA enabled and disabled, and without opening the Controls dialog.
+
+A Direct3D 11 Disc 2 control sent the same automation stop command to windowed and offscreen runs. The windowed run showed at least 249 presents before returning `0xC0000409`. The offscreen run passed 650 presents and exited successfully. [Installation gate](ROADMAP.md#3-easy-installation)
+
+### Windows shutdown with no audio device
+
+A debugger reproduced the dev.501 exception on the Windows VM with no audio devices. The crash stack ended in the Cubeb asynchronous logger's destructor. The pinned audio code installed a log callback before initializing Cubeb, then left the callback and its thread active when initialization failed. The patch unregisters the callback on that failure path when the current call installed it. Cubeb's normal context cleanup still handles successful initialization.
+
+In the same VM, the original dev.501 launcher returned code 25 after 237 Direct3D 11 presents on Disc 2. Using the same launcher and prepared data with the patched native runner, windowed Disc 2 and borderless Disc 1 both returned zero after 249 presents when sent the standard window-close message. An offscreen Disc 2 control also returned zero after 162 presents when sent an automation stop. All four runs reported the original 486 MHz guest clock, native dispatch and zero interpreter fallback. The fix was verified with a rebuilt runner in the staged installation. A release archive still needs to include the fix and pass the release gates.
+
+With a virtual audio device attached, the patched runner initialized Cubeb on WASAPI and produced audio during the Disc 1 opening. It returned zero on window close after 1,616 Direct3D 11 presents at the original guest clock, with native dispatch and zero interpreter fallback.
+
+The local `0.1.0-dev.501-audio-close-qa` Windows ZIP contains that runner and has a matching source ZIP from commit `e80a35e`. RecompLauncher beta 68's installer downloaded the exact archive from a loopback catalog, verified its digest, installed all 11,577 indexed files, and found Easy Setup. Its managed-update component replaced the runner in a separate dev.501 installation, verified all updated files and preserved the prepared record, settings and two memory-card saves byte for byte. These were installer component checks on the private QA archive.
+
+### Optional graphics input audit
+
+The dev.501 Disc 2 offscreen capture contained the game HUD in the presented XFB. Across three saved hidden-window preview traces, all 6,250 submission records matched queue IDs, and 76–308 original sequence numbers per run had multiple submissions. A pre-HUD capture point and input-to-display measurement are the next prerequisites for temporal upscaling and Reflex. [Graphics integration audit](GRAPHICS-INTEGRATION.md)
+
+The offline GX audit decoded 60 Dock frames and 94 pursuit bootstrap captures. Every frame returned to perspective drawing after orthographic work. Trailing orthographic draws used depth comparisons and enabled depth writes in all 60 Dock frames and 50 pursuit samples. All intermediate framebuffer copies preceded the last perspective draw. [Guest draw order](GRAPHICS-INTEGRATION.md#checking-the-guest-draw-order)
+
+The CPU motion reference passed 924 controlled point projections using those captured viewports at 1× and 2×. In 17 of 59 adjacent Dock pairs, at least one shared unique primitive signature moved to a different position in the draw list. Those results support using guest object and view identity to match moving geometry across frames. [Motion vector coordinates](GRAPHICS-INTEGRATION.md#checking-motion-vector-coordinates)
+
+A single-sample software Vulkan fixture confirmed that a pre-overlay snapshot can preserve matching color and depth at 1× and 2×. The cropped D32F copy and R32F shader export matched for all 2,293,760 pixel pairs across forward and reversed depth, and the final color and depth matched the uninterrupted render. The game capture still needs a verified guest view boundary and hardware testing. [Color and depth capture](GRAPHICS-INTEGRATION.md#checking-the-color-and-depth-capture)
+
+An offline streaming probe found the start of the depth-independent orthographic suffix in 59 additional Dock frames and 94 pursuit bootstrap captures after taking its reference draw state from one Dock frame. Each detected command matched the boundary identified from the complete capture. A game-backed pixel test still needs to verify which visible layers the boundary separates. [Capture point in the guest draw stream](GRAPHICS-INTEGRATION.md#locating-the-capture-point-in-the-guest-draw-stream)
+
+In 12 headless CPU replays of captured Dock frames, the late boundary removed the credits and radar border while the radar map remained visible. Capturing before the earlier radar draw group removed the full radar and credits. The radar group changed color and depth within its 120 × 104 scissor, and both snapshots preserved bit-identical final output when drawing resumed. Two bootstrap replays also matched the final color and depth control. Their snapshots separated either the radar and stealth icon or the pursuit alert and timer. Live Vulkan capture and scaled composition are open. [Radar and overlay pixel replay](GRAPHICS-INTEGRATION.md#checking-the-radar-and-late-overlays-in-captured-pixels)
 
 ## Dev.501 Tower A with CPU contention
 
