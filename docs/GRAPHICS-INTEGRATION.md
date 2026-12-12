@@ -127,7 +127,17 @@ Black and white input replays measured how the overlay used the background color
 
 A headless 2× run loaded the native module and resumed the Dock save. It drew three consecutive HUD frames over the matching FSR surfaces from the earlier 1× live run. The uploaded scene RGB again matched the expected conversion at every pixel. The original overlay changed 57,064 RGB pixels in each frame. Pre-overlay alpha, final alpha and pre-overlay and final depth matched the 2× live control byte for byte. The composition run recorded 133,553 native dispatches and 29,638 instruction-hook fallbacks. The control recorded 173,297 native dispatches and 38,032 instruction-hook fallbacks. Both recorded zero ordinary fallback steps and one self-modifying-code verification mismatch before normal shutdown.
 
-These tests drove the original overlay draws on the software Vulkan adapter using FSR surfaces from earlier runs. A same-frame handoff, visible presentation, transition coverage and physical GPU validation remain open.
+These tests drove the original overlay draws on the software Vulkan adapter using FSR surfaces from earlier runs.
+
+### Compositing the same Vulkan frame
+
+A private Dock build sampled the live FSR output image directly while seeding a 1,024 × 896 color and depth target. It expanded alpha and depth from the 512 × 448 pre-radar captures using nearest sampling. The game executed its late indexed draws against the native EFB and mirrored them into the alternate target with scaled viewport and scissor values. Both targets used the same Vulkan color and depth formats and sample count. The diagnostic mapped the upscaled and composed surfaces only after the overlay draws. [Vulkan render-pass compatibility](https://docs.vulkan.org/spec/latest/chapters/renderpass.html#renderpass-compatibility)
+
+In three replay frames and three native Dock frames, every seeded RGB pixel matched the expected 8-bit conversion of that frame's FSR image. Seeded alpha and depth matched the expected nearest expansion exactly. The original pre-radar color, depth and motion and final color and depth remained byte-identical to the jittered capture without mirroring. The independently run upscaler matched RGB exactly in five of six frames. Eight pixels in replay frame 3 differed by up to 0.000366 in normalized RGB. The replay reported zero Vulkan validation warnings or errors.
+
+Correcting the viewport for the source pixel center brought the mirrored HUD within two RGB levels of the separate 2× replay at every pixel in both compared frames. Across the two frames, 1,834,485 of 1,835,008 RGB pixels were identical. In the live Dock checkpoint, all 917,504 RGB pixels matched the independent 2× HUD render in each of the three frames. The live overlay changed 57,064 RGB pixels and 49,920 depth pixels per frame. The run recorded 212,698 native dispatches, zero ordinary fallback steps, 46,312 instruction-hook fallbacks and one self-modifying-code verification mismatch at normal shutdown.
+
+This probe kept the composited texture on an alternate target. Selection and filtering through the guest XFB and presenter, visible output, room and camera transitions, and physical GPU validation remain open.
 
 ## Reflex and input latency
 
