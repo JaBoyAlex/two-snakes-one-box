@@ -1,0 +1,402 @@
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <atomic>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <string>
+@@ -28,6 +29,7 @@
+ // Refresh this at profile load on the core thread, before hotplug callbacks use it.
+ static bool s_primary_game_profile = false;
+ static Common::EventHook s_auto_gamepad_hook;
++static std::atomic<u32> s_prompt_binding_revision{0};
+ 
+ void SetAutoGamepadEnabled(bool enabled)
+ {
+@@ -162,6 +164,11 @@
+   return "gamecube";
+ }
+ 
++u32 GetPromptBindingRevision()
++{
++  return s_prompt_binding_revision.load(std::memory_order_acquire);
++}
++
+ PromptBindings GetActivePromptBindings()
+ {
+   PromptBindings result{"gamecube", {}};
+@@ -223,8 +230,10 @@
+   s_config.RegisterHotplugCallback();
+ 
+   if (s_auto_gamepad_enabled)
+-    s_auto_gamepad_hook =
+-        g_controller_interface.RegisterDevicesChangedCallback([] { UpdateDefaultGamepad(false); });
++    s_auto_gamepad_hook = g_controller_interface.RegisterDevicesChangedCallback([] {
++      UpdateDefaultGamepad(false);
++      s_prompt_binding_revision.fetch_add(1, std::memory_order_release);
++    });
+   LoadConfig();
+ }
+ 
+@@ -237,6 +246,7 @@
+                            game_config.GetGameID() != "00000000" &&
+                            game_config.LoadGameIni().Exists("Controls", "PadProfile1");
+   UpdateDefaultGamepad(reloaded);
++  s_prompt_binding_revision.fetch_add(1, std::memory_order_release);
+ }
+ 
+ void GenerateDynamicInputTextures()
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -35,7 +35,10 @@
+ {
+   std::string family;
+   std::array<int, 4> faces;
++
++  bool operator==(const PromptBindings&) const = default;
+ };
++u32 GetPromptBindingRevision();
+ PromptBindings GetActivePromptBindings();
+ 
+ InputConfig* GetConfig();
+--- a/Source/Core/VideoCommon/HiresTextures.h
++++ b/Source/Core/VideoCommon/HiresTextures.h
+@@ -23,13 +23,21 @@
+ class HiresTexture
+ {
+ public:
+-  static void Update();
++  enum class PromptRefresh
++  {
++    None,
++    BuiltIn,
++    Pack,
++  };
++
++  static void Update(bool announce = true);
++  static PromptRefresh RefreshControllerPrompts();
+   static void Clear();
+   static void Shutdown();
+   static bool HasPromptTextures(const TextureInfo& texture_info);
+   static std::shared_ptr<HiresTexture> Search(const TextureInfo& texture_info);
+ 
+-  HiresTexture(bool has_arbitrary_mipmaps, std::string id);
++  HiresTexture(bool has_arbitrary_mipmaps, std::string id, std::string asset_id);
+ 
+   bool HasArbitraryMipmaps() const { return m_has_arbitrary_mipmaps; }
+   VideoCommon::TextureDataResource* LoadTexture() const;
+@@ -38,4 +46,5 @@
+ private:
+   bool m_has_arbitrary_mipmaps = false;
+   std::string m_id;
++  std::string m_asset_id;
+ };
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -31,13 +31,27 @@
+ constexpr std::string_view s_format_prefix{"tex1_"};
+ 
+ static std::unordered_map<std::string, std::shared_ptr<HiresTexture>> s_hires_texture_cache;
+-static std::unordered_map<std::string, bool> s_hires_texture_id_to_arbmipmap;
++struct TextureAsset
++{
++  bool has_arbitrary_mipmaps;
++  std::string asset_id;
++};
++static std::unordered_map<std::string, TextureAsset> s_texture_assets;
+ 
+ static bool s_prompt_textures_loaded = false;
++static bool s_has_controller_prompt_pack = false;
++static u32 s_prompt_binding_revision = 0;
++static Pad::PromptBindings s_prompt_bindings;
+ static auto s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
+ 
+ namespace
+ {
++std::string MakeTextureAssetId(const std::string& path)
++{
++  // The resource manager caches by ID. The same game texture can resolve to several files.
++  return "hires-texture:" + path;
++}
++
+ void RegisterBuiltInPrompts(const Pad::PromptBindings& bindings, std::set<std::string>* prompt_ids)
+ {
+   if (bindings.family != "xbox" && bindings.family != "playstation" && bindings.family != "nintendo")
+@@ -60,7 +74,7 @@
+       face = nintendo_faces[face];
+ 
+     const std::string id{ids[i]};
+-    if (s_hires_texture_id_to_arbmipmap.contains(id))
++    if (s_texture_assets.contains(id))
+       continue;
+ 
+     const auto path = fmt::format("{}v1-{}-{}.png", directory, bindings.family, face);
+@@ -70,48 +84,40 @@
+     {
+       continue;
+     }
+-    s_hires_texture_id_to_arbmipmap.try_emplace(id, false);
+-    s_file_library->SetAssetIDMapData(id, {{"texture", StringToPath(path)}});
++    const auto asset_id = MakeTextureAssetId(path);
++    s_texture_assets.try_emplace(id, TextureAsset{false, asset_id});
++    s_file_library->SetAssetIDMapData(asset_id, {{"texture", StringToPath(path)}});
+     prompt_ids->insert(id);
+     s_prompt_textures_loaded = true;
+   }
+ }
+ 
+-std::pair<std::string, bool> GetNameArbPair(const TextureInfo& texture_info)
+-{
+-  if (s_hires_texture_id_to_arbmipmap.empty())
+-    return {"", false};
++auto FindTexture(const TextureInfo& texture_info)
++{
++  if (s_texture_assets.empty())
++    return s_texture_assets.end();
+ 
+   const auto texture_name_details = texture_info.CalculateTextureName();
+   // look for an exact match first
+   const std::string full_name = texture_name_details.GetFullName();
+-  if (auto iter = s_hires_texture_id_to_arbmipmap.find(full_name);
+-      iter != s_hires_texture_id_to_arbmipmap.end())
+-  {
+-    return {full_name, iter->second};
+-  }
++  if (auto iter = s_texture_assets.find(full_name); iter != s_texture_assets.end())
++    return iter;
+ 
+   // Single wildcard ignoring the tlut hash
+   const std::string texture_name_single_wildcard_tlut =
+       fmt::format("{}_{}_$_{}", texture_name_details.base_name, texture_name_details.texture_name,
+                   texture_name_details.format_name);
+-  if (auto iter = s_hires_texture_id_to_arbmipmap.find(texture_name_single_wildcard_tlut);
+-      iter != s_hires_texture_id_to_arbmipmap.end())
+-  {
+-    return {texture_name_single_wildcard_tlut, iter->second};
++  if (auto iter = s_texture_assets.find(texture_name_single_wildcard_tlut);
++      iter != s_texture_assets.end())
++  {
++    return iter;
+   }
+ 
+   // Single wildcard ignoring the texture hash
+   const std::string texture_name_single_wildcard_tex =
+       fmt::format("{}_${}_{}", texture_name_details.base_name, texture_name_details.tlut_name,
+                   texture_name_details.format_name);
+-  if (auto iter = s_hires_texture_id_to_arbmipmap.find(texture_name_single_wildcard_tex);
+-      iter != s_hires_texture_id_to_arbmipmap.end())
+-  {
+-    return {texture_name_single_wildcard_tex, iter->second};
+-  }
+-
+-  return {"", false};
++  return s_texture_assets.find(texture_name_single_wildcard_tex);
+ }
+ }  // namespace
+ 
+@@ -120,7 +126,27 @@
+   Clear();
+ }
+ 
+-void HiresTexture::Update()
++HiresTexture::PromptRefresh HiresTexture::RefreshControllerPrompts()
++{
++  const u32 revision = Pad::GetPromptBindingRevision();
++  if (revision == s_prompt_binding_revision || SConfig::GetInstance().GetGameID() != "GGSEA4")
++    return PromptRefresh::None;
++
++  s_prompt_binding_revision = revision;
++  if (s_prompt_bindings == Pad::GetActivePromptBindings())
++    return PromptRefresh::None;
++
++  const bool had_builtin = s_prompt_textures_loaded;
++  const bool had_pack = s_has_controller_prompt_pack;
++  Update(false);
++  if (had_pack || s_has_controller_prompt_pack)
++    return PromptRefresh::Pack;
++  if (had_builtin || s_prompt_textures_loaded)
++    return PromptRefresh::BuiltIn;
++  return PromptRefresh::None;
++}
++
++void HiresTexture::Update(bool announce)
+ {
+   const std::string& game_id = SConfig::GetInstance().GetGameID();
+   if (!g_ActiveConfig.bHiresTextures && game_id != "GGSEA4")
+@@ -149,17 +175,23 @@
+       if (has_arbitrary_mipmaps)
+         id.erase(arb_index, 4);
+ 
+-      if (!s_hires_texture_id_to_arbmipmap.try_emplace(id, has_arbitrary_mipmaps).second)
++      auto [asset, inserted] = s_texture_assets.try_emplace(id);
++      if (!inserted)
+       {
+         duplicate |= is_prompt_pack || !prompt_ids.contains(id);
+         continue;
+       }
+       if (is_prompt_pack)
++      {
+         prompt_ids.insert(id);
+-      s_file_library->SetAssetIDMapData(id, {{"texture", StringToPath(path)}});
++        s_has_controller_prompt_pack = true;
++      }
++      asset->second = {has_arbitrary_mipmaps, MakeTextureAssetId(path)};
++      const auto& asset_id = asset->second.asset_id;
++      s_file_library->SetAssetIDMapData(asset_id, {{"texture", StringToPath(path)}});
+       if (g_ActiveConfig.bCacheHiresTextures)
+       {
+-        auto hires_texture = std::make_shared<HiresTexture>(has_arbitrary_mipmaps, id);
++        auto hires_texture = std::make_shared<HiresTexture>(has_arbitrary_mipmaps, id, asset_id);
+         static_cast<void>(hires_texture->LoadTexture());
+         s_hires_texture_cache.try_emplace(id, std::move(hires_texture));
+       }
+@@ -173,15 +205,16 @@
+ 
+   if (game_id == "GGSEA4")
+   {
+-    const auto bindings = Pad::GetActivePromptBindings();
+-    const std::string root =
+-        File::GetUserPath(D_LOAD_IDX) + "ControllerPrompts" DIR_SEP + bindings.family + DIR_SEP;
++    s_prompt_binding_revision = Pad::GetPromptBindingRevision();
++    s_prompt_bindings = Pad::GetActivePromptBindings();
++    const std::string root = File::GetUserPath(D_LOAD_IDX) + "ControllerPrompts" DIR_SEP +
++                             s_prompt_bindings.family + DIR_SEP;
+     if (g_ActiveConfig.bHiresTextures && File::IsDirectory(root))
+     {
+       for (const auto& directory : GetTextureDirectoriesWithGameId(root, game_id))
+         load_directory(directory, true);
+     }
+-    RegisterBuiltInPrompts(bindings, &prompt_ids);
++    RegisterBuiltInPrompts(s_prompt_bindings, &prompt_ids);
+   }
+ 
+   if (!g_ActiveConfig.bHiresTextures)
+@@ -193,6 +226,9 @@
+     load_directory(directory, false);
+   }
+ 
++  if (!announce)
++    return;
++
+   if (g_ActiveConfig.bCacheHiresTextures)
+   {
+     OSD::AddMessage(fmt::format("Loading '{}' custom textures", s_hires_texture_cache.size()),
+@@ -201,15 +237,16 @@
+   else
+   {
+     OSD::AddMessage(
+-        fmt::format("Found '{}' custom textures", s_hires_texture_id_to_arbmipmap.size()), 10000);
++        fmt::format("Found '{}' custom textures", s_texture_assets.size()), 10000);
+   }
+ }
+ 
+ void HiresTexture::Clear()
+ {
+   s_prompt_textures_loaded = false;
++  s_has_controller_prompt_pack = false;
+   s_hires_texture_cache.clear();
+-  s_hires_texture_id_to_arbmipmap.clear();
++  s_texture_assets.clear();
+   s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
+ }
+ 
+@@ -221,17 +258,18 @@
+ 
+ std::shared_ptr<HiresTexture> HiresTexture::Search(const TextureInfo& texture_info)
+ {
+-  auto [base_filename, has_arb_mipmaps] = GetNameArbPair(texture_info);
+-  if (base_filename == "")
++  const auto asset = FindTexture(texture_info);
++  if (asset == s_texture_assets.end())
+     return nullptr;
+ 
+-  if (auto iter = s_hires_texture_cache.find(base_filename); iter != s_hires_texture_cache.end())
++  const auto& [id, info] = *asset;
++  if (auto iter = s_hires_texture_cache.find(id); iter != s_hires_texture_cache.end())
+   {
+     return iter->second;
+   }
+   else
+   {
+-    auto hires_texture = std::make_shared<HiresTexture>(has_arb_mipmaps, std::move(base_filename));
++    auto hires_texture = std::make_shared<HiresTexture>(info.has_arbitrary_mipmaps, id, info.asset_id);
+     if (g_ActiveConfig.bCacheHiresTextures)
+     {
+       s_hires_texture_cache.try_emplace(hires_texture->GetId(), hires_texture);
+@@ -240,8 +278,9 @@
+   }
+ }
+ 
+-HiresTexture::HiresTexture(bool has_arbitrary_mipmaps, std::string id)
+-    : m_has_arbitrary_mipmaps(has_arbitrary_mipmaps), m_id(std::move(id))
++HiresTexture::HiresTexture(bool has_arbitrary_mipmaps, std::string id, std::string asset_id)
++    : m_has_arbitrary_mipmaps(has_arbitrary_mipmaps), m_id(std::move(id)),
++      m_asset_id(std::move(asset_id))
+ {
+ }
+ 
+@@ -249,7 +288,7 @@
+ {
+   auto& system = Core::System::GetInstance();
+   auto& custom_resource_manager = system.GetCustomResourceManager();
+-  return custom_resource_manager.GetTextureDataFromAsset(m_id, s_file_library);
++  return custom_resource_manager.GetTextureDataFromAsset(m_asset_id, s_file_library);
+ }
+ 
+ std::set<std::string> GetTextureDirectoriesWithGameId(const std::string& root_directory,
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -148,6 +148,7 @@
+ 
+ void TextureCacheBase::OnConfigChanged(const VideoConfig& config)
+ {
++  const auto prompt_refresh = HiresTexture::RefreshControllerPrompts();
+   if (config.bHiresTextures != m_backup_config.hires_textures ||
+       config.bCacheHiresTextures != m_backup_config.cache_hires_textures)
+   {
+@@ -170,6 +171,31 @@
+   {
+     Invalidate();
+     TexDecoder_SetTexFmtOverlayOptions(config.bTexFmtOverlayEnable, config.bTexFmtOverlayCenter);
++  }
++
++  else if (prompt_refresh != HiresTexture::PromptRefresh::None)
++  {
++    const auto affected = [prompt_refresh](const TCacheEntry& entry) {
++      return !entry.IsCopy() && !entry.is_xfb_container &&
++             (prompt_refresh == HiresTexture::PromptRefresh::Pack ||
++              (entry.native_width == 32 && entry.native_height == 32 &&
++               entry.format == TextureFormat::RGBA8));
++    };
++
++    for (auto iter = m_textures_by_address.begin(); iter != m_textures_by_address.end();)
++    {
++      if (affected(*iter->second))
++        iter = InvalidateTexture(iter);
++      else
++        ++iter;
++    }
++
++    // TMEM can still reference invalidated entries, so discard affected bindings as well.
++    for (auto& bind : m_bound_textures)
++    {
++      if (bind && affected(*bind))
++        bind.reset();
++    }
+   }
+ 
+   SetBackupConfig(config);
+--- a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
++++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+@@ -337,7 +337,7 @@
+     Add(L"BUTTON", L"&Assign input", WS_TABSTOP, ASSIGN, 79, 122, 72, 16);
+     Add(L"BUTTON", L"C&lear input", WS_TABSTOP, CLEAR, 157, 122, 72, 16);
+     Add(L"BUTTON", L"&Detect input", WS_TABSTOP, CAPTURE, 235, 122, 79, 16);
+-    Add(L"STATIC", L"Changes apply to the player controller. Restart to refresh in-game prompt packs.",
++    Add(L"STATIC", L"Changes apply to the player controller when you save.",
+         0, NOTICE, 10, 150, 354, 26);
+     Add(L"BUTTON", L"Save", WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK, 245, 181, 56, 17);
+     Add(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 308, 181, 56, 17);

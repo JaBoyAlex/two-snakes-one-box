@@ -279,6 +279,7 @@ def main():
             'recompcore-twin-snakes-cutscene-overlay-aspect.patch',
             'recompcore-twin-snakes-subtitle-aspect.patch',
             'recompcore-twin-snakes-briefing-aspect.patch',
+            'recompcore-twin-snakes-live-prompts.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
             'dolrecomp-win64-llvm-returns.patch',
