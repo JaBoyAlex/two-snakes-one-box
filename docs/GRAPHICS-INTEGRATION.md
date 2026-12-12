@@ -161,6 +161,16 @@ A separate live run restored a Heliport gameplay save after the three Dock dispa
 
 Uninterrupted Dock-to-Heliport traversal, jittered fallback, material coverage, visible-window output and physical GPU coverage remain open.
 
+### Retaining history through a decelerating pan
+
+The shared temporal camera rule retains the initial large movement as a discontinuity. It preserves history on subsequent large steps when adjacent guest sample intervals are regular, movement slows in nearly the same direction, and the change in rotation stays within tolerance. The native fixture covers the first move, continued pan, acceleration, reversals, rotation jumps, missing timing and nonfinite inputs.
+
+Replaying 2,125 camera samples from the earlier Heliport steering route classified 35 large movements. The rule allowed history through 29 easing steps and retained the other six discontinuities. All 29 easing steps had a consistent guest camera call site in that capture.
+
+A private headless llvmpipe run replayed the Heliport steering input at the original guest clock with jitter disabled. The 2,187-unit first step cleared FSR history and presented a frame with zero valid motion vectors. The next 14 pan frames presented with the reset flag clear and 164,350–229,361 valid motion pixels per 512 × 448 input. The run completed 216 original display copies with 7,824,528 native dispatches and 2,226,819 instruction-hook fallbacks. The live sample verified the reset sequence and motion coverage.
+
+The same build replayed the elevator cutscene for 238 original display copies. It produced no FSR frames and presented the original XFB at all four camera jumps. The elevator replay recorded 13,776,079 native dispatches and 3,664,579 instruction-hook fallbacks. Both runs reported zero ordinary fallback steps and zero Vulkan validation warnings or errors. Hardware image quality, jittered fallback, and a matched strict-rule image comparison on the steering route remain open.
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
