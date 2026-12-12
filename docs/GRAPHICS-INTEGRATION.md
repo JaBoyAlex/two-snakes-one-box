@@ -34,6 +34,19 @@ The motion test used recorded projection registers with controlled points and di
 
 An adjacent-frame Dock comparison found that 5,986 of 186,465 shared unique perspective draw signatures changed ordinal. This happened in 17 of 59 adjacent pairs, with shifts of up to 63 positions. The probe hashed each primitive's vertex payload and input layout and counted signatures that occurred exactly once in each frame of a pair. Those signatures are diagnostics. Moving-object history needs an identity tied to the guest object and view rather than a position in the draw list.
 
+### Checking the color and depth capture
+
+A Vulkan 1.3 software fixture on Mesa lavapipe 25.2.8 used a 640 × 528 framebuffer and the 512 × 448 top-left crop observed in the GX traces. The scene contained an opaque background and a nearer occluder. A later translucent overlay blended over the background, updated its depth and failed the depth test where the occluder was nearer. The fixture compared uninterrupted rendering with two split paths. Both copied the cropped scene color. One also copied the D32F depth aspect and the other sampled the live depth into an R32F texture. Each then resumed rendering with the original color and depth attachments loaded.
+
+| EFB scale | Crop | Pre-overlay pixel pairs checked per depth convention | Final pixel pairs checked per depth convention |
+| --- | --- | ---: | ---: |
+| 1× | 512 × 448 | 229,376 | 337,920 |
+| 2× | 1,024 × 896 | 917,504 | 1,351,680 |
+
+With forward and reversed depth, the two cropped snapshots matched each other bit for bit and retained the expected values after the overlay rendered. Both split paths also produced final color and depth identical to the uninterrupted render. The Khronos validation layer reported zero warnings or errors with synchronization validation enabled. The fixture used single-sample synthetic geometry and Vulkan dynamic rendering. The game's EFB, hardware GPU drivers, multisampling and the placement of the guest overlay boundary still need validation. [Vulkan image copy](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdCopyImage.html) · [Vulkan synchronization examples](https://docs.vulkan.org/guide/latest/synchronization_examples.html)
+
+In the pinned backend, `VKTexture::CopyRectangleFromTexture` ends the active render pass and uses the color aspect for both images. `StateTracker::BeginRenderPass` resumes with the framebuffer's load pass. For a game capture, use the same scaled EFB rectangle for color and depth and allocate independent snapshots. The EFB resolve helpers can return live attachment pointers in single-sample mode. Use the existing color copy for RGBA8 and exercise a shader export to R32F for depth. Confirm the copy and resumed GX draw preserve viewport, scissor, color and depth at a tagged guest view boundary before adding temporal history. [Pinned Vulkan copy](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoBackends/Vulkan/VKTexture.cpp#L278-L319) · [Pinned render pass](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoBackends/Vulkan/StateTracker.cpp#L286-L330) · [Pinned EFB resolve](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/Source/Core/VideoCommon/FramebufferManager.cpp#L319-L380)
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |

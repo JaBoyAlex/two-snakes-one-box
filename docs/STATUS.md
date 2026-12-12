@@ -1071,4 +1071,6 @@ The offline GX audit decoded 60 Dock frames and 94 pursuit bootstrap captures. E
 
 The CPU motion reference passed 924 controlled point projections using those captured viewports at 1× and 2×. In 17 of 59 adjacent Dock pairs, at least one shared unique primitive signature moved to a different position in the draw list. Those results support using guest object and view identity to match moving geometry across frames. [Motion vector coordinates](GRAPHICS-INTEGRATION.md#checking-motion-vector-coordinates)
 
+A single-sample software Vulkan fixture confirmed that a pre-overlay snapshot can preserve matching color and depth at 1× and 2×. The cropped D32F copy and R32F shader export matched for all 2,293,760 pixel pairs across forward and reversed depth, and the final color and depth matched the uninterrupted render. The game capture still needs a verified guest view boundary and hardware testing. [Color and depth capture](GRAPHICS-INTEGRATION.md#checking-the-color-and-depth-capture)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
