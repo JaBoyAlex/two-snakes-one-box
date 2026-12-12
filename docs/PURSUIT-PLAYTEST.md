@@ -1120,3 +1120,18 @@ The private Direct3D 11 producer kept Cubeb output, the 119.88 Hz hidden composi
 The retirement runs restarted the optional stream repeatedly. The longest gap in the first run ended at a second retirement, and the longest gap in the repeat followed a restart by two originals. The repeat also missed cutscene pose capture entirely and failed that harness check. It still completed gameplay and the late-load measurements. All four runs preserved every original's source guest tick and replayed all 6,071 controller polls with zero interpreter fallback. All 20,797 Windows audio packets contained signal and had zero reported discontinuities, timestamp errors or gaps above 2 ms.
 
 The pursuit preview keeps recording when the gameplay guard holds extra output. These measurements identify a pacing regression in the retirement policy and leave the work inside the long original-frame gaps unattributed.
+
+#### Delaying capture restarts after gameplay pressure
+
+A private Direct3D 11 preview tested a longer delay for gameplay capture that had already retired. The first retry waits at least 1.6 guest seconds. A quick recurrence can extend the delay to 3.2 seconds. Normal-speed, scene and worker readiness checks still apply before capture resumes. The native fixture exercises the delay cap and resets after a room change or save-state restore.
+
+Two opposite-order pairs used the same private runner, a hidden Direct3D feature-level 10.0 compositor at 119.88 Hz, Cubeb and the same 1.31-second CPU workload from the earlier test. Both policies retired optional capture only after the cutscene returned to gameplay.
+
+| Trial | Game speed over seven guest seconds of load and recovery | Submissions per wall second over seven guest seconds | Longest original-frame interval over seven guest seconds | Gameplay capture retirements |
+| --- | ---: | ---: | ---: | ---: |
+| Existing retry | 94.38% | 77.66 | 63.30 ms | 11 |
+| Bounded retry delay | 100.00% | 93.85 | 66.28 ms | 1 |
+| Bounded retry delay, reverse order | 99.91% | 95.34 | 75.23 ms | 1 |
+| Existing retry, reverse order | 98.43% | 97.45 | 67.95 ms | 1 |
+
+The delayed captures resumed after 1.60–1.62 guest seconds. The existing policy resumed after 0.80–0.85 seconds. All four replays rendered poses in the cutscene, retained every original's source guest tick, reproduced all 6,071 controller polls and shut down with zero interpreter fallback. All 20,799 Windows audio packets contained signal with zero reported discontinuities, timestamp errors or valid timestamp gaps above 2 ms. The delayed policy protected game speed in both pairs. The longest original-frame gap grew in both pairs, and the reverse-order trial submitted fewer images with the delay. It remains an opt-in preview pending visible pacing tests and wider backend coverage.

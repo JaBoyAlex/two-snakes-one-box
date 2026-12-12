@@ -45,7 +45,7 @@ public:
       return event;
 
     m_entry_original = original;
-    m_cutscene_pressure_hold = 0;
+    m_pressure_hold = 0;
     ResetReadiness();
     if (event == Event::EnteredCutscene)
       m_phase = Phase::Cutscene;
@@ -62,7 +62,7 @@ public:
     m_room.Reset();
     m_phase = Phase::Waiting;
     m_restoring = true;
-    m_cutscene_pressure_hold = 0;
+    m_pressure_hold = 0;
     ResetReadiness();
   }
 
@@ -70,27 +70,24 @@ public:
 
   void HoldCutsceneAfterPressure(std::uint64_t guest_tick)
   {
-    if (m_phase != Phase::Cutscene)
-      return;
+    if (m_phase == Phase::Cutscene)
+      HoldAfterPressure(guest_tick, cutscene_hold);
+  }
 
-    constexpr std::uint64_t ticks_per_second = 486'000'000;
-    constexpr std::uint64_t initial_hold = 4 * ticks_per_second / 5;
-    const bool repeated = m_cutscene_pressure_hold && guest_tick >= m_cutscene_pressure_tick &&
-                          guest_tick - m_cutscene_pressure_tick <=
-                              m_cutscene_pressure_hold + 2 * ticks_per_second;
-    // Reopening a stream requires a fresh snapshot. Space retries when the cutscene
-    // becomes slow again soon after capture resumes.
-    m_cutscene_pressure_hold =
-        repeated ? std::min(2 * m_cutscene_pressure_hold, 4 * initial_hold) : initial_hold;
-    m_cutscene_pressure_tick = guest_tick;
+  void HoldGameplayAfterPressure(std::uint64_t guest_tick)
+  {
+    if (m_phase == Phase::GameplayAfterTransition)
+      HoldAfterPressure(guest_tick, 2 * cutscene_hold);
   }
 
   bool CanResumeCutsceneAt(std::uint64_t guest_tick) const
   {
-    return m_phase == Phase::Cutscene &&
-           (!m_cutscene_pressure_hold || (guest_tick >= m_cutscene_pressure_tick &&
-                                           guest_tick - m_cutscene_pressure_tick >=
-                                               m_cutscene_pressure_hold));
+    return m_phase == Phase::Cutscene && RestartDelayElapsed(guest_tick);
+  }
+
+  bool CanResumeGameplayAt(std::uint64_t guest_tick) const
+  {
+    return m_phase == Phase::GameplayAfterTransition && RestartDelayElapsed(guest_tick);
   }
 
   bool IsGameplay(std::string_view stage) const
@@ -133,6 +130,25 @@ public:
   }
 
 private:
+  static constexpr std::uint64_t ticks_per_second = 486'000'000;
+  static constexpr std::uint64_t cutscene_hold = 4 * ticks_per_second / 5;
+
+  void HoldAfterPressure(std::uint64_t guest_tick, std::uint64_t initial_hold)
+  {
+    const bool repeated = m_pressure_hold && guest_tick >= m_pressure_tick &&
+                          guest_tick - m_pressure_tick <= m_pressure_hold + 2 * ticks_per_second;
+    // Reopening a stream requires a fresh snapshot. Space retries when pressure
+    // returns soon after capture resumes.
+    m_pressure_hold = repeated ? std::min(2 * m_pressure_hold, 4 * cutscene_hold) : initial_hold;
+    m_pressure_tick = guest_tick;
+  }
+
+  bool RestartDelayElapsed(std::uint64_t guest_tick) const
+  {
+    return !m_pressure_hold || (guest_tick >= m_pressure_tick &&
+                               guest_tick - m_pressure_tick >= m_pressure_hold);
+  }
+
   void ResetReadiness()
   {
     m_previous_actor = 0;
@@ -146,8 +162,8 @@ private:
   std::uint32_t m_entry_original = 0;
   std::uint32_t m_previous_original = 0;
   std::uint32_t m_previous_actor = 0;
-  std::uint64_t m_cutscene_pressure_tick = 0;
-  std::uint64_t m_cutscene_pressure_hold = 0;
+  std::uint64_t m_pressure_tick = 0;
+  std::uint64_t m_pressure_hold = 0;
   bool m_previous_geometry = false;
   bool m_observed_absent_actor = false;
   bool m_restoring = false;

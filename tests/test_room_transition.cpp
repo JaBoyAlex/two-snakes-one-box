@@ -201,10 +201,53 @@ bool TestCutscenePressureBackoff()
   return capture.CanResumeCutsceneAt(500 * ticks_per_ms);
 }
 
+bool TestGameplayPressureBackoff()
+{
+  constexpr std::uint64_t ticks_per_ms = 486'000;
+  PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 10);
+  capture.HoldGameplayAfterPressure(100 * ticks_per_ms);
+  if (capture.CanResumeGameplayAt(100 * ticks_per_ms))
+    return false;
+  capture.ObserveStage("demo27b", 20);
+  capture.HoldCutsceneAfterPressure(200 * ticks_per_ms);
+  capture.ObserveStage("area27b", 30);
+  if (!capture.CanResumeGameplayAt(400 * ticks_per_ms))
+    return false;
+
+  capture.HoldGameplayAfterPressure(500 * ticks_per_ms);
+  if (capture.CanResumeGameplayAt(499 * ticks_per_ms) ||
+      capture.CanResumeGameplayAt(2099 * ticks_per_ms) ||
+      !capture.CanResumeGameplayAt(2100 * ticks_per_ms))
+    return false;
+
+  capture.HoldGameplayAfterPressure(2200 * ticks_per_ms);
+  if (capture.CanResumeGameplayAt(5399 * ticks_per_ms) ||
+      !capture.CanResumeGameplayAt(5400 * ticks_per_ms))
+    return false;
+  capture.HoldGameplayAfterPressure(5500 * ticks_per_ms);
+  if (!capture.CanResumeGameplayAt(8700 * ticks_per_ms))
+    return false;
+
+  capture.HoldGameplayAfterPressure(11000 * ticks_per_ms);
+  if (!capture.CanResumeGameplayAt(12600 * ticks_per_ms))
+    return false;
+  capture.HoldGameplayAfterPressure(12700 * ticks_per_ms);
+  capture.Restore();
+  capture.ObserveStage("area27b", 1);
+  if (!capture.CanResumeGameplayAt(100 * ticks_per_ms))
+    return false;
+
+  capture.HoldGameplayAfterPressure(200 * ticks_per_ms);
+  capture.ObserveStage("demo27b", 2);
+  return capture.CanResumeCutsceneAt(300 * ticks_per_ms);
+}
+
 int main()
 {
   if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
-      TestCutsceneCaptureReadinessAfterRestore() && TestCutscenePressureBackoff())
+      TestCutsceneCaptureReadinessAfterRestore() && TestCutscenePressureBackoff() &&
+      TestGameplayPressureBackoff())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);
   return 1;
