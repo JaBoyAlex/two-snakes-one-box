@@ -406,6 +406,41 @@ class PrepareTests(unittest.TestCase):
                 twin_snakes.play(args, self.root, second, None)
                 run.assert_called_once()
 
+    def test_play_routes_only_an_explicit_temporal_preview_to_the_vulkan_probe(self):
+        data = self.root
+        self.write_extraction(data / 'disc1')
+        (data / 'disc1.dll').write_bytes(b'linked output')
+        (data / 'link.complete').touch()
+        twin_snakes.atomic_json(data / 'prepared.json', {'discs': [
+            {'root': 'disc1', 'dol': 'disc1/sys/main.dol', 'module': 'disc1.dll',
+             'metadata': {'dol_sha256': self.disc.dol_sha256}},
+        ]})
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
+                               automation_dir=None, temporal_preview=None)
+        with patch.object(twin_snakes, 'run') as run:
+            twin_snakes.play(args, data, data, io.StringIO())
+            self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-run')
+            self.assertNotIn('--graphics', run.call_args.args[0])
+            self.assertFalse((data / 'logs/temporal-preview').exists())
+
+            args.temporal_preview = 'fsr'
+            with self.assertRaisesRegex(twin_snakes.SetupError, 'missing its FidelityFX Vulkan provider'):
+                twin_snakes.play(args, data, data, io.StringIO())
+            run.assert_called_once()
+
+            (data / 'amd_fidelityfx_vk.dll').touch()
+            for mode in ('fsr', 'dlss', 'dlaa'):
+                with self.subTest(mode=mode):
+                    args.temporal_preview = mode
+                    twin_snakes.play(args, data, data, io.StringIO())
+                    command = run.call_args.args[0]
+                    environment = run.call_args.kwargs['env']
+                    self.assertEqual(command[0].name, 'moderngekko-fsr-probe')
+                    self.assertEqual(command[command.index('--graphics') + 1], 'Vulkan')
+                    self.assertEqual(environment['TWIN_SNAKES_TEMPORAL_MODE'], mode)
+                    self.assertEqual(environment['TWIN_SNAKES_FSR_PROBE_LIVE'], '1')
+                    self.assertTrue(Path(environment['TWIN_SNAKES_FSR_PROBE_DIR']).is_dir())
+
     def test_performance_report_is_opt_in_and_excludes_raw_status(self):
         data = self.root
         self.write_extraction(data / 'disc1')
