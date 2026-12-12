@@ -1115,6 +1115,8 @@ The Windows package keeps the FXAA shader from pinned RecompCore and exposes it 
 
 At 1× internal resolution on the RTX 3060 Ti, renderer traces confirmed that the FXAA shader drew through both live toggles on Direct3D 11 forced to feature level 10.0, Vulkan and OpenGL. The tests drew 361, 355 and 350 frames, respectively, with zero interpreter fallback steps. The feature-level restriction checks the legacy API path. Frame-time cost on physical low-end hardware remains unmeasured.
 
+The Windows QA archive also launched through its normal Play entry point with llvmpipe as the only exposed Vulkan adapter. At 1× internal resolution and the original 486 MHz guest clock, the View menu applied On, Off and On while the guest advanced to 111 draws. The final FXAA choice persisted on shutdown. A companion diagnostic run reached 112 draws and recorded the FXAA shader pipeline on both enabled passes, with the default pipeline on both disabled passes. Both runners stopped normally with zero ordinary fallback steps.
+
 ## December 11 release checkpoint coverage
 
 The stable release gate uses targeted gameplay checkpoints on the exact package. With the local 0.1.0-dev.fxaa Windows package, a 1× offscreen Vulkan replay loaded the Disc 1 story door checkpoint, mounted Disc 2 through the story, and retained the 29,340-byte file table. The run advanced another 2,417 draws after the swap check in Tower A and wrote a new 24,640-byte memory-card save. A fresh Disc 2 process loaded that save, returned to story progress 209 and accepted movement input. Both card files matched byte for byte after restart. Both sessions exited normally with native dispatch and zero interpreter fallback steps.
