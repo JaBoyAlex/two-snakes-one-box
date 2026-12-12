@@ -660,3 +660,17 @@ Pausing optional capture on the same two cores raised matched-interval game spee
 The worker now observes the producer's exit signal while it waits for a replacement command stream. A separate test withheld that stream at the pursuit cutscene and stopped the game while the worker was waiting. The compositor drained all 2,087 selected originals. The worker confirmed that it observed the exit before receiving a replacement stream. Both consumers exited within 622.8 ms of the game.
 
 The full replay with the fix kept all 4,760 originals in order and all 6,071 recorded controller polls. The same worker handled eight captured streams through seven pressure retirements and the cutscene handoff. It resumed extra draws 133.35 ms after the room returned. The matched interval delivered 97.68 compositor submissions/s at 98.75% game speed, with a maximum submission gap of 41.92 ms. The worker and compositor exited within 415.6 ms of the game. The cut and return occurred five video fields later than in the control. Capture pausing remains opt-in because the two trials gave different pacing results.
+
+#### Avoiding unused Direct3D 11 pose transfers
+
+The Windows package replay used two available i5-11400 cores and measured worker and compositor CPU time for about 15 guest seconds starting three guest seconds after the pursuit room return. All runs used one Direct3D 11 feature-level 10.0 worker on the local RTX 3060 Ti, 1× resolution, a 119.88 Hz target and a hidden compositor. Audio output was disabled. The producer shared original frames on the GPU. The worker offered shared extra frames in the control, and the compositor used the CPU copy for all of those frames. The CPU-only runs omitted the worker's GPU offers.
+
+| Extra-frame transfer | Worker CPU time | Compositor CPU time | Game speed | Compositor submissions/s | Longest source gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CPU transfer with duplicate GPU offers | 5.17 s | 0.94 s | 80.68% | 53.73 | 100.14 ms |
+| CPU transfer only | 4.05 s | 1.05 s | 98.54% | 96.18 | 40.26 ms |
+| CPU transfer only with unused pose pool omitted | 4.36 s | 1.14 s | 100.39% | 102.97 | 46.78 ms |
+
+All three runs kept every selected original in order, replayed all 6,071 controller polls and shut down with zero interpreter fallback steps. The control and the pool-skip run matched both transition ticks. The other CPU-only run differed by one video field at the cut and 34 at the return. Over the longer interval ending at 162.5 billion guest ticks, the two CPU-only runs delivered 98.57 and 92.62 submissions/s at 98.77% and 97.04% game speed. The earlier CPU-only trial had lower sustained game speed than its control. The pacing benefit varies across trials, so CPU-only transfer remains a preview option.
+
+The private compositor skips the unused shared pose pool in CPU-only mode while keeping the original-frame pool. At 1× this omits twelve 512×448 RGBA textures, or 10.5 MiB of texture payload. A Direct3D 11 feature-level 10.0 fixture imported all six original textures with the pose pool disabled. All 12 originals and 22 supplemental submissions matched the control's image digests and guest ticks. The pool-skip gameplay replay submitted all 4,818 originals through the GPU transfer path.
