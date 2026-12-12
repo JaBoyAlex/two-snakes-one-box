@@ -271,10 +271,10 @@ index 42a5f0c87d..d42b379f2b 100644
        platform->ToggleControllerPort();
 diff --git a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
 new file mode 100644
-index 0000000000..38f64f08c7
+index 0000000000..1716a6e3f8
 --- /dev/null
 +++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
-@@ -0,0 +1,528 @@
+@@ -0,0 +1,532 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -519,6 +519,10 @@ index 0000000000..38f64f08c7
 +        bind("C-Stick/Right", "Axis X+");
 +        bind("Triggers/L", "Q");
 +        bind("Triggers/R", "F");
++        bind("D-Pad/Up", "UP");
++        bind("D-Pad/Down", "DOWN");
++        bind("D-Pad/Left", "LEFT");
++        bind("D-Pad/Right", "RIGHT");
 +      }
 +    }
 +    else if (layout == GAMEPAD)
