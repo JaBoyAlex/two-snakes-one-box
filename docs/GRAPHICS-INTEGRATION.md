@@ -217,6 +217,12 @@ A separate Dock run applied a scripted steering input through the game's automat
 
 The earlier Heliport steering run took the original display path for all 229 sampled frames because a full-size guest EFB texture copy interrupted the auxiliary scene. It completed with zero ordinary fallback steps or validation warnings or errors. The feedback fix below covers this copy pattern.
 
+#### Checking motion on the moving character
+
+In the RTX 3060 Ti Dock steering capture, the camera moved less than 0.001 guest units between the first two DLSS frames. A polygon inside Snake’s visible silhouette contained 3,587 valid vectors of at least 0.1 input pixels across 4,650 sampled pixels. Their median displacement was 2.68 input pixels. The adjacent floor and door sample contained 6,600 valid vectors and zero displacements at that threshold.
+
+With both samples corrected for projection jitter, warping the previous scene with the exported vectors reduced average RGB error inside that moving region from 7.56 to 3.27 levels per channel. Reversing the vectors raised it to 10.37. The stationary sample stayed at 1.17 RGB levels. HUD composition changed zero pixels in the scaled silhouette across the three frames, and each headless blit matched its corresponding composite. This measures vector direction and alignment on the sampled movement. Longer physical-display comparisons are still needed to evaluate ghosting.
+
 ### Preserving Heliport texture feedback
 
 The Heliport replay issued two 512 × 448 EFB-to-texture copies after 326 mirrored indexed draws. The opt-in renderer uses the game's copy shader to mirror these RGBA8 and RGB565 copies from the jittered scene, then binds the mirrored textures for auxiliary draws. The original renderer still uses the original copies. Unsupported copy shapes and modes, a failed auxiliary copy, and sampling through an overlapping texture-cache entry fall back to the original frame.
@@ -236,6 +242,12 @@ The Vulkan HUD mirror derives its viewport, clip rectangle, source depth and alp
 On the RTX 3060 Ti, a private FSR Native AA fixture and the tracked 2× FSR build each presented three live Dock composites. Per frame, HUD draws changed depth at 12,480 pixels at 512 × 448 and at 49,920 pixels at 1,024 × 896. Both runs exactly preserved the seeded depth and alpha, and every headless blit matched its filtered composite. All six original copies and the three 2× presented images matched their corresponding hardware reference byte for byte. The 1× and 2× runs completed seven and eleven original display copies, respectively. Both reported zero Vulkan validation warnings or errors and zero ordinary fallback steps.
 
 A repeat of the tracked 2× build on llvmpipe reproduced the same HUD pixel counts and blit comparisons. Two original copies were byte-identical to no-FSR, and the third differed by one level in 71 RGB channel bytes. The later live DLAA run also exercises the same native-size compositor.
+
+### Previewing consecutive temporal frames in a window
+
+The opt-in preview keeps the calibrated color, depth, motion and HUD passes and skips their synchronous image exports. It continues presenting temporal output while the Dock or Heliport meets the same admission checks. Temporary motion, depth-conversion and HUD pipelines now remain live through completion of the recorded Vulkan work. Camera discontinuities still invalidate temporal history and the queued alternate display surfaces.
+
+The corrected Windows replay used llvmpipe on an isolated desktop while timing work used the RTX. The separate capture mode continued to export its three samples. Continuous preview and visible image quality still need validation on the discrete GPU for FSR, DLSS and DLAA. [Launch instructions](BUILDING.md#windows-vulkan-fsr-probe) · [Windows replay measurements](STATUS.md#december-12-windowed-temporal-playback)
 
 ## Reflex and input latency
 
