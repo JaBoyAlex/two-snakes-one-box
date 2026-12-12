@@ -1299,6 +1299,8 @@ The Windows launcher accepts `--temporal-preview` with a separately built runtim
 
 FSR presented original copies in the elevator cutscene and selected four 1,024 × 896 composites after loading Heliport gameplay. The run reached 266 presents. DLSS and DLAA each detected the unsupported software adapter, used the original display path and reached 44 and 31 presents. All three runs exited normally with native dispatch and zero ordinary fallback steps. The RTX rendering measurements above used the probe directly. Hardware checks through Windows Play remain open. [Windows Play preview](BUILDING.md#starting-a-temporal-preview-from-windows-play)
 
+The full staged Windows package repeated the Heliport FSR check on llvmpipe. It selected 11 1,024 × 896 composites over 36 presents and exited with 812,109 native dispatches and zero ordinary fallback steps. All 11,578 indexed package files matched their digests.
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
