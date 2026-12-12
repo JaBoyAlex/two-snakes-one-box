@@ -582,7 +582,9 @@ def play(args, runtime, data, log):
         config.write_text(DEFAULT_PLAYER_CONFIG, encoding='utf-8')
     config_text = config.read_text(encoding='utf-8-sig', errors='replace')
     player_settings = read_player_settings(config_text)
-    command = [tool(runtime, 'moderngekko-run'), '--game', data / entry['root'],
+    preview = getattr(args, 'temporal_preview', None)
+    runner = tool(runtime, 'moderngekko-fsr-probe' if preview else 'moderngekko-run')
+    command = [runner, '--game', data / entry['root'],
                '--module', data / entry['module'], '--user-dir', user,
                '--title', 'Twin Snakes Recomp']
     if player_settings.get('native_mods', '').lower() in {'0', 'false', 'off'}:
@@ -594,6 +596,15 @@ def play(args, runtime, data, log):
     if args.automation_dir:
         command += ['--automation-dir', args.automation_dir.resolve()]
     env = os.environ.copy()
+    if preview:
+        if not (runtime / 'amd_fidelityfx_vk.dll').is_file():
+            raise SetupError('The temporal runtime is missing its FidelityFX Vulkan provider. '
+                             'Build the preview as described in docs/BUILDING.md.')
+        output = data / 'logs/temporal-preview'
+        output.mkdir(parents=True, exist_ok=True)
+        command += ['--graphics', 'Vulkan']
+        env.update(TWIN_SNAKES_FSR_PROBE_DIR=str(output), TWIN_SNAKES_FSR_PROBE_LIVE='1',
+                   TWIN_SNAKES_TEMPORAL_MODE=preview)
     env['TWIN_SNAKES_PROMPT_STYLE'] = player_settings.get('prompt_style', 'auto').lower()
     env.pop('MODERNGEKKO_ALTERNATE_DISC', None)
     env.pop('STATICRECOMP_PROFILE_FALLBACK_RANGES', None)
@@ -621,6 +632,8 @@ def play(args, runtime, data, log):
         if not settings.pop('enabled'):
             run(command, log, code=25, env=env, runtime_diagnostics=True, presence_id=presence_id)
             return
+        if preview:
+            settings.update(requested_backend='Vulkan', requested_temporal_preview=preview)
 
         core_settings = performance_report.requested_core_settings(user / 'Config/Dolphin.ini')
         if core_settings:
@@ -680,6 +693,8 @@ def main():
     parser.add_argument('--disc2', type=Path)
     parser.add_argument('--data', type=Path)
     parser.add_argument('--runtime', type=Path)
+    parser.add_argument('--temporal-preview', choices=['fsr', 'dlss', 'dlaa'],
+                        help='Play with a locally built Windows Vulkan temporal runtime')
     parser.add_argument('--boot-disc', type=int, choices=[1, 2], default=1)
     parser.add_argument('--allow-interpreter', action='store_true', help='Diagnostic fallback; not proof of native execution')
     parser.add_argument('--headless', action='store_true')
@@ -691,6 +706,9 @@ def main():
         parser.error('Use player settings separately from disc setup and inspection')
     if configuring_presence and (args.settings or args.user_content):
         parser.error('Use Discord setup separately from other player settings')
+    if args.temporal_preview and (os.name != 'nt' or args.prepare or args.inspect or args.settings
+                                 or args.user_content or configuring_presence):
+        parser.error('--temporal-preview is available when playing on Windows')
     if args.experimental_rel and not args.prepare:
         parser.error('--experimental-rel requires --prepare')
     data = (args.data or default_data()).resolve()

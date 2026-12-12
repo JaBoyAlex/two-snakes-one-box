@@ -1293,6 +1293,12 @@ The ground-floor checkpoint accepted scripted controller input and produced 69 F
 
 All 72 source tests and the RecompLauncher schema passed. The ordinary Windows QA archive matched all 11,578 indexed hashes and the original normal runner. The merge dry run against stability commit `ff39f07` passed 73 tests and the manifest and source allowlist checks.
 
+## December 12 Windows Play temporal previews
+
+The Windows launcher accepts `--temporal-preview` with a separately built runtime. Three private Windows Play runs used the new option on llvmpipe. All three selected Vulkan despite the saved Direct3D 11 preference and ran at the original 486 MHz guest clock.
+
+FSR presented original copies in the elevator cutscene and selected four 1,024 × 896 composites after loading Heliport gameplay. The run reached 266 presents. DLSS and DLAA each detected the unsupported software adapter, used the original display path and reached 44 and 31 presents. All three runs exited normally with native dispatch and zero ordinary fallback steps. The RTX rendering measurements above used the probe directly. Hardware checks through Windows Play remain open. [Windows Play preview](BUILDING.md#starting-a-temporal-preview-from-windows-play)
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
