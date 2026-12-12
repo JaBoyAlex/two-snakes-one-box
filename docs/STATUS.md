@@ -1027,6 +1027,12 @@ In two isolated Vulkan smoke runs through the Windows package, Disc 1 advanced 3
 
 Discord IPC passed a local Windows named-pipe exchange for handshake, activity and cleanup. Verification with a registered Discord application and desktop client, visual verification of controller prompts and third-party texture packs, and playthrough tests with mods remain open. The development build has no release approval.
 
+### Ultrawide output and 2D proportions
+
+The packaged-source Vulkan runner on an RTX 3060 Ti used the same screen-fit settings as RecompLauncher and captured Heliport gameplay, the Codec frequency menu and the elevator cutscene through the Windows presenter. The 16:9, 21:9 and 32:9 client and swapchain sizes were 576 × 324, 756 × 324 and 1,152 × 324, respectively. The wider gameplay and cutscene frames showed more 3D scene at the sides. All three runs shut down normally with 150–162 presents, at least 12 million native dispatches and zero ordinary fallback steps.
+
+The Codec panel's horizontal border at output row 133 measured 202, 264 and 402 pixels across the three ratios at the same 324-pixel output height. The gameplay radar also stretched. The visible elevator credit text measured 151, 199 and 304 pixels across under the same sampling threshold. The captures came from windows on an inactive desktop. The current presets need 2D proportion correction, and the title menu and prerecorded movies still need coverage.
+
 ## December 11 FXAA compatibility
 
 The Windows package keeps the FXAA shader from pinned RecompCore and exposes it in the Windows View menu and RecompLauncher Video settings. A packaged Vulkan run drew 352 frames while switching FXAA on and off, saved the final setting and shut down with native dispatch and zero interpreter fallback steps.
