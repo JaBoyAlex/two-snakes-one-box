@@ -1,6 +1,7 @@
 #include "../src/pose_frame_schedule.h"
 
 #include <cstdint>
+#include <optional>
 
 #ifdef _WIN32
 #include "../src/windows_monitor_refresh.h"
@@ -218,6 +219,44 @@ constexpr bool PreservesLowerCadencesWithOrdinaryRepeatedFields()
   return true;
 }
 
+constexpr bool HoldsBurstsOfMissedOriginalsWithoutChangingOriginalSlots()
+{
+  PoseFrameSchedule schedule({165'000, 40'000, false, false, false});
+  PoseFrameSchedule control({165'000, 40'000, false, false, false});
+  constexpr std::uint64_t field_us = 16'683;
+  constexpr auto field_ticks = field_us * 486;
+  for (const unsigned field : {0u, 1u, 2u, 4u, 7u, 8u, 10u})
+  {
+    const bool missed_update = field == 4 || field == 7 || field == 10;
+    const auto repeated = missed_update ? std::optional{(field - 1) * field_ticks} : std::nullopt;
+    const auto plan = schedule.Plan(field * field_us, field * field_ticks, false, repeated);
+    const auto original = control.Plan(field * field_us, field * field_ticks, false);
+    if (plan.slot != original.slot || plan.HoldsRepeatedOriginal() != missed_update ||
+        (missed_update && (!plan.Excludes(1) || !plan.Excludes(2))))
+      return false;
+  }
+  return true;
+}
+
+constexpr bool LearnsALowerCadenceAfterConsecutiveRepeatedFields()
+{
+  PoseFrameSchedule schedule({165'000, 40'000, false, false, false});
+  constexpr std::uint64_t field_us = 16'683;
+  constexpr auto field_ticks = field_us * 486;
+  for (const unsigned field : {0u, 1u, 2u})
+    schedule.Plan(field * field_us, field * field_ticks, false);
+
+  for (const unsigned field : {4u, 6u, 8u, 10u})
+  {
+    const auto plan = schedule.Plan(field * field_us, field * field_ticks, false,
+                                    (field - 1) * field_ticks);
+    if (plan.HoldsRepeatedOriginal() != (field <= 6) || plan.Excludes(2) != (field <= 6))
+      return false;
+  }
+  const auto missed = schedule.Plan(13 * field_us, 13 * field_ticks, false, 12 * field_ticks);
+  return missed.HoldsRepeatedOriginal() && missed.Excludes(1) && missed.Excludes(2);
+}
+
 static_assert(PlansExtraLanesAndStartsFreshAfterLoad());
 static_assert(HoldsWorkerLanesUnderPressure());
 static_assert(ReservesOnePoseForTwoAvailableSlots());
@@ -225,6 +264,8 @@ static_assert(UsesMidpointsAtMixedRefreshRate(144'000));
 static_assert(UsesMidpointsAtMixedRefreshRate(165'000));
 static_assert(HoldsAnOriginalRepeatedAtTheExpectedCadence());
 static_assert(PreservesLowerCadencesWithOrdinaryRepeatedFields());
+static_assert(HoldsBurstsOfMissedOriginalsWithoutChangingOriginalSlots());
+static_assert(LearnsALowerCadenceAfterConsecutiveRepeatedFields());
 
 int main()
 {

@@ -115,8 +115,18 @@ public:
       flags = (flags & PoseFramePlan::SlowGuest) | PoseFramePlan::ExtraLanes |
               PoseFramePlan::RepeatedOriginal;
 
+    // Keep the known cadence through missed updates until two intervals establish a new one.
     const auto cadence_change = std::max(gap, m_previous_gap) - std::min(gap, m_previous_gap);
-    m_expected_gap = gap && m_previous_gap && cadence_change <= cadence_tolerance_ticks ? gap : 0;
+    if (gap && m_previous_gap && cadence_change <= cadence_tolerance_ticks)
+    {
+      m_expected_gap = gap;
+    }
+    else if (!missed_original)
+    {
+      const auto expected_change = std::max(gap, m_expected_gap) - std::min(gap, m_expected_gap);
+      if (!gap || expected_change > cadence_tolerance_ticks)
+        m_expected_gap = 0;
+    }
     m_previous_gap = gap;
 
     m_previous_projected_us = projected_us;
