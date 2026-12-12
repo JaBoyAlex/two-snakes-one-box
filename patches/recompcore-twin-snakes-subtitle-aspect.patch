@@ -1,0 +1,67 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+index f652364..fad3840 100644
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -112,21 +112,28 @@ bool IsTwinSnakesRadarBorder(VertexShaderManager& shader, const PortableVertexDe
+          std::abs(bounds->bottom - 133.25f) < tolerance;
+ }
+ 
+-bool IsTwinSnakesCutsceneCredit(VertexShaderManager& shader, const PortableVertexDeclaration& format,
+-                               const u8* end, u32 count)
++bool IsTwinSnakesCutsceneOverlay(VertexShaderManager& shader,
++                                const PortableVertexDeclaration& format, const u8* end, u32 count)
+ {
+-  // The credits use a single textured quad after the paired letterbox bars.
+-  if (!VertexLoaderManager::SawTwinSnakesCutsceneMask() || count != 4 ||
+-      bpmem.blendmode.hex != 0x0004a9 || bpmem.zmode.hex != 0x00000f ||
++  if (!VertexLoaderManager::SawTwinSnakesCutsceneMask() || bpmem.zmode.hex != 0x00000f ||
+       bpmem.scissorTL.hex != 0x156156 || bpmem.scissorBR.hex != 0x355315 ||
+       bpmem.genMode.numtexgens != 1 || bpmem.genMode.numtevstages != 0)
+     return false;
+ 
+-  // Leave full-frame fades and effects in the original widescreen viewport.
++  // Credits use a single quad. Subtitles use four offset outline quads and one text quad.
++  const bool credit = bpmem.blendmode.hex == 0x0004a9 && count == 4;
++  const bool subtitle = bpmem.blendmode.hex == 0x0004ad && (count == 4 || count == 16);
++  if (!credit && !subtitle)
++    return false;
++
+   const auto bounds = GetTwinSnakesDrawBounds(shader, format, end, count);
+-  return bounds && bounds->left > 0.f && bounds->right < 512.f &&
+-         bounds->top > 0.f && bounds->bottom < 448.f &&
+-         bounds->left < bounds->right && bounds->top < bounds->bottom;
++  if (!bounds || bounds->left <= 0.f || bounds->right >= 512.f ||
++      bounds->top <= 0.f || bounds->bottom >= 448.f ||
++      bounds->left >= bounds->right || bounds->top >= bounds->bottom)
++    return false;
++
++  // Subtitle draws stay in the lower letterbox area in the original projection.
++  return !subtitle || bounds->top >= 352.f;
+ }
+ 
+ void SetTwinSnakesOverlayViewport(float anchor_x, bool clip_radar, float scale)
+@@ -779,19 +786,19 @@ void VertexManagerBase::Flush()
+         const bool radar_border =
+             can_adjust_overlay && !radar_contents &&
+             IsTwinSnakesRadarBorder(vertex_shader_manager, declaration, m_cur_buffer_pointer, vertices);
+-        const bool cutscene_credit =
++        const bool cutscene_overlay =
+             can_adjust_overlay && !radar_contents && !radar_border &&
+-            IsTwinSnakesCutsceneCredit(vertex_shader_manager, declaration, m_cur_buffer_pointer,
+-                                      vertices);
++            IsTwinSnakesCutsceneOverlay(vertex_shader_manager, declaration, m_cur_buffer_pointer,
++                                        vertices);
+         if (radar_contents || radar_border)
+           SetTwinSnakesOverlayViewport(496.f, radar_contents, overlay_scale);
+-        else if (cutscene_credit)
++        else if (cutscene_overlay)
+           SetTwinSnakesOverlayViewport(256.f, false, overlay_scale);
+ 
+         RenderDrawCall(pixel_shader_manager, geometry_shader_manager, custom_pixel_shader_contents,
+                        custom_pixel_shader_uniforms, m_current_primitive_type, pipeline_object);
+ 
+-        if (radar_contents || radar_border || cutscene_credit)
++        if (radar_contents || radar_border || cutscene_overlay)
+         {
+           BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), bpmem.scissorTL,
+                                             bpmem.scissorBR, bpmem.scissorOffset, xfmem.viewport);

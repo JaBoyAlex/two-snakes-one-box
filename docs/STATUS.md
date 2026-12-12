@@ -1063,6 +1063,10 @@ The private Windows archive for the cutscene correction passed its checksum and 
 
 The merge dry run against the stability branch at `bc51855` was conflict-free. The resulting source tree passed all 73 tests and the RecompLauncher manifest schema.
 
+The Ocelot introduction exposed separate draws for the subtitle text and its outline. The renderer now centers both draws in the original display area. In 324-pixel-high Vulkan windows, the first line measured 281, 287 and 286 pixels at 16:9, 21:9 and 32:9, compared with 285 pixels at original aspect. The previous 32:9 build measured 779 pixels. All 29 paired 32:9 presentations matched pixel for pixel outside the subtitle area. The 32:9 Full height sample retained the subtitle and outline over the extended floor picture. The corrected 1× runs completed 39–53 presents with zero ordinary fallback steps on llvmpipe.
+
+At 32:9 and 1× internal resolution, the subtitle crop contained 1,040 bright pixels compared with 1,262 at original aspect. Forcing linear texture filtering produced the same subtitle pixels. The private Windows QA archive matched the tested runtime and passed its checksum and all 11,578 indexed file hashes.
+
 ## December 11 FXAA compatibility
 
 The Windows package keeps the FXAA shader from pinned RecompCore and exposes it in the Windows View menu and RecompLauncher Video settings. A packaged Vulkan run drew 352 frames while switching FXAA on and off, saved the final setting and shut down with native dispatch and zero interpreter fallback steps.
