@@ -1053,7 +1053,11 @@ Independent Windows checks on the same ZIP completed fresh Easy Setup in 73.2 se
 
 The elevator credit correction narrows the textured credit quad around the center of the original picture. In 324-pixel-high Vulkan windows, the first credit measured 116 pixels wide at 16:9 and 115 pixels at both 21:9 and 32:9. The previous 32:9 runtime measured 314 pixels on the same credit. All 69 paired 32:9 frames matched pixel for pixel outside the credit region, including the letterbox and the widened scene. The three corrected runs completed 93–95 presents with zero ordinary fallback steps. These checks used llvmpipe on one idle-priority logical processor while stability testing used the RTX. Subtitles, later credits, and other HUD overlays still need wider coverage.
 
+At the same guest tick, Original aspect rendered a 116-pixel credit inside a 422 × 324 picture. With 32:9 output and Full height enabled, the credit measured 115 pixels wide and the visible scene extended from rows 23–254 to all 324 rows. Both modes completed 94 presents with zero ordinary fallback steps.
+
 The private Windows archive for the cutscene correction passed its checksum and all 11,578 indexed file hashes. Its runtime matched the replayed binary. All 72 source tests, the RecompLauncher manifest schema and the 215-file publication allowlist passed. The 104 renderer patches reproduced the compiled credit sources and accepted the optional FSR, DLSS and Reflex overlays.
+
+The merge dry run against the stability branch at `bc51855` was conflict-free. The resulting source tree passed all 73 tests and the RecompLauncher manifest schema.
 
 ## December 11 FXAA compatibility
 
