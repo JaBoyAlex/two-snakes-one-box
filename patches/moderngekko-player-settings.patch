@@ -1,0 +1,51 @@
+diff --git a/tools/moderngekko_run.cpp b/tools/moderngekko_run.cpp
+index 17824ee..d6cd1a4 100644
+--- a/tools/moderngekko_run.cpp
++++ b/tools/moderngekko_run.cpp
+@@ -40,6 +40,9 @@
+ #include <windows.h>
+ 
+ #include "VideoBackends/D3D/VideoBackend.h"
++#ifdef MODERNGEKKO_GAMECUBE_CONTROLLERS
++#include "DolphinNoGUI/TwinSnakesControlsWin32.h"
++#endif
+ #endif
+ 
+ namespace {
+@@ -193,6 +196,9 @@ int RunMain(int argc, char **argv) {
+ #endif
+   std::filesystem::path module_path;
+   bool use_default_mods = true;
++#if defined(_WIN32) && defined(MODERNGEKKO_GAMECUBE_CONTROLLERS)
++  bool player_settings = false;
++#endif
+   std::optional<moderngekko::frontend::NetplayRole> netplay_role;
+   std::string netplay_address;
+   std::optional<std::uint16_t> netplay_port;
+@@ -236,6 +242,10 @@ int RunMain(int argc, char **argv) {
+       config.mod_directories.emplace_back(value("--mods"));
+     else if (arg == "--no-mods")
+       use_default_mods = false;
++#if defined(_WIN32) && defined(MODERNGEKKO_GAMECUBE_CONTROLLERS)
++    else if (arg == "--player-settings")
++      player_settings = true;
++#endif
+     else if (arg == "-X11" || arg == "--x11")
+       config.window_system = moderngekko::WindowSystem::X11;
+     else if (arg == "--wayland")
+@@ -290,6 +300,15 @@ int RunMain(int argc, char **argv) {
+       return 2;
+     }
+   }
++#if defined(_WIN32) && defined(MODERNGEKKO_GAMECUBE_CONTROLLERS)
++  if (player_settings) {
++    UICommon::SetUserDirectory(PathToString(config.user_directory));
++    UICommon::Init();
++    const INT_PTR result = TwinSnakes::ControlsDialog::Show(nullptr, true);
++    UICommon::Shutdown();
++    return result == -1 ? 2 : 0;
++  }
++#endif
+   if (config.game_root.empty())
+     config.game_root =
+         ReadDefaultGame(config.user_directory, executable_directory);

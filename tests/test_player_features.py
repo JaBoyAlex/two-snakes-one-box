@@ -1,0 +1,117 @@
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+import unittest
+import uuid
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
+import discord_presence
+import twin_snakes
+
+
+class DiscordPresenceTests(unittest.TestCase):
+    def test_configuration_requires_opt_in_and_valid_application(self):
+        with TemporaryDirectory() as base:
+            config = Path(base) / 'user/config.ini'
+            config.parent.mkdir()
+            config.write_text('# saved settings\nresolution=2560x1440\n', encoding='utf-8')
+
+            with self.assertRaises(twin_snakes.SetupError):
+                twin_snakes.configure_presence(config, client_id=None, enabled=True)
+            with self.assertRaises(twin_snakes.SetupError):
+                twin_snakes.configure_presence(config, client_id='not-an-id', enabled=None)
+
+            client_id = '123456789012345678'
+            twin_snakes.configure_presence(config, client_id=client_id, enabled=None)
+            self.assertIsNone(discord_presence.application_id(twin_snakes.read_player_settings(
+                config.read_text(encoding='utf-8'))))
+            twin_snakes.configure_presence(config, client_id=None, enabled=True)
+            text = config.read_text(encoding='utf-8')
+            self.assertIn('# saved settings\nresolution=2560x1440\n', text)
+            self.assertEqual(discord_presence.application_id(twin_snakes.read_player_settings(text)),
+                             client_id)
+            twin_snakes.configure_presence(config, client_id=None, enabled=False)
+            self.assertIsNone(discord_presence.application_id(twin_snakes.read_player_settings(
+                config.read_text(encoding='utf-8'))))
+
+    def test_first_run_discord_setup_seeds_playable_defaults(self):
+        with TemporaryDirectory() as base:
+            config = Path(base) / 'user/config.ini'
+            twin_snakes.configure_presence(config, client_id='123456789012345678', enabled=True)
+            settings = twin_snakes.read_player_settings(config.read_text(encoding='utf-8'))
+            self.assertEqual(settings['resolution'], '640x528')
+            self.assertEqual(settings['backend'], 'Vulkan')
+            self.assertEqual(discord_presence.application_id(settings), '123456789012345678')
+
+    def test_ipc_waits_for_ready_echoes_ping_and_clears_activity(self):
+        class Pipe:
+            def __init__(self):
+                self.writes = []
+
+            def write(self, data):
+                self.writes.append(data)
+                return len(data)
+
+        ping = struct.pack('<II', 3, 4) + b'ping'
+        ready = discord_presence.packet(1, {'evt': 'READY'})
+        chunks = iter([ready[:9], ready[9:] + ping])
+        stop = Event()
+
+        def read(_pipe):
+            data = next(chunks)
+            if data.endswith(ping):
+                stop.set()
+            return data
+
+        pipe = Pipe()
+        activity = {'details': 'Playing The Twin Snakes'}
+        with patch.object(discord_presence, 'read_available', side_effect=read):
+            discord_presence.publish(pipe, '123456789012345678', 42, activity, stop)
+
+        frames = list(discord_presence.read_frames(bytearray(b''.join(pipe.writes))))
+        self.assertEqual([opcode for opcode, _ in frames], [0, 1, 4, 1])
+        self.assertEqual(json.loads(frames[0][1]), {'v': 1, 'client_id': '123456789012345678'})
+        self.assertEqual(json.loads(frames[1][1])['args'], {'pid': 42, 'activity': activity})
+        self.assertEqual(frames[2][1], b'ping')
+        self.assertEqual(json.loads(frames[3][1])['args'], {'pid': 42, 'activity': None})
+
+
+    @unittest.skipUnless(os.name == 'nt', 'requires Windows named pipes')
+    def test_windows_named_pipe_handshake_and_activity(self):
+        from multiprocessing.connection import Listener
+
+        path = fr'\\.\pipe\two-snakes-test-{uuid.uuid4().hex}'
+        received = []
+
+        def messages(pipe):
+            with open(path, 'r+b', buffering=0) as connection:
+                discord_presence.publish(connection, '123456789012345678', 42,
+                                         {'details': 'Fixture session'}, pipe)
+
+        stop = Event()
+        with Listener(path, family='AF_PIPE') as listener:
+            client = Thread(target=messages, args=(stop,), daemon=True)
+            client.start()
+            with listener.accept() as server:
+                self.assertTrue(server.poll(5), 'IPC handshake timed out')
+                received.extend(discord_presence.read_frames(bytearray(server.recv_bytes())))
+                server.send_bytes(discord_presence.packet(1, {'evt': 'READY'}))
+                self.assertTrue(server.poll(5), 'IPC activity timed out')
+                received.extend(discord_presence.read_frames(bytearray(server.recv_bytes())))
+                stop.set()
+                self.assertTrue(server.poll(5), 'IPC clear timed out')
+                received.extend(discord_presence.read_frames(bytearray(server.recv_bytes())))
+            client.join(timeout=1)
+        self.assertFalse(client.is_alive())
+        self.assertEqual([opcode for opcode, _ in received], [0, 1, 1])
+        self.assertEqual(json.loads(received[1][1])['args']['activity'], {'details': 'Fixture session'})
+        self.assertIsNone(json.loads(received[2][1])['args']['activity'])
+
+
+if __name__ == '__main__':
+    unittest.main()

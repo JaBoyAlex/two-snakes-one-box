@@ -191,6 +191,7 @@ def main():
             'moderngekko-d3d-shader-seed-feature-level.patch',
             'moderngekko-automation-restore-clock.patch',
             'moderngekko-automation-state-generation.patch',
+            'moderngekko-player-settings.patch',
         )),
         (source / 'vendor/dolphin', (
             'recompcore-twin-snakes-codec-shortcut.patch',
@@ -266,6 +267,7 @@ def main():
             'recompcore-windows-fst-rename-retry.patch',
             'recompcore-twin-snakes-xfb-compatibility.patch',
             'recompcore-llvm-region-check.patch',
+            'recompcore-twin-snakes-player-features.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
             'dolrecomp-win64-llvm-returns.patch',

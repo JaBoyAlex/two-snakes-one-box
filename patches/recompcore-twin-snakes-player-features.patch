@@ -1,0 +1,1109 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+index f05ef4e296..f5b5b6ab31 100644
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -4,7 +4,9 @@
+ #include "Core/HW/GCPad.h"
+ 
+ #include <algorithm>
++#include <array>
+ #include <cstdio>
++#include <cstdlib>
+ #include <string>
+ #include <utility>
+ 
+@@ -32,6 +34,19 @@ void SetAutoGamepadEnabled(bool enabled)
+   s_auto_gamepad_enabled = enabled;
+ }
+ 
++std::string PortOneConfigPath()
++{
++  return File::GetUserPath(D_CONFIG_IDX) + "GCPadNew.ini";
++}
++
++bool IsAutomaticPortOne(const Common::IniFile& config)
++{
++  const auto* primary = config.GetSection("GCPad1");
++  bool automatic = false;
++  return !primary || primary->GetValues().empty() ||
++         (primary->Get("TwinSnakesAuto", &automatic) && automatic);
++}
++
+ static void UpdateDefaultGamepad(bool reloaded)
+ {
+   if (!s_auto_gamepad_enabled)
+@@ -42,7 +57,7 @@ static void UpdateDefaultGamepad(bool reloaded)
+     return;
+ 
+   auto* pad = s_config.GetController(0);
+-  const std::string config_path = File::GetUserPath(D_CONFIG_IDX) + "GCPadNew.ini";
++  const std::string config_path = PortOneConfigPath();
+   if (File::Exists(config_path) && File::GetSize(config_path) != 0)
+   {
+     Common::IniFile config;
+@@ -50,8 +65,7 @@ static void UpdateDefaultGamepad(bool reloaded)
+       return;
+ 
+     // A saved mapping for a different port leaves port 1 available for automatic assignment.
+-    const auto* primary = config.GetSection(pad->GetName());
+-    if (primary && !primary->GetValues().empty())
++    if (!IsAutomaticPortOne(config))
+       return;
+   }
+ 
+@@ -73,8 +87,16 @@ static void UpdateDefaultGamepad(bool reloaded)
+     return;
+   }
+ 
++  auto mapping = MakeSDLProfile(**device, true);
++  pad->LoadConfig(&mapping);
++  pad->UpdateReferences(g_controller_interface);
++  std::fprintf(stderr, "[input] Port 1: %s\n", (*device)->GetQualifiedName().c_str());
++}
++
++Common::IniFile::Section MakeSDLProfile(const ciface::Core::Device& device, bool codec_shortcut)
++{
+   Common::IniFile::Section mapping;
+-  mapping.Set("Device", (*device)->GetQualifiedName());
++  mapping.Set("Device", device.GetQualifiedName());
+   // INI's numeric overload treats a C string as a boolean.
+   const auto bind = [&mapping](const char* control, std::string expression) {
+     mapping.Set(control, std::move(expression));
+@@ -82,7 +104,7 @@ static void UpdateDefaultGamepad(bool reloaded)
+   // The automatic SDL profile can send the game's original Codec chord.
+   static const Config::Info<bool> codec_back_shortcut{
+       {Config::System::Main, "Core", "TwinSnakesCodecBackShortcut"}, false};
+-  const bool codec_back = Config::Get(codec_back_shortcut) && (*device)->FindInput("Back");
++  const bool codec_back = codec_shortcut && Config::Get(codec_back_shortcut) && device.FindInput("Back");
+   bind("Buttons/A", codec_back ? "`Button S` | Back" : "`Button S`");
+   bind("Buttons/B", "`Button E`");
+   bind("Buttons/X", "`Button W`");
+@@ -108,9 +130,73 @@ static void UpdateDefaultGamepad(bool reloaded)
+   bind("D-Pad/Left", "`Pad W`");
+   bind("D-Pad/Right", "`Pad E`");
+   bind("Rumble/Motor", "Motor");
+-  pad->LoadConfig(&mapping);
+-  pad->UpdateReferences(g_controller_interface);
+-  std::fprintf(stderr, "[input] Port 1: %s\n", (*device)->GetQualifiedName().c_str());
++  return mapping;
++}
++
++std::string GetPromptFamily(const ciface::Core::DeviceQualifier& device)
++{
++  if (const char* style = std::getenv("TWIN_SNAKES_PROMPT_STYLE"))
++  {
++    const std::string_view value{style};
++    for (const std::string_view allowed : {"xbox", "playstation", "nintendo", "gamecube"})
++    {
++      if (value == allowed)
++        return std::string{allowed};
++    }
++  }
++
++  std::string name = device.name;
++  Common::ToLower(&name);
++  if (device.source == "DInput" && name == "keyboard mouse")
++    return "keyboard";
++  if (device.source == "GCAdapter" || name.find("gamecube") != std::string::npos)
++    return "gamecube";
++  if (name.find("dualsense") != std::string::npos || name.find("dualshock") != std::string::npos ||
++      name.find("playstation") != std::string::npos || name.starts_with("wireless controller"))
++    return "playstation";
++  if (name.find("nintendo") != std::string::npos || name.find("switch") != std::string::npos ||
++      name.find("joy-con") != std::string::npos)
++    return "nintendo";
++  if (device.source == "SDL" || device.source == "XInput" || name.find("xbox") != std::string::npos)
++    return "xbox";
++  return "gamecube";
++}
++
++PromptBindings GetActivePromptBindings()
++{
++  PromptBindings result{"gamecube", {}};
++  result.faces.fill(-1);
++  if (!IsInitialized())
++    return result;
++
++  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++  auto* pad = s_config.GetController(0);
++  const auto& device = pad->GetDefaultDevice();
++  result.family = GetPromptFamily(device);
++  if (result.family != "xbox" && result.family != "playstation" && result.family != "nintendo")
++    return result;
++
++  Common::IniFile::Section mapping;
++  pad->SaveConfig(&mapping);
++  constexpr std::array<std::string_view, 4> controls{"Buttons/A", "Buttons/B", "Buttons/X", "Buttons/Y"};
++  constexpr std::array<std::string_view, 4> names{"Button S", "Button E", "Button W", "Button N"};
++  for (size_t i = 0; i != controls.size(); ++i)
++  {
++    std::string expression;
++    if (!mapping.Get(controls[i], &expression))
++      continue;
++    const auto quote = char(96);
++    if (expression.size() > 2 && expression.front() == quote)
++    {
++      const auto closing = expression.find(quote, 1);
++      if (closing == expression.size() - 1 || expression.substr(closing + 1) == " | Back")
++        expression = expression.substr(1, closing - 1);
++    }
++    const auto found = std::ranges::find(names, expression);
++    if (found != names.end())
++      result.faces[i] = static_cast<int>(found - names.begin());
++  }
++  return result;
+ }
+ 
+ InputConfig* GetConfig()
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+index 4388391187..f5de1fb3ec 100644
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -3,7 +3,10 @@
+ 
+ #pragma once
+ 
++#include <array>
++
+ #include "Common/CommonTypes.h"
++#include "Common/IniFile.h"
+ #include "InputCommon/ControllerInterface/CoreDevice.h"
+ 
+ class InputConfig;
+@@ -24,6 +27,17 @@ void LoadConfig();
+ void GenerateDynamicInputTextures();
+ bool IsInitialized();
+ 
++std::string PortOneConfigPath();
++bool IsAutomaticPortOne(const Common::IniFile& config);
++Common::IniFile::Section MakeSDLProfile(const ciface::Core::Device& device, bool codec_shortcut);
++std::string GetPromptFamily(const ciface::Core::DeviceQualifier& device);
++struct PromptBindings
++{
++  std::string family;
++  std::array<int, 4> faces;
++};
++PromptBindings GetActivePromptBindings();
++
+ InputConfig* GetConfig();
+ 
+ GCPadStatus GetStatus(int pad_num);
+diff --git a/Source/Core/DolphinNoGUI/PlatformWin32.cpp b/Source/Core/DolphinNoGUI/PlatformWin32.cpp
+index 42a5f0c87d..d42b379f2b 100644
+--- a/Source/Core/DolphinNoGUI/PlatformWin32.cpp
++++ b/Source/Core/DolphinNoGUI/PlatformWin32.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "DolphinNoGUI/Platform.h"
++#include "DolphinNoGUI/TwinSnakesControlsWin32.h"
+ 
+ #include "Core/Config/MainSettings.h"
+ #include "Core/Config/ConfigManager.h"
+@@ -41,6 +42,7 @@ constexpr UINT ID_PAUSE = 41002;
+ constexpr UINT ID_MUTE = 41003;
+ constexpr UINT ID_FULLSCREEN = 41004;
+ constexpr UINT ID_CONTROLLER_PORT = 41005;
++constexpr UINT ID_CONTROLS = 41006;
+ constexpr UINT ID_LOAD_STATE_FIRST = 41100;
+ constexpr UINT ID_LOAD_STATE_LAST = 41199;
+ constexpr UINT WM_UPDATE_WINDOW_TITLE = WM_APP + 1;
+@@ -101,6 +103,7 @@ private:
+   void RefreshMenu(HMENU menu);
+   void SaveStateToStatesDirectory();
+   void ToggleControllerPort();
++  void OpenControls();
+   bool FitToMonitor(HMONITOR display);
+   void RestoreWindowed();
+   void ToggleFullscreen();
+@@ -221,6 +224,20 @@ bool PlatformWin32::CreateRenderWindow()
+   return true;
+ }
+ 
++void PlatformWin32::OpenControls()
++{
++  auto& system = Core::System::GetInstance();
++  const auto state = Core::GetState(system);
++  if (state != Core::State::Running && state != Core::State::Paused)
++    return;
++
++  if (state == Core::State::Running)
++    Core::SetState(system, Core::State::Paused);
++  TwinSnakes::ControlsDialog::Show(m_hwnd, false);
++  if (state == Core::State::Running && Core::GetState(system) == Core::State::Paused)
++    Core::SetState(system, Core::State::Running);
++}
++
+ void PlatformWin32::ToggleControllerPort()
+ {
+   auto& system = Core::System::GetInstance();
+@@ -257,6 +274,7 @@ bool PlatformWin32::CreateMenus()
+   // Checked state is refreshed from the core when the menu opens, so it cannot
+   // drift out of step with an emulation that was paused some other way.
+   AppendMenuW(m_file_menu, MF_STRING, ID_PAUSE, L"&Pause");
++  AppendMenuW(m_file_menu, MF_STRING, ID_CONTROLS, L"&Controls...\tF3");
+   AppendMenuW(m_file_menu, MF_STRING, ID_CONTROLLER_PORT, L"&Controller Port 1 / 4\tF2");
+ 
+   AppendMenuW(m_view_menu, MF_STRING, ID_FULLSCREEN, L"&Fullscreen\tAlt+Enter");
+@@ -572,6 +590,12 @@ LRESULT PlatformWin32::WndProc(const HWND hwnd, const UINT msg, const WPARAM wPa
+         platform->ToggleControllerPort();
+       return 0;
+     }
++    else if (wParam == VK_F3)
++    {
++      if ((static_cast<ULONG_PTR>(lParam) & (1u << 30)) == 0)
++        platform->OpenControls();
++      return 0;
++    }
+     else if (wParam == VK_SPACE)
+     {
+       Config::SetCurrent(Config::MAIN_EMULATION_SPEED, FAST_FORWARD_SPEED);
+@@ -638,6 +662,10 @@ LRESULT PlatformWin32::WndProc(const HWND hwnd, const UINT msg, const WPARAM wPa
+     {
+       Config::SetCurrent(Config::MAIN_AUDIO_MUTED, !Config::Get(Config::MAIN_AUDIO_MUTED));
+     }
++    else if (command == ID_CONTROLS)
++    {
++      platform->OpenControls();
++    }
+     else if (command == ID_CONTROLLER_PORT)
+     {
+       platform->ToggleControllerPort();
+diff --git a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+new file mode 100644
+index 0000000000..38f64f08c7
+--- /dev/null
++++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+@@ -0,0 +1,528 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <chrono>
++#include <optional>
++#include <string>
++#include <vector>
++#include <windows.h>
++
++#include "Common/FileUtil.h"
++#include "Common/IniFile.h"
++#include "Common/WindowSystemInfo.h"
++#include "Core/Config/ConfigManager.h"
++#include "Core/HW/GCPad.h"
++#include "Core/HW/GCPadEmu.h"
++#include "InputCommon/ControllerInterface/ControllerInterface.h"
++#include "InputCommon/ControllerInterface/MappingCommon.h"
++#include "InputCommon/InputConfig.h"
++#include "UICommon/UICommon.h"
++
++namespace TwinSnakes
++{
++class ControlsDialog
++{
++public:
++  static INT_PTR Show(HWND owner, bool standalone)
++  {
++    ControlsDialog dialog;
++    dialog.m_standalone = standalone;
++    // DialogBoxIndirect requires DWORD alignment and the standard empty menu/class/title fields.
++    struct alignas(DWORD) Template
++    {
++      DLGTEMPLATE header;
++      WORD menu;
++      WORD window_class;
++      WCHAR title;
++    };
++    const Template layout{{WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER | DS_FIXEDSYS,
++                           0, 0, 0, 0, 376, 210}, 0, 0, 0};
++    const INT_PTR result = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &layout.header,
++                                                   owner, Procedure,
++                                                   reinterpret_cast<LPARAM>(&dialog));
++    dialog.m_detector.reset();
++    if (dialog.m_initialized)
++    {
++      UICommon::ShutdownControllers();
++      Pad::SetAutoGamepadEnabled(false);
++    }
++    return result;
++  }
++
++private:
++  enum : int
++  {
++    DEVICE = 100, LAYOUT, CONTROL, INPUT, ASSIGN, CLEAR, CAPTURE, BINDING, REFRESH, NOTICE
++  };
++  enum Layout : int
++  {
++    CURRENT, AUTOMATIC, CLASSIC, MOUSE, GAMEPAD
++  };
++  struct Binding
++  {
++    const wchar_t* label;
++    const char* key;
++  };
++  static constexpr auto BINDINGS = std::to_array<Binding>({
++      {L"A", "Buttons/A"}, {L"B", "Buttons/B"}, {L"X", "Buttons/X"}, {L"Y", "Buttons/Y"},
++      {L"Z", "Buttons/Z"}, {L"Start", "Buttons/Start"},
++      {L"Main stick up", "Main Stick/Up"}, {L"Main stick down", "Main Stick/Down"},
++      {L"Main stick left", "Main Stick/Left"}, {L"Main stick right", "Main Stick/Right"},
++      {L"Main stick modifier", "Main Stick/Modifier"},
++      {L"C-stick up", "C-Stick/Up"}, {L"C-stick down", "C-Stick/Down"},
++      {L"C-stick left", "C-Stick/Left"}, {L"C-stick right", "C-Stick/Right"},
++      {L"C-stick modifier", "C-Stick/Modifier"},
++      {L"L (digital)", "Triggers/L"}, {L"L (analog)", "Triggers/L-Analog"},
++      {L"R (digital)", "Triggers/R"}, {L"R (analog)", "Triggers/R-Analog"},
++      {L"D-pad up", "D-Pad/Up"}, {L"D-pad down", "D-Pad/Down"},
++      {L"D-pad left", "D-Pad/Left"}, {L"D-pad right", "D-Pad/Right"},
++      {L"Rumble", "Rumble/Motor"}
++  });
++
++  HWND Add(const wchar_t* type, const wchar_t* text, DWORD style, int id,
++           int x, int y, int width, int height)
++  {
++    RECT bounds{x, y, x + width, y + height};
++    MapDialogRect(m_window, &bounds);
++    HWND child = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | style,
++                                 bounds.left, bounds.top, bounds.right - bounds.left,
++                                 bounds.bottom - bounds.top, m_window,
++                                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
++                                 GetModuleHandleW(nullptr), nullptr);
++    SendMessageW(child, WM_SETFONT, SendMessageW(m_window, WM_GETFONT, 0, 0), FALSE);
++    return child;
++  }
++
++  HWND Field(int id) const { return GetDlgItem(m_window, id); }
++
++  int Selection(int id) const
++  {
++    return static_cast<int>(SendMessageW(Field(id), CB_GETCURSEL, 0, 0));
++  }
++
++  void Select(int id, int index)
++  {
++    SendMessageW(Field(id), CB_SETCURSEL, index, 0);
++  }
++
++  void Option(int id, const wchar_t* text)
++  {
++    SendMessageW(Field(id), CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(text));
++  }
++
++  std::string SelectedDevice() const
++  {
++    const int index = Selection(DEVICE);
++    return index >= 0 ? m_devices[index] : std::string{};
++  }
++
++  void RefreshDevices()
++  {
++    std::string current;
++    m_mapping.Get("Device", &current);
++    m_devices = g_controller_interface.GetAllDeviceStrings();
++    if (!current.empty() && std::ranges::find(m_devices, current) == m_devices.end())
++      m_devices.push_back(current);
++    SendMessageW(Field(DEVICE), CB_RESETCONTENT, 0, 0);
++    for (const auto& device : m_devices)
++      Option(DEVICE, UTF8ToWString(device).c_str());
++    const auto position = std::ranges::find(m_devices, current);
++    Select(DEVICE, position == m_devices.end() ? -1 : static_cast<int>(position - m_devices.begin()));
++    RefreshInputs();
++  }
++
++  static std::wstring DisplayInput(const std::string& input, const std::string& family)
++  {
++    static constexpr std::array<std::string_view, 4> names{"Button S", "Button E", "Button W",
++                                                         "Button N"};
++    const auto found = std::ranges::find(names, input);
++    if (found == names.end())
++      return UTF8ToWString(input);
++    const auto index = found - names.begin();
++    if (family == "playstation")
++      return std::array{L"\u00D7 Cross", L"\u25CB Circle", L"\u25A1 Square", L"\u25B3 Triangle"}[index];
++    if (family == "nintendo")
++      return std::array{L"B", L"A", L"Y", L"X"}[index];
++    if (family == "xbox")
++      return std::array{L"A", L"B", L"X", L"Y"}[index];
++    return UTF8ToWString(input);
++  }
++
++  static bool IsReserved(const ciface::Core::DeviceQualifier& device, std::string_view name)
++  {
++    return device.source == "DInput" &&
++           (name == "F1" || name == "F2" || name == "F3" || name == "F11" ||
++            name == "ESCAPE" || name == "SPACE");
++  }
++
++  void RefreshInputs()
++  {
++    SendMessageW(Field(INPUT), CB_RESETCONTENT, 0, 0);
++    m_inputs.clear();
++    const int control = Selection(CONTROL);
++    ciface::Core::DeviceQualifier qualifier;
++    qualifier.FromString(SelectedDevice());
++    const auto device = g_controller_interface.FindDevice(qualifier);
++    const auto family = Pad::GetPromptFamily(qualifier);
++    if (control >= 0 && device)
++    {
++      if (std::string_view(BINDINGS[control].key) == "Rumble/Motor")
++      {
++        for (const auto* output : device->Outputs())
++          m_inputs.push_back(output->GetName());
++      }
++      else
++      {
++        for (const auto* input : device->Inputs())
++        {
++          const auto name = input->GetName();
++          if (IsReserved(qualifier, name))
++            continue;
++          m_inputs.push_back(name);
++        }
++      }
++      for (const auto& input : m_inputs)
++        Option(INPUT, DisplayInput(input, family).c_str());
++    }
++    Select(INPUT, m_inputs.empty() ? -1 : 0);
++    EnableWindow(Field(ASSIGN), !m_inputs.empty());
++    EnableWindow(Field(CAPTURE), !m_inputs.empty() &&
++                 std::string_view(BINDINGS[control].key) != "Rumble/Motor");
++    std::string current;
++    if (control >= 0)
++      m_mapping.Get(BINDINGS[control].key, &current);
++    const auto current_label = current.size() > 2 && current.front() == '\x60' &&
++                                   current.back() == '\x60' ?
++                               DisplayInput(current.substr(1, current.size() - 2), family) :
++                               DisplayInput(current, family);
++    SetWindowTextW(Field(BINDING), current.empty() ? L"Unassigned" : current_label.c_str());
++  }
++
++  void LoadSnapshot()
++  {
++    m_mapping = Common::IniFile::Section{};
++    const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++    Pad::GetConfig()->GetController(0)->SaveConfig(&m_mapping);
++  }
++
++  void SetLayout(Layout layout, const std::string& preferred = {})
++  {
++    if (layout == AUTOMATIC)
++    {
++      LoadSnapshot();
++    }
++    else if (layout == CLASSIC || layout == MOUSE)
++    {
++      constexpr const char* keyboard = "DInput/0/Keyboard Mouse";
++      GCPad defaults(0);
++      defaults.LoadDefaults(g_controller_interface);
++      m_mapping = Common::IniFile::Section{};
++      defaults.SaveConfig(&m_mapping);
++      m_mapping.Set("Device", std::string(keyboard));
++      if (layout == MOUSE)
++      {
++        const auto bind = [this](const char* control, const char* input) {
++          m_mapping.Set(control, std::string{"\x60"} + input + "\x60");
++        };
++        bind("Main Stick/Up", "W");
++        bind("Main Stick/Down", "S");
++        bind("Main Stick/Left", "A");
++        bind("Main Stick/Right", "D");
++        bind("Buttons/A", "Click 0");
++        bind("Buttons/B", "Click 1");
++        bind("Buttons/X", "R");
++        bind("Buttons/Y", "E");
++        bind("Buttons/Z", "TAB");
++        bind("C-Stick/Up", "Axis Y-");
++        bind("C-Stick/Down", "Axis Y+");
++        bind("C-Stick/Left", "Axis X-");
++        bind("C-Stick/Right", "Axis X+");
++        bind("Triggers/L", "Q");
++        bind("Triggers/R", "F");
++      }
++    }
++    else if (layout == GAMEPAD)
++    {
++      const auto devices = g_controller_interface.GetAllDevices();
++      auto device = std::ranges::find_if(devices, [&preferred](const auto& candidate) {
++        return candidate->GetSource() == "SDL" && candidate->GetQualifiedName() == preferred &&
++               candidate->FindInput("Button S");
++      });
++      if (device == devices.end())
++      {
++        device = std::ranges::find_if(devices, [](const auto& candidate) {
++          return candidate->GetSource() == "SDL" && candidate->FindInput("Button S");
++        });
++      }
++      if (device == devices.end())
++      {
++        Select(LAYOUT, m_layout);
++        MessageBoxW(m_window, L"Connect a recognized gamepad and refresh the device list.",
++                    L"Controls", MB_OK | MB_ICONINFORMATION);
++        return;
++      }
++      m_mapping = Pad::MakeSDLProfile(**device, false);
++    }
++    m_layout = layout;
++    Select(LAYOUT, layout);
++    RefreshDevices();
++  }
++
++  bool Save()
++  {
++    Common::IniFile config;
++    const auto path = Pad::PortOneConfigPath();
++    if (File::Exists(path) && !config.Load(path))
++    {
++      MessageBoxW(m_window, L"The existing controller configuration could not be read.",
++                  L"Controls", MB_OK | MB_ICONERROR);
++      return false;
++    }
++    config.DeleteSection("GCPad1");
++    auto* section = config.GetOrCreateSection("GCPad1");
++    if (m_layout == AUTOMATIC)
++      section->Set("TwinSnakesAuto", true);
++    else
++    {
++      if (SelectedDevice().empty())
++      {
++        MessageBoxW(m_window, L"Select an input device before saving.", L"Controls",
++                    MB_OK | MB_ICONINFORMATION);
++        return false;
++      }
++      for (const auto& [key, value] : m_mapping.GetValues())
++        section->Set(key, value);
++    }
++
++    if (!config.Save(path))
++    {
++      MessageBoxW(m_window, L"Could not save the controller configuration.",
++                  L"Controls", MB_OK | MB_ICONERROR);
++      return false;
++    }
++    if (!m_standalone)
++      Pad::LoadConfig();
++    return true;
++  }
++
++  INT_PTR Initialize(HWND window)
++  {
++    m_window = window;
++    SetWindowTextW(window, L"Twin Snakes Controls");
++    if (m_standalone)
++    {
++      WindowSystemInfo wsi;
++      wsi.type = WindowSystemType::Windows;
++      wsi.render_window = window;
++      Pad::SetAutoGamepadEnabled(true);
++      UICommon::InitControllers(wsi);
++      m_initialized = true;
++    }
++
++    constexpr DWORD combo = WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST;
++    Add(L"STATIC", L"&Layout", 0, -1, 10, 11, 63, 10);
++    Add(L"COMBOBOX", L"", combo, LAYOUT, 79, 9, 285, 110);
++    Add(L"STATIC", L"&Device", 0, -1, 10, 35, 63, 10);
++    Add(L"COMBOBOX", L"", combo, DEVICE, 79, 33, 224, 120);
++    Add(L"BUTTON", L"&Refresh", WS_TABSTOP, REFRESH, 308, 32, 56, 16);
++    Add(L"STATIC", L"&GameCube input", 0, -1, 10, 59, 68, 10);
++    Add(L"COMBOBOX", L"", combo, CONTROL, 79, 57, 285, 130);
++    Add(L"STATIC", L"Current binding", 0, -1, 10, 83, 68, 10);
++    Add(L"STATIC", L"", SS_LEFTNOWORDWRAP | SS_ENDELLIPSIS, BINDING, 79, 83, 285, 11);
++    Add(L"STATIC", L"&New input", 0, -1, 10, 103, 68, 10);
++    Add(L"COMBOBOX", L"", combo, INPUT, 79, 101, 285, 130);
++    Add(L"BUTTON", L"&Assign input", WS_TABSTOP, ASSIGN, 79, 122, 72, 16);
++    Add(L"BUTTON", L"C&lear input", WS_TABSTOP, CLEAR, 157, 122, 72, 16);
++    Add(L"BUTTON", L"&Detect input", WS_TABSTOP, CAPTURE, 235, 122, 79, 16);
++    Add(L"STATIC", L"Changes apply to the player controller. Restart to refresh in-game prompt packs.",
++        0, NOTICE, 10, 150, 354, 26);
++    Add(L"BUTTON", L"Save", WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK, 245, 181, 56, 17);
++    Add(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 308, 181, 56, 17);
++
++    for (const auto* layout : {L"Custom bindings", L"Automatic device", L"Classic keyboard",
++                               L"WASD and mouse", L"Gamepad defaults"})
++      Option(LAYOUT, layout);
++    for (const auto& binding : BINDINGS)
++      Option(CONTROL, binding.label);
++    Common::IniFile saved;
++    saved.Load(Pad::PortOneConfigPath());
++    const auto& game = SConfig::GetInstance();
++    if (game.GetGameID() == "GGSEA4" && game.LoadGameIni().Exists("Controls", "PadProfile1"))
++      SetWindowTextW(Field(NOTICE), L"A per-game PadProfile1 overrides these bindings.");
++    LoadSnapshot();
++    m_layout = Pad::IsAutomaticPortOne(saved) ? AUTOMATIC : CURRENT;
++    Select(LAYOUT, m_layout);
++    Select(CONTROL, 0);
++    RefreshDevices();
++    return TRUE;
++  }
++
++  void Bind(bool clear)
++  {
++    const int control = Selection(CONTROL);
++    const int input = Selection(INPUT);
++    if (control < 0 || (!clear && input < 0))
++      return;
++    ciface::Core::DeviceQualifier device;
++    device.FromString(SelectedDevice());
++    m_mapping.Set(BINDINGS[control].key, clear ? std::string{} :
++        ciface::MappingCommon::GetExpressionForControl(m_inputs[input], device, device,
++                                                      ciface::MappingCommon::Quote::On));
++    m_layout = CURRENT;
++    Select(LAYOUT, m_layout);
++    RefreshInputs();
++  }
++
++
++  void ToggleCapture()
++  {
++    if (m_capturing)
++    {
++      EndCapture();
++      return;
++    }
++    const std::array devices{SelectedDevice()};
++    m_detector.emplace();
++    m_detector->Start(g_controller_interface, devices);
++    if (m_detector->IsComplete() || !SetTimer(m_window, CAPTURE, 20, nullptr))
++    {
++      m_detector.reset();
++      return;
++    }
++
++    m_capturing = true;
++    for (int id : {int(LAYOUT), int(DEVICE), int(CONTROL), int(INPUT), int(ASSIGN),
++                  int(CLEAR), int(REFRESH), IDOK})
++      EnableWindow(Field(id), FALSE);
++    SetWindowTextW(Field(CAPTURE), L"Stop detecting");
++    SetWindowTextW(Field(BINDING), L"Move an axis or press an input on this device.");
++  }
++
++  void EndCapture()
++  {
++    KillTimer(m_window, CAPTURE);
++    m_capturing = false;
++    m_detector.reset();
++    for (int id : {int(LAYOUT), int(DEVICE), int(CONTROL), int(INPUT), int(CLEAR),
++                  int(REFRESH), IDOK})
++      EnableWindow(Field(id), TRUE);
++    SetWindowTextW(Field(CAPTURE), L"&Detect input");
++    RefreshInputs();
++  }
++
++  void CaptureTick()
++  {
++    using namespace std::chrono_literals;
++    if (GetForegroundWindow() != m_window)
++    {
++      EndCapture();
++      return;
++    }
++    g_controller_interface.UpdateInput();
++    m_detector->Update(3s, 75ms, 4s);
++    if (!m_detector->IsComplete())
++      return;
++
++    auto results = m_detector->TakeResults();
++    ciface::MappingCommon::RemoveSpuriousTriggerCombinations(&results);
++    ciface::Core::DeviceQualifier device;
++    device.FromString(SelectedDevice());
++    for (const auto& detection : results)
++    {
++      const auto name = detection.input->GetName();
++      if (IsReserved(device, name) || !detection.device->IsValid())
++        continue;
++      const auto listed = std::ranges::find(m_inputs, name);
++      if (listed == m_inputs.end())
++        continue;
++      Select(INPUT, static_cast<int>(listed - m_inputs.begin()));
++      Bind(false);
++      break;
++    }
++    EndCapture();
++  }
++
++  static INT_PTR CALLBACK Procedure(HWND window, UINT msg, WPARAM wp, LPARAM lp)
++  {
++    auto* self = reinterpret_cast<ControlsDialog*>(GetWindowLongPtrW(window, DWLP_USER));
++    if (msg == WM_INITDIALOG)
++    {
++      self = reinterpret_cast<ControlsDialog*>(lp);
++      SetWindowLongPtrW(window, DWLP_USER, reinterpret_cast<LONG_PTR>(self));
++      return self->Initialize(window);
++    }
++    if (!self)
++      return FALSE;
++    if (msg == WM_CLOSE)
++    {
++      EndDialog(window, IDCANCEL);
++      return TRUE;
++    }
++    if (msg == WM_TIMER && wp == CAPTURE && self->m_capturing)
++    {
++      self->CaptureTick();
++      return TRUE;
++    }
++    if (msg != WM_COMMAND)
++      return FALSE;
++
++    switch (LOWORD(wp))
++    {
++    case IDOK:
++      if (!self->m_capturing && self->Save())
++        EndDialog(window, IDOK);
++      return TRUE;
++    case IDCANCEL:
++      if (self->m_capturing)
++        self->EndCapture();
++      else
++        EndDialog(window, IDCANCEL);
++      return TRUE;
++    case CAPTURE:
++      self->ToggleCapture();
++      return TRUE;
++    case REFRESH:
++      self->RefreshDevices();
++      return TRUE;
++    case ASSIGN:
++    case CLEAR:
++      self->Bind(LOWORD(wp) == CLEAR);
++      return TRUE;
++    default:
++      break;
++    }
++    if (HIWORD(wp) != CBN_SELCHANGE)
++      return FALSE;
++    switch (LOWORD(wp))
++    {
++    case LAYOUT:
++      self->SetLayout(static_cast<Layout>(self->Selection(LAYOUT)), self->SelectedDevice());
++      return TRUE;
++    case DEVICE:
++      self->m_layout = CURRENT;
++      self->Select(LAYOUT, CURRENT);
++      self->m_mapping.Set("Device", self->SelectedDevice());
++      [[fallthrough]];
++    case CONTROL:
++      self->RefreshInputs();
++      return TRUE;
++    default:
++      return FALSE;
++    }
++  }
++
++  HWND m_window = nullptr;
++  bool m_standalone = false;
++  bool m_initialized = false;
++  bool m_capturing = false;
++  std::optional<ciface::Core::InputDetector> m_detector;
++  Layout m_layout = CURRENT;
++  Common::IniFile::Section m_mapping;
++  std::vector<std::string> m_devices;
++  std::vector<std::string> m_inputs;
++};
++}  // namespace TwinSnakes
++
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+index 869671e1eb..6da8f2da26 100644
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -4,6 +4,7 @@
+ #include "VideoCommon/HiresTextures.h"
+ 
+ #include <memory>
++#include <set>
+ #include <string>
+ #include <string_view>
+ #include <unordered_map>
+@@ -18,9 +19,12 @@
+ #include "Common/Logging/Log.h"
+ #include "Common/StringUtil.h"
+ #include "Core/Config/ConfigManager.h"
++#include "Core/HW/GCPad.h"
+ #include "Core/System.h"
+ #include "VideoCommon/Assets/DirectFilesystemAssetLibrary.h"
+ #include "VideoCommon/OnScreenDisplay.h"
++#include "VideoCommon/TextureDecoder.h"
++#include "VideoCommon/TwinSnakesButtonGlyphs.h"
+ #include "VideoCommon/Resources/CustomResourceManager.h"
+ #include "VideoCommon/VideoConfig.h"
+ 
+@@ -29,10 +33,50 @@ constexpr std::string_view s_format_prefix{"tex1_"};
+ static std::unordered_map<std::string, std::shared_ptr<HiresTexture>> s_hires_texture_cache;
+ static std::unordered_map<std::string, bool> s_hires_texture_id_to_arbmipmap;
+ 
++static bool s_prompt_textures_loaded = false;
+ static auto s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
+ 
+ namespace
+ {
++void RegisterBuiltInPrompts(const Pad::PromptBindings& bindings, std::set<std::string>* prompt_ids)
++{
++  if (bindings.family != "xbox" && bindings.family != "playstation" && bindings.family != "nintendo")
++    return;
++
++  // Hashes of the four standalone 32x32 RGBA8 prompt textures in GGSEA4.
++  constexpr std::array<std::string_view, 4> ids{
++      "tex1_32x32_5327238285151b94_6", "tex1_32x32_3ca89f012e4cb21b_6",
++      "tex1_32x32_f9af139ad390db09_6", "tex1_32x32_ffd2bf4300eed61a_6"};
++  constexpr std::array<int, 4> nintendo_faces{1, 0, 3, 2};
++  const auto& glyphs = bindings.family == "playstation" ? TwinSnakes::PLAYSTATION_GLYPHS :
++                                                        TwinSnakes::XBOX_GLYPHS;
++  const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
++  for (size_t i = 0; i != ids.size(); ++i)
++  {
++    int face = bindings.faces[i];
++    if (face < 0)
++      continue;
++    if (bindings.family == "nintendo")
++      face = nintendo_faces[face];
++
++    const std::string id{ids[i]};
++    if (s_hires_texture_id_to_arbmipmap.contains(id))
++      continue;
++
++    const auto path = fmt::format("{}v1-{}-{}.png", directory, bindings.family, face);
++    if (!File::Exists(path) &&
++        (!File::CreateFullPath(path) ||
++         !InputCommon::WriteImage(path, TwinSnakes::DrawButtonGlyph(glyphs[face]))))
++    {
++      continue;
++    }
++    s_hires_texture_id_to_arbmipmap.try_emplace(id, false);
++    s_file_library->SetAssetIDMapData(id, {{"texture", StringToPath(path)}});
++    prompt_ids->insert(id);
++    s_prompt_textures_loaded = true;
++  }
++}
++
+ std::pair<std::string, bool> GetNameArbPair(const TextureInfo& texture_info)
+ {
+   if (s_hires_texture_id_to_arbmipmap.empty())
+@@ -78,67 +122,75 @@ void HiresTexture::Shutdown()
+ 
+ void HiresTexture::Update()
+ {
+-  if (!g_ActiveConfig.bHiresTextures)
++  const std::string& game_id = SConfig::GetInstance().GetGameID();
++  if (!g_ActiveConfig.bHiresTextures && game_id != "GGSEA4")
+   {
+     Clear();
+     return;
+   }
+ 
+-  const std::string& game_id = SConfig::GetInstance().GetGameID();
+-  const std::set<std::string> texture_directories =
+-      GetTextureDirectoriesWithGameId(File::GetUserPath(D_HIRESTEXTURES_IDX), game_id);
+-  constexpr auto extensions = std::to_array<std::string_view>({".png", ".dds"});
+-
+-  for (const auto& texture_directory : texture_directories)
+-  {
+-    // Watch this directory for any texture reloads
+-    s_file_library->Watch(texture_directory);
+-
+-    const auto texture_paths =
+-        Common::DoFileSearch(texture_directory, extensions, /*recursive*/ true);
++  if (game_id == "GGSEA4")
++    Clear();
++  std::set<std::string> prompt_ids;
++  const auto load_directory = [&prompt_ids](const std::string& directory, bool is_prompt_pack) {
++    constexpr auto extensions = std::to_array<std::string_view>({".png", ".dds"});
++    s_file_library->Watch(directory);
+ 
+-    bool failed_insert = false;
+-    for (auto& path : texture_paths)
++    bool duplicate = false;
++    for (const auto& path : Common::DoFileSearch(directory, extensions, /*recursive*/ true))
+     {
+-      std::string filename;
+-      SplitPath(path, nullptr, &filename, nullptr);
++      std::string id;
++      SplitPath(path, nullptr, &id, nullptr);
++      if (!id.starts_with(s_format_prefix))
++        continue;
++
++      const size_t arb_index = id.rfind("_arb");
++      const bool has_arbitrary_mipmaps = arb_index != std::string::npos;
++      if (has_arbitrary_mipmaps)
++        id.erase(arb_index, 4);
+ 
+-      if (filename.substr(0, s_format_prefix.length()) == s_format_prefix)
++      if (!s_hires_texture_id_to_arbmipmap.try_emplace(id, has_arbitrary_mipmaps).second)
+       {
+-        const size_t arb_index = filename.rfind("_arb");
+-        const bool has_arbitrary_mipmaps = arb_index != std::string::npos;
+-        if (has_arbitrary_mipmaps)
+-          filename.erase(arb_index, 4);
+-
+-        const auto [it, inserted] =
+-            s_hires_texture_id_to_arbmipmap.try_emplace(filename, has_arbitrary_mipmaps);
+-        if (!inserted)
+-        {
+-          failed_insert = true;
+-        }
+-        else
+-        {
+-          // Since this is just a texture (single file) the mapper doesn't really matter
+-          // just provide a string
+-          s_file_library->SetAssetIDMapData(filename, std::map<std::string, std::filesystem::path>{
+-                                                          {"texture", StringToPath(path)}});
+-
+-          if (g_ActiveConfig.bCacheHiresTextures)
+-          {
+-            auto hires_texture =
+-                std::make_shared<HiresTexture>(has_arbitrary_mipmaps, std::move(filename));
+-            static_cast<void>(hires_texture->LoadTexture());
+-            s_hires_texture_cache.try_emplace(hires_texture->GetId(), hires_texture);
+-          }
+-        }
++        duplicate |= is_prompt_pack || !prompt_ids.contains(id);
++        continue;
+       }
++      if (is_prompt_pack)
++        prompt_ids.insert(id);
++      s_file_library->SetAssetIDMapData(id, {{"texture", StringToPath(path)}});
++      if (g_ActiveConfig.bCacheHiresTextures)
++      {
++        auto hires_texture = std::make_shared<HiresTexture>(has_arbitrary_mipmaps, id);
++        static_cast<void>(hires_texture->LoadTexture());
++        s_hires_texture_cache.try_emplace(id, std::move(hires_texture));
++      }
++    }
++
++    if (duplicate)
++    {
++      ERROR_LOG_FMT(VIDEO, "One or more textures at path '{}' were already inserted", directory);
+     }
++  };
+ 
+-    if (failed_insert)
++  if (game_id == "GGSEA4")
++  {
++    const auto bindings = Pad::GetActivePromptBindings();
++    const std::string root =
++        File::GetUserPath(D_LOAD_IDX) + "ControllerPrompts" DIR_SEP + bindings.family + DIR_SEP;
++    if (g_ActiveConfig.bHiresTextures && File::IsDirectory(root))
+     {
+-      ERROR_LOG_FMT(VIDEO, "One or more textures at path '{}' were already inserted",
+-                    texture_directory);
++      for (const auto& directory : GetTextureDirectoriesWithGameId(root, game_id))
++        load_directory(directory, true);
+     }
++    RegisterBuiltInPrompts(bindings, &prompt_ids);
++  }
++
++  if (!g_ActiveConfig.bHiresTextures)
++    return;
++
++  for (const auto& directory :
++       GetTextureDirectoriesWithGameId(File::GetUserPath(D_HIRESTEXTURES_IDX), game_id))
++  {
++    load_directory(directory, false);
+   }
+ 
+   if (g_ActiveConfig.bCacheHiresTextures)
+@@ -155,11 +207,18 @@ void HiresTexture::Update()
+ 
+ void HiresTexture::Clear()
+ {
++  s_prompt_textures_loaded = false;
+   s_hires_texture_cache.clear();
+   s_hires_texture_id_to_arbmipmap.clear();
+   s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
+ }
+ 
++bool HiresTexture::HasPromptTextures(const TextureInfo& texture_info)
++{
++  return s_prompt_textures_loaded && texture_info.GetRawWidth() == 32 &&
++         texture_info.GetRawHeight() == 32 && texture_info.GetTextureFormat() == TextureFormat::RGBA8;
++}
++
+ std::shared_ptr<HiresTexture> HiresTexture::Search(const TextureInfo& texture_info)
+ {
+   auto [base_filename, has_arb_mipmaps] = GetNameArbPair(texture_info);
+diff --git a/Source/Core/VideoCommon/HiresTextures.h b/Source/Core/VideoCommon/HiresTextures.h
+index f577aebd78..7cce3c658c 100644
+--- a/Source/Core/VideoCommon/HiresTextures.h
++++ b/Source/Core/VideoCommon/HiresTextures.h
+@@ -26,6 +26,7 @@ public:
+   static void Update();
+   static void Clear();
+   static void Shutdown();
++  static bool HasPromptTextures(const TextureInfo& texture_info);
+   static std::shared_ptr<HiresTexture> Search(const TextureInfo& texture_info);
+ 
+   HiresTexture(bool has_arbitrary_mipmaps, std::string id);
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+index 8e1d018c7e..25fdab32fe 100644
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -1568,7 +1568,7 @@ RcTcacheEntry TextureCacheBase::GetTexture(const int textureCacheSafetyColorSamp
+   bool skip_texture_dump = false;
+   std::shared_ptr<VideoCommon::CustomTextureData> custom_texture_data = nullptr;
+   VideoCommon::CustomAsset::TimeType load_time = {};
+-  if (g_ActiveConfig.bHiresTextures)
++  if (g_ActiveConfig.bHiresTextures || HiresTexture::HasPromptTextures(texture_info))
+   {
+     hires_texture = HiresTexture::Search(texture_info);
+     if (hires_texture)
+diff --git a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+new file mode 100644
+index 0000000000..52dcf8da7e
+--- /dev/null
++++ b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+@@ -0,0 +1,55 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <array>
++#include <cmath>
++#include <string>
++#include <string_view>
++
++#include "InputCommon/ImageOperations.h"
++
++namespace TwinSnakes
++{
++struct Glyph
++{
++  std::array<std::string_view, 7> rows;
++  InputCommon::Pixel ink;
++};
++
++inline constexpr std::array<Glyph, 4> XBOX_GLYPHS{{
++    {{{".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"}}, {120, 240, 120, 255}},
++    {{{"####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."}}, {255, 132, 132, 255}},
++    {{{"#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"}}, {128, 202, 255, 255}},
++    {{{"#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."}}, {255, 224, 112, 255}},
++}};
++inline constexpr std::array<Glyph, 4> PLAYSTATION_GLYPHS{{
++    {{{".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "....."}}, {140, 197, 255, 255}},
++    {{{".....", ".###.", "#...#", "#...#", "#...#", ".###.", "....."}}, {255, 124, 138, 255}},
++    {{{".....", "#####", "#...#", "#...#", "#...#", "#####", "....."}}, {241, 153, 235, 255}},
++    {{{".....", "..#..", ".#.#.", ".#.#.", "#...#", "#####", "....."}}, {127, 235, 192, 255}},
++}};
++
++inline InputCommon::ImagePixelData DrawButtonGlyph(const Glyph& glyph)
++{
++  constexpr u32 size = 96;
++  InputCommon::ImagePixelData image(size, size);
++  for (u32 y = 0; y < size; ++y)
++  {
++    for (u32 x = 0; x < size; ++x)
++    {
++      const float distance = std::hypot(x - 47.5f, y - 47.5f);
++      if (distance >= 45.0f)
++        continue;
++      auto& pixel = image.pixels[y * size + x];
++      pixel = distance >= 41.0f ? glyph.ink : InputCommon::Pixel{23, 30, 40, 255};
++      if (x >= 26 && x < 71 && y >= 16 && y < 79 && glyph.rows[(y - 16) / 9][(x - 26) / 9] == '#')
++        pixel = glyph.ink;
++      if (distance > 44.0f)
++        pixel.a = static_cast<u8>(255.0f * (45.0f - distance));
++    }
++  }
++  return image;
++}
++}  // namespace TwinSnakes
++

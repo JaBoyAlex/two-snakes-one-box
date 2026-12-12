@@ -68,8 +68,8 @@ Read-only timing traces can run alongside baseline testing. The private prototyp
 
 ## 7. Other platforms and extras
 
-- Add Discord Rich Presence with an on/off setting in both standalone setup and RecompLauncher.
-- Add in-game button prompt presets for Xbox, PlayStation, Nintendo and GameCube controllers. Select a preset from the detected controller and let players override it in standalone setup or RecompLauncher.
+- Verify the Discord Rich Presence toggle against the desktop client using the project’s registered Application ID.
+- Check Xbox, PlayStation, Nintendo and GameCube prompts on physical controllers, including reconnects and saved bindings. The current replacement textures cover four standalone face-button prompts. Validate the prompts embedded in larger textures separately.
 - Add a RecompLauncher option to skip the intro movie. Verify that the game reaches the intended menu and plays the subsequent story sequences normally.
 
 - Add RecompLauncher achievement support after the core release work, once gameplay events are reliable. Verify that unlocks appear in RecompLauncher and that reloading a save or replaying an event does not award them twice. [Recomp Achievements integration guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#achievements)

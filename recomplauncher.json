@@ -142,21 +142,51 @@
       "label": "Screen fit",
       "group": "Video",
       "in": "graphics",
-      "help": "Preserve the game's aspect ratio or stretch the image to fill the window or fullscreen display. Applies on the next launch.",
+      "help": "Use original framing or try Dolphin’s wider 3D projection. The experimental modes can affect menus, movies, HUD elements and effects.",
       "defaults": {
-        "Settings/AspectRatio": "0"
+        "Settings/AspectRatio": "0",
+        "Settings/wideScreenHack": "False"
       },
       "choices": [
         {
           "label": "Preserve aspect ratio",
           "set": {
-            "Settings/AspectRatio": "0"
+            "Settings/AspectRatio": "0",
+            "Settings/wideScreenHack": "False"
           }
         },
         {
           "label": "Fill display (stretched)",
           "set": {
-            "Settings/AspectRatio": "3"
+            "Settings/AspectRatio": "3",
+            "Settings/wideScreenHack": "False"
+          }
+        },
+        {
+          "label": "16:9 wide projection (experimental)",
+          "set": {
+            "Settings/AspectRatio": "5",
+            "Settings/wideScreenHack": "True",
+            "Settings/CustomAspectRatioWidth": "16",
+            "Settings/CustomAspectRatioHeight": "9"
+          }
+        },
+        {
+          "label": "21:9 wide projection (experimental)",
+          "set": {
+            "Settings/AspectRatio": "5",
+            "Settings/wideScreenHack": "True",
+            "Settings/CustomAspectRatioWidth": "21",
+            "Settings/CustomAspectRatioHeight": "9"
+          }
+        },
+        {
+          "label": "32:9 wide projection (experimental)",
+          "set": {
+            "Settings/AspectRatio": "5",
+            "Settings/wideScreenHack": "True",
+            "Settings/CustomAspectRatioWidth": "32",
+            "Settings/CustomAspectRatioHeight": "9"
           }
         }
       ]
@@ -529,6 +559,168 @@
           }
         }
       ]
+    },
+    {
+      "id": "custom_textures",
+      "label": "Dolphin texture packs",
+      "group": "Mods",
+      "in": "graphics",
+      "help": "Load Dolphin-format textures from user/Load/Textures/GGSEA4.",
+      "defaults": {
+        "Settings/HiresTextures": "False"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Settings/HiresTextures": "False"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Settings/HiresTextures": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dolphin_codes",
+      "label": "Dolphin Gecko and Action Replay codes",
+      "group": "Mods",
+      "in": "window",
+      "help": "Load enabled codes from user/GameSettings/GGSEA4.ini. Code compatibility varies with native execution.",
+      "defaults": {
+        "Core/EnableCheats": "False"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Core/EnableCheats": "False"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Core/EnableCheats": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native_mods",
+      "label": "ModernGekko code mods",
+      "group": "Mods",
+      "in": "main",
+      "help": "Allow local ModernGekko mods in user/Mods. Code mods execute on your PC.",
+      "defaults": {
+        "native_mods": "true"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "native_mods": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "native_mods": "true"
+          }
+        }
+      ]
+    },
+    {
+      "id": "prompt_style",
+      "label": "Controller button icons",
+      "group": "Controls",
+      "in": "main",
+      "help": "Select icons from the detected controller or choose a style. Built-in icons cover four standalone face-button textures. Restart to refresh them.",
+      "defaults": {
+        "prompt_style": "auto"
+      },
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "prompt_style": "auto"
+          }
+        },
+        {
+          "label": "Xbox",
+          "set": {
+            "prompt_style": "xbox"
+          }
+        },
+        {
+          "label": "PlayStation",
+          "set": {
+            "prompt_style": "playstation"
+          }
+        },
+        {
+          "label": "Nintendo",
+          "set": {
+            "prompt_style": "nintendo"
+          }
+        },
+        {
+          "label": "GameCube",
+          "set": {
+            "prompt_style": "gamecube"
+          }
+        }
+      ]
+    },
+    {
+      "id": "graphics_mods",
+      "label": "Dolphin graphics mods",
+      "group": "Mods",
+      "in": "graphics",
+      "help": "Load Dolphin graphics mods from user/Load/GraphicMods/GGSEA4. Copy the enabled profile to user/Config/GraphicMods/GGSEA4.json.",
+      "defaults": {
+        "Settings/EnableMods": "False"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Settings/EnableMods": "False"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Settings/EnableMods": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "discord_presence",
+      "label": "Discord Rich Presence",
+      "group": "Social",
+      "in": "main",
+      "help": "Requires a Discord Application ID set with TwinSnakes.exe --discord-application-id ID.",
+      "defaults": {
+        "discord_presence": "false"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "discord_presence": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "discord_presence": "true"
+          }
+        }
+      ]
     }
   ],
   "saves": [
@@ -551,6 +743,11 @@
       {
         "path": "{data}/logs"
       }
+    ],
+    "content": [
+      {
+        "path": "{data}/user"
+      }
     ]
   },
   "exit_codes": {
@@ -560,5 +757,13 @@
     "24": "Twin Snakes is already running, or this installation is busy with setup.",
     "25": "The game runtime stopped with an error. This is a development build.",
     "27": "The local build is missing or damaged. Close this message and press Play again to reopen Easy Setup. Your saves and settings are kept."
-  }
+  },
+  "actions": [
+    {
+      "id": "open_local_content",
+      "label": "Open local mods and textures folder",
+      "open": "content",
+      "help": "Install Dolphin textures, graphics mods, codes and ModernGekko mods in your local profile."
+    }
+  ]
 }

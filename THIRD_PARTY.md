@@ -19,3 +19,5 @@ The Windows package includes these tool distributions. Their download digests ar
 - llvm-mingw 20260908, with notices in `tools/llvm-mingw/LICENSE.TXT` and its component directories. [llvm-mingw release](https://github.com/mstorsjo/llvm-mingw/releases/tag/20260908)
 
 Original code in this repository is licensed under GPL-3.0-or-later; dependency licenses remain with their respective authors.
+
+The four USA Twin Snakes prompt texture hashes are documented by MGS Snakes at commit 1df97e16141511d99018f85d77c11718cabcc50d. The glyph rendering in this project is original. [MGS Snakes prompt texture identifiers](https://github.com/gminustwo/mgs-snakes/blob/1df97e16141511d99018f85d77c11718cabcc50d/src/runtime/gfx/button_icons.cpp)

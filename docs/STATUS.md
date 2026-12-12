@@ -995,4 +995,13 @@ RecompLauncher beta 68 downloaded and installed the exact dev.73 Windows archive
 
 GitHub now serves dev.73 as its latest Windows x64 development release, with the matching source companion and both SHA-256 files. RecompLauncher handles the public catalog review after publication. [Windows prerelease](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-dev.73-codec)
 
+
+## December 11 player feature build
+
+The Windows launcher and pinned ModernGekko runtime compiled and staged together. The packaged standalone remapper saved a WASD-and-mouse preset with a custom button binding, kept the other port’s configuration, and restored automatic device selection. An isolated Windows gameplay window verified that F3 paused guest ticks, saved the keyboard preset, and resumed. F3 also opened the controls dialog in fullscreen and cancel preserved a manually paused state. Physical controller input detection and reconnection testing for the new prompts remain open.
+
+In two isolated Vulkan smoke runs through the Windows package, Disc 1 advanced 309 draws at 21:9 and Disc 2 advanced 307 draws at 32:9. Both shut down normally after about 18 million native dispatches each, with zero interpreter fallback steps. A no-op ModernGekko mod loaded when enabled and was skipped when disabled. The test profile generated all four PlayStation prompt textures with general texture packs disabled. The widescreen presets still need visible gameplay, HUD, Codec, movie and cutscene comparisons at 16:9, 21:9 and 32:9. A Direct3D 11 cold offscreen trial stopped at the timeout before native dispatch, so it provides no display validation.
+
+Discord IPC passed a local Windows named-pipe exchange for handshake, activity and cleanup. Verification with a registered Discord application and desktop client, visual verification of controller prompts and third-party texture packs, and playthrough tests with mods remain open. The development build has no release approval.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
