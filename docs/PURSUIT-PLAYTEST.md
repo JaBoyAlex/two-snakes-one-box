@@ -748,3 +748,17 @@ The private producer now has an experimental retry delay. If pressure retires a 
 | Add the retry delay after short captures | 4 | 96.35% | 85.37 | 100.62 ms |
 
 Both runs preserved every selected original, replayed all 6,071 controller polls and shut down with zero interpreter fallback. The delayed build used the 0.8-second tier twice during the whole route. Its capture restarts followed those retirements by roughly 1.62 guest seconds. The workload received 1.25 CPU seconds in the control and 1.33 with the delay. The delayed run took 1.43 seconds to submit an extra draw after the load ended, compared with 0.45 seconds in the control. The pair reached the room return at different guest ticks. The lower restart count and higher submission rate accompanied a longer worst original-frame gap, so the retry delay remains experimental.
+
+#### Skipping matrix calculations for withheld pursuit poses
+
+The private worker skipped supplemental joint matrix calculations when a frame was already marked for no extra output. It still replayed the graphics commands and kept the ordinary joint history for the next eligible frame. The paired 119.88 Hz hidden-window Direct3D 11 runs used the same worker binary, two physical i5-11400 cores, GPU transfer for originals and CPU transfer for extra images. The trial ran first.
+
+| Measure | Control | Skipped calculations |
+| --- | ---: | ---: |
+| Worker CPU time per guest second | 342 ms | 297 ms |
+| Game speed over 14.56 shared guest seconds | 68.32% | 83.23% |
+| Submissions per second over the same interval | 42.16 | 55.94 |
+| Longest original gap under load | 117.99 ms | 56.27 ms |
+| Workload CPU time | 1.36 s | 1.19 s |
+
+Both runs submitted every selected original at its recorded guest tick in order, replayed all 6,071 controller polls, reused the same worker after the cutscene and shut down with zero interpreter fallback steps. Both withheld extra output throughout the load and took about eight seconds after the load to submit another extra. The return occurred 534 guest ms earlier in the trial. Eleven extra image hashes at shared guest ticks shortly after the return differed, and the runs had no common extra image samples in the 14.56-second comparison window. The different return timing and load prevent attributing the pacing difference to the optimization. Image equivalence under identical replay inputs and original-speed recovery remain open.

@@ -1119,4 +1119,8 @@ The automation status now publishes cumulative new-framebuffer and present total
 
 An exact dev.501 Vulkan run at the final pursuit checkpoint confirmed first-person aiming, turret fire and damage at the original guest clock. The replay advanced 40.46 guest seconds with life decreasing from 57 to 41 and story progress staying at 345. It shut down normally with native dispatch and zero interpreter fallback. Clearing the encounter, letting the ending and credits run, and recognizing the cleared-game save remain open.
 
+## High-refresh pursuit worker under load
+
+Skipping unused joint matrix calculations in the private worker reduced measured worker CPU time from 342 to 297 ms per guest second in one two-core Direct3D 11 pair. The game still fell below original speed, and the runs differed in load, room return timing and sampled supplemental images. Both preserved every selected original, replayed all controller polls and shut down natively. The optimization remains experimental pending a matched image replay and a repeatable pacing gain. [Pursuit measurements](PURSUIT-PLAYTEST.md#skipping-matrix-calculations-for-withheld-pursuit-poses)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
