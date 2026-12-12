@@ -1073,6 +1073,14 @@ A 32:9 Ocelot comparison at a verified 1,280 × 1,056 internal framebuffer reduc
 
 After the scissor change, a matched 32:9 Ocelot screenshot was byte-identical to the first correction and the elevator credit again measured 115 pixels. The follow-up Windows QA archive reused the earlier verified package contents with the updated runtime and build notes. Its checksum and all 11,578 indexed file hashes passed, and its runtime matched the tested binary.
 
+## December 12 opening and Briefing framing
+
+Fresh Disc 1 boots played the opening through its natural return to the title. The 16:9 and 21:9 replays used RTX 3060 Ti Vulkan and captured 49 distinct opening pictures per run. The 32:9 replay used llvmpipe and captured 58. The first two credit samples and the returned title measured 422 × 324 in all three runs. The other samples filled their respective 576 × 324, 756 × 324 and 1,152 × 324 windows. The sampled opening-to-title intervals spanned 242.58–242.89 guest seconds. All three runs used native dispatch and recorded zero ordinary fallback steps. Separately identified prerecorded assets still need direct aspect verification.
+
+The 32:9 Briefing opened from the title menu with a 349-pixel-wide timer in a 1,152 × 324 capture. The renderer now scales the Briefing timer, playback label and camera text horizontally from the left edge. The timer measured 128 pixels at 16:9 on RTX 3060 Ti Vulkan, 127 at 21:9 on llvmpipe and 127 at 32:9 on the RTX. Original aspect measured 128 pixels in a 422 × 324 llvmpipe capture. The 32:9 entry image matched the previous build pixel for pixel outside the upper-left text region. The 32:9 replay used the normal R control to switch from camera A to camera B while the interactive scene kept its full width. All four runs shut down normally with zero ordinary fallback steps.
+
+The private Windows Briefing QA archive passed its checksum and all 11,578 indexed file hashes. Its runner matched the tested binary. The 106 renderer patches reproduced the compiled display sources and accepted the optional FSR, DLSS and Reflex overlays. All 72 feature-branch source tests, the RecompLauncher manifest schema and the 217-file source allowlist passed. A dry-run merge with stability commit `953cdf8` had no conflicts, and its merged source passed all 73 tests and the manifest check.
+
 ## December 11 FXAA compatibility
 
 The Windows package keeps the FXAA shader from pinned RecompCore and exposes it in the Windows View menu and RecompLauncher Video settings. A packaged Vulkan run drew 352 frames while switching FXAA on and off, saved the final setting and shut down with native dispatch and zero interpreter fallback steps.
