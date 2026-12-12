@@ -529,3 +529,17 @@ The native compositor probe now requires both DXGI support and a positive capabi
 | Automatically selected synchronized fallback | 680 of 680 over 5.67 s | 119.81 | 12.12 ms | 100.00% |
 
 The runs kept all 3,189, 3,184 and 3,182 original images, respectively. Every measured extra image with both neighboring originals available differed from both, with 370, 372 and 339 samples across the three runs. Native execution recorded zero interpreter fallback and the workers drained cleanly. The capture intervals reflect the 165 Hz desktop. Testing active variable refresh still requires a display path that reports VRR support.
+
+### Ocelot combat and the victory cut
+
+The private Direct3D 11 runner replayed the Disc 1 victory checkpoint at 1× internal resolution with one pose worker and offscreen output. The updated harness applies the same capture length to the game, worker and compositor. The combat guard checks the room and actor state, and the worker can withhold a pose when its geometry is unchanged.
+
+| Replay target | Combat submissions/s | Combat p95 gap | Longest combat gap | Combat game speed |
+| --- | ---: | ---: | ---: | ---: |
+| 60 Hz control | 60.33 | 17.68 ms | 48.66 ms | 100.66% |
+| 119.88 Hz guarded | 117.51 | 9.07 ms | 47.69 ms | 100.39% |
+| 119.88 Hz guarded repeat | 116.46 | 9.40 ms | 48.22 ms | 101.22% |
+
+Both high-refresh runs matched the control's 960 original image digests, all 499 common player samples and the victory cut's exact guest tick. Each replay consumed all 4,274 recorded controller polls with zero port mismatches. The first high-refresh run matched 35.92 aligned seconds of DSP audio byte for byte. The repeat had localized differences from 2.46 to 3.57 seconds in the aligned recording and matched the final 32.54 seconds. The recorded guest timestamps for individual images differed on some originals. The largest offset in the first comparison was 14.08 ms.
+
+The two runs produced 445 of 447 and 431 of 433 extra pictures that differed from both neighboring originals during the combat sample. An earlier diagnostic run without the room guard submitted 415 extra pictures after the cut began. The guard withheld all supplemental submissions from the first victory cut image onward in both repeats. The longest combat gap occurred after original 356 at both target rates. The native source images spanned 56.72 ms of guest time there, so the preview held the last image until the next original. Native execution and shutdown passed. These runs cover offscreen combat and the transition guard. Extra rendering inside the victory cut and fullscreen delivery for this fight remain open.
