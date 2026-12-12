@@ -1,11 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 namespace twin_snakes
 {
-// The recorder supplies the number of display copies in the packet. A pose can
-// use its last copy when all of those copies updated the same framebuffer.
+// The recorder supplies the number of display copies and, when known, the copy
+// selected by the presenter. Only the final copy ends the packet's pose phase.
 class PoseCopyBoundary
 {
 public:
@@ -29,7 +30,17 @@ public:
     bool can_publish = false;
   };
 
-  constexpr explicit PoseCopyBoundary(unsigned expected = 0) : m_expected(expected) {}
+  struct Selection
+  {
+    unsigned ordinal;
+    Target target;
+  };
+
+  constexpr explicit PoseCopyBoundary(unsigned expected = 0,
+                                      std::optional<Selection> selection = std::nullopt)
+      : m_expected(expected), m_selection(selection)
+  {
+  }
 
   constexpr Copy Observe(Target target)
   {
@@ -40,11 +51,14 @@ public:
     m_matching = m_matching && m_target.Matches(target);
 
     const bool final = ++m_seen == m_expected;
+    if (m_selection)
+      return {final, m_seen == m_selection->ordinal && m_selection->target.Matches(target)};
     return {final, final && m_matching};
   }
 
 private:
   unsigned m_expected;
+  std::optional<Selection> m_selection;
   unsigned m_seen = 0;
   Target m_target{};
   bool m_matching = true;

@@ -292,6 +292,32 @@ constexpr bool PublishesOnlyTheLastCopyForOneFramebuffer()
 
 static_assert(PublishesOnlyTheLastCopyForOneFramebuffer());
 
+constexpr bool PublishesTheSelectedCopyBeforeThePhaseEnds()
+{
+  using twin_snakes::PoseCopyBoundary;
+  constexpr PoseCopyBoundary::Target selected{0x1000, 512, 448, 1024};
+  constexpr PoseCopyBoundary::Target other{0x2000, 512, 448, 1024};
+  PoseCopyBoundary first_selected{2, PoseCopyBoundary::Selection{1, selected}};
+  PoseCopyBoundary last_selected{2, PoseCopyBoundary::Selection{2, selected}};
+  PoseCopyBoundary wrong_order{2, PoseCopyBoundary::Selection{1, selected}};
+  PoseCopyBoundary wrong_layout{2, PoseCopyBoundary::Selection{2, selected}};
+  const auto first = first_selected.Observe(selected);
+  const auto last = first_selected.Observe(other);
+  const auto before_selected = last_selected.Observe(other);
+  const auto last_selected_copy = last_selected.Observe(selected);
+  const auto different = wrong_order.Observe(other);
+  const auto late = wrong_order.Observe(selected);
+  wrong_layout.Observe(other);
+  const auto resized = wrong_layout.Observe({0x1000, 512, 224, 1024});
+  return first.can_publish && !first.final && last.final && !last.can_publish &&
+         !before_selected.can_publish && !before_selected.final && last_selected_copy.final &&
+         last_selected_copy.can_publish &&
+         !different.can_publish && late.final && !late.can_publish && resized.final &&
+         !resized.can_publish;
+}
+
+static_assert(PublishesTheSelectedCopyBeforeThePhaseEnds());
+
 int main()
 {
   return 0;
