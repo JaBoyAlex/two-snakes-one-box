@@ -1200,11 +1200,13 @@ Two manual Codec controls used the exact archived Windows runner at 1× and the 
 
 ## Dev.502 Tower A on two available cores
 
-The exact archived Windows runner replayed the Tower A alarm at 4× with separate CPU and video threads and warm shader caches. The benchmark started each runner on one logical processor from each of two i5-11400 cores, using the same Windows affinity mask throughout. Opposite-order trials held 98.96–99.30% sustained game speed on Direct3D 11 and 95.79–100.29% on OpenGL. All four runs used offscreen rendering without audio output or injected load.
+The exact archived Windows runner replayed the Tower A alarm at 4× with separate CPU and video threads and warm shader caches. The benchmark started each runner on one logical processor from each of two i5-11400 cores, using the same Windows affinity mask throughout. The host GPU was a GeForce RTX 3060 Ti with Windows driver `32.0.16.2147`. Opposite-order trials held 98.96–99.30% sustained game speed on Direct3D 11 and 95.79–100.29% on OpenGL. All four runs used offscreen rendering without audio output or injected load.
 
 Across 9.61 shared guest seconds, the runs selected 59.83–59.94 new framebuffers per guest second. The longest VBlank interval was 43.79 ms on Direct3D 11 and 35.54 ms on OpenGL. All four sessions shut down with native dispatch and zero interpreter fallback. The new benchmark affinity option makes this constraint reproducible on Windows. Physical older GPUs, processors and drivers still require direct testing.
 
 Four more Direct3D 11 replays compared Standard and Batched CPU cache operations in both run orders with 12 below-normal CPU pulses on one of the two available processors. Batching saved 19.76–21.82% process CPU over the common 9.76 guest seconds. Sustained speed during the load was 98.25–100.77% with Standard and 89.94–99.42% with Batched. The load process received 0.88–1.75 CPU seconds across the runs, so the pacing comparison needs better-matched contention.
+
+In the follow-up, the load process received 1.297–1.312 CPU seconds in each of four replays. Over the shared 9.24 guest seconds, batching saved 16.85–22.82% process CPU in the two opposite-order pairs. During the load, game speed rose from 91.68% to 94.19% in one pair and from 84.99% to 98.37% in the other. The longest VBlank intervals fell from 80.22 and 61.18 ms to 58.01 and 58.38 ms respectively. All four runs selected 59.68–59.94 new framebuffers per guest second and shut down with native dispatch and zero interpreter fallback. Audible playback and physical older hardware remain open.
 
 ## Dev.502 post-Raven story replay
 
