@@ -1030,3 +1030,22 @@ An opt-in build also retired the cutscene's graphics stream when the existing ga
 | Pause without longer retry delays on the same build | 97.53% | 90.27% | 740 |
 
 The first pause trial retired three streams inside the cutscene. One resumed at original 1,180 and fell under pressure again nine originals later. The follow-up doubles the minimum wait after a quick recurrence, from 0.8 guest seconds up to 3.2, and resets it on a stage change or restore. The two successive restarts with the longer delays waited 0.93 and 1.62 guest seconds. The native fixture covers the delay cap and the reset after an extended stable interval. The additional delay changed retry timing, and the paired replay had similar overall speed with either policy. Normal speed through the full cutscene, audible sync, and validation across more hardware remain open. The Windows release candidate keeps its original timing and renderer path.
+
+#### Measuring pursuit graphics recording without pose rendering
+
+The two-core Direct3D 11 test kept the normal recorder, 16-slot command ring, original framebuffer capture and hidden 119.88 Hz compositor. A lightweight reader checked each packet header and retired its slot without replaying graphics commands or creating a renderer. Both capture-only runs checked all three stream lifetimes. The first restored the checkpoint as soon as the reader was ready. The repeat waited for at least 240 presents before restoring, matching the warmup condition used for the full-pipeline run. The original-frame-only reference used the same producer with publication timing disabled.
+
+| Trial | Game speed over 17 guest seconds | Game speed during seconds 10–14 | Extra renders over 17 guest seconds |
+| --- | ---: | ---: | ---: |
+| Original-frame capture only | 100.00% | 100.02% | 0 |
+| Command recording and ring reader | 96.45% | 87.26% | 0 |
+| Full command capture and pose rendering | 93.96% | 78.54% | 701 |
+| Command recording and ring reader, warmup matched | 94.75% | 83.85% | 0 |
+| Full pipeline with command buffer reuse | 94.61% | 80.50% | 731 |
+| Full pipeline with deferred sparse snapshots and direct packet writing | 92.53% | 83.01% | 586 |
+
+The recording path alone reproduced the slowdown. The two ring readers retired every packet and each received roughly 0.73 GB of command and memory-update data during the cutscene stream. In the four-second slowdown window, the instrumented publication scopes recorded 5.53–7.25 ms of resolve time per guest second across the capture-only runs. These measurements cover enqueue and publication calls of at least 100 μs. The recorder callbacks still need separate timing.
+
+Command buffer reuse gained 0.65 percentage points of game speed over the 17-second interval in this pair. Deferring reads through sparse snapshots increased resolved-packet time in the four-second slowdown window from 6.81 to 72.56 ms per guest second. Game speed across all 17 guest seconds fell by 1.43 percentage points and extra submissions fell from 701 to 586. These are single runs with elapsed-time probes. The preview keeps its existing recording settings, and callback profiling remains the next step for reducing capture cost.
+
+All runs kept every original in source order at its recorded guest tick and replayed all 6,071 input polls with zero interpreter fallback. The full-pipeline worker consumed 1,453 packets after returning to gameplay. The harness expected 1,454 from the original-frame count and reported a shutdown assertion. That run preserved all 2,943 originals. The timing comparison covers the earlier cutscene window.
