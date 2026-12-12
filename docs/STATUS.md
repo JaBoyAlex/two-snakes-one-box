@@ -1457,4 +1457,12 @@ The packaged launcher booted Disc 1 on Vulkan, Disc 2 on OpenGL, and Disc 2 on D
 
 These checks used the existing Windows account and isolated profiles. The candidate still needs end-to-end installation, Easy Setup, update and repair in RecompLauncher on a separate clean account, physical controller reconnect, the remaining release-profile gameplay checkpoints, and representative older hardware. The independent high-refresh preview is separate from this candidate. [Release gates](ROADMAP.md)
 
+## Dev.508 Windows candidate with live controller prompts
+
+The private dev.508 candidate at `299e075` incorporates live controller prompt updates into the combined runtime. The build audit verified 144 patched files across 40 pinned checkouts. The Windows archive passed its checksum and all 11,587 indexed hashes. A matching source archive was created from the same commit. RecompLauncher beta 68's installer component downloaded the exact archive from a local catalog, verified its digest, installed all indexed files and discovered Easy Setup. [Live controller validation](#december-12-live-controller-prompts)
+
+The packaged launcher used prepared data and a system-only `PATH` to boot Disc 1 on Vulkan and Disc 2 on OpenGL and Direct3D 11. The runs recorded 120, 120 and 126 new framebuffers, respectively. The exact packaged Direct3D 11 runner also restored the post-Raven Codec checkpoint and delivered 18 seconds of Cubeb output. It held 99.79% game speed and averaged 59.81 new framebuffers/s. All 1,800 audio packets contained signal, with zero reported discontinuities or valid timestamp gaps above 2 ms. All four runs used the original 486 MHz guest clock and shut down with zero interpreter fallback.
+
+These checks used isolated profiles on the existing Windows account. The release gates still require clean-account Easy Setup, update and repair, the remaining gameplay checkpoints on the final package, physical controller reconnect and representative older hardware. The high-refresh and temporal Vulkan previews remain separate. [Release gates](ROADMAP.md)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
