@@ -1084,6 +1084,8 @@ The 32:9 Briefing opened from the title menu with a 349-pixel-wide timer in a 1,
 
 The private Windows Briefing QA archive passed its checksum and all 11,578 indexed file hashes. Its runner matched the tested binary. The 106 renderer patches reproduced the compiled display sources and accepted the optional FSR, DLSS and Reflex overlays. All 72 feature-branch source tests, the RecompLauncher manifest schema and the 217-file source allowlist passed. A dry-run merge with stability commit `953cdf8` had no conflicts, and its merged source passed all 73 tests and the manifest check.
 
+The merged stability source at `10960b1` built on Windows. A Vulkan replay on the RTX 3060 Ti opened Briefing through the ordinary title menu inside a 1,152 × 324 window. The title and menu occupied the centered 422 × 324 picture, and Briefing used the full 1,152 × 324 area. The solid-gray timer pixels spanned 124 pixels. The run completed 590 presents at the original guest clock and shut down normally with zero interpreter fallback.
+
 ## December 11 FXAA compatibility
 
 The Windows package keeps the FXAA shader from pinned RecompCore and exposes it in the Windows View menu and RecompLauncher Video settings. A packaged Vulkan run drew 352 frames while switching FXAA on and off, saved the final setting and shut down with native dispatch and zero interpreter fallback steps.
