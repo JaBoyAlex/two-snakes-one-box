@@ -48,7 +48,8 @@ class PackageWindowsTests(unittest.TestCase):
         keep = {'Sys/GameSettings/G.ini', 'Sys/GameSettings/GGS.ini',
                 'Sys/GameSettings/GGSEA4.ini', 'Sys/GameSettings/GGSEA4r0.ini',
                 'Sys/Resources/OSD_Font.ttf', 'Sys/GC/font-licenses.txt', 'Sys/wiitdb-en.txt',
-                'Sys/Load/GraphicMods/Common/config.json', 'sdk/totaldb.dsy'}
+                'Sys/Load/GraphicMods/Common/config.json', 'Sys/Shaders/FXAA.glsl',
+                'sdk/totaldb.dsy'}
         omit = {'Sys/GameSettings/GGSPA4.ini', 'Sys/GameSettings/GGSEA4r1.ini',
                 'Sys/Themes/example/icon.png', 'Sys/totaldb.dsy'}
         with TemporaryDirectory() as directory:

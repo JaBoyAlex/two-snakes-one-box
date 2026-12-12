@@ -16,11 +16,14 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from discs import DiscError, inspect_iso, validate_pair
+import discord_presence
 import performance_report
 from rel_image import link_rel_image
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_FORMAT = 3
+DEFAULT_PLAYER_CONFIG = ('resolution=640x528\nbackend=Vulkan\nshow_fps_in_title=true\n'
+                         'fullscreen=auto\n')
 
 
 class SetupError(Exception):
@@ -168,7 +171,8 @@ def runtime_failure_reason(log, start):
     return None
 
 
-def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=False):
+def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=False,
+        presence_id=None):
     # Always an argument vector. Disc paths never become shell expressions.
     log.write('\n' + json.dumps([str(p) for p in command]) + '\n')
     log.flush()
@@ -177,14 +181,15 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
                                stderr=subprocess.STDOUT, env=env,
                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     try:
-        if on_line:
-            with process.stdout:
-                for raw_line in process.stdout:
-                    line = raw_line.decode('utf-8', errors='replace').rstrip('\r\n')
-                    log.write(line + '\n')
-                    log.flush()
-                    on_line(line)
-        result = process.wait()
+        with discord_presence.session(presence_id, process.pid):
+            if on_line:
+                with process.stdout:
+                    for raw_line in process.stdout:
+                        line = raw_line.decode('utf-8', errors='replace').rstrip('\r\n')
+                        log.write(line + '\n')
+                        log.flush()
+                        on_line(line)
+            result = process.wait()
     except BaseException:
         process.terminate()
         process.wait()
@@ -511,6 +516,45 @@ def mark_setup_for_repair(prepared):
     raise SetupError('Cached Twin Snakes files are missing or damaged. Run setup again to repair them.', 27)
 
 
+def read_player_settings(text):
+    settings = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition('=')
+        if separator and not key.lstrip().startswith(('#', ';')):
+            settings[key.strip().lower()] = value.strip()
+    return settings
+
+
+def read_prompt_style(data):
+    config = data / 'user/config.ini'
+    if not config.is_file():
+        return 'auto'
+    return read_player_settings(config.read_text(encoding='utf-8-sig', errors='replace')).get(
+        'prompt_style', 'auto').lower()
+
+
+def configure_presence(config, *, client_id, enabled):
+    if client_id is not None and not re.fullmatch(r'[1-9][0-9]{16,19}', client_id):
+        raise SetupError('Use the numeric Application ID from the Discord Developer Portal.')
+    config.parent.mkdir(parents=True, exist_ok=True)
+    previous = config.read_text(encoding='utf-8-sig') if config.is_file() else DEFAULT_PLAYER_CONFIG
+    changes = {}
+    if client_id is not None:
+        changes['discord_application_id'] = client_id
+    if enabled is not None:
+        if enabled and client_id is None and not re.fullmatch(
+                r'[1-9][0-9]{16,19}', read_player_settings(previous).get('discord_application_id', '')):
+            raise SetupError('Set a Discord Application ID with --discord-application-id first.')
+        changes['discord_presence'] = 'true' if enabled else 'false'
+    retained = [line for line in previous.splitlines()
+                if line.partition('=')[0].strip().lower() not in changes]
+    updated = '\n'.join([*retained, *(f'{key}={value}' for key, value in changes.items())]) + '\n'
+    with tempfile.TemporaryDirectory(dir=config.parent) as directory:
+        temporary = Path(directory) / config.name
+        temporary.write_text(updated, encoding='utf-8', newline='\n')
+        temporary.replace(config)
+
+
 def play(args, runtime, data, log):
     prepared = data / 'prepared.json'
     if not prepared.is_file():
@@ -535,11 +579,14 @@ def play(args, runtime, data, log):
     user.mkdir(exist_ok=True)
     config = user / 'config.ini'
     if not config.exists():
-        config.write_text('resolution=640x528\nbackend=Vulkan\nshow_fps_in_title=true\n'
-                          'fullscreen=auto\n', encoding='utf-8')
+        config.write_text(DEFAULT_PLAYER_CONFIG, encoding='utf-8')
+    config_text = config.read_text(encoding='utf-8-sig', errors='replace')
+    player_settings = read_player_settings(config_text)
     command = [tool(runtime, 'moderngekko-run'), '--game', data / entry['root'],
                '--module', data / entry['module'], '--user-dir', user,
                '--title', 'Twin Snakes Recomp']
+    if player_settings.get('native_mods', '').lower() in {'0', 'false', 'off'}:
+        command.append('--no-mods')
     if args.allow_interpreter:
         command.append('--allow-interpreter')
     if args.headless:
@@ -547,6 +594,7 @@ def play(args, runtime, data, log):
     if args.automation_dir:
         command += ['--automation-dir', args.automation_dir.resolve()]
     env = os.environ.copy()
+    env['TWIN_SNAKES_PROMPT_STYLE'] = player_settings.get('prompt_style', 'auto').lower()
     env.pop('MODERNGEKKO_ALTERNATE_DISC', None)
     env.pop('STATICRECOMP_PROFILE_FALLBACK_RANGES', None)
     if (profile and metadata['dol_sha256'] == profile['dol_sha256']
@@ -568,9 +616,10 @@ def play(args, runtime, data, log):
             run(command, log, code=25, env=env, runtime_diagnostics=True)
             return
 
-        settings = performance_report.report_settings(config.read_text(encoding='utf-8', errors='replace'))
+        presence_id = discord_presence.application_id(player_settings)
+        settings = performance_report.report_settings(config_text)
         if not settings.pop('enabled'):
-            run(command, log, code=25, env=env, runtime_diagnostics=True)
+            run(command, log, code=25, env=env, runtime_diagnostics=True, presence_id=presence_id)
             return
 
         core_settings = performance_report.requested_core_settings(user / 'Config/Dolphin.ini')
@@ -586,7 +635,8 @@ def play(args, runtime, data, log):
             collector.start()
             completed = False
             try:
-                run([*command, '--status-dir', directory], log, code=25, env=env, runtime_diagnostics=True)
+                run([*command, '--status-dir', directory], log, code=25, env=env,
+                    runtime_diagnostics=True, presence_id=presence_id)
                 completed = True
             finally:
                 stop.set()
@@ -618,7 +668,14 @@ def main():
                         help='Test JIT routing for the verified boot module cache loops when playing')
     parser.add_argument('--experimental-vector-routing', action='store_true',
                         help='Test JIT routing for the verified boot module vector routines when playing')
-    parser.add_argument('--inspect', action='store_true')
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument('--inspect', action='store_true')
+    action.add_argument('--settings', action='store_true',
+                        help='Open the Windows controller remapping menu')
+    action.add_argument('--user-content', action='store_true',
+                        help='Open the Windows folder for local textures, mods and game settings')
+    parser.add_argument('--discord-application-id', metavar='ID')
+    parser.add_argument('--discord-presence', choices=['on', 'off'])
     parser.add_argument('--disc1', type=Path)
     parser.add_argument('--disc2', type=Path)
     parser.add_argument('--data', type=Path)
@@ -629,17 +686,44 @@ def main():
     parser.add_argument('--automation-dir', type=Path)
     parser.add_argument('--gui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    configuring_presence = args.discord_application_id is not None or args.discord_presence is not None
+    if (configuring_presence or args.settings or args.user_content) and (args.prepare or args.inspect):
+        parser.error('Use player settings separately from disc setup and inspection')
+    if configuring_presence and (args.settings or args.user_content):
+        parser.error('Use Discord setup separately from other player settings')
     if args.experimental_rel and not args.prepare:
         parser.error('--experimental-rel requires --prepare')
     data = (args.data or default_data()).resolve()
     runtime = (args.runtime or (ROOT / 'runtime' if (ROOT / 'runtime').is_dir() else ROOT / '.local/runtime')).resolve()
     try:
         with file_lock(data / 'session.lock', 'This installation is already building or running.'):
+            if configuring_presence:
+                configure_presence(data / 'user/config.ini', client_id=args.discord_application_id,
+                                   enabled=None if args.discord_presence is None else args.discord_presence == 'on')
+                return 0
+            if args.user_content:
+                if os.name != 'nt':
+                    raise SetupError('Open the user directory in your file manager.')
+                user = data / 'user'
+                for directory in ('Load/Textures/GGSEA4', 'Load/DynamicInputTextures/GGSEA4',
+                                  'Load/GraphicMods/GGSEA4', 'GameSettings', 'Mods'):
+                    (user / directory).mkdir(parents=True, exist_ok=True)
+                for family in ('xbox', 'playstation', 'nintendo', 'gamecube', 'keyboard'):
+                    (user / 'Load/ControllerPrompts' / family / 'GGSEA4').mkdir(parents=True, exist_ok=True)
+                os.startfile(user)
+                return 0
             logs = data / 'logs'
             logs.mkdir(exist_ok=True)
             for old in sorted(logs.glob('session-*.log'))[:-4]:
                 old.unlink()
             with (logs / f'session-{time.time_ns()}.log').open('w', encoding='utf-8') as log:
+                if args.settings:
+                    if os.name != 'nt':
+                        raise SetupError('The controls menu is available on Windows.')
+                    run([tool(runtime, 'moderngekko-run'), '--player-settings',
+                         '--user-dir', data / 'user'], log,
+                        env={**os.environ, 'TWIN_SNAKES_PROMPT_STYLE': read_prompt_style(data)})
+                    return 0
                 if args.prepare or args.inspect:
                     prepare(args, runtime, data, log)
                 elif args.gui and not (data / 'prepared.json').is_file():

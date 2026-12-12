@@ -101,7 +101,7 @@ Set `TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT=1` before launching a source-built 
 
 In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Automatic** (`fullscreen=auto`). Big Picture opens borderless fullscreen and desktop mode opens a window. **Window** and **Borderless fullscreen** apply the selected mode in either launcher view.
 
-**Game Settings → Video → Screen fit** defaults to **Preserve aspect ratio**, which can show centered side bars on a widescreen display. **Fill display (stretched)** uses the entire output area and stretches the existing image. It applies to both windowed and fullscreen output.
+**Game Settings → Video → Screen fit** defaults to **Preserve aspect ratio**, which can show centered side bars on a widescreen display. **Fill display (stretched)** uses the entire output area and stretches the existing image. The experimental **16:9**, **21:9** and **32:9** presets draw a wider 3D projection in both windowed and fullscreen output. The wider view can affect menus, the HUD, effects and prerecorded movies. Standalone profiles can set AspectRatio = 5 and wideScreenHack = True under [Settings] in user/Config/GFX.ini, then set CustomAspectRatioWidth and CustomAspectRatioHeight to the chosen ratio.
 
 **Game Settings → Video → Monitor** preselects **Default display**, which uses the Windows primary display. Choose a numbered display or select **Last used display** to restore the last windowed position on a connected monitor. Changes take effect the next time you launch the game. If the chosen display is unavailable at startup, the game opens on the primary display and keeps your selection. Borderless fullscreen uses the desktop resolution of the display it occupies.
 
@@ -110,6 +110,8 @@ In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Au
 **Game Settings → Gameplay → Controller Codec shortcut** defaults to **Original controls**. Select **Back / View** to send GameCube Start + A through the automatic SDL controller profile. On controllers that expose Select or Share to SDL as Back, that button sends the same chord. The standalone setting is `TwinSnakesCodecBackShortcut = True` under `[Core]` in `user/Config/Dolphin.ini`. Custom `GCPadNew.ini` profiles can add `Back` to their A and Start bindings.
 
 **Game Settings → Video → Real-time cutscene framing** defaults to **Original framing**. Choose **Full height** to reveal the picture behind the black bars in supported scenes. The game keeps its camera and subtitle positions. The standalone setting is `TwinSnakesFullHeightCutscenes = True` under `[Settings]` in `user/Config/GFX.ini`. Changes apply on the next launch.
+
+**Game Settings → Video → Anti-aliasing → FXAA** smooths edges in the final image at any internal resolution. You can also toggle **View → FXAA Anti-Aliasing** in the Windows game window. For a standalone profile, set PostProcessingShader = FXAA under [Enhancements] in user/Config/GFX.ini. Use an empty value to turn it off. FXAA defaults to off and uses the runtime's post-processing shader slot. It can soften text and fine details.
 
 **Internal resolution** scales both dimensions of the GameCube's 640 × 528 embedded framebuffer. Game Settings shows the resulting framebuffer dimensions beside each scale. The `resolution=auto` option chooses an integer scale from the output area. Existing values such as `2560x1440` remain supported as setting keys. That value selects 4×, which uses a 2560 × 2112 embedded framebuffer. A saved `960x720` value uses 1×. The game can draw into a smaller region of that buffer. Display mode and aspect ratio determine the size and shape on your screen.
 
@@ -144,3 +146,34 @@ The automation status reports `guest_ticks` and `throttle_clock_hz` from emulate
 For a compatibility replay expected to draw continuously, add `--min-guest-speed 0.95 --max-video-pause 2`. The speed check divides measured guest tick progression by the runtime's constant, positive throttle clock. The video check fails if either counter stops advancing for at least two sampled seconds. Use a checkpoint that stays in the intended scene and omit the video limit for replays with deliberate still frames. Both options retain the replay summaries on failure. When comparing runners with different defaults, pass `--shared-thread` or `--dual-core` to use the same thread mode for both.
 
 The bundled USA revision 0 game profile enables the framebuffer copies used by the Codec and Photo Album. It also works on existing profiles that saved the old texture-only setting. Older builds can enable **Codec and Photo Album accuracy** in RecompLauncher or set `XFBToTextureEnable = False` under `[Hacks]` in the data folder’s `user/Config/GFX.ini`. Retake any photos captured with the earlier setting.
+
+## Player settings
+
+### Controls and controller icons
+
+On Windows, use **File → Controls** or **F3** in the game window. The dialog pauses an active game and resumes it when closed. It also opens without booting with **TwinSnakes.exe --settings**. Choose **Automatic device** to restore controller detection with a keyboard fallback, **Classic keyboard** for the original keyboard bindings, **WASD and mouse** for WASD movement, mouse buttons and mouse-controlled C-stick, or **Gamepad defaults** for the connected controller.
+
+Select a GameCube input and choose **Detect input**, or select a new input and click **Assign input**. **Clear input** removes the selected binding. **Save** writes the player mapping to user/Config/GCPadNew.ini and preserves saved mappings on other ports. Existing Dolphin PadProfile1 settings take precedence.
+
+The controls menu labels face buttons using the detected controller family. **Game Settings → Controls → Controller button icons** lets you override it. Standalone players can set prompt_style to auto, xbox, playstation, nintendo or gamecube in user/config.ini.
+
+Built-in Xbox, PlayStation and Nintendo icons replace four standalone face-button textures when those inputs are mapped to standard gamepad face buttons. The game also contains prompts baked into larger textures. Restart after changing the controller family or bindings to refresh the replacements.
+
+For additional in-game art, place a matching Dolphin-format prompt texture pack in user/Load/ControllerPrompts/playstation/GGSEA4 or the equivalent xbox, nintendo, gamecube or keyboard folder. Enable **Game Settings → Mods → Dolphin texture packs** and restart with the controller connected. The selected pack takes priority over general textures with the same filenames. Use a pack whose labels match your bindings. Existing Dolphin Dynamic Input Textures packs go in user/Load/DynamicInputTextures/GGSEA4. [Independently distributed PS5 Controller Prompts pack](https://www.moddb.com/games/metal-gear-solid-the-twin-snakes/addons/ggsea4-ps5)
+
+### Local mods and texture packs
+
+Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnakes.exe --user-content** to create and open the local content folders. Add **--data PATH** for another installation, including one managed by RecompLauncher. Extract packs before copying them. All paths in the table start at the installation's user directory.
+
+| Format | Location | RecompLauncher setting |
+| --- | --- | --- |
+| Dolphin replacement PNG or DDS textures | Load/Textures/GGSEA4 | **Dolphin texture packs** |
+| Dolphin graphics mods | Load/GraphicMods/GGSEA4. Copy the enabled profile to Config/GraphicMods/GGSEA4.json | **Dolphin graphics mods** |
+| Dolphin Gecko and Action Replay codes | GameSettings/GGSEA4.ini with the corresponding enabled sections | **Dolphin Gecko and Action Replay codes** |
+| ModernGekko native code mods | Mods. Use ModernGekko packages with the .mgm extension | **ModernGekko code mods** |
+
+Standalone installations use HiresTextures and EnableMods under [Settings] in user/Config/GFX.ini, EnableCheats under [Core] in user/Config/Dolphin.ini, and native_mods in user/config.ini. Native mods execute local machine code. Gecko and Action Replay compatibility depends on the code. Changes to statically recompiled instructions may require a ModernGekko mod built for the supported revision. [Dolphin resource pack format](https://github.com/dolphin-emu/dolphin/blob/master/docs/ResourcePacks.md)
+
+### Discord Rich Presence
+
+Create or choose an application in the Discord Developer Portal and copy its Application ID. Run **TwinSnakes.exe --discord-application-id ID --discord-presence on** for standalone. For RecompLauncher, pass the installation's **--data PATH** with the application ID command, then enable **Game Settings → Social → Discord Rich Presence**. Use **--discord-presence off** to disable it in standalone. Presence starts with interactive play and displays the game and elapsed session time through the local Discord desktop client. [Discord Rich Presence documentation](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence)

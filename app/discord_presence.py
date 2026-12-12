@@ -1,0 +1,125 @@
+"""Optional local Discord desktop IPC for an ordinary gameplay session."""
+from contextlib import contextmanager
+import json
+import os
+import re
+import struct
+from threading import Event, Thread
+import time
+import uuid
+
+
+def application_id(settings):
+    value = settings.get('discord_application_id', '').strip()
+    if settings.get('discord_presence', '').strip().lower() not in {'true', '1', 'on'}:
+        return None
+    return value if re.fullmatch(r'[1-9][0-9]{16,19}', value) else None
+
+
+def packet(opcode, body):
+    payload = json.dumps(body, separators=(',', ':')).encode('utf-8')
+    return struct.pack('<II', opcode, len(payload)) + payload
+
+
+def activity_packet(pid, activity):
+    return packet(1, {'cmd': 'SET_ACTIVITY', 'args': {'pid': pid, 'activity': activity},
+                      'nonce': uuid.uuid4().hex})
+
+
+def read_frames(buffer):
+    while len(buffer) >= 8:
+        opcode, size = struct.unpack_from('<II', buffer)
+        if size > 1024 * 1024:
+            raise ValueError('Discord IPC frame too large')
+        if len(buffer) < 8 + size:
+            return
+        payload = bytes(buffer[8:8 + size])
+        del buffer[:8 + size]
+        yield opcode, payload
+
+
+def open_pipe():
+    for index in range(10):
+        try:
+            return open(fr'\\.\pipe\discord-ipc-{index}', 'r+b', buffering=0)
+        except OSError:
+            continue
+    return None
+
+
+def read_available(pipe):
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    peek = ctypes.WinDLL('kernel32', use_last_error=True).PeekNamedPipe
+    peek.argtypes = (wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, wintypes.LPDWORD,
+                     wintypes.LPDWORD, wintypes.LPDWORD)
+    peek.restype = wintypes.BOOL
+    available = wintypes.DWORD()
+    if not peek(msvcrt.get_osfhandle(pipe.fileno()), None, 0, None, ctypes.byref(available), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return pipe.read(min(65536, available.value)) if available.value else b''
+
+
+def write_frame(pipe, frame):
+    if pipe.write(frame) != len(frame):
+        raise OSError('Incomplete Discord IPC write')
+
+
+def publish(pipe, client_id, pid, activity, stop):
+    write_frame(pipe, packet(0, {'v': 1, 'client_id': client_id}))
+    pending = bytearray()
+    published = False
+    deadline = time.monotonic() + 3
+    try:
+        while not stop.is_set() and (published or time.monotonic() < deadline):
+            pending.extend(read_available(pipe))
+            for opcode, payload in read_frames(pending):
+                if opcode == 2:
+                    return
+                if opcode == 3:
+                    write_frame(pipe, struct.pack('<II', 4, len(payload)) + payload)
+                if opcode == 1:
+                    message = json.loads(payload)
+                    if isinstance(message, dict) and message.get('evt') == 'ERROR':
+                        return
+                    if (not published and isinstance(message, dict)
+                            and message.get('evt') == 'READY'):
+                        write_frame(pipe, activity_packet(pid, activity))
+                        published = True
+            stop.wait(0.1 if not published else 0.5)
+    finally:
+        if published and stop.is_set():
+            write_frame(pipe, activity_packet(pid, None))
+
+
+def worker(stop, client_id, pid):
+    activity = {'details': 'Playing The Twin Snakes',
+                'timestamps': {'start': int(time.time())},
+                'instance': False}
+    while not stop.is_set():
+        try:
+            pipe = open_pipe()
+            if pipe is not None:
+                with pipe:
+                    publish(pipe, client_id, pid, activity, stop)
+        except (OSError, ValueError):
+            pass
+        stop.wait(5)
+
+
+@contextmanager
+def session(client_id, pid):
+    if os.name != 'nt' or not client_id:
+        yield
+        return
+
+    stop = Event()
+    publisher = Thread(target=worker, args=(stop, client_id, pid), daemon=True)
+    publisher.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        publisher.join(timeout=0.25)
