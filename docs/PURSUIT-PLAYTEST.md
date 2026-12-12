@@ -567,3 +567,18 @@ An empty on-disk shader cache with the worker below normal priority exhausted th
 The cold repeat averaged 109.55 offscreen submissions/s at 98.83% game speed in combat. Its longest combat gap was 133.22 ms at startup, with 130.93 ms between the original source images and 0.25 ms of presenter wake overrun. The startup queue addresses optional worker loss. The original-frame stall remains open.
 
 A second restricted-core check forced Direct3D 11 feature level 10.0 for the game and worker and supplied only the package's generic Shader Model 4.0 seed. With the injected delay and the 16 MiB budget, the worker drained all 960 packets and supplied 327 extra renders. Snapshot backing peaked at 2.10 MiB. The game recorded native shutdown. That check used the earlier wall-clock cutoff and replayed 4,121 of 4,274 input polls. These checks use an RTX 3060 Ti with two available cores. Physical older GPUs and fullscreen delivery remain open.
+
+#### Two-core source-frame pacing during capture startup
+
+The startup trace measured source publication independently of compositor submission. The longest early source gaps were 83.34 ms with empty shader caches and 97.13 ms in a separate replay with the package's generic Direct3D shader seed. During the latter gap the game advanced 17.34 ms, demand JIT compilation accounted for 6.47 ms, and the framebuffer readback took 1.06 ms. The two busiest sampled threads were ready to run in four of six Windows snapshots. The trace did not record those threads' roles.
+
+With the same seed, CPU limit and capture producer, an originals-only control ran the first 96 images at 98.34% game speed with a 35.49 ms maximum source gap. The replay with the pose worker active measured 78.25% and 97.13 ms over the same frame range. Both matched all 960 original image digests, 499 common player samples and 36.68 aligned seconds of DSP audio. Limiting the worker to one of the two available cores reached the snapshot memory limit and lost optional capture. Native gameplay completed, and the compositor failed its startup check in that trial.
+
+Two more tests launched the checkpoint through the Windows package's Play entry point using an isolated profile and the private preview runtime. Both waited for the graphics worker to report readiness before restoring the same Ocelot checkpoint. One also waited for the original guest clock to recover before taking the first pose snapshot.
+
+| Snapshot start | First capture after restore | Game speed over first 97 originals | Longest early source gap | Settled combat submissions/s |
+| --- | ---: | ---: | ---: | ---: |
+| As soon as the room was ready | 0.17 s | 80.01% | 117.29 ms | 117.58 |
+| After guest clock recovery | 0.84 s | 82.15% | 92.85 ms | 117.58 |
+
+The checkpoint replays submitted every selected original from power-on, 2,878 and 2,880 frames. They replayed all 4,274 controller polls and reached the victory cut at the same guest tick. They withheld supplemental output after that cut. Their combat captures shared 491 original image digests in order. The gated trial ran at 102.86% game speed across the first 50 original images and 67.89% over the following 47. Waiting for clock recovery reduced the worst early gap in this pair. The slowdown recurred after optional capture began, leaving the cost of taking and processing the first scene snapshot open.
