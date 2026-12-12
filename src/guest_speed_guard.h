@@ -11,6 +11,8 @@ public:
   constexpr GuestSpeedGuard() = default;
   constexpr explicit GuestSpeedGuard(bool hold_on_start) : m_holding(hold_on_start) {}
 
+  constexpr bool IsApproachingHold() const { return !m_holding && m_slow_windows != 0; }
+
   constexpr bool Observe(std::uint64_t source_us, std::uint64_t guest_ticks, bool restored_clock)
   {
     constexpr std::uint64_t guest_ticks_per_us = 486;

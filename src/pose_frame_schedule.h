@@ -26,6 +26,7 @@ struct PoseFramePlan
   // The only extra slot lies midway between the original slots at a two-refresh gap.
   static constexpr std::uint8_t Midpoint = 1u << 4;
   static constexpr std::uint8_t RepeatedOriginal = 1u << 5;
+  static constexpr std::uint8_t ReducedPoseBudget = 1u << 6;
 
   std::uint64_t slot = 0;
   std::uint8_t flags = 0;
@@ -33,6 +34,7 @@ struct PoseFramePlan
   constexpr bool UnderPressure() const { return (flags & SlowGuest) != 0; }
   constexpr bool UsesMidpoint() const { return (flags & Midpoint) != 0; }
   constexpr bool HoldsRepeatedOriginal() const { return (flags & RepeatedOriginal) != 0; }
+  constexpr bool ShedsEarlierPose() const { return (flags & ReducedPoseBudget) != 0; }
   constexpr bool Excludes(unsigned lane) const
   {
     return lane >= 1 && lane <= 2 && (flags & (1u << lane)) != 0;
@@ -111,6 +113,10 @@ public:
       flags = PoseFramePlan::ExtraLanes;
     if (m_config.protect_guest_speed && m_guest_speed.Observe(source_us, tick, discontinuity))
       flags = PoseFramePlan::ExtraLanes | PoseFramePlan::SlowGuest;
+    // A single slow window reduces a two-pose interval to its later pose. The
+    // existing full hold still requires two slow windows.
+    if (!m_config.single_pose && flags == 0 && m_guest_speed.IsApproachingHold())
+      flags = (1u << 1) | PoseFramePlan::ReducedPoseBudget;
     if (missed_original)
       flags = (flags & PoseFramePlan::SlowGuest) | PoseFramePlan::ExtraLanes |
               PoseFramePlan::RepeatedOriginal;

@@ -157,6 +157,45 @@ constexpr bool HoldsWorkerLanesUnderPressure()
          current.Excludes(2) && !current.Excludes(32) && !current.UsesMidpoint();
 }
 
+constexpr bool ReducesTwoPoseIntervalsBeforeAFullHold()
+{
+  PoseFrameSchedule schedule({165'000, 40'000, false, false, true});
+  PoseFrameSchedule single_pose({165'000, 40'000, true, false, true});
+  PoseFrameSchedule unguarded({165'000, 40'000, false, false, false});
+  schedule.Plan(0, 0, false);
+  single_pose.Plan(0, 0, false);
+  unguarded.Plan(0, 0, false);
+  for (std::uint64_t original = 1; original <= 32; ++original)
+  {
+    const auto wall = original * 20'000;
+    const auto guest = original * 16'667 * 486;
+    const auto plan = schedule.Plan(wall, guest, false);
+    const auto single = single_pose.Plan(wall, guest, false);
+    const auto control = unguarded.Plan(wall, guest, false);
+    const bool reduce = original >= 16 && original < 32;
+    if (plan.slot != control.slot || plan.ShedsEarlierPose() != reduce ||
+        single.ShedsEarlierPose() || control.ShedsEarlierPose() ||
+        plan.UnderPressure() != (original == 32) ||
+        (reduce && (!plan.Excludes(1) || plan.Excludes(2) || plan.UsesMidpoint())))
+      return false;
+  }
+  return true;
+}
+
+constexpr bool RestoringTheGuestClearsPendingPoseReduction()
+{
+  PoseFrameSchedule schedule({165'000, 40'000, false, false, true});
+  for (std::uint64_t original = 0; original < 17; ++original)
+    schedule.Plan(original * 20'000, original * 16'667 * 486, false);
+  const auto restored = schedule.Plan(340'000, 100 * 486, true);
+  const auto following = schedule.Plan(360'000, 16'767 * 486, false);
+  return restored.Excludes(1) && restored.Excludes(2) && !restored.ShedsEarlierPose() &&
+         !following.ShedsEarlierPose() && !following.UnderPressure();
+}
+
+static_assert(ReducesTwoPoseIntervalsBeforeAFullHold());
+static_assert(RestoringTheGuestClearsPendingPoseReduction());
+
 constexpr bool ReservesOnePoseForTwoAvailableSlots()
 {
   PoseFrameSchedule two_poses({120'000, 40'000, false, false, false});
