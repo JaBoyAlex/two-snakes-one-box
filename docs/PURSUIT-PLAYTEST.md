@@ -525,6 +525,7 @@ The native compositor probe now requires both DXGI support and a positive capabi
 | Presentation at a 119.88 Hz target | Captured submissions | Picture changes/s | Longest capture gap | Game speed |
 | --- | ---: | ---: | ---: | ---: |
 | Tearing flags enabled for the diagnostic | 742 of 742 over 6.18 s | 119.86 | 12.12 ms | 100.00% |
-| Synchronized fallback | 746 of 746 over 6.21 s | 119.92 | 12.12 ms | 100.01% |
+| Forced synchronized fallback | 746 of 746 over 6.21 s | 119.92 | 12.12 ms | 100.01% |
+| Automatically selected synchronized fallback | 680 of 680 over 5.67 s | 119.81 | 12.12 ms | 100.00% |
 
-The runs kept all 3,189 and 3,184 original images, respectively. Every measured extra image with both neighboring originals available differed from both, 370 in the first run and 372 in the second. Native execution recorded zero interpreter fallback and the workers drained cleanly. The capture intervals reflect the 165 Hz desktop. Testing active variable refresh still requires a display path that reports VRR support.
+The runs kept all 3,189, 3,184 and 3,182 original images, respectively. Every measured extra image with both neighboring originals available differed from both, with 370, 372 and 339 samples across the three runs. Native execution recorded zero interpreter fallback and the workers drained cleanly. The capture intervals reflect the 165 Hz desktop. Testing active variable refresh still requires a display path that reports VRR support.
