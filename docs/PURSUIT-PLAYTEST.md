@@ -898,3 +898,16 @@ The native comparison covers 24.06 shared guest seconds after all four runs had 
 | Fourth | 40 ms | 100.31% | 152.15 | 42.32 ms | 18.43 ms |
 
 The shorter reserve reduced 95th-percentile frame age by 6.85–10.17 ms. The slower pair showed longer gaps between original submissions at 30 ms, while the faster pair reached essentially the same submission rate and 95th-percentile original gap. All 11,914 original framebuffers kept their source guest ticks and matched the producer's slots. Both workers drained their packets, all 6,071 controller polls matched in each run, and native shutdown reported zero interpreter fallback. Two earlier trial passes used 30 ms in the producer and 40 ms in the compositor. The comparison uses the four matched configurations above. The preview retains its 40 ms default pending more checks under load, across renderers, and on the display. Input-to-display latency still needs measurement.
+
+#### Retiring one pose worker under sustained pressure
+
+The private preview tested asking the earlier pose worker to exit when the game stayed below 95% speed for a further 500 ms while the original speed guard held extras. The worker finished its current packet, relinquished its reader slot and let the compositor detach its textures. The later worker kept the same scene and command stream. The fixture covered a transient slowdown, a gap in observations, a state restore, and the single retirement request. With the preview limited to three physical i5-11400 cores, the unloaded pair held 100.04–100.17% game speed over 24.14 shared guest seconds and the policy kept both workers.
+
+The loaded pair used the same three cores, a 165.003 Hz hidden Direct3D 11 window and 3.21 seconds of contention spanning two of those cores. The load received 4.03 CPU seconds with the existing output hold and 4.11 with worker retirement. The scripted room return occurred at different guest ticks across the pair.
+
+| Policy | Game speed during load | Longest original gap during load | Game speed over 24.61 common guest seconds | Submissions/s over the same interval |
+| --- | ---: | ---: | ---: | ---: |
+| Hold extra output | 83.68% | 54.49 ms | 98.25% | 144.62 |
+| Retire the earlier worker | 75.84% | 54.54 ms | 96.90% | 102.18 |
+
+The game requested retirement at original 1,704. The earlier worker gave up its slot after processing 192 packets. The later worker drained all 1,463 packets and continued submitting extra frames after the load. Across both runs, all 5,979 originals kept their guest timestamps and matched the producer's slots. Both completed all 6,071 input polls and shut down with zero interpreter fallback. The retirement policy reduced replay work for the rest of the session and left fewer extra images after game speed recovered. The loaded pair favors the existing output-hold policy. A fallback that can resume the second lane still needs testing.
