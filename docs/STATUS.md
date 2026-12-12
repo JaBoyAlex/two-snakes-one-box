@@ -1033,8 +1033,14 @@ The same dev.501 package also passed the story-door checkpoint on 1× Vulkan, mo
 
 Two longer dev.501 runs restored the late Disc 2 checkpoint at pursuit progress 345 with 57 of 100 life. Held fire and screenshot-guided aiming both reached zero life while story progress remained at 345. Both exited normally with native dispatch and zero interpreter fallback steps. The ending, credits and cleared-game save remain open.
 
-The source checks passed all 71 Python tests, the manifest schema and the publication allowlist. The Windows guest-speed guard test also built and passed. The independent clean Windows account, desktop and Big Picture flows, and physical older-hardware checks remain open. [Installation gate](ROADMAP.md#3-easy-installation)
+The source checks passed all 71 Python tests, the manifest schema and the publication allowlist. The Windows guest-speed guard test also built and passed.
 
 The candidate's Windows ZIP and matching source archive were staged with SHA-256 sidecars. The ZIP audit matched all 11,577 indexed files, four built executables, and the build's 139 patched files across 40 pinned source checkouts. The release worktree includes the player-features branch and matches the candidate's runtime, launcher, scripts, and manifest source. [Candidate build source](https://github.com/JaBoyAlex/two-snakes-one-box/commit/daa7e95d81d2cb0ec93d7515275ff82816500d58)
+
+## Dev.501 display checks on native Windows
+
+The verified package ran its manifest's Play command with isolated Windows profile directories and only system directories on `PATH`. Desktop Automatic restored the saved 1366 × 768 window with a 1346 × 705 client on Vulkan and Direct3D 11. Big Picture Automatic used a 2560 × 1440 borderless client at the monitor origin on both backends. Vulkan also passed Desktop Borderless and Big Picture Window, and its swap chain matched the client size in all four configurations.
+
+Vulkan, Direct3D 11 and OpenGL continued presenting through F11, a repeated F11 keydown, and Alt+Enter. The first keydown filled the monitor, the repeated keydown kept the borderless geometry, and Alt+Enter restored the original window. The launcher and runtime binaries matched the staged ZIP, and each run shut down with native dispatch and zero interpreter fallback. The tests ran on an inactive desktop on the existing account using RecompLauncher mode values. The launcher UI on a clean Windows account and physical older hardware remain unverified. [Installation gate](ROADMAP.md#3-easy-installation)
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
