@@ -203,6 +203,14 @@ The standalone replay then fed the three live Dock scene captures into DLSS Supe
 
 The SDK's default Performance preset returned three images and also emitted two layout errors from barriers on images outside the application's four input and output textures. Preset K had zero errors with the same inputs and output usage. Treat preset K as the candidate for the in-game test. The replay checks input compatibility and history response. The Dock HUD, game presentation, moving-character quality and camera-cut fallback still need live DLSS checks. [DLSS preset declarations](https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/include/nvsdk_ngx_defs.h) · [Vulkan image barrier requirements](https://docs.vulkan.org/refpages/latest/refpages/source/VkImageMemoryBarrier.html)
 
+### Compositing native-size and upscaled HUDs
+
+The Vulkan HUD mirror derives its viewport, clip rectangle, source depth and alpha from the scene output scale. The display-copy filter uses the original guest line spacing when scaled EFB copies are disabled. This lets a native-resolution temporal AA output and a 2× upscaler share the same HUD and presentation path.
+
+On the RTX 3060 Ti, a private FSR Native AA fixture and the tracked 2× FSR build each presented three live Dock composites. Per frame, HUD draws changed depth at 12,480 pixels at 512 × 448 and at 49,920 pixels at 1,024 × 896. Both runs exactly preserved the seeded depth and alpha, and every headless blit matched its filtered composite. All six original copies and the three 2× presented images matched their corresponding hardware reference byte for byte. The 1× and 2× runs completed seven and eleven original display copies, respectively. Both reported zero Vulkan validation warnings or errors and zero ordinary fallback steps.
+
+A repeat of the tracked 2× build on llvmpipe reproduced the same HUD pixel counts and blit comparisons. Two original copies were byte-identical to no-FSR, and the third differed by one level in 71 RGB channel bytes. The 1× fixture validates the live compositor at DLAA's output size. The standalone DLAA replay validates the provider separately.
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
