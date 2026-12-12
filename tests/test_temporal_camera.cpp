@@ -21,6 +21,8 @@ int main()
   assert(!ContinuesTemporalCameraPan(first, {{-900.0, 0.0, 0.0}, 0.10, 8'100'000}));
   assert(!ContinuesTemporalCameraPan(first, {{-900.0, 0.0, 0.0}, 0.070, 16'200'000}));
   assert(!ContinuesTemporalCameraPan(first, {{-900.0, 0.0, 0.0}, 0.070, 0}));
+  assert(!ContinuesTemporalCameraPan(first, {{-910.0, 0.0, 20.0}, 0.076, 4'100'000}));
+  assert(ContinuesTemporalCameraPan(first, {{-450.0, 0.0, 20.0}, 0.076, 4'100'000}));
   assert(!ContinuesTemporalCameraPan(first, {{-128.0, 0.0, 0.0}, 0.070, 8'100'000}));
 
   constexpr double nan = std::numeric_limits<double>::quiet_NaN();

@@ -163,7 +163,7 @@ Uninterrupted Dock-to-Heliport traversal, jittered fallback, material coverage, 
 
 ### Retaining history through a decelerating pan
 
-The shared temporal camera rule retains the initial large movement as a discontinuity. It preserves history on subsequent large steps when adjacent guest sample intervals are regular, movement slows in nearly the same direction, and the change in rotation stays within tolerance. The native fixture covers the first move, continued pan, acceleration, reversals, rotation jumps, missing timing and nonfinite inputs.
+The shared temporal camera rule retains the initial large movement as a discontinuity. It preserves history on subsequent large steps when adjacent guest sample intervals are regular, movement slows in nearly the same direction, and the change in rotation stays within tolerance. It checks distance per guest tick so a shorter interval can reveal acceleration even when the camera travels less distance. The native fixture covers the first move, continued pan, acceleration, reversals, rotation jumps, changes in sample interval, missing timing and nonfinite inputs.
 
 Replaying 2,125 camera samples from the earlier Heliport steering route classified 35 large movements. The rule allowed history through 29 easing steps and retained the other six discontinuities. All 29 easing steps had a consistent guest camera call site in that capture.
 

@@ -45,8 +45,11 @@ inline bool ContinuesTemporalCameraPan(const TemporalCameraStep& previous,
     current_squared += after * after;
     dot += before * after;
   }
+  const double period_ratio = static_cast<double>(current.guest_ticks) /
+                              static_cast<double>(previous.guest_ticks);
   return std::isfinite(previous_squared) && std::isfinite(current_squared) &&
-         current_squared > large_move_squared && current_squared <= previous_squared && dot > 0.0 &&
+         current_squared > large_move_squared && current_squared <= previous_squared &&
+         current_squared <= previous_squared * period_ratio * period_ratio && dot > 0.0 &&
          dot / std::sqrt(previous_squared) / std::sqrt(current_squared) >= direction_cosine;
 }
 }  // namespace twin_snakes
