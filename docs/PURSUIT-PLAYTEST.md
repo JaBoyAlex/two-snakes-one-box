@@ -1172,3 +1172,17 @@ The follow-up replay used the bounded retry policy and the same two-core OpenGL 
 | 42.67 ms | 41.99 ms | 5.18 ms | 5.15 ms |
 
 The thread spans overlap. The two longest original gaps in the table included extended idle synchronization. The FIFO drain scope includes command decoding and graphics work issued by the commands. The third gap remains largely unattributed. The replay preserved all 3,036 originals at their source ticks and submitted 992 extra renders. Windows loopback reported zero discontinuities in 5,200 packets. The runner shut down normally with zero ordinary interpreter fallback. These are hidden-output measurements on the local PC.
+
+#### Reducing FIFO status writes under OpenGL load
+
+Two opposite-order pairs compared the existing **Reduced writes (experimental)** setting with standard writes. They used the same private Windows runner, warm OpenGL shader caches, two cores, one Direct3D 11 pose worker and hidden 119.88 Hz output. In each run the load process received 1.31 CPU seconds. Both pairs matched all 420 original guest ticks in the seven-second load and recovery window.
+
+| Measurement | Standard first, standard → reduced | Reduced first, standard → reduced |
+| --- | ---: | ---: |
+| Game speed | 96.61% → 100.10% | 94.40% → 98.00% |
+| Submissions per wall second | 64.87 → 67.92 | 64.46 → 70.84 |
+| 95th-percentile original-frame gap | 24.39 → 22.60 ms | 26.13 → 23.99 ms |
+| Longest original-frame gap | 58.64 → 54.07 ms | 140.26 → 84.96 ms |
+| Median video-thread cycles before the next lookup | 19.28 → 17.24 million | 19.56 → 18.57 million |
+
+Median idle wait changed from 4.580 to 4.096 ms in the first pair and from 4.330 to 4.492 ms in reverse order. Original counts varied elsewhere in playback. Every run delivered its selected originals in order at their source ticks, shut down normally with zero ordinary interpreter fallback and produced Windows audio without discontinuities, timestamp errors or valid gaps above 2 ms across 20,797 packets. Visible pacing and performance on physical older hardware remain open.
