@@ -171,6 +171,14 @@ A private headless llvmpipe run replayed the Heliport steering input at the orig
 
 The same build replayed the elevator cutscene for 238 original display copies. It produced no FSR frames and presented the original XFB at all four camera jumps. The elevator replay recorded 13,776,079 native dispatches and 3,664,579 instruction-hook fallbacks. Both runs reported zero ordinary fallback steps and zero Vulkan validation warnings or errors. Hardware image quality, jittered fallback, and a matched strict-rule image comparison on the steering route remain open.
 
+### Keeping projection jitter out of the original framebuffer
+
+A private single-sample Vulkan diagnostic ran the guest draw with its original projection constants and used separate constants for a second draw into an auxiliary color and depth framebuffer. The Dock seeded the auxiliary attachments only when the full-size perspective view began, after five 64 × 64 and two 256 × 224 guest texture copies. The mirrored scene supplied color, depth and matching motion to FSR. The same-frame HUD compositor and the normal display-copy filter operated on the upscaled output.
+
+Each of three Dock frames mirrored 770 scene draws before the HUD. With zero jitter on the first frame, the auxiliary color and depth matched the prior unjittered capture byte for byte. The next two frames used nonzero jitter and changed 153,139 and 169,560 auxiliary color pixels and 229,333 and 229,272 auxiliary depth pixels. All three original display copies matched the prior unjittered run byte for byte at the same guest timestamps. The final guest color and depth captures also matched. For pixels with valid vectors in both runs, the 95th-percentile motion difference was 0.000092 input pixels in each jittered frame. Restricting the comparison to reference motion over 0.1 input pixels gave 0.021 and 0.043 pixels across 538 and 546 samples. The presenter blit matched the filtered composite byte for byte for all three 1,024 × 896 frames on llvmpipe. The run shut down with 173,297 native dispatches, zero ordinary fallback steps, 38,032 instruction-hook fallbacks and zero Vulkan validation warnings or errors.
+
+The diagnostic repeats scene draws and framebuffer switches. Physical GPU cost, visible-window image quality, additional EFB copy patterns, multisampling and threaded rendering still need validation.
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
