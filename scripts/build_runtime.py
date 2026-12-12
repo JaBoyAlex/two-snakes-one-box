@@ -244,6 +244,7 @@ def main():
             'recompcore-d3d-shader-seed.patch',
             'recompcore-d3d-shader-seed-feature-level.patch',
             'recompcore-d3d-stale-shader-seed.patch',
+            'recompcore-d3d-incomplete-shader-cache.patch',
             'recompcore-d3d-lazy-occlusion-queries.patch',
             'recompcore-d3d-backbuffer-recovery.patch',
             'recompcore-d3d-staging-subresource-rects.patch',
