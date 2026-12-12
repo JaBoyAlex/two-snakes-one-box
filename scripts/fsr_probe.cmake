@@ -24,12 +24,14 @@ function(tsb_configure_fsr_probe)
 
   tsb_replace_sources(videocommon "${common}"
     OpcodeDecoding.cpp Present.cpp TextureCacheBase.cpp VideoBackendBase.cpp VertexManagerBase.cpp)
+  tsb_replace_sources(core "Source/Core/Core/HW/SI" SI_DeviceGCController.cpp)
   tsb_replace_sources(videovulkan "${vulkan}"
-    VKGfx.cpp VKMain.cpp VKVertexManager.cpp VulkanContext.cpp)
-  set(dlss_runtime "${probe_scripts}/../src/dlss_probe_runtime.cpp")
-  set_source_files_properties("${dlss_runtime}" TARGET_DIRECTORY videovulkan PROPERTIES
+    CommandBufferManager.cpp VKGfx.cpp VKMain.cpp VKSwapChain.cpp VKVertexManager.cpp VulkanContext.cpp)
+  set(vulkan_probes "${probe_scripts}/../src/dlss_probe_runtime.cpp"
+                    "${probe_scripts}/../src/reflex_vulkan_trace.cpp")
+  set_source_files_properties(${vulkan_probes} TARGET_DIRECTORY videovulkan PROPERTIES
     INCLUDE_DIRECTORIES "${TSB_FSR_PROBE_ROOT}/${common};${vendor}/Externals/Vulkan-Headers/include;${vendor}/Externals/VulkanMemoryAllocator/include")
-  target_sources(videovulkan PRIVATE "${dlss_runtime}")
+  target_sources(videovulkan PRIVATE ${vulkan_probes})
 
   if(TSB_DLSS_PROBE_SDK)
     add_library(tsb-dlss-probe SHARED "${probe_scripts}/dlss_probe_provider.cpp")
