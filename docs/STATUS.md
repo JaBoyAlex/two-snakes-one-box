@@ -1063,4 +1063,8 @@ With a virtual audio device attached, the patched runner initialized Cubeb on WA
 
 The local `0.1.0-dev.501-audio-close-qa` Windows ZIP contains that runner and has a matching source ZIP from commit `e80a35e`. RecompLauncher beta 68's installer downloaded the exact archive from a loopback catalog, verified its digest, installed all 11,577 indexed files, and found Easy Setup. Its managed-update component replaced the runner in a separate dev.501 installation, verified all updated files and preserved the prepared record, settings and two memory-card saves byte for byte. These were installer component checks on the private QA archive.
 
+### Optional graphics input audit
+
+The dev.501 Disc 2 offscreen capture contained the game HUD in the presented XFB. Across three saved hidden-window preview traces, all 6,250 submission records matched queue IDs, and 76–308 original sequence numbers per run had multiple submissions. A pre-HUD capture point and input-to-display measurement are the next prerequisites for temporal upscaling and Reflex. [Graphics integration audit](GRAPHICS-INTEGRATION.md)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

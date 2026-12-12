@@ -1,0 +1,30 @@
+# FSR, DLSS and Reflex prerequisites
+
+The December 12 audit used the dev.501 runtime sources, an offscreen Disc 2 graphics capture and three saved Direct3D 11 preview traces. The traces came from hidden windows at a 165 Hz target. This work used existing captures and required no timing, graphics or input changes in the runtime.
+
+## Temporal upscaling
+
+| Input | Finding |
+| --- | --- |
+| Scene color before the game HUD | The Disc 2 pursuit capture already contains the life bar, alert timer and radar message. It comes from the guest's external framebuffer (XFB), which the presenter also passes to FXAA. The presenter draws its own ImGui overlays afterward. A clean input needs an earlier point in the guest draw stream. |
+| Sampleable depth | `FramebufferManager::ResolveEFBDepthTexture` can expose embedded framebuffer depth. A capture must pair that depth with the same scene render, viewport and crop as the color. The backend's normal or reversed depth convention also needs to be recorded. |
+| Motion vectors and jitter | The vertex stage has the current projection and transforms, and the preview replays poses. Producing a dense per-pixel velocity buffer remains an implementation task. Static camera reprojection can establish coordinate conventions for a fixture. The moving characters and vehicles need previous transforms or previous positions from the same objects. |
+| History and composition | The presenter reports whether it selected a new XFB. That signal is available alongside separate preview submission IDs. The history path also needs explicit resets for camera cuts, room changes, save-state loads, size changes and a return from movies or other passthrough content. |
+
+The first Vulkan capture should prove the draw boundary on a steady gameplay camera at original timing. Capture aligned scene color and depth, save the later HUD draws separately, and compare the recomposed frame with the ordinary output. Then verify that an unmoving object gives zero motion after jitter is removed, that a controlled camera move gives the expected direction and scale, and that a moving actor gets a vector independent of the camera. Repeat the checks around alpha-blended effects, codec overlays and a camera cut. Keep history on the same scene sample for repeated XFBs and reset it on a return from passthrough. Keep the scene render resolution and target viewport explicit so scaling and letterboxing can be verified separately.
+
+The AMD FSR API supports Vulkan and Direct3D 12, which makes Vulkan the initial target among our existing renderers. Use the shared scene inputs for FSR 3.1 first, then DLSS Super Resolution and DLAA. Confirm adapter and driver support at runtime before making either feature available. Direct3D 11 and OpenGL can continue to use the existing scaling and FXAA paths. [AMD backend requirements](https://gpuopen.com/manuals/fsr_sdk/whats-new/version_1_1/) · [FSR upscaler inputs](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/) · [DLSS resource tags](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md#40-tag-all-required-resources)
+
+## Reflex and input latency
+
+| Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
+| --- | ---: | ---: | ---: |
+| Ready handoff, first run | 1,791 | 293 | 170 |
+| Ready handoff, second run | 1,784 | 522 | 308 |
+| Frame audit | 1,781 | 79 | 76 |
+
+In all three traces, the submission queue IDs increased by one and matched the submit records by original sequence and phase. The combination of sequence and phase was unique within each capture. The source and submission timestamps establish ordering. Measuring end-to-end latency also requires physical input sample timestamps and display observations.
+
+Start with original cadence and give each measured frame an ID that can be joined across controller sampling, the guest update that consumes the sample, GPU submission and the actual present call. Use one host clock for the markers. Keep a source input ID when a source frame feeds more than one presentation, and skip fabricated simulation markers for supplemental frames and repeated images. The guest controller polling function, video-interface timing and presenter events are candidate observation points. The current presenter stamps its host time before calling the graphics backend and labels it as a present in progress. Use visible-window display timing or an external measurement to validate what reached the monitor.
+
+Start the Reflex test with PCL markers and the project pacing policy, then compare **Off**, **On** and **On + Boost** on adapters that report the feature. Streamline calls for PCL markers in every supported mode, including Off. Measure CPU-bound and GPU-bound scenes at the same original guest speed, and compare latency, pacing, clocks and power. Review the documented On-default recommendation before choosing the public default. [NVIDIA PCL Stats integration](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuidePCL.md) · [NVIDIA Reflex integration and checklist](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideReflex.md#80-nvidia-reflex-qa-checklist)

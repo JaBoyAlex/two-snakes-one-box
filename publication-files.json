@@ -173,6 +173,7 @@
   "patches/recompcore-x64-condition-register.patch",
   "patches/zlib-ng-x86-os-register-state.patch",
   "docs/BUILDING.md",
+  "docs/GRAPHICS-INTEGRATION.md",
   "docs/ROADMAP.md",
   "docs/STATUS.md",
   "docs/PERFORMANCE.md",

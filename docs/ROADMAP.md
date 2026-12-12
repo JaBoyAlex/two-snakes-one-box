@@ -66,6 +66,8 @@ Read-only timing traces can run alongside baseline testing. The private prototyp
 
 ## 6. Optional PC graphics features
 
+The [graphics integration audit](GRAPHICS-INTEGRATION.md) records the capture points, missing frame inputs and timing evidence for this work.
+
 - After presentation pacing is stable, evaluate NVIDIA Reflex Low Latency and expose **Off**, **On** and **On + Boost** on supported GPU, driver and renderer combinations. Use **Off** by default and check that the baseline presentation path works on unsupported systems. [NVIDIA Reflex integration guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideReflex.md)
 - Compare the three Reflex modes at original game timing in CPU-bound and GPU-bound scenes. Record input, simulation, submission and present markers. Measure input-to-present latency, frame pacing, GPU clocks and power to document the trade-off of **On + Boost**. Check fullscreen and variable refresh before exposing the setting. [NVIDIA Reflex verification checklist](https://developer.nvidia.com/rtx/streamline/get-started)
 - After monitor-native output is validated, build shared temporal inputs for both upscalers. Capture scene color before compositing the HUD, expose depth and motion vectors for the camera and moving objects, and track jitter and history resets across camera cuts and room loads. Keep native scaling and FXAA available on the baseline graphics path. [AMD FSR 3.1 upscaler guide](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/) and [NVIDIA DLSS integration guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md)
