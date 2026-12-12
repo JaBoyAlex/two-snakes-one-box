@@ -682,3 +682,16 @@ The optional render guard now measures elapsed game time over each speed sample.
 Both implementations started in the held state and processed the same recorded pursuit timestamps. The replay then repeated with every other original and every fourth original retained. With every other original, the updated guard recovered after 817 ms of guest time compared with 1,718 ms for the frame-count guard. With every fourth original it recovered after 851 ms. The frame-count guard stayed held through the seven-second sample. These tests change the observations seen by the guard and preserve the recorded game clock.
 
 The rebuilt Disc 2 producer and compositor completed the private Windows package replay on two available i5-11400 cores with Direct3D 11 and one pose worker. The cut and return matched the earlier CPU-only pool-skip run's guest ticks. All 4,365 originals arrived in order, all 6,071 controller polls replayed, and the game shut down with zero interpreter fallback steps. The 119.88 Hz preview delivered 109.24 submissions/s at 100.09% game speed over the 23.95-second post-return interval. This hidden-window run verified the updated guard in the game. Pacing has varied across live trials.
+
+#### Pausing pursuit capture under a bounded CPU load
+
+Two private Windows package runs used the elapsed-time speed guard, two available i5-11400 cores and one Direct3D 11 feature-level 10.0 worker. The 1× preview used CPU transfer for supplemental frames and GPU transfer for originals. After the pursuit room returned, a process pinned to one of those cores delivered twelve CPU load pulses over about three seconds.
+
+| Pressure policy | Workload CPU time | Game speed during load | Longest original gap under load | Held originals during load |
+| --- | ---: | ---: | ---: | ---: |
+| Hold extra output while recording continues | 0.875 s | 81.46% | 51.69 ms | 128 of 128 |
+| Hold extra output and pause recording | 0.906 s | 99.22% | 46.09 ms | 9 of 166 |
+
+Both runs entered the load with the guard already holding extra output. In the output-hold run it cleared 986 ms after the load ended and the next extra frame arrived at 1,032 ms. In the capture-pause run it cleared during the load and extra rendering continued before the load ended. The cut and return occurred at different guest ticks across the trials. The load CPU times were close, and the different starting conditions limit what the comparison can establish about the two policies.
+
+The runs delivered every original in order, 4,556 and 5,320 respectively, and submitted zero extra frames while the speed guard held. Both replayed all 6,071 controller polls and shut down with zero interpreter fallback. The capture-pause run retired seven streams for pressure outside the load window and reused the same worker for eight total replacements. Three pressure-retired streams drained fewer than 48 packets each. Capture pausing stays opt-in while frequent restarts remain possible.
