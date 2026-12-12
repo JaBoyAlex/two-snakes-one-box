@@ -17,6 +17,8 @@ add_executable(test_refresh_grid EXCLUDE_FROM_ALL tests/test_refresh_grid.cpp)
 target_compile_features(test_refresh_grid PRIVATE cxx_std_17)
 add_executable(test_guest_speed_guard EXCLUDE_FROM_ALL tests/test_guest_speed_guard.cpp)
 target_compile_features(test_guest_speed_guard PRIVATE cxx_std_17)
+add_executable(test_preview_producer_exit EXCLUDE_FROM_ALL tests/test_preview_producer_exit.cpp)
+target_compile_features(test_preview_producer_exit PRIVATE cxx_std_17)
 
 if(MSVC)
   set_property(TARGET TwinSnakes PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

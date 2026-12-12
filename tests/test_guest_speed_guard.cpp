@@ -53,6 +53,27 @@ constexpr bool DiscontinuityClearsTheSlowWindowCount()
 static_assert(HoldsUntilGameSpeedRecovers());
 static_assert(DiscontinuityClearsTheSlowWindowCount());
 
+constexpr bool ColdStartWaitsForNormalGameSpeed()
+{
+  GuestSpeedGuard guard{true};
+  if (!guard.Observe(0, 0, false))
+    return false;
+  for (std::uint64_t frame = 1; frame <= 48; ++frame)
+  {
+    if (!guard.Observe(frame * 20'000, frame * 16'667 * 486, false))
+      return false;
+  }
+  for (std::uint64_t frame = 1; frame <= 48; ++frame)
+  {
+    if (guard.Observe(48 * 20'000 + frame * 16'667, (48 + frame) * 16'667 * 486, false) !=
+        (frame < 48))
+      return false;
+  }
+  return true;
+}
+
+static_assert(ColdStartWaitsForNormalGameSpeed());
+
 int main()
 {
   return 0;

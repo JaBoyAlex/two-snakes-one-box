@@ -8,6 +8,9 @@ namespace twin_snakes
 class GuestSpeedGuard
 {
 public:
+  constexpr GuestSpeedGuard() = default;
+  constexpr explicit GuestSpeedGuard(bool hold_on_start) : m_holding(hold_on_start) {}
+
   constexpr bool Observe(std::uint64_t source_us, std::uint64_t guest_ticks, bool restored_clock)
   {
     if (!m_has_anchor || restored_clock || source_us <= m_last_source_us ||
