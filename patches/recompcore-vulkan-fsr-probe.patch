@@ -91,7 +91,7 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBacke
    if (!StateTracker::GetInstance()->Bind())
      return;
  
-@@ -623,11 +665,94 @@
+@@ -623,11 +665,101 @@
  
  void VKGfx::DrawIndexed(u32 base_index, u32 num_indices, u32 base_vertex)
  {
@@ -131,6 +131,7 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBacke
 +  {
 +    SetFramebuffer(jittered);
 +    BindAuxiliaryProjection(true);
++    TemporalCapture::SetGxFeedbackBindings(true);
 +    if (tracker->Bind())
 +    {
 +      vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
@@ -141,6 +142,7 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBacke
 +    {
 +      TemporalCapture::InvalidateAuxiliaryScene("auxiliary GX bind failed");
 +    }
++    TemporalCapture::SetGxFeedbackBindings(false);
 +    BindAuxiliaryProjection(false);
 +    SetFramebuffer(original);
 +    return;
@@ -148,8 +150,8 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBacke
 +  unsigned scale = 1;
 +  auto* alternate = TemporalCapture::AlternateHudFramebuffer(scale);
 +  if (!alternate || m_current_framebuffer != g_framebuffer_manager->GetEFBFramebuffer())
-+    return;
-+
+     return;
+ 
 +  if (g_backend_info.bSupportsBBox && g_ActiveConfig.bBBoxEnable && g_bounding_box->IsEnabled())
 +    throw std::runtime_error("HUD mirroring would also repeat a guest bounding-box write");
 +
@@ -171,15 +173,20 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBacke
 +  scissor.extent.width = std::min(scissor.extent.width * scale, alternate->GetWidth() - x);
 +  scissor.extent.height = std::min(scissor.extent.height * scale, alternate->GetHeight() - y);
 +  if (!scissor.extent.width || !scissor.extent.height)
-     return;
- 
++    return;
++
 +  SetFramebuffer(alternate);
 +  tracker->SetViewport(viewport);
 +  tracker->SetScissor(scissor);
++  TemporalCapture::SetGxFeedbackBindings(true);
 +  if (!tracker->Bind())
++  {
++    TemporalCapture::SetGxFeedbackBindings(false);
 +    throw std::runtime_error("Could not bind alternate game HUD draw");
++  }
    vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
                     base_vertex, 0);
++  TemporalCapture::SetGxFeedbackBindings(false);
 +  TemporalCapture::RecordMirroredDraw();
 +  SetFramebuffer(original);
 +  tracker->SetViewport(last_native_viewport);
@@ -1624,14 +1631,18 @@ new file mode 100644
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.h b/Source/Core/VideoCommon/GpuHud.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2b76eed155773cdafcf3eb75b59e48249a3dcbbb
+index 0000000000000000000000000000000000000000..4be8feb209cd43cc7195e5cc7a4272c3f29cdd33
 --- /dev/null
 +++ b/Source/Core/VideoCommon/GpuHud.h
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,30 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#pragma once
++
++#include <memory>
 +class AbstractFramebuffer;
++class AbstractTexture;
++struct TCacheEntry;
 +
 +namespace Vulkan
 +{
@@ -1646,6 +1657,12 @@ index 0000000000000000000000000000000000000000..2b76eed155773cdafcf3eb75b59e4824
 +bool IsolatedJitterRequested();
 +AbstractFramebuffer* AuxiliarySceneFramebuffer(bool& seed);
 +void RecordAuxiliaryDraw();
++AbstractTexture* AuxiliaryFeedbackSource(bool depth);
++void RecordAuxiliaryFeedback(const std::shared_ptr<TCacheEntry>& original,
++                             std::unique_ptr<AbstractTexture> texture);
++void BeginGxFeedbackBindings();
++void TrackGxFeedbackBinding(unsigned slot, const TCacheEntry& bound);
++void SetGxFeedbackBindings(bool auxiliary);
 +void InvalidateAuxiliaryScene(const char* reason);
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.inc b/Source/Core/VideoCommon/GpuHud.inc
@@ -1864,19 +1881,35 @@ new file mode 100644
 +}
 diff --git a/Source/Core/VideoCommon/JitterScene.inc b/Source/Core/VideoCommon/JitterScene.inc
 new file mode 100644
+index 0000000000000000000000000000000000000000..32d373d9b4d6b7cc81fb39b9afe7770d243b1274
 --- /dev/null
 +++ b/Source/Core/VideoCommon/JitterScene.inc
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,54 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace JitterScene
 +{
++struct Feedback
++{
++  std::shared_ptr<TCacheEntry> original;
++  std::unique_ptr<AbstractTexture> copy;
++};
++
++struct Binding
++{
++  const AbstractTexture* original{};
++  const AbstractTexture* alternate{};
++};
++
 +struct Scene
 +{
 +  std::unique_ptr<AbstractTexture> color;
 +  std::unique_ptr<AbstractTexture> depth;
 +  std::unique_ptr<AbstractFramebuffer> framebuffer;
 +  unsigned draws = 0;
++  bool pending_feedback = false;
++  std::vector<Feedback> feedback;
++  std::array<Binding, VideoCommon::MAX_PIXEL_SHADER_SAMPLERS> bindings{};
 +};
 +
 +std::unique_ptr<Scene> active;
@@ -1919,15 +1952,17 @@ diff --git a/Source/Core/VideoCommon/OpcodeDecoding.cpp b/Source/Core/VideoCommo
  
  namespace OpcodeDecoder
  {
-@@ -110,6 +113,7 @@
+@@ -110,7 +113,9 @@
      }
      else
      {
 +      TemporalCapture::BeforeBP(command, value);
        LoadBPReg(command, value, m_cycles);
++      TemporalCapture::AfterBP(command);
        INCSTAT(g_stats.this_frame.num_bp_loads);
      }
-@@ -126,6 +130,8 @@
+   }
+@@ -126,6 +131,8 @@
    OPCODE_CALLBACK(void OnPrimitiveCommand(OpcodeDecoder::Primitive primitive, u8 vat,
                                            u32 vertex_size, u16 num_vertices, const u8* vertex_data))
    {
@@ -2020,10 +2055,10 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
    if (m_onscreen_ui)
 diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoCommon/TemporalCapture.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ab921c76bb11fb6f9447ae7e1802b2186431bc8e
+index 0000000000000000000000000000000000000000..5098f0618b61268f1da214fdefff05b6644574b6
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,414 @@
+@@ -0,0 +1,500 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2251,6 +2286,71 @@ index 0000000000000000000000000000000000000000..ab921c76bb11fb6f9447ae7e1802b218
 +  ++JitterScene::active->draws;
 +}
 +
++AbstractTexture* AuxiliaryFeedbackSource(bool depth)
++{
++  const auto& scene = JitterScene::active;
++  if (!scene || !scene->pending_feedback || probe.invalidated)
++    return nullptr;
++  return depth ? scene->depth.get() : scene->color.get();
++}
++
++void RecordAuxiliaryFeedback(const std::shared_ptr<TCacheEntry>& original,
++                             std::unique_ptr<AbstractTexture> texture)
++{
++  auto& scene = *JitterScene::active;
++  scene.feedback.push_back({original, std::move(texture)});
++  scene.pending_feedback = false;
++  std::fprintf(stderr, "[isolated scene] source=%u mirrored feedback copy=%zu\n",
++               Episode::episode.sequence, scene.feedback.size());
++}
++
++void BeginGxFeedbackBindings()
++{
++  if (JitterScene::active)
++    JitterScene::active->bindings.fill({});
++}
++
++void TrackGxFeedbackBinding(unsigned slot, const TCacheEntry& bound)
++{
++  auto* scene = JitterScene::active.get();
++  if (!scene || probe.invalidated || slot >= scene->bindings.size())
++    return;
++  for (const auto& feedback : scene->feedback)
++  {
++    if (feedback.original.get() == &bound)
++    {
++      scene->bindings[slot] = {bound.texture.get(), feedback.copy.get()};
++      return;
++    }
++  }
++  for (const auto& feedback : scene->feedback)
++  {
++    if (bound.OverlapsMemoryRange(feedback.original->addr, feedback.original->size_in_bytes))
++    {
++      InvalidateAuxiliaryScene("feedback sampled through a different texture entry");
++      return;
++    }
++  }
++}
++
++void SetGxFeedbackBindings(bool auxiliary)
++{
++  const auto* scene = JitterScene::active.get();
++  if (!scene)
++    return;
++  for (unsigned slot = 0; slot < scene->bindings.size(); ++slot)
++  {
++    const auto& binding = scene->bindings[slot];
++    if (binding.alternate)
++    {
++      g_gfx->SetTexture(slot, auxiliary ? binding.alternate : binding.original);
++      if (auxiliary)
++        std::fprintf(stderr, "[isolated scene] source=%u draw samples mirrored feedback\n",
++                     Episode::episode.sequence);
++    }
++  }
++}
++
 +void InvalidateAuxiliaryScene(const char* reason)
 +{
 +  if (!IsolatedJitterRequested() || !Episode::Guard() || !Episode::admission.admitted ||
@@ -2363,6 +2463,15 @@ index 0000000000000000000000000000000000000000..ab921c76bb11fb6f9447ae7e1802b218
 +  }
 +}
 +
++void AfterBP(u8 command)
++{
++  if (command == BPMEM_TRIGGER_EFB_COPY && JitterScene::active && JitterScene::active->pending_feedback)
++  {
++    JitterScene::active->pending_feedback = false;
++    InvalidateAuxiliaryScene("guest texture copy did not complete in VRAM");
++  }
++}
++
 +void BeforeBP(u8 command, u32 value)
 +{
 +  if (command != BPMEM_TRIGGER_EFB_COPY || (FsrProbe::OutputDirectory() && !FsrProbe::SupportsGuest()))
@@ -2376,8 +2485,20 @@ index 0000000000000000000000000000000000000000..ab921c76bb11fb6f9447ae7e1802b218
 +                 static_cast<unsigned>(bpmem.copyTexSrcXY.x),
 +                 static_cast<unsigned>(bpmem.copyTexSrcXY.y), static_cast<bool>(copy.clear),
 +                 probe.mirror_scene);
-+    if (probe.mirror_scene)
-+      InvalidateAuxiliaryScene("guest texture copy during auxiliary scene");
++    if (probe.mirror_scene && !probe.invalidated)
++    {
++      auto* scene = JitterScene::active.get();
++      const auto format = copy.tp_realFormat();
++      const bool feedback = scene && !probe.boundary && !copy.clear && !copy.half_scale &&
++                            !g_ActiveConfig.bGraphicMods && bpmem.copyTexSrcXY.x == 0 &&
++                            bpmem.copyTexSrcXY.y == 0 && static_cast<int>(bpmem.copyTexSrcWH.x) + 1 == native.GetWidth() &&
++                            static_cast<int>(bpmem.copyTexSrcWH.y) + 1 == native.GetHeight() &&
++                            (format == EFBCopyFormat::RGBA8 || format == EFBCopyFormat::RGB565);
++      if (feedback)
++        scene->pending_feedback = true;
++      else
++        InvalidateAuxiliaryScene("unsupported guest texture copy during auxiliary scene");
++    }
 +  }
 +  if (copy.copy_to_xfb && Episode::Guard())
 +  {
@@ -2441,7 +2562,7 @@ index 0000000000000000000000000000000000000000..ab921c76bb11fb6f9447ae7e1802b218
 diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
 --- a/Source/Core/VideoCommon/TextureCacheBase.cpp
 +++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
-@@ -2,6 +2,10 @@
+@@ -2,6 +2,12 @@
  // SPDX-License-Identifier: GPL-2.0-or-later
  
  #include "VideoCommon/TextureCacheBase.h"
@@ -2449,10 +2570,27 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
 +
 +#include <cstdio>
 +#include <stdexcept>
++
++#include "GpuHud.h"
  
  #include <algorithm>
  #include <chrono>
-@@ -2895,57 +2899,98 @@
+@@ -1074,12 +1080,14 @@
+ {
+   auto& system = Core::System::GetInstance();
+   auto& pixel_shader_manager = system.GetPixelShaderManager();
++  TemporalCapture::BeginGxFeedbackBindings();
+   for (u32 i = 0; i < m_bound_textures.size(); i++)
+   {
+     const RcTcacheEntry& tentry = m_bound_textures[i];
+     if (used_textures[i] && tentry)
+     {
+       g_gfx->SetTexture(i, tentry->texture.get());
++      TemporalCapture::TrackGxFeedbackBinding(i, *tentry);
+       pixel_shader_manager.SetTexDims(i, tentry->native_width, tentry->native_height);
+ 
+       auto& state = samplers[i];
+@@ -2895,57 +2903,111 @@
        is_depth_copy ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
                        g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
  
@@ -2566,7 +2704,20 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
    entry->texture->FinishedRendering();
 +
 +  if (dst_format != EFBCopyFormat::XFB)
++  {
++    if (auto* feedback = TemporalCapture::AuxiliaryFeedbackSource(is_depth_copy))
++    {
++      auto mirror = g_gfx->CreateTexture(entry->texture->GetConfig(), "Private auxiliary EFB feedback");
++      auto target = mirror ? g_gfx->CreateFramebuffer(mirror.get(), nullptr) : nullptr;
++      if (target && record_copy(*feedback, *target, framebuffer_rect, feedback->GetWidth(),
++                                feedback->GetHeight(), pixel_height, linear_filter))
++      {
++        mirror->FinishedRendering();
++        TemporalCapture::RecordAuxiliaryFeedback(entry, std::move(mirror));
++      }
++    }
 +    return true;
++  }
 +  auto alternate_copy = TemporalCapture::TakeDisplayCopy(*entry);
 +  if (!alternate_copy)
 +    return true;

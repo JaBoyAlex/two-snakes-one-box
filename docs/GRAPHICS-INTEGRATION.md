@@ -215,7 +215,15 @@ A live DLSS run presented the initial three Dock composites, then loaded the ele
 
 A separate Dock run applied a scripted steering input through the game's automation interface. All three DLSS composites matched their filtered headless blits. The two frames with history contained 5,040 and 191,142 valid motion samples of at least 0.1 input pixels. The first of those frames had less than 0.001 guest units of camera translation. The run completed 126 original display copies with zero ordinary fallback steps or Vulkan validation warnings or errors. This checks moving input through the renderer. A visible comparison is still needed to judge ghosting and fine detail.
 
-With the same provider selected at the Heliport, the auxiliary jitter path rejected all 229 sampled frames after a full-size guest EFB texture copy. The original display path advanced through the steering sequence with zero ordinary fallback steps or validation warnings or errors. Extending temporal coverage to this copy pattern requires preserving the texture feedback used by the guest.
+The earlier Heliport steering run took the original display path for all 229 sampled frames because a full-size guest EFB texture copy interrupted the auxiliary scene. It completed with zero ordinary fallback steps or validation warnings or errors. The feedback fix below covers this copy pattern.
+
+### Preserving Heliport texture feedback
+
+The Heliport replay issued two 512 × 448 EFB-to-texture copies after 326 mirrored indexed draws. The opt-in renderer uses the game's copy shader to mirror these RGBA8 and RGB565 copies from the jittered scene, then binds the mirrored textures for auxiliary draws. The original renderer still uses the original copies. Unsupported copy shapes and modes, a failed auxiliary copy, and sampling through an overlapping texture-cache entry fall back to the original frame.
+
+At the original guest clock, a native Heliport save replay on the RTX 3060 Ti presented three FSR 3.1 composites at 1,024 × 896. Each sampled frame recorded two mirrored copies and 150 auxiliary draw texture bindings using them. The three original 512 × 448 display copies matched all 917,504 RGBA bytes per frame against the control at the same guest ticks. The three filtered composites matched their headless presentations byte for byte. The HUD preserved seeded depth and alpha and changed depth at 49,920 pixels per frame. The samples contained 0, 229,365 and 229,362 valid motion pixels. The run recorded zero ordinary fallback steps and zero Vulkan validation warnings or errors.
+
+DLSS Performance K at 1,024 × 896 and DLAA at 512 × 448 each presented three further Heliport composites on the same card. Every original copy again matched the control at its guest tick and every filtered composite matched its headless presentation. A separate FSR test forced rejection after temporal dispatch. The renderer presented the original 512 × 448 image byte for byte, then reset temporal history when composition resumed. All runs completed native execution with zero ordinary fallback steps and zero Vulkan validation warnings or errors. Visible image quality and longer Heliport traversal still need testing.
 
 ### Compositing native-size and upscaled HUDs
 
