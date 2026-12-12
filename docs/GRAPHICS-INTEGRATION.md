@@ -83,7 +83,19 @@ A private Windows build replayed captured Dock and pursuit GX commands through t
 | Dock | 2× | 2 | 1,024 × 896 | 63,907 | 49,920 |
 | Pursuit corridor | 1× | 1 | 512 × 448 | 8,135 | 0 |
 
-The final RGBA8 and R32F buffers were byte-identical to the corresponding controls in all six frame pairs. The exported depth was finite and used the backend's reversed convention. Only the scaled Dock radar rectangle changed depth after capture. The probe used synchronous readback and single-sample EFBs. Hardware validation and live game execution still need checks, along with a GPU-resident export, motion vectors and scaled HUD composition. [Windows software Vulkan build](https://github.com/jakoch/rasterizers/releases/tag/20261006)
+The final RGBA8 and R32F buffers were byte-identical to the corresponding controls in all six frame pairs. The exported depth was finite and used the backend's reversed convention. Only the scaled Dock radar rectangle changed depth after capture. The probe used synchronous readback and single-sample EFBs. The next probe checks motion rasterization alongside these textures in Vulkan. [Windows software Vulkan build](https://github.com/jakoch/rasterizers/releases/tag/20261006)
+
+### Rasterizing motion through Vulkan
+
+A private Windows Vulkan replay collected the actual vertex streams submitted by the backend and paired unique local geometry and matrix-index signatures across adjacent frames. At the pre-radar boundary it rerasterized the paired triangles into a separate RGBA16F texture. The shader used perspective-correct previous positions and accepted candidates whose depth agreed with the captured EFB within 0.000001. The output stored current-to-previous motion in render pixels and a validity channel.
+
+The three 1× Dock frames and two 2× frames reproduced the earlier Vulkan color and depth buffers byte for byte both before the HUD and at the end of the render. Each run started with an empty motion buffer. The two 1× samples with history had 229,237 and 229,206 valid pixels. The 2× sample with history had 916,938. The stationary wall stayed below 0.05 native pixels of motion at both scales.
+
+On 10,687 moving samples in the region around Snake that passed both renderers' masks, the Vulkan and software vectors differed by 0.00383 pixels at the median and 0.01840 at the 95th percentile. Comparing the 2× vectors in native pixel units with 1× gave a median difference of 0.00208 pixels and a 95th-percentile difference of 0.09433 over 5,387 moving samples around Snake. Vulkan reprojection reduced mean absolute RGB error from 5.101 to 2.911 levels per channel over 10,790 moving samples in that region.
+
+The same Windows diagnostic also loaded the native module and resumed a live Dock checkpoint on lavapipe. It captured three consecutive frames. History started empty and supplied 228,967 and 228,969 valid motion pixels in the next two frames. With the motion pass disabled, pre-radar and final RGBA8 color and R32F depth matched byte for byte in all three frames. Both runs recorded 173,297 native dispatches, zero ordinary fallback steps, 38,032 instruction-hook fallbacks and one self-modifying-code verification mismatch. The checkpoint compares the motion pass with its control. It provides no timing or driver compatibility measurement.
+
+This is a diagnostic second geometry pass on the software Vulkan adapter. It uses depth agreement for visibility and omits unsupported blend modes. Full material coverage, GPU-resident delivery to an upscaler, native hardware validation and frame-history handling across game transitions remain open.
 
 ## Reflex and input latency
 
