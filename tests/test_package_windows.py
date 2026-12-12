@@ -129,7 +129,9 @@ class PackageWindowsTests(unittest.TestCase):
 
     def test_rejects_private_runtime_inputs(self):
         for relative in ('sdk/module-template/generated/translated.c', 'recompdata/prepared.json',
-                         'game.GGSEA4_Recomp.DLL', 'latest.LOG', 'run.profraw', 'dock.dtm', 'door.sav.DTM'):
+                         'game.GGSEA4_Recomp.DLL', 'latest.LOG', 'run.profraw', 'dock.dtm', 'door.sav.DTM',
+                         'ModernGekko-FSR-Probe.exe', 'amd_fidelityfx_vk.dll', 'tsb-dlss-probe.dll',
+                         'NVNGX_DLSS.DLL'):
             with self.subTest(path=relative), TemporaryDirectory() as directory:
                 root = Path(directory)
                 path = root / relative

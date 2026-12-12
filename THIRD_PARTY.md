@@ -9,6 +9,8 @@ Exact dependency revisions are recorded in `dependencies.lock.json`. Bundled ope
 
 The optional Vulkan FSR probe uses AMD FidelityFX SDK 1.1.4. Its builder verifies the SDK inputs against `dependencies.lock.json`, applies `patches/fidelityfx-vulkan-probe.patch` and stages the SDK notice as `licenses/FidelityFX-SDK-LICENSE.txt` beside the experimental output. The ordinary Windows package uses the regular runtime. [Pinned FidelityFX source and notice](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/c6efa6bf7f2027b3ec94f28578bb5965eabb9e55)
 
+The optional DLSS and DLAA probe uses NVIDIA DLSS SDK 310.9.16 under the NVIDIA RTX SDKs license. The local builder stages its license and provider beside the experimental executable. The Windows package builder rejects the probe executable and both SDK providers. [Pinned NVIDIA source and notice](https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/LICENSE.txt)
+
 Windows runtime staging copies notices for the linked dependencies and Vulkan headers from the pinned RecompCore tree to `runtime/licenses/RecompCore/Externals`. It includes source-file notices for the Bochs disassembler, FreeSurround and Kiss FFT.
 
 The bundled Gecko code handler's MIT notice is in `runtime/licenses/Gecko-codehandler-MIT.txt`. The bundled GameCube fonts retain their notices in `runtime/Sys/GC/font-licenses.txt`. RecompCore carries the corresponding assembly and generation tools for the replacement DSP ROM and coefficients. [Gecko code handler source](https://github.com/ExpansionPak/RecompCore/blob/cf8ceb81b47d6172164cd0572f57aa7624719f33/docs/codehandler.s) [DSP replacement source](https://github.com/ExpansionPak/RecompCore/tree/cf8ceb81b47d6172164cd0572f57aa7624719f33/docs/DSP/free_dsp_rom)

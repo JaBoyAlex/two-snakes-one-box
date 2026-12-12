@@ -70,6 +70,12 @@ try {
 }
 ```
 
+#### Optional NVIDIA provider
+
+Add `--dlss-sdk PATH` to the probe build command, pointing to a local checkout of NVIDIA DLSS SDK 310.9.16. The builder checks the headers, x64 import library, signed release DLL and license against the digests in `dependencies.lock.json`. It stages the NVIDIA provider alongside the probe under `.local/runtime-dlss-probe`. [Pinned NVIDIA SDK](https://github.com/NVIDIA/DLSS/releases/tag/v310.9.16)
+
+Run `.local/runtime-dlss-probe/moderngekko-fsr-probe.exe` with the same game, checkpoint, profile and capture-directory arguments. Set `TWIN_SNAKES_TEMPORAL_MODE` to `dlss` for 2× Super Resolution or `dlaa` for native-size anti-aliasing. Unset the variable to use FSR. The NVIDIA modes use the original display path if their provider or device is unavailable. `dlss` uses Performance preset K for the tested 512 × 448 scene input.
+
 Use the normal staged runtime for launcher compatibility and packaging checks. Keep the probe captures under `.local`. [Probe measurements](GRAPHICS-INTEGRATION.md#keeping-projection-jitter-out-of-the-original-framebuffer)
 
 The regular build uses the C backend. For a separate LLVM experiment, build the patched DolRecomp source with `DOLRECOMP_ENABLE_LLVM=ON` and point `LLVM_DIR` at LLVM's CMake package. In the Windows test, DolRecomp built against LLVM 19 emitted objects with `DOLRECOMP_LLVM_TARGET=x86_64-w64-windows-gnu`, `--backend=llvm` and `--runtime=recompcore` for linking with llvm-mingw. Use the patched staged SDK and keep the generated module in a private test directory.

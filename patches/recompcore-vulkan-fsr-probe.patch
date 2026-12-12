@@ -370,17 +370,18 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp b/Source/Core/
 diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
 --- a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
 +++ b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
-@@ -2,6 +2,9 @@
+@@ -2,6 +2,10 @@
  // SPDX-License-Identifier: GPL-2.0-or-later
  
  #include "VideoBackends/Vulkan/VulkanContext.h"
 +#include <cstdio>
 +#include <cstdlib>
 +#include "FsrProbeConfig.h"
++#include "dlss_probe_runtime.h"
  
  #include <algorithm>
  #include <array>
-@@ -668,7 +671,7 @@
+@@ -668,7 +672,7 @@
  
  #ifdef SUPPORTS_VULKAN_EXCLUSIVE_FULLSCREEN
    // VK_EXT_full_screen_exclusive
@@ -389,7 +390,15 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp b/Source/Core/Vi
      INFO_LOG_FMT(VIDEO, "Using VK_EXT_full_screen_exclusive for exclusive fullscreen.");
  #endif
  
-@@ -817,6 +820,31 @@
+@@ -686,6 +690,7 @@
+         AddExtension(VK_EXT_DEPTH_RANGE_UNRESTRICTED_EXTENSION_NAME, false);
+   }
+ 
++  DlssProbe::SelectDevice(m_instance, m_physical_device, available_extension_list, m_device_extensions);
+   return true;
+ }
+ 
+@@ -817,6 +822,33 @@
  
    VkPhysicalDeviceFeatures device_features = m_device_info.features();
    device_info.pEnabledFeatures = &device_features;
@@ -405,9 +414,11 @@ diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp b/Source/Core/Vi
 +    supported.pNext = &feature12;
 +    get_features(m_physical_device, &supported);
 +    const bool float16 = feature12.shaderFloat16;
++    const bool use_dlss_address = DlssProbe::DeviceReady() && feature12.bufferDeviceAddress;
 +    feature12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
 +    feature12.pNext = &storage16;
 +    feature12.shaderFloat16 = float16;
++    feature12.bufferDeviceAddress = use_dlss_address;
 +    device_info.pNext = &feature12;
 +    device_features.shaderInt16 = supported.features.shaderInt16;
 +    device_features.shaderStorageImageExtendedFormats = supported.features.shaderStorageImageExtendedFormats;
@@ -1046,13 +1057,17 @@ new file mode 100644
 +}
 diff --git a/Source/Core/VideoCommon/FsrAudit.inc b/Source/Core/VideoCommon/FsrAudit.inc
 new file mode 100644
+index 0000000000000000000000000000000000000000..554a3e1db9dc3b6613c6cc986be645ba990fe5c7
 --- /dev/null
 +++ b/Source/Core/VideoCommon/FsrAudit.inc
-@@ -0,0 +1,507 @@
+@@ -0,0 +1,531 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "FsrAudit.h"
 +#include "FsrProbeConfig.h"
++
++#include "Core/CoreTiming.h"
++#include "Core/HW/SystemTimers.h"
 +
 +#include <array>
 +#include <cmath>
@@ -1072,6 +1087,7 @@ new file mode 100644
 +#include "VideoBackends/Vulkan/VKTexture.h"
 +#include "VideoBackends/Vulkan/VulkanContext.h"
 +#include "VideoBackends/Vulkan/VulkanLoader.h"
++#include "dlss_probe_runtime.h"
 +#include "VideoCommon/AbstractGfx.h"
 +#include "VideoCommon/AbstractFramebuffer.h"
 +#include "VideoCommon/AbstractPipeline.h"
@@ -1097,6 +1113,7 @@ new file mode 100644
 +  std::array<float, 6> perspective{};
 +  Viewport viewport{};
 +  bool first_or_reset = true;
++  u64 last_guest_tick = 0;
 +  unsigned dispatches = 0;
 +  unsigned jitter_index = 0;
 +  u32 jitter_width = 0;
@@ -1429,7 +1446,7 @@ new file mode 100644
 +    ffxQueryDescUpscaleGetJitterPhaseCount phase{};
 +    phase.header.type = FFX_API_QUERY_DESC_TYPE_UPSCALE_GETJITTERPHASECOUNT;
 +    phase.renderWidth = width;
-+    phase.displayWidth = width * 2;
++    phase.displayWidth = width * DlssProbe::OutputScale();
 +    phase.pOutPhaseCount = &phase_count;
 +    Check(ffxQuery(nullptr, &phase.header), "ffxQuery jitter phase count");
 +    if (phase_count <= 0)
@@ -1494,48 +1511,66 @@ new file mode 100644
 +        limit >= 0.999f && limit <= 1.0f && field_of_view > 0.0f && field_of_view < 3.1416f))
 +    throw std::runtime_error("Unsupported captured GX projection for FSR depth normalization");
 +
-+  std::fprintf(stderr, "[fsr audit] creating context limit=%g near=%g fov=%g farZ=%g range=%g\n", limit, near_plane, field_of_view, state.viewport.farZ, state.viewport.zRange);
-+  Create(width, height);
-+  std::fprintf(stderr, "[fsr audit] normalizing depth\n");
++  const bool use_dlss = DlssProbe::Requested();
++  if (use_dlss && !DlssProbe::DeviceReady())
++    throw std::runtime_error("requested NVIDIA provider is unavailable on this device");
++  if (!use_dlss)
++    Create(width, height);
++
++  const u32 scale = DlssProbe::OutputScale();
 +  auto normalized_depth = NormalizeDepth(depth, 1.0f / limit);
-+  const TextureConfig output_config(width*2, height*2, 1, 1, 1, AbstractTextureFormat::RGBA16F,
++  const TextureConfig output_config(width * scale, height * scale, 1, 1, 1, AbstractTextureFormat::RGBA16F,
 +                                    AbstractTextureFlag_ComputeImage, AbstractTextureType::Texture_2D);
-+  auto output = g_gfx->CreateTexture(output_config, "Private FSR upscale output");
++  auto output = g_gfx->CreateTexture(output_config, "Private temporal scene output");
 +  if (!output)
-+    throw std::runtime_error("Unable to allocate FSR output");
++    throw std::runtime_error("Unable to allocate temporal scene output");
 +  Vulkan::StateTracker::GetInstance()->EndRenderPass();
 +  const auto command = Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer();
-+  for (auto* input : {&color, normalized_depth.texture.get(), &motion})
-+    static_cast<Vulkan::VKTexture*>(input)->TransitionToLayout(command, Vulkan::VKTexture::ComputeImageLayout::ReadOnly);
-+  static_cast<Vulkan::VKTexture*>(output.get())->TransitionToLayout(
-+      command, Vulkan::VKTexture::ComputeImageLayout::WriteOnly);
-+
-+  ffxDispatchDescUpscale dispatch{};
-+  dispatch.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
-+  dispatch.commandList = command;
-+  dispatch.color = Resource(color, false);
-+  dispatch.depth = Resource(*normalized_depth.texture, false);
-+  dispatch.motionVectors = Resource(motion, false);
-+  dispatch.output = Resource(*output, true);
 +  const auto jitter = PixelJitter();
-+  dispatch.jitterOffset = {jitter[0], jitter[1]};
-+  dispatch.motionVectorScale = {1.0f, 1.0f};
-+  dispatch.renderSize = {width, height};
-+  dispatch.upscaleSize = {width * 2, height * 2};
-+  dispatch.frameTimeDelta = 1000.0f / 60.0f;
-+  dispatch.preExposure = 1.0f;
-+  dispatch.reset = state.first_or_reset || sliced_history || std::getenv("TSB_PRIVATE_FSR_RESET_EVERY_FRAME");
-+  dispatch.cameraNear = near_plane;
-+  dispatch.cameraFar = far_plane;
-+  dispatch.cameraFovAngleVertical = field_of_view;
-+  dispatch.viewSpaceToMetersFactor = 1.0f;
-+  std::fprintf(stderr, "[fsr audit] recording dispatch\n");
-+  Check(ffxDispatch(&state.context, &dispatch.header), "ffxDispatch");
++  const bool reset = state.first_or_reset || sliced_history || std::getenv("TSB_PRIVATE_FSR_RESET_EVERY_FRAME");
++  if (use_dlss)
++  {
++    const Core::System& system = Core::System::GetInstance();
++    const auto guest_tick = system.GetCoreTiming().GetTicks();
++    const auto clock = system.GetSystemTimers().GetTicksPerSecond();
++    float elapsed_ms = 1000.0f / 60.0f;
++    if (!reset && clock && guest_tick > state.last_guest_tick)
++      elapsed_ms = 1000.0f * static_cast<float>(guest_tick - state.last_guest_tick) / clock;
++    DlssProbe::Evaluate(command, color, *normalized_depth.texture, motion, *output, jitter, elapsed_ms, reset);
++    state.last_guest_tick = guest_tick;
++  }
++  else
++  {
++    for (auto* input : {&color, normalized_depth.texture.get(), &motion})
++      static_cast<Vulkan::VKTexture*>(input)->TransitionToLayout(command, Vulkan::VKTexture::ComputeImageLayout::ReadOnly);
++    static_cast<Vulkan::VKTexture*>(output.get())->TransitionToLayout(
++        command, Vulkan::VKTexture::ComputeImageLayout::WriteOnly);
++
++    ffxDispatchDescUpscale dispatch{};
++    dispatch.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
++    dispatch.commandList = command;
++    dispatch.color = Resource(color, false);
++    dispatch.depth = Resource(*normalized_depth.texture, false);
++    dispatch.motionVectors = Resource(motion, false);
++    dispatch.output = Resource(*output, true);
++    dispatch.jitterOffset = {jitter[0], jitter[1]};
++    dispatch.motionVectorScale = {1.0f, 1.0f};
++    dispatch.renderSize = {width, height};
++    dispatch.upscaleSize = {width * scale, height * scale};
++    dispatch.frameTimeDelta = 1000.0f / 60.0f;
++    dispatch.preExposure = 1.0f;
++    dispatch.reset = reset;
++    dispatch.cameraNear = near_plane;
++    dispatch.cameraFar = far_plane;
++    dispatch.cameraFovAngleVertical = field_of_view;
++    dispatch.viewSpaceToMetersFactor = 1.0f;
++    Check(ffxDispatch(&state.context, &dispatch.header), "ffxDispatch");
++  }
 +  state.first_or_reset = false;
 +  if (path)
 +    Save(*output, path);
-+  std::fprintf(stderr, "[fsr audit] dispatch=%u reset=%d output=%ux%u near=%.6g far=%.6g fov=%.6g jitter=(%g,%g)\n",
-+               state.dispatches++, dispatch.reset, width * 2, height * 2, near_plane, far_plane, field_of_view,
++  std::fprintf(stderr, "[%s] dispatch=%u reset=%d output=%ux%u near=%.6g far=%.6g fov=%.6g jitter=(%g,%g)\n",
++               use_dlss ? "DLSS probe" : "fsr audit", state.dispatches++, reset, width * scale, height * scale, near_plane, far_plane, field_of_view,
 +               jitter[0], jitter[1]);
 +  return {std::move(output), std::move(normalized_depth)};
 +}
@@ -1547,6 +1582,7 @@ new file mode 100644
 +
 +void Shutdown()
 +{
++  DlssProbe::Shutdown();
 +  if (!state.context)
 +    return;
 +  Vulkan::VKGfx::GetInstance()->ExecuteCommandBuffer(false, true);

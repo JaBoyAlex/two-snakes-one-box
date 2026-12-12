@@ -26,6 +26,22 @@ function(tsb_configure_fsr_probe)
     OpcodeDecoding.cpp Present.cpp TextureCacheBase.cpp VideoBackendBase.cpp VertexManagerBase.cpp)
   tsb_replace_sources(videovulkan "${vulkan}"
     VKGfx.cpp VKMain.cpp VKVertexManager.cpp VulkanContext.cpp)
+  set(dlss_runtime "${probe_scripts}/../src/dlss_probe_runtime.cpp")
+  set_source_files_properties("${dlss_runtime}" TARGET_DIRECTORY videovulkan PROPERTIES
+    INCLUDE_DIRECTORIES "${TSB_FSR_PROBE_ROOT}/${common};${vendor}/Externals/Vulkan-Headers/include;${vendor}/Externals/VulkanMemoryAllocator/include")
+  target_sources(videovulkan PRIVATE "${dlss_runtime}")
+
+  if(TSB_DLSS_PROBE_SDK)
+    add_library(tsb-dlss-probe SHARED "${probe_scripts}/dlss_probe_provider.cpp")
+    target_include_directories(tsb-dlss-probe PRIVATE
+      "${probe_scripts}/../src" "${TSB_DLSS_PROBE_SDK}/include"
+      "${vendor}/Externals/Vulkan-Headers/include")
+    target_link_libraries(tsb-dlss-probe PRIVATE
+      "${TSB_DLSS_PROBE_SDK}/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib"
+      user32 advapi32 crypt32 shell32 ole32 shlwapi version wintrust)
+    add_dependencies(moderngekko-run tsb-dlss-probe)
+  endif()
+
   target_link_libraries(moderngekko-run PRIVATE
     "${TSB_FSR_PROBE_SDK}/ffx-api/bin/amd_fidelityfx_vk.lib")
   set_target_properties(moderngekko-run PROPERTIES OUTPUT_NAME "moderngekko-fsr-probe")
