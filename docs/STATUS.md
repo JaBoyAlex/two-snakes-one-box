@@ -1073,4 +1073,6 @@ The CPU motion reference passed 924 controlled point projections using those cap
 
 A single-sample software Vulkan fixture confirmed that a pre-overlay snapshot can preserve matching color and depth at 1× and 2×. The cropped D32F copy and R32F shader export matched for all 2,293,760 pixel pairs across forward and reversed depth, and the final color and depth matched the uninterrupted render. The game capture still needs a verified guest view boundary and hardware testing. [Color and depth capture](GRAPHICS-INTEGRATION.md#checking-the-color-and-depth-capture)
 
+An offline streaming probe found the start of the depth-independent orthographic suffix in 59 additional Dock frames and 94 pursuit bootstrap captures after taking its reference draw state from one Dock frame. Each detected command matched the boundary identified from the complete capture. A game-backed pixel test still needs to verify which visible layers the boundary separates. [Capture point in the guest draw stream](GRAPHICS-INTEGRATION.md#locating-the-capture-point-in-the-guest-draw-stream)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
