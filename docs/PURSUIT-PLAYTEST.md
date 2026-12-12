@@ -1065,3 +1065,18 @@ The native pursuit audit classified 2,249,243 texture reads, including 2,248,681
 The same producer ran paired command-reader replays with the shortcut disabled and enabled. With the shortcut active, game speed during the four-second slowdown rose from 85.16% to 89.20%. Over 17 shared guest seconds it rose from 96.06% to 97.23%. Both replays preserved the original frames and input polls. The packet digest check differed on all 63 matching guest ticks in the shortcut pair. It also differed on all 64 matching ticks between the control and the audit that used exact comparisons. Complete packet equivalence remains unverified across these separate runs.
 
 A second pair used the same producer with a live Direct3D 11 pose worker and the hidden 119.88 Hz compositor on two i5-11400 cores. Game speed during the slowdown rose from 76.32% to 87.55%. Over the matched 17 guest seconds it rose from 90.80% to 96.10%, with 685 and 683 extra renders respectively. The pair preserved all 6,009 original frames, held extra output at marked camera cuts and replayed all 6,071 controller polls per run. Both completed native shutdown with zero interpreter fallback. The change remains an opt-in preview pending repeat timing, audio and rendering checks.
+
+#### Combining texture reuse and capture pauses with DSP recording
+
+The private two-core Direct3D 11 preview combined protected texture range reuse with cutscene capture pauses under sustained pressure. The comparison used the same producer binary and the original 486 MHz guest clock. The Windows launcher ran the hidden 119.88 Hz compositor and recorded guest DSP and DTK output with the No Audio Output backend. The shared interval covers 17 guest seconds starting four seconds after cutscene entry.
+
+| Trial | Game speed over 17 guest seconds | Game speed during seconds 10–14 | Extra renders over 17 guest seconds | Submissions per wall second | Cutscene pressure retirements |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original-frame capture only | 100.00% | 100.00% | 0 | 54.41 | 0 |
+| Original-frame capture only, repeat | 100.00% | 99.99% | 0 | 54.41 | 0 |
+| Capture pauses | 96.23% | 88.45% | 549 | 83.55 | 6 |
+| Texture reuse and capture pauses | 99.02% | 98.02% | 754 | 97.91 | 2 |
+| Texture reuse and capture pauses, reverse order | 98.55% | 98.08% | 682 | 93.16 | 1 |
+| Capture pauses, reverse order | 97.82% | 94.51% | 699 | 93.45 | 3 |
+
+All six native replays preserved every original's source guest tick and matched all 6,071 controller polls with zero interpreter fallback. Exact DSP comparisons aligned by unique PCM blocks after the startup prefix. The original-frame reference and the capture-pause run matched for 5.039 contiguous seconds. The same reference and the combined runs matched for 3.216 and 31.122 contiguous seconds. Two original-frame-only runs also differed after 5.011 contiguous matching seconds, while both held 100% game speed through the measured cutscene. The original-frame control therefore has its own PCM variation. The DTK recordings were silent. Host audio playback and audio-to-display latency need their own measurements.
