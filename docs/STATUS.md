@@ -1051,6 +1051,12 @@ Desktop Play rendered the opening at 1× in Direct3D 11 with FXAA selected. F3 o
 
 Alt+F4 returned launcher code 25 during both desktop and Big Picture testing. A standalone Disc 1 run returned runtime exception `0xC0000409` after logging native shutdown. Windows Application Error named `ucrtbase.dll` as the faulting module. Disc 2 also rendered the opening in a standalone window and returned the same exception when closed with the title-bar button. The failure reproduced with FXAA enabled and disabled, and without opening the Controls dialog.
 
-A Direct3D 11 Disc 2 control sent the same automation stop command to windowed and offscreen runs. The windowed run showed at least 249 presents before returning `0xC0000409`. The offscreen run passed 650 presents and exited successfully. This identifies a visible-runtime shutdown failure under the VM's graphics configuration. The cause and results on physical older GPUs remain open. [Installation gate](ROADMAP.md#3-easy-installation)
+A Direct3D 11 Disc 2 control sent the same automation stop command to windowed and offscreen runs. The windowed run showed at least 249 presents before returning `0xC0000409`. The offscreen run passed 650 presents and exited successfully. [Installation gate](ROADMAP.md#3-easy-installation)
+
+### Windows shutdown with no audio device
+
+A debugger reproduced the dev.501 exception on the Windows VM with no audio devices. The crash stack ended in the Cubeb asynchronous logger's destructor. The pinned audio code installed a log callback before initializing Cubeb, then left the callback and its thread active when initialization failed. The patch unregisters the callback on that failure path when the current call installed it. Cubeb's normal context cleanup still handles successful initialization.
+
+In the same VM, the original dev.501 launcher returned code 25 after 237 Direct3D 11 presents on Disc 2. Using the same launcher and prepared data with the patched native runner, windowed Disc 2 and borderless Disc 1 both returned zero after 249 presents when sent the standard window-close message. An offscreen Disc 2 control also returned zero after 162 presents when sent an automation stop. All four runs reported the original 486 MHz guest clock, native dispatch and zero interpreter fallback. The fix was verified with a rebuilt runner in the staged installation. A release archive still needs to include the fix and pass the release gates.
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
