@@ -225,6 +225,10 @@ At the original guest clock, a native Heliport save replay on the RTX 3060 Ti pr
 
 DLSS Performance K at 1,024 × 896 and DLAA at 512 × 448 each presented three further Heliport composites on the same card. Every original copy again matched the control at its guest tick and every filtered composite matched its headless presentation. A separate FSR test forced rejection after temporal dispatch. The renderer presented the original 512 × 448 image byte for byte, then reset temporal history when composition resumed. All runs completed native execution with zero ordinary fallback steps and zero Vulkan validation warnings or errors. Visible image quality and longer Heliport traversal still need testing.
 
+The RTX 3060 Ti steering replay through the build at `85f5b24` presented three live DLSS composites during Heliport input. The two frames with history had 229,295 and 229,325 valid samples moving by at least 0.1 input pixels. All seven frames flagged as camera cuts selected the original 512 × 448 image. Another 11 sampled frames after the first set of cuts had no calibrated HUD boundary and used the original frame. The run completed 132 original display copies and 4,959,988 native dispatches with zero ordinary fallback steps or Vulkan validation warnings or errors.
+
+In a separate Dock FSR regression replay of the same build, three original display copies and three 1,024 × 896 presentations matched all bytes of the corresponding pre-feedback hardware samples at the same guest ticks. The HUD preserved the seeded alpha and depth and changed depth at 49,920 pixels per composite. The run completed 23 original copies with zero ordinary fallback steps or Vulkan validation warnings or errors.
+
 ### Compositing native-size and upscaled HUDs
 
 The Vulkan HUD mirror derives its viewport, clip rectangle, source depth and alpha from the scene output scale. The display-copy filter uses the original guest line spacing when scaled EFB copies are disabled. This lets a native-resolution temporal AA output and a 2× upscaler share the same HUD and presentation path.
