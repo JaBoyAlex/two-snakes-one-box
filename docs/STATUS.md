@@ -1047,6 +1047,8 @@ The radar correction scales both the map contents and the outline while keeping 
 
 The title correction keeps the game's original framing when both guest stage slots report the title screen. A fresh 32:9 llvmpipe run returned from the opening movie to a 422 × 324 title view. Its opening credit card matched the previous build byte for byte. A combined title and radar build loaded a title save at 422 × 324 and then restored Heliport gameplay at 1,152 × 324 with a 100-pixel radar. That replay recorded 64 presents and 2,089,930 native dispatches with zero ordinary fallback steps.
 
+The private combined Windows archive passed its checksum and all 11,578 indexed file hashes. Its runtime matched the binary used in the title-to-gameplay replay.
+
 Independent Windows checks on the same ZIP completed fresh Easy Setup in 73.2 seconds. Both discs booted natively and closed normally with zero interpreter fallback steps. Deliberate damage to the extracted Disc 2 module triggered repair. Setup restored it in 14.7 seconds, preserved the settings and card save, and booted Disc 2 again. RecompLauncher beta 68's managed-update component installed all 11,578 files over dev.77 from a loopback catalog and preserved four player files. These checks used isolated directories on the existing Windows account. The ZIP used the worker's runtime, whose automation status did not include the exact framebuffer count from the integration branch. The merged source needs its own release package checks.
 
 ## December 11 FXAA compatibility
