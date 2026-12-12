@@ -794,3 +794,16 @@ The next private Direct3D 11 replay published each sampled image at its display 
 At the 165.003 Hz target, the compositor skipped all six sampled midpoint images. They were published 24.84–26.24 ms before their scheduled slots. The preceding original submissions finished 11.91–12.53 ms after those slots. The measured wait for the next pose plan happened after publication, and the frame timing trace locates the missed slots in the compositor's submission pace.
 
 With the normal worker fractions and shared GPU textures, a hidden 144 Hz replay exercised the live handoff in 24 packets per worker. Both workers received every successor plan. The second worker published 12 midpoint images, and the compositor submitted two of them from shared textures. It skipped the remaining ten because the midpoint could miss the next original's deadline. The game kept all 4,764 originals in order at their source guest ticks, replayed all 6,071 controller polls and shut down with zero interpreter fallback. The live handoff has coverage for the sampled single-copy packets. Multiple display copies, sustained delivery, and visible output remain open.
+
+#### Timing synchronized presentation at 165.003 Hz
+
+Two private Direct3D 11 replays used the same pursuit input recording, shared textures, a 2560 × 1440 swap chain, and the same synchronized presentation interval. The compositor timed each call to `Present` separately from drawing and texture transfer. The window stayed hidden in both runs.
+
+| Swap-chain buffers | Original submissions | Midpoint submissions in the audited packets | Original `Present` median / p95 | Original submission lateness p95 |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 4,662 | 6 of 6 | 0.074 / 0.239 ms | 0.250 ms |
+| 3 | 4,608 | 7 of 7 | 0.076 / 0.242 ms | 0.250 ms |
+
+Both runs delivered every selected original in order at its source guest tick, replayed all 6,071 controller polls with zero mismatches, and shut down with zero interpreter fallback. The two-buffer run submitted 688 extra images and the three-buffer run submitted 1,384. The runs had different recovery timing and pose eligibility, and the extra-image counts vary without a corresponding change in original submission timing. The two-buffer control submitted every audited midpoint, so the third buffer stays experimental.
+
+The two-buffer replay consumed 1,512 optional packets per worker after the room return. The harness expected 1,513 by counting the original images selected after that point. The workers retired cleanly before generating an extra pose for the last original, and the compositor submitted that original. The shutdown count check still needs to distinguish completed command packets from selected original images.
