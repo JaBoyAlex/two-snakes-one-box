@@ -515,3 +515,16 @@ OpenGL drivers without shader binding layouts need the runtime to bind a program
 The Windows preview disabled binding layout support on the local RTX 3060 Ti to exercise the older path. The control restored the wrong program in 14 of 112 instrumented calls. The patched run restored all 112 correctly. Both finished the round trip with 2,100 originals and zero interpreter fallback. Both transition ticks, 1,915 shared player samples and 47.553 aligned seconds of DSP audio matched. Seven original hashes differed in the initial Heliport interval before either room change.
 
 The two patched runs reached 80.72–81.38 offscreen submissions/s at 100.54–100.96% game speed in the duct and 118.11–119.88 at 100.13–100.27% on return to Heliport. The repeat restored all 112 worker bindings and matched 1,973 player samples and 48.534 aligned audio seconds. Sixteen original hashes differed between the two patched runs, including the same seven startup frames that differed from the control. Physical testing on GPUs without binding layout support remains open.
+
+### Variable refresh capability and synchronized fallback
+
+The Direct3D 11 preview replayed the Disc 1 Heliport card load and steering at a 119.88 Hz target in a 2560 × 1440 borderless window. The primary desktop stayed at 165.003 Hz. DXGI accepted the flip swap-chain tearing flag and the corresponding zero-interval Present call. NVIDIA's display query reported that VRR was unavailable on the output, and its per-surface query reported G-SYNC inactive in all seven visible samples. [DXGI presentation requirements](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/variable-refresh-rate-displays), [NVIDIA display query](https://docs.nvidia.com/nvapi/group__dispcontrol.html), [NVIDIA per-surface query](https://docs.nvidia.com/nvapi/group__dx.html)
+
+The native compositor probe now requires both DXGI support and a positive capability report for the selected display before using the tearing flags. The probe selected synchronized presentation on this machine, including when the variable-refresh path was requested. The NVIDIA SDK is used only in the private probe.
+
+| Presentation at a 119.88 Hz target | Captured submissions | Picture changes/s | Longest capture gap | Game speed |
+| --- | ---: | ---: | ---: | ---: |
+| Tearing flags enabled for the diagnostic | 742 of 742 over 6.18 s | 119.86 | 12.12 ms | 100.00% |
+| Synchronized fallback | 746 of 746 over 6.21 s | 119.92 | 12.12 ms | 100.01% |
+
+The runs kept all 3,189 and 3,184 original images, respectively. Every measured extra image with both neighboring originals available differed from both, 370 in the first run and 372 in the second. Native execution recorded zero interpreter fallback and the workers drained cleanly. The capture intervals reflect the 165 Hz desktop. Testing active variable refresh still requires a display path that reports VRR support.

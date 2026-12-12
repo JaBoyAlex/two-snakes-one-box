@@ -25,6 +25,7 @@
   "src/room_transition.h",
   "src/windows_deadline_timer.h",
   "src/windows_monitor_refresh.h",
+  "src/windows_present_mode.h",
   "scripts/bootstrap.py",
   "scripts/benchmark_boot.py",
   "scripts/benchmark_frame_readiness.py",

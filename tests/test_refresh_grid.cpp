@@ -4,11 +4,23 @@
 
 #ifdef _WIN32
 #include "../src/windows_monitor_refresh.h"
+#include "../src/windows_present_mode.h"
 
 static_assert(twin_snakes::RefreshMillihertz({60'000, 1001}) == 59'940);
 static_assert(twin_snakes::RefreshMillihertz({120'000, 1001}) == 119'880);
 static_assert(twin_snakes::RefreshMillihertz({165'003, 1000}) == 165'003);
 static_assert(twin_snakes::RefreshMillihertz({165, 0}) == 0);
+constexpr auto variable_mode = twin_snakes::PreviewPresentMode(true, true, true);
+static_assert(variable_mode.swap_chain_flags == DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
+static_assert(variable_mode.sync_interval == 0);
+static_assert(variable_mode.present_flags == DXGI_PRESENT_ALLOW_TEARING);
+constexpr bool IsSynchronized(twin_snakes::WindowsPresentMode mode)
+{
+  return mode.swap_chain_flags == 0 && mode.sync_interval == 1 && mode.present_flags == 0;
+}
+static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, false, true)));
+static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, true, false)));
+static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(false, true, true)));
 #endif
 
 using twin_snakes::NextDoubledOriginalSlot;
