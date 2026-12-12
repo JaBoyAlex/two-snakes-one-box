@@ -147,7 +147,19 @@ The default Dock copy settings used coefficients 0/64/0 and reproduced the input
 
 The normal presenter entry point selected the corresponding alternate surface and used its usual blit at 1,024 × 896 into a headless target. Its RGB matched the filtered source exactly across all six frames. All three live filtered surfaces also matched a separate 2× live render through the original XFB copy shader at every RGB pixel. The live alternate path logged 212,698 native dispatches and 46,312 instruction-hook fallbacks at shutdown. The 1× and 2× live controls each logged 173,297 native dispatches and 38,032 hook fallbacks. All three recorded zero ordinary fallback steps and one self-modifying-code verification mismatch.
 
-The headless audit used the original XFB for guest memory and frame identity. Visible window and monitor output, room and camera transitions, and physical GPU validation remain open.
+The headless audit used the original XFB for guest memory and frame identity. Visible window and monitor output and physical GPU validation remain open.
+
+### Clearing history at camera and stage transitions
+
+A private single-threaded Vulkan build used a save-state generation, the stage tag and a camera sample to invalidate motion history and remove queued alternate display surfaces. A discontinuity armed the SDK reset for the next eligible frame. The probe required a recognized pre-radar boundary and a matching 512 × 448 guest display copy before the presenter could use the upscaled surface. Camera detection used the measured elevator-route thresholds of 0.25 for the largest basis-element change or 128 game units of translation. [FidelityFX guidance for camera jumps](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/#camera-jump-cuts)
+
+On llvmpipe, the first three Dock frames reached the headless presenter with FSR reset flags 1, 0 and 0 and valid 1× motion at 0, 228,967 and 228,969 pixels. Loading the elevator save during the same session advanced the state generation. Across 2,877 original display copies, all 23 camera jumps detected in the elevator stage produced original-only copies, including three discontinuities detected during the frame. The presenter selected the corresponding original surface for all 17 of those copies it consumed. The cutscene had zero recognized pre-radar boundaries and stayed on the original path with camera jitter disabled. Vulkan reported zero validation warnings or errors. Native shutdown recorded 271,560,764 dispatches, zero ordinary fallback steps, 182,935,474 instruction-hook fallbacks and one self-modifying-code verification mismatch.
+
+A control loaded the same elevator save with the upscaler disabled. At four matching guest timestamps, including the first restored image and three camera jumps, the original display copy matched all 917,504 RGBA bytes in each frame.
+
+A separate live run restored a Heliport gameplay save after the three Dock dispatches. All three eligible Heliport frames reached the presenter with reset flags 1, 0 and 0 and valid motion at 0, 229,128 and 229,205 pixels. Across those frames, the original XFB and captured motion matched a fresh launch of the same save byte for byte. Presented RGBA matched exactly on the first two frames. On the third frame, 8 of 3,670,016 bytes differed by one level across four pixels. Both runs reported zero Vulkan validation warnings or errors and zero ordinary fallback steps. Repeating the restore reproduced all three presented frames exactly. Comparing two fresh launches found a third-frame difference of 22 channel bytes across 12 pixels, with a maximum of four levels. In a longer Heliport replay, the distance threshold triggered six consecutive resets during sustained camera movement. The cut heuristic needs calibration before broader use.
+
+Uninterrupted Dock-to-Heliport traversal, jittered fallback, material coverage, visible-window output and physical GPU coverage remain open.
 
 ## Reflex and input latency
 
