@@ -1107,4 +1107,10 @@ Two opposite-order pairs kept idle synchronization on and compared the existing 
 
 A private follow-up also skipped unchanged watermark stores on the emulation thread. Its first pair used 22.7% less process CPU while the load process received 0.97 CPU seconds in the trial and 1.28 in the control. In reverse order the load process received 0.97 CPU seconds in both runs. The trial used 4.5% more process CPU, held 89.30% game speed against 91.81% in the control, and reached a 61.75 ms maximum VBlank interval against 32.81 ms. The two members of each pair agreed on the total new framebuffer selections, 803 in the first pair and 960 in reverse. Both reverse runs had six gaps between selected copy versions. DSP audio matched for at least 16.84 aligned seconds in each pair, and all four runs shut down normally with zero interpreter fallback. The existing reduced-write option keeps its video-thread optimization.
 
+## Render FPS counter
+
+The overlay and render interval log count only a newly selected, nonblank external framebuffer. They use the same presenter flag for scheduled and immediate swaps. The presentation offset and frame-step stop continue to follow the existing callback rules. Presenter totals used by the benchmark are unchanged.
+
+Five compiled callback cases verified new and repeated scheduled framebuffers, a blank scheduled framebuffer, and immediate swaps with and without a new framebuffer. A Windows runner rebuilt from the dev.501 inputs restored the Ocelot checkpoint at 1× on Direct3D 11 and on Vulkan with immediate swaps requested. Both headless runs progressed at the original 486 MHz guest clock and shut down with native dispatch and zero interpreter fallback steps. The Direct3D 11 runs before and after the change each recorded 301 render intervals in five seconds of sampling and sustained 97.8% game speed. This check covers original framebuffer accounting. High-refresh preview draws and monitor scanout require separate measurements.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
