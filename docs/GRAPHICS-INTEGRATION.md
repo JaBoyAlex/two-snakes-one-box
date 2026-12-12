@@ -247,7 +247,9 @@ A repeat of the tracked 2× build on llvmpipe reproduced the same HUD pixel coun
 
 The opt-in preview keeps the calibrated color, depth, motion and HUD passes and skips their synchronous image exports. It continues presenting temporal output while the Dock or Heliport meets the same admission checks. Temporary motion, depth-conversion and HUD pipelines now remain live through completion of the recorded Vulkan work. Camera discontinuities still invalidate temporal history and the queued alternate display surfaces.
 
-The corrected Windows replay used llvmpipe on an isolated desktop while timing work used the RTX. The separate capture mode continued to export its three samples. Continuous preview and visible image quality still need validation on the discrete GPU for FSR, DLSS and DLAA. [Launch instructions](BUILDING.md#windows-vulkan-fsr-probe) · [Windows replay measurements](STATUS.md#december-12-windowed-temporal-playback)
+The corrected Windows replay used llvmpipe on an isolated desktop while timing work used the RTX. The separate capture mode continued to export its three samples. [Launch instructions](BUILDING.md#windows-vulkan-fsr-probe) · [Windows replay measurements](STATUS.md#december-12-windowed-temporal-playback)
+
+The RTX 3060 Ti replay confirmed continuous FSR 3.1, DLSS Super Resolution and DLAA through the Windows swapchain. Each mode used the original image at both elevator cuts and reset history on the first composed frame after the return to the Dock. A separate 32:9 Heliport capture used a 1,152 × 324 window. Across three frames, the original radar border measured 44–45 pixels at 512 × 448. It measured 89–91 at 1,024 × 896 under FSR and 44–45 at 512 × 448 under DLAA. All three FSR and DLAA input frames matched byte for byte in scene color, depth and motion. The samples verify placement and input reuse. Longer image-quality comparisons remain open. [Hardware measurements](STATUS.md#december-12-rtx-3060-ti-temporal-playback)
 
 ## Reflex and input latency
 
