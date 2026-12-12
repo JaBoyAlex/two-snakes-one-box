@@ -122,9 +122,45 @@ bool TestDirectRoomReturn()
          settled_heliport.geometry;
 }
 
+bool TestCutsceneCaptureReadinessAfterRestore()
+{
+  PoseCaptureTransition capture;
+  capture.Restore();
+  if (capture.ObserveStage("area27b", 250) != Event::EnteredGameplay ||
+      capture.ObserveStage("demo27b", 462) != Event::EnteredCutscene)
+    return false;
+
+  const auto observe_cutscene = [&capture](std::uint32_t frame, bool geometry = true,
+                                          bool eligible = true, std::string_view stage = "demo27b") {
+    return capture.ObserveReadiness(stage, frame, 0, true, geometry, false, eligible);
+  };
+  if (observe_cutscene(462).cutscene || observe_cutscene(552, true, false).cutscene ||
+      observe_cutscene(553).cutscene || observe_cutscene(555).cutscene ||
+      observe_cutscene(556, false).cutscene || observe_cutscene(557).cutscene)
+    return false;
+  const auto ready = observe_cutscene(558);
+  if (ready.actor || !ready.geometry || !ready.cutscene ||
+      observe_cutscene(559, true, true, "demo27c").cutscene ||
+      observe_cutscene(560).cutscene || !observe_cutscene(561).cutscene)
+    return false;
+
+  if (capture.ObserveStage("area27b", 1480) != Event::ReturnedToGameplay)
+    return false;
+  const auto resumed = capture.ObserveReadiness("area27b", 1481, 42, true, true, false, true);
+  const auto playable = capture.ObserveReadiness("area27b", 1482, 42, true, true);
+  if (resumed.actor || resumed.geometry || resumed.cutscene ||
+      !playable.actor || !playable.geometry || playable.cutscene)
+    return false;
+
+  capture.Restore();
+  return capture.ObserveStage("demo27b", 2000) == Event::EnteredCutscene &&
+         !observe_cutscene(2001).cutscene && observe_cutscene(2002).cutscene;
+}
+
 int main()
 {
-  if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn())
+  if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
+      TestCutsceneCaptureReadinessAfterRestore())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);
   return 1;

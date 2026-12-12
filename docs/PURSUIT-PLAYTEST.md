@@ -975,3 +975,17 @@ The first CPU load pair received 2.625 and 1.968 CPU seconds in the control and 
 #### Restoring a pursuit checkpoint before the cutscene
 
 An additional replay enabled the archived cutscene capture option and restored the same Disc 2 checkpoint. The producer retired the first graphics stream at original 462 when the game entered the cutscene. Its cutscene pose window opened at original 553, but the producer did not rearm the stream until original 1,484, after gameplay resumed. The rearm path requires the gameplay readiness checks, which exclude the cutscene. The compositor submitted zero extra poses in the eligible cutscene window. It kept all 2,999 original submissions in source order, and the game replayed all 6,071 input polls and shut down with zero interpreter fallback. This route needs a fresh graphics snapshot and a cutscene-specific rearm condition before it can retain the earlier verified cutscene rendering through checkpoint restores.
+
+#### Starting a fresh graphics stream inside the pursuit cutscene
+
+The private producer now waits for two consecutive selected originals with usable indexed geometry after the scripted cutscene window opens. It starts a fresh graphics stream from the current scene, holds optional draws at detected camera cuts, and returns to the normal player-and-geometry checks when gameplay resumes. A native fixture covers checkpoint restores, missing geometry, skipped originals, and stage changes.
+
+The hidden Windows runs launched through the staged package on an i5-11400 and an RTX 3060 Ti using Direct3D 11 feature level 10.0. The reconstructed control and candidate shared the same archived runtime sources and the same pinned base timer, pixel-engine and memory-map objects. The two-core candidate used one pose worker at 119.88 Hz. Both three-core runs used two pose workers at 165.003 Hz. All used the SSE2 texture comparison path.
+
+| Run | Original frames kept across the route | Extra cutscene renders | Cutscene submissions/s | Cutscene game speed | Cutscene submission gap p95 | Time to first extra after room return |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Three-core control | 2,976 | 0 | 47.70 | 87.12% | 48.64 ms | 109.11 ms |
+| Three-core candidate | 2,981 | 1,365 | 125.59 | 94.85% | 18.00 ms | 224.15 ms |
+| Two-core candidate | 2,937 | 703 | 87.45 | 92.33% | 24.85 ms | 200.06 ms |
+
+The three-core candidate armed cutscene capture at original 520 and rearmed gameplay capture at original 1,492. The two-core candidate armed at 508 and 1,476. Neither candidate submitted extra poses on originals flagged by the camera-cut guard. All runs kept every original in source order, matched all 6,071 input polls against the recorded route, and shut down with zero interpreter fallback. Both candidates ran below original game speed across the measured cutscene. The runs establish recovery of extra rendering in this route. Display delivery, audible sync, other cutscenes and sustained game speed remain open. The preview stays out of the baseline package.

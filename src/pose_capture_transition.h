@@ -32,6 +32,7 @@ public:
   {
     bool actor;
     bool geometry;
+    bool cutscene;
   };
 
   using Event = RoomTransition::Event;
@@ -78,24 +79,29 @@ public:
 
   Readiness ObserveReadiness(std::string_view stage, std::uint32_t original, std::uint32_t actor,
                              bool require_geometry, bool indexed_geometry,
-                             bool accept_first_actor_after_absence = false)
+                             bool accept_first_actor_after_absence = false,
+                             bool eligible_cutscene = false)
   {
-    if (!AfterTransition(stage, original))
+    const bool gameplay = AfterTransition(stage, original);
+    const bool cutscene = eligible_cutscene && m_phase == Phase::Cutscene &&
+                          m_room.IsCurrent(stage) && original > m_entry_original;
+    if (!gameplay && !cutscene)
     {
       ResetReadiness();
-      return {false, !require_geometry};
+      return {false, !require_geometry, false};
     }
 
     if (original - 1 != m_previous_original)
       ResetReadiness();
-    const bool actor_ready = actor && (actor == m_previous_actor ||
-                                       (accept_first_actor_after_absence && m_observed_absent_actor));
-    const bool geometry_ready = !require_geometry || (indexed_geometry && m_previous_geometry);
+    const bool actor_ready = gameplay && actor &&
+                             (actor == m_previous_actor ||
+                              (accept_first_actor_after_absence && m_observed_absent_actor));
+    const bool geometry_stable = indexed_geometry && m_previous_geometry;
     m_previous_original = original;
-    m_previous_actor = actor;
+    m_previous_actor = gameplay ? actor : 0;
     m_previous_geometry = indexed_geometry;
-    m_observed_absent_actor = !actor;
-    return {actor_ready, geometry_ready};
+    m_observed_absent_actor = gameplay && !actor;
+    return {actor_ready, !require_geometry || geometry_stable, cutscene && geometry_stable};
   }
 
 private:
