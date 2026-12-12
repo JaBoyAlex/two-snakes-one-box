@@ -1148,3 +1148,17 @@ The private Windows runner repeated the two-core pursuit route with OpenGL produ
 The delayed policy held the restarted streams for 1.60, 1.63 and 3.20 guest seconds, exercising the retry cap in gameplay. Its longest original-frame gap fell by 48.08 ms in this pair. It submitted 15.78 fewer images per wall second during the same interval. The delayed and existing policies returned to 99.99% and 99.82% game speed in the following three-guest-second sample. Both maximum gaps fell between stream transitions. Their cause remains open.
 
 The two warm runs kept all 5,953 originals at their source guest ticks and matched all 6,071 controller polls per run. Both rendered extra cutscene poses and shut down with zero interpreter fallback. All 10,399 Windows audio packets contained signal, with zero reported discontinuities, timestamp errors or valid timestamp gaps above 2 ms. This covers one warm-cache pair with an OpenGL producer. Physical older GPU testing and visible pacing remain open.
+
+#### Tracing the original-frame gaps on OpenGL
+
+Three warm-cache replays used the same two-core load with a bounded trace in the OpenGL producer. The trace followed each selected original through framebuffer lookup, staging copy, flush, map and publication. Guest ticks and original sequence numbers matched all 2,718 traced records to the source-frame CSV. The source CSV marks the original before the readback. The comparison therefore includes work finishing the previous original and the time before the next lookup.
+
+| Trial | Longest original-frame gap in the seven-guest-second window | Time before the next framebuffer lookup | Previous staging copy and flush | Guest interval |
+| --- | ---: | ---: | ---: | ---: |
+| Existing retry | 57.34 ms | 56.73 ms | 0.28 ms | 16.68 ms |
+| Bounded retry delay | 102.42 ms | 32.65 ms | 69.56 ms | 83.42 ms |
+| Existing retry with additional producer spans | 62.72 ms | 62.24 ms | 0.21 ms | 16.68 ms |
+
+Median staging copy time was 0.25–0.32 ms, and median flush time was 0.17–0.21 ms. The longest gap in the delayed run included an unusually long readback and several guest fields without a new original. The two existing-retry maxima accumulated before the next lookup. The additional producer trace covered 31.04 ms of a separate 57.10 ms gap inside an XFB copy from the game's graphics commands. Its measured spans covered 0.57 ms of the 62.72 ms gap. The probes establish several timing patterns and leave the longest pre-lookup waits unattributed.
+
+All three runs preserved all 9,076 originals at their source guest ticks and matched the 6,071 controller polls per run. Windows loopback reported zero discontinuities, timestamp errors or valid gaps above 2 ms across 15,599 audio packets. Every producer shut down normally with zero interpreter fallback. The comparison uses hidden output and timing probes on the local PC.
