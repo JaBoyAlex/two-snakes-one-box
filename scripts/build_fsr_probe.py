@@ -11,6 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "patches/recompcore-vulkan-fsr-probe.patch"
+REFLEX_PATCH = ROOT / "patches/recompcore-vulkan-reflex-trace.patch"
 SDK_PATCH = ROOT / "patches/fidelityfx-vulkan-probe.patch"
 HOOK = Path(__file__).with_name("fsr_probe.cmake")
 
@@ -59,27 +60,27 @@ def build_provider(cmake, dolphin, sdk, build, vulkan_library, jobs, pin):
 
 
 def prepare_overlay(dolphin, destination):
-    patch = PATCH.read_bytes().replace(b"\r\n", b"\n")
+    patches = [path.read_bytes().replace(b"\r\n", b"\n") for path in (PATCH, REFLEX_PATCH)]
     subprocess.run(["git", "init", "--quiet"], cwd=destination, check=True)
-    records = subprocess.check_output(
-        ["git", "apply", "--numstat", "-z", "-"], cwd=destination, input=patch
-    )
-    for record in records.decode("utf-8").split("\0"):
-        if not record:
-            continue
-        _, _, name = record.split("\t", 2)
-        relative = Path(name)
-        if relative.is_absolute() or ".." in relative.parts:
-            raise SystemExit(f"Invalid path in the Vulkan FSR patch: {name}")
-        source = dolphin / relative
-        if source.is_file():
+    for patch in patches:
+        records = subprocess.check_output(
+            ["git", "apply", "--numstat", "-z", "-"], cwd=destination, input=patch
+        )
+        for record in records.decode("utf-8").split("\0"):
+            if not record:
+                continue
+            _, _, name = record.split("\t", 2)
+            relative = Path(name)
+            if relative.is_absolute() or ".." in relative.parts:
+                raise SystemExit(f"Invalid path in the Vulkan probe patch: {name}")
+            source = dolphin / relative
             target = destination / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+            if source.is_file() and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
 
-    # Apply against copies of the normal runtime source, which already carries
-    # the standard RecompCore patches.
-    subprocess.run(["git", "apply", "-"], cwd=destination, input=patch, check=True)
+        # Each patch can extend the preceding overlay. Ordinary runtime source is unchanged.
+        subprocess.run(["git", "apply", "-"], cwd=destination, input=patch, check=True)
 
 
 def stage_probe(build, dolphin, sdk, dlss_sdk, output):

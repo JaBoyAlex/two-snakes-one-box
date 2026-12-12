@@ -76,6 +76,12 @@ Add `--dlss-sdk PATH` to the probe build command, pointing to a local checkout o
 
 Run `.local/runtime-dlss-probe/moderngekko-fsr-probe.exe` with the same game, checkpoint, profile and capture-directory arguments. Set `TWIN_SNAKES_TEMPORAL_MODE` to `dlss` for 2× Super Resolution or `dlaa` for native-size anti-aliasing. Unset the variable to use FSR. The NVIDIA modes use the original display path if their provider or device is unavailable. `dlss` uses Performance preset K for the tested 512 × 448 scene input.
 
+#### Optional Reflex trace
+
+Use the experimental Vulkan executable with `TWIN_SNAKES_REFLEX_TRACE=1` and the shared CPU and video thread profile used by the temporal probe. Leave `TWIN_SNAKES_FSR_PROBE_DIR` unset for an original-rendering timing sample. Save the process output in ignored storage. Run `python scripts/check_reflex_trace.py PATH` for an offscreen sample. Add `--windowed` to require successful Vulkan presents or `--require-driver` to also require matched NVIDIA timing reports.
+
+The trace tracks original XFBs through the existing Vulkan submission path. Its port-one poll is the newest eligible guest input sample available before that XFB copy. A supported Windows swapchain emits NVIDIA submission and present markers with Reflex Off. On adapters without the extension, the trace retains host timestamps.
+
 Use the normal staged runtime for launcher compatibility and packaging checks. Keep the probe captures under `.local`. [Probe measurements](GRAPHICS-INTEGRATION.md#keeping-projection-jitter-out-of-the-original-framebuffer)
 
 The regular build uses the C backend. For a separate LLVM experiment, build the patched DolRecomp source with `DOLRECOMP_ENABLE_LLVM=ON` and point `LLVM_DIR` at LLVM's CMake package. In the Windows test, DolRecomp built against LLVM 19 emitted objects with `DOLRECOMP_LLVM_TARGET=x86_64-w64-windows-gnu`, `--backend=llvm` and `--runtime=recompcore` for linking with llvm-mingw. Use the patched staged SDK and keep the generated module in a private test directory.
