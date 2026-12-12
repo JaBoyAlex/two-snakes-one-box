@@ -109,7 +109,7 @@ Use the runtime staging directory from `build_runtime.py` as the package input. 
 
 When publishing a Windows package, put the corresponding-source directions next to the ZIP download. Link the exact project commit that built the ZIP and give the pinned upstream Git locations from that commit's `dependencies.lock.json`. Use `scripts/bootstrap.py` to retrieve the recursive submodules at their pins. A GitHub ZIP of ModernGekko alone omits those submodules. If you attach a project source companion, include the patches, build scripts, pins, notices, directions for retrieving the upstream source, and the Windows ZIP's SHA-256 so readers can identify the matching build.
 
-The portable package includes CMake's command-line help and license notices. Its generated HTML manual is omitted. The bundled compiler retains the x64 Windows target and drops the separate ARM64, ARMv7 and x86 target directories.
+The portable package includes CMake's command-line tools, help and license notices. It omits the GUI and its help files. The bundled compiler keeps the x64 Windows target. The player package omits the separate ARM64, ARMv7 and x86 target directories, Linux compiler runtimes, and LLDB with its bundled Python. Setup uses the separate pinned Windows Python distribution.
 
 The Windows package includes the built-in game settings matched by `supported-builds.json`. Dolphin Qt themes and the Qt debugger's symbol database are omitted. Shared runtime data, including the GameCube and on-screen fonts and their notices, are included.
 

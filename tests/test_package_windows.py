@@ -13,10 +13,43 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from bootstrap import prepare_windows_tools
 import build_runtime
 import package_windows
-from package_windows import check_package_tree, copy_game_runtime, generate_d3d_shader_seed
+from package_windows import check_package_tree, copy_game_runtime, copy_setup_tools, generate_d3d_shader_seed
 
 
 class PackageWindowsTests(unittest.TestCase):
+    def test_setup_tools_keep_windows_compiler_and_notices(self):
+        keep = {
+            'python/python.exe', 'python/LICENSE.txt',
+            'cmake/bin/cmake.exe', 'cmake/bin/ctest.exe', 'cmake/doc/cmake/LICENSE.rst',
+            'cmake/share/cmake/Help/index.rst', 'ninja/ninja.exe', 'ninja/COPYING',
+            'llvm-mingw/LICENSE.TXT', 'llvm-mingw/bin/clang.exe', 'llvm-mingw/bin/ld.lld.exe',
+            'llvm-mingw/lib/clang/23/lib/windows/libclang_rt.builtins-x86_64.a',
+            'llvm-mingw/x86_64-w64-mingw32/lib/crt2.o',
+        }
+        omit = {
+            'cmake/bin/cmake-gui.exe', 'cmake/doc/cmake/CMake.qch', 'cmake/doc/cmake/html/index.html',
+            'llvm-mingw/bin/lldb.exe', 'llvm-mingw/bin/lldb-server.exe', 'llvm-mingw/bin/liblldb.dll',
+            'llvm-mingw/bin/libpython3.14.dll', 'llvm-mingw/python/bin/python.exe',
+            'llvm-mingw/lib/clang/23/lib/linux/libclang_rt.builtins-x86_64.a',
+            'llvm-mingw/aarch64-w64-mingw32/lib/crt2.o',
+        }
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools, stage = root / 'inputs', root / 'install'
+            for name in keep | omit:
+                file = tools / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(name, encoding='ascii')
+
+            copy_setup_tools(tools, stage)
+
+            self.assertEqual({path.relative_to(stage).as_posix() for path in stage.rglob('*')
+                              if path.is_file()},
+                             {name if name.startswith('python/') else f'tools/{name}' for name in keep})
+            for name in keep:
+                dest = stage / name if name.startswith('python/') else stage / 'tools' / name
+                self.assertEqual(dest.read_text(encoding='ascii'), name)
+
     def test_discord_application_id_is_optional_and_indexed(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
