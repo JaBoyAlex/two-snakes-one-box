@@ -11,6 +11,9 @@ target_link_libraries(TwinSnakes PRIVATE shell32)
 add_executable(test_camera_cut_history EXCLUDE_FROM_ALL tests/test_camera_cut_history.cpp)
 target_compile_features(test_camera_cut_history PRIVATE cxx_std_17)
 
+add_executable(test_temporal_camera EXCLUDE_FROM_ALL tests/test_temporal_camera.cpp)
+target_compile_features(test_temporal_camera PRIVATE cxx_std_17)
+
 add_executable(test_room_transition EXCLUDE_FROM_ALL tests/test_room_transition.cpp)
 target_compile_features(test_room_transition PRIVATE cxx_std_17)
 add_executable(test_refresh_grid EXCLUDE_FROM_ALL tests/test_refresh_grid.cpp)
