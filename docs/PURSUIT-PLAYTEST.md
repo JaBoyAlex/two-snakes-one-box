@@ -989,3 +989,27 @@ The hidden Windows runs launched through the staged package on an i5-11400 and a
 | Two-core candidate | 2,937 | 703 | 87.45 | 92.33% | 24.85 ms | 200.06 ms |
 
 The three-core candidate armed cutscene capture at original 520 and rearmed gameplay capture at original 1,492. The two-core candidate armed at 508 and 1,476. Neither candidate submitted extra poses on originals flagged by the camera-cut guard. All runs kept every original in source order, matched all 6,071 input polls against the recorded route, and shut down with zero interpreter fallback. Both candidates ran below original game speed across the measured cutscene. The runs establish recovery of extra rendering in this route. Display delivery, audible sync, other cutscenes and sustained game speed remain open. The preview stays out of the baseline package.
+
+#### Isolating the pursuit slowdown on two cores
+
+The two-core Direct3D 11 preview used the same 119.88 Hz schedule, one pose worker and the SSE2 texture comparison path. The source presenter measured guest ticks against host timestamps in bands from the first eligible cutscene original. The lowest speeds consistently fell within the 10–14 guest-second band.
+
+| Trial | First 10 guest seconds | Guest seconds 10–14 | Guest seconds 14–17 | Extra cutscene renders |
+| --- | ---: | ---: | ---: | ---: |
+| Earlier normal worker priority | 100.00% | 73.13% | 100.00% | 703 |
+| Below-normal worker priority | 99.68% | 77.68% | 100.01% | 619 |
+| Normal worker priority repeat | 100.00% | 77.66% | 99.94% | 748 |
+| Contiguous command copying and inline spans | 98.92% | 78.37% | 100.00% | 699 |
+| Detailed per-frame tracing disabled | 99.05% | 77.55% | 100.00% | Unverified |
+
+These single trials show that the slowdown persisted with each change. The traced runs kept all original submissions in source order and suppressed extra renders at flagged camera cuts. With tracing disabled, the compositor omitted per-frame submission records, so only the source timings are comparable. All five runs matched the 6,071 input polls and the game closed with zero interpreter fallback.
+
+The below-normal worker eventually filled the eight-packet writer queue after gameplay resumed. The old preview ended optional capture for the rest of that run. All 2,987 original frames still reached the compositor in order. The preview retains normal worker priority during play.
+
+#### Recovering when the optional graphics queue fills
+
+The private Direct3D 11 producer treats a full writer queue as a stream boundary when the supervisor can prepare a replacement stream. It drains the accepted packet prefix and leaves the next packet to a fresh graphics snapshot. Capture waits for at least 800 ms of guest time at 98% speed or better before rearming. Restoring a state resets that measurement. Failures unrelated to a full queue still close the affected stream.
+
+A native two-core replay held the writer for 250 ms during post-cutscene gameplay. The eight-packet queue filled at original 1,610. The writer completed its 129 accepted packets, and the same worker loaded the next snapshot at original 1,661, 835.49 ms later. The compositor submitted the first new extra render at original 1,663, 916.61 ms after the queue filled, and another 1,035 afterward. No extra renders appeared between the old stream's last eligible original and the new snapshot. The game preserved all 2,976 originals and 6,071 input polls, and native shutdown reported zero interpreter fallback. This checks a forced full queue with hidden output. Sustained pressure, other renderers and monitor delivery still need validation.
+
+The same binary repeated the 250 ms stall with recovery disabled. The queue filled at the same packet and capture stopped for the rest of the route. The compositor still kept all 2,958 originals in order, the game matched all 6,071 input polls, and native shutdown reported zero interpreter fallback. The timing slowdown during the cutscene is a separate open issue.
