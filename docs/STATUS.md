@@ -1041,6 +1041,10 @@ The source checks passed all 71 Python tests, the manifest schema and the public
 
 The candidate's Windows ZIP and matching source archive were staged with SHA-256 sidecars. The ZIP audit matched all 11,577 indexed files, four built executables, and the build's 139 patched files across 40 pinned source checkouts. The release worktree includes the player-features branch and matches the candidate's runtime, launcher, scripts, and manifest source. [Candidate build source](https://github.com/JaBoyAlex/two-snakes-one-box/commit/daa7e95d81d2cb0ec93d7515275ff82816500d58)
 
+## Dev.501 endgame checkpoint recovery
+
+The staged package loaded a later Disc 2 chase state at progress 345 with 20 of 100 life. The Vulkan replay reached Game Over and accepted Continue. It returned to the Escape Route at progress 338 with full life. Further controller input collected and equipped a ration and reached the garage. Fresh OpenGL and Direct3D 11 processes restored the captured Game Over state and accepted Continue to the same room and progress with full life. The launcher and runner matched the staged archive, and all three processes used the 486 MHz guest clock and shut down normally with native dispatch and zero interpreter fallback steps. These runs were headless with audio output disabled. The final encounter clear, ending, credits and cleared-game save still need verification.
+
 ## Dev.501 display checks on native Windows
 
 The verified package ran its manifest's Play command with isolated Windows profile directories and only system directories on `PATH`. Desktop Automatic restored the saved 1366 × 768 window with a 1346 × 705 client on Vulkan and Direct3D 11. Big Picture Automatic used a 2560 × 1440 borderless client at the monitor origin on both backends. Vulkan also passed Desktop Borderless and Big Picture Window, and its swap chain matched the client size in all four configurations.
