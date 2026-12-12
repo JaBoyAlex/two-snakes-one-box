@@ -2,10 +2,19 @@
 
 #include "room_transition.h"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace twin_snakes
 {
+// The command ring can fill while a worker loads a scene's first snapshot.
+// The caller enables startup buffering only with a separate committed-page limit.
+constexpr std::size_t PoseSnapshotQueueLimit(std::uint32_t sequence, bool buffer_startup)
+{
+  constexpr std::uint32_t startup_frames = 64;
+  return buffer_startup && sequence < startup_frames ? 32 : 8;
+}
+
 // Tracks the published originals that a new pose stream may use after a transition.
 // The recorder owns the streams and applies these decisions on its video thread.
 class PoseCaptureTransition

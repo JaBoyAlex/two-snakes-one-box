@@ -4,6 +4,11 @@
 #include <cstdio>
 #include <utility>
 
+static_assert(twin_snakes::PoseSnapshotQueueLimit(0, false) == 8);
+static_assert(twin_snakes::PoseSnapshotQueueLimit(0, true) == 32);
+static_assert(twin_snakes::PoseSnapshotQueueLimit(63, true) == 32);
+static_assert(twin_snakes::PoseSnapshotQueueLimit(64, true) == 8);
+
 using twin_snakes::RoomTransition;
 using twin_snakes::PoseCaptureTransition;
 using Event = RoomTransition::Event;
