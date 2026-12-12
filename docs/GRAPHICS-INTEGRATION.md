@@ -249,7 +249,11 @@ The opt-in preview keeps the calibrated color, depth, motion and HUD passes and 
 
 The corrected Windows replay used llvmpipe on an isolated desktop while timing work used the RTX. The separate capture mode continued to export its three samples. [Launch instructions](BUILDING.md#windows-vulkan-fsr-probe) · [Windows replay measurements](STATUS.md#december-12-windowed-temporal-playback)
 
-The RTX 3060 Ti replay confirmed continuous FSR 3.1, DLSS Super Resolution and DLAA through the Windows swapchain. Each mode used the original image at both elevator cuts and reset history on the first composed frame after the return to the Dock. A separate 32:9 Heliport capture used a 1,152 × 324 window. Across three frames, the original radar border measured 44–45 pixels at 512 × 448. It measured 89–91 at 1,024 × 896 under FSR and 44–45 at 512 × 448 under DLAA. All three FSR and DLAA input frames matched byte for byte in scene color, depth and motion. The samples verify placement and input reuse. Longer image-quality comparisons remain open. [Hardware measurements](STATUS.md#december-12-rtx-3060-ti-temporal-playback)
+The RTX 3060 Ti replay confirmed continuous FSR 3.1, DLSS Super Resolution and DLAA through the Windows swapchain. Each mode used the original image at both elevator cuts and reset history on the first composed frame after the return to the Dock. A separate 32:9 Heliport capture used a 1,152 × 324 window. Across three frames, the original radar border measured 44–45 pixels at 512 × 448. It measured 89–91 at 1,024 × 896 under FSR and DLSS and 44–45 at 512 × 448 under DLAA. All three input frames matched byte for byte in scene color, depth and motion across the three providers. The samples verify placement and input reuse. Longer image-quality comparisons remain open. [Hardware measurements](STATUS.md#december-12-rtx-3060-ti-temporal-playback)
+
+#### Tank Hangar coverage
+
+The balcony and ground-floor checkpoints use the same guest stage tag and recognized radar boundary. The optional preview admits this stage through the existing checks. On the balcony, the three original display copies matched the paired original-rendering samples at the same guest ticks, and the live HUD preserved seeded alpha and depth in every FSR composite. At 32:9, the ground-floor replay selected 69 FSR composites on llvmpipe and 72 on the RTX 3060 Ti. [Tank Hangar measurements](STATUS.md#december-12-tank-hangar-temporal-preview)
 
 ## Reflex and input latency
 

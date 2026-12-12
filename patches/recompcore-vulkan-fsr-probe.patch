@@ -842,7 +842,7 @@ new file mode 100644
 +bool SupportedRoom(const StageName& room)
 +{
 +  const std::string_view name(room.data(), room.size());
-+  return name == "area01a" || name == "area02a";
++  return name == "area01a" || name == "area02a" || name == "area04a";
 +}
 +
 +bool Cut(const std::optional<View>& previous, const std::optional<View>& current)
