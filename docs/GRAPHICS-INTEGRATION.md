@@ -217,6 +217,12 @@ A separate Dock run applied a scripted steering input through the game's automat
 
 With the same provider selected at the Heliport, the auxiliary jitter path rejected all 229 sampled frames after a full-size guest EFB texture copy. The original display path advanced through the steering sequence with zero ordinary fallback steps or validation warnings or errors. Extending temporal coverage to this copy pattern requires preserving the texture feedback used by the guest.
 
+### Preserving Heliport texture feedback
+
+The Heliport replay issued two 512 × 448 EFB-to-texture copies after 326 mirrored indexed draws. The opt-in renderer uses the game's copy shader to mirror these RGBA8 and RGB565 copies from the jittered scene, then binds the mirrored textures for auxiliary draws. The original renderer still uses the original copies. Unsupported copy shapes and modes, a failed auxiliary copy, and sampling through an overlapping texture-cache entry fall back to the original frame.
+
+At the original guest clock, a native Heliport save replay on the RTX 3060 Ti presented three FSR 3.1 composites at 1,024 × 896. Each sampled frame recorded two mirrored copies and 150 auxiliary draw texture bindings using them. The three original 512 × 448 display copies matched all 917,504 RGBA bytes per frame against the control at the same guest ticks. The three filtered composites matched their headless presentations byte for byte. The HUD preserved seeded depth and alpha and changed depth at 49,920 pixels per frame. The samples contained 0, 229,365 and 229,362 valid motion pixels. The run recorded zero ordinary fallback steps and zero Vulkan validation warnings or errors.
+
 ### Compositing native-size and upscaled HUDs
 
 The Vulkan HUD mirror derives its viewport, clip rectangle, source depth and alpha from the scene output scale. The display-copy filter uses the original guest line spacing when scaled EFB copies are disabled. This lets a native-resolution temporal AA output and a 2× upscaler share the same HUD and presentation path.
