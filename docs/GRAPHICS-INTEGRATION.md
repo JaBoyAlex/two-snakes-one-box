@@ -109,7 +109,25 @@ Two three-frame Dock replays processed the same Vulkan textures at 512 × 448 an
 
 The same build loaded the native module and resumed a live Dock checkpoint on lavapipe. Three consecutive pre-radar game frames produced finite 1,024 × 896 output. The original pre-radar color, depth and motion and final color and depth matched the capture-only reference in all three frames. This run and the reference both recorded 173,297 native dispatches, zero ordinary fallback steps, 38,032 instruction-hook fallbacks and one self-modifying-code verification mismatch at normal shutdown.
 
-The audit dispatched with zero camera jitter and used the original EFB for presentation. The next validation needs jittered scene input, on-screen HUD composition, material and camera-cut coverage, and physical GPU measurements.
+That audit dispatched with zero camera jitter and read back the upscaler surface while the game used its original EFB.
+
+### Applying camera jitter in Vulkan
+
+The diagnostic queried the SDK's 32-phase sequence for 2× upscaling. It translated the perspective projections in the uploaded Vulkan vertex uniforms, preserved guest projection state and orthographic HUD uniforms, and passed the same pixel offsets to FSR. The motion pass rasterized its current triangles at the shifted sample positions for depth agreement and removed the shift from the motion calculation. [FSR camera jitter](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/#camera-jitter)
+
+In three replay frames and three live Dock frames, planar samples of the captured depth measured the scene displacement within 0.001 pixels of the requested offset on either axis. Across the four frames with motion history, all 24,510 valid wall samples per frame stayed below 0.001 pixels of motion. The final depth matched the unjittered control at all 12,480 pixels written by the radar in each frame. All six FSR surfaces contained finite 1,024 × 896 RGBA16F pixels. The validated replay emitted zero Vulkan warnings or errors, and the live run recorded 173,297 native dispatches, zero ordinary fallback steps, 38,032 instruction-hook fallbacks and one self-modifying-code verification mismatch. With jitter disabled, all 18 captured buffers matched the corresponding earlier FSR run byte for byte.
+
+On the first two replay frames, comparing the 2× FSR output with the corresponding 2× native scene render gave mean absolute RGB errors of 1.46 and 1.39 levels per channel with jitter, versus 1.52 and 1.52 with zero jitter. In the region around Snake the errors were 2.17 and 2.11 with jitter, and 2.24 and 2.34 with zero jitter. This measures those two archived frames on software Vulkan. Material and camera-cut coverage, on-screen HUD composition and physical GPU measurements remain open.
+
+### Replaying the HUD over the upscaled scene
+
+A separate 2× Dock replay loaded the saved 1,024 × 896 FSR scene for each matching frame at the pre-radar boundary. A Vulkan draw replaced the EFB RGB in that rectangle and kept its existing alpha and depth. The original guest draw stream then rendered the radar and later overlays over the FSR scene. Both frames matched the expected RGBA8 conversion of the FSR RGB at every pixel before the overlay. After the overlays, alpha and depth matched the uninterrupted 2× render byte for byte. Vulkan validation reported zero warnings or errors.
+
+Black and white input replays measured how the overlay used the background color. In both frames, 853,554 pixels retained the FSR RGB exactly. All 3,462 and 3,455 opaque pixels matched the original 2× HUD RGB byte for byte. Across the two frames, 120,951 of 120,983 other overlay pixels were within two RGB levels per channel of the straight-line prediction from the black and white inputs. The remaining 16 pixels in each frame differed by up to 10.86 RGB levels. Replaying the real draws preserved those results without approximating the blend.
+
+A headless 2× run loaded the native module and resumed the Dock save. It drew three consecutive HUD frames over the matching FSR surfaces from the earlier 1× live run. The uploaded scene RGB again matched the expected conversion at every pixel. The original overlay changed 57,064 RGB pixels in each frame. Pre-overlay alpha, final alpha and pre-overlay and final depth matched the 2× live control byte for byte. The composition run recorded 133,553 native dispatches and 29,638 instruction-hook fallbacks. The control recorded 173,297 native dispatches and 38,032 instruction-hook fallbacks. Both recorded zero ordinary fallback steps and one self-modifying-code verification mismatch before normal shutdown.
+
+These tests drove the original overlay draws on the software Vulkan adapter using FSR surfaces from earlier runs. A same-frame handoff, visible presentation, transition coverage and physical GPU validation remain open.
 
 ## Reflex and input latency
 
