@@ -1,0 +1,21 @@
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_SMC.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_SMC.cpp
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_SMC.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_SMC.cpp
+@@ -363,10 +363,11 @@ void StaticRecompCore::VerifyChunk(u32 index)
+     ++m_failed_chunks;
++    const char* fallback_core = m_fallback_jit ? "JIT" : "interpreter";
+     std::fprintf(stderr,
+-                 "[staticrecomp] SMC: chunk [0x%08X,0x%08X) hash mismatch; interpreter until "
+-                 "next invalidation (%u failed)\n",
+-                 chunk.start, chunk.end, m_failed_chunks);
++                 "[staticrecomp] SMC: chunk [0x%08X,0x%08X) hash mismatch. Using %s fallback "
++                 "until next cache invalidation (%u failed)\n",
++                 chunk.start, chunk.end, fallback_core, m_failed_chunks);
+     WARN_LOG_FMT(POWERPC,
+                  "StaticRecomp: chunk [0x{:08X},0x{:08X}) failed verification (guest code "
+-                 "differs from module); interpreter until next invalidation",
+-                 chunk.start, chunk.end);
++                 "differs from module). Using {} fallback until next cache invalidation",
++                 chunk.start, chunk.end, fallback_core);
+   }
+ }

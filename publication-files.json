@@ -138,6 +138,7 @@
   "patches/recompcore-savestate-load-result.patch",
   "patches/recompcore-savestate-fifo.patch",
   "patches/recompcore-savestate-generation.patch",
+  "patches/recompcore-smc-fallback-diagnostic.patch",
   "patches/recompcore-standard-timing-advance.patch",
   "patches/recompcore-trim-native-chunk-lookup.patch",
   "patches/recompcore-throttle-clock.patch",

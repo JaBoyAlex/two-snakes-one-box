@@ -1187,4 +1187,10 @@ The exact Windows dev.502 runner completed the Disc 2 Raven fight from an in-gam
 
 From the first captured Codec dialogue to the first captured return to the Warehouse, Vulkan selected 8,448 new framebuffers over 144.81 guest seconds and Direct3D 11 selected 8,463 over 145.03 guest seconds. Both used the original 486 MHz guest clock and shut down normally with native dispatch. The shutdown summaries recorded zero interpreter-fallback steps and one self-modifying-code verification mismatch in each run. This check covers the post-Raven transition. The ending and cleared-game save remain open.
 
+## Boot-time code verification
+
+Cold headless dev.502 boots on Disc 1 with Direct3D 11 and Disc 2 with Vulkan reproduced the code verification warning during startup. Read-only snapshots showed the same four instruction changes against the disc executable early in boot and again during the opening sequence. A Disc 2 Direct3D 11 control using the ordinary PowerPC JIT without a generated module showed the same four changes. This places the change before the Raven transition and shows that it also occurs outside the static recompiler.
+
+A Windows runner rebuilt with corrected verification diagnostics named the JIT fallback in both native boot tests. It reproduced the same four changes, advanced the opening sequence and shut down with native dispatch and zero interpreter-fallback steps on both discs.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

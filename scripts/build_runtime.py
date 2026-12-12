@@ -216,6 +216,7 @@ def main():
             'recompcore-fallback-fastmem.patch',
             'recompcore-fixed-dispatch-bounds.patch',
             'recompcore-fixed-fallback-lookup.patch',
+            'recompcore-smc-fallback-diagnostic.patch',
             'recompcore-jit-analysis-ranges.patch',
             'recompcore-cache-dispatch.patch',
             'recompcore-jit-move-ranges.patch',
