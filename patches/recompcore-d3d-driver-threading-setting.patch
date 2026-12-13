@@ -1,0 +1,54 @@
+diff --git a/Source/Core/VideoBackends/D3D/D3DBase.cpp b/Source/Core/VideoBackends/D3D/D3DBase.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DBase.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DBase.cpp
+@@ -7,6 +7,7 @@
+ #include <array>
+ 
+ #include "Common/CommonTypes.h"
++#include "Common/Config/Config.h"
+ #include "Common/DynamicLibrary.h"
+ #include "Common/Logging/Log.h"
+ #include "Common/MsgHandler.h"
+@@ -82,13 +83,22 @@
+     adapter = nullptr;
+   }
+ 
++  static const Config::Info<bool> limit_driver_threads{
++      {Config::System::Main, "Core", "TwinSnakesD3D11LimitDriverThreads"}, false};
++  const UINT driver_flags = Config::Get(limit_driver_threads) ?
++                                D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS :
++                                0;
++  const auto create_device = [&](UINT flags) {
++    return d3d11_create_device(adapter.Get(), DriverTypeForAdapter(adapter.Get()), nullptr, flags,
++                               feature_levels, feature_level_count, D3D11_SDK_VERSION, &device,
++                               &feature_level, &context);
++  };
++
+   // Creating debug devices can sometimes fail if the user doesn't have the correct
+   // version of the DirectX SDK. If it does, simply fallback to a non-debug device.
+   if (enable_debug_layer)
+   {
+-    hr = d3d11_create_device(adapter.Get(), DriverTypeForAdapter(adapter.Get()), nullptr,
+-                             D3D11_CREATE_DEVICE_DEBUG, feature_levels, feature_level_count,
+-                             D3D11_SDK_VERSION, &device, &feature_level, &context);
++    hr = create_device(D3D11_CREATE_DEVICE_DEBUG | driver_flags);
+ 
+     // Debugbreak on D3D error
+     if (SUCCEEDED(hr) && SUCCEEDED(hr = device.As(&s_debug)))
+@@ -115,9 +125,13 @@
+ 
+   if (!enable_debug_layer || FAILED(hr))
+   {
+-    hr = d3d11_create_device(adapter.Get(), DriverTypeForAdapter(adapter.Get()), nullptr,
+-                             0, feature_levels, feature_level_count,
+-                             D3D11_SDK_VERSION, &device, &feature_level, &context);
++    hr = create_device(driver_flags);
++    if (FAILED(hr) && driver_flags != 0)
++    {
++      WARN_LOG_FMT(VIDEO, "Limited driver threading unavailable, using standard threading: {}",
++                   DX11HRWrap(hr));
++      hr = create_device(0);
++    }
+   }
+ 
+   if (FAILED(hr))

@@ -365,6 +365,31 @@
       ]
     },
     {
+      "id": "d3d11_driver_threading",
+      "label": "Driver threading (Direct3D 11)",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Limited threading may reduce stalls, increase startup time or slow gameplay. Applies only to Direct3D 11. Restart the game after changing this setting.",
+      "defaults": {
+        "Core/TwinSnakesD3D11LimitDriverThreads": "False"
+      },
+      "choices": [
+        {
+          "label": "Standard (default)",
+          "set": {
+            "Core/TwinSnakesD3D11LimitDriverThreads": "False"
+          }
+        },
+        {
+          "label": "Limited threading (experimental)",
+          "set": {
+            "Core/TwinSnakesD3D11LimitDriverThreads": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "performance_report",
       "label": "Save a performance report",
       "group": "Video",

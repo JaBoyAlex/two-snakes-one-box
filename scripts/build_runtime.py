@@ -64,6 +64,7 @@ PATCH_PREREQUISITES = {
     'moderngekko-status-runner-cpu-time.patch': ('moderngekko-automation-graphics-status.patch',),
     'moderngekko-d3d-shader-seed-feature-level.patch': ('moderngekko-generate-d3d-shader-cache.patch',),
     'recompcore-d3d-shader-seed-feature-level.patch': ('recompcore-d3d-default-adapter.patch',),
+    'recompcore-d3d-driver-threading-setting.patch': ('recompcore-d3d-shader-seed-feature-level.patch',),
     'recompcore-gamepad-bindings.patch': ('recompcore-auto-gamepad.patch',),
     'recompcore-headless-vulkan-frame-resources.patch': ('recompcore-headless-vulkan-submit.patch',),
     'recompcore-twin-snakes-codec-shortcut.patch': (
@@ -250,6 +251,7 @@ def main():
             'recompcore-d3d-shader-failure-report.patch',
             'recompcore-d3d-shader-seed.patch',
             'recompcore-d3d-shader-seed-feature-level.patch',
+            'recompcore-d3d-driver-threading-setting.patch',
             'recompcore-d3d-stale-shader-seed.patch',
             'recompcore-d3d-incomplete-shader-cache.patch',
             'recompcore-d3d-lazy-occlusion-queries.patch',

@@ -2289,6 +2289,23 @@ A diagnostic runner tested Direct3D 11 exclusive ubershaders against the default
 
 Threads started by the NVIDIA driver dominated CPU use during the holds in both shader modes. Both pairs matched their aligned DSP audio byte for byte over 9.89 and 7.49 seconds respectively, and all four exited normally with zero ordinary interpreter fallback. Hybrid remains the Direct3D default. The Vulkan run establishes a full-speed reference for the same constrained checkpoint on this adapter.
 
+### Optional Direct3D 11 driver threading limit
+
+RecompLauncher offers **Limited threading (experimental)** under **Driver threading (Direct3D 11)**. Standard is the default. The limited mode requests that the Direct3D runtime and driver avoid extra threads. If device creation fails with that request, the runtime retries with standard threading using the same adapter and feature-level list. [Direct3D device creation flags](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_create_device_flag)
+
+Two opposite-order Ocelot pairs used one logical processor on each of two i5-11400 cores, below-normal priority, 1× windowed Direct3D 11 and the RTX 3060 Ti. Both modes used hybrid shader compilation, the same shader-cache seed and the original 486 MHz guest clock. The diagnostic runner verified that each device accepted the requested flags.
+
+| Order | Standard game speed / longest hold | Limited game speed / longest hold |
+| --- | ---: | ---: |
+| Standard first | 69.89% / 2.02 s | 98.70% / Advanced at every sample |
+| Limited first | 60.03% / 4.04 s | 100.14% / Advanced at every sample |
+
+Startup took 5.52–6.06 seconds with standard threading and 13.58–16.81 seconds with limited threading. Each pair matched its aligned DSP audio byte for byte over 7.05 and 5.54 seconds respectively. Every run dispatched native code and exited with zero ordinary interpreter fallback.
+
+Play read each choice from a profile populated using the launcher manifest. The test runner confirmed the matching device flags. In a repeat on the same checkpoint and two cores with ordinary logging, limited threading sustained 62.58% at 37.44 drawn FPS with no sampled hold. Standard sustained 54.22% at 30.24 drawn FPS with a 2.27-second hold. Startup was 15.09 seconds with limited threading and 6.03 seconds with standard threading. In a separate pair with per-frame diagnostics enabled, neither mode showed a sampled hold, and limited threading fell to 46.41% of original speed against 70.55% for standard. Limited threading stays opt-in because its effect on sustained performance varies.
+
+The same RTX adapter accepted the limited flag at Direct3D feature level 10.0. On a controlled device-creation rejection, the standard retry also initialized at 10.0. Both Tower replays sustained approximately 100% original game speed and exited with zero ordinary interpreter fallback. Physical older GPUs and different driver versions still need validation.
+
 ### CPU scheduling and the 165 Hz pursuit preview
 
 In the private high-refresh preview, reserving three physical cores for the game advanced cutscene throughput in both test orders, while post-cutscene delivery varied. Two runs that kept recording during sustained pressure slowed to 71.72–89.27% of original speed after the cutscene. The existing retirement policy held 99.81% in the intervening control. A guarded run with that policy and reserved cores reached 67.93 distinct picture changes per second on the physical 165 Hz display at 92.92% original game speed. The monitor captured all 76 supplemental renders, each distinct from both neighboring originals. The largest sampled source delay remained upstream of the framebuffer fetch. [Pursuit pacing measurements](PURSUIT-PLAYTEST.md#reserving-cpu-cores-for-the-game-at-165-hz)
