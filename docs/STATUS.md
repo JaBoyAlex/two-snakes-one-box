@@ -1463,6 +1463,14 @@ A separate audit compared three original framebuffers per room with the FSR-disa
 
 The first dispatch in each room had zero valid historical motion samples. The two subsequent Tower A frames recorded 175–176 samples moving at least 0.1 input pixels. The two pursuit frames recorded 4,419–4,829 even though the sampled camera pose stayed fixed. Hardware validation for the new rooms remains open. [Disc 2 capture boundaries](GRAPHICS-INTEGRATION.md#disc-2-hud-coverage)
 
+### Raven fight temporal preview
+
+The Disc 2 Raven fight in `area23a` previously selected the original framebuffer because its room had no admitted HUD boundary. In nine sampled frames, the last perspective draw was followed by a depth-tested fullscreen effect and then the standard HUD blend. The preview now admits this room through that HUD check and keeps the preceding effect in the scene pass.
+
+At 32:9, the llvmpipe audit successfully presented three 1,024 × 896 FSR 3.1 composites. Each paired original display copy matched all 917,504 RGBA bytes against the original-rendering control at the same guest tick. HUD compositing preserved the seeded alpha and depth, and the final composited RGB matched the selected display copy. The first dispatch reset history and produced zero valid historical vectors. The next frame had 757 valid samples moving at least 0.1 input pixels. The third frame reset again after the projection changed.
+
+Windows Play at 21:9 accepted scripted steering and successfully presented 29 FSR 3.1 composites with 21 HUD draws each. Play completed 44 present callbacks in a 756 × 324 Vulkan window on llvmpipe at the original 486 MHz guest clock. The audit and Play recorded zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one self-modifying-code verification mismatch each. Physical GPU validation of this room remains open.
+
 ### Temporal fallback on software Vulkan
 
 A Tower A audit deliberately rejected the third scene after FSR had already dispatched. Vulkan presented the original 512 × 448 framebuffer. Its 917,504 bytes matched the original image retained by the accepted replay at the same guest tick. It still differed from the FSR-disabled reference by six one-level RGB values. The next accepted composite reset history. Delaying FSR admission until that same guest tick matched the original reference across all three samples. Two native-output controls also agreed with each other on a later image that differed from the earlier native repeat by 21 one-level RGB values. Exact parity across repeats remains open.
