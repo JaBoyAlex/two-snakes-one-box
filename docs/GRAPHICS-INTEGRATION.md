@@ -159,7 +159,7 @@ A control loaded the same elevator save with the upscaler disabled. At four matc
 
 A separate live run restored a Heliport gameplay save after the three Dock dispatches. All three eligible Heliport frames reached the presenter with reset flags 1, 0 and 0 and valid motion at 0, 229,128 and 229,205 pixels. Across those frames, the original XFB and captured motion matched a fresh launch of the same save byte for byte. Presented RGBA matched exactly on the first two frames. On the third frame, 8 of 3,670,016 bytes differed by one level across four pixels. Both runs reported zero Vulkan validation warnings or errors and zero ordinary fallback steps. Repeating the restore reproduced all three presented frames exactly. Comparing two fresh launches found a third-frame difference of 22 channel bytes across 12 pixels, with a maximum of four levels. In a longer Heliport replay, the distance threshold triggered six consecutive resets during sustained camera movement. The cut heuristic needs calibration before broader use.
 
-Uninterrupted Dock-to-Heliport traversal, jittered fallback, material coverage, visible-window output and physical GPU coverage remain open.
+At this checkpoint, the remaining checks included uninterrupted Dock-to-Heliport traversal, jittered fallback, material coverage, windowed output and physical GPU playback. [Later room-transition measurements](STATUS.md#uninterrupted-dock-to-heliport-temporal-playback)
 
 ### Retaining history through a decelerating pan
 
