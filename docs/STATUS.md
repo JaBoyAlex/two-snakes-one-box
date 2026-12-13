@@ -1257,6 +1257,25 @@ A private Heliport replay selected both layouts through F3 and sampled the GameC
 
 The game reached 73 presents at the original 486 MHz clock and shut down with 2,712,849 native dispatches and zero ordinary fallback steps. The fixture injected DirectInput state before the normal binding code and enabled background input in the isolated test desktop. Physical device and window-focus behavior still need coverage.
 
+### Title-screen Start prompt
+
+The previous Windows package displayed the original **Press Start** hint with a keyboard selected. The new runtime uses the active Start binding for the USA title screen. F3 paused guest ticks, saved Q as the Start binding, and refreshed the prompt after resuming. The Xbox and DualSense replays used saved controller profiles. Physical controller checks remain open.
+
+| Windows Play profile | Visible hint | Peak template correlation | Present callbacks |
+| --- | --- | ---: | ---: |
+| Previous package, keyboard | Press Start | 0.982 | 94 |
+| Keyboard before F3 | Press Enter | 0.957 | 153 |
+| Keyboard after F3 | Press Q | 0.970 | same replay |
+| Saved Xbox profile | Press Menu | 0.961 | 93 |
+| Saved DualSense profile | Press Options | 0.944 | 88 |
+| GameCube profile | Press Start | 0.982 | 94 |
+| Dolphin texture override | Test pattern | 0.991 | 92 |
+| Optional Vulkan package at 21:9 | Press Enter | 0.957 | 84 |
+
+The 32:9 clients measured 1,152 × 324 and the 21:9 client measured 756 × 324. The title picture was centered at 422 × 324 in every capture. In one frame pair at the same guest tick, all 837 changed RGB pixels fell inside the title hint. The Xbox and DualSense replays matched their first main-menu captures pixel for pixel. A Dolphin pack supplied the test pattern through a filename with a palette wildcard. The 21:9 run selected the optional Vulkan executable through the saved FSR setting and measured its title screen.
+
+The replays ran on software Vulkan at the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one code-verification mismatch. The source suite passed all 146 tests, the RecompLauncher schema and the 261-file publication check. The two local stages verified 10,387 standard and 10,393 optional files. The dry-run merge against stability commit `520655d` passed 148 tests and applied 135 pinned renderer patches plus four optional Vulkan overlays.
+
 ### Remapping an imported Dolphin controller profile
 
 The previous Windows runner opened Controls with GameCube A mapped to J by a Dolphin per-game profile. Saving Q wrote the local controller INI. Reopening Controls still showed J after Play resumed. The replay reached 33 presents on software Vulkan at the original guest clock.
