@@ -1181,6 +1181,26 @@ The custom Start profiles displayed RB + A on Xbox and R1 + Cross on DualSense. 
 
 The default Xbox and DualSense footer assets and the Xbox A/B-remap asset matched the previous Windows build byte for byte. A compound right-click-or-X binding retained the original footer with 97.41% mask overlap against the earlier keyboard control. All ten Play runs reached 112–139 presents at the original clock and exited normally with zero ordinary interpreter fallback steps. The source suite, RecompLauncher manifest and 11,578-file private Windows package inventory passed.
 
+### Pause-map exit prompts
+
+The Disc 1 Heliport and Disc 2 Tower A texture dumps identified the same 224 × 12 indexed exit hint. Windows Play now draws the current Start and GameCube B bindings on that hint. Wider text strokes and a larger face symbol keep the prompt readable in the centered map at 1× internal resolution.
+
+The staged Windows runtime produced these exit hints on software Vulkan. Each footer crop matched its repeat capture at every RGB pixel. The runs used saved profiles and scripted guest input at the original 486 MHz clock. Each shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors.
+
+| Checkpoint and output | Saved profile | Visible exit chord | Present callbacks | Code verification mismatches |
+| --- | --- | --- | ---: | ---: |
+| Heliport, 32:9 | Xbox | Menu + B | 116 | 1 |
+| Tower A, 32:9 | DualSense | Options + Circle | 114 | 1 |
+| Heliport, 21:9 | Custom keyboard and mouse | Tab + RMB | 111 | 0 |
+
+At a matched Heliport guest tick, all 1,586 changed RGB pixels fell within the 183 × 11 pause-map exit hint. The generated Xbox Codec hint matched the earlier build byte for byte.
+
+Two Disc 2 replays loaded a three-marker Dolphin texture pack fixture from the controller folder with a palette wildcard and from the general texture folder with an exact filename. Both visible footers correlated 0.980 with the authored fixture and matched their repeat captures at every RGB pixel. The sessions reached 110 and 118 presents with zero ordinary interpreter fallback steps.
+
+A keyboard profile with a compound right-click-or-Z binding used the original pause-map hint. The full 32:9 pause image matched the original-hint control at the same guest tick. This run reached 117 presents with zero ordinary interpreter fallback steps.
+
+A 32:9 Windows Play diagnostic used SDL virtual controllers and enabled background input in the isolated desktop. Menu + B opened the map. The open footer changed from Xbox to DualSense to keyboard and back to Xbox. While it was open, F3 paused guest ticks and saved an A/B swap. The footer updated to Menu + A after resuming, and sending that chord with the virtual Xbox closed the map. The five captured footers correlated 0.836–0.851 with their generated artwork and retained both border rules. The replay completed 217 presents and 34,591,116 native dispatches with zero ordinary interpreter fallback steps, zero code-verification mismatches and zero Vulkan validation warnings or errors. Physical gamepad coverage remains open.
+
 ### Dolphin Dynamic Input Textures after an in-game remap
 
 A Windows Play replay installed a Dolphin-format Dynamic Input Textures fixture targeting the Codec footer. The previous runner generated the Classic footer at startup. After F3 saved WASD and mouse, the generated PNG and the visible footer stayed byte-identical to their earlier captures.
