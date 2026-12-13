@@ -1814,3 +1814,20 @@ Both original-only runs had 41 source intervals spanning three NTSC fields, or 5
 The Direct3D 11 pose run submitted 151.29 images per wall second at 97.92% original speed over the first 7.82 guest seconds of the matched cutscene sample. Two other game processes started before its later sample. The later interval fell to 74.50% original speed, and the longest source gap included 161.19 ms of emulation-thread FIFO wait overlapping 159.59 ms of video-thread FIFO processing. It submitted 120 extra renders at 94.89% game speed in the 9.99-guest-second post-return sample. Separate host activity limits how much of that slowdown can be attributed to the preview workload. Both original-only runs reached at least 99.81% after the return.
 
 Across all three runs, original frames arrived in order at their selected guest ticks, all 6,071 input polls matched, and native shutdown reported zero ordinary interpreter fallback. The Direct3D 11 runs matched all 3,031 common original picture checksums. Windows loopback recorded no discontinuities, invalid timestamps or valid timestamp gaps above 2 ms. These runs measured hidden submissions. The recurring cutscene waits precede the framebuffer readback on both backends, and sustained visible delivery remains unverified for this test.
+
+#### Applying the current register and transform fixes to the preview
+
+The private pursuit producer was still using earlier graphics register and transform-state code. The rebuilt producer applies the checked-in BP optimization before it obtains rendering managers and the current XF dirty-range logic for writes that touch transform tables. Both versions used Direct3D 11 for the game, two pose workers, the 486 MHz guest clock, the same input replay, and the same hidden 165.003 Hz schedule.
+
+| Measurement | Reference first, reference → rebuilt | Rebuilt first, reference → rebuilt |
+| --- | ---: | ---: |
+| Cutscene game speed | 89.24% → 92.93% | 93.91% → 95.37% |
+| Cutscene submissions per wall second | 98.14 → 103.46 | 107.93 → 114.83 |
+| Cutscene original-frame gap at p95 | 58.44 → 39.85 ms | 38.79 → 36.60 ms |
+| Longest cutscene original-frame gap | 271.97 → 89.36 ms | 79.81 → 100.27 ms |
+| Post-return game speed | 92.30% → 94.96% | 95.11% → 97.56% |
+| Post-return submissions per wall second | 62.53 → 64.43 | 68.43 → 70.09 |
+
+The comparison covers about 17 guest seconds of cutscene and 9.99 guest seconds after the return. In reverse order, where the sampler found no other native game processes, the rebuilt producer used 3.9% less CPU per guest second in the cutscene and 7.6% less after the return. Separate game processes used 15.68 and 13.45 CPU seconds during the first pair's cutscene samples. The runs compare both fixes together.
+
+The pairs matched all 3,027 and 2,908 common original picture checksums, respectively. The second rebuilt run recorded the room return 34 guest video fields later than its reference. All four runs delivered all original frames in order and replayed all 6,071 input polls. Windows audio reported no discontinuities, invalid timestamps or valid gaps over 2 ms. Native shutdown recorded zero ordinary interpreter fallback steps. The private comparison harness now defaults to the rebuilt producer. Worst-case cutscene gaps, repeatable transition timing and sustained visible high refresh remain open.
