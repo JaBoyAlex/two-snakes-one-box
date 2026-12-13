@@ -2206,6 +2206,21 @@ A private rebuild of the dev.516 native source used the packaged Play entry poin
 
 The long Ocelot gaps appeared at both feature levels under the two-core limit. The unrestricted runs had no VBlank over 40 ms in the sampled gameplay windows. Their full session logs included intervals of up to 635.60 and 330.77 ms outside those windows. The restricted Ocelot pair matched 7.02 aligned seconds of guest DSP audio byte for byte. The unrestricted Ocelot and restricted Tower A pairs matched 12.85 and 13.17 aligned seconds, respectively. All six sessions exited normally with native dispatch and zero ordinary interpreter fallback. These results verify the older API path on the current adapter and leave the cause of the restricted Ocelot stall, physical older CPUs, and older drivers open.
 
+### Windows priority and the two-core Ocelot stall
+
+Seven 1× windowed Ocelot replays used Direct3D feature level 10.0, the same saved checkpoint, separate CPU and video threads and one logical processor on each of two physical cores. The private desktop harness used below-normal or normal priority. The follow-up checked the native child's priority and processor mask. All five below-normal replays stopped advancing at the same guest tick, including four runs with per-frame file logging disabled.
+
+| Process priority and polling | Replays | Game speed | Longest sampled period without a new framebuffer |
+| --- | ---: | ---: | ---: |
+| Below normal, standard polling and frame logging | 1 | 63.17% | 3.51 s |
+| Below normal, standard polling | 2 | 59.35–69.91% | 3.27–4.01 s |
+| Below normal, reduced polling | 2 | 64.79–84.67% | 2.00–4.26 s |
+| Normal, standard polling | 2 | 82.89–87.79% | Advanced at every quarter-second sample |
+
+During the five stalls, Windows reported the video thread waiting in 849 of 853 samples. The emulation thread was ready in 564, waiting in 282 and running in seven. The first trace had the emulation thread ready in 174 of 176 samples. These snapshots show a scheduling delay in that interval and leave the reason for the video-thread wait unresolved. Reduced polling still reproduced the stall. Normal priority removed the sampled freezes in both windowed replays while staying below original game speed on two cores. All runs kept the original 486 MHz clock setting and exited with zero ordinary interpreter fallback. Four alignments across the polling and priority choices matched at least 9.31 seconds of guest DSP audio byte for byte. [Windows thread states](https://learn.microsoft.com/windows/win32/cimwin32prov/win32-thread)
+
+The Windows benchmark now accepts an explicit normal or below-normal priority and records the runner's actual priority. Two additional offscreen checks using the packaged dev.516 runner verified both settings and shut down normally. Both advanced continuously in their measured windows. The offscreen checks used the adapter's automatic feature level and a shorter playback window. They verify the benchmark control. [Benchmark options](BUILDING.md#building-from-source)
+
 ### CPU scheduling and the 165 Hz pursuit preview
 
 In the private high-refresh preview, reserving three physical cores for the game advanced cutscene throughput in both test orders, while post-cutscene delivery varied. Two runs that kept recording during sustained pressure slowed to 71.72–89.27% of original speed after the cutscene. The existing retirement policy held 99.81% in the intervening control. A guarded run with that policy and reserved cores reached 67.93 distinct picture changes per second on the physical 165 Hz display at 92.92% original game speed. The monitor captured all 76 supplemental renders, each distinct from both neighboring originals. The largest sampled source delay remained upstream of the framebuffer fetch. [Pursuit pacing measurements](PURSUIT-PLAYTEST.md#reserving-cpu-cores-for-the-game-at-165-hz)

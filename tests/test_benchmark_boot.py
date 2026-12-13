@@ -51,6 +51,27 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 'instruction_fallback_calls': 98,
             })
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows process priority')
+    def test_benchmark_requests_and_records_the_runner_priority(self):
+        for priority, flag in (('normal', subprocess.NORMAL_PRIORITY_CLASS),
+                               ('below-normal', subprocess.BELOW_NORMAL_PRIORITY_CLASS)):
+            with (self.subTest(priority=priority), TemporaryDirectory() as directory,
+                  patch.object(benchmark_boot.subprocess, 'Popen') as launch,
+                  patch.object(benchmark_boot, 'windows_process_priority', return_value=priority) as read,
+                  patch('builtins.print')):
+                work = Path(directory)
+                process = launch.return_value
+                process.pid = 123
+                process.poll.return_value = 0
+                process.returncode = 0
+                benchmark_boot.benchmark('aot', 'runner', 'disc', 'module', work,
+                                         True, 'D3D', 1, None, False, process_priority=priority)
+                self.assertEqual(launch.call_args.kwargs['creationflags'], flag)
+                read.assert_called_once_with(123)
+                summary = json.loads((work / 'summary.json').read_text(encoding='utf-8'))
+                self.assertEqual(summary['requested_process_priority'], priority)
+                self.assertEqual(summary['active_process_priority'], priority)
+
     def test_cpu_comparison_aligns_guest_time_across_replays(self):
         def run(points):
             return {'samples': [{'guest_ticks': tick, 'process_cpu_seconds': cpu,

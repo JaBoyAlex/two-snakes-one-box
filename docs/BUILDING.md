@@ -157,6 +157,8 @@ On Windows, run `scripts/benchmark_boot.py` with `--compare-video-polling --wind
 
 `--process-cpu` also records `host_cpu_busy_ratio` so benchmark reports show the CPU load alongside runner timing. A ratio of 1 means the sampled processors were fully busy over that interval. Windows reports the combined load across logical processors, or across the primary processor group on systems with more than 64 processors. [Windows system timing counters](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes)
 
+On Windows, use `--process-priority normal` or `--process-priority below-normal` to reproduce a scheduling comparison. The benchmark records the runner's actual priority at launch when you select a priority or use `--process-cpu`. Omitting the priority flag uses Windows process creation defaults. [Windows scheduling priorities](https://learn.microsoft.com/windows/win32/procthread/scheduling-priorities)
+
 Use `--compare-fifo-writes` in place of `--compare-video-polling` to isolate the FIFO watermark optimization. The comparison sets separate CPU and video threads and ordinary asynchronous GPU scheduling in the isolated profiles. The run summary records the requested choice. Use `--windowed OGL` or `--windowed D3D` to compare on those backends.
 
 Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to select a starting point on the Windows desktop. Monitors to the left of or above the primary display use negative coordinates. With `--fullscreen`, the runner uses the bounds of the monitor containing that point.
