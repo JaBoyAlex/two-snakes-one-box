@@ -1302,6 +1302,18 @@ An additional Windows Play run selected the bundled FSR 3.1 preview and used a s
 
 The checkpoint passed 123 source tests, the RecompLauncher manifest schema, and the 241-file source allowlist. The Windows stage verified 11,587 indexed files with the optional Vulkan preview. The dry-run merges against `codex/stability-recovery` at `982da3e` and `f366838` each passed 132 source tests, the manifest schema, and pinned native patch application.
 
+### Legacy Xbox artwork for the View shortcut and triggers
+
+Bundled Windows Play imported a synthetic Dolphin XInput pack with the View shortcut active. The previous build produced a blank Codec insert. The rebuilt runner displayed 797 pixels of artwork for the primary Menu and A bindings. Its generated PNGs also matched the pack artwork for analog triggers, digital trigger thresholds, shoulders, the D-pad and the stick. Pack-authored expressions and exact device or wildcard profiles kept priority. An unrelated multi-button binding and a threshold above the trigger's range kept their base textures.
+
+The previous and corrected software Vulkan replays reached 106 and 426 presents and 10,048,291 and 49,182,283 native dispatches at the original 486 MHz guest clock. Each reported zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one code-verification mismatch. The comparison used saved Xbox bindings and native Windows Play.
+
+A separate virtual SDL replay opened the Codec with the automatic Xbox profile and the View shortcut enabled. It showed 798 artwork pixels, cleared the insert on DualSense, and restored it when Xbox reconnected. After F3 saved GameCube A to Xbox B, the artwork showed 718 pixels. The Menu glyph matched pixel for pixel, and the other glyph's center moved 45.6 pixels to the right. The replay reached 687 software Vulkan presents and 86,171,509 native dispatches at the original guest clock. It shut down with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one code-verification mismatch.
+
+Windows Play with the saved FSR 3.1 setting presented 41 distinct gameplay composites and showed 798 artwork pixels in the Codec. The Codec mask matched 99.87% of the ordinary runner's combined artwork mask. This replay completed 414 software Vulkan presents and 51,409,206 native dispatches at the original clock. It shut down with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one code-verification mismatch.
+
+Both staged Windows packages passed their file hash checks. The standard stage indexed 10,387 files, and the stage with both optional upscaling providers indexed 10,393. The 135 source tests, manifest schema and 259-file source allowlist passed. The dry-run merge against stability commit `3ab16cf` passed the source tests and pinned renderer patch application.
+
 ## December 12 opening and Briefing framing
 
 Fresh Disc 1 boots played the opening through its natural return to the title. The 16:9 and 21:9 replays used RTX 3060 Ti Vulkan and captured 49 distinct opening pictures per run. The 32:9 replay used llvmpipe and captured 58. The first two credit samples and the returned title measured 422 × 324 in all three runs. The other samples filled their respective 576 × 324, 756 × 324 and 1,152 × 324 windows. The sampled opening-to-title intervals spanned 242.58–242.89 guest seconds. All three runs used native dispatch and recorded zero ordinary fallback steps.
