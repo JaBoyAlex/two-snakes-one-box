@@ -1201,7 +1201,13 @@ The previous Windows Controls dialog kept its Xbox device list when a virtual Du
 
 The same virtual controller sequence passed in **F3** during a Heliport Codec call. Disconnecting the saved DualSense while the reopened dialog was active kept the Circle binding and marked the selected device as disconnected. Guest ticks stayed paused during both visits. The software Vulkan replay reached 100 presents at the original 486 MHz guest clock and shut down with 8,994,202 native dispatches, zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors and one code-verification mismatch.
 
+A repeat changed the saved Circle binding to Square in the reopened dialog and disconnected the DualSense while the edit was pending. The dialog kept the Square edit until **Cancel**. The saved profile still assigned Circle afterward. That run reached 88 presents at the original clock and shut down with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors and one code-verification mismatch.
+
 The ordinary Windows package passed all 11,581 indexed file hashes. Its launcher settings and in-game **F3** saved the WASD-and-mouse binding and showed it after reopening. The packaged Heliport run kept guest ticks paused during both dialog visits, resumed at the original 486 MHz guest clock and reached 101 presents on software Vulkan. It shut down with 9,034,002 native dispatches, zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors and one code-verification mismatch. Physical controller reconnects are still unverified. [Controls instructions](BUILDING.md#controls-and-controller-icons)
+
+The updated temporal runtime passed the same binding save through F3 and reopened it through **File → Controls** during Windows Play. At 21:9 on llvmpipe, the FSR 3.1 preview presented 47 distinct composites in 123 present callbacks at the original clock. The 756 × 324 session shut down with 9,917,401 native dispatches, zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors and one code-verification mismatch. All 11,587 indexed package files verified, including the rebuilt temporal runner and its three provider libraries.
+
+All 121 source tests, the RecompLauncher manifest and the 241-file source allowlist passed. The dry-run merge against `codex/stability-recovery` at `8ae7481` passed 130 tests and the manifest check. The merged pinned runtime applied 128 base patches and the optional Vulkan overlays, and its Controls header matched the rebuilt runner source.
 
 ### Codec hints for keyboard and remapped buttons
 
