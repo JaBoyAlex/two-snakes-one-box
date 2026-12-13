@@ -2219,3 +2219,27 @@ The private compositor tried acquire loads when it only needed to check whether 
 | Longest original publication gap over the 23.99-guest-second post-return sample | 47.10 → 98.36 ms | 50.88 → 43.37 ms |
 
 The direction of the CPU change reversed when measured only during the fullscreen intervals shared within each pair. Compositor CPU time per wall second fell from 56.83 to 51.81 ms in the first pair and rose from 60.78 to 72.52 ms in the reverse pair. The four replays matched every shared original picture, preserved all original submissions and 6,071 controller polls, and shut down with zero ordinary interpreter fallback. All 800 visible supplemental crops with both neighbors available differed from both. Windows loopback registered no discontinuities and one valid timestamp gap above 2 ms in three replays. The preview keeps its existing polling because the lower total CPU time accompanied inconsistent visible pacing and original-frame stalls.
+
+#### Checking for released slots before pose decoding
+
+The private Direct3D 11 worker can now read the compositor's release cursor before solving a supplemental pose. A released slot uses the existing held-pose path. The worker still decodes all graphics commands and applies all recorded memory updates before retiring the packet. A Windows mapping fixture verified that releasing one lane did not release the other lane or the following slot, including after the 24-slot ring wrapped.
+
+At 1×, the paired Windows tests used one feature-level 10.0 worker and one logical processor on each of two i5-11400 cores. Both used the same 119.880 Hz schedule and skipped joint calculations for poses they already knew were held. The new check identified at least eight more released slots before decoding. Across the matched 23.99 guest seconds after the return, the control sustained 98.35% game speed and 113.35 submissions/s. The trial sustained 97.42% and 96.56 submissions/s. Its longest original publication gap grew from 38.93 to 62.49 ms.
+
+On the primary 165.003 Hz monitor, the control reached 105.91 distinct pictures/s at 95.50% original game speed, and the trial reached 85.75 at 98.62%. All 144 supplemental image crops observed in both runs at the same adjacent original ticks matched, as did all 4,237 shared original pictures. Both replays preserved their original frame sequence, matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback registered one valid timestamp gap above 2 ms in the trial and zero discontinuities in both. The check remains experimental.
+
+#### Moving texture readbacks out of the timing profile
+
+The worker's diagnostic texture check copied selected supplemental images to a Direct3D 11 staging texture and mapped the copy before offering the shared GPU image. Two opposite-order pairs isolated that check with a warm 1× producer, one feature-level 10.0 worker, two available i5-11400 cores and a 119.880 Hz schedule. Windows Graphics Capture still observed the same 2,560 × 1,440 fullscreen burst on the 165.003 Hz display. [Direct3D 11 staging maps](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-map)
+
+| Measurement | Audit first, on → off | Audit second, on → off |
+| --- | ---: | ---: |
+| Median paired change in readiness for poses selected for audit | 2.10 ms earlier, 13 poses | 2.35 ms earlier, 5 poses |
+| Median paired change in readiness for other poses | 0.02 ms later, 1,076 poses | 0.28 ms earlier, 394 poses |
+| Distinct fullscreen picture changes/s | 95.85 → 111.19 | 74.93 → 73.88 |
+| Longest observed fullscreen picture interval | 54.55 → 30.30 ms | 66.67 → 24.24 ms |
+| Game speed across the matched 23.99 guest seconds after the return | 97.47 → 97.46% | 98.03 → 98.49% |
+
+The first pair matched all 210 common visible supplemental crops at the same adjacent source ticks. The second pair presented its supplemental pictures at different guest ticks, so it had no comparable visible supplemental crops. All four matched their common cutscene and post-return originals, preserved their original submission order and all 6,071 input polls, and shut down with zero ordinary interpreter fallback. One earlier original differed in the second pair. Windows loopback reported zero discontinuities, invalid timestamps or valid timestamp gaps over 2 ms. A separate native game process used a different CPU core during the second control.
+
+The lighter private timing profile now leaves the worker's texture audit off by default. The audit can still be enabled for transfer-integrity checks. A separate hidden replay used that default, kept all 4,231 originals in order and replayed all 6,071 inputs. It reached 91.00 offscreen submissions/s at 98.42% original speed over 9.99 guest seconds starting three seconds after the return and shut down with zero ordinary interpreter fallback. The change removes a sampled publication delay. Sustained near-120 Hz fullscreen pacing at original game speed remains open.

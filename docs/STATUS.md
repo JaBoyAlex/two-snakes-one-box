@@ -2414,6 +2414,10 @@ On the same two physical cores, one logical processor per core delivered 96.51â€
 
 Acquire loads for the shared graphics queue reduced total compositor CPU time by about 4.5% in two opposite-order pairs, while the fullscreen CPU cost and picture rate changed in opposite directions across the pairs. The preview keeps its existing polling. All four runs matched their shared original pictures and input polls. [Shared-texture polling results](PURSUIT-PLAYTEST.md#reducing-the-cost-of-polling-shared-textures)
 
+Checking for released slots before decoding skipped pose work for at least eight expired slots in a constrained Direct3D 11 replay. It preserved all 4,237 shared original pictures and all 144 common visible supplemental crops. The trial reached 85.75 distinct fullscreen pictures/s at 98.62% original speed, compared with 105.91 at 95.50% in the control, and had a longer worst-case original publication gap in the matched gameplay interval. The check remains experimental. [Released-slot playback](PURSUIT-PLAYTEST.md#checking-for-released-slots-before-pose-decoding)
+
+Removing synchronous diagnostic texture readbacks from the lighter private profile made audited poses ready a median 2.10 and 2.35 ms sooner in two opposite-order comparisons. The longest observed fullscreen picture intervals shortened in both pairs. Average picture throughput rose in one pair and fell slightly in the other. The profile defaults to the lighter path and retains the audit for dedicated transfer checks. [Texture-readback measurements](PURSUIT-PLAYTEST.md#moving-texture-readbacks-out-of-the-timing-profile)
+
 ### OpenGL partial staging uploads
 
 A persistent upload rectangle with a nonzero left offset could request a flush past the end of its mapping when the rectangle reached the last row. The corrected upload counts full row strides between rows and stops at the right edge of the final row. Empty rectangles return before any OpenGL call. Uploads also use the requested destination mip level. [OpenGL mapped range requirements](https://registry.khronos.org/OpenGL/specs/gl/glspec46.core.pdf#page=100)
