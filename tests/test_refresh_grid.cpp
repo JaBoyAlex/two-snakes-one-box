@@ -230,6 +230,27 @@ static_assert(HoldsLatePosesWithoutMovingTheOriginal(119'880, true));
 static_assert(HoldsLatePosesWithoutMovingTheOriginal(165'003, false));
 static_assert(KeepsPosesAtLowerGuestCadence());
 
+constexpr bool RestoresFullPoseBudgetAfterAnIsolatedStall()
+{
+  PoseFrameSchedule schedule({165'003, 40'000, false, false, true});
+  PoseFrameSchedule control({165'003, 40'000, false, false, false});
+  for (std::uint64_t original = 0; original <= 36; ++original)
+  {
+    const auto guest_us = original * 16'683;
+    const auto wall_us = guest_us + (original >= 12 ? 150'000 : 0);
+    const auto plan = schedule.Plan(wall_us, guest_us * 486, false);
+    const auto baseline = control.Plan(wall_us, guest_us * 486, false);
+    if (plan.slot != baseline.slot || plan.HoldsLateInterval() != (original == 12) ||
+        (original != 12 && plan.flags != baseline.flags))
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+static_assert(RestoresFullPoseBudgetAfterAnIsolatedStall());
+
 constexpr bool ReservesOnePoseForTwoAvailableSlots()
 {
   PoseFrameSchedule two_poses({120'000, 40'000, false, false, false});

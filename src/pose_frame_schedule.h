@@ -120,7 +120,9 @@ public:
 
     if (discontinuity)
       flags = PoseFramePlan::ExtraLanes;
-    if (m_config.protect_guest_speed && m_guest_speed.Observe(source_us, tick, discontinuity))
+    const auto stall_excess_us = late_interval ? wall_gap_us - guest_gap_us : 0;
+    if (m_config.protect_guest_speed &&
+        m_guest_speed.Observe(source_us, tick, discontinuity, stall_excess_us))
       flags = PoseFramePlan::ExtraLanes | PoseFramePlan::SlowGuest;
     // A single slow window reduces a two-pose interval to its later pose. The
     // existing full hold still requires two slow windows.

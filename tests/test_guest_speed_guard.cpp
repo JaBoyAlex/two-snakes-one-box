@@ -122,6 +122,30 @@ static_assert(RecoversAtTheSameGameTimeAcrossCadences(66'667));
 static_assert(StationaryWallClockGapDoesNotCountAsSlowdown());
 static_assert(SlowGuestEntersHoldEvenAtLowImageCadence());
 
+constexpr bool LateIntervalsStillCountTowardSustainedHold(std::uint64_t normal_wall_us,
+                                                         bool expect_early_reduction)
+{
+  GuestSpeedGuard guard;
+  guard.Observe(0, 0, false);
+  std::uint64_t source_us = 0;
+  for (std::uint64_t frame = 1; frame <= 32; ++frame)
+  {
+    const std::uint64_t stall = frame == 10 || frame == 27 ? 100'000 : 0;
+    source_us += normal_wall_us + stall;
+    const auto stall_excess = stall ? stall + normal_wall_us - 16'667 : 0;
+    const bool held = guard.Observe(source_us, frame * 16'667 * 486, false, stall_excess);
+    if (held != (frame == 32) ||
+        guard.IsApproachingHold() != (expect_early_reduction && frame >= 16 && frame < 32))
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+static_assert(LateIntervalsStillCountTowardSustainedHold(16'667, false));
+static_assert(LateIntervalsStillCountTowardSustainedHold(20'000, true));
+
 int main()
 {
   return 0;
