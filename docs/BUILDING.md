@@ -89,6 +89,12 @@ $probe = (Resolve-Path .local/runtime-fsr-probe).Path
 
 Here `$package` is the package directory and `$qaData` is your prepared test profile. Use the NVIDIA runtime directory and select `dlss` or `dlaa` to preview those modes. The launcher selects Vulkan for that run and keeps preview diagnostics in the profile's `logs/temporal-preview` directory. The standard Windows package uses the normal runner by default. The preview has limited scene coverage and uses the game's original output when a frame or adapter cannot use the requested filter.
 
+#### Optional Vulkan backbuffer capture
+
+Set `TWIN_SNAKES_REFLEX_TRACE=1`, `TWIN_SNAKES_VK_CAPTURE_PNG` to a file in ignored storage, and `TWIN_SNAKES_VK_CAPTURE_TICK` to an exact guest tick from a successful original-frame trace. The experimental Vulkan executable captures one post-processed backbuffer at that tick when the surface supports reading its swapchain images. It writes an RGB PNG at the swapchain dimensions and logs the XFB ID and guest tick. Use the matching successful present in the session log to verify which image reached the presentation queue. [Vulkan swapchain image usage](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainCreateInfoKHR.html)
+
+Collect performance timings in a separate run. The image capture waits for readback and encodes the PNG on the captured frame.
+
 #### Optional Vulkan GPU timestamps
 
 Set `TWIN_SNAKES_GPU_FRAME_TRACE=1` for a run with the experimental Vulkan executable. For a native FXAA control, leave `TWIN_SNAKES_FSR_PROBE_DIR` unset and select FXAA in the View menu. The probe records the first and last device timestamp for each submitted group of command buffers. It reads the results after the existing Vulkan fences retire and writes them to the session log. Queue families without timestamp support continue without the trace. [Vulkan timestamps](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp.html)

@@ -1395,6 +1395,12 @@ On the RTX 3060 Ti, four Windows Play runs restored the same Heliport checkpoint
 
 The spans include scene and HUD work, presentation draws and waits within the graphics submissions. Vulkan validation was enabled and reported no warnings or errors. All four runs shut down normally with zero ordinary interpreter fallback steps. These measurements cover one fixed Heliport view with the probe enabled.
 
+### Post-processed Vulkan backbuffer capture
+
+The experimental Vulkan probe can capture the final swapchain image at an exact guest tick. It records the copy before presenting and saves the PNG after the submission fence completes. The original screenshot command continues to sample the guest framebuffer. [Capture instructions](BUILDING.md#optional-vulkan-backbuffer-capture)
+
+Native output, FXAA and FSR 3.1 captured the same Heliport frame at guest tick 148,605,477,184 through Windows Play on llvmpipe. All three produced a 756 × 324 RGB PNG and matched the captured XFB to a successful Vulkan present. The FXAA output changed 167,431 of 244,944 pixels relative to native output. Across the 7,369 horizontal and vertical neighbors with a native luma difference of at least 32 levels, the mean difference fell from 47.50 to 36.41 levels with FXAA. FSR selected a 1,024 × 896 HUD composite for its captured frame. All three runs reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
 ## December 12 Ocelot temporal preview
 
 The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.
