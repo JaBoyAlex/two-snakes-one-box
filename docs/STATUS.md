@@ -1569,6 +1569,23 @@ Three separate 32:9 readback runs used an earlier fight checkpoint. The 512 × 4
 
 The three readback runs presented all nine sampled composites. They preserved the captured depth and alpha when seeding the HUD replay. Each composite replayed 25 HUD draws, including the life and equipped-item regions. The composed RGB matched the image selected by the presenter at every pixel. These six RTX 3060 Ti runs reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch per run. The Play replays used the original 486 MHz guest clock.
 
+### First Sniper Wolf fight temporal preview
+
+The previous Windows Play preview selected original output in the first Sniper Wolf fight in `area15a`. It reached 96 present callbacks at 21:9 with zero FSR composites. The new preview recognizes the full-viewport overlay that starts with the jammed radar card. All 46 sampled draw sequences placed this overlay immediately after the world draws.
+
+Windows Play on llvmpipe accepted steering and camera inputs at both ratios. Both final swapchain captures matched successfully presented XFB 15,779 at guest tick 37,004,464,624.
+
+| Output | FSR 3.1 composites | Boss gauge / jammed radar width | Present callbacks |
+| --- | ---: | ---: | ---: |
+| 21:9, 756 × 324 | 80 | 152 / 107 px | 96 |
+| 32:9, 1,152 × 324 | 80 | 148 / 101 px | 100 |
+
+Each presented composite replayed 21 or 22 HUD draws. In each run, all 15 detected camera discontinuities reached successful FSR presents with history reset. The runs reached 3,666,699 and 3,714,194 native dispatches at the original 486 MHz guest clock setting. Both shut down normally with zero ordinary interpreter fallback steps, zero code-verification mismatches and zero Vulkan validation warnings or errors.
+
+The separate buffer audit used a 1,152 × 304 swapchain for three presented composites. Each 512 × 448 original framebuffer matched the FSR-disabled control byte for byte at the same guest tick. The HUD replay preserved seeded alpha and depth, changed pixels in the boss gauge, jammed radar and equipment panels, and matched the selected composite at every RGB pixel. The state load and subsequent projection change reset history.
+
+A 1,152 × 324 motion audit issued scripted steering and presented three further composites. The first reset history with zero valid motion samples. The next two had 227,161 and 227,148 valid samples, including 378 and 371 moving at least 0.1 input pixels while the guest camera pose stayed fixed. All three depth and motion buffers contained finite values. The audit reached 43 presents with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. It reported one code-verification mismatch. FSR, DLSS Super Resolution and DLAA still need physical GPU coverage in this encounter.
+
 ## Disc 2 temporal preview
 
 The original Windows FSR preview fell back to the original framebuffer throughout the sampled Tower A and pursuit checkpoints on Disc 2. The replay observed zero radar-boundary draws in 69 copies in area17a and 64 in area27b. Diagnostic draw traces located the first HUD draw after world geometry in 18 Tower A and 15 pursuit frames. The two HUDs start with different blend states. The optional renderer now uses the measured first HUD draw for each room.

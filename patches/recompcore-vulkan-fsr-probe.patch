@@ -886,9 +886,9 @@ new file mode 100644
 +std::optional<u32> FullViewportHudBlend(const StageName& room)
 +{
 +  const std::string_view name(room.data(), room.size());
-+  // Ocelot, Tower A, Hind and Raven start with the standard overlay blend. The pursuit
-+  // uses a different blend for its first status overlay.
-+  if (name == "area06b" || name == "area17a" || name == "area19a" || name == "area23a")
++  // The first Sniper Wolf fight starts with the jammed radar's standard overlay blend.
++  if (name == "area06b" || name == "area15a" || name == "area17a" ||
++      name == "area19a" || name == "area23a")
 +    return 0x0004ad;
 +  if (name == "area27b")
 +    return 0x00310e;
