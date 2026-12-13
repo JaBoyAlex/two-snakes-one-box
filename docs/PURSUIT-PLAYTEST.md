@@ -2137,3 +2137,24 @@ The short hold began and ended on the same original indices in both runs. The re
 A follow-up enabled the recovery check and removed the injected delays. The guarded fullscreen window ran on the 2,560 × 1,440 primary display at 165.003 Hz. Over 6.20 observed wall seconds, Windows Graphics Capture verified 980 of 1,006 submission markers and measured 157.90 distinct picture changes/s at 100.20% original game speed. The 95th-percentile picture interval was 6.06 ms and the longest was 18.18 ms. All 593 supplemental crops with both neighboring originals available differed from both. The speed guard remained clear throughout the observed window, so this run verifies display delivery with the recovery policy enabled under normal load.
 
 Across the 24.44 guest seconds of recorded gameplay, including hidden playback on both sides of fullscreen, the run reached 163.95 host submissions/s at 100.00% game speed. Command recording stayed active throughout that interval. A late sustained slowdown after recorded input ended retired the stream. The full replay matched all 4,235 shared original pictures and all 6,071 controller polls. It shut down with zero ordinary interpreter fallback and passed Windows loopback checks. Longer visible sessions, additional scenes and physical older hardware remain open.
+
+#### Single-worker pacing on two available CPU cores
+
+The same private pressure-recovery build replayed the pursuit at 1× with one pose worker and one logical processor on each of two physical i5-11400 cores. The game, compositor, worker and audio collector shared those two processors. The preview used the original 486 MHz guest clock, SSE2 texture checks, and a Direct3D 11 feature-level 10.0 compositor and worker. The Direct3D producer also ran at feature level 10.0. The refresh targets are hidden compositor schedules on the local RTX 3060 Ti.
+
+| Recorded gameplay over 24.44 guest seconds | OpenGL, 119.880 Hz | OpenGL, 165.003 Hz | Direct3D 11, 119.880 Hz | Direct3D 11, 119.880 Hz, warm cache |
+| --- | ---: | ---: | ---: | ---: |
+| Original game speed | 99.38% | 97.55% | 98.25% | 98.48% |
+| Offscreen submissions/s | 118.04 | 106.96 | 95.79 | 107.94 |
+| Original frame interval p95 | 18.68 ms | 19.80 ms | 20.17 ms | 19.14 ms |
+| Longest interval without a supplemental render | 58.56 ms | 2,145.47 ms | 3,478.46 ms | 2,143.82 ms |
+
+The two OpenGL replays used the same shader seed and matched all 4,235 shared original pictures at their guest ticks. The 119.880 Hz target kept recording across guest seconds 1–25 after the room return. The 165.003 Hz target retired recording twice in that interval. The first Direct3D run retired it three times in the same interval. Its three largest recorded-gameplay original gaps spent 27–31 ms in graphics FIFO decoding while the CPU thread waited, with less than 1 ms spent publishing the new image. The CPU and graphics spans overlap.
+
+The warm Direct3D replay used the feature-level 10.0 producer's cache from the first run. All five Shader Model 4.0 files matched their seed bytes after shutdown. It retired capture twice in recorded gameplay. The warm replay still spent about 30 ms in one graphics FIFO drain while the CPU thread waited. The Direct3D runs matched all shared gameplay pictures. Two shared pictures differed before cutscene entry.
+
+All four runs preserved original submission order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities and invalid timestamps. It recorded a 10 ms timestamp gap in the warm Direct3D replay. The two OpenGL runs and the first Direct3D replay recorded zero gaps above 2 ms. Physical older hardware remains open.
+
+The two-core OpenGL profile at 119.880 Hz also ran a guarded fullscreen burst on the 2,560 × 1,440 primary monitor at 165.003 Hz. Windows Graphics Capture verified 610 of 613 markers across 6.145 observed seconds and measured 99.10 distinct picture changes/s at 99.09% original game speed. All 242 supplemental crops with both neighboring originals observed differed from both. The longest observed picture interval was 24.24 ms. The speed guard held output across 48 originals in the visible sample. Over the full recorded gameplay interval, the run reached 106.57 host submissions/s at 98.14% original game speed.
+
+The fullscreen replay matched all 2,757 shared gameplay pictures at their guest ticks against the hidden 119.880 Hz replay. The 1,017 cutscene pictures matched in sequence. A one-field offset accounted for all 46 differences at shared cutscene ticks. One shared picture differed before the cutscene. The game replayed all 6,071 inputs, preserved original submission order and passed native shutdown and Windows loopback checks. This verifies above-original display delivery with limited CPU resources. Continuous near-120 Hz display delivery remains open.
