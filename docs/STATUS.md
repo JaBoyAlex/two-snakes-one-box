@@ -2050,6 +2050,14 @@ Two Windows Play replays on the RTX 3060 Ti with driver 621.47 switched from 756
 
 The llvmpipe control traced 80 successful Vulkan presents with host timestamps. All three sessions used the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The first RTX replay recorded one code-verification mismatch. The repeat and software control recorded zero. Windows denied the PresentMon 2.6.0 trace preflight on this account, so the measurements cover the application and driver timing records. [Trace instructions](BUILDING.md#optional-reflex-trace)
 
+### Checking the driver-confirmed Reflex mode
+
+The latency and GPU telemetry comparison commands now associate each successful present with its accepted Vulkan swapchain mode. With `--expect-mode`, an advertised extension or rejected mode request is insufficient to confirm the label. The checker also rejects a measured interval that spans swapchain recreation. An edited copy of a Windows Play trace with a rejected Off result failed both commands. The latency checker also rejected an archived resize interval between two successful Off configurations. [Vulkan swapchain latency mode](https://docs.vulkan.org/refpages/latest/refpages/source/vkSetLatencySleepModeNV.html)
+
+Two fresh packaged Windows Play replays restored Heliport on the RTX 3060 Ti at 756 × 324 with the original 486 MHz guest clock. Both commands confirmed Reflex Off across 165 shared successful present ticks and matched six complete NVML queries inside each playback interval. Median host guest-poll-to-present-start latency was 36.872 ms and 32.384 ms, with zero shared driver timing reports. Both replays reported one code-verification mismatch and zero ordinary interpreter fallback steps or Vulkan validation messages. These samples check mode attribution and measure variation between Off replays. The main worker's presentation-pacing gate still applies to On and On + Boost.
+
+All 145 source tests, the RecompLauncher manifest schema and the 260-file source allowlist passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `6ce64b1` passed 147 tests and applied 134 pinned renderer patches plus four Vulkan overlays.
+
 ### Digital button changes in the Reflex trace
 
 The optional Vulkan runner now follows the most recent sampled digital button change from the port-one guest pad read to the original XFB and its first successful present. Held buttons retain the same change ID. A disconnect or state load clears the previous button state, and the first connected poll establishes a new baseline. The trace records the change's poll ID and timestamps. The report compares samples at the same guest frame and button-change ticks.
