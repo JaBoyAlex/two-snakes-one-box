@@ -1730,6 +1730,22 @@ A separate audit compared three original framebuffers per room with the FSR-disa
 
 The first dispatch in each room had zero valid historical motion samples. The two subsequent Tower A frames recorded 175–176 samples moving at least 0.1 input pixels. The two pursuit frames recorded 4,419–4,829 even though the sampled camera pose stayed fixed. Hardware validation for the new rooms remains open. [Disc 2 capture boundaries](GRAPHICS-INTEGRATION.md#disc-2-hud-coverage)
 
+### Final pursuit with the saved temporal modes
+
+Five private pursuit checkpoints returned `area27a` from the location field and `area27b` from the stage field used by the temporal renderer. The samples covered the second gate at story progress 338 and four final-chase checkpoints at progress 345. The renderer's existing pursuit HUD rule matched that stage. [Location field reference](https://github.com/bmn/livesplit_asl_misc/blob/6283cde294c935b40449150ce1b612d98655f020/MGSTwinSnakes-Dolphin.asl#L183-L186)
+
+Windows Play used the saved RecompLauncher graphics choices on the RTX 3060 Ti with driver 621.47. Each run loaded the same progress-345 checkpoint, accepted steering input and replayed 14–15 HUD draws per successful composite.
+
+| Mode | Successful composites at 21:9 | Successful composites at 32:9 |
+| --- | ---: | ---: |
+| FSR 3.1 | 81 | 81 |
+| DLSS Super Resolution | 80 | 76 |
+| DLAA | 75 | 78 |
+
+All six runs reset history on the first composite and again at the detected camera cut. They presented the same XFB 92,819 at guest tick 166,020,898,352. The replays used the original 486 MHz guest clock with Reflex Off and ended normally after 120–133 present callbacks with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one self-modifying-code verification mismatch.
+
+A separate 32:9 software Vulkan audit paired three original 512 × 448 RGBA copies with the temporal-disabled control at the same guest ticks. All 917,504 bytes per copy matched. Each FSR composite preserved seeded alpha and depth before the HUD replay. Its final RGB matched the display copy selected for presentation. The first composite and the camera-cut composite reset history and had zero valid historical motion samples. The next frame had 2,662 valid samples, of which 2,639 moved at least 0.1 input pixel. Both audit sessions used the original guest clock with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Each recorded one self-modifying-code verification mismatch.
+
 ### Raven fight temporal preview
 
 The Disc 2 Raven fight in `area23a` previously selected the original framebuffer because its room had no admitted HUD boundary. In nine sampled frames, the last perspective draw was followed by a depth-tested fullscreen effect and then the standard HUD blend. The preview now admits this room through that HUD check and keeps the preceding effect in the scene pass.
