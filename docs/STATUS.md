@@ -1209,6 +1209,14 @@ The updated temporal runtime passed the same binding save through F3 and reopene
 
 All 121 source tests, the RecompLauncher manifest and the 241-file source allowlist passed. The dry-run merge against `codex/stability-recovery` at `8ae7481` passed 130 tests and the manifest check. The merged pinned runtime applied 128 base patches and the optional Vulkan overlays, and its Controls header matched the rebuilt runner source.
 
+### Controller labels with overridden game artwork
+
+The earlier Windows Controls dialog showed Cross and Circle on a virtual Xbox pad with PlayStation artwork selected. It showed A and B on a virtual DualSense with Xbox artwork selected. The rebuilt dialog showed the selected pad's own names in standalone Controls and in F3 during Windows Play. Both profiles saved the physical east button as GameCube A and the south button as GameCube B, and preserved the imported Dolphin profile and port 2 bindings.
+
+At the Heliport, Windows Play showed Options + Circle for the Xbox pad with PlayStation artwork and Menu + B for the DualSense with Xbox artwork. The visible Codec footer masks correlated 0.821 and 0.715 with the corresponding generated artwork. Input through each virtual SDL pad closed the Codec with Start and the remapped east button. Both software Vulkan sessions used the original 486 MHz guest clock and exited with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one code-verification mismatch.
+
+The ordinary and temporal production runners were staged together. Standalone Controls saved and reopened a mouse binding. At 21:9 on llvmpipe, the packaged FSR preview saved a binding through F3, reopened Controls from the File menu, and presented 44 distinct composites in 130 present callbacks. All 11,587 indexed package files, 123 source tests and 132 dry-run merge tests against the stability branch at `f913134` passed. [Controls instructions](BUILDING.md#controls-and-controller-icons)
+
 ### Codec hints for keyboard and remapped buttons
 
 Windows Play opened the Heliport Codec with the Classic keyboard layout and rendered Enter + X. Saving WASD and mouse through F3 paused guest ticks and changed the still-open footer to Enter + LMB after resuming. The saved profile assigned the left mouse button to GameCube A. A fresh Play process loaded a saved Tab and right-click remap and showed Tab + RMB. The 583 × 448 captures before the live switch and in the remapped profile each matched a second capture byte for byte. The Classic, WASD and saved remap footer masks correlated 0.872, 0.860 and 0.864 with their generated art. The runs reached 139 and 123 presents at the original 486 MHz guest clock on software Vulkan, with native dispatch and zero ordinary interpreter fallback steps.
