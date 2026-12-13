@@ -1414,7 +1414,15 @@ The widescreen renderer now draws the recognized life-bar and equipped-item pane
 
 The corrected native runs completed 97, 57 and 52 presents, respectively. They ran at the original 486 MHz guest clock and shut down normally with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
 
-At 32:9, FSR 3.1 retained the 130–131 px life bar and the 77 px equipment borders in the sampled composites. Windows Play successfully presented 64 Tower A composites and 63 pursuit composites. Both rooms reset history on their first accepted composite. One dispatch was discarded before the pursuit reset and never reached the swapchain. The run ended normally after 156 present callbacks with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. Physical GPU coverage of the corrected HUD remains open.
+At 32:9 on llvmpipe, FSR 3.1 retained the 130–131 px life bar and the 77 px equipment borders in the sampled composites. Windows Play successfully presented 64 Tower A composites and 63 pursuit composites. Both rooms reset history on their first accepted composite. One dispatch was discarded before the pursuit reset and never reached the swapchain. The run ended normally after 156 present callbacks with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
+At 21:9 on the RTX 3060 Ti, the corrected FSR 3.1 runtime kept the life bar at 131–132 px and both Tower A equipment borders at 76 px during steering. The 756 × 324 Vulkan swapchain successfully presented 185 Tower A composites and 96 pursuit composites, with history reset on the first accepted capture in each room. Windows Play reached 319 present callbacks with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
+### Early resize on Windows Vulkan
+
+One Windows Play startup on the RTX 3060 Ti reported a 1,152 × 324 client while Vulkan still reported a fixed 1,536 × 871 surface and created that larger swapchain. The runtime now checks the client extent after swapchain creation. When the sizes differ, it waits for the Vulkan surface to accept the client extent before requesting the standard resize. A focused test reproduced the lagging capabilities, checked the retry interval and covered the minimized and exclusive-fullscreen cases. [Vulkan surface capabilities](https://docs.vulkan.org/refpages/latest/refpages/source/VkSurfaceCapabilitiesKHR.html)
+
+Windows Play on llvmpipe and on the RTX 3060 Ti confirmed actual swapchain sizes of 1,152 × 324, 756 × 324 and 1,152 × 324 in that order. The llvmpipe run used the regular Windows runner and reached 109 presents across Tower A and the pursuit. The RTX run selected DLAA 310.9.16 and reached 397 present callbacks, including 197 Tower A and 146 pursuit composites that reached successful presents. The first accepted capture in each room reset history. The 32:9 DLAA captures measured a 130–131 px life bar and 77 px equipment borders. Both runs used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The startup sizes already matched during these replays. The focused test exercised the deferred path with lagging capabilities.
 
 ## Dev.501 Tower A with CPU contention
 

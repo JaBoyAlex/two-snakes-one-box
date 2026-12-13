@@ -294,6 +294,7 @@ def main():
             'recompcore-twin-snakes-dynamic-input-refresh.patch',
             'recompcore-twin-snakes-movie-aspect.patch',
             'recompcore-twin-snakes-gameplay-hud-aspect.patch',
+            'recompcore-vulkan-win32-deferred-resize.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
             'dolrecomp-win64-llvm-returns.patch',
