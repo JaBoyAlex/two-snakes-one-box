@@ -99,6 +99,8 @@ For a local RecompLauncher build, pass `--stage-only --local-temporal-runtime PA
 
 Set `TWIN_SNAKES_REFLEX_TRACE=1`, `TWIN_SNAKES_VK_CAPTURE_PNG` to a file in ignored storage, and `TWIN_SNAKES_VK_CAPTURE_TICK` to an exact guest tick from a successful original-frame trace. The experimental Vulkan executable captures one post-processed backbuffer at that tick when the surface supports reading its swapchain images. It writes an 8-bit RGB PNG at the swapchain dimensions from a single-layer SDR swapchain and scales packed 10-bit channels as needed. The log includes the XFB ID, guest tick and source channel depth. Use the matching successful present to verify which image reached the presentation queue. [Vulkan swapchain image usage](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainCreateInfoKHR.html) · [Vulkan formats](https://docs.vulkan.org/refpages/latest/refpages/source/VkFormat.html)
 
+For a sequence, use `TWIN_SNAKES_VK_CAPTURE_DIR` with an existing directory in ignored storage and `TWIN_SNAKES_VK_CAPTURE_TICKS` with a comma-separated list of distinct positive guest ticks. Keep `TWIN_SNAKES_REFLEX_TRACE=1` and unset the single-image variables. The probe writes one `TICK.png` per matched tick. Compare the tick and framebuffer ID with the successful-present log for each PNG before using it in a frame-by-frame comparison.
+
 Collect performance timings in a separate run. The image capture waits for readback and encodes the PNG on the captured frame.
 
 #### Optional Vulkan GPU timestamps
