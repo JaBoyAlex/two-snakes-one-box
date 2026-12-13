@@ -2054,6 +2054,22 @@ Six Windows Play replays then read the saved choices from the staged manifest an
 
 All six final 10-bit SDR captures matched successful presents of XFB 15,779 at guest tick 37,004,464,624. In the 756 × 324 output, the boss gauge measured 151–152 pixels wide and the jammed radar 108–109 pixels. In the 1,152 × 324 output, the gauge measured 147–148 pixels and the radar 101 pixels. All replays retained the saved separate CPU and video thread preference, used the original 486 MHz guest clock, and exited after 133–159 present callbacks with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Four runs each reported one self-modifying-code verification mismatch.
 
+### Automatic graphics with a saved temporal preview
+
+Windows Play now tries the saved temporal mode on Vulkan when **Graphics backend** is **Automatic**. If the preview fails to load or initialize graphics, Play starts the ordinary runner with the same profile and the Vulkan, Direct3D 11 and OpenGL fallback order. A saved explicit Vulkan setting keeps the recovery on Vulkan. The explicit diagnostic flag still reports the preview failure directly.
+
+| Saved Windows Play choice | Output and adapter | Present callbacks | Temporal composites |
+| --- | --- | ---: | ---: |
+| Automatic with FSR 3.1, Heliport | 21:9, llvmpipe | 45 | 29 |
+| Automatic with DLSS Super Resolution, first Sniper Wolf fight | 32:9, RTX 3060 Ti | 149 | 104 |
+| Automatic with DLAA, first Sniper Wolf fight | 21:9, RTX 3060 Ti | 148 | 102 |
+
+Each replay used the staged manifest's Play command, steered in gameplay, and started one Vulkan preview process. The two RTX runs also changed the camera and captured the presented swapchain image. All three used the original 486 MHz guest clock and reported zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The llvmpipe replay reported one code-verification mismatch and retained the saved FXAA choice.
+
+Three more runs used ordinary packaged Play with the performance report enabled. With Vulkan deliberately unavailable, Play tried the FSR preview and ordinary Vulkan, then reached 34 Direct3D 11 presents. A private test copy with a damaged preview executable recovered to ordinary Vulkan for 36 presents. A standard package with no preview provider and Vulkan deliberately unavailable reached 34 Direct3D 11 presents. All three retained the saved Automatic, FSR and FXAA choices, ran at the original guest clock, and exited with zero ordinary interpreter fallback steps. Each reported one code-verification mismatch. The performance reports retained Automatic as the requested backend and recorded the backend that presented.
+
+All 147 source tests, the RecompLauncher schema and the 262-file publication check passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `900368c` passed 149 source tests and applied 137 pinned renderer patches plus four optional Vulkan overlays.
+
 ### Temporal fallback on software Vulkan
 
 A Tower A audit deliberately rejected the third scene after FSR had already dispatched. Vulkan presented the original 512 × 448 framebuffer. Its 917,504 bytes matched the original image retained by the accepted replay at the same guest tick. It still differed from the FSR-disabled reference by six one-level RGB values. The next accepted composite reset history. Delaying FSR admission until that same guest tick matched the original reference across all three samples. Two native-output controls also agreed with each other on a later image that differed from the earlier native repeat by 21 one-level RGB values. Exact parity across repeats remains open.

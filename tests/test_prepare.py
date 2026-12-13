@@ -458,7 +458,7 @@ class PrepareTests(unittest.TestCase):
                 twin_snakes.play(args, self.root, second, None)
                 run.assert_called_once()
 
-    def test_play_routes_only_an_explicit_temporal_preview_to_the_vulkan_probe(self):
+    def test_play_forces_vulkan_for_an_explicit_temporal_preview(self):
         data = self.root
         self.write_extraction(data / 'disc1')
         (data / 'disc1.dll').write_bytes(b'linked output')
