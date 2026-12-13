@@ -1112,6 +1112,19 @@ Windows Play rendered 968 of the 969 expected Codec footer mask pixels with the 
 
 A loose ZIP marked with Dolphin's `gameids/all.txt` now imports through the bundled launcher. The previous package returned code 21 for the same ZIP. The updated importer preserved all 289 replacement bytes, registered the pack for the USA profile and skipped its PAL-only and unregistered textures. Windows Play matched all 969 expected Codec footer marker pixels with the pack enabled. With packs disabled, it matched 454 of 458 keyboard control mask pixels. Each 583 × 448 capture reproduced byte for byte within its own session. The two Vulkan llvmpipe runs completed 111 and 119 presents at the original 486 MHz guest clock with native dispatch and zero ordinary interpreter fallback steps.
 
+### Dolphin texture exports with several packs
+
+The previous Windows importer rejected a complete `Load/Textures` ZIP containing a USA folder and independent packs. The bundled update installed the USA textures and two named packs registered with a direct `all.txt` marker or a `gameids/GGS.txt` marker. It preserved the selected PNG bytes and skipped unrelated folders, the region-free edition fallback and PAL textures. A separate Dolphin Resource Pack using a direct `GGSEA4.txt` marker also imported successfully.
+
+Windows Play restored Heliport on software Vulkan at 32:9. With texture packs enabled, the Codec displayed the USA pack's synthetic footer and the pause map displayed the independently registered pack's footer. Disabling texture packs restored the original hints. The table gives the lower template correlation of two captures for each menu. Codec used its centered 422 × 324 frame, and the pause map rendered within the 1,152 × 324 window.
+
+| Dolphin texture packs | Codec fixture match | Pause-map fixture match | Present callbacks | Native dispatches | Code-verification mismatches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| On | 0.979 | 0.978 | 157 | 17,685,016 | 1 |
+| Off | 0.328 | 0.150 | 150 | 17,895,688 | 1 |
+
+Both replays used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. All 146 source tests, the RecompLauncher manifest and the 260-file publication allowlist passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `86ad93f` passed 148 tests and applied 134 pinned renderer patches plus four Vulkan overlays.
+
 ### Dolphin graphics mod ZIP import
 
 The bundled Windows launcher imported a ZIP with a Unicode filename and registered two USA mods at weights 8 and 9. It preserved a disabled entry at weight 7, its local profile fields and the global graphics setting. Reimporting the same ZIP left the profile byte for byte identical. The previous package returned code 2 for the new option and created no graphics mod files. The Windows picker imported a second Unicode ZIP and showed the success dialog. Cancelling the picker returned code 26 and created no mod profile. Unit checks also covered a region-free marker, nested asset paths, unsafe entries and recovery after a profile write failure.
