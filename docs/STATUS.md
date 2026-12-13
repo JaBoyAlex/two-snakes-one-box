@@ -2182,6 +2182,22 @@ After switching the saved backend to Vulkan in Game Settings, the packaged Play 
 
 All 140 source tests, the RecompLauncher manifest schema and the 260-file publication allowlist passed. Both Windows stages passed their file hash checks. The merge dry-run against stability commit `9fab14d` applied all 132 pinned renderer patches and both Vulkan overlays.
 
+### Native fallback after an upscaled display copy fails
+
+The packaged Windows Play command loaded Heliport with a saved FSR 3.1 and FXAA profile. Two private fixtures interrupted the third upscaled frame after the original framebuffer was ready. One withheld the alternate framebuffer and one made the final filtering pass fail. The original runner stopped with Windows exception code `0xE06D7363` in both cases, and Play returned exit code 25.
+
+The corrected runner presented the original 512 × 448 framebuffer through the 1,152 × 324 Vulkan swapchain in both runs. Vulkan reported successful submission and presentation for that framebuffer and the next 1,024 × 896 FSR composite. The first resumed dispatch reset its history and paired zero motion geometries. The following dispatch retained history and paired 382 geometries. Steering changed the captured picture and FXAA stayed saved.
+
+| Heliport replay | Present callbacks | FSR composites selected | Native dispatches |
+| --- | ---: | ---: | ---: |
+| Unavailable alternate target | 59 | 39 | 1,846,346 |
+| Failed alternate filter | 58 | 39 | 1,836,848 |
+| Rebuilt preview with no injected fault | 54 | 38 | 1,749,311 |
+
+All three corrected Windows Play sessions used llvmpipe at the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The two fault-injection builds reported one code-verification mismatch each. The rebuilt preview reported zero. Live fault testing covered FSR 3.1 on software Vulkan. DLSS and DLAA use the same display copy and still need this fault replay on NVIDIA hardware.
+
+All 140 source tests, the manifest schema and the 260-file publication allowlist passed. The ordinary and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `c060e91` passed 141 tests and applied 132 pinned renderer patches plus all four Vulkan overlays. The three temporal fallback source files matched the built runner's inputs.
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
