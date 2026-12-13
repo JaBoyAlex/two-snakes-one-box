@@ -17,6 +17,7 @@ DRIVER = re.compile(
     r"\[reflex driver\] id=(\d+) submit=(\d+)/(\d+) present=(\d+)/(\d+) gpu=(\d+)/(\d+)"
     r"(?: input=(\d+) simulation=(\d+)/(\d+) driver=(\d+)/(\d+) os_queue=(\d+)/(\d+))?"
 )
+INPUT = re.compile(r"\[reflex input\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+)")
 DRIVER_INTERVALS = (
     "Driver input sample to render submit", "Driver simulation markers",
     "Driver submission processing", "OS render queue", "Driver GPU render",
@@ -24,6 +25,8 @@ DRIVER_INTERVALS = (
 DRIVER_MARKERS = ("Driver render submit markers", "Driver present markers")
 HOST_POLL_INTERVALS = ("Host guest poll to XFB copy", "Host guest poll to present start")
 HOST_SPACING = "Host successful original present spacing"
+HOST_BUTTON_COPY = "Host sampled button change to first presented XFB copy"
+HOST_BUTTON_CHANGE = "Host sampled button change to first present start"
 
 
 @dataclass
@@ -34,6 +37,7 @@ class PresentSample:
     present_begin_us: int
     present_end_us: int
     durations: dict[str, int] = field(default_factory=dict)
+    button_change_tick: int | None = None
 
 
 def record_duration(samples, present_sample, phase, duration):
@@ -44,9 +48,10 @@ def record_duration(samples, present_sample, phase, duration):
 
 
 def validate(path, windowed, require_driver, samples=None, reversed_intervals=None, *, present_samples=None):
-    host_ids = set()
+    host_frames = {}
     polls = {}
     driver_rows = []
+    input_rows = {}
     previous_id = previous_fence = 0
     successful_presents = set()
     previous_present = 0
@@ -59,6 +64,15 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
             if not row:
                 raise ValueError(f"Invalid driver timing on line {number}")
             driver_rows.append(tuple(int(field or 0) for field in row.groups()))
+            continue
+        if raw.startswith("[reflex input]"):
+            row = INPUT.fullmatch(raw)
+            if not row:
+                raise ValueError(f"Invalid input change on line {number}")
+            frame, poll, tick, sampled = map(int, row.groups())
+            if frame in input_rows:
+                raise ValueError(f"Duplicate input change for frame {frame}")
+            input_rows[frame] = (poll, tick, sampled)
             continue
         if not raw.startswith("[reflex host]"):
             continue
@@ -74,7 +88,7 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
         if submitted != 0 or not (0 < copy_time <= queue_time <= submit_begin <= submit_end):
             raise ValueError(f"GPU submission timing is invalid for frame {frame}")
         previous_id, previous_fence = frame, fence
-        host_ids.add(frame)
+        host_frames[frame] = (poll, poll_tick, copy_time, present_begin)
         if poll:
             if not (0 <= poll_tick <= guest_tick and 0 < poll_time <= copy_time):
                 raise ValueError(f"Candidate input follows its original XFB for frame {frame}")
@@ -123,17 +137,39 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
             if present_spacing is not None:
                 record(HOST_SPACING, present_spacing)
 
-    if len(host_ids) < 2 or not polls:
+    if len(host_frames) < 2 or not polls:
         raise ValueError("Expected multiple original submissions and at least one candidate input poll")
     if windowed and not successful_presents:
         raise ValueError("Expected successful Vulkan present calls")
     if not windowed and (successful_presents or driver_rows):
         raise ValueError("A headless trace should have no swapchain presents or driver timing reports")
 
+    changes = {}
+    presented_changes = set()
+    for frame, (poll, tick, sampled) in sorted(input_rows.items()):
+        if frame not in host_frames:
+            raise ValueError(f"Input change for frame {frame} has no host match")
+        latest_poll, latest_tick, copy_time, present_begin = host_frames[frame]
+        if not (0 < poll <= latest_poll and tick <= latest_tick and 0 < sampled <= copy_time):
+            raise ValueError(f"Input change follows its original XFB for frame {frame}")
+        if poll in polls:
+            poll_tick, started = polls[poll]
+            if tick != poll_tick or sampled < started:
+                raise ValueError(f"Input change does not match its recorded poll {poll}")
+        if changes.setdefault(poll, (tick, sampled)) != (tick, sampled):
+            raise ValueError(f"Input change poll {poll} has inconsistent timestamps")
+        if frame in successful_presents and poll not in presented_changes:
+            presented_changes.add(poll)
+            present_sample = None if present_samples is None else present_samples[frame]
+            if present_sample is not None:
+                present_sample.button_change_tick = tick
+            record_duration(samples, present_sample, HOST_BUTTON_COPY, copy_time - sampled)
+            record_duration(samples, present_sample, HOST_BUTTON_CHANGE, present_begin - sampled)
+
     driver_ids = set()
     for (frame, submit_begin, submit_end, present_begin, present_end, gpu_begin, gpu_end,
          input_time, sim_begin, sim_end, driver_begin, driver_end, queue_begin, queue_end) in driver_rows:
-        if frame not in host_ids or frame in driver_ids:
+        if frame not in host_frames or frame in driver_ids:
             raise ValueError(f"Driver frame {frame} has no unique host match")
         if not (0 < submit_begin <= submit_end <= present_begin <= present_end):
             raise ValueError(f"Driver markers are out of order for frame {frame}")
@@ -159,7 +195,7 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     matched_driver_ids = driver_ids & successful_presents
     if require_driver and not matched_driver_ids:
         raise ValueError("Expected driver latency timing reports for successful Vulkan presents")
-    return len(host_ids), len(polls), len(successful_presents), len(matched_driver_ids)
+    return len(host_frames), len(polls), len(successful_presents), len(matched_driver_ids)
 
 
 def unique_present_ticks(samples, first, last):
@@ -174,11 +210,14 @@ def matched_intervals(traces, common_ticks):
     for tick in sorted(common_ticks):
         samples = [trace[tick] for trace in traces]
         same_poll = len({sample.poll_tick for sample in samples}) == 1
+        same_button_change = len({sample.button_change_tick for sample in samples}) == 1
         preceding = samples[0].previous_tick
         same_preceding_frame = (preceding in common_ticks and preceding < tick and
                                 all(sample.previous_tick == preceding for sample in samples))
         for phase, cohort in intervals.items():
             if phase in HOST_POLL_INTERVALS and not same_poll:
+                continue
+            if phase in (HOST_BUTTON_COPY, HOST_BUTTON_CHANGE) and not same_button_change:
                 continue
             if phase == HOST_SPACING and not same_preceding_frame:
                 continue

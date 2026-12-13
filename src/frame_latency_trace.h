@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <mutex>
+#include <optional>
 #include <string_view>
 
 namespace FrameLatency
@@ -40,6 +41,7 @@ struct Original
   Counter guest_tick{};
   Counter copy_us{};
   Poll input{};
+  Poll button_change{};
 };
 
 struct Submission
@@ -55,16 +57,24 @@ struct Submission
 inline constexpr unsigned capacity = 128;
 inline std::mutex mutex;
 inline Poll latest_poll;
+inline Poll latest_button_change;
+inline std::optional<std::uint16_t> latest_buttons;
 inline Counter next_poll = 1;
 inline Counter next_submission = 1;
 inline std::array<Original, capacity> originals;
 inline std::array<Submission, capacity> submissions;
 inline thread_local Original active_present;
 
-inline void RecordPoll(Counter tick, Counter time_us)
+inline void RecordPoll(Counter tick, Counter started_us, Counter sampled_us,
+                       std::optional<std::uint16_t> buttons)
 {
   std::lock_guard lock(mutex);
-  latest_poll = {next_poll++, tick, time_us};
+  latest_poll = {next_poll++, tick, started_us};
+  if (!buttons)
+    latest_button_change = {};
+  else if (latest_buttons && buttons != latest_buttons)
+    latest_button_change = {latest_poll.sequence, tick, sampled_us};
+  latest_buttons = buttons;
 }
 
 inline void ResetGuest()
@@ -73,6 +83,8 @@ inline void ResetGuest()
     return;
   std::lock_guard lock(mutex);
   latest_poll = {};
+  latest_button_change = {};
+  latest_buttons.reset();
   originals.fill({});
 }
 
@@ -81,7 +93,8 @@ inline void RecordOriginal(Counter xfb, Counter guest_tick)
   const auto now = NowUs();
   std::lock_guard lock(mutex);
   const auto input = latest_poll.guest_tick <= guest_tick ? latest_poll : Poll{};
-  originals[xfb % capacity] = {xfb, guest_tick, now, input};
+  const auto change = latest_button_change.guest_tick <= guest_tick ? latest_button_change : Poll{};
+  originals[xfb % capacity] = {xfb, guest_tick, now, input, change};
 }
 
 class PresentScope

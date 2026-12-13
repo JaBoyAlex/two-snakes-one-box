@@ -10,13 +10,23 @@ index 7d809bb04a149ef8e491992f643ef134ac590eca..b60d0905063316eb4c0f9e46884d9b3a
  
  #include <cstring>
  
-@@ -158,6 +159,8 @@ GCPadStatus CSIDevice_GCController::GetPadStatus()
+@@ -158,6 +159,18 @@ GCPadStatus CSIDevice_GCController::GetPadStatus()
    if (!NetPlay::IsNetPlayRunning())
    {
      const int input = m_system.GetSerialInterface().GetControllerInputIndex(m_device_number);
-+    if (input == 0 && FrameLatency::Enabled() && !m_system.IsDualCoreMode())
-+      FrameLatency::RecordPoll(m_system.GetCoreTiming().GetTicks(), FrameLatency::NowUs());
++    const bool trace = input == 0 && FrameLatency::Enabled() && !m_system.IsDualCoreMode();
++    const auto started_us = trace ? FrameLatency::NowUs() : 0;
      pad_status = Pad::GetStatus(input);
++    if (trace)
++    {
++      constexpr u16 digital = PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_UP | PAD_BUTTON_DOWN |
++                              PAD_TRIGGER_Z | PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_A |
++                              PAD_BUTTON_B | PAD_BUTTON_X | PAD_BUTTON_Y | PAD_BUTTON_START;
++      const auto buttons = pad_status.isConnected ? std::optional<u16>(pad_status.button & digital) :
++                                                    std::nullopt;
++      FrameLatency::RecordPoll(m_system.GetCoreTiming().GetTicks(), started_us, FrameLatency::NowUs(),
++                               buttons);
++    }
    }
  
 diff --git a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp

@@ -1762,6 +1762,19 @@ The Reflex trace checker now compares windowed captures by unique successful pre
 
 The Windows GPU sampler returned graphics clock, memory clock, power, and utilization in all six device-wide RTX 3060 Ti queries. The median query took 61.48 ms. A direct Windows performance-counter call fell between Python's start and end stamps. The comparison tool matched the same 348 successful presents across three archived Reflex Off traces. With synthetic GPU samples, it kept eight complete queries in each playback interval and rejected queries crossing either boundary. Matched replays with live telemetry and latency measurements for Off, On, and On + Boost remain pending the pacing gate.
 
+### Digital button changes in the Reflex trace
+
+The optional Vulkan runner now follows the most recent sampled digital button change from the port-one guest pad read to the original XFB and its first successful present. Held buttons retain the same change ID. A disconnect or state load clears the previous button state, and the first connected poll establishes a new baseline. The trace records the change's poll ID and timestamps. The report compares samples at the same guest frame and button-change ticks.
+
+Windowed Windows Play restored the Heliport at 21:9 and ran the same scripted stick movement, then two presses and releases of GameCube A. Each run reported zero digital changes during stick-only input and four changes during the button sequence. The checker counted each change once when an associated original frame reached a successful present.
+
+| Vulkan adapter | Successful original presents | Button sample to first presented XFB copy | Button sample to first present start |
+| --- | ---: | ---: | ---: |
+| llvmpipe | 121 | 25.37–34.37 ms | 260.97–286.63 ms |
+| RTX 3060 Ti, Reflex Off | 172 | 19.90–26.14 ms | 23.65–30.60 ms |
+
+The RTX driver accepted Reflex Off. The two replays returned zero driver timing reports matched to successful presents, so the table uses host timestamps. Both ran at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each reported one self-modifying-code verification mismatch. The samples measure software calls after scripted button input. Physical controller-to-display latency and the On and On + Boost comparisons remain open. [Trace instructions](BUILDING.md#optional-reflex-trace)
+
 ### Life bar and equipped-item framing on ultrawide
 
 The widescreen renderer now draws the recognized life-bar and equipped-item panels at their original proportions, anchored to the corresponding screen edge. Windows Play restored Tower A and the pursuit with standard Vulkan presentation on llvmpipe. The table measures the horizontal borders in 324-pixel-high captures.
