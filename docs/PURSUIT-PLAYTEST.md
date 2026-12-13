@@ -2032,3 +2032,25 @@ The recorder also used the configured Wii EXRAM size when the GameCube memory ma
 The corresponding OpenGL preview reported zero bytes of EXRAM shadow in all five capture starts. Compared with the earlier sparse-reset audit, it matched all 2,743 serialized packets and 4,230 original pictures at shared ticks. It replayed all 6,071 controller polls. Both readers drained 3,773 packets, and the game and audio checks passed.
 
 With both pose workers active and both shadow changes applied, the median combined shadow setup took 0.22 ms across 13 post-return restarts. The earlier sparse-clear run took 3.06 ms across five restarts. The restarts occurred at different guest ticks. In the 24.44-guest-second recorded sample, the combined preview reached 99.81% game speed and 75.06 offscreen submissions/s. Across guest seconds 1–25 after the return, recording stayed active for 4.44 guest seconds, compared with 20.76 in the earlier sparse-clear run. All 4,230 shared original pictures matched. The rendered trial still left a 3.22-second gap without an extra render.
+
+#### Reading the first packet directly in the current Direct3D workers
+
+The current private Direct3D 11 feature-level 10.0 worker can use the earlier direct bootstrap option. It loads the same graphics registers and texture state, then applies packet zero through the same shared-ring reader it uses for later packets. The reader releases that slot after replaying it. The reference expands the packet into a separate frame before replay. Both modes used the same worker executable, OpenGL producer with both shadow changes, original 486 MHz guest clock, and hidden 165.003 Hz output.
+
+| Post-return measurements | Expanded packet | Direct replay |
+| --- | ---: | ---: |
+| Worker scene setup median | 13.56 ms | 5.12 ms |
+| Worker scene setups measured across both workers | 22 | 24 |
+| Recorded gameplay speed | 98.57% | 99.20% |
+| Recorded gameplay offscreen submissions/s | 93.17 | 88.36 |
+| Longest recorded interval without a supplemental render | 3.22 s | 3.23 s |
+
+Scene setup time ends after register and texture initialization. It excludes executing the first packet. The two modes reopened capture at different guest ticks. Across guest seconds 1–25 after the return, the expanded path recorded for 9.33 guest seconds and direct replay recorded for 7.98. Each run retired three streams after 32 packets in that window. The shorter setup left the repeated retirements and gaps in supplemental output unresolved.
+
+Both runs matched all 2,757 post-return original pictures at shared guest ticks and all 1,017 cutscene pictures when compared in sequence. A one-field shift affected 47 cutscene pictures. Each replay kept all 6,071 controller polls and every original submission in order. Native shutdown reported zero ordinary interpreter fallback, and Windows loopback reported zero discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+A separate replay gave both workers the same midpoint fraction and collected full CPU-readback image checksums. One worker expanded packet zero while the other replayed it directly. They matched serialized bytes and digests at 1,429 common packet positions after packet zero. All 217 common post-return poses matched. Of 651 common images before the return, 432 differed, all in the first captured cutscene stream. A control with both workers expanding packet zero matched all 1,421 common pictures, including 682 before the return, across 2,116 common command packets. The faster setup needs to preserve the first packet's rendering state as well as its commands.
+
+The corrected Direct3D worker keeps the expanded path's output state for packet zero. It uses the normal initial framebuffer copy and publication while reading the commands and memory updates directly from the ring. The normal per-packet pose-output rules resume with packet one. In the next midpoint comparison the worker used this path at all nine stream starts. Both readers matched all 3,378 common packet positions and all 2,508 common 512 × 448 supplemental images. These included 701 images through the cutscene and 1,807 after gameplay returned. The replay submitted all 4,240 originals in order and matched all recorded inputs. Native shutdown and Windows loopback checks passed. Each worker left one terminal optional packet pending when the game stopped.
+
+With both corrected workers replaying directly and sharing textures normally, median scene setup was 5.73 ms across eight post-return starts. The replay reached 152.16 offscreen submissions/s at 96.93% game speed during the 24.44-guest-second recorded section. The longest gap without a supplemental render shortened to 1.60 seconds. Across guest seconds 1–25 after the return, recording was active for 22.38 guest seconds, compared with 9.33 in the expanded reference. The different stream lifetimes affect the comparison. All 2,751 shared post-return original pictures and all 1,017 cutscene pictures in sequence matched the expanded reference. This keeps the corrected direct path available in the private preview while original-speed delivery at monitor refresh remains open.
