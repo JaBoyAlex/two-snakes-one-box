@@ -1458,6 +1458,16 @@ A 32:9 Windows Play run on the RTX 3060 Ti accepted steering and successfully pr
 
 On the same RTX, Windows Play with DLSS Super Resolution at 21:9 and DLAA at 32:9 accepted steering and successfully presented 41 and 40 Raven fight composites, respectively. Both reset temporal history on the first dispatch, replayed 21 HUD draws per composite, and captured the final 10-bit SDR swapchain at the same guest tick and XFB ID. In the 756 × 324 and 1,152 × 324 captures, both equipped-item panel borders measured 77 pixels wide and sat 12 pixels from their corresponding screen edges. The runs completed 77 and 69 present callbacks at the original 486 MHz guest clock. Both recorded zero ordinary interpreter fallback steps or Vulkan validation warnings or errors, and one self-modifying-code verification mismatch each.
 
+### Hind fight temporal preview
+
+The optional Vulkan preview now recognizes the full-viewport HUD boundary in the Disc 2 Hind fight in `area19a`. A draw trace found the same boundary in all 30 sampled frames. The previous preview used original rendering in this room.
+
+At 32:9, three FSR 3.1 composites reached successful presents on llvmpipe. Their three original 512 × 448 display copies matched the control byte for byte at the same guest ticks. The preview preserved the seeded alpha and depth and composited both health bars and the equipped-item panel over the 1,024 × 896 output. The first dispatch and the third dispatch after a projection change reset history and had zero valid historical vectors. The second had 10,191 valid vectors.
+
+During a separate 32:9 steering audit, the first of three presented composites reset history. The next two had 90,100 and 90,264 valid historical vectors. Of those, 6 and 455 moved at least 0.1 input pixel, respectively. All three motion buffers contained finite values.
+
+Windows Play at 21:9 accepted steering and presented 29 FSR composites with 15 HUD draws each. The 756 × 324 session reached 46 present callbacks at the original 486 MHz guest clock and shut down with native dispatch, zero ordinary interpreter fallback steps, zero Vulkan validation errors or warnings, and one self-modifying-code verification mismatch. RTX replay coverage for this fight is pending.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.

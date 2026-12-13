@@ -54,7 +54,7 @@ git clone --depth 1 --branch v1.1.4 https://github.com/GPUOpen-LibrariesAndSDKs/
 python scripts/build_fsr_probe.py --build .local/build/runtime --sdk .local/fsr-sdk
 ```
 
-The provider build uses the x64 Vulkan loader import library. Set `VULKAN_SDK` or supply that library with `--vulkan-lib`. The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and source-built FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 gameplay checkpoint from the Dock, Heliport, Tank Hangar or Ocelot fight. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
+The provider build uses the x64 Vulkan loader import library. Set `VULKAN_SDK` or supply that library with `--vulkan-lib`. The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and source-built FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 gameplay checkpoint from a covered scene, such as the Dock, Heliport, Tank Hangar, or the Ocelot, Hind and Raven fights. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
 
 In the example, `$preparedDisc`, `$nativeModule`, and `$checkpoint` point to your private extracted disc, compiled native module, and gameplay save.
 
