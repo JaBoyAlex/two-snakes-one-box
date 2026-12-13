@@ -2192,6 +2192,20 @@ RecompLauncher now exposes the existing per-submission Vulkan wait as an experim
 
 Four opposite-order 4× Vulkan Dock runs advanced 59.76–60.22 new framebuffers/s over 9.89 matched guest seconds at 99.70–100.47% of original game speed. The longest render interval was 22.48–28.98 ms with the standard wait and 24.25–35.36 ms with the per-submission wait. This checkpoint showed no repeatable speed or pacing gain from the option. A 1× Direct3D 11 run with the per-submission choice saved in the same config reached 60.22 new framebuffers/s at 100.46%. All five used the 486 MHz guest clock and shut down normally with native dispatch and zero ordinary interpreter fallback. The test exercised the packaged Play entry point. RecompLauncher's settings UI and physical older GPUs still need validation for the next archive. [Earlier Vulkan wait measurements](PERFORMANCE.md#waiting-for-the-vulkan-readback-submission)
 
+The disposable RecompLauncher profile for the settings-screen check was prepared locally. The Windows automation runtime failed during initialization in both attempts, before it opened the profile. Settings-screen and persisted-choice verification in RecompLauncher remain open.
+
+### Current Direct3D feature-level compatibility
+
+A private rebuild of the dev.516 native source used the packaged Play entry point with a diagnostic option to force Direct3D feature level 10.0. The device reported 10.0 when requested and 11.0 with automatic negotiation on the RTX 3060 Ti. Six 1× windowed replays used the original 486 MHz guest clock and separate CPU and video threads. The restricted runs allowed one logical processor on each of two i5-11400 physical cores.
+
+| Checkpoint and CPU access | Feature level 11.0 game speed | Feature level 10.0 game speed | Longest sampled VBlank, 11.0 / 10.0 |
+| --- | ---: | ---: | ---: |
+| Disc 1 Ocelot introduction, two physical cores | 55.35% | 67.10% | 4,870.31 / 4,929.95 ms |
+| Disc 1 Ocelot introduction, unrestricted | 98.34% | 99.05% | 29.94 / 39.13 ms |
+| Disc 2 Tower A alarm, two physical cores | 100.12% | 100.60% | 38.51 / 58.20 ms |
+
+The long Ocelot gaps appeared at both feature levels under the two-core limit. The unrestricted runs had no VBlank over 40 ms in the sampled gameplay windows. Their full session logs included intervals of up to 635.60 and 330.77 ms outside those windows. The restricted Ocelot pair matched 7.02 aligned seconds of guest DSP audio byte for byte. The unrestricted Ocelot and restricted Tower A pairs matched 12.85 and 13.17 aligned seconds, respectively. All six sessions exited normally with native dispatch and zero ordinary interpreter fallback. These results verify the older API path on the current adapter and leave the cause of the restricted Ocelot stall, physical older CPUs, and older drivers open.
+
 ### CPU scheduling and the 165 Hz pursuit preview
 
 In the private high-refresh preview, reserving three physical cores for the game advanced cutscene throughput in both test orders, while post-cutscene delivery varied. Two runs that kept recording during sustained pressure slowed to 71.72–89.27% of original speed after the cutscene. The existing retirement policy held 99.81% in the intervening control. A guarded run with that policy and reserved cores reached 67.93 distinct picture changes per second on the physical 165 Hz display at 92.92% original game speed. The monitor captured all 76 supplemental renders, each distinct from both neighboring originals. The largest sampled source delay remained upstream of the framebuffer fetch. [Pursuit pacing measurements](PURSUIT-PLAYTEST.md#reserving-cpu-cores-for-the-game-at-165-hz)
