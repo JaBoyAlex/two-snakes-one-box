@@ -5,6 +5,7 @@ import struct
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
+from types import SimpleNamespace
 import unittest
 import uuid
 from unittest.mock import MagicMock, patch
@@ -106,43 +107,56 @@ class DiscordPresenceTests(unittest.TestCase):
         self.assertEqual(json.loads(frames[3][1])['args'], {'pid': 42, 'activity': None})
 
 
-    def test_rejected_activity_tries_the_next_pipe_in_the_same_scan(self):
+    def test_failed_activity_tries_the_next_pipe_in_the_same_scan(self):
         class OneScan(Event):
+            elapsed = 0
+
             def wait(self, timeout=None):
-                if timeout == 5:
+                self.elapsed += timeout
+                if timeout == 5 or self.elapsed >= 4:
                     self.set()
                 return self.is_set()
 
-        stop = OneScan()
-        rejected, ready = MagicMock(), MagicMock()
-        for pipe in (rejected, ready):
-            pipe.__enter__.return_value = pipe
-            pipe.write.side_effect = len
+        for action in ('rejected', 'silent', 'unrelated reply'):
+            with self.subTest(action=action):
+                stop = OneScan()
+                stalled, ready = MagicMock(), MagicMock()
+                for pipe in (stalled, ready):
+                    pipe.__enter__.return_value = pipe
+                    pipe.write.side_effect = len
 
-        def read(pipe):
-            if pipe.write.call_count == 1:
-                return discord_presence.packet(1, {'evt': 'READY'})
-            if pipe is rejected:
-                return discord_presence.packet(1, {'evt': 'ERROR'})
-            stop.set()
-            return b''
+                def read(pipe):
+                    if pipe.write.call_count == 1:
+                        return discord_presence.packet(1, {'evt': 'READY'})
+                    activity = json.loads(pipe.write.call_args.args[0][8:])
+                    reply = {'cmd': 'SET_ACTIVITY', 'nonce': activity['nonce']}
+                    if pipe is stalled:
+                        if action == 'rejected':
+                            return discord_presence.packet(1, reply | {'evt': 'ERROR'})
+                        if action == 'unrelated reply':
+                            return discord_presence.packet(1, reply | {'nonce': 'stale-reply'})
+                        return b''
+                    stop.set()
+                    return discord_presence.packet(1, reply)
 
-        with (patch.object(discord_presence, 'open', create=True,
-                           side_effect=[rejected, ready]) as open_endpoint,
-              patch.object(discord_presence, 'read_available', side_effect=read)):
-            discord_presence.worker(stop, '123456789012345678', 42)
+                clock = SimpleNamespace(monotonic=lambda: stop.elapsed, time=lambda: 1700000000)
+                with (patch.object(discord_presence, 'time', clock),
+                      patch.object(discord_presence, 'open', create=True,
+                                   side_effect=[stalled, ready]) as open_endpoint,
+                      patch.object(discord_presence, 'read_available', side_effect=read)):
+                    discord_presence.worker(stop, '123456789012345678', 42)
 
-        attempted = [call.args[0].rsplit('-', 1)[-1] for call in open_endpoint.call_args_list]
-        self.assertEqual(attempted, ['0', '1'])
-        for pipe in (rejected, ready):
-            pipe.__exit__.assert_called_once()
-        packets = [call.args[0] for call in ready.write.call_args_list]
-        frames = list(discord_presence.read_frames(bytearray(b''.join(packets))))
-        self.assertEqual([opcode for opcode, _ in frames], [0, 1, 1])
-        activity, clear = [json.loads(payload)['args'] for _, payload in frames[1:]]
-        self.assertEqual(activity['pid'], 42)
-        self.assertIsInstance(activity['activity']['timestamps']['start'], int)
-        self.assertEqual(clear, {'pid': 42, 'activity': None})
+                attempted = [call.args[0].rsplit('-', 1)[-1] for call in open_endpoint.call_args_list]
+                self.assertEqual(attempted, ['0', '1'])
+                for pipe in (stalled, ready):
+                    pipe.__exit__.assert_called_once()
+                packets = [call.args[0] for call in ready.write.call_args_list]
+                frames = list(discord_presence.read_frames(bytearray(b''.join(packets))))
+                self.assertEqual([opcode for opcode, _ in frames], [0, 1, 1])
+                activity, clear = [json.loads(payload)['args'] for _, payload in frames[1:]]
+                self.assertEqual(activity['pid'], 42)
+                self.assertIsInstance(activity['activity']['timestamps']['start'], int)
+                self.assertEqual(clear, {'pid': 42, 'activity': None})
 
     @unittest.skipUnless(os.name == 'nt', 'requires Windows named pipes')
     def test_windows_named_pipe_handshake_and_activity(self):
@@ -150,11 +164,12 @@ class DiscordPresenceTests(unittest.TestCase):
 
         path = fr'\\.\pipe\two-snakes-test-{uuid.uuid4().hex}'
         received = []
+        published = []
 
         def messages(pipe):
             with open(path, 'r+b', buffering=0) as connection:
-                discord_presence.publish(connection, '123456789012345678', 42,
-                                         {'details': 'Fixture session'}, pipe)
+                published.append(discord_presence.publish(connection, '123456789012345678', 42,
+                                                           {'details': 'Fixture session'}, pipe))
 
         stop = Event()
         with Listener(path, family='AF_PIPE') as listener:
@@ -166,11 +181,18 @@ class DiscordPresenceTests(unittest.TestCase):
                 server.send_bytes(discord_presence.packet(1, {'evt': 'READY'}))
                 self.assertTrue(server.poll(5), 'IPC activity timed out')
                 received.extend(discord_presence.read_frames(bytearray(server.recv_bytes())))
+                request = json.loads(received[1][1])
+                reply = discord_presence.packet(1, {'cmd': 'SET_ACTIVITY', 'nonce': request['nonce']})
+                ping = struct.pack('<II', 3, 3) + b'ack'
+                server.send_bytes(reply + ping)
+                self.assertTrue(server.poll(5), 'IPC pong timed out')
+                self.assertEqual(server.recv_bytes(), struct.pack('<II', 4, 3) + b'ack')
                 stop.set()
                 self.assertTrue(server.poll(5), 'IPC clear timed out')
                 received.extend(discord_presence.read_frames(bytearray(server.recv_bytes())))
             client.join(timeout=1)
         self.assertFalse(client.is_alive())
+        self.assertEqual(published, [True])
         self.assertEqual([opcode for opcode, _ in received], [0, 1, 1])
         self.assertEqual(json.loads(received[1][1])['args']['activity'], {'details': 'Fixture session'})
         self.assertIsNone(json.loads(received[2][1])['args']['activity'])
