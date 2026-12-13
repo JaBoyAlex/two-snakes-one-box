@@ -515,7 +515,7 @@
       "group": "Video",
       "in": "window",
       "advanced": true,
-      "help": "Reduced writes can lower CPU use when CPU and video run on separate threads. Synchronized and deterministic GPU modes use standard writes. Restart after changing this experimental setting.",
+      "help": "This experimental option requires separate CPU and video threads. Game speed and CPU use can vary by scene and graphics backend. Synchronized and deterministic GPU modes use standard writes. Restart after changing this setting.",
       "defaults": {
         "Core/TwinSnakesReducedFifoWrites": "False"
       },

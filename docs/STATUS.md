@@ -2221,6 +2221,21 @@ During the five stalls, Windows reported the video thread waiting in 849 of 853 
 
 The Windows benchmark now accepts an explicit normal or below-normal priority and records the runner's actual priority. Two additional offscreen checks using the packaged dev.516 runner verified both settings and shut down normally. Both advanced continuously in their measured windows. The offscreen checks used the adapter's automatic feature level and a shorter playback window. They verify the benchmark control. [Benchmark options](BUILDING.md#building-from-source)
 
+### Two-core Ocelot optimization comparison
+
+The follow-up used the same Disc 1 checkpoint at normal process priority, 1× windowed output, and Direct3D feature level 10.0 on the RTX 3060 Ti. The dev.516 diagnostic runner had access to one logical processor on each of two i5-11400 physical cores. All replays used separate CPU and video threads, asynchronous GPU scheduling, and the original 486 MHz guest clock.
+
+| FIFO writes | Replays | Game speed | New framebuffers per host second | Ordinary interpreter fallback steps |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 3 | 89.46–98.71% | 53.55–59.18 | 0 |
+| Reduced | 2 | 79.18–80.36% | 47.33–48.10 | 0 |
+
+Across 12.13 matched guest seconds in the table, all runs produced 59.77–59.95 new framebuffers per guest second. Reduced writes slowed the game in both test orders. Windows counted 1,828–1,875 million video-thread cycles per guest second with reduced writes and 1,748–1,849 million with standard writes. The video thread was waiting in 36.0–37.5% of its samples with reduced writes and 23.2–32.0% with standard writes. The wait site remains unresolved. Across the two orders, 11.88 and 11.98 aligned seconds of guest DSP audio matched byte for byte. Standard writes remain the default, and RecompLauncher now describes the experimental option's scene and backend sensitivity.
+
+On Disc 2, a Tower A alarm pair using the same settings covered 15.87 matched guest seconds. Game speed reached 99.51% with standard writes and 98.83% with reduced writes. The reduced-write run counted 11.4% fewer video-thread cycles per guest second. Both advanced at every quarter-second sample, matched 15.11 seconds of aligned DSP audio byte for byte, and exited normally with zero ordinary interpreter fallback. The size of the cycle difference needs a repeat to separate the setting from host variation.
+
+One additional run tested the opt-in vector routing with standard FIFO writes. It reached 69.90% of original game speed and recorded 556 ordinary interpreter fallback steps, with native dispatch still active. All Ocelot runs, including the controls, logged transient code verification mismatches and cleared them before shutdown. Vector routing remains experimental. The feature-level override tests the API path on the current adapter. Physical older CPUs, GPUs, and drivers still need validation.
+
 ### CPU scheduling and the 165 Hz pursuit preview
 
 In the private high-refresh preview, reserving three physical cores for the game advanced cutscene throughput in both test orders, while post-cutscene delivery varied. Two runs that kept recording during sustained pressure slowed to 71.72–89.27% of original speed after the cutscene. The existing retirement policy held 99.81% in the intervening control. A guarded run with that policy and reserved cores reached 67.93 distinct picture changes per second on the physical 165 Hz display at 92.92% original game speed. The monitor captured all 76 supplemental renders, each distinct from both neighboring originals. The largest sampled source delay remained upstream of the framebuffer fetch. [Pursuit pacing measurements](PURSUIT-PLAYTEST.md#reserving-cpu-cores-for-the-game-at-165-hz)
