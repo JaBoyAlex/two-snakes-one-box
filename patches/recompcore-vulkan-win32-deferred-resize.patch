@@ -1,0 +1,161 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -29,6 +29,22 @@
+ 
+ namespace Vulkan
+ {
++#if defined(VK_USE_PLATFORM_WIN32_KHR)
++namespace
++{
++VkExtent2D GetWin32ClientExtent(const WindowSystemInfo& wsi)
++{
++  RECT client{};
++  if (!wsi.render_surface || !GetClientRect(static_cast<HWND>(wsi.render_surface), &client) ||
++      client.right <= client.left || client.bottom <= client.top)
++    return {};
++
++  return {static_cast<u32>(client.right - client.left),
++          static_cast<u32>(client.bottom - client.top)};
++}
++}  // namespace
++#endif
++
+ SwapChain::SwapChain(const WindowSystemInfo& wsi, VkSurfaceKHR surface, bool vsync)
+     : m_wsi(wsi), m_surface(surface), m_vsync_enabled(vsync),
+       m_fullscreen_supported(g_vulkan_context->SupportsExclusiveFullscreen(wsi, surface))
+@@ -355,13 +371,9 @@
+     // backbuffer and the saved window size can both predate a fullscreen toggle.
+     if (m_wsi.type == WindowSystemType::Windows)
+     {
+-      RECT client{};
+-      if (GetClientRect(static_cast<HWND>(m_wsi.render_surface), &client) &&
+-          client.right > client.left && client.bottom > client.top)
+-      {
+-        size.width = static_cast<uint32_t>(client.right - client.left);
+-        size.height = static_cast<uint32_t>(client.bottom - client.top);
+-      }
++      const VkExtent2D client = GetWin32ClientExtent(m_wsi);
++      if (client.width && client.height)
++        size = client;
+     }
+ #endif
+   }
+@@ -487,15 +499,17 @@
+   if (m_wsi.type == WindowSystemType::Windows)
+   {
+     const auto hwnd = static_cast<HWND>(m_wsi.render_surface);
+-    RECT client{};
+-    GetClientRect(hwnd, &client);
++    const VkExtent2D client = GetWin32ClientExtent(m_wsi);
++    // WM_SIZE can arrive before the presenter exists or before WSI reports the new client size.
++    m_check_client_extent = true;
++    m_next_client_extent_check = {};
+     const auto current = surface_capabilities.currentExtent;
+     const auto minimum = surface_capabilities.minImageExtent;
+     const auto maximum = surface_capabilities.maxImageExtent;
+     std::fprintf(stderr,
+-                 "[display] Vulkan client=%ldx%ld surface=%ux%u min=%ux%u max=%ux%u "
++                 "[display] Vulkan client=%ux%u surface=%ux%u min=%ux%u max=%ux%u "
+                  "swapchain=%ux%u dpi=%u\n",
+-                 client.right - client.left, client.bottom - client.top, current.width,
++                 client.width, client.height, current.width,
+                  current.height, minimum.width, minimum.height, maximum.width, maximum.height,
+                  size.width, size.height, GetDpiForWindow(hwnd));
+   }
+@@ -615,6 +629,51 @@
+   return res;
+ }
+ 
++bool SwapChain::CheckDeferredResize()
++{
++#if defined(VK_USE_PLATFORM_WIN32_KHR)
++  if (!m_check_client_extent || m_current_fullscreen_state || !m_surface || !m_swap_chain)
++    return false;
++
++  const auto now = std::chrono::steady_clock::now();
++  if (now < m_next_client_extent_check)
++    return false;
++  m_next_client_extent_check = now + std::chrono::milliseconds(50);
++
++  const VkExtent2D client = GetWin32ClientExtent(m_wsi);
++  if (!client.width || !client.height)
++    return false;
++  if (client.width == m_width && client.height == m_height)
++  {
++    m_check_client_extent = false;
++    return false;
++  }
++
++  VkSurfaceCapabilitiesKHR capabilities{};
++  if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_vulkan_context->GetPhysicalDevice(), m_surface,
++                                                &capabilities) != VK_SUCCESS)
++    return false;
++
++  // Reuse the usual resize path once the extent is valid, without recreating a stale swapchain.
++  auto extent = capabilities.currentExtent;
++  if (extent.width == UINT32_MAX)
++  {
++    extent.width = std::clamp(client.width, capabilities.minImageExtent.width,
++                              capabilities.maxImageExtent.width);
++    extent.height = std::clamp(client.height, capabilities.minImageExtent.height,
++                               capabilities.maxImageExtent.height);
++  }
++  if (extent.width != client.width || extent.height != client.height)
++    return false;
++
++  std::fprintf(stderr, "[display] Vulkan deferred resize ready client=%ux%u\n",
++               client.width, client.height);
++  return true;
++#else
++  return false;
++#endif
++}
++
+ bool SwapChain::ResizeSwapChain()
+ {
+   DestroySwapChainImages();
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.h b/Source/Core/VideoBackends/Vulkan/VKSwapChain.h
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.h
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.h
+@@ -3,6 +3,7 @@
+ 
+ #pragma once
+ 
++#include <chrono>
+ #include <memory>
+ #include <vector>
+ 
+@@ -55,6 +56,7 @@
+ 
+   bool RecreateSurface();
+   bool RecreateSurface(void* native_handle);
++  bool CheckDeferredResize();
+   bool ResizeSwapChain();
+   bool RecreateSwapChain();
+ 
+@@ -107,6 +109,11 @@
+   std::vector<SwapChainImage> m_swap_chain_images;
+   u32 m_current_swap_chain_image_index = 0;
+ 
++#if defined(VK_USE_PLATFORM_WIN32_KHR)
++  bool m_check_client_extent = false;
++  std::chrono::steady_clock::time_point m_next_client_extent_check{};
++#endif
++
+   u32 m_width = 0;
+   u32 m_height = 0;
+   u32 m_layers = 0;
+diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+@@ -401,7 +401,8 @@
+ 
+ void VKGfx::CheckForSurfaceResize()
+ {
+-  if (!g_presenter->SurfaceResizedTestAndClear())
++  if (!g_presenter->SurfaceResizedTestAndClear() &&
++      (!m_swap_chain || !m_swap_chain->CheckDeferredResize()))
+     return;
+ 
+   // If we don't have a surface, how can we resize the swap chain?
