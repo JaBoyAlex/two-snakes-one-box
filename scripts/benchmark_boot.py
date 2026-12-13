@@ -78,12 +78,32 @@ def summarize_counter_pauses(samples, counter):
     last_change = samples[0]
     longest = 0
     tail = 0
+    longest_span = None
     for sample in samples[1:]:
         if sample[counter] != last_change[counter]:
             last_change = sample
         tail = sample['seconds_since_boot'] - last_change['seconds_since_boot']
-        longest = max(longest, tail)
-    return {'longest_seconds': round(longest, 2), 'ending_seconds': round(tail, 2)}
+        if tail > longest:
+            longest = tail
+            longest_span = last_change, sample
+
+    summary = {'longest_seconds': round(longest, 2), 'ending_seconds': round(tail, 2)}
+    if longest_span is None:
+        return summary
+
+    start, end = longest_span
+    progress = {}
+    start_ticks, end_ticks = start.get('guest_ticks'), end.get('guest_ticks')
+    if start_ticks is not None and end_ticks is not None and end_ticks >= start_ticks:
+        progress['guest_ticks_advanced'] = end_ticks - start_ticks
+    start_cpu, end_cpu = start.get('process_cpu_seconds'), end.get('process_cpu_seconds')
+    if start_cpu is not None and end_cpu is not None and end_cpu >= start_cpu:
+        progress['process_cpu_seconds'] = round(end_cpu - start_cpu, 6)
+    if progress:
+        if 'host_clock_us' in start and 'host_clock_us' in end:
+            progress['host_clock_us'] = {'start': start['host_clock_us'], 'end': end['host_clock_us']}
+        summary['longest_span'] = progress
+    return summary
 
 
 def filetime_ticks(value):
@@ -108,6 +128,32 @@ def process_cpu_seconds(pid):
                                       ctypes.byref(kernel_time), ctypes.byref(user_time)):
             return None
         return (filetime_ticks(kernel_time) + filetime_ticks(user_time)) / 10_000_000
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def windows_process_priority(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.windll.kernel32
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.GetPriorityClass.argtypes = [wintypes.HANDLE]
+    kernel.GetPriorityClass.restype = wintypes.DWORD
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        return {
+            subprocess.IDLE_PRIORITY_CLASS: 'idle',
+            subprocess.BELOW_NORMAL_PRIORITY_CLASS: 'below-normal',
+            subprocess.NORMAL_PRIORITY_CLASS: 'normal',
+            subprocess.ABOVE_NORMAL_PRIORITY_CLASS: 'above-normal',
+            subprocess.HIGH_PRIORITY_CLASS: 'high',
+            subprocess.REALTIME_PRIORITY_CLASS: 'realtime',
+        }.get(kernel.GetPriorityClass(handle))
     finally:
         kernel.CloseHandle(handle)
 
@@ -260,7 +306,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
               min_new_frame_rate=None, max_vblank_interval_ms=None, vulkan_present_gap_ms=None, pad_sequence=None,
-              reduced_video_polling=None, cache_batching=None, reduced_fifo_writes=None, cpu_affinity=None):
+              reduced_video_polling=None, cache_batching=None, reduced_fifo_writes=None, cpu_affinity=None,
+              process_priority=None):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -324,6 +371,13 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         command.append('--headless')
     checkpoint_command = 'load-checkpoint.txt'
     sequence_command = 'benchmark-pad-sequence.txt'
+    launch_options = {}
+    if process_priority is not None:
+        launch_options['creationflags'] = {
+            'normal': subprocess.NORMAL_PRIORITY_CLASS,
+            'below-normal': subprocess.BELOW_NORMAL_PRIORITY_CLASS,
+        }[process_priority]
+    active_priority = None
 
     log_path = work / 'runtime.log'
     with log_path.open('wb') as log:
@@ -343,7 +397,9 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         forced_stop = False
         try:
             with benchmark_cpu_affinity(cpu_affinity):
-                process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
+                process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env, **launch_options)
+            if os.name == 'nt' and (sample_cpu or process_priority is not None):
+                active_priority = windows_process_priority(process.pid)
             while process.poll() is None and time.monotonic() - start < seconds + 90:
                 time.sleep(0.25)
                 try:
@@ -445,6 +501,10 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                'internal_scale_requested': internal_scale, 'fullscreen_requested': fullscreen}
     if cpu_affinity is not None:
         summary['cpu_affinity_mask'] = hex(cpu_affinity)
+    if process_priority is not None:
+        summary['requested_process_priority'] = process_priority
+    if active_priority is not None:
+        summary['active_process_priority'] = active_priority
     if mode == 'aot':
         summary['static_recomp_shutdown'] = read_static_recomp_shutdown(log_path)
     if max_video_pause is not None:
@@ -585,6 +645,8 @@ def main():
                         help='Sample Windows process CPU time and host CPU load over matching guest clock intervals')
     parser.add_argument('--cpu-affinity', type=lambda value: int(value, 0), metavar='MASK',
                         help='Limit the Windows runner to a logical processor mask, such as 0x5')
+    parser.add_argument('--process-priority', choices=['normal', 'below-normal'],
+                        help='Set the Windows runner priority for this benchmark (default: inherit)')
     parser.add_argument('--output', type=Path,
                         help='Directory for isolated profiles and logs (default: system temporary directory)')
     parser.add_argument('--seconds', type=int, default=20)
@@ -665,6 +727,8 @@ def main():
         parser.error('--process-cpu is available on Windows')
     if args.cpu_affinity is not None and (os.name != 'nt' or args.cpu_affinity <= 0):
         parser.error('--cpu-affinity requires Windows and a positive processor mask')
+    if args.process_priority is not None and os.name != 'nt':
+        parser.error('--process-priority is available on Windows')
     backend = args.windowed or args.offscreen or 'Null'
     if args.compare_backend and (backend in ('Null', args.compare_backend) or args.mode == 'both'):
         parser.error('--compare-backend requires a different --windowed or --offscreen backend and a single CPU mode')
@@ -777,7 +841,7 @@ def main():
                                   reduced_video_polling=polling_by_case.get(label),
                                   cache_batching=batching_by_case.get(label),
                                   reduced_fifo_writes=fifo_writes_by_case.get(label),
-                                  cpu_affinity=args.cpu_affinity))
+                                  cpu_affinity=args.cpu_affinity, process_priority=args.process_priority))
     if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
                 for case in cases}

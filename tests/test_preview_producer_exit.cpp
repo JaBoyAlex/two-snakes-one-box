@@ -24,6 +24,12 @@ int wmain(int argc, wchar_t** argv)
     const twin_snakes::PreviewPosePlanReady publisher(display.c_str());
     const twin_snakes::PreviewPosePlanReady worker(display.c_str());
     const twin_snakes::PreviewPosePlanReady disabled(nullptr);
+    using Ready = twin_snakes::PreviewPosePlanReady;
+    const Ready replacement(display.c_str(), Ready::Kind::ReplacementStream);
+    const Ready first_reader(display.c_str(), Ready::Kind::ReplacementStream);
+    const Ready second_reader(display.c_str(), Ready::Kind::ReplacementStream);
+    const auto next_mapping = display + "-next";
+    const Ready next_generation(next_mapping.c_str(), Ready::Kind::ReplacementStream);
     const HANDLE progress = worker.Handle();
     const HANDLE release = CreateEventW(nullptr, TRUE, FALSE, release_name.c_str());
     std::wstring command = L"\"" + std::wstring(argv[0]) + L"\" " + release_name;
@@ -31,7 +37,8 @@ int wmain(int argc, wchar_t** argv)
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
     bool passed = false;
-    if (stopped && progress && release &&
+    if (stopped && progress && release && first_reader.Handle() && second_reader.Handle() &&
+        next_generation.Handle() &&
         CreateProcessW(argv[0], command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
                        nullptr, &startup, &process))
     {
@@ -43,8 +50,14 @@ int wmain(int argc, wchar_t** argv)
                  watched.WaitForProgress(progress, 0) == ProgressWait::Timeout && publisher.Notify() &&
                  watched.WaitForProgress(progress, 1000) == ProgressWait::Ready &&
                  watched.WaitForProgress(progress, 0) == ProgressWait::Timeout && !watched.IsSignaled() &&
+                 watched.WaitForProgress(first_reader.Handle(), 0) == ProgressWait::Timeout &&
+                 replacement.Notify() &&
+                 watched.WaitForProgress(first_reader.Handle(), 1000) == ProgressWait::Ready &&
+                 watched.WaitForProgress(second_reader.Handle(), 0) == ProgressWait::Ready &&
+                 watched.WaitForProgress(next_generation.Handle(), 0) == ProgressWait::Timeout &&
                  publisher.Notify() && publisher.Notify() && SetEvent(stopped) && watched.WaitForSignal(1000) &&
                  watched.WaitForProgress(progress, 0) == ProgressWait::Stopped && event_only.IsSignaled() &&
+                 watched.WaitForProgress(first_reader.Handle(), 0) == ProgressWait::Stopped &&
                  ResetEvent(stopped) && watched.WaitForProgress(progress, 0) == ProgressWait::Ready &&
                  watched.WaitForProgress(progress, 0) == ProgressWait::Timeout && !watched.IsSignaled();
         const BOOL released = SetEvent(release);

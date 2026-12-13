@@ -23,6 +23,8 @@ cmake --build .local/build/launcher --target test_camera_cut_history test_refres
 .local/build/launcher/test_preview_producer_exit.exe
 ```
 
+The SSE2 vertex-index bounds fixture runs from the Windows x64 developer shell. Build it with `cmake --build .local/build/launcher --target test_vertex_index_bounds` and run `.local/build/launcher/test_vertex_index_bounds.exe` to check the grouped scan against a scalar reference.
+
 The builder writes private disc-derived files under the chosen data directory. For a development checkout, use `--data .local/player`. Use `--runtime PATH` to select a staged open-source runtime; the default development location is `.local/runtime`.
 
 Setup can reuse extracted disc directories across runner updates when the normalized disc hashes and extractor hash match. It checks each cached boot executable and gameplay module before reuse. When the SDK, recompiler, and other build inputs match, a runner update can also reuse the existing native module. Setup verifies its SHA-256 against the link completion record. Changes to the SDK or other build inputs still trigger compilation. Running setup again re-extracts a missing or damaged disc cache from the verified image. An older install with an empty completion record rebuilds once when setup is run again. Save files and settings live under the separate `user` directory.
@@ -54,7 +56,7 @@ git clone --depth 1 --branch v1.1.4 https://github.com/GPUOpen-LibrariesAndSDKs/
 python scripts/build_fsr_probe.py --build .local/build/runtime --sdk .local/fsr-sdk
 ```
 
-The provider build uses the x64 Vulkan loader import library. Set `VULKAN_SDK` or supply that library with `--vulkan-lib`. The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and source-built FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 gameplay checkpoint from the Dock, Heliport, Tank Hangar or Ocelot fight. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
+The provider build uses the x64 Vulkan loader import library. Set `VULKAN_SDK` or supply that library with `--vulkan-lib`. The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and source-built FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 gameplay checkpoint from the Dock, Heliport, Tank Hangar, Ocelot fight, Tower A or the Disc 2 pursuit. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
 
 In the example, `$preparedDisc`, `$nativeModule`, and `$checkpoint` point to your private extracted disc, compiled native module, and gameplay save.
 
@@ -70,7 +72,7 @@ try {
 }
 ```
 
-Set `TWIN_SNAKES_FSR_PROBE_LIVE=1` before that launch to preview consecutive eligible frames without exporting the per-frame images. Keep the capture directory configured for diagnostics and NVIDIA provider logs. The Dock, Heliport, Tank Hangar and Ocelot fight use temporal output when their scene and HUD checks pass. The original display path covers camera cuts and frames outside those checks. Unset `TWIN_SNAKES_FSR_PROBE_LIVE` to capture the three-frame audit again.
+Set `TWIN_SNAKES_FSR_PROBE_LIVE=1` before that launch to preview consecutive eligible frames without exporting the per-frame images. Keep the capture directory configured for diagnostics and NVIDIA provider logs. The Dock, Heliport, Tank Hangar, Ocelot fight, Tower A and the tested Disc 2 pursuit room use temporal output when their scene and HUD checks pass. The original display path covers camera cuts and frames outside those checks. Unset `TWIN_SNAKES_FSR_PROBE_LIVE` to capture the three-frame audit again.
 
 #### Optional NVIDIA provider
 
@@ -143,7 +145,7 @@ Use the runtime staging directory from `build_runtime.py` as the package input. 
 
 When publishing a Windows package, put the corresponding-source directions next to the ZIP download. Link the exact project commit that built the ZIP and give the pinned upstream Git locations from that commit's `dependencies.lock.json`. Use `scripts/bootstrap.py` to retrieve the recursive submodules at their pins. A GitHub ZIP of ModernGekko alone omits those submodules. If you attach a project source companion, include the patches, build scripts, pins, notices, directions for retrieving the upstream source, and the Windows ZIP's SHA-256 so readers can identify the matching build.
 
-The portable package includes CMake's command-line help and license notices. Its generated HTML manual is omitted. The bundled compiler retains the x64 Windows target and drops the separate ARM64, ARMv7 and x86 target directories.
+The portable package includes CMake's command-line tools, help and license notices. It omits the GUI and its help files. The bundled compiler keeps the x64 Windows target. The player package omits the separate ARM64, ARMv7 and x86 target directories, Linux compiler runtimes, and LLDB with its bundled Python. Setup uses the separate pinned Windows Python distribution.
 
 The Windows package includes the built-in game settings matched by `supported-builds.json`. Dolphin Qt themes and the Qt debugger's symbol database are omitted. Shared runtime data, including the GameCube and on-screen fonts and their notices, are included.
 
@@ -154,6 +156,10 @@ RecompLauncher checks the GameCube disc ID before setup. The setup program check
 The two `role: disc` inputs each declare `check.ids` for `GGSEA4`. RecompLauncher's Launcher Support badge is reported separately from Easy Setup's validation. RecompLauncher's guide defers whole-image hashing for named multi-disc inputs. [RecompLauncher setup-input guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/SETUP-INPUTS.md)
 
 The Windows runtime reads the Direct3D 11 choice from RecompLauncher’s Game Settings. In a standalone development build, `backend = D3D`, `backend = D3D11` and `backend = Direct3D 11` all select the same backend in `user/config.ini`. The first run with a new backend builds its shader cache.
+
+In the Windows package, **Game Settings → Video → Graphics backend → Automatic** starts with Vulkan. If graphics initialization fails before gameplay starts, Play tries Direct3D 11 and then OpenGL in fresh processes. Vulkan is the default, and choosing a specific backend starts only that backend. Standalone package users can set `backend=Auto` in `user/config.ini` and start the game through `TwinSnakes.exe`. The session log records the backend attempts and renderer errors.
+
+The Windows package includes generic Direct3D 11 shader seeds. The runtime can use a compatible seed when a local generic cache is absent, empty, or belongs to an incompatible runtime revision. Compatible caches with shader entries are kept.
 
 Under **Game Settings → Video → Show Advanced Options**, **Shader compilation (OpenGL)** defaults to **Hybrid**. **Exclusive ubershaders (experimental)** can reduce first-visit shader stutter and may cost more GPU time. The standalone setting is `TwinSnakesOpenGLExclusiveUbershaders = True` under `[Core]` in `user/Config/Dolphin.ini`. Restart to apply the setting. [Replay measurements](PERFORMANCE.md#using-only-ubershaders-on-opengl-during-the-elevator-route)
 
@@ -168,6 +174,8 @@ OpenGL limits each batch to eight cache lines with ordinary asynchronous schedul
 On Windows, run `scripts/benchmark_boot.py` with `--compare-video-polling --windowed Vulkan --frame-times --process-cpu` and the usual data, runner and checkpoint arguments. It tests each polling setting twice in opposite orders with separate CPU and video threads. The profiles and reports are isolated from the player's install. `cpu-comparison.json` measures CPU time, game speed and presents per wall-clock second over the guest-clock interval shared by all four replays.
 
 `--process-cpu` also records `host_cpu_busy_ratio` so benchmark reports show the CPU load alongside runner timing. A ratio of 1 means the sampled processors were fully busy over that interval. Windows reports the combined load across logical processors, or across the primary processor group on systems with more than 64 processors. [Windows system timing counters](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes)
+
+On Windows, use `--process-priority normal` or `--process-priority below-normal` to reproduce a scheduling comparison. The benchmark records the runner's actual priority at launch when you select a priority or use `--process-cpu`. Omitting the priority flag uses Windows process creation defaults. [Windows scheduling priorities](https://learn.microsoft.com/windows/win32/procthread/scheduling-priorities)
 
 Use `--compare-fifo-writes` in place of `--compare-video-polling` to isolate the FIFO watermark optimization. The comparison sets separate CPU and video threads and ordinary asynchronous GPU scheduling in the isolated profiles. The run summary records the requested choice. Use `--windowed OGL` or `--windowed D3D` to compare on those backends.
 
@@ -187,7 +195,7 @@ Use `--load-state` with `--pad-sequence FILE` to measure repeatable gameplay inp
 
 Use `--windowed Vulkan --vulkan-present-gap-ms 6` with a source-built runner to reproduce the experimental presentation-worker wait. Compare a run without the flag using the same checkpoint. The flag accepts 1–16 ms and applies to Vulkan presentations submitted on the worker. It leaves the guest clock and render cadence controls alone. [Pacing measurements](PERFORMANCE.md#frame-rate-investigation)
 
-Set `TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT=1` before launching a source-built runner to test the experimental per-command-buffer wait. Vulkan readbacks still wait for the GPU fence before reading staging memory. The option defaults to off. [Readback wait measurements](PERFORMANCE.md#waiting-for-the-vulkan-readback-submission)
+In RecompLauncher, open the advanced Video settings and select **Per submission (experimental)** under **Vulkan framebuffer readback**. Restart the game to apply it. **Standard** is the default. Standalone players can set `vulkan_resource_submit_wait=true` in `user/config.ini`. Source-built runners also accept `TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT=1` in their environment. Vulkan still waits for the GPU fence before reading staging memory. [Readback wait measurements](PERFORMANCE.md#waiting-for-the-vulkan-readback-submission)
 
 In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Automatic** (`fullscreen=auto`). Big Picture opens borderless fullscreen and desktop mode opens a window. **Window** and **Borderless fullscreen** apply the selected mode in either launcher view.
 
@@ -212,6 +220,8 @@ New Twin Snakes save states record the disc mounted at save time. Load a state w
 The runtime’s debug automation reports `load_state` as processed after the CPU completes the load. Wait for that result before measuring or sending dependent input. A rejected load appears in the failed command directory and `last_error`.
 
 `state_load_generation` in local automation status identifies a continuous stretch of game time. When it changes, start a new measurement window even if `guest_ticks` moved forward or stayed the same. The optional player performance report applies this automatically.
+
+For a private high-refresh replay with the compositor's `display.log`, the Windows Graphics Capture sampler's `monitor.csv` and the producer's `source-frames.csv`, run `python scripts/check_display_capture.py DISPLAY_LOG CAPTURE_CSV SOURCE_CSV`. The checker matches captured crops to submissions, reports picture changes over independent capture timestamps and compares supplemental crops with their neighboring originals where both were observed. Keep the input traces in ignored storage.
 
 Reopen and close `status.txt` on each poll. A Windows reader that holds the file open can delay publication of the next complete snapshot.
 

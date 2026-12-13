@@ -122,9 +122,140 @@ bool TestDirectRoomReturn()
          settled_heliport.geometry;
 }
 
+bool TestCutsceneCaptureReadinessAfterRestore()
+{
+  PoseCaptureTransition capture;
+  capture.Restore();
+  if (capture.ObserveStage("area27b", 250) != Event::EnteredGameplay ||
+      capture.ObserveStage("demo27b", 462) != Event::EnteredCutscene)
+    return false;
+
+  const auto observe_cutscene = [&capture](std::uint32_t frame, bool geometry = true,
+                                          bool eligible = true, std::string_view stage = "demo27b") {
+    return capture.ObserveReadiness(stage, frame, 0, true, geometry, false, eligible);
+  };
+  if (observe_cutscene(462).cutscene || observe_cutscene(552, true, false).cutscene ||
+      observe_cutscene(553).cutscene || observe_cutscene(555).cutscene ||
+      observe_cutscene(556, false).cutscene || observe_cutscene(557).cutscene)
+    return false;
+  const auto ready = observe_cutscene(558);
+  if (ready.actor || !ready.geometry || !ready.cutscene ||
+      observe_cutscene(559, true, true, "demo27c").cutscene ||
+      observe_cutscene(560).cutscene || !observe_cutscene(561).cutscene)
+    return false;
+
+  if (capture.ObserveStage("area27b", 1480) != Event::ReturnedToGameplay)
+    return false;
+  const auto resumed = capture.ObserveReadiness("area27b", 1481, 42, true, true, false, true);
+  const auto playable = capture.ObserveReadiness("area27b", 1482, 42, true, true);
+  if (resumed.actor || resumed.geometry || resumed.cutscene ||
+      !playable.actor || !playable.geometry || playable.cutscene)
+    return false;
+
+  capture.Restore();
+  return capture.ObserveStage("demo27b", 2000) == Event::EnteredCutscene &&
+         !observe_cutscene(2001).cutscene && observe_cutscene(2002).cutscene;
+}
+
+bool TestCutscenePressureBackoff()
+{
+  constexpr std::uint64_t ticks_per_ms = 486'000;
+  PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 10);
+  capture.HoldCutsceneAfterPressure(100 * ticks_per_ms);
+  if (capture.CanResumeCutsceneAt(100 * ticks_per_ms))
+    return false;
+
+  capture.ObserveStage("demo27b", 20);
+  if (!capture.CanResumeCutsceneAt(150 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(200 * ticks_per_ms);
+  if (capture.ObserveStage("demo27b", 21) != Event::None ||
+      capture.CanResumeCutsceneAt(199 * ticks_per_ms) ||
+      capture.CanResumeCutsceneAt(999 * ticks_per_ms) ||
+      !capture.CanResumeCutsceneAt(1000 * ticks_per_ms))
+    return false;
+
+  capture.HoldCutsceneAfterPressure(1100 * ticks_per_ms);
+  if (capture.CanResumeCutsceneAt(2699 * ticks_per_ms) ||
+      !capture.CanResumeCutsceneAt(2700 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(2800 * ticks_per_ms);
+  if (capture.CanResumeCutsceneAt(5999 * ticks_per_ms) ||
+      !capture.CanResumeCutsceneAt(6000 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(6100 * ticks_per_ms);
+  if (!capture.CanResumeCutsceneAt(9300 * ticks_per_ms))
+    return false;
+
+  capture.HoldCutsceneAfterPressure(12000 * ticks_per_ms);
+  if (!capture.CanResumeCutsceneAt(12800 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(12900 * ticks_per_ms);
+  capture.ObserveStage("demo27c", 30);
+  if (!capture.CanResumeCutsceneAt(12901 * ticks_per_ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(13000 * ticks_per_ms);
+  capture.Restore();
+  capture.ObserveStage("demo27c", 2);
+  return capture.CanResumeCutsceneAt(500 * ticks_per_ms);
+}
+
+bool TestGameplayPressureBackoff()
+{
+  constexpr std::uint64_t ticks_per_ms = 486'000;
+  PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 10);
+  capture.HoldGameplayAfterPressure(100 * ticks_per_ms);
+  if (capture.CanResumeGameplayAt(100 * ticks_per_ms))
+    return false;
+  capture.ObserveStage("demo27b", 20);
+  capture.HoldCutsceneAfterPressure(200 * ticks_per_ms);
+  capture.ObserveStage("area27b", 30);
+  if (!capture.CanResumeGameplayAt(400 * ticks_per_ms))
+    return false;
+
+  capture.HoldGameplayAfterPressure(500 * ticks_per_ms);
+  if (capture.CanResumeGameplayAt(499 * ticks_per_ms) ||
+      capture.CanResumeGameplayAt(2099 * ticks_per_ms) ||
+      !capture.CanResumeGameplayAt(2100 * ticks_per_ms))
+    return false;
+
+  capture.HoldGameplayAfterPressure(2200 * ticks_per_ms);
+  if (capture.CanResumeGameplayAt(5399 * ticks_per_ms) ||
+      !capture.CanResumeGameplayAt(5400 * ticks_per_ms))
+    return false;
+  capture.HoldGameplayAfterPressure(5500 * ticks_per_ms);
+  if (!capture.CanResumeGameplayAt(8700 * ticks_per_ms))
+    return false;
+
+  capture.HoldGameplayAfterPressure(11000 * ticks_per_ms);
+  if (!capture.CanResumeGameplayAt(12600 * ticks_per_ms))
+    return false;
+  capture.HoldGameplayAfterPressure(12700 * ticks_per_ms);
+  capture.Restore();
+  capture.ObserveStage("area27b", 1);
+  if (!capture.CanResumeGameplayAt(100 * ticks_per_ms))
+    return false;
+
+  capture.HoldGameplayAfterPressure(200 * ticks_per_ms);
+  capture.ObserveStage("demo27b", 2);
+  return capture.CanResumeCutsceneAt(300 * ticks_per_ms);
+}
+
+constexpr std::uint64_t ntsc_field_ticks = 8'108'100;
+static_assert(3 * ntsc_field_ticks <= twin_snakes::PoseGapLimitTicks(true, true, false));
+static_assert(3 * ntsc_field_ticks + 1 > twin_snakes::PoseGapLimitTicks(true, true, false));
+static_assert(4 * ntsc_field_ticks > twin_snakes::PoseGapLimitTicks(true, true, true));
+static_assert(twin_snakes::PoseGapLimitTicks(false, true, true) == 24'300'000);
+static_assert(twin_snakes::PoseGapLimitTicks(true, false, false) == 24'300'000);
+static_assert(twin_snakes::PoseGapLimitTicks(true, true, true) == 29'160'000);
+
 int main()
 {
-  if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn())
+  if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
+      TestCutsceneCaptureReadinessAfterRestore() && TestCutscenePressureBackoff() &&
+      TestGameplayPressureBackoff())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);
   return 1;

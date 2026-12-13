@@ -951,3 +951,1243 @@ The Direct3D 11 pursuit preview forced the Windows timer fallback while keeping 
 | Shorter cutoff after eight prompt sleeps | 99.52–100.01% | 136.27–145.61 | 268.32–301.57 | 1.97–2.07 | 12.12–18.18 ms |
 
 Each run covered the same 20.57 guest-second interval for the comparison. Original submissions remained within 9 μs of their deadlines at the 95th percentile. All 17,858 original timestamps across the six replays matched their source frames, and all 6,071 controller polls matched in each replay. Both workers drained and all sessions shut down with zero interpreter fallback. The shorter cutoff ran with more guest-speed holds and delivered fewer extra frames in both replays. Compositor CPU cost per submission overlapped the existing policy for both trials. The preview retains the existing fallback wait. Older Windows and physical older-hardware coverage remain open.
+
+#### Analyzing traces across a checkpoint restore
+
+The frame-readiness benchmark accepts `--restore-sequences PATH`. Give it the original frame sequence from each `video_restore_frame` record as a decimal integer. The model holds the last original across the measured host interval for the restore, then resumes scheduling from the new guest clock. It omits restore intervals from the ordinary source-gap and pose coverage measurements.
+
+Both captured 165.003 Hz fullscreen replays had a 272.956-second guest clock jump at sequence 249. The corresponding host publication gaps were 97 and 296 ms. Feeding the recorded restore marker into the original-only model reduced the modeled timelines from 55,219 to 10,196 refreshes and from 55,191 to 10,202. The live compositor used 10,208 and 10,379 slots, including the initial slot. The offline estimates use original publication timestamps. The live preview also accounts for deadline projection and display delays.
+
+#### Reducing pose work before a full speed hold
+
+The preview scheduler now withholds the earlier supplemental pose when a single guest-speed window falls below 93% and the interval could use both pose workers. The later pose keeps its existing slot. Two consecutive slow windows still trigger the full hold. The single-worker path and intervals with room for only a midpoint keep their existing behavior.
+
+A native comparison replayed 43 recorded pursuit traces containing 208,557 original publications at both 144 Hz and 165.003 Hz. The schedulers agreed on every original slot, full speed hold, repeated-field hold and later-pose decision. The new policy removed 6,045 earlier-pose requests at 144 Hz and 7,715 at 165.003 Hz. This measures the planned work on identical inputs.
+
+An offscreen Direct3D 11 WARP replay supplied both pose images even when the new plan withheld one. The updated compositor retired the earlier pose in all 16 marked intervals, kept the later pose eligible, and resumed the earlier pose when the guest recovered. The two consumers submitted 82 and 66 supplemental images respectively and matched all 42 original image hashes, guest timestamps and refresh slots. The updated producer translation unit compiled. Its archived link recipe still needs six temporary objects and one library that are no longer available.
+
+#### Replaying the pressure policy in the live compositor
+
+Four hidden 165.003 Hz Direct3D 11 pursuit replays used the same archived producer and geometry workers on three i5-11400 cores. The trial compositor evaluated the pressure guard from the original frame timestamps. It retired 32 and 49 earlier-pose slots in the two trial runs. The older producer still gave the workers their original budget. All 11,941 original submissions kept their source guest timestamps in order. Every run replayed all 6,071 input polls without mismatches and ended with zero interpreter fallback.
+
+The first CPU load pair received 2.625 and 1.968 CPU seconds in the control and trial. The reverse-order pair targeted fixed CPU time and received 2.625 CPU seconds per run. In that pair the game advanced at 93.76% and 99.05% during the load. The trial compositor retired none of its earlier poses during that window and nine during the next two seconds. The 95th-percentile gap between original submissions during load was 24.51 and 24.68 ms. The replay verifies the compositor behavior with a live game. It leaves producer-side savings and any pacing gain from the policy unmeasured.
+
+#### Restoring a pursuit checkpoint before the cutscene
+
+An additional replay enabled the archived cutscene capture option and restored the same Disc 2 checkpoint. The producer retired the first graphics stream at original 462 when the game entered the cutscene. Its cutscene pose window opened at original 553, but the producer did not rearm the stream until original 1,484, after gameplay resumed. The rearm path requires the gameplay readiness checks, which exclude the cutscene. The compositor submitted zero extra poses in the eligible cutscene window. It kept all 2,999 original submissions in source order, and the game replayed all 6,071 input polls and shut down with zero interpreter fallback. This route needs a fresh graphics snapshot and a cutscene-specific rearm condition before it can retain the earlier verified cutscene rendering through checkpoint restores.
+
+#### Starting a fresh graphics stream inside the pursuit cutscene
+
+The private producer now waits for two consecutive selected originals with usable indexed geometry after the scripted cutscene window opens. It starts a fresh graphics stream from the current scene, holds optional draws at detected camera cuts, and returns to the normal player-and-geometry checks when gameplay resumes. A native fixture covers checkpoint restores, missing geometry, skipped originals, and stage changes.
+
+The hidden Windows runs launched through the staged package on an i5-11400 and an RTX 3060 Ti using Direct3D 11 feature level 10.0. The reconstructed control and candidate shared the same archived runtime sources and the same pinned base timer, pixel-engine and memory-map objects. The two-core candidate used one pose worker at 119.88 Hz. Both three-core runs used two pose workers at 165.003 Hz. All used the SSE2 texture comparison path.
+
+| Run | Original frames kept across the route | Extra cutscene renders | Cutscene submissions/s | Cutscene game speed | Cutscene submission gap p95 | Time to first extra after room return |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Three-core control | 2,976 | 0 | 47.70 | 87.12% | 48.64 ms | 109.11 ms |
+| Three-core candidate | 2,981 | 1,365 | 125.59 | 94.85% | 18.00 ms | 224.15 ms |
+| Two-core candidate | 2,937 | 703 | 87.45 | 92.33% | 24.85 ms | 200.06 ms |
+
+The three-core candidate armed cutscene capture at original 520 and rearmed gameplay capture at original 1,492. The two-core candidate armed at 508 and 1,476. Neither candidate submitted extra poses on originals flagged by the camera-cut guard. All runs kept every original in source order, matched all 6,071 input polls against the recorded route, and shut down with zero interpreter fallback. Both candidates ran below original game speed across the measured cutscene. The runs establish recovery of extra rendering in this route. Display delivery, audible sync, other cutscenes and sustained game speed remain open. The preview stays out of the baseline package.
+
+#### Isolating the pursuit slowdown on two cores
+
+The two-core Direct3D 11 preview used the same 119.88 Hz schedule, one pose worker and the SSE2 texture comparison path. The source presenter measured guest ticks against host timestamps in bands from the first eligible cutscene original. The lowest speeds consistently fell within the 10–14 guest-second band.
+
+| Trial | First 10 guest seconds | Guest seconds 10–14 | Guest seconds 14–17 | Extra cutscene renders |
+| --- | ---: | ---: | ---: | ---: |
+| Earlier normal worker priority | 100.00% | 73.13% | 100.00% | 703 |
+| Below-normal worker priority | 99.68% | 77.68% | 100.01% | 619 |
+| Normal worker priority repeat | 100.00% | 77.66% | 99.94% | 748 |
+| Contiguous command copying and inline spans | 98.92% | 78.37% | 100.00% | 699 |
+| Detailed per-frame tracing disabled | 99.05% | 77.55% | 100.00% | Unverified |
+
+These single trials show that the slowdown persisted with each change. The traced runs kept all original submissions in source order and suppressed extra renders at flagged camera cuts. With tracing disabled, the compositor omitted per-frame submission records, so only the source timings are comparable. All five runs matched the 6,071 input polls and the game closed with zero interpreter fallback.
+
+The below-normal worker eventually filled the eight-packet writer queue after gameplay resumed. The old preview ended optional capture for the rest of that run. All 2,987 original frames still reached the compositor in order. The preview retains normal worker priority during play.
+
+#### Recovering when the optional graphics queue fills
+
+The private Direct3D 11 producer treats a full writer queue as a stream boundary when the supervisor can prepare a replacement stream. It drains the accepted packet prefix and leaves the next packet to a fresh graphics snapshot. Capture waits for at least 800 ms of guest time at 98% speed or better before rearming. Restoring a state resets that measurement. Failures unrelated to a full queue still close the affected stream.
+
+A native two-core replay held the writer for 250 ms during post-cutscene gameplay. The eight-packet queue filled at original 1,610. The writer completed its 129 accepted packets, and the same worker loaded the next snapshot at original 1,661, 835.49 ms later. The compositor submitted the first new extra render at original 1,663, 916.61 ms after the queue filled, and another 1,035 afterward. No extra renders appeared between the old stream's last eligible original and the new snapshot. The game preserved all 2,976 originals and 6,071 input polls, and native shutdown reported zero interpreter fallback. This checks a forced full queue with hidden output. Sustained pressure, other renderers and monitor delivery still need validation.
+
+The same binary repeated the 250 ms stall with recovery disabled. The queue filled at the same packet and capture stopped for the rest of the route. The compositor still kept all 2,958 originals in order, the game matched all 6,071 input polls, and native shutdown reported zero interpreter fallback. The timing slowdown during the cutscene is a separate open issue.
+
+#### Pausing optional capture during the pursuit cutscene
+
+The two-core Direct3D 11 preview replayed the same hidden 119.88 Hz route with only original-frame capture and the compositor active. The same producer binary ran the full optional capture and pose-rendering workload in a follow-up. Both used the original 486 MHz clock and the same source guest ticks for comparison. Original-frame capture held 100.02% game speed in the four-second slowdown window. The full pipeline reached 80.14% there. The difference isolates the extra pipeline's cost as a group. It leaves the relative cost of command recording, packet publishing and pose rendering open.
+
+An opt-in build also retired the cutscene's graphics stream when the existing game-speed guard held extra output. It drained the accepted packets, waited for the guard to recover, and rearmed only with an eligible scene and valid indexed geometry. The comparison covers a matched 17 guest seconds beginning four seconds after cutscene entry. All runs kept every original in order, matched all 6,071 input polls, and shut down with zero interpreter fallback.
+
+| Trial | Game speed over 17 guest seconds | Game speed during seconds 10–14 | Extra renders over 17 guest seconds |
+| --- | ---: | ---: | ---: |
+| Original-frame capture only | 100.00% | 100.02% | 0 |
+| Full pipeline | 93.21% | 80.14% | 717 |
+| Pause capture under pressure | 96.70% | 92.01% | 675 |
+| Full pipeline repeat on the pause-capable build | 84.14% | 72.70% | 395 |
+| Pause with longer retry delays under repeated pressure | 97.19% | 92.64% | 730 |
+| Pause without longer retry delays on the same build | 97.53% | 90.27% | 740 |
+
+The first pause trial retired three streams inside the cutscene. One resumed at original 1,180 and fell under pressure again nine originals later. The follow-up doubles the minimum wait after a quick recurrence, from 0.8 guest seconds up to 3.2, and resets it on a stage change or restore. The two successive restarts with the longer delays waited 0.93 and 1.62 guest seconds. The native fixture covers the delay cap and the reset after an extended stable interval. The additional delay changed retry timing, and the paired replay had similar overall speed with either policy. Normal speed through the full cutscene, audible sync, and validation across more hardware remain open. The Windows release candidate keeps its original timing and renderer path.
+
+#### Restoring the cutscene capture retry delay
+
+The combined preview retired the optional capture stream when the game-speed guard reported pressure. Its restart path had dropped the existing cutscene retry delay. Across five archived OpenGL replays, three of ten observed pressure-to-rearm intervals ended earlier than the configured backoff would have allowed for those retirements. All three waited about 0.817 guest seconds, while the repeated-pressure policy required 1.6 or 3.2 seconds. The restored path records cutscene pressure in the existing transition state and checks that delay before opening a fresh capture. The sustained-speed and indexed-geometry guards still apply.
+
+Two opposite-order native Windows pairs used the same private binary, two i5-11400 cores, Direct3D 11, one pose worker and hidden output scheduled at 119.88 Hz. Each comparison covers 17 matching guest seconds after cutscene entry. The four-second sample is the slow section from seconds 10 through 14 in that interval.
+
+| Pair and policy | Game speed over 17 seconds | Game speed in slow four seconds | Submissions per host second over 17 seconds | Extra renders in slow four seconds |
+| --- | ---: | ---: | ---: | ---: |
+| First pair, retry delay off | 97.44% | 94.12% | 94.69 | 50 |
+| First pair, retry delay on | 99.30% | 98.82% | 95.74 | 33 |
+| Reverse pair, retry delay on | 98.82% | 95.18% | 97.19 | 44 |
+| Reverse pair, retry delay off | 97.03% | 89.67% | 87.73 | 40 |
+
+The delayed runs retired capture once and twice inside the cutscene. The run with two retirements waited 0.984 and 1.668 guest seconds, meeting the 0.8- and 1.6-second minimums. All 1,889 shared cutscene pictures matched across the pairs. In the full replays, 5,761 of 5,764 paired original pictures matched. Every run preserved its original submission order and all 6,071 controller polls, captured 4,400 Windows loopback audio packets with zero discontinuities and zero valid timestamp gaps over 2 ms, and shut down with zero ordinary interpreter fallback.
+
+The observed restart times in both controls also exceeded the corresponding calculated minimums. This limits attribution of the speed difference to the retry delay.
+
+A separate native replay used the OpenGL producer, all 12 logical processors, and two pose workers at 165.003 Hz. The second cutscene restart waited 1.618 guest seconds after pressure at original 1,221. The earlier OpenGL draw probe had recorded 0.817 seconds after the same retirement. All 3,029 shared original pictures, including the 1,018 cutscene pictures, matched the previous OpenGL replay.
+
+During the 6.50-second visible window after the return to gameplay, the compositor submitted 386 original pictures and 678 supplemental renders, for 163.64 submissions per host second at 98.93% original game speed. The earlier four-second cutscene slowdown sample ran at 94.02% speed. The replay preserved all 3,031 source originals and 6,071 controller polls, and recorded zero ordinary interpreter fallback, zero Windows audio discontinuities, and zero valid timestamp gaps over 2 ms. Longer visible tests, Vulkan, and representative older hardware remain open.
+
+#### Transferring the live stream's first graphics packet
+
+The current pursuit replay uses direct live recording. At each new stream, the producer cloned the first recorded frame and graphics state into a separate file object for the writer. The private preview now transfers ownership after the writer accepts an eligible live stream. The existing copy path supplies a local recording when a completion callback needs one.
+
+An audit on two i5-11400 cores used Direct3D 11, one pose worker and hidden output at 119.88 Hz. The writer compared the six transferred bootstraps against full clones. The register state, texture memory, command bytes and ordered memory updates matched in all six. Those files contained 38.10 MiB of graphics data. Creating the reference copies took 3.02 ms at the median and reached 4.86 ms for the largest sampled copy.
+
+With the reference copies disabled, five eligible streams handed off 20.53 MiB without cloning. One stream used the file-copy path. The replay matched all 997 shared cutscene images against the earlier copy-path run and 2,916 of 2,917 original pictures overall. The single difference came during startup. The audit and the normal transfer run each preserved their original submission order, matched all 6,071 controller polls, and shut down with zero ordinary interpreter fallback and zero Windows loopback audio discontinuities. These results measure the work removed at stream startup. Steady-state performance and a visible high-refresh replay still need separate comparisons.
+
+#### Moving the first live command packet into the shared ring
+
+The producer still copied the first frame's FIFO commands and memory updates into the bootstrap file before transferring it. For live shared-memory streams without a local recording callback, the private preview keeps only the first frame's FIFO addresses in the bootstrap. The writer takes ownership of the command payload when it accepts the stream and writes it to the existing shared ring. Local recordings and disk-backed streams keep the complete first frame in their bootstrap file.
+
+On two i5-11400 cores, the Direct3D 11 preview matched all six transferred packets against reference copies. The comparison covered 19.53 MiB of command and update data. The reference copies took 0.50 ms at the median and 4.03 ms for the largest sample. The audit run delivered all 3,013 original frames in order. Its final graphics worker consumed one fewer packet than the wrapper expected at shutdown, so the wrapper reported a failure.
+
+With the reference copies disabled, the repeat passed the worker's shutdown check. It moved 25.07 MiB across five starts without copying the frame payload and used the existing local-recording path once. It submitted all 2,988 original frames in order and matched all 997 shared cutscene pictures against the preceding ownership-transfer preview. Of 2,913 original pictures at matched guest timestamps, one startup picture differed. Both runs matched all 6,071 controller polls and completed native execution with zero ordinary interpreter fallback and no Windows loopback audio discontinuities. The tests used hidden 119.88 Hz output and measure startup work removed. The audit shutdown discrepancy and visible pacing at 165 Hz remain open.
+
+#### Verifying the final shared command packets
+
+The shutdown test now reads the shared ring after the producer and workers exit. It compares the highest published packet tag and each worker's retirement cursor with the writer's accepted and published totals. The original-image trace retains its own exact sequence check. This gives each worker an expected count from the stream it actually reads.
+
+The two-core Direct3D 11 audit published all 1,475 accepted packets in the final stream. Its worker retired all 1,475 packets. With the audit copies disabled, the OpenGL producer replay used all six i5-11400 cores, two Direct3D 11 pose workers and hidden output scheduled at 165.003 Hz. It published all 1,517 accepted packets, and both workers retired all 1,517. The earlier one-packet difference did not recur. The archived run had no independent publication count, so its cause remains unverified.
+
+Direct3D 11 submitted all 2,960 originals in order. OpenGL submitted all 3,006 originals. Six guest seconds of post-cutscene gameplay in the OpenGL run produced 156.35 submissions per host second, with 585 supplemental scene renders at 100.00% original game speed. Both runs matched all 6,071 controller polls, had zero ordinary interpreter fallback and recorded no Windows loopback audio discontinuities or valid timestamp gaps over 2 ms. These runs measured compositor submissions with hidden output.
+
+#### Checking fullscreen pacing with the direct first-packet handoff
+
+The OpenGL producer and two Direct3D 11 pose workers replayed the pursuit at 1× on the primary 2,560 × 1,440 display at 165.003 Hz. The guard opened the fullscreen test window without taking focus and hid it after 6.50 seconds. Windows Graphics Capture recovered 821 of 828 submission markers over a 6.17-second interval. The central crop changed 132.91 times/s. All 453 captured supplemental crops with both neighboring originals available differed from both. The compositor submitted 132.90 frames/s during the full visible window, with 487 supplemental renders and 99.33% original game speed.
+
+A repeat with the window visible and Windows Graphics Capture disabled submitted 153.50 frames/s over 6.50 seconds. It submitted 616 new supplemental renders at 100.01% original game speed. Over the same guest tick range, the capture run held 76 supplemental slots for guest speed and reduced the optional budget for 27 slots. Neither hold occurred in the repeat. The respective 95th-percentile original present calls took 1.59 and 1.44 ms. The runs had different stream restart timing before the sample and do not establish the capture tool's exact performance cost. Picture-change counts apply to the captured run.
+
+The captured replay preserved all 2,998 original submissions, and the repeat preserved all 3,005. Both workers retired every published packet in the final stream, 1,505 in the captured run and 1,512 in the repeat. Each replay matched all 6,071 controller polls, recorded no Windows audio discontinuities or valid timestamp gaps over 2 ms, and shut down with zero ordinary interpreter fallback. Both used the original game clock. These checks cover post-cutscene gameplay on the local monitor. Longer visible gameplay, real-time cutscene pacing and representative older hardware remain open.
+
+#### Measuring fullscreen motion inside the pursuit cutscene
+
+The buffer-reuse preview opened two guarded 6.50-second fullscreen windows during the real-time pursuit cutscene on the primary 2,560 × 1,440, 165.003 Hz display. Both runs used the OpenGL producer and two Direct3D 11 pose workers. Windows Graphics Capture recovered 521 of 528 markers over 6.20 seconds. The central crop changed 75.65 times/s, with a 54.24 ms p95 interval and a 90.91 ms maximum. Of 239 captured supplemental renders with both neighboring originals available, 216 had a different crop from both. That window submitted 88.15 images/s, with 280 supplemental renders at 98.80% original speed. The repeat without the capture tool submitted 83.53 images/s, with 259 supplemental renders at 96.39% original speed. The lower output persisted without the capture tool.
+
+Across the same 6.24 guest seconds, both runs produced 283 original images. Three archival original-only Direct3D 11 runs produced 283–284 images over those ticks. They contained 38–43 original-image gaps of at least 50 ms. The 165 Hz preview encountered comparable gaps even though its original-image present call was under 1.17 ms at p95 in each run. The compositor withheld supplemental output at every flagged camera cut. The replays kept all 3,015 and 3,016 original images in order, matched all 6,071 input polls per run and drained both pose workers. Native shutdown reported zero ordinary interpreter fallback, and Windows audio had no discontinuities or valid timestamp gaps over 2 ms.
+
+The preview's 50.00 ms guest-gap cutoff excludes three normal NTSC fields, which take exactly 24,324,300 guest ticks or 50.05 ms. Within the matched visible window, 28 of the 30 gap holds in the captured run and all 36 in the uncaptured repeat were at that three-field boundary. The shared timing rule has a camera-guarded NTSC option that admits exactly three fields. A native fixture verified the exact boundary, the next guest tick, four-field rejection and the existing combat limit.
+
+Two follow-up Windows replays used the same rebuilt worker and compositor, OpenGL producer, two Direct3D 11 pose workers and 165.003 Hz display. They differed in which gap limit they requested. In the shared 6.34 guest seconds, the 50.00 ms run logged 30 optional slot holds at the three-field boundary. The three-field run logged zero at that boundary. Combat-state checks, repeated originals, reduced pose budgets and retired GPU slots still held back optional output. Neither replay submitted an extra render across a three-field or longer interval or across a camera cut flagged in that run.
+
+Across the two fullscreen windows, submissions rose from 88.07 to 104.61 images/s, while captured crop changes moved from 76.29 to 76.61/s and game speed from 98.70% to 97.92%. The replays matched 123 of 284 original picture checksums at shared guest ticks. The three-field run matched 274 of 282 originals against the earlier captured run in the same window. Its eight mismatches clustered around a flagged camera cut. The different original pictures and the lack of any new three-field submissions leave the effect of the cutoff on visible motion unverified. Each new replay preserved its own original submissions in order, matched all 6,071 controller polls, drained both workers and shut down with zero ordinary interpreter fallback. Windows audio recorded no discontinuities or valid timestamp gaps over 2 ms.
+
+##### Recovering a missed render before the next original
+
+In the archived three-field replay, the workers published eight eligible later poses after their planned slot and before the last free refresh. The Windows preview now has an opt-in retry for the later pose after a missed slot in a camera-guarded, three-field interval. It waits at most until the preceding refresh, keeps the original's target, and uses a nonblocking supplemental present. The pre-submit guard drops the pose if the remaining time is too short. The native refresh-grid fixture checks the available slot, a missed retry deadline and the minimum spacing before the next original.
+
+Two new fullscreen replays used the same compositor build with the retry enabled or disabled. Cutscene entry occurred three guest fields apart. Aligning to that recorded event matched 274 of 277 original picture checksums over 6.24 guest seconds and all three flagged camera cuts. Only the enabled replay drew across eligible three-field intervals. It tried 16 times and submitted two supplemental renders. Windows Graphics Capture saw both, and each central crop differed from both of its neighboring original crops. Both neighbors also matched their corresponding pictures in the control. The next originals began 64 µs and 268 µs after their scheduled targets. The smallest lead from supplemental submission to the original target was 3.55 ms. Capture timestamps placed each supplemental picture 6.061 ms before its next original, one refresh at the measured display rate.
+
+The enabled window recorded 73.48 crop changes/s and 84.75 submissions/s at 96.83% original game speed. The control recorded 72.59 crop changes/s and 83.99 submissions/s at 96.55% speed. These windows establish that the retry can produce a visible new frame and preserve the original's display slot in this cutscene. Wider performance coverage remains open. Each replay preserved its own original submissions, matched all 6,071 controller polls, drained both workers and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuities or valid timestamp gaps over 2 ms.
+
+##### Restoring the deadline timer for a retry
+
+In the archived retry replay, fifteen of the sixteen later poses were published by the retry deadline. Thirteen reached the final submission check after the guard could safely accept them. An instrumented repeat measured up to 20 µs per DXGI statistics poll during retries. The compositor retained the missed-slot state from the first attempt and used its frame event wait even after it had scheduled a new slot. The private preview now keeps that state for the miss counter and uses the high-resolution timer for the retry's own deadline.
+
+Two Windows replays used the same compositor binary and renderer setup with the wait strategy switched. Each retried the same 14 intervals with matching original picture checksums at those ticks. The frame-event wait showed three supplemental renders. The deadline timer showed twelve, and all twelve captured crops differed from both adjacent originals. The median retry wait ended 10.24 ms after the scheduled slot with the frame event and 8 µs after it with the deadline timer. The two remaining timer attempts had no pose ready in time.
+
+The next original submission began 49–341 µs after its scheduled target in the twelve successful timer retries. The monitor capture saw the next original one refresh later ten times and two refreshes later twice. Over the full matched cutscene window, the pair agreed on 133 of 273 original picture checksums and all three shared camera cuts. The timer window averaged 77.43 crop changes/s at 98.71% original speed. The frame-event control averaged 70.60 at 93.58%. An earlier instrumented frame-event run reached 82.50 at 99.59%. These differences leave the whole-cutscene speed and smoothness gain unverified. Both paired runs submitted their originals in order, matched all 6,071 controller polls, drained both workers and shut down with zero ordinary interpreter fallback or Windows audio discontinuities.
+
+##### Testing the single-worker retry and transition guards
+
+The private compositor now gives the last supplemental lane the retry opportunity. On the single-worker path, that lane holds the midpoint pose. The compositor checks once more for the pose at its assigned slot before scheduling a retry. The native refresh-grid fixture verifies the extra opportunity in a three-field interval at 119.88 Hz and the lack of a spare slot after the midpoint in a two-refresh interval.
+
+An offscreen Direct3D 11 feature-level 10.0 WARP fixture published synthetic originals and withheld one supplemental pose until the compositor scheduled its retry. With the retry enabled, 119.88 Hz recovered the midpoint, and 143.856 and 165.003 Hz recovered the later pose. At 59.94 Hz the assigned pose already occupied the final available slot, so the retry stayed idle. Each rate was paired with its control for backward, equal-tick and forward state restores. All 240 paired original images, guest ticks and refresh slots matched. Camera cuts, room changes, explicit restores and four-field gaps suppressed the extra renders.
+
+Six more 119.88 Hz pairs repeated the three restore directions. Three used the RTX 3060 Ti at feature level 10.0 with the high-resolution timer. Three used WARP with the Windows one-millisecond timer fallback. Each retry run recovered one midpoint and matched all twenty original checksums, guest ticks and refresh slots with its control. These checks exercised the native compositor on synthetic inputs. A live 119.88 Hz gameplay replay, monitor delivery at that rate and older physical hardware remain open.
+
+##### Replaying gameplay with one worker at 119.88 Hz
+
+A native Windows pursuit pair used the 119.88 Hz offscreen timer, an OpenGL producer and one Direct3D 11 pose worker. The lab i5-11400 was limited to two logical processors on separate physical cores. The enabled run recovered two of six attempted midpoints during the cutscene. The recovered frames began 8.00 and 8.27 ms before the scheduled originals. Their next originals began 104 and 49 µs after their targets. The same-binary control submitted no supplemental frames in those two three-field intervals, and both original pictures bracketing each interval matched.
+
+Over 6.97 guest seconds of the cutscene, the retry run submitted 328 originals and 223 supplemental frames at 96.39% original game speed. The control submitted 327 originals and 147 supplemental frames at 84.77%. Only 125 of 317 originals matched at aligned ticks across that wider window, so the speed difference cannot be attributed to the retry. In the six-second sample after returning to gameplay, the two runs submitted 111.22 and 108.56 frames/s at roughly 100% game speed. These are offscreen submissions.
+
+Three other attempts missed the final slot because the worker published the pose 1.61–5.65 ms late. The worker withheld the remaining pose under the published refresh budget after a 93.28 ms source interval spanning 50.05 ms of guest time. The compositor still attempted that pose. It now honors the published late-interval hold before waiting for the worker. In offscreen fixture pairs at 119.88 and 165.003 Hz, the control drew one and two deliberately supplied poses during an interval the producer had marked to hold. The updated compositor withheld them, resumed optional output on the next original, and matched all twenty original hashes, ticks and slots in each pair.
+
+The Windows game replays preserved all 2,993 and 2,995 selected originals in source order, held optional draws at flagged camera cuts, room changes and the state restore, and matched all 6,071 recorded controller polls. Each worker drained its final command stream. Windows loopback showed zero discontinuities and zero valid timestamp gaps over 2 ms. Both runtimes shut down with zero ordinary interpreter fallback. Visible delivery at 119.88 Hz and testing on representative older hardware remain open.
+
+##### Retaining the copy-time texture through packet completion
+
+A Direct3D 11 worker probe traced 18 rejected duplicate texture offers in nine three-copy packets during a 119.88 Hz offscreen pursuit replay. The first shared offer for each packet succeeded. The two subsequent offers were rejected because they reused its sequence, and CPU readback supplied the published image in all nine cases. The compositor drew three of those images.
+
+Looking up the XFB again at packet completion produced zero shared publications out of 2,119. The next private build retained the direct texture at the copy itself and published it after packet completion when all copies agreed on address, dimensions and stride. A compiled fixture checked that the handoff used the last retained texture after the cache value changed, kept the CPU fallback when targets differed or sharing failed, and cleared pending state at the next packet.
+
+In the retained-texture replay, all eight same-target three-copy packets published shared textures. One reached the offscreen compositor before its deadline. All 27 mixed-target packets used CPU fallback. Across the run, 1,977 of 2,004 worker publications shared a texture. All 2,968 original submissions retained their source order and guest timestamps, the worker drained its final 1,483 packets, and all 6,071 input polls matched. Windows loopback recorded zero discontinuities or valid timestamp gaps over 2 ms. Native shutdown reported zero ordinary interpreter fallback.
+
+The six-second post-cutscene sample submitted 89.80 frames/s at 98.42% original game speed with retained textures. The earlier diagnostic submitted 109.93 at 99.88%. These runs had different capture restarts and original frame counts. The test demonstrates a GPU path for the matching copies. Its whole-route performance and image parity still need a controlled comparison before adopting the transfer policy.
+
+##### Limiting deferred copies to matching multi-copy packets
+
+The private Windows preview records the number of XFB copy commands for each stream packet. It defers offers only for packets with more than one copy and matching stream sequence metadata. Single-copy packets continue through the existing Direct3D 11 handoff. A same-binary control records the same counts and uses the previous transfer path. Both runs used the 119.88 Hz offscreen schedule, an OpenGL producer and one Direct3D 11 worker, with two logical processors on separate i5-11400 cores and an RTX 3060 Ti.
+
+The selective run shared a GPU texture for all seven same-target triple copies and used CPU readback for all ten mixed-target packets. The control published through CPU readback at the seven matched cutscene intervals and had the same original picture at each. Five control poses and two selective poses reached the offscreen compositor before their deadlines. Median time from original submission to worker publication at those seven intervals was 25.47 ms for the control and 28.70 ms for the selective run.
+
+The six-second post-cutscene sample delivered 109.39 offscreen submissions/s in the control and 112.04 in the selective run, both at about 100% original game speed. The wider cutscene comparison matched 851 of 1,007 original picture checksums. Capture restarts differed between the runs. Both preserved their originals in order, matched all 6,071 controller polls, drained their worker command streams and shut down with zero ordinary interpreter fallback or Windows audio discontinuity flags. Windows loopback reported one timestamp gap above 2 ms in the control and two in the selective run. The selective path remains experimental because fewer matching cutscene poses met their deadlines.
+
+The next private worker build looks up the texture only when it processes the packet's expected final copy and all targets have matched. A compiled fixture exercised the worker methods and verified one lookup for a matching triple, zero for mixed or incomplete packets, and CPU fallback when an extra copy or a failed offer prevents sharing. Reset also clears a pending packet.
+
+The follow-up replay shared all six same-target packets and used CPU fallback for all 36 mixed-target packets. Two of the six GPU poses met their offscreen deadlines. The earlier control had CPU publications and matching original pictures at two of those six intervals. Each run drew one pose over those two intervals. Median publication time across the two fell from 30.30 to 26.46 ms in the follow-up. The six-second post-cutscene sample reached 116.06 offscreen submissions/s at 100.00% original game speed. The replay preserved all 3,003 originals, drained the final 1,514 packets and matched all 6,071 input polls. It recorded zero ordinary interpreter fallback, audio discontinuities or valid loopback timestamp gaps above 2 ms. The sample of two matched intervals and the different capture restarts leave the deadline benefit unverified.
+
+##### Measuring command replay before the final copy
+
+The private worker records when it starts the packet, reaches each copy, completes the texture lookup and offers the texture. It emits the report after handing off the display marker. The 119.88 Hz offscreen pursuit replay reached 47 multi-copy packets. All four packets with matching targets shared textures, and three met their pose deadlines. The remaining 43 took the CPU path.
+
+For the four shared packets, a median 13.73 ms elapsed between starting command replay and reaching the final copy, with a range of 12.68–14.35 ms. The median final texture lookup took 19 µs, the remaining commands took 745 µs and the shared texture offer took 316 µs. The worker registered the one omitted texture 16.59 ms before its original. That interval had no late-slot retry. In the earlier replay, three omitted poses in eligible intervals registered their images 1.10–6.03 ms after their final slot, and each registered before its original. These timings place most of the elapsed time before the final texture lookup and show that the slot rules also affect delivery.
+
+The instrumented replay preserved all 2,936 originals and 6,071 controller polls, drained all 1,451 packets in its final stream and used zero ordinary interpreter fallback. Windows audio recorded no discontinuity flags and one valid timestamp gap above 2 ms. The six-second post-cutscene sample submitted 100.95 offscreen frames/s at 100.21% original game speed. This diagnostic run started different capture segments than the earlier replay and does not establish a throughput change.
+
+Across four archived 119.88 Hz traces, all 30 packets that reached a final texture lookup began replay at least 4.81 ms before the refresh preceding their original's target. Thirteen had prepared their texture or CPU fallback after that refresh time. This uses the scheduled original target and one refresh interval as a common reference. It places those misses after replay begins, where a guard that checks only for expiry when the worker starts the packet would leave the late work in place.
+
+##### Reusing rotation and scale for matching joint bases
+
+The private pose worker can retain two matrix decompositions per joint. The key matches all nine rotation and scale words bit for bit. The worker reads each transform's translation from its current matrix and keeps the existing finite-value, history-age and discontinuity checks. Changing a model's asset or joint count or clearing its pose history also clears the cached decompositions.
+
+A compiled Windows fixture compared 20,007 cached and uncached results bit for bit, including translated matrices, mirrored scales and a rejected singular basis. Four optimized runs over the same synthetic joint track produced matching checksums. The decomposition loop took 6.24–7.07 ms with the previous path and 3.63–3.86 ms with the cache.
+
+A same-binary native pair used the 119.88 Hz offscreen pursuit schedule, an OpenGL producer and one Direct3D 11 pose worker on two i5-11400 cores. The cache reused 1,058,827 of 2,016,606 decompositions, including 187,477 of 383,562 during the cutscene. The replays matched 956 of 1,010 cutscene original pictures at aligned guest ticks. The control encountered 13 cutscene packets with a final texture lookup, and the cache encountered seven. Their median times from starting replay to reaching the final copy were 11.84 and 15.55 ms, respectively. The two runs had no matched final-copy samples at shared guest ticks with identical original pictures.
+
+The control and cache submitted 114.09 and 104.94 offscreen frames/s during the six-second post-cutscene sample at 100.03% and 99.57% original game speed. Each replay preserved all of its originals in order, matched all 6,071 controller polls, drained its final command stream and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuity flags and zero valid timestamp gaps above 2 ms in both. The cache saves decomposition work. A repeatable gain in gameplay or cutscene delivery remains unverified.
+
+##### Sharing one decomposition within a pose solve
+
+A second private worker skips the second decomposition when the two matrices have bit-identical rotation and scale words. It retains no cached matrix across poses. Translation still comes from the two original transforms. An optimized Windows fixture compared 196,608 complete solves across four pose modes and three fractions. Every output and diagnostic counter matched the previous implementation, and the shortcut avoided 126,045 decompositions. The fixture included mirrored and singular bases, nonfinite values, and large translation jumps.
+
+In a same-binary 119.88 Hz offscreen pursuit pair, the shortcut avoided 51,674 of 1,966,636 decompositions. It found zero eligible pairs in the measured cutscene. The capture streams rearmed at different boundaries, and only one of 926 cutscene originals matched at the same absolute guest tick. Aligning the room-entry markers matched two of 932. The comparisons confirm that the two runs cannot establish cutscene picture parity or a cutscene speed gain. Testing the workers with the same captured packets would give them identical scene input.
+
+The six-second post-cutscene samples submitted 111.23 frames/s with the shortcut disabled and 111.22 with it enabled. Both held approximately 100% original game speed, preserved all original submissions in order, matched all 6,071 controller polls, drained their final command streams and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuity flags in both, with zero valid timestamp gaps above 2 ms in the control and one with the shortcut enabled. The shortcut remains experimental.
+
+##### Applying the shortcut to shared command packets
+
+Two offscreen Windows pursuit runs sent one OpenGL producer's captured commands to two Direct3D 11 workers at the same fixed half-frame pose. The workers used CPU pose readback, shared three i5-11400 cores with the producer, and targeted 119.88 Hz. Packet positions and input hashes matched for all 2,489 packets in the first run and all 2,410 in the repeat. The workers produced identical output hashes for all 2,292 and 2,223 common pose images, including all 736 and 654 common cutscene images.
+
+The shortcut skipped 52,487 and 51,945 decompositions during the two runs. Neither run found an eligible cutscene pair. With the shortcut on the second worker, median command replay time was 4.42 ms for that worker and 5.10 ms for the first worker across the 736 matched cutscene images. Switching the shortcut to the first worker yielded 4.48 ms for that worker and 4.19 ms for the second across the 654 matched images. The timing advantage remained with the second worker. These comparisons verify picture parity on identical inputs and leave a repeatable timing gain unverified.
+
+Both runs preserved all original submissions in order, matched all 6,071 controller polls, drained both command streams and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuity flags or valid timestamp gaps above 2 ms in either run.
+
+##### Comparing the basis cache on identical packets
+
+Two more runs used the same shared-packet setup with the multi-frame basis cache enabled on one worker. Both workers received matching packet positions and input hashes for all 2,468 packets in the first run and all 2,477 in the second. All 2,243 and 2,263 common pose images matched. The workers switched cache assignments between runs. Each worker measured its own CPU cycles during command replay as well as elapsed time. [Windows thread cycle counter](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-querythreadcycletime)
+
+| Cache worker | Avoided cutscene decompositions | Matched cutscene packets with a rendered result | Median paired change in replay time | Median paired change in CPU cycles |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 175,656 of 358,778 | 740 | −782 µs | −0.68% |
+| First | 163,342 of 334,146 | 699 | +897 µs | +23.00% |
+
+Outside the cutscene, the median paired changes in replay time were −1,186 µs and +140.5 µs. The corresponding cycle changes were −2.82% and +0.96%. The cache avoided nearly half of the cutscene decompositions in both runs. The quicker elapsed replay remained with the second worker, and a repeatable reduction in CPU cycles remains unverified.
+
+The runs kept all 2,950 and 2,995 original submissions in order, matched all 6,071 controller polls, drained both workers and shut down with zero ordinary interpreter fallback. Both Windows loopback streams had zero discontinuity flags or valid timestamp gaps above 2 ms. The cache remains experimental.
+
+##### Skipping the offscreen Direct3D worker's immediate present
+
+The Direct3D 11 pose worker already prepares its framebuffer for a separate compositor. A private trial skipped the worker's own immediate present on eligible offscreen replay copies while keeping framebuffer writes and the compositor handoff. The trial moved between workers in two 119.88 Hz pairs. Both workers read identical command payloads on all 2,361 and 2,312 shared packets. All 2,185 and 2,104 common pose images matched.
+
+The trial skipped 663 and 596 immediate-present calls during the cutscene. The paired median cycle counts fell by 0.41% and 0.93%, while elapsed replay increased by 163 and 58 µs. Outside the cutscene, cycle counts were within 0.07% and elapsed replay changed by +718 and −149 µs. The preview retains the current present path.
+
+Both replays kept every original in order, matched all 6,071 controller polls, drained their final command streams and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuity flags. The second run recorded one valid timestamp gap above 2 ms.
+
+##### Timing framebuffer copies and readback in the pose worker
+
+The standard Direct3D 11 path timed EFB copies to textures, framebuffer copies, CPU readback flushes and immediate presents inside replay. Both workers read identical data on all 2,485 shared packets and matched all 2,258 common pose images. They used the same fixed midpoint and 119.88 Hz offscreen schedule.
+
+| Matched cutscene packets | Packets | Median replay time | Median framebuffer copy time | Median CPU readback flush time | Median immediate present time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One framebuffer copy | 710 | 4.23 ms | 0.34 ms | 0.86 ms | 23 µs |
+| Multiple framebuffer copies | 33 | 3.45 ms | 0.58 ms | 1.22 ms | 49 µs |
+| Slowest tenth | 75 | 7.84 ms | 0.86 ms | 1.62 ms | 28 µs |
+
+Each row reports the median of each phase across matched packet measurements. The phases leave other command processing unassigned. CPU readback took considerably more time than the worker presenter in all three groups. The replay kept all 2,982 originals in order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback.
+
+##### Batching CPU readbacks across cutscene copies
+
+The private offscreen Direct3D 11 worker tried deferring CPU readback on packets that reported multiple framebuffer copies. It flushed pending writes before applying a recorded RAM update and again before publishing the pose. Two opposite worker assignments matched all 4,829 shared command packets and all 4,499 common pose images.
+
+| Worker with batching | Matched cutscene packets that deferred a readback | Deferred readbacks | Median paired change in measured flush time | Median paired change in total replay time |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 37 | 83 | −1.40 ms | +67 µs |
+| First | 17 | 34 | −1.26 ms | −100 µs |
+
+Median paired CPU cycles fell by 0.95% and 1.77%. The second replay began capturing later and another graphics test overlapped its warmup. The collector initially selected a return marker from before the measured cutscene in that run. Selecting the return after the cut recovered the 17 matched samples from the retained logs. Both runs kept their 3,005 and 6,057 originals in source order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback. The first reported one valid audio timestamp gap over 2 ms and the second reported zero. The readback-only savings did not produce a repeatable reduction in total replay time, so the preview keeps the existing path.
+
+##### Timing draw and state commands in matched packets
+
+A private 119.88 Hz offscreen replay timed draws, indexed transforms, framebuffer-copy commands and other raster-register writes in one of every eight packets. Both Direct3D 11 workers used a fixed half-frame pose and received the same data in all 2,497 shared command packets. All 2,307 common pose images matched.
+
+| Sample | Packets | Median replay | Draws | Indexed transforms | Framebuffer-copy commands | Other raster-register writes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cutscene | 98 | 4.81 ms | 0.39 ms | 0.90 ms | 1.53 ms | 0.78 ms |
+| Slowest cutscene tenth | 10 | 8.43 ms | 0.71 ms | 2.17 ms | 2.80 ms | 1.29 ms |
+| Outside the cutscene | 190 | 6.05 ms | 0.61 ms | 1.25 ms | 1.47 ms | 1.08 ms |
+
+Each column reports its own median. The framebuffer-copy interval includes the CPU readbacks measured above, and the indexed transform interval includes any draw flushes it triggers. The timers add overhead to this single replay and leave part of the command processing unassigned. Both worker streams drained, all 6,071 controller polls matched, and the game shut down with zero ordinary interpreter fallback.
+
+##### Clearing cached poses on first use
+
+The private worker tried invalidating all cached poses at a display copy with a generation change. A joint initializes its cached pose and normals on its next use. A compiled Windows fixture passed the dense and generation-based paths, including same-fraction reuse, conflicting input, a new pose fraction, a copy boundary and generation rollover.
+
+Two 119.88 Hz offscreen replays assigned the trial to opposite Direct3D 11 workers. Both workers received the same input in all 4,941 shared packets and matched all 4,558 common pose images. The workers used the same half-frame pose and CPU readback. This test disabled the command timers from the preceding section.
+
+| Trial worker | Matched cutscene packets with a rendered result | Joint slots invalidated at copy boundaries | Median paired change in CPU cycles | Median paired change in replay time |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 675 | 750,280 | −1.02% | +57 µs |
+| First | 753 | 852,595 | −0.24% | +453 µs |
+
+The trial replaced the corresponding full resets of those slots. In the slowest tenth, selected by the sum of the two workers' replay times, the median paired elapsed change was −777 µs and +1,993 µs, respectively. The preview keeps its existing reset path because the trial increased median elapsed replay in both comparisons. Both replays preserved their 3,000 and 3,003 original submissions in order, matched all 6,071 controller polls, drained both command streams and shut down with zero ordinary interpreter fallback. Windows loopback flagged zero discontinuities and recorded one valid timestamp gap over 2 ms across the two replays.
+
+##### Dropping the payload after its display slot closes
+
+The shared display mapping records the last slot the compositor released for each pose worker. A compiled Windows fixture opened the mapping through separate producer and consumer handles. It verified that the release includes the named slot, leaves the next slot eligible, never goes backward and applies only to the requested lane.
+
+An initial worker trial used that cursor before command replay to omit the pose solve for a retired slot. Both Direct3D 11 workers consumed identical input in all 4,553 shared command packets across two offscreen pursuit runs. The trial suppressed 73 retired poses, and 73 other shared pose images differed after the change. Both runs kept their originals in source order, matched all 6,071 controller polls and shut down normally with zero ordinary interpreter fallback. The preview keeps solving poses while replaying graphics commands so later images retain the original replay state.
+
+The follow-up finishes the regular graphics replay, copy resolution and readback. It checks the same cursor immediately before copying the resulting CPU image into the display mapping. If that slot has already been released, it clears its local capture record and leaves the shared payload unpublished.
+
+Two native 119.88 Hz offscreen pursuit runs switched the trial between the two Direct3D 11 workers. The workers used identical command packets, the same half-frame pose and CPU transfer. The OpenGL producer and both workers shared three physical i5-11400 cores.
+
+| Trial worker | Matched packets | Matching pose pictures | Skipped payloads | Skipped CPU copies | Median paired change in replay cycles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Second | 2,439 | 2,188 | 55 | 24.1 MiB | −0.29% |
+| First | 2,455 | 2,153 | 116 | 50.8 MiB | +0.71% |
+
+Every picture published by both workers matched. That includes 96 matching pictures immediately after a skipped payload. The compositor selected none of the 171 skipped images. Thirty-three skips occurred in the cutscene. Median paired elapsed replay changed by −395 µs and +774 µs, respectively, for packets whose trial payload was skipped and whose control payload was published. A repeatable throughput gain remains unverified.
+
+The full replays kept all 2,984 and 2,999 original submissions in order, preserved all 6,071 scripted controller polls per run and drained both command rings. Native shutdown reported zero ordinary interpreter fallback. Both Windows loopback captures recorded zero discontinuities, invalid timestamps or gaps over 2 ms. Visible delivery and a single-worker run remain open for this change.
+
+##### Skipping the staging map for an expired pose
+
+The private Direct3D 11 worker checks the compositor's release cursor before mapping a pending pose capture into CPU memory. Graphics commands, game-visible framebuffer writes and the queued copy to the staging texture still run. A released slot drops only its pending CPU readback. The next eligible slot uses the regular map and publication path. On Direct3D 11, mapping a staging resource can wait for the GPU to finish the copy. [Direct3D 11 resource mapping](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-map)
+
+The 1× Direct3D 11 path already publishes from guest memory. Two native control runs with the staging check assigned to opposite workers skipped zero staging maps and matched all 4,237 common pose images. Both kept all 5,925 original submissions in order, preserved all scripted input polls and ended with zero ordinary interpreter fallback.
+
+Two 2× runs used an OpenGL game producer, two Direct3D 11 pose workers at feature level 10.0, and hidden 119.88 Hz output on the RTX 3060 Ti. Both workers used the same half-frame pose and read the same command packets. The trial switched workers between replays.
+
+| Trial worker | Matching command packets | Matching common pose images | Staging maps skipped | Matching images immediately after a skip |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 2,203 | 1,209 | 686 | 90 |
+| First | 2,201 | 1,314 | 652 | 146 |
+
+The 1,338 skipped maps covered 4.57 GiB of staging image data. Forty skips occurred in the cutscene. The compositor used none of the discarded images. Both runs kept all 5,944 original submissions in order at their source guest ticks, matched all 6,071 controller polls per run and drained both command rings. Windows loopback reported zero discontinuities, zero invalid timestamps and one valid timestamp gap above 2 ms across the two runs.
+
+Among matched packets with a discarded readback, median replay time fell by 358 µs with the trial on the second worker and rose by 817 µs with the trial on the first. In the six-second source window starting three guest seconds after gameplay resumed, the producer sustained 82.60% and 87.07% of original speed, and neither replay submitted an extra pose. The change removes redundant maps in this replay. A repeatable throughput gain and stable 2× high-refresh output remain open.
+
+A third 2× replay used one midpoint worker on the same three available CPU cores. The post-return window sustained 92.18% of original speed and submitted 104 extra poses, equivalent to 69.88 submissions per source wall second. The full replay skipped 236 staging maps, submitted all 2,998 originals and 1,303 extra poses, and drained its final 1,505 command packets. It matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The one-worker result is a single hidden replay and still falls short of original speed at 2×.
+
+##### Skipping the staging copy for an expired pose
+
+The next private worker checks the same release cursor after looking up the rendered framebuffer and before allocating or copying into the CPU staging texture. It keeps the game-visible framebuffer writes and the texture-cache lookup. If the slot expires after the copy has queued, the existing map check still handles it. The trial only runs for offscreen Direct3D 11 pose output.
+
+Two 2× runs on the RTX 3060 Ti kept the hidden 119.88 Hz schedule, OpenGL game producer and two Direct3D 11 workers using the same midpoint. Both workers kept the staging-map guard. The staging-copy guard switched workers between runs.
+
+| Trial worker | Matching command packets | Matching common pose images | Staging copies skipped | Matching images immediately after a skip |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 2,307 | 1,847 | 65 | 31 |
+| First | 2,322 | 1,959 | 79 | 32 |
+
+The guard skipped 504 MiB of staging copies across both runs. The compositor submitted none of the expired images. All 5,931 originals kept their source guest ticks and order, and each replay matched all 6,071 controller polls. Both workers drained their command packets, and Windows loopback reported zero discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+For matched packets in which the trial skipped a copy, median replay time fell by 235 µs with the guard on the second worker and rose by 922 µs with the guard on the first. In the six-second window starting three guest seconds after the cutscene, the two runs reached 98.76% and 96.79% of original speed with 87.06 and 99.83 offscreen submissions per source wall second.
+
+Three further replays used one Direct3D 11 feature-level 10.0 worker and the same schedule. Each preserved its source originals and all 6,071 input polls, drained the command stream and shut down without ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms in all three.
+
+| One-worker run | Late original speed | Late submissions per source wall second | Staging copies skipped |
+| --- | ---: | ---: | ---: |
+| Map guard control | 100.00% | 103.35 | 0 |
+| Map and copy guards | 98.14% | 90.78 | 37 |
+| Map guard control repeat | 96.81% | 102.64 | 0 |
+
+The trial skipped 129.5 MiB in the one-worker run. The two separate control replays produced different source image hashes at all 1,415 common post-return guest ticks. The paired workers within each run provide the picture comparison. The recorded throughput gives no basis for enabling the copy guard by default.
+
+An initial one-worker run stalled after the cutscene when a restart marker reached a 261-character path. Moving this test to a shorter private directory let all three repetitions finish. This failure can block measurement independently of rendering performance.
+
+#### Clearing only the written pages of the recorder shadow
+
+The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
+
+Two Windows replays used Direct3D 11, one pose worker, two i5-11400 cores and a hidden 119.88 Hz compositor. Each used two full clears and three sparse clears. Each sparse sequence zeroed 16.58 MiB across the three starts, compared with 96 MiB for three full clears. In the audit run, all bytes in each 32 MiB shadow were zero before the next capture. With the audit disabled, the three sparse clears took 0.147–0.223 ms. The two full clears in that run took 0.879 and 1.216 ms at different stream starts.
+
+The audit preserved all 2,995 original submissions and matched all 2,834 original picture checksums at shared guest ticks against the earlier full-clear Direct3D 11 replay. The repeat preserved all 2,994 originals and matched all 2,823 shared picture checksums. Each comparison included 930 matching cutscene pictures. Both runs matched all 6,071 inputs, drained the final command stream and shut down with no ordinary interpreter fallback or Windows loopback audio discontinuities. The repeat reached 97.59% original game speed in the four-second cutscene slowdown and submitted eight supplemental renders there. This series measures restart work and leaves sustained cutscene rendering performance open.
+
+#### Reusing buffers for changed graphics memory
+
+The live direct recorder creates a byte buffer for each changed memory range. The private preview returns one recent batch of buffers after the shared command writer publishes them. It reuses a buffer when its capacity holds the next update and always copies the current payload bytes. A retained batch can hold up to 4 MiB of payload capacity. The writer serializes each payload using the existing shared-ring packet format.
+
+Two opposite-order pairs used the same Windows binary, Direct3D 11, one pose worker, two i5-11400 cores and hidden 119.88 Hz output. The reuse runs pooled capacity for 2.41 million and 2.36 million nonempty payloads in accepted packets, or 61.89% and 60.14% of their requests. The reused buffers held 111.25 and 106.82 MiB of payload data. The four-second slowdown is measured at the same guest ticks in all four runs.
+
+| Pair and mode | Game speed over 17 guest seconds | Game speed in slow four seconds | Supplemental renders in slow four seconds |
+| --- | ---: | ---: | ---: |
+| First pair, control | 98.40% | 93.71% | 22 |
+| First pair, reuse | 99.15% | 97.50% | 54 |
+| Reverse pair, control | 98.22% | 92.92% | 46 |
+| Reverse pair, reuse | 97.81% | 94.57% | 53 |
+
+Reuse improved the slow section in both pairs. Game speed over the full 17 seconds rose in one pair and fell in the other. All 5,699 original picture checksums at shared guest ticks matched within the pairs, including 1,856 cutscene pictures. Each run matched all 6,071 controller polls, drained its published command packets and shut down with zero ordinary interpreter fallback and no Windows loopback audio discontinuities or valid timestamp gaps over 2 ms. The change remains in the private preview. Visible output and older hardware remain open for this change.
+
+#### Measuring pursuit graphics recording without pose rendering
+
+The two-core Direct3D 11 test kept the normal recorder, 16-slot command ring, original framebuffer capture and hidden 119.88 Hz compositor. A lightweight reader checked each packet header and retired its slot without replaying graphics commands or creating a renderer. Both capture-only runs checked all three stream lifetimes. The first restored the checkpoint as soon as the reader was ready. The repeat waited for at least 240 presents before restoring, matching the warmup condition used for the full-pipeline run. The original-frame-only reference used the same producer with publication timing disabled.
+
+| Trial | Game speed over 17 guest seconds | Game speed during seconds 10–14 | Extra renders over 17 guest seconds |
+| --- | ---: | ---: | ---: |
+| Original-frame capture only | 100.00% | 100.02% | 0 |
+| Command recording and ring reader | 96.45% | 87.26% | 0 |
+| Full command capture and pose rendering | 93.96% | 78.54% | 701 |
+| Command recording and ring reader, warmup matched | 94.75% | 83.85% | 0 |
+| Full pipeline with command buffer reuse | 94.61% | 80.50% | 731 |
+| Full pipeline with deferred sparse snapshots and direct packet writing | 92.53% | 83.01% | 586 |
+
+The recording path alone reproduced the slowdown. The two ring readers retired every packet and each received roughly 0.73 GB of command and memory-update data during the cutscene stream. In the four-second slowdown window, the instrumented publication scopes recorded 5.53–7.25 ms of resolve time per guest second across the capture-only runs. These measurements cover enqueue and publication calls of at least 100 μs. The recorder callbacks still need separate timing.
+
+Command buffer reuse gained 0.65 percentage points of game speed over the 17-second interval in this pair. Deferring reads through sparse snapshots increased resolved-packet time in the four-second slowdown window from 6.81 to 72.56 ms per guest second. Game speed across all 17 guest seconds fell by 1.43 percentage points and extra submissions fell from 701 to 586. These are single runs with elapsed-time probes. The preview keeps its existing recording settings, and callback profiling remains the next step for reducing capture cost.
+
+All runs kept every original in source order at its recorded guest tick and replayed all 6,071 input polls with zero interpreter fallback. The full-pipeline worker consumed 1,453 packets after returning to gameplay. The harness expected 1,454 from the original-frame count and reported a shutdown assertion. That run preserved all 2,943 originals. The timing comparison covers the earlier cutscene window.
+
+#### Sampling the recorder's memory checks
+
+The private two-core Direct3D 11 test sampled roughly one in every 256 recorder callbacks in two four-second guest windows. The command-ring reader retired the packets without rendering poses. During the slow window, requests covered 13.10 GB of vertex ranges and 10.68 GB of texture ranges. The totals count repeated requests, including ranges the recorder can already skip. The recorder copied 32.63 MB into changed memory-update payloads during that window. Sampled texture reads averaged about 2,993 elapsed counter ticks, and vertex reads averaged about 147. Callback scopes overlap, and the counter includes interruptions. The profiling run itself slowed to 81.61% in the measured window.
+
+A separate comparison with profiling disabled assigned changed payload bytes directly to their vectors. The same four guest seconds ran at 87.79% speed with direct assignment and 88.04% with the existing copy. Across 17 shared guest seconds they reached 96.84% and 96.76%. Both kept every original and replayed all 6,071 input polls with zero interpreter fallback. The existing copy remains the baseline.
+
+#### Checking protected texture ranges against exact reads
+
+The private recorder trial applies the existing protected-page range checks to live main-memory texture reads. Dynamic updates, already captured bytes and other memory domains use the existing path. A plan compares data on writable pages and falls back to the full byte comparison when its mapping or write information becomes invalid. The audit also ran the full byte comparison on every classified range and used that answer for recording.
+
+The native pursuit audit classified 2,249,243 texture reads, including 2,248,681 equal reads, across 84.73 GB of repeated ranges. Every classification matched the full comparison. The replay kept all 2,964 original images in source order, replayed all 6,071 controller polls, and shut down with zero interpreter fallback. This covers the memory mappings and texture use exercised by the saved Disc 2 route.
+
+The same producer ran paired command-reader replays with the shortcut disabled and enabled. With the shortcut active, game speed during the four-second slowdown rose from 85.16% to 89.20%. Over 17 shared guest seconds it rose from 96.06% to 97.23%. Both replays preserved the original frames and input polls. The packet digest check differed on all 63 matching guest ticks in the shortcut pair. It also differed on all 64 matching ticks between the control and the audit that used exact comparisons. Complete packet equivalence remains unverified across these separate runs.
+
+A second pair used the same producer with a live Direct3D 11 pose worker and the hidden 119.88 Hz compositor on two i5-11400 cores. Game speed during the slowdown rose from 76.32% to 87.55%. Over the matched 17 guest seconds it rose from 90.80% to 96.10%, with 685 and 683 extra renders respectively. The pair preserved all 6,009 original frames, held extra output at marked camera cuts and replayed all 6,071 controller polls per run. Both completed native shutdown with zero interpreter fallback. The change remains an opt-in preview pending repeat timing, audio and rendering checks.
+
+#### Combining texture reuse and capture pauses with DSP recording
+
+The private two-core Direct3D 11 preview combined protected texture range reuse with cutscene capture pauses under sustained pressure. The comparison used the same producer binary and the original 486 MHz guest clock. The Windows launcher ran the hidden 119.88 Hz compositor and recorded guest DSP and DTK output with the No Audio Output backend. The shared interval covers 17 guest seconds starting four seconds after cutscene entry.
+
+| Trial | Game speed over 17 guest seconds | Game speed during seconds 10–14 | Extra renders over 17 guest seconds | Submissions per wall second | Cutscene pressure retirements |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original-frame capture only | 100.00% | 100.00% | 0 | 54.41 | 0 |
+| Original-frame capture only, repeat | 100.00% | 99.99% | 0 | 54.41 | 0 |
+| Capture pauses | 96.23% | 88.45% | 549 | 83.55 | 6 |
+| Texture reuse and capture pauses | 99.02% | 98.02% | 754 | 97.91 | 2 |
+| Texture reuse and capture pauses, reverse order | 98.55% | 98.08% | 682 | 93.16 | 1 |
+| Capture pauses, reverse order | 97.82% | 94.51% | 699 | 93.45 | 3 |
+
+All six native replays preserved every original's source guest tick and matched all 6,071 controller polls with zero interpreter fallback. Exact DSP comparisons aligned by unique PCM blocks after the startup prefix. The original-frame reference and the capture-pause run matched for 5.039 contiguous seconds. The same reference and the combined runs matched for 3.216 and 31.122 contiguous seconds. Two original-frame-only runs also differed after 5.011 contiguous matching seconds, while both held 100% game speed through the measured cutscene. The original-frame control therefore has its own PCM variation. The DTK recordings were silent. Host audio playback and audio-to-display latency need their own measurements.
+
+#### Repeating pursuit audio with deterministic graphics scheduling
+
+Two original-frame controls and the combined high-refresh preview repeated the same Direct3D 11 route using the runtime's deterministic FIFO mode (`GPUDeterminismMode=fake-completion`). All three ran on the same two i5-11400 cores with the hidden 119.88 Hz compositor. The producer binary, guest clock and input tape matched the earlier comparisons, and the audio backend remained No Audio Output.
+
+The original-frame controls matched all 55.34 aligned seconds of DSP audio after discarding the startup prefix. The preview matched each control's entire aligned overlap, 55.46 and 55.36 seconds. Both controls also matched the full overlap of one of the earlier default-FIFO controls.
+
+The deterministic preview preserved all 3,035 originals at their source guest ticks, replayed all 6,071 input polls and completed with zero interpreter fallback steps. It held 95.28% game speed and submitted 89.12 images/s in the matched 17 guest seconds with 665 extra renders. The four-second slowdown window reached 90.56% game speed. The earlier runs with default FIFO scheduling reached 98.02–98.08% in that window.
+
+A second pair added a bounded in-memory trace of guest audio DMA ticks and ran the high-refresh preview first. Starting at the checkpoint restore, all 216,167 DMA blocks arrived at the same guest ticks across 53.99 guest seconds. The corresponding 1,729,336 stereo PCM frames matched byte for byte. Both replays preserved every original and all controller polls with zero interpreter fallback. The instrumented preview reached 94.77% game speed in the slow window and averaged 92.09 hidden submissions/s over the 17-second interval.
+
+Deterministic FIFO provides a repeatable audio reference for this route. The preview still needs repeatable audio at normal game speed, host playback and measurements of sound against visible motion.
+
+#### Checking Windows audio output through the pursuit
+
+Two opposite-order pairs repeated the same Direct3D 11 route on two physical i5-11400 cores at the hidden 119.88 Hz target. The private producer used Cubeb at 1% volume and ordinary graphics FIFO scheduling. Windows per-process loopback recorded about 44 seconds per run, beginning after the checkpoint restore and continuing through the pursuit cutscene and its return to gameplay.
+
+| Trial | Game speed over 17 guest seconds | Game speed during seconds 10–14 | Extra renders over 17 guest seconds | Submissions per wall second |
+| --- | ---: | ---: | ---: | ---: |
+| Original frames | 99.39% | 97.52% | 0 | 54.20 |
+| Texture reuse and capture pauses | 99.35% | 98.54% | 707 | 95.49 |
+| Texture reuse and capture pauses, reverse order | 97.30% | 89.47% | 752 | 96.10 |
+| Original frames, reverse order | 99.66% | 98.59% | 0 | 54.17 |
+
+All 17,599 Windows audio packets contained signal. The loopback capture reported zero packet discontinuities, timestamp errors or gaps above 2 ms. All runs kept every original submission at its source guest tick, replayed all 6,071 controller polls and shut down with zero interpreter fallback. The controls' DSP recordings matched 4.96 contiguous seconds. The corresponding control and preview runs matched 4.97 and 3.08 seconds. The return from the cutscene varied by up to 0.57 guest seconds across the four runs, including variation between the original-frame controls. Windows audio delivery stayed continuous through that variation. Repeated full-speed playback, audio-to-display sync and other hardware remain open.
+
+#### Testing capture restarts in late pursuit gameplay
+
+The private Direct3D 11 producer kept Cubeb output, the 119.88 Hz hidden compositor, texture-range reuse and the cutscene capture pause. Two opposite-order comparisons changed whether the recorder also retired its capture when the game-speed guard held extra output during gameplay. All runs used two i5-11400 cores. A fixed workload used 1.31 seconds of measured CPU time on one of those cores, delivered in 12 bursts about 14 guest seconds after the return to gameplay.
+
+| Trial | Game speed in first four guest seconds of load | Game speed over seven guest seconds of load and recovery | Submissions per wall second over seven guest seconds | Longest original-frame interval over seven guest seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Keep recording during gameplay pressure | 93.41% | 96.12% | 88.98 | 70.33 ms |
+| Retire capture during gameplay pressure | 89.75% | 93.89% | 88.26 | 261.46 ms |
+| Retire capture during gameplay pressure, reverse order | 43.97% | 57.94% | 47.84 | 581.67 ms |
+| Keep recording during gameplay pressure, reverse order | 94.62% | 96.90% | 94.83 | 75.22 ms |
+
+The retirement runs restarted the optional stream repeatedly. The longest gap in the first run ended at a second retirement, and the longest gap in the repeat followed a restart by two originals. The repeat also missed cutscene pose capture entirely and failed that harness check. It still completed gameplay and the late-load measurements. All four runs preserved every original's source guest tick and replayed all 6,071 controller polls with zero interpreter fallback. All 20,797 Windows audio packets contained signal and had zero reported discontinuities, timestamp errors or gaps above 2 ms.
+
+The pursuit preview keeps recording when the gameplay guard holds extra output. These measurements identify a pacing regression in the retirement policy and leave the work inside the long original-frame gaps unattributed.
+
+#### Delaying capture restarts after gameplay pressure
+
+A private Direct3D 11 preview tested a longer delay for gameplay capture that had already retired. The first retry waits at least 1.6 guest seconds. A quick recurrence can extend the delay to 3.2 seconds. Normal-speed, scene and worker readiness checks still apply before capture resumes. The native fixture exercises the delay cap and resets after a room change or save-state restore.
+
+Two opposite-order pairs used the same private runner, a hidden Direct3D feature-level 10.0 compositor at 119.88 Hz, Cubeb and the same 1.31-second CPU workload from the earlier test. Both policies retired optional capture only after the cutscene returned to gameplay.
+
+| Trial | Game speed over seven guest seconds of load and recovery | Submissions per wall second over seven guest seconds | Longest original-frame interval over seven guest seconds | Gameplay capture retirements |
+| --- | ---: | ---: | ---: | ---: |
+| Existing retry | 94.38% | 77.66 | 63.30 ms | 11 |
+| Bounded retry delay | 100.00% | 93.85 | 66.28 ms | 1 |
+| Bounded retry delay, reverse order | 99.91% | 95.34 | 75.23 ms | 1 |
+| Existing retry, reverse order | 98.43% | 97.45 | 67.95 ms | 1 |
+
+The delayed captures resumed after 1.60–1.62 guest seconds. The existing policy resumed after 0.80–0.85 seconds. All four replays rendered poses in the cutscene, retained every original's source guest tick, reproduced all 6,071 controller polls and shut down with zero interpreter fallback. All 20,799 Windows audio packets contained signal with zero reported discontinuities, timestamp errors or valid timestamp gaps above 2 ms. The delayed policy protected game speed in both pairs. The longest original-frame gap grew in both pairs, and the reverse-order trial submitted fewer images with the delay. It remains an opt-in preview pending visible pacing tests and wider backend coverage.
+
+#### Repeating the retry test with an OpenGL game renderer
+
+The private Windows runner repeated the two-core pursuit route with OpenGL producing the original images, CPU readback transferring them and one Direct3D 11 worker rendering extra poses. Both runs started from the shader caches produced by a separate warm-up replay. The two OpenGL cache files each matched across all three profiles after shutdown. The warm pair used Cubeb, the hidden 119.88 Hz target and the same 1.31 seconds of measured CPU contention as the Direct3D 11 pair.
+
+| Trial | Game speed over seven guest seconds of load and recovery | Submissions per wall second | 95th-percentile original-frame interval | Longest original-frame interval |
+| --- | ---: | ---: | ---: | ---: |
+| Bounded retry delay | 100.00% | 73.86 | 21.74 ms | 78.28 ms |
+| Existing retry | 99.76% | 89.64 | 28.62 ms | 126.36 ms |
+
+The delayed policy held the restarted streams for 1.60, 1.63 and 3.20 guest seconds, exercising the retry cap in gameplay. Its longest original-frame gap fell by 48.08 ms in this pair. It submitted 15.78 fewer images per wall second during the same interval. The delayed and existing policies returned to 99.99% and 99.82% game speed in the following three-guest-second sample. Both maximum gaps fell between stream transitions. Their cause remains open.
+
+The two warm runs kept all 5,953 originals at their source guest ticks and matched all 6,071 controller polls per run. Both rendered extra cutscene poses and shut down with zero interpreter fallback. All 10,399 Windows audio packets contained signal, with zero reported discontinuities, timestamp errors or valid timestamp gaps above 2 ms. This covers one warm-cache pair with an OpenGL producer. Physical older GPU testing and visible pacing remain open.
+
+#### Tracing the original-frame gaps on OpenGL
+
+Three warm-cache replays used the same two-core load with a bounded trace in the OpenGL producer. The trace followed each selected original through framebuffer lookup, staging copy, flush, map and publication. Guest ticks and original sequence numbers matched all 2,718 traced records to the source-frame CSV. The source CSV marks the original before the readback. The comparison therefore includes work finishing the previous original and the time before the next lookup.
+
+| Trial | Longest original-frame gap in the seven-guest-second window | Time before the next framebuffer lookup | Previous staging copy and flush | Guest interval |
+| --- | ---: | ---: | ---: | ---: |
+| Existing retry | 57.34 ms | 56.73 ms | 0.28 ms | 16.68 ms |
+| Bounded retry delay | 102.42 ms | 32.65 ms | 69.56 ms | 83.42 ms |
+| Existing retry with additional producer spans | 62.72 ms | 62.24 ms | 0.21 ms | 16.68 ms |
+
+Median staging copy time was 0.25–0.32 ms, and median flush time was 0.17–0.21 ms. The longest gap in the delayed run included an unusually long readback and several guest fields without a new original. The two existing-retry maxima accumulated before the next lookup. The additional producer trace covered 31.04 ms of a separate 57.10 ms gap inside an XFB copy from the game's graphics commands. Its measured spans covered 0.57 ms of the 62.72 ms gap. The probes establish several timing patterns and leave the longest pre-lookup waits unattributed.
+
+All three runs preserved all 9,076 originals at their source guest ticks and matched the 6,071 controller polls per run. Windows loopback reported zero discontinuities, timestamp errors or valid gaps above 2 ms across 15,599 audio packets. Every producer shut down normally with zero interpreter fallback. The comparison uses hidden output and timing probes on the local PC.
+
+The follow-up replay used the bounded retry policy and the same two-core OpenGL producer. It matched 912 selected originals and measured 420 consecutive intervals in the late gameplay window. It added video-thread CPU accounting and queue-drain spans on the emulation thread. A relink with identical executable code mapped the observed drain call site to `CoreTimingManager::Idle`.
+
+| Original-frame gap | Time before next lookup | Emulation thread waiting in idle synchronization | Video thread in FIFO drain loop |
+| ---: | ---: | ---: | ---: |
+| 58.64 ms | 52.31 ms | 49.20 ms | 49.16 ms |
+| 47.70 ms | 41.89 ms | 38.68 ms | 38.67 ms |
+| 42.67 ms | 41.99 ms | 5.18 ms | 5.15 ms |
+
+The thread spans overlap. The two longest original gaps in the table included extended idle synchronization. The FIFO drain scope includes command decoding and graphics work issued by the commands. The third gap remains largely unattributed. The replay preserved all 3,036 originals at their source ticks and submitted 992 extra renders. Windows loopback reported zero discontinuities in 5,200 packets. The runner shut down normally with zero ordinary interpreter fallback. These are hidden-output measurements on the local PC.
+
+#### Reducing FIFO status writes under OpenGL load
+
+Two opposite-order pairs compared the existing **Reduced writes (experimental)** setting with standard writes. They used the same private Windows runner, warm OpenGL shader caches, two cores, one Direct3D 11 pose worker and hidden 119.88 Hz output. In each run the load process received 1.31 CPU seconds. Both pairs matched all 420 original guest ticks in the seven-second load and recovery window.
+
+| Measurement | Standard first, standard → reduced | Reduced first, standard → reduced |
+| --- | ---: | ---: |
+| Game speed | 96.61% → 100.10% | 94.40% → 98.00% |
+| Submissions per wall second | 64.87 → 67.92 | 64.46 → 70.84 |
+| 95th-percentile original-frame gap | 24.39 → 22.60 ms | 26.13 → 23.99 ms |
+| Longest original-frame gap | 58.64 → 54.07 ms | 140.26 → 84.96 ms |
+| Median video-thread cycles before the next lookup | 19.28 → 17.24 million | 19.56 → 18.57 million |
+
+Median idle wait changed from 4.580 to 4.096 ms in the first pair and from 4.330 to 4.492 ms in reverse order. Original counts varied elsewhere in playback. Every run delivered its selected originals in order at their source ticks, shut down normally with zero ordinary interpreter fallback and produced Windows audio without discontinuities, timestamp errors or valid gaps above 2 ms across 20,797 packets. Visible pacing and performance on physical older hardware remain open.
+
+#### Testing Tower A at original cadence
+
+The dev.510 runner replayed the Tower A alarm checkpoint using the module compiled by its bundled setup tools. Four 1× offscreen OpenGL runs used warm shader caches, one logical processor on each of two i5-11400 cores and the original 486 MHz guest clock. Over 17.935 matched guest seconds, process CPU time per guest second fell from 1,370 to 1,226 ms in the first pair and from 1,361 to 1,178 ms in reverse order. All four held 99.31–100.13% sustained game speed and drew 59.77–59.83 new framebuffers per guest second. The maximum VBlank interval moved from 50.67 to 46.99 ms in the first pair and from 40.51 to 235.41 ms in reverse order. All runs used native execution with zero ordinary interpreter fallback and shut down normally.
+
+The archived replay had a 252.6 ms status-sampling interval with stationary guest and framebuffer counts. The process accumulated 62.5 ms of CPU time during that interval and the machine averaged 90.6% CPU use. The interval log stores durations, so exact alignment between that status sample and the 235.41 ms VBlank interval is unavailable.
+
+The same dev.510 build ran four more replays with Windows thread states sampled about every 2.55 ms. In the 17.584 matched guest seconds, reduced writes lowered process CPU time by 11.8–11.9% in the two run orders. The four replays reached 97.44–100.00% sustained game speed and 56.81–92.39 ms maximum VBlank intervals. The earlier 235.41 ms interval did not recur. These results leave its cause and performance on older physical hardware open.
+
+#### Holding extra poses after a host stall
+
+The shared preview scheduler now holds extra poses for an interval when elapsed host time exceeds expected guest time by more than the presentation reserve. An isolated late original still occupies its original slot. The separate speed guard controls whether sustained pressure retires the optional capture stream. Tests cover one- and two-pose scheduling, recovery on the following original, and a lower source cadence.
+
+Compiled replays of four archived OpenGL timestamp streams preserved every original slot at 119.88 and 165.003 Hz. Across 3,738 consecutive intervals at each target, the new rule marked seven intervals and removed 12 additional optional slots.
+
+A hidden native replay used the updated OpenGL producer and Direct3D 11 compositor on two available i5-11400 cores at 119.88 Hz. A single injected host delay produced a 197.50 ms source interval over 16.68 ms of guest time. The compositor held the optional pose for that interval and submitted an extra pose with the next original. The run submitted all 3,037 originals in order at their source ticks, rendered 1,940 extras overall, and shut down normally with zero ordinary interpreter fallback. All 5,199 loopback audio packets had valid timestamps and zero reported discontinuities. Monitor delivery and behavior on older physical hardware remain open.
+
+#### Restoring optional work after an isolated stall
+
+A host stall can explain the first slow timing window even after the original frames return to normal cadence. For the early two-pose reduction, the scheduler now tests that window again with its largest already-held delay removed. The sustained hold still uses the full elapsed host time, and the interval with the stall still holds both optional poses.
+
+Compiled comparisons used five earlier OpenGL pursuit traces, including the one with the injected gap. Each refresh profile kept all 15,160 original slots and every full-hold decision. The 143.856 Hz plan recovered 39 earlier-pose opportunities and the 165.003 Hz plan recovered 67. The 119.88 Hz one-pose plan matched the control exactly. The fixture also verifies that repeated slow windows trigger a full hold and that ongoing slowdown after a late frame still reduces the two-pose budget. These comparisons measure scheduling opportunities.
+
+Two hidden 165.003 Hz Windows pursuit runs used an OpenGL producer, a Direct3D 11 compositor and two pose workers on three i5-11400 cores. Both withheld optional renders during the injected 196.34–197.37 ms source gap and rendered extra poses with the following original. After a separate 210.27 ms source gap in the trial, the compositor submitted three earlier poses that the control schedule would have held on those same timestamps. The control and trial replays kept all 3,037 and 3,032 of their respective originals in source order, matched all 6,071 scripted controller polls per run, and shut down with zero ordinary interpreter fallback. The control workers each had one optional packet pending at shutdown. Windows loopback reported zero discontinuities, invalid timestamps or gaps over 2 ms in 5,200 audio packets per replay.
+
+#### Measuring recovery on the 165 Hz monitor
+
+The same preview ran guarded Windows Graphics Capture bursts in a 2,560 × 1,440 borderless window on the primary 165 Hz monitor. Each used two pose workers and kept the existing foreground window. Two runs used the injected stall and a bounded competing CPU workload. A separate game validation replay and other host activity continued during the measurements.
+
+| Profile | Captured submissions | Distinct picture changes/s | Original game speed | p95 capture gap | Longest gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Three cores with test load | 370 of 370 | 60.76 | 91.76% | 24.24 ms | 193.94 ms |
+| Six cores with test load | 314 of 314 | 51.29 | 85.56% | 30.30 ms | 200.00 ms |
+| Six cores without test load | 389 of 390 | 63.96 | 85.25% | 24.24 ms | 78.79 ms |
+
+Windows Graphics Capture saw both originals around the injected stall in both stress runs. In the three-core run, all 35 sampled extras differed from both adjacent original crops. The first extra after the stall reached the monitor 122 originals later. The sustained-speed guard held extras for 130 of the 335 sampled originals. It held extras throughout the six-core stress sample. Both complete replays preserved every original in source order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback. The three-core Windows audio run had two timestamp gaps above 2 ms. Both runs recorded zero audio discontinuities.
+
+In the six-core run with no injected stall or competing test load, all 78 sampled extras with both neighbors differed from both original crops. The guest ran at 101.62% of original speed in the two seconds before the burst, 84.76% while the window was visible, and 104.09% in the two seconds after it was hidden. The replay preserved all 3,030 originals and 6,071 controller polls, shut down with zero ordinary interpreter fallback, and recorded no Windows audio discontinuities or valid timestamp gaps over 2 ms.
+
+In 281 matched intervals outside the injected stall, the section before the next framebuffer fetch reached 27.03 ms at p95 in the three-core visible run and 25.96 ms in the six-core run. The earlier hidden replay measured 18.84 ms in that section. The two visible compositor runs measured 0.93 and 1.30 ms at p95 inside the original-frame `Present` call. The source delays remain a blocker for stable high-refresh gameplay under load. The measurements also need repeats with controlled background activity before drawing a conclusion about core count.
+
+The desktop activity guard kept the first capture-disabled replay hidden. Across the same 4.72 guest seconds, the hidden run sustained 100.28% of original game speed and measured a 22.13 ms p95 source interval. The visible run with Windows Graphics Capture reached 83.61% and 28.05 ms over that interval.
+
+A repeat on six available cores opened the same borderless window for 6.50 seconds with Windows Graphics Capture, the injected stall and the CPU test load disabled. The compositor submitted 356 originals and 41 optional renders, and Direct3D reported 395 display timing events. Guest speed measured 88.36% before the burst, 91.80% during it and 93.97% afterward. Of 357 originals published during the burst, 180 were in a sustained-speed hold. Across a matched section of the two capture and capture-disabled traces, p95 time before the framebuffer fetch was 26.43 and 25.19 ms, respectively. In the capture-disabled run's longest interval in that section, 82.01 of 82.66 ms elapsed before the fetch. The replay preserved all 3,033 originals and 6,071 controller polls, with zero ordinary interpreter fallback and zero Windows audio discontinuities or valid timestamp gaps over 2 ms. Slowdown still occurred with capture disabled. Variation before the window opened limits the comparison of the two visible runs.
+
+A second capture-disabled replay made all 12 logical processors available and recorded the graphics FIFO timings. The 6.51-second burst held 96.69% of original game speed. The compositor submitted 376 originals and 38 extra renders, and Direct3D reported 410 display timing events. In 284 matched source intervals, p95 time before the next framebuffer fetch was 23.95 ms. In the worst 59.23 ms interval, 57.37 ms elapsed before the fetch. The video thread spent 45.49 ms decoding graphics commands while the emulation thread spent 45.49 ms waiting for the FIFO to drain. These spans overlapped. All 3,031 originals and 6,071 controller polls matched, and the replay shut down with zero ordinary interpreter fallback and zero Windows audio discontinuities or valid timestamp gaps over 2 ms.
+
+#### Measuring graphics command cost inside the FIFO
+
+A private command-level probe replayed the same visible 165.003 Hz pursuit on OpenGL with two pose workers and all 12 logical processors. Across 284 matched original intervals after the cutscene, it recorded 8.93 million command callbacks, including 4.47 million ordinary BP register writes and 1.02 million indexed transform loads. Median costs per original were 1.11 ms for ordinary BP writes, 1.19 ms for indexed transforms, 0.76 ms for loading vertices and 0.02 ms for copies from the embedded framebuffer to textures. Display lists took 4.24 ms at the median, including their nested commands. The trace preserved all 3,038 originals and 6,071 controller polls, and reported zero ordinary interpreter fallback and zero Windows audio discontinuities or valid timestamp gaps over 2 ms. The added command timers contribute to these timings.
+
+The runtime now performs the existing unchanged-write check before acquiring the rendering managers needed for a BP update. It still resets the consumed register mask and preserves all 11 side-effect exceptions, including framebuffer copies and interrupt tokens. With the same native probe and visible OpenGL profile, one paired comparison matched the BP command count in all 284 sampled intervals. The median BP cost fell from 1.107 to 0.941 ms per original, and the p95 fell from 1.628 to 1.532 ms. The updated run spent less time in BP writes in 203 intervals. All 3,029 common original picture checksums and the 6,071 scripted controller polls matched. Both replays shut down normally with zero ordinary interpreter fallback. These timings cover the instrumented register-write scope. Repeatability across graphics backends and the effect on sustained high-refresh output remain open.
+
+#### Finding the draw work behind indexed transforms
+
+Three private probes sampled the same post-cutscene OpenGL pursuit at 165.003 Hz. Across 4.73 guest seconds, each recorded 1,013,574 transform loads. The transfers contained nine or twelve words, 915,252 changed transform memory, and none entered the indexed snapshot callback during the trace window.
+
+The split probe sampled one load per 127. Flushing pending graphics draws accounted for 60.7% of sampled time, and marking transform state dirty accounted for 10.0%. The follow-up found 6,365 empty flushes and 867 with pending work in the sampled loads that changed memory. In the 867 pending draws, looking up textures and preparing their sampler state took 1.144 ms in total. Draw submission took 0.344 ms, and the pipeline step took 0.226 ms. The texture interval includes checking and retrieving the bound textures as well as calculating sampler state.
+
+Each probe matched all 3,029 shared original picture checksums against the previous replay and preserved all 6,071 controller polls. All three shut down normally with zero ordinary interpreter fallback, zero Windows audio discontinuities, and zero valid timestamp gaps over 2 ms. The trace timings include diagnostic overhead and apply to this checkpoint. Texture reuse and memory validation in pending draws are the next paths to measure.
+
+#### Separating texture data checks from sampler preparation
+
+The follow-up 165.003 Hz OpenGL replay sampled 3,468 texture loads across the same 867 pending draws. The cache reused 921 resident TMEM entries, verified 1,858 bound entries by rehashing them and made 689 full lookups. No entries required linked-asset reloads. Texture loading took 1.224 ms across the sample, including 0.602 ms for rehashing and 0.437 ms for full lookups. Preparing the 3,468 samplers took 0.122 ms.
+
+All 284 original images in the measured window matched the earlier replay. Outside it, one of the 3,028 shared original picture checksums differed during startup. The run preserved all 4,535 source originals in order and matched all 6,071 controller polls. It shut down normally with zero ordinary interpreter fallback, zero Windows audio discontinuities and zero valid timestamp gaps over 2 ms.
+
+Two alternate sample-stride calculations and an indexed CRC loop matched 156,842 hash outputs each in native Windows comparisons. The two stride changes increased median CRC time with the default 128 samples. The indexed loop took about the same time at 128 samples and increased the cost of full CRC hashing. These trials establish the cost of checking unchanged texture data and the limits of arithmetic changes. The private timings include diagnostic overhead.
+
+#### Copying indexed transforms of known sizes
+
+A private build gives the compiler fixed-length copies for the nine- and twelve-word transfers seen in the pursuit trace. It keeps the first-difference check, flushes pending draws and invalidates the same range before copying from guest memory. Other transfer sizes still use the runtime-length loop.
+
+The compiled Windows fixture checked 2,097,152 copies per implementation with transfer sizes from one to sixteen words, varied source and destination alignment, and guard words around the destination. The fixed-length and explicit SSE2 trial both matched the previous result in every case. Each timed batch copied 8,388,608 matrices. The fixed-length version took a median of 30.01 ms against 50.98 ms at the normal compiler dispatch tier. With the fixture's compiler dispatch limited to SSE2, it took 57.53 ms against 75.17 ms. The runtime disassembly showed the compiler selecting a guarded byte shuffle for twelve words and retaining the scalar instructions on the lower tier.
+
+Two opposite-order pairs each replayed the Ocelot introduction at 1× Direct3D 11 and the Tower A alarm at 3× OpenGL with two physical i5-11400 cores available. Ocelot process CPU time per common guest second fell by 4.59% and 2.47%. The longest vertical blank interval grew in both orders, and the guest ran slower with the trial in the reverse order. Tower A CPU cost changed by +0.98% and −20.95%. The trial reached 99.80–101.27% original speed in the common Tower A interval. Concurrent graphics QA limits attribution of the pacing changes.
+
+All eight runs used the 486 MHz guest clock, selected approximately 59.8 new framebuffers per guest second and shut down with zero ordinary interpreter fallback. The aligned guest audio matched byte for byte in both Ocelot pairs over 9.14–11.10 seconds and both Tower A pairs over 11.53–14.05 seconds. Windows loopback reported zero discontinuity flags or invalid timestamps. It recorded 21 valid gaps over 2 ms across the OpenGL runs and zero in the Direct3D 11 runs.
+
+Two 2× pursuit replays sent identical command packets and the same midpoint to two Direct3D 11 feature-level 10.0 workers. The OpenGL producer and hidden 119.88 Hz schedule stayed the same. The trial changed only the copy loop in one worker, with the assignment reversed between replays.
+
+| Trial worker | Matching command packets | Matching common pose images | Median replay time change on matched pictures | Median replay thread cycle change on matched pictures |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 2,457 | 2,049 | −430 µs | +1.12% |
+| First | 2,502 | 1,759 | +75 µs | −0.71% |
+
+Both replays preserved every original image's source tick and submission order, matched all 6,071 input polls, drained both final command streams and shut down with zero ordinary interpreter fallback. They submitted 1,876 and 1,219 extra scene renders overall. Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms across 8,798 packets. Whole-packet replay time and cycles varied by worker assignment. The fixed-length path remains private pending a repeatable pacing gain. Physical older hardware and visible display delivery remain open.
+
+#### Reserving CPU cores for the game at 165 Hz
+
+Two opposite-order Windows pairs used the same OpenGL game producer, two Direct3D 11 pose workers and hidden 165.003 Hz compositor. The shared layout let every process use one logical processor on each of the six physical i5-11400 cores. The reserved layout gave three of those processors to the game, one to each pose worker and one to the compositor and audio collector. Windows reported the assigned affinity for the launcher, native runner, both workers, compositor and loopback process. The replays used the same priorities and ran without an injected stall or a scheduled test workload. Separate local graphics QA ran concurrently.
+
+| Layout and run order | Cutscene game speed | Cutscene submissions per source wall second | Post-cutscene game speed | Post-cutscene submissions per source wall second |
+| --- | ---: | ---: | ---: | ---: |
+| Shared, first | 97.93% | 122.19 | 97.75% | 108.48 |
+| Reserved, second | 98.26% | 127.12 | 99.51% | 71.69 |
+| Reserved, first | 98.39% | 128.56 | 98.72% | 78.73 |
+| Shared, second | 92.88% | 112.87 | 92.11% | 62.31 |
+
+The samples covered 16.97 common guest seconds in the cutscene and 9.99 after the return to gameplay. Reserving cores improved cutscene throughput in both orders. After the cutscene, source intervals at p95 were 19.77–20.00 ms with reserved cores and 19.77–24.37 ms with shared cores. Post-cutscene throughput varied in both layouts. The reserved runs repeatedly retired and reopened the capture stream after the return. Windows affinity remains a private benchmark setting.
+
+All 6,056 common original pictures in the two comparisons matched byte for byte at shared guest ticks. Every replay preserved its original submissions and matched all 6,071 input polls. All four shut down with zero ordinary interpreter fallback. Windows loopback recorded 20,797 signal packets with zero discontinuities, invalid timestamps or valid gaps over 2 ms. These counts measure hidden compositor submissions on the local hardware.
+
+#### Keeping capture active during the gameplay speed guard
+
+Two follow-up runs kept recording when the speed guard held optional output after the cutscene. Both used the reserved-core layout. The cutscene behavior, restore rules and compositor speed guard stayed active. An intervening control used the existing policy that retires and reopens the recorder after gameplay pressure.
+
+| Recorder policy | Original speed after the cutscene | Extra renders in 9.99 guest seconds | Originals under a sustained hold |
+| --- | ---: | ---: | ---: |
+| Keep recording, first | 71.72% | 0 | 600 of 600 |
+| Retire and reopen | 99.81% | 80 | 140 of 600 |
+| Keep recording, repeat | 89.27% | 94 | 535 of 599 |
+
+The first run completed native execution and then failed the harness's optional-render checkpoint because it produced no extra scene renders after the return. All three kept the original clock and source submission order, matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. The first run matched all 3,026 common original pictures against the control, and the repeat matched 2,989 of 3,029. Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms. Continuous recording left the game substantially below its original speed even while the compositor held extras. The preview keeps the recorder retirement policy in this profile.
+
+#### Measuring the reserved layout on the primary display
+
+The existing recorder policy and reserved layout ran one guarded borderless burst on the 2,560 × 1,440 primary 165 Hz display. Windows Graphics Capture saw all 423 submissions over 6.21 seconds, including 76 extra scene renders. Every extra image differed from both adjacent originals. It measured 67.93 distinct picture changes per second at 92.92% original game speed. The p95 display interval was 24.24 ms and the longest was 60.61 ms. The test window preserved the prior foreground window.
+
+Across 363 matched original-frame intervals during the burst, time before the next framebuffer fetch was 24.80 ms at p95. In the longest sampled source interval, 60.60 of 61.43 ms elapsed between the previous capture finishing and the next framebuffer fetch, while the guest advanced one 16.68 ms field. This timing places most of that delay upstream of the new framebuffer fetch. The complete replay preserved all 3,035 originals at their source ticks, matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. Repeatable full-speed 165 Hz delivery and physical older hardware coverage remain open.
+
+#### Isolating the cost of recording graphics commands
+
+Five hidden Windows pursuit replays used the same OpenGL producer, 486 MHz game clock, reserved CPU layout and 165.003 Hz Direct3D 11 compositor. The full preview used two pose workers. The command-only preview used two readers on the same cores that validated packet headers and drained the shared ring without creating a renderer. An original-frame control disabled recording and both workers. All three configurations used the same input replay and original-frame path. Both recording configurations kept the recorder active during sustained gameplay pressure while leaving the cutscene retry policy and compositor speed guard active.
+
+| Run order | Game speed in 16.97 cutscene guest seconds | Game speed in 9.99 post-cutscene guest seconds | Post-cutscene original-frame gap at p95 | Post-cutscene extra renders |
+| --- | ---: | ---: | ---: | ---: |
+| Command-only preview | 99.17% | 93.57% | 21.84 ms | 0 |
+| Full preview | 98.23% | 90.51% | 23.95 ms | 0 |
+| Original-frame control | 100.00% | 100.00% | 17.76 ms | 0 |
+| Full preview repeat | 97.05% | 58.36% | 76.62 ms | 12 |
+| Command-only preview repeat | 98.98% | 97.37% | 20.35 ms | 0 |
+
+In the two command-only runs, each reader received the same 2,550–2,551 packets and about 2,035 MiB of shared payload per replay. The stream that opened after the cutscene accounted for about 1,357 MiB of that payload. Original game speed fell in both orders even with supplemental rendering disabled. The full preview slowed further and varied more between runs. These comparisons isolate the retained recording and ring-traffic path as a contributor. They leave the relative costs of recording, memory traffic and reader scheduling unresolved.
+
+In a later 15.20 guest seconds with 909 shared framebuffer intervals, the time before the next fetch was 17.24 ms at p95 in the original-frame control, 19.18–19.53 ms in the command-only runs and 19.52–19.62 ms in the full preview. The time from fetch to publication stayed at or below 2.22 ms at p95 in all five. This trace covers the later part of gameplay and misses much of the slowest post-cutscene interval in the full preview repeat.
+
+All replays preserved their 15,164 original submissions in source order and matched all 6,071 controller polls per run. Against the original-frame control, 12,112 of 12,115 original pictures matched at shared guest ticks. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms across 25,997 packets. All five shut down with zero ordinary interpreter fallback. The preview retains the gameplay pressure retirement policy. Visible high-refresh delivery and older hardware coverage still require separate validation.
+
+#### Sampling recorder callbacks after the pursuit cutscene
+
+A sixth replay kept both command readers and sampled about one in 256 recorder callbacks during guest seconds 3–7 and 10–14 after gameplay resumed. It also timed all 240 frame handoffs in each window, from the video thread's final command-buffer flush through its queue handoff and frame cleanup. Each window saw about 1.42 million primitive callbacks and 7.72–7.75 million vertex-memory requests. Those requests covered about 10,300 MiB per window, including repeated requests. Scaling the sample mean by call count put the inclusive primitive callbacks at about 2.0 billion elapsed counter ticks per window and their vertex-memory path at about 1.5–1.6 billion. The fully measured video-thread handoffs took 15.3–16.1 million ticks per window. The primitive and vertex scopes overlap, and the worker's asynchronous packet resolution and publication are outside the handoff scope. These timings point to checking the vertex-range reuse path before changing the frame queue.
+
+The instrumented replay ran at 80.07% and 81.64% original game speed in the two windows. The counter includes probe overhead and thread interruptions. The replay preserved all 3,038 originals in source order and matched 3,020 of 3,030 original pictures at shared guest ticks against the original-frame control. Both readers drained 2,503 packets. All 6,071 controller polls matched, and shutdown recorded zero ordinary interpreter fallback. Windows loopback recorded 5,199 signal packets with zero discontinuities, invalid timestamps or gaps over 2 ms.
+
+#### Comparing cached vertex checks at 165 Hz
+
+Two opposite-order pairs compared the original protected-page check with the existing cache of writable parts of a vertex range. They used the same archived OpenGL producer, original 486 MHz guest clock, reserved cores and hidden 165.003 Hz Direct3D 11 compositor. Both command readers stayed active without pose rendering. The trial enabled the existing range-plan option specifically for vertex memory.
+
+| Run order | Cutscene game speed | Longest cutscene source gap | Post-cutscene game speed | Post-cutscene source gap at p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Protected-page check, first | 98.85% | 69.15 ms | 96.06% | 19.69 ms |
+| Cached range plan, second | 98.33% | 97.34 ms | 97.69% | 19.27 ms |
+| Cached range plan, first | 97.57% | 128.16 ms | 96.60% | 19.89 ms |
+| Protected-page check, second | 96.84% | 88.24 ms | 96.17% | 19.84 ms |
+
+The trial improved game speed by 0.43–1.63 percentage points over 9.99 post-cutscene guest seconds. The longest original-frame gap grew in both comparisons over the 16.97 cutscene guest seconds. The original picture checksums matched for all 1,200 frames in the measured post-cutscene windows and 6,019 of 6,054 pictures overall at shared guest ticks. Thirty-four differences occurred after the measured gameplay window in the first pair. Every run preserved original submission order and matched all 6,071 controller polls with zero ordinary interpreter fallback or Windows loopback discontinuities. The range-plan option stays experimental pending a pacing improvement that also preserves cutscene delivery.
+
+#### Reusing only confirmed protected vertex ranges
+
+A separate private build cached successful results from the existing protected-page check. It reused a result only for the same memory range, shadow buffer and write-tracking epoch. Writes to tracked pages, changes to their shadow data and mapping changes invalidate the epoch before protected memory becomes writable. A cache miss still uses the original page check and exact byte comparison when needed. The same build ran with reuse off and on in opposite orders. In the second pair, one of the two command readers also hashed the serialized command and memory-update bytes in both runs.
+
+| Run order | Cutscene game speed | Longest cutscene source gap | Post-cutscene game speed | Post-cutscene source gap at p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Reuse off, first | 98.24% | 77.86 ms | 94.11% | 20.95 ms |
+| Reuse on, second | 97.77% | 72.85 ms | 92.39% | 20.82 ms |
+| Reuse on with packet hashing, first | 98.10% | 80.54 ms | 89.57% | 21.54 ms |
+| Reuse off with packet hashing, second | 97.93% | 96.71 ms | 95.05% | 20.32 ms |
+
+All 1,541 command packets at shared gameplay ticks after the cutscene matched by SHA-256, excluding the stream bootstrap and packet host timestamps. The hashed pair also matched all 1,555 shared post-cutscene original pictures. Its cutscene matched 762 of 1,015 original pictures at shared guest ticks. In the pair without hashing, the picture comparisons matched 585 of 599 inside the measured gameplay window. These runs leave the cause of the original picture differences unresolved. Both comparisons showed slower gameplay speed with this cache. The private preview keeps the existing protected-page check.
+
+A separate audit forced a same-value write through a protected fastmem alias and confirmed that the tracker recorded the resulting write fault. It rechecked at least 5,242,880 cache hits against the original page check in the same epoch with zero mismatches. Across the four comparative runs and the audit, the compositor preserved every original in order, the game matched all 6,071 controller polls per replay, and shutdown recorded zero ordinary interpreter fallback. Windows process loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. These were hidden command-capture replays on the i5-11400 and RTX 3060 Ti.
+
+#### Batching immediate vertex reads by primitive
+
+A private recorder build reads the current graphics registers once per primitive and walks the cached indexed-component layout directly. Each component still scans its own indices and calls the existing recorder with the same range and update order. This uses the same loop as the preview's batched reads from frame-boundary snapshots. The trial applies to immediate vertex reads with narrow ranges and a cached layout. Sparse ranges, display-list bounds reuse and the full capture profiler use the existing component path.
+
+Two opposite-order pairs used the same OpenGL executable, clocks and reserved CPU layout at a hidden 165.003 Hz target. Both command-ring readers drained the recording without drawing extra scenes. In the second pair, one reader also hashed each serialized packet. A separate game instance overlapped part of the test series, so small timing differences include changes in host load.
+
+| Run order | Cutscene game speed | Longest cutscene source gap | Post-cutscene game speed | Longest post-cutscene source gap |
+| --- | ---: | ---: | ---: | ---: |
+| Per component, first | 98.58% | 68.48 ms | 95.76% | 27.64 ms |
+| Per primitive, second | 99.09% | 66.72 ms | 96.70% | 42.94 ms |
+| Per primitive with packet hashing, first | 98.09% | 81.35 ms | 92.97% | 52.34 ms |
+| Per component with packet hashing, second | 95.12% | 117.34 ms | 94.48% | 26.11 ms |
+
+A compiled fixture ran the recorder's trial loop against an independent scalar range generator. All 451,070 emitted ranges matched across 100,064 layouts, including both index widths, empty and all-sentinel inputs, unaligned buffers, and 65,535-vertex primitives. The live comparisons matched all 2,034 cutscene and 3,100 post-cutscene original picture checksums at shared ticks. One earlier picture differed in the first pair. The hashed pair matched 1,534 of 1,536 shared post-cutscene packets after excluding packet timestamps and the stream bootstrap. Both differences fell within 0.41 guest seconds of gameplay resuming. The streams reopened seven fields apart, so the replay leaves the cause of these differences unresolved.
+
+The cutscene sample lasted 16.97 guest seconds, and the gameplay sample lasted 9.99 guest seconds. The trial improved cutscene speed and shortened the worst cutscene frame gap in both orders. Gameplay speed changed in opposite directions, and the longest gameplay gap increased in both. The four replays each matched all 6,071 controller polls, submitted their originals in source order and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The private preview keeps per-component recording for immediate reads while the frame-gap regressions remain open.
+
+#### Checking protected vertex ranges before recording
+
+A private build moved the existing protected-page check ahead of the larger memory-recording routine. This reused the same page tracker for eligible live main-memory vertex ranges. After a failed check, the recorder continued with the existing exact comparison and update logic. Deferred reads, snapshots, dynamic updates and alternate range checks used the existing path.
+
+Two opposite-order pairs ran the same OpenGL executable with reserved cores, a hidden 165.003 Hz Direct3D 11 compositor, and two command readers. The second pair hashed the serialized packets in one reader. A separate native game process overlapped both pairs and limits attribution of timing differences.
+
+| Run order | Cutscene game speed | Cutscene source gap at p95 | Post-cutscene game speed | Post-cutscene source gap at p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Standard check, first | 93.72% | 42.91 ms | 75.93% | 26.50 ms |
+| Early check, second | 93.45% | 32.54 ms | 75.22% | 26.26 ms |
+| Early check with packet hashing, first | 97.31% | 33.11 ms | 76.10% | 26.05 ms |
+| Standard check with packet hashing, second | 93.46% | 38.94 ms | 80.02% | 25.03 ms |
+
+The sample covers 16.97 cutscene guest seconds and 9.99 guest seconds after gameplay resumed. The early check shortened the p95 cutscene source gap in both orders and lowered post-cutscene game speed by 0.72 and 3.92 percentage points. Both pairs matched all 3,085 shared gameplay pictures after the return and 1,968 of 2,032 shared cutscene pictures. The hashed pair matched 1,528 of 1,530 shared post-cutscene command packets, excluding stream bootstraps and packet host timestamps. The two differences occurred within 0.41 guest seconds of the return. The effect of the staggered stream restarts on those packets remains unresolved.
+
+A fifth replay used the unmodified archived recorder executable. It reached 83.13% of original speed after the return under overlapping host load. It matched all 1,017 shared cutscene pictures against the hashed early-check run and matched 970 of 1,016 against the hashed standard-check run. The cutscene picture differences also occurred between the controls.
+
+All five replays used the original 486 MHz guest clock, preserved submission order, replayed all 6,071 controller polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The preview keeps the existing vertex check. The recorder's synchronization and shared-memory publication costs still need separate measurements.
+
+#### Timing shared packet publication and vertex locking
+
+The private OpenGL producer recorded two hidden pursuit replays at 165.003 Hz with the original 486 MHz guest clock and reserved cores. One replay used readers that drain commands. The other used two Direct3D 11 pose renderers. The profiler recorded the elapsed writer stages for immediate packets and sampled about one in 2,048 calls to the protected-page lock. These timings include profiling overhead and thread interruptions.
+
+| Readers | Post-return packets, excluding bootstraps | Payload | Packet copy and encoding at p95 | Total writer time waiting for a free slot |
+| --- | ---: | ---: | ---: | ---: |
+| Drain commands | 1,543 | 1,348.2 MiB | 164.9 µs | 0.60 ms |
+| Render poses | 1,541 | 1,346.5 MiB | 156.0 µs | 0.60 ms |
+
+The longest slot wait was 9 µs with command readers and 1 µs with pose renderers. After the cutscene, game speed reached 82.29% and 82.55% in the earlier 9.99-guest-second comparison window. Both replays kept the recorder active throughout gameplay pressure. The pose renderers submitted 1,295 extra renders over the full replay and held extras after the return.
+
+The video thread reached the vertex lock 2,702,538 and 2,726,676 times in the two four-guest-second windows after the return, with identical call counts in both runs. Across the four windows, sampled acquisition averaged 119–140 elapsed TSC ticks. The code inside the lock and its release averaged 112–180. The writer's free-slot checks accounted for little elapsed time in this profile. The repeated vertex checks are on the video thread's path to the next original frame.
+
+The first profiling attempt exceeded the command-only readers' 12-second progress timeout while they were waiting for a replacement stream to receive its first packet. Both readers exited, and the writer subsequently stopped on a full ring. The readers now wait for that first packet while watching for producer exit or a terminal stream. Packet arrivals still start the progress deadline. A compiled Windows fixture gave the old and updated readers the same first packet after 12.8 seconds. The old reader exited at its timeout and the updated reader drained the packet. The corrected pursuit run drained 2,466 packets in both readers. The supervised pose renderers already wait for the first scene through the producer lifecycle.
+
+#### Comparing small vertex ranges directly
+
+One exploratory pair raised the minimum range for protected-page tracking from 128 to 512 bytes. Ranges below the new minimum used the existing exact byte comparison. Both runs used the same instrumented producer and one packet-hashing reader under the hidden 165.003 Hz command-only schedule.
+
+| Minimum protected range | Calls to the vertex lock in each four-second gameplay window | Post-return game speed | Cutscene source gap at p95 |
+| --- | ---: | ---: | ---: |
+| 128 bytes | 2,702,538 and 2,726,676 | 95.80% | 26.46 ms |
+| 512 bytes | 1,817,249 in both | 96.78% | 35.02 ms |
+
+The trial removed 32.8–33.4% of the lock acquisitions. Both runs matched all 1,017 shared cutscene original pictures and all 600 originals in the 9.99-second gameplay sample. Later gameplay matched 730 of 766 originals. Only 1,273 of 1,532 shared post-cutscene command packets matched by SHA-256 after excluding packet host timestamps and stream bootstraps. Staggered stream openings and later picture differences limit attribution. The preview keeps the 128-byte minimum. Packet equivalence and cutscene pacing need to hold before adopting a higher threshold.
+
+The two profiling runs and the two small-range replays kept original submission order, the 486 MHz guest clock, and all 6,071 controller polls. All four exited with zero ordinary interpreter fallback and no Windows loopback discontinuities, invalid timestamps, or valid gaps over 2 ms.
+
+#### Reusing verified pages across vertex ranges
+
+The private recorder now tests a thread-local bitset of protected pages. A successful check under the write-tracker lock records every page covered by the request. Other vertex ranges can reuse the check if all their pages are marked and the write-tracker epoch and shadow buffer still match. A write fault, shadow invalidation or mapping transition clears the proof on the next lookup. Unverified ranges use the existing locked check and exact comparison.
+
+A compiled Windows fixture compared 268,355 range checks with a scalar reference, including unaligned endpoints, spans crossing a bitset word, and reset and full-memory checks. A native audit then forced writes through a protected fastmem alias and verified at least 18,874,368 positive lookups through the reference check. It observed the write probe on 5 capture stops and recorded no same-epoch mismatches.
+
+In the first hidden 165.003 Hz pair, two readers drained and hashed command packets without drawing poses. Post-cutscene game speed rose from 74.42% to 91.73% across the same 9.99 guest seconds. The p95 original-frame gap fell from 26.65 to 21.46 ms. The pair matched all 1,553 shared post-cutscene original images and 1,545 of 1,546 shared command packets. The single packet difference occurred about 0.10 guest seconds after the return, near the replacement stream opening. Additional game processes were active during the comparison.
+
+In reverse order, post-cutscene game speed rose from 92.97% to 94.09%. Game-process CPU time fell from 1.480 to 1.443 CPU seconds per guest second. Other measured game processes used at least 9.42–9.53 CPU seconds during those windows. The p95 original gap moved from 20.69 to 20.84 ms and the worst gap grew from 27.45 to 31.93 ms. That pair matched 1,282 of 1,538 shared post-cutscene command packets. The two standard replays matched 701 of 1,545 shared packets, and the two reuse replays matched 923 of 1,539. The original image differences also occurred in the same-mode comparisons. These runs show the CPU cost change and leave cross-run packet determinism open.
+
+A full hidden pair then rendered poses with two Direct3D 11 workers. It used the same 165.003 Hz target and enabled the existing capture retirement and recovery rules.
+
+| Page check | Cutscene submissions per wall second | Post-cutscene game speed | Post-cutscene extra renders | Post-cutscene submissions per wall second |
+| --- | ---: | ---: | ---: | ---: |
+| Reuse | 126.06 | 78.16% | 75 | 52.72 |
+| Standard | 123.16 | 98.00% | 92 | 67.76 |
+
+The full pair matched all 3,033 shared original pictures. Across 455 shared post-cutscene intervals when both capture streams were inactive, the reuse run measured 81.33% game speed and the standard run measured 103.61%. Slower game progress persisted outside the recorder's active windows. The page reuse path stays experimental pending a repeatable gain with pose rendering active.
+
+All seven pursuit replays kept the 486 MHz guest clock and the original submission order, matched all 6,071 input polls per replay, and shut down with zero ordinary interpreter fallback. Windows process loopback recorded zero discontinuities, invalid timestamps or valid timestamp gaps over 2 ms. The compositor ran hidden on the local i5-11400 and RTX 3060 Ti.
+
+#### Measuring pose-worker activity after retirement
+
+The hidden 165.003 Hz preview sampled process CPU time and Windows GPU Engine running time about four times per second. In the post-cutscene window, the two pose workers together used 0.636 CPU seconds and 0.064 3D engine seconds per wall second while recording was active. In samples outside recording and the first 750 ms after retirement, the same workers used 0.030 CPU seconds per wall second and recorded zero 3D engine time. An original-frame-only replay reached 100.01% game speed in that window, and the full preview reached 99.65% with 167 extra scene renders. The measurements put most worker activity inside the active stream. [Windows GPU counter collection](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhgetrawcounterarrayw)
+
+One midpoint worker on the same core layout and 165.003 Hz schedule reached 99.80% game speed after the return. It supplied 65.42 compositor submissions per wall second, compared with 76.38 for two workers. In the cutscene, one worker supplied 95.46 submissions per wall second and two supplied 127.15. Total pose-worker CPU time after the return was 0.062 CPU seconds per wall second with one worker and 0.182 with two. The preview rearmed at different times, so the CPU comparison includes the number of frames sent to each worker.
+
+#### Resuming poses after a delayed stream replacement
+
+The worker used an eight-second deadline to wait for a replacement stream. The test supervisor delayed the first eligible replacement during post-cutscene gameplay by 10.25 wall seconds. Both reference workers exited waiting for their replacement. The game still submitted all 3,032 original frames in order and finished the replay.
+
+The trial supervisor publishes the ready marker after reserving the new stream, then signals a manual-reset event for that stream. Both workers can wait on the same event and still respond to producer or supervisor exit. An unsupervised worker retains its bounded wait. In the delayed native replay, the replacement was published after 10.285 seconds. Both workers resumed with their original process IDs and submitted 157 more poses at or after the replacement stream opened. Both replays matched all shared original picture checksums. [Windows manual-reset events](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventa)
+
+Over about 5.8 sampled wall seconds within the deliberate wait, the reference workers used 0.484 combined CPU seconds and the trial used 0.281. Neither recorded any 3D engine time during that interval. The delay occurred at different post-cutscene stream boundaries in the two runs. All runs used the 486 MHz guest clock, replayed all 6,071 input polls and shut down with native dispatch and zero ordinary interpreter fallback.
+
+The Windows readiness fixture checked that the replacement event wakes both readers, stays scoped to its stream, and yields to shutdown when both events are signaled. A worker rebuilt against that checked-in helper recovered a second delayed replacement after 10.268 seconds and submitted 161 more poses after the stream opened. It preserved all 3,038 originals in order, matched all 3,032 original picture checksums shared with the reference, and replayed all 6,071 input polls. It reached 85.15% original game speed in the post-cutscene sample. Sustained post-cutscene pacing remains open.
+
+#### Checking why pursuit capture retires under pressure
+
+Replaying the original frame timestamps from four hidden 165.003 Hz OpenGL pursuit runs reproduced all 67 logged speed-guard transitions. Each of the 33 pressure retirements followed two slow windows. Removing the excess time from the largest interval that exceeded the 40 ms presentation reserve still left all 66 triggering windows below 93% original speed. The guard stays in place for these sustained slowdowns.
+
+#### Scanning indexed vertex bounds without a per-index sentinel check
+
+A private recorder trial found the minimum and maximum in one scan for primitives of at least eight vertices. It returned the existing empty bounds for all-sentinel inputs and used the existing scan when valid indices and skip sentinels occurred together. A compiled fixture matched the existing bounds for 20,000 layouts with 8-bit and big-endian 16-bit indices, including unaligned data, zero vertices, mixed and all-sentinel inputs, and 65,535-vertex draws. A live audit compared at least 2,097,152 16-bit ranges against the existing implementation without a mismatch.
+
+The Windows trial used the same OpenGL producer executable, reserved cores, two Direct3D 11 feature-level 10.0 workers, and hidden 165.003 Hz compositor. The comparison spans 16.97 guest seconds in the cutscene and 9.99 guest seconds after the return.
+
+| Scan mode | Cutscene game speed | Cutscene submissions per wall second | Post-return game speed | Post-return extra renders |
+| --- | ---: | ---: | ---: | ---: |
+| Existing scan | 93.27% | 99.06 | 93.00% | 88 |
+| Trial scan | 89.88% | 99.43 | 90.08% | 0 |
+| Trial with bounds audit | 91.71% | 101.34 | 100.33% | 69 |
+| Existing scan repeat | 84.52% | 46.13 | 89.20% | 0 |
+
+The repeat missed the harness's cutscene extra-render target because its first capture opened after the return. All four runs retained their original frames at source ticks, completed all 6,071 input polls, and shut down with zero ordinary interpreter fallback. Windows loopback had no discontinuities, invalid timestamps or valid gaps over 2 ms. All 1,017 shared cutscene original picture checksums matched. The first control diverged later in gameplay. The candidate, audit and repeat control matched at all 600 sampled gameplay ticks and 773 later ticks. The two controls varied in performance and image checksums. The scan stays private while a repeatable pacing improvement remains unverified.
+
+#### Measuring original-only pacing with the native Windows power policy
+
+Two hidden OpenGL pursuit replays delivered only original frames to the 165.003 Hz compositor. Command recording and pose workers were disabled. Windows reported that the runner had already opted out of execution-speed throttling and timer-resolution throttling. Reasserting the execution-speed policy in the second replay left both reported settings unchanged. The pinned runtime requests both opt-outs when it increases timer resolution. [Windows process power policy](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation)
+
+The replays held 95.69% and 97.44% original game speed during the matched 16.97-guest-second cutscene, with longest source gaps of 110.17 and 84.83 ms. After the return, they held 99.74% and 100.00% over 9.99 guest seconds, with longest source gaps of 24.54 and 20.68 ms. Both preserved their original submissions in order, matched all 6,071 input polls, and shut down with native dispatch and zero ordinary interpreter fallback. Windows audio reported no discontinuities, invalid timestamps or valid gaps above 2 ms. All 1,017 shared cutscene images and all 600 images in the measured gameplay interval matched. The cutscene tail gaps still occur with the recorder off. Repeatable high-refresh gameplay after the return remains a separate measurement.
+
+#### Tracing the slow cutscene intervals on both backends
+
+The private 165.003 Hz pursuit runner moved the framebuffer and FIFO timing scopes to the cutscene. Each hidden run measured 927 consecutive intervals at shared guest ticks. The game used three reserved i5-11400 cores and the original 486 MHz clock. The first two runs delivered originals only. The third used the same Direct3D 11 producer with recording and two pose workers.
+
+| Mode | Cutscene game speed | Longest source interval | Framebuffer fetch through publication at p95 | Median FIFO wait over 41 three-field intervals |
+| --- | ---: | ---: | ---: | ---: |
+| OpenGL, originals only | 98.39% | 75.00 ms | 1.49 ms | 13.99 ms |
+| Direct3D 11, originals only | 97.05% | 77.44 ms | 0.67 ms | 16.66 ms |
+| Direct3D 11, two pose workers | 83.23% | 248.98 ms | 0.67 ms | 19.53 ms |
+
+Both original-only runs had 41 source intervals spanning three NTSC fields, or 50.05 ms in guest time. Their median wall intervals were 55.54 ms on OpenGL and 60.92 ms on Direct3D 11. Most elapsed time was before the next framebuffer fetch. The longest OpenGL interval spanned four fields in guest time and added 8.27 ms of host time. The longest Direct3D 11 original-only interval spanned three fields and added 27.39 ms. The FIFO processing and emulation-thread wait measurements overlap.
+
+The Direct3D 11 pose run submitted 151.29 images per wall second at 97.92% original speed over the first 7.82 guest seconds of the matched cutscene sample. Two other game processes started before its later sample. The later interval fell to 74.50% original speed, and the longest source gap included 161.19 ms of emulation-thread FIFO wait overlapping 159.59 ms of video-thread FIFO processing. It submitted 120 extra renders at 94.89% game speed in the 9.99-guest-second post-return sample. Separate host activity limits how much of that slowdown can be attributed to the preview workload. Both original-only runs reached at least 99.81% after the return.
+
+Across all three runs, original frames arrived in order at their selected guest ticks, all 6,071 input polls matched, and native shutdown reported zero ordinary interpreter fallback. The Direct3D 11 runs matched all 3,031 common original picture checksums. Windows loopback recorded no discontinuities, invalid timestamps or valid timestamp gaps above 2 ms. These runs measured hidden submissions. The recurring cutscene waits precede the framebuffer readback on both backends, and sustained visible delivery remains unverified for this test.
+
+#### Applying the current register and transform fixes to the preview
+
+The private pursuit producer was still using earlier graphics register and transform-state code. The rebuilt producer applies the checked-in BP optimization before it obtains rendering managers and the current XF dirty-range logic for writes that touch transform tables. Both versions used Direct3D 11 for the game, two pose workers, the 486 MHz guest clock, the same input replay, and the same hidden 165.003 Hz schedule.
+
+| Measurement | Reference first, reference → rebuilt | Rebuilt first, reference → rebuilt |
+| --- | ---: | ---: |
+| Cutscene game speed | 89.24% → 92.93% | 93.91% → 95.37% |
+| Cutscene submissions per wall second | 98.14 → 103.46 | 107.93 → 114.83 |
+| Cutscene original-frame gap at p95 | 58.44 → 39.85 ms | 38.79 → 36.60 ms |
+| Longest cutscene original-frame gap | 271.97 → 89.36 ms | 79.81 → 100.27 ms |
+| Post-return game speed | 92.30% → 94.96% | 95.11% → 97.56% |
+| Post-return submissions per wall second | 62.53 → 64.43 | 68.43 → 70.09 |
+
+The comparison covers about 17 guest seconds of cutscene and 9.99 guest seconds after the return. In reverse order, where the sampler found no other native game processes, the rebuilt producer used 3.9% less CPU per guest second in the cutscene and 7.6% less after the return. Separate game processes used 15.68 and 13.45 CPU seconds during the first pair's cutscene samples. The runs compare both fixes together.
+
+The pairs matched all 3,027 and 2,908 common original picture checksums, respectively. The second rebuilt run recorded the room return 34 guest video fields later than its reference. All four runs delivered all original frames in order and replayed all 6,071 input polls. Windows audio reported no discontinuities, invalid timestamps or valid gaps over 2 ms. Native shutdown recorded zero ordinary interpreter fallback steps. The private comparison harness now defaults to the rebuilt producer. Worst-case cutscene gaps, repeatable transition timing and sustained visible high refresh remain open.
+
+#### Locating the variation in pursuit room-return timing
+
+The rebuilt producer and its reference detected the cut and return on the same original sequence numbers. The rebuilt replay was one guest field later at the cut. Two original intervals into the cutscene, the selected framebuffer hold lasted 3.003 guest seconds in the rebuilt replay and 2.436 guest seconds in the reference. After that hold the original timestamps stayed 35 fields apart until the return narrowed the difference to 34 fields. All 2,701 original picture checksums from the first capture through the shared playback endpoint matched by sequence.
+
+Two earlier original-frame controls with pose capture disabled recorded the same two variants. The holds were 3.003 and 2.419 guest seconds, and the reported return ticks matched the long and short variants of the rebuilt-producer comparison. The timing difference arises at cutscene entry, before the preview's room-return detection.
+
+#### Measuring the rebuilt preview on the primary display
+
+The rebuilt Direct3D 11 producer ran the same Disc 2 pursuit at the original guest clock. A guarded fullscreen window opened on the 2,560 × 1,440 primary display at 165.003 Hz after gameplay returned. The first replay used two pose workers and the second disabled both recording and the workers. Windows Graphics Capture matched every submission marker in the observed spans of 6.19 and 6.21 seconds, respectively. It measured 53.82 and 53.17 distinct picture changes/s, all from original frames. The speed guard had already retired recording when the first window opened and held extra renders throughout the sample.
+
+The third replay kept recording and the workers disabled and opened the same guarded window without Windows Graphics Capture. The following speeds come from the original guest and host timestamps. The adjacent samples cover two wall seconds on either side of each 6.50-second fullscreen interval.
+
+| Mode | Game speed before fullscreen | Game speed in fullscreen | Game speed after fullscreen | Fullscreen original `Present` call at p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Two pose workers with display capture | 90.06% | 89.74% | 86.80% | 0.089 ms |
+| Originals only with display capture | 100.29% | 88.44% | 100.47% | 0.096 ms |
+| Originals only with display capture disabled | 101.13% | 93.84% | 105.02% | 0.127 ms |
+
+With display capture disabled, the compositor submitted 56.25 originals/s while fullscreen. These are submission timestamps. The comparison reproduced a visible-window slowdown even with recording, pose rendering and the display sampler disabled. Short `Present` calls put the remaining delay outside the measured call itself. All three runs submitted their original frames in order and replayed all 6,071 controller polls. Both original-only runs matched all 3,026 common original picture checksums. Windows audio reported no discontinuities or invalid timestamps and the native runners shut down with zero ordinary interpreter fallback.
+
+#### Checking the cost of a smaller fullscreen backbuffer
+
+A timed-out diagnostic had left a native child running during the earlier original-only display tests. The child shut down through its own automation directory before the new comparisons. The replay wrapper now requests native shutdown when a timing check fails. Other local game probes overlapped parts of the following runs.
+
+The private Direct3D 11 compositor kept its 2,560 × 1,440 window on the primary 165.003 Hz display. One replay used a matching backbuffer and the other requested a 1,280 × 720 backbuffer with DXGI scaling. Both replays disabled recording, pose workers and Windows Graphics Capture. The smaller backbuffer reduced the compositor's measured 3D engine time from about 1.5 to 1.2 ms per wall second during fullscreen. Game speed was 87.01% at the full size and 87.73% at half width and height, compared with 99.83% and 99.39% before the windows opened. The slowdown remained after the diagnostic child was closed. The preview keeps the full-size backbuffer. [DXGI scaling behavior](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/ne-dxgi1_2-dxgi_scaling)
+
+#### Running the fullscreen preview with normal desktop scheduling
+
+Another replay used the full 2,560 × 1,440 backbuffer and let Windows schedule the game, compositor and audio collector across all 12 logical CPUs. The reserved layout had assigned three physical cores to the game and another core to the compositor and audio collector. Recording, pose workers and Windows Graphics Capture stayed disabled for this comparison. With the full CPU mask, the game ran at 100.02% before the fullscreen window opened, 99.98% while it was visible, and 100.07% after it hid. The compositor submitted 59.99 original frames/s during the 6.50-second interval. It matched the checksums of all 3,029 original pictures shared with the reserved full-size run. This run measures source speed and submissions on the full CPU mask.
+
+With both pose workers and Windows Graphics Capture active, the same CPU mask sustained 99.54% original game speed over the 6.22-second observed fullscreen interval. The image changed 66.26 times/s. Windows Graphics Capture recovered 413 of 414 markers, including 42 newly rendered poses. All 38 supplementary crops with both neighboring originals available differed from both. The original-only and pose runs matched all 3,032 shared original picture checksums. Both preserved the original submission order, matched all 6,071 input polls and shut down with native dispatch and zero ordinary interpreter fallback. The speed guard held extra rendering over 121 originals in the observed interval. The private full-CPU replay now uses the normal scheduler mask by default. Sustained 165 Hz output and physical older hardware remain open.
+
+#### Checking work during post-cutscene capture
+
+Two more guarded fullscreen runs used the same Direct3D 11 producer, primary display and full Windows CPU mask. One used a single midpoint worker. The other kept both workers and enabled the existing option to skip interpolating transforms when the worker already knows it will omit a pose image.
+
+| Worker profile | Game speed during the observed fullscreen interval | Distinct picture changes/s | Captured supplemental images | Longest observed picture interval |
+| --- | ---: | ---: | ---: | ---: |
+| Two workers | 99.54% | 66.26 | 42 | 36.36 ms |
+| One midpoint worker | 97.74% | 67.57 | 56 | 54.55 ms |
+| Two workers with held-pose calculations skipped | 97.57% | 64.91 | 41 | 66.67 ms |
+
+The skip trial reported 46,139 changed matrices across 488 omitted packets, compared with 375,756 across 507 in the two-worker reference. All 56 single-worker and all 37 skip-trial supplemental crops with both neighboring originals available differed from both. With one worker, active recording occupied 4.44 of the 9.99 guest seconds after the return, compared with 1.23 with two workers. During those active intervals the game ran at 91.41% and 88.06%, respectively, and it ran above 100% across the remaining intervals. Both worker variants remain opt-in for testing.
+
+A hidden replay kept command capture running and replaced both pose renderers with readers that only drained packets. Post-cutscene game speed still measured 93.59% across the same 9.99 guest seconds, compared with 99.99% in the original-frame control with recording disabled. Each reader drained 2,515 packets across four streams, with about 1,357 MiB per reader from the post-cutscene stream. The replay measures recording and shared-ring traffic together. Its checksums matched all 3,026 common original pictures from the originals-only control. Every run delivered all original frames at their guest timestamps and replayed all 6,071 input polls. Windows audio reported zero discontinuities, invalid timestamps or valid gaps over 2 ms, and native shutdown recorded zero ordinary interpreter fallback.
+
+#### Retaining vertex-page checks across unrelated writes
+
+The private recorder remembers pages that the locked check proved equal to the capture buffer and protected through every mapped alias. A write or snapshot change expires the affected pages before they become writable. A mapping change or an unclassified invalidation expires the entire cache. Ranges without a current proof still use the existing comparison. The Windows fixture exercised three views of the same memory, a write on the second page of a two-page range, capture-buffer changes, and a mapping reset.
+
+The native audit forced a write through a guest alias and checked at least 18,874,368 cached hits against the locked reference. At least 18,837,213 of those hits reused a proof after the global epoch had changed. The audit completed with every shared original image checksum matching the locked reference.
+
+The timed tests used the same Direct3D 11 producer in both modes, the 486 MHz guest clock and the full 12-logical-CPU Windows mask. The compositor stayed hidden at 165.003 Hz. Both consumers drained the recorded commands without rendering extra poses. Timing covers 16.97 guest seconds of cutscene and 9.99 guest seconds of post-return gameplay.
+
+| Measurement | Reference first, reference → reuse | Reuse first with command hashing, reference → reuse |
+| --- | ---: | ---: |
+| Cutscene game speed | 96.02% → 98.63% | 96.54% → 98.68% |
+| Cutscene original-frame gap at p95 | 43.58 → 23.61 ms | 33.31 → 27.42 ms |
+| Post-return game speed | 84.69% → 94.67% | 85.76% → 95.22% |
+| Post-return original-frame gap at p95 | 23.85 → 20.08 ms | 23.88 → 20.58 ms |
+| Post-return game-process CPU seconds per guest second | 1.624 → 1.463 | 1.589 → 1.452 |
+
+The pairs matched all 3,029 and 3,026 common original picture checksums, respectively. The hashed comparison matched 1,536 of 1,538 common post-return packets. The reference and trial reopened recording a tenth of a guest second apart. Both differences occurred in the first half guest second after the return. The two consumers still drained approximately 1,360 MiB each after the return with reuse enabled.
+
+In a separate pair, both recorders opened their only stream at the same guest tick after the return. All 1,459 shared post-bootstrap packet hashes and all 3,029 common original picture checksums matched. This configuration reached 92.84% post-return game speed with reuse and 93.19% with the locked check. Across the audit and timed replays, every original submitted in order, all 6,071 input polls matched, native shutdown reported zero ordinary interpreter fallback, and Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+With both renderers enabled and the speed guard active, the cutscene reached 123.78 hidden submissions/s with reuse and 122.51 with the locked check. The sampled gameplay reached 71.12 and 71.71 submissions/s at 99.27% and 99.54% game speed. Recording stayed active for 1.50 guest seconds in both gameplay samples. During those active periods, reuse reached 85.11% game speed, compared with 82.50% for the locked check. The longest post-return source gap grew from 47.21 to 61.49 ms. In both runs, that gap began at the same stream restart, 6.69 guest seconds after the return. All 3,032 common original picture checksums matched. These are compositor submissions, with no physical display measurement for this trial.
+
+#### Removing first-packet copies at stream restarts
+
+At the previously measured restart 6.69 guest seconds after gameplay resumed, the next original took 47.21 and 61.49 ms with two pose workers. The originals-only replay took 16.75 ms at the same guest tick, and a replay keeping an established recorder active with command-only readers took 15.96 ms. In the two-worker runs the writer published the first packet about 19 ms into the gap. Both workers loaded it about 25–41 ms into the gap.
+
+The current private producer still copied its first frame into the recording file and cloned that file for the writer. A relink carries forward the earlier ownership-transfer changes onto the current Direct3D 11 producer. It moves the first packet and the graphics bootstrap into the writer together. Eligible live shared streams put the command bytes and ordered memory updates in packet zero and keep the FIFO addresses in the bootstrap. Local recordings use the full file with its first frame. A native audit matched four transferred graphics bootstraps and all four corresponding first command packets against their copies, including 25.09 MB of command and update data.
+
+Two opposite-order comparisons used the same producer, two Direct3D 11 feature-level 10.0 workers, the original 486 MHz guest clock and hidden output at 165.003 Hz. The producer timing starts before adding the first frame and ends once the asynchronous writer accepts it. The restart medians cover six to eight post-return starts per run. The 9.99-guest-second gameplay sample is aligned across runs.
+
+| Measurement | Copy first, copy → move | Move first, copy → move |
+| --- | ---: | ---: |
+| Median producer handoff at a post-return start | 7.98 → 0.92 ms | 7.84 → 0.98 ms |
+| Median gap after the first original in a post-return stream | 50.19 → 40.50 ms | 48.21 → 43.84 ms |
+| Post-return game speed | 100.56% → 99.65% | 97.99% → 99.77% |
+| Post-return offscreen submissions/s | 68.63 → 71.99 | 96.00 → 67.79 |
+
+The reverse pair opened its first post-return stream at the same guest tick. The producer handoff fell from 7.34 to 0.88 ms, and the gap before the next original fell from 40.96 to 38.44 ms. The two pairs matched all 3,027 and 3,034 common original picture checksums, respectively. Continuous capture and supplemental draw counts varied across the replays.
+
+Another pair kept producer ownership transfer on and enabled the existing option to move the decoded first packet into each Direct3D 11 worker's recording. Median storage time across 22 bootstraps per mode fell from 4.86 to 1.65 ms, including the work to load the graphics registers. Both modes opened the first post-return stream at the same guest tick. The next original arrived after 41.50 ms with the copy and 35.42 ms with the move. All 3,034 common original picture checksums matched.
+
+During sampled gameplay, the move reached 99.65% game speed and 81.17 offscreen submissions/s. The copy reached 96.59% and 104.77 submissions/s. Recording stayed active for 2.62 and 5.16 guest seconds, respectively, out of the same 9.99-second interval. Both ownership options remain available in the private preview. The comparisons establish lower first-packet costs and leave a repeatable increase in sustained output unverified.
+
+One OpenGL producer replay with both moves enabled reached 125.99 offscreen submissions/s at 98.29% game speed after the cutscene, with 682 additional scene renders in the 9.99-guest-second sample. The largest original-frame gap in that interval was 38.44 ms. This checks the OpenGL producer with the same Direct3D 11 workers on the local RTX 3060 Ti. All replays preserved the original submission order and all 6,071 controller inputs. Native shutdown reported zero ordinary interpreter fallback. Windows audio reported no discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+#### Checking the longer OpenGL replay on the primary display
+
+The same OpenGL producer and two Direct3D 11 workers ran for 45.93 guest seconds after the return. Both first-packet moves were enabled. After the recorded input ended, the private replay submitted neutral input to port 1 and continued running. An initial attempt ended before the guarded fullscreen window because its 12-second wait expired during slow gameplay. The successful test harness waits longer for the required guest tick and keeps the desktop activity guard in place.
+
+Windows Graphics Capture recovered 677 of 686 submission markers during 6.21 sampled seconds on the 2,560 × 1,440 primary display at 165.003 Hz. Two pairs shared a capture timestamp. The checker counted one observation for each tied timestamp and measured 108.60 distinct picture changes/s at 95.43% game speed. It independently observed 324 supplemental markers. All 305 supplemental crops with both neighboring originals sampled differed from both. The p95 and longest observed picture intervals were 18.18 and 24.24 ms. [Capture checker](../scripts/check_display_capture.py)
+
+| Source interval | Guest seconds | Game speed | Compositor submissions/s | Longest interval without a supplemental submission |
+| --- | ---: | ---: | ---: | ---: |
+| Recorded gameplay after the return | 24.44 | 97.42% | 118.62 | 3.20 s |
+| Neutral input after the recorded route | 14.98 | 97.58% | 149.61 | 1.60 s |
+| Recorded gameplay with originals only and hidden output | 24.44 | 100.00% | 59.94 | — |
+| Neutral input with originals only and hidden output | 14.98 | 100.00% | 59.94 | — |
+
+Both runs kept every original submission in order and matched all 6,071 recorded inputs. The 3,766 common original checksums from cutscene entry through the extended replay matched. One common earlier image differed. Both completed native shutdown with zero ordinary interpreter fallback. Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+A separate hidden pair combined the vertex-page trial with both first-packet moves. It used the same OpenGL producer binary, both Direct3D 11 workers and the same extended route. During the 24.44-guest-second recorded section, page reuse raised game speed from 97.86% to 98.53% while offscreen submissions moved from 148.10 to 147.30 per second. During the neutral section, game speed rose from 97.72% to 98.74% and submissions rose from 143.44 to 150.53 per second. The longest original-frame gap in the recorded section shortened from 39.21 to 37.12 ms. Both runs went about 1.6 seconds without a supplemental draw. All 4,237 shared original picture checksums and all 6,071 recorded input polls matched. Native shutdown and Windows loopback checks passed. The combined configuration remains experimental pending repeatable visible results.
+
+#### Retrying gameplay capture after the speed guard recovers
+
+Across the longer fullscreen replay and the hidden vertex-page pair, the speed guard ended its hold 0.801 guest seconds after each of nine gameplay retirements during the recorded route. The recorder still waited until 1.602 seconds to rearm in eight cases and 3.203 seconds in one. The first supplemental draw followed at 1.635 or 3.237 seconds. The guard and recorder both contribute to the pause.
+
+The adaptive gameplay policy allows a first retry after 0.8 guest seconds. The speed, scene, geometry and worker readiness checks still apply. If pressure returns within two guest seconds of the actual rearm, the next delay doubles up to 3.2 seconds. The native transition fixture verified the delay boundaries, a rearm delayed by worker readiness, the cap and reset after a restore. The private player can select either retry policy.
+
+Two opposite-order comparisons used the same instrumented OpenGL producer, both Direct3D 11 workers, both first-packet moves and vertex-page reuse. The compositor stayed hidden and targeted 165.003 Hz. The table covers the matched 24.44 guest seconds of recorded gameplay after the return. The retry delay is measured from retirement to the original paired with the first submitted supplemental render.
+
+| Measurement | Existing policy first, existing → adaptive | Adaptive first, existing → adaptive |
+| --- | ---: | ---: |
+| Capture retirements during recorded gameplay | 2 → 6 | 6 → 8 |
+| Median delay until the first supplemental render | 2.44 → 1.23 guest s | 3.24 → 1.64 guest s |
+| Game speed | 98.08% → 98.88% | 98.99% → 98.43% |
+| Offscreen submissions/s | 139.78 → 126.67 | 83.56 → 104.02 |
+| Longest interval without a supplemental submission | 3.18 → 3.20 s | 3.21 → 3.21 s |
+
+The fastest adaptive restart submitted an extra render 0.834 guest seconds after retirement. Both pairs matched all 4,231 shared original picture checksums, and each run preserved the 6,071 recorded inputs. Native shutdown and Windows loopback checks passed. Earlier retries increased the number of retirements and left the longest gaps near 3.2 seconds. The preview keeps the existing retry policy and retains the adaptive variant in the private test build.
+
+One additional native replay kept the existing retry policy and used a single Direct3D 11 feature-level 10.0 pose worker. Windows confined the game, worker, compositor and audio collector to one logical processor on each of two physical i5-11400 cores. The same OpenGL producer reached 68.01 hidden submissions/s at 100.01% original game speed during the recorded gameplay sample. It reached 69.00 submissions/s at 98.83% game speed during the neutral extension. Both intervals had gaps of about 3.22 seconds without extra renders.
+
+The constrained replay submitted all 4,236 originals in order, matched all recorded inputs and shut down with zero ordinary interpreter fallback or Windows loopback discontinuities. Against the full-CPU replay with the existing policy, all 2,754 common post-return pictures matched at their guest ticks. The cutscene matched all 1,017 pictures in sequence. A stretch of 47 cutscene pictures arrived one guest video field later on the two-core allocation, producing 46 differences when compared by guest tick. This run verifies the profile on the local PC under a two-core limit. Older physical CPUs and GPUs still need direct validation.
+
+#### Scanning adjacent vertex indices together
+
+The private OpenGL producer now has a trial that scans groups of consecutive big-endian 16-bit fields in one pass over a primitive. SSE2 integer operations compute each field's minimum and maximum. The skip index is excluded from each maximum and retains the original all-skip result. Loads stay within the vertex stride, and the recorder applies the resulting guest-memory reads in the same component order. Other layouts and the existing display-list bounds path use their regular scans.
+
+The compiled fixture matched 124,884 index ranges against a scalar reference, including narrow and unaligned strides, input against a protected page boundary, mixed skip indices and the 65,535-vertex limit. The native command-reader audit compared 91,730,572 grouped ranges out of 92,412,661 eligible cached-layout components. All bounds matched the original scan across 515,160,322 indices. Both readers drained 3,749 packets and the game submitted all 4,234 original images in order.
+
+In a same-binary capture-only comparison with command hashing active, the 24.44-guest-second recorded gameplay sample rose from 95.13% to 100.10% game speed. Game-process CPU time in the matched 9.99-guest-second window fell from 1.570 to 1.434 CPU seconds per guest second. The original-frame gap at p95 in the longer sample fell from 21.60 to 18.03 ms. The separate neutral interval ran at 98.93% speed in the reference and 97.14% in the trial. All 2,455 shared packet hashes from half a second after the return through the controlled neutral interval matched. One packet differed close to the staggered stream openings, and 126 differed after the controlled interval before exit.
+
+| Two active pose workers | Scalar scan | Grouped scan |
+| --- | ---: | ---: |
+| Recorded gameplay speed | 97.28% | 97.94% |
+| Recorded gameplay offscreen submissions/s | 130.87 | 131.68 |
+| Neutral interval speed | 98.50% | 97.90% |
+| Neutral interval offscreen submissions/s | 72.58 | 162.97 |
+| Longest interval without an extra render during neutral input | 3.25 s | 48.30 ms |
+
+The first 9.99 guest seconds of sampled gameplay had fewer submissions with the grouped scan, falling from 155.03 to 141.82 per second. Eleven original images in that window matched by sequence with a one-field timing shift. Both runs replayed all 6,071 recorded controller polls, submitted every original in order and shut down with zero ordinary interpreter fallback. Windows loopback reported no discontinuities, invalid timestamps or valid gaps over 2 ms. The trial stays opt-in pending repeatable gains during active gameplay and a visible check.
+
+The checked-in scanner and its CMake fixture reproduce the 124,884 scalar comparisons. The preview relink using that header reproduced all 743 machine-code sections of the recorder object used in the timing runs. [SSE2 bounds scan](../src/vertex_index_bounds.h)
+
+#### Retaining protected texture checks across unrelated writes
+
+The existing private OpenGL producer uses a texture range plan that expires when the write tracker's global epoch changes. The trial keeps a plan across a classified write if none of its previously protected pages changed. It rechecks affected pages and still compares every uncovered span byte for byte. A mapping or shadow change invalidates the affected proof before reuse. The existing texture comparison handles unavailable plans.
+
+The Windows fixture used three aliases of the same mapped memory. It verified partial coverage, unrelated writes, writes to protected texture pages, changes to the recorder shadow, promotion of an exposed range on a later epoch, unclassified invalidations and remapping. It also verified 64-page masks and the fallback for wider ranges or a different live mapping. All fixture classifications matched the byte comparison.
+
+The native OpenGL command-reader audit matched the byte comparison for all 1,835,190 classified texture reads. It retained 313,729 of those plans across intervening write epochs. Protected pages accounted for 104.92 GB out of 106.84 GB of requested bytes in the classified ranges, including repeated requests. Both command readers drained 3,702 packets, and the game submitted all 4,237 originals in source order.
+
+In the capture-only pair, both readers hashed the packets with the same producer binary and the original 486 MHz guest clock. Game-process CPU time in the matched 9.99-guest-second sample fell from 1.454 to 1.403 CPU seconds per guest second, a 3.5% reduction. The full 24.44-guest-second recorded portion ran at 100.00% and 99.93% original speed, respectively. Original video intervals at p95 were 18.25 and 18.76 ms. From half a guest second after the return through the controlled neutral interval, all 2,455 packet hashes at shared guest ticks matched. Two packet hashes differed within the first half second, and the original pictures matched at all shared ticks after the return.
+
+The rendered comparisons used the same producer binary, two Direct3D 11 feature-level 10.0 workers and hidden output at a 165.003 Hz target. The game clock stayed at 486 MHz. Each pair replayed the same 24.44 guest seconds of recorded gameplay. The CPU sample covers 9.99 guest seconds within that interval.
+
+| Existing plans → per-page plans | Trial first | Reference first |
+| --- | ---: | ---: |
+| Game-process CPU seconds per guest second | 1.389 → 1.435 | 1.445 → 1.419 |
+| Recorded gameplay speed | 97.27% → 96.32% | 97.88% → 84.57% |
+| Recorded gameplay offscreen submissions/s | 137.43 → 113.35 | 113.93 → 100.87 |
+| Original interval p95 | 19.62 → 23.54 ms | 20.41 → 35.73 ms |
+| Longest recorded interval without a supplemental render | 1.61 → 3.27 s | 3.22 → 7.94 s |
+
+The first reference cutscene ran at 69.08% game speed. In the repeat it reached 98.98%. Command recording was retired for 7.88 seconds of the second trial's 7.94-second supplemental render gap. These variations limit attribution of the slowdowns to the texture checks. Both comparisons showed lower recorded-gameplay throughput with the per-page plans, so the preview keeps the existing texture path.
+
+The first rendered pair matched 4,183 of 4,230 original picture checksums at shared guest ticks. All 47 differences occurred in the 9.99-second CPU sample. A one-field alignment accounted for 46 of them. The two reference runs also differed at 39 shared ticks in that sample. The reverse-order pair matched all 4,229 shared original picture checksums. All four rendered runs kept their original submissions in source order, replayed all 6,071 controller polls, and shut down with zero ordinary interpreter fallback. The final run left one supplemental packet per worker pending at shutdown. Windows loopback reported one timestamp gap over 2 ms in the first reference and no gaps over 2 ms in the other three runs. All four reported zero discontinuities and invalid timestamps.
+
+#### Timing the original frames around stream restarts
+
+The native OpenGL replay extended framebuffer and FIFO timing through the recorded gameplay and neutral extension. Both runs used the same producer and the original 486 MHz guest clock. Output stayed hidden at the 165.003 Hz target. The reference disabled command recording and both pose workers. Windows thread snapshots observed the emulation and video threads about every 4.5 ms.
+
+The replay with two Direct3D 11 feature-level 10.0 workers reached 77.63 submissions/s at 99.33% original game speed during the 24.44-guest-second recorded section. The original-only reference held 100.00% game speed with a maximum original-frame gap of 21.56 ms. The largest three gameplay gaps with the workers active were 51.70, 50.61 and 43.89 ms. Each was the interval after the first packet of a new stream, and 43.05–51.01 ms elapsed before the next framebuffer lookup. The emulation thread spent 34.48–38.04 ms waiting for the graphics FIFO in those intervals. Both runs matched all 4,239 original pictures at shared guest ticks and replayed all 6,071 controller polls. Native shutdown and Windows audio continuity checks passed.
+
+Across 12 post-return restarts, the frame interval leading into the first packet took a median 28.49 ms. The following interval took 43.13 ms. Resetting the recorder's RAM shadow took a median 4.38 ms on the video thread before the first packet. This cost is distinct from the later frame's FIFO wait.
+
+The current preview relink carries forward the earlier sparse reset for the live recorder. The native command-reader audit verified that all 32 MiB were zero after each of three sparse resets. These resets cleared 16.58 MiB in total, with two other starts using full clears. Both readers drained 3,779 packets. Against the earlier full-clear command-reader replay, 2,736 of 2,737 serialized packets matched at shared post-return guest ticks. The difference occurred 0.20 guest seconds after the room return. All 2,759 shared original pictures after the return matched the original-frame reference.
+
+With two pose workers, the same binary ran once with full clears and once with sparse clears. The median RAM clear fell from 1.42 to 0.25 ms over six and five post-return restarts, respectively. The sparse replay cleared 25.00 MiB across those five starts. Two starts shared guest ticks across the runs. At those starts, the combined duration of the original intervals on both sides of the first packet moved from 56.95 to 58.31 ms and from 71.78 to 61.50 ms.
+
+| Recorded gameplay with two pose workers | Full clear | Sparse clear |
+| --- | ---: | ---: |
+| Game speed | 96.85% | 98.12% |
+| Offscreen submissions/s | 146.11 | 147.37 |
+| Original frame interval p95 | 19.84 ms | 19.37 ms |
+| Longest interval without a supplemental render | 1.60 s | 1.59 s |
+
+All 4,230 shared original picture checksums and all 6,071 controller polls matched. Both workers drained their final packets in both runs. Native shutdown reported zero ordinary interpreter fallback. Windows loopback reported zero discontinuities, invalid timestamps, and valid timestamp gaps over 2 ms. The sparse reset is available in the private preview. The pair verifies a shorter RAM clear and leaves sustained full-speed monitor output open.
+
+The recorder also used the configured Wii EXRAM size when the GameCube memory map contained no EXRAM. The RecompCore build now sizes that shadow from the active mapping and skips reads from an unmapped EXRAM bank. The patched pinned recorder compiled on Windows. A small fixture exercised the patched allocation and read logic with mapped and unmapped memory, capture restart, and ordinary main RAM reads.
+
+The corresponding OpenGL preview reported zero bytes of EXRAM shadow in all five capture starts. Compared with the earlier sparse-reset audit, it matched all 2,743 serialized packets and 4,230 original pictures at shared ticks. It replayed all 6,071 controller polls. Both readers drained 3,773 packets, and the game and audio checks passed.
+
+With both pose workers active and both shadow changes applied, the median combined shadow setup took 0.22 ms across 13 post-return restarts. The earlier sparse-clear run took 3.06 ms across five restarts. The restarts occurred at different guest ticks. In the 24.44-guest-second recorded sample, the combined preview reached 99.81% game speed and 75.06 offscreen submissions/s. Across guest seconds 1–25 after the return, recording stayed active for 4.44 guest seconds, compared with 20.76 in the earlier sparse-clear run. All 4,230 shared original pictures matched. The rendered trial still left a 3.22-second gap without an extra render.
+
+#### Reading the first packet directly in the current Direct3D workers
+
+The current private Direct3D 11 feature-level 10.0 worker can use the earlier direct bootstrap option. It loads the same graphics registers and texture state, then applies packet zero through the same shared-ring reader it uses for later packets. The reader releases that slot after replaying it. The reference expands the packet into a separate frame before replay. Both modes used the same worker executable, OpenGL producer with both shadow changes, original 486 MHz guest clock, and hidden 165.003 Hz output.
+
+| Post-return measurements | Expanded packet | Direct replay |
+| --- | ---: | ---: |
+| Worker scene setup median | 13.56 ms | 5.12 ms |
+| Worker scene setups measured across both workers | 22 | 24 |
+| Recorded gameplay speed | 98.57% | 99.20% |
+| Recorded gameplay offscreen submissions/s | 93.17 | 88.36 |
+| Longest recorded interval without a supplemental render | 3.22 s | 3.23 s |
+
+Scene setup time ends after register and texture initialization. It excludes executing the first packet. The two modes reopened capture at different guest ticks. Across guest seconds 1–25 after the return, the expanded path recorded for 9.33 guest seconds and direct replay recorded for 7.98. Each run retired three streams after 32 packets in that window. The shorter setup left the repeated retirements and gaps in supplemental output unresolved.
+
+Both runs matched all 2,757 post-return original pictures at shared guest ticks and all 1,017 cutscene pictures when compared in sequence. A one-field shift affected 47 cutscene pictures. Each replay kept all 6,071 controller polls and every original submission in order. Native shutdown reported zero ordinary interpreter fallback, and Windows loopback reported zero discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+A separate replay gave both workers the same midpoint fraction and collected full CPU-readback image checksums. One worker expanded packet zero while the other replayed it directly. They matched serialized bytes and digests at 1,429 common packet positions after packet zero. All 217 common post-return poses matched. Of 651 common images before the return, 432 differed, all in the first captured cutscene stream. A control with both workers expanding packet zero matched all 1,421 common pictures, including 682 before the return, across 2,116 common command packets. The faster setup needs to preserve the first packet's rendering state as well as its commands.
+
+The corrected Direct3D worker keeps the expanded path's output state for packet zero. It uses the normal initial framebuffer copy and publication while reading the commands and memory updates directly from the ring. The normal per-packet pose-output rules resume with packet one. In the next midpoint comparison the worker used this path at all nine stream starts. Both readers matched all 3,378 common packet positions and all 2,508 common 512 × 448 supplemental images. These included 701 images through the cutscene and 1,807 after gameplay returned. The replay submitted all 4,240 originals in order and matched all recorded inputs. Native shutdown and Windows loopback checks passed. Each worker left one terminal optional packet pending when the game stopped.
+
+With both corrected workers replaying directly and sharing textures normally, median scene setup was 5.73 ms across eight post-return starts. The replay reached 152.16 offscreen submissions/s at 96.93% game speed during the 24.44-guest-second recorded section. The longest gap without a supplemental render shortened to 1.60 seconds. Across guest seconds 1–25 after the return, recording was active for 22.38 guest seconds, compared with 9.33 in the expanded reference. The different stream lifetimes affect the comparison. All 2,751 shared post-return original pictures and all 1,017 cutscene pictures in sequence matched the expanded reference. This keeps the corrected direct path available in the private preview while original-speed delivery at monitor refresh remains open.
+
+#### Checking recorder buffer reuse with the current worker
+
+The current private OpenGL producer tested the earlier buffer reuse scheme with a limit of one recent batch per writer and one on the recording thread. Reuse applies after publication of a live packet. Each reused buffer receives the current payload bytes before the next publication. The trials used the original 486 MHz guest clock and a hidden 165.003 Hz compositor. The same producer binary ran with allocation counting in both modes.
+
+In the command-only comparison, reuse supplied 3,927,649 of 5,912,355 nonempty payload buffers. It matched all 2,455 shared packet hashes after the first half guest second through the controlled neutral interval. One of 16 shared hashes differed in the first half second. Game-process CPU time rose from 1.371 to 1.406 CPU seconds per guest second in the matched 9.99-guest-second sample. Both runs completed the recorded gameplay interval at approximately original speed.
+
+The rendered pair used both corrected Direct3D 11 workers and ran the reuse mode first. Reuse supplied 66.40% of nonempty payload buffers. Over the 24.44-guest-second recorded section, game speed moved from 96.80% to 97.83% and offscreen submissions fell from 160.52 to 145.30 per second. The longest gap without an extra render increased from 48.49 ms to 1.59 seconds. Recording stayed active for the entire recorded interval in the reference and 21.22 guest seconds with reuse. All 4,232 shared original pictures matched in the rendered pair. All four replays matched 6,071 input polls, preserved original submission order, and reported zero ordinary interpreter fallback and zero Windows loopback discontinuities. The preview keeps the existing allocation path.
+
+#### Checking contiguous command copies in the current preview
+
+The next native replays used the existing recorder batching and inline span handling on the same OpenGL producer. Memory updates retained their positions in the serialized command stream, and the decoder flushed spans at buffer and display-list boundaries. Buffer reuse stayed disabled. The command-only replay matched 2,719 shared packet hashes from half a guest second after the return through shutdown. One of 17 shared packets in the first half second differed. Over the 9.99-guest-second gameplay sample, game-process CPU time was 1.423 CPU seconds per guest second with batching and 1.371 with individual command copies.
+
+With both corrected Direct3D 11 workers active, the batched run held 100.09% game speed and averaged 153.56 offscreen submissions/s across 24.44 guest seconds of recorded gameplay. The individual-copy reference produced 160.52 submissions/s at 96.80% game speed. Game-process CPU time in the 9.99-guest-second sample fell from 1.449 to 1.385 CPU seconds per guest second. The batched run had an early 1.61-second gap without an extra render. In the final six guest seconds of recorded input it submitted 164.54 images/s at 100.56% game speed, with a longest gap without an extra render of 42.33 ms. The two rendered runs matched all 4,232 shared original pictures.
+
+The guarded fullscreen repeat opened on the 2,560 × 1,440 primary monitor at 165.003 Hz. Windows Graphics Capture verified 624 of 633 submission markers over 6.22 seconds, with 100.09 distinct picture changes/s at 98.93% game speed. All 238 supplemental crops with both neighboring originals observed differed from both. Over the full recorded section the repeat reached 122.04 submissions/s at 97.22% game speed, and the longest gap without a supplemental render was 3.22 seconds. It matched all 4,231 original pictures shared with the hidden batched run. Both runs kept all 6,071 recorded inputs and original submission order, and reported zero ordinary interpreter fallback and zero Windows audio discontinuities, invalid timestamps or gaps over 2 ms. The fullscreen result verifies visible supplemental renders for this route. Batching remains a private preview option while near-native monitor pacing at the original game speed is unverified.
+
+#### Comparing batched playback with and without fullscreen
+
+Two more replays used the same batched OpenGL producer, two Direct3D 11 feature-level 10.0 workers, and the original 486 MHz guest clock. One opened fullscreen for 6.50 wall seconds with Windows Graphics Capture disabled. The other stayed hidden. All replay processes could use all twelve logical processors on the test PC. The comparison uses the same guest interval across runs, 10.894–17.267 seconds after gameplay resumed.
+
+| Replay in the matched interval | Original game speed | Submissions/s | Guest seconds recording | Present call p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Earlier hidden replay | 98.98% | 160.12 | 6.373 | 0.337 ms |
+| Earlier fullscreen with screen capture | 98.56% | 102.68 | 3.136 | 0.461 ms |
+| Fullscreen with screen capture disabled | 96.60% | 130.05 | 4.755 | 0.621 ms |
+| Hidden repeat | 98.11% | 129.32 | 4.755 | 0.298 ms |
+
+The first retirement under pressure followed the room return by 2.94 and 2.67 guest seconds in the two fullscreen replays. Both events preceded fullscreen opening by over seven guest seconds. The two hidden runs also retired recording, and the repeated hidden run lost the same amount of recording time as fullscreen with capture disabled in the matched interval. Every Present call in the table succeeded. The difference between hidden runs makes a single comparison insufficient to assign the throughput loss to fullscreen or screen capture. The fullscreen replay without screen capture measured host submissions only. The earlier screen capture measured distinct changes on the display.
+
+The two new replays matched all 4,230 and 4,233 original pictures shared with the earlier hidden replay, respectively. Cutscene pictures were compared in sequence, and gameplay pictures were compared at shared guest ticks. Both new runs replayed all 6,071 input polls in order and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities, invalid timestamps or valid timestamp gaps over 2 ms. Over the full 24.44 guest seconds of recorded gameplay, the hidden repeat reached 132.67 submissions/s at 98.05% original game speed. Its longest interval without a supplemental render was 3.19 seconds.
+
+One hidden trial assigned three physical cores to the game and one core to each worker, with the compositor and audio collector sharing the sixth core. Each assigned core kept both hardware threads. The trial reached 81.65 submissions/s at 98.21% original game speed across recorded gameplay. In the matched 6.373 guest seconds it recorded for only 1.835 guest seconds. It matched all 4,228 original pictures shared with the earlier hidden replay, replayed all 6,071 controller polls, and passed the native shutdown and Windows loopback checks. Source tests ran during part of this trial, so it leaves the isolated effect of the CPU assignments open. The preview uses ordinary Windows scheduling.
+
+#### Skipping repeated protection checks for writable vertex pages
+
+The private OpenGL recorder now has an option to remember which pages failed its protection check in the current frame. If a later vertex read spans a failed page, it takes the existing live byte comparison path without locking the page tracker again. The check applies to requests spanning up to four pages. The next frame and capture restart expire these hints. The existing proof for protected pages still controls when the recorder can omit a byte comparison.
+
+In a replay with two command readers, the new path avoided 6,223,782 lock acquisitions across 6,410,817 eligible lookups. Both readers drained 3,785 packets. The trial matched all 2,719 shared packet hashes from half a guest second after gameplay resumed through the end of the overlap. The replays matched all shared cutscene and gameplay pictures. One shared picture differed before the cutscene. They preserved original submission order, replayed all 6,071 inputs, and passed native shutdown and Windows audio checks.
+
+Across 9.99 matched guest seconds, native-process CPU use moved from 1.423 to 1.384 CPU seconds per guest second, and both runs held about 100% original game speed. The trial slowed later in the route and reached 96.89% game speed over the full 24.44-guest-second recorded section, compared with 100.00% in the earlier reference. The command-only comparison used different builds, with command batching on in both.
+
+The rendered comparison used the same Windows executable, original 486 MHz clock, and two Direct3D 11 feature-level 10.0 workers with hidden output at a 165.003 Hz target.
+
+| Recorded gameplay over 24.44 guest seconds | Existing check | Writable page hints |
+| --- | ---: | ---: |
+| Original game speed | 100.00% | 100.04% |
+| Offscreen submissions/s | 163.41 | 156.80 |
+| Original frame interval p95 | 18.60 ms | 18.81 ms |
+| Longest interval without a supplemental render | 48.61 ms | 1,617.97 ms |
+
+The hints avoided 5,467,804 lock acquisitions in the rendered run. Native-process CPU use rose from 1.436 to 1.460 CPU seconds per guest second across 21.94 guest seconds when both runs were actively recording. The hints replay had a late pressure retirement. All 4,236 shared original pictures matched, and both runs preserved all inputs and passed native shutdown and Windows audio checks. The private preview keeps the existing check while the effect on rendered pacing remains unresolved.
+
+#### Keeping recorded memory updates consistent with the shadow
+
+The RecompCore recorder now fills each changed-memory payload from the bytes it just copied into its shadow. The earlier path read live memory again when constructing the payload. A write between those copies could leave the replay with bytes that differed from the shadow used to decide whether the next read needed an update.
+
+The patched pinned recorder compiled on Windows. A fixture using the original and patched copy blocks changed live memory immediately after the shadow copy at four payload widths. The reference wrote different bytes to its shadow and payload in every case. The patched payload matched its shadow in all four and passed checks for an intervening write that reverted before the next observation, a write observed on the next read, and a dynamic update.
+
+The equivalent private OpenGL producer replayed the pursuit with the original 486 MHz clock and two command readers. It matched all 2,719 shared packet hashes after the first half guest second of gameplay and all 4,226 original picture checksums shared with the reference. Two of 17 shared packet hashes differed during the first half second. The recording streams opened four original frames apart after the return. Both readers drained 3,785 packets. The patched run held 99.99% original game speed across 24.44 guest seconds of recorded gameplay, replayed all 6,071 controller polls, and passed native shutdown and Windows loopback checks.
+
+With both Direct3D 11 feature-level 10.0 render workers active, the patched preview matched all 4,236 shared original pictures against the preceding rendered reference. It submitted every original in order and replayed all 6,071 controller polls. Windows loopback reported zero discontinuities, invalid timestamps or valid gaps over 2 ms. Native shutdown reported zero ordinary interpreter fallback and both workers drained their terminal packets. The run averaged 141.40 offscreen submissions/s at 99.92% game speed across recorded gameplay. Recording retired under pressure and left a 3.21-second gap without a supplemental render. The fixture verifies the consistency fix. Rendered pacing near monitor refresh remains open.
+
+#### Keeping capture through a brief gameplay slowdown
+
+The private preview can keep recording while the existing game-speed guard holds supplemental output after a room transition. The recorder checks the next 266.7 ms of guest time, with an earlier decision on the first original at or after 400 ms of wall time. If game speed is below 98% when it checks, the recorder retires the stream. If game speed has recovered, it checks another window while the output hold continues. The timing fixture covers 60 Hz and 30 Hz originals, sustained pressure, the recovery threshold and a discontinuous clock.
+
+The native comparison used the same OpenGL producer, two Direct3D 11 feature-level 10.0 workers, a hidden 165.003 Hz compositor and the original 486 MHz guest clock. Both runs delayed the video thread in the same two parts of recorded gameplay. The first delay ended when the speed guard began holding supplemental output. The second continued across the hold.
+
+| Measurement | Immediate retirement | Recovery check |
+| --- | ---: | ---: |
+| Gap between extra submissions around the brief slowdown | 1.683 s | 0.799 s |
+| Stream reopened after the brief slowdown | Yes | No |
+| Wall time from sustained hold to retirement | Immediate | 0.402 s |
+| Gap between extra submissions around the sustained slowdown | 3.292 s | 3.335 s |
+| Original game speed over 24.44 guest seconds with both delays | 93.57% | 93.54% |
+| Offscreen submissions/s over the same interval | 133.38 | 137.29 |
+
+The short hold began and ended on the same original indices in both runs. The recovery check kept the existing stream and submitted an extra render with the first eligible original after recovery. Both runs still retired the stream during the longer hold. All 179 shared picture differences against the immediate-retirement control occurred late in the neutral section. Each matched the preceding NTSC field in the replay without injected delays. The recovery-check run matched all 4,237 of its original pictures shared with that replay at their guest ticks. Both stressed runs preserved original submission order, replayed all 6,071 inputs and passed native shutdown and Windows loopback checks.
+
+A follow-up enabled the recovery check and removed the injected delays. The guarded fullscreen window ran on the 2,560 × 1,440 primary display at 165.003 Hz. Over 6.20 observed wall seconds, Windows Graphics Capture verified 980 of 1,006 submission markers and measured 157.90 distinct picture changes/s at 100.20% original game speed. The 95th-percentile picture interval was 6.06 ms and the longest was 18.18 ms. All 593 supplemental crops with both neighboring originals available differed from both. The speed guard remained clear throughout the observed window, so this run verifies display delivery with the recovery policy enabled under normal load.
+
+Across the 24.44 guest seconds of recorded gameplay, including hidden playback on both sides of fullscreen, the run reached 163.95 host submissions/s at 100.00% game speed. Command recording stayed active throughout that interval. A late sustained slowdown after recorded input ended retired the stream. The full replay matched all 4,235 shared original pictures and all 6,071 controller polls. It shut down with zero ordinary interpreter fallback and passed Windows loopback checks. Longer visible sessions, additional scenes and physical older hardware remain open.
+
+#### Single-worker pacing on two available CPU cores
+
+The same private pressure-recovery build replayed the pursuit at 1× with one pose worker and one logical processor on each of two physical i5-11400 cores. The game, compositor, worker and audio collector shared those two processors. The preview used the original 486 MHz guest clock, SSE2 texture checks, and a Direct3D 11 feature-level 10.0 compositor and worker. The Direct3D producer also ran at feature level 10.0. The refresh targets are hidden compositor schedules on the local RTX 3060 Ti.
+
+| Recorded gameplay over 24.44 guest seconds | OpenGL, 119.880 Hz | OpenGL, 165.003 Hz | Direct3D 11, 119.880 Hz | Direct3D 11, 119.880 Hz, warm cache |
+| --- | ---: | ---: | ---: | ---: |
+| Original game speed | 99.38% | 97.55% | 98.25% | 98.48% |
+| Offscreen submissions/s | 118.04 | 106.96 | 95.79 | 107.94 |
+| Original frame interval p95 | 18.68 ms | 19.80 ms | 20.17 ms | 19.14 ms |
+| Longest interval without a supplemental render | 58.56 ms | 2,145.47 ms | 3,478.46 ms | 2,143.82 ms |
+
+The two OpenGL replays used the same shader seed and matched all 4,235 shared original pictures at their guest ticks. The 119.880 Hz target kept recording across guest seconds 1–25 after the room return. The 165.003 Hz target retired recording twice in that interval. The first Direct3D run retired it three times in the same interval. Its three largest recorded-gameplay original gaps spent 27–31 ms in graphics FIFO decoding while the CPU thread waited, with less than 1 ms spent publishing the new image. The CPU and graphics spans overlap.
+
+The warm Direct3D replay used the feature-level 10.0 producer's cache from the first run. All five Shader Model 4.0 files matched their seed bytes after shutdown. It retired capture twice in recorded gameplay. The warm replay still spent about 30 ms in one graphics FIFO drain while the CPU thread waited. The Direct3D runs matched all shared gameplay pictures. Two shared pictures differed before cutscene entry.
+
+All four runs preserved original submission order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities and invalid timestamps. It recorded a 10 ms timestamp gap in the warm Direct3D replay. The two OpenGL runs and the first Direct3D replay recorded zero gaps above 2 ms. Physical older hardware remains open.
+
+The two-core OpenGL profile at 119.880 Hz also ran a guarded fullscreen burst on the 2,560 × 1,440 primary monitor at 165.003 Hz. Windows Graphics Capture verified 610 of 613 markers across 6.145 observed seconds and measured 99.10 distinct picture changes/s at 99.09% original game speed. All 242 supplemental crops with both neighboring originals observed differed from both. The longest observed picture interval was 24.24 ms. The speed guard held output across 48 originals in the visible sample. Over the full recorded gameplay interval, the run reached 106.57 host submissions/s at 98.14% original game speed.
+
+The fullscreen replay matched all 2,757 shared gameplay pictures at their guest ticks against the hidden 119.880 Hz replay. The 1,017 cutscene pictures matched in sequence. A one-field offset accounted for all 46 differences at shared cutscene ticks. One shared picture differed before the cutscene. The game replayed all 6,071 inputs, preserved original submission order and passed native shutdown and Windows loopback checks. This verifies above-original display delivery with limited CPU resources. Continuous near-120 Hz display delivery remains open.
+
+#### Checking redundant draw flushes during transform updates
+
+A private trial checked whether the vertex manager had already flushed before calling the draw-flush routine on an XF memory change. Transform invalidation still followed the flush check. A Windows fixture ran 1,024 updates with ordinary draws and again with culled draws. In each group, both paths processed the same 32 pending draws and made the same transform invalidations. The trial called the flush routine only on those 32 updates.
+
+The two native replays used the same executable, feature-level 10.0 Direct3D 11 producer and worker, warm producer shader cache, two available CPU cores and hidden 119.880 Hz output. The trial skipped 11,460,316 calls where the draw list was already flushed. Across 17.37 guest seconds with recording active in both runs, native-process CPU use was 1.275 CPU seconds per guest second in the control and 1.277 with the shortcut.
+
+| Recorded gameplay over 24.44 guest seconds | Existing flush | Check before calling flush |
+| --- | ---: | ---: |
+| Original game speed | 96.90% | 97.24% |
+| Offscreen submissions/s | 112.20 | 103.44 |
+| Longest original frame interval | 26.15 ms | 49.11 ms |
+| Longest interval without a supplemental render | 0.83 s | 3.49 s |
+
+Both runs matched all shared cutscene and gameplay pictures, and one shared earlier picture differed. Both preserved original submission order, replayed all 6,071 inputs and passed native shutdown and Windows loopback checks. The trial retired recording twice during gameplay while the control kept the stream active. The runtime keeps the existing flush path.
+
+#### Reducing diagnostic overhead on the two-core Direct3D preview
+
+Another native replay used the same executable, existing flush path, warm Direct3D feature-level 10.0 cache, two available CPU cores and 119.880 Hz target. It disabled detailed FIFO timing, thread-state sampling, actor tracing and raw audio dumps, and reduced per-packet worker logging. The run retained original picture checksums, controller replay verification, presentation markers and Windows loopback capture.
+
+| Recorded gameplay over 24.44 guest seconds | Full diagnostics | Lighter diagnostics |
+| --- | ---: | ---: |
+| Original game speed | 96.90% | 98.75% |
+| Offscreen submissions/s | 112.20 | 117.53 |
+| Longest interval without a supplemental render | 825.93 ms | 58.17 ms |
+
+The lighter run kept recording through the measured gameplay interval and showed no sustained speed holds there. Across 23.49 guest seconds while both runs were recording, native-process CPU use moved from 1.278 to 1.260 CPU seconds per guest second. A separate native process overlapped part of the lighter run, and several diagnostics changed together. This pair measures the observed profile behavior. It leaves the cost of each individual diagnostic open.
+
+The lighter run matched all shared cutscene and gameplay pictures. One shared startup picture differed. It preserved original submission order, replayed all 6,071 inputs and passed native shutdown and Windows audio checks.
+
+The lighter profile also ran a 6.51-second guarded fullscreen burst on the 2,560 × 1,440 primary display at 165.003 Hz. Windows Graphics Capture verified 598 of 604 markers across 6.10 observed seconds. It measured 97.92 distinct picture changes/s at 96.05% original game speed. All 244 supplemental crops with both neighboring originals available differed from both. The 95th-percentile picture interval was 18.18 ms and the longest was 24.24 ms. The speed guard held output across 96 originals in the visible sample. Capture stayed active through recorded gameplay, and the full recorded interval reached 111.87 host submissions/s at 96.95% game speed.
+
+A separate native process ran on a different CPU core during part of the fullscreen replay. The replay matched all 4,232 original pictures shared with the hidden lighter run, verified all 6,071 controller polls and passed native shutdown and Windows loopback checks. This establishes above-original display delivery for the constrained Direct3D profile. Stable delivery near the 119.880 Hz target at original game speed remains open.

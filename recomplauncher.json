@@ -290,11 +290,17 @@
       "id": "backend",
       "label": "Graphics backend",
       "group": "Video",
-      "help": "Try Direct3D 11 at the same internal resolution if Vulkan runs slowly or has fullscreen problems. Restart after changing the backend.",
+      "help": "Automatic tries Vulkan, Direct3D 11 and OpenGL in that order if graphics cannot start. Choose a specific backend to compare performance or troubleshoot fullscreen. Restart after changing the backend.",
       "defaults": {
         "backend": "Vulkan"
       },
       "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "backend": "Auto"
+          }
+        },
         {
           "label": "Vulkan",
           "set": {
@@ -360,6 +366,31 @@
           "label": "Exclusive ubershaders (experimental)",
           "set": {
             "Core/TwinSnakesOpenGLExclusiveUbershaders": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "d3d11_driver_threading",
+      "label": "Driver threading (Direct3D 11)",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Limited threading may reduce stalls, increase startup time or slow gameplay. Applies only to Direct3D 11. Restart the game after changing this setting.",
+      "defaults": {
+        "Core/TwinSnakesD3D11LimitDriverThreads": "False"
+      },
+      "choices": [
+        {
+          "label": "Standard (default)",
+          "set": {
+            "Core/TwinSnakesD3D11LimitDriverThreads": "False"
+          }
+        },
+        {
+          "label": "Limited threading (experimental)",
+          "set": {
+            "Core/TwinSnakesD3D11LimitDriverThreads": "True"
           }
         }
       ]
@@ -515,7 +546,7 @@
       "group": "Video",
       "in": "window",
       "advanced": true,
-      "help": "Reduced writes can lower CPU use when CPU and video run on separate threads. Synchronized and deterministic GPU modes use standard writes. Restart after changing this experimental setting.",
+      "help": "This experimental option requires separate CPU and video threads. Game speed and CPU use can vary by scene and graphics backend. Synchronized and deterministic GPU modes use standard writes. Restart after changing this setting.",
       "defaults": {
         "Core/TwinSnakesReducedFifoWrites": "False"
       },
@@ -530,6 +561,31 @@
           "label": "Reduced writes (experimental)",
           "set": {
             "Core/TwinSnakesReducedFifoWrites": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "vulkan_readback_wait",
+      "label": "Vulkan framebuffer readback",
+      "group": "Video",
+      "in": "main",
+      "advanced": true,
+      "help": "Per submission can reduce stalls when reading framebuffers on Vulkan. Restart the game after changing this setting.",
+      "defaults": {
+        "vulkan_resource_submit_wait": "false"
+      },
+      "choices": [
+        {
+          "label": "Standard",
+          "set": {
+            "vulkan_resource_submit_wait": "false"
+          }
+        },
+        {
+          "label": "Per submission (experimental)",
+          "set": {
+            "vulkan_resource_submit_wait": "true"
           }
         }
       ]

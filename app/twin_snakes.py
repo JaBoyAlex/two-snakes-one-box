@@ -25,6 +25,7 @@ from rel_image import link_rel_image
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_FORMAT = 3
+GRAPHICS_STARTUP_EXIT = 3
 DEFAULT_PLAYER_CONFIG = ('resolution=640x528\nbackend=Vulkan\nshow_fps_in_title=true\n'
                          'fullscreen=auto\n')
 
@@ -33,6 +34,10 @@ class SetupError(Exception):
     def __init__(self, message, code=21):
         super().__init__(message)
         self.code = code
+
+
+class GraphicsStartupError(SetupError):
+    pass
 
 
 def digest(path):
@@ -182,10 +187,22 @@ def runtime_failure_reason(log, start):
 def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=False,
         presence_id=None):
     # Always an argument vector. Disc paths never become shell expressions.
-    log.write('\n' + json.dumps([str(p) for p in command]) + '\n')
+    arguments = [str(p) for p in command]
+    log.write('\n' + json.dumps(arguments) + '\n')
     log.flush()
     output_start = log.tell() if runtime_diagnostics else None
-    process = subprocess.Popen([str(p) for p in command], stdout=subprocess.PIPE if on_line else log,
+    application = None
+    if os.name == 'nt':
+        executable = Path(arguments[0])
+        # CreateProcessW limits the executable in the command line to MAX_PATH.
+        windows_path = str(executable)
+        if executable.is_absolute() and len(windows_path.encode('utf-16-le', 'surrogatepass')) // 2 >= 260:
+            # Pass the application separately so CreateProcessW can use its full path.
+            application = windows_path
+            if not application.startswith(('\\\\?\\', '\\\\.\\')):
+                application = ('\\\\?\\UNC\\' + application[2:] if application.startswith('\\\\')
+                               else '\\\\?\\' + application)
+    process = subprocess.Popen(arguments, executable=application, stdout=subprocess.PIPE if on_line else log,
                                stderr=subprocess.STDOUT, env=env,
                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     try:
@@ -214,7 +231,24 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
             message += f' See {Path(log.name).name} in the local logs folder.'
         else:
             message += ' See the local log.'
-        raise SetupError(message, code)
+        error = GraphicsStartupError if runtime_diagnostics and result == GRAPHICS_STARTUP_EXIT else SetupError
+        raise error(message, code)
+
+
+def run_player(command, log, *, automatic_graphics, **options):
+    if not automatic_graphics:
+        run(command, log, **options)
+        return
+
+    # Each attempt owns a fresh native process and the same prepared game data.
+    for backend in ('Vulkan', 'D3D', 'OGL'):
+        try:
+            run([*command, '--graphics', backend], log, **options)
+            return
+        except GraphicsStartupError as exc:
+            if backend == 'OGL':
+                raise SetupError(f'Automatic graphics could not start Vulkan, Direct3D 11 or OpenGL. {exc}',
+                                 exc.code) from exc
 
 
 def tool(runtime, name):
@@ -532,7 +566,8 @@ def read_player_settings(text):
     for line in text.splitlines():
         key, separator, value = line.partition('=')
         if separator and not key.lstrip().startswith(('#', ';')):
-            settings[key.strip().lower()] = value.strip()
+            name = key.strip().lower()
+            settings['backend' if name == 'graphics_backend' else name] = value.strip()
     return settings
 
 
@@ -607,6 +642,8 @@ def play(args, runtime, data, log):
             else:
                 log.write(f'Temporal preview {requested} is unavailable in this installation. '
                           'Using original rendering.\n')
+    automatic_graphics = (os.name == 'nt' and not preview
+                          and player_settings.get('backend', '').lower() == 'auto')
     runner = tool(runtime, 'moderngekko-fsr-probe' if preview else 'moderngekko-run')
     command = [runner, '--game', data / entry['root'],
                '--module', data / entry['module'], '--user-dir', user,
@@ -630,6 +667,9 @@ def play(args, runtime, data, log):
         env.update(TWIN_SNAKES_FSR_PROBE_DIR=str(output), TWIN_SNAKES_FSR_PROBE_LIVE='1',
                    TWIN_SNAKES_TEMPORAL_MODE=preview)
     env['TWIN_SNAKES_PROMPT_STYLE'] = player_settings.get('prompt_style', 'auto').lower()
+    vulkan_readback_wait = player_settings.get('vulkan_resource_submit_wait', '').lower()
+    if vulkan_readback_wait in {'true', 'false'}:
+        env['TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT'] = '1' if vulkan_readback_wait == 'true' else '0'
     env.pop('MODERNGEKKO_ALTERNATE_DISC', None)
     env.pop('STATICRECOMP_PROFILE_FALLBACK_RANGES', None)
     if (profile and metadata['dol_sha256'] == profile['dol_sha256']
@@ -648,7 +688,8 @@ def play(args, runtime, data, log):
         user_data_directory() / 'player.lock', 'Twin Snakes is already running.')
     with player_lock:
         if args.automation_dir or args.headless:
-            run(command, log, code=25, env=env, runtime_diagnostics=True)
+            run_player(command, log, code=25, env=env, runtime_diagnostics=True,
+                       automatic_graphics=automatic_graphics)
             return
 
         presence_id = discord_presence.application_id(player_settings)
@@ -658,7 +699,8 @@ def play(args, runtime, data, log):
             log.flush()
         settings = performance_report.report_settings(config_text)
         if not settings.pop('enabled'):
-            run(command, log, code=25, env=env, runtime_diagnostics=True, presence_id=presence_id)
+            run_player(command, log, code=25, env=env, runtime_diagnostics=True,
+                       presence_id=presence_id, automatic_graphics=automatic_graphics)
             return
         if preview:
             settings.update(requested_backend='Vulkan', requested_temporal_preview=preview)
@@ -676,8 +718,9 @@ def play(args, runtime, data, log):
             collector.start()
             completed = False
             try:
-                run([*command, '--status-dir', directory], log, code=25, env=env,
-                    runtime_diagnostics=True, presence_id=presence_id)
+                run_player([*command, '--status-dir', directory], log, code=25, env=env,
+                           runtime_diagnostics=True, presence_id=presence_id,
+                           automatic_graphics=automatic_graphics)
                 completed = True
             finally:
                 stop.set()

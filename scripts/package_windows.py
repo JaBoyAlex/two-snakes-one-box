@@ -97,6 +97,30 @@ def copy_game_runtime(runtime, destination, builds):
     shutil.copytree(runtime, destination, ignore=omit_unused_resources)
 
 
+def copy_setup_tools(tools, stage):
+    omitted = {
+        'cmake/bin': ('cmake-gui.exe',),
+        # CMake's CLI help lives under share. Keep the notices in doc/cmake.
+        'cmake/doc/cmake': ('html', 'CMake.qch'),
+        'llvm-mingw': ('aarch64-w64-mingw32', 'armv7-w64-mingw32', 'i686-w64-mingw32', 'python'),
+    }
+
+    def omit_unused_tool_files(folder, entries):
+        relative = Path(folder).relative_to(tools)
+        if relative.as_posix() == 'llvm-mingw/bin':
+            # The compiler driver and linker do not use the bundled debugger or its Python.
+            return [name for name in entries if name.startswith('lldb-') or name in
+                    {'lldb.exe', 'liblldb.dll'} or re.fullmatch(r'libpython[\d.]+\.dll', name)]
+        if (relative.parts[:3] == ('llvm-mingw', 'lib', 'clang') and len(relative.parts) == 5
+                and relative.name == 'lib'):
+            return ('linux',)
+        return omitted.get(relative.as_posix(), ())
+
+    shutil.copytree(tools / 'python', stage / 'python')
+    for name in ('cmake', 'ninja', 'llvm-mingw'):
+        shutil.copytree(tools / name, stage / 'tools' / name, ignore=omit_unused_tool_files)
+
+
 def generate_d3d_shader_profile(runtime, profile, feature_level=None):
     command = [runtime / 'moderngekko-run.exe', '--generate-d3d-shader-cache', profile]
     if feature_level is not None:
@@ -206,19 +230,7 @@ def main():
         stage_local_temporal_preview(args.local_temporal_runtime, stage, temporal_files)
     if args.seed_d3d_shaders:
         generate_d3d_shader_seed(stage / 'runtime')
-    shutil.copytree(args.tools / 'python', stage / 'python')
-    omitted_directories = {
-        # CMake's CLI help lives under share. Keep the notices in doc/cmake.
-        'cmake/doc/cmake': ('html',),
-        # The package builds and loads x64 game modules on Windows.
-        'llvm-mingw': ('aarch64-w64-mingw32', 'armv7-w64-mingw32', 'i686-w64-mingw32'),
-    }
-
-    def omit_unused_directories(folder, _entries):
-        return omitted_directories.get(Path(folder).relative_to(args.tools).as_posix(), ())
-
-    for name in ['cmake', 'ninja', 'llvm-mingw']:
-        shutil.copytree(args.tools / name, stage / 'tools' / name, ignore=omit_unused_directories)
+    copy_setup_tools(args.tools, stage)
     (stage / 'portable.txt').touch()
     # Run the entry points before recording the files in the assembled package.
     subprocess.run([str(stage / 'TwinSnakes.exe'), '--help'], check=True)

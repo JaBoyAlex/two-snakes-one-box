@@ -1,0 +1,144 @@
+diff --git a/Source/Core/Common/LinearDiskCache.h b/Source/Core/Common/LinearDiskCache.h
+--- a/Source/Core/Common/LinearDiskCache.h
++++ b/Source/Core/Common/LinearDiskCache.h
+@@ -61,78 +61,45 @@
+     // K must be trivially copyable.
+     static_assert(std::is_trivially_copyable<K>::value, "K must be a trivially copyable type");
+
+-    // close any currently opened file
+     Close();
+     m_num_entries = 0;
++    m_header.Init();
+
+-    // try opening for reading/writing
+-    m_file.Open(filename, "r+b");
++    if (m_file.Open(filename, "r+b") && ValidateHeader(m_file))
++    {
++      ReadEntries(reader);
++      if (m_num_entries != 0 || seed_filename.empty())
++        return m_num_entries;
++    }
++    else
++    {
++      Close();
++    }
+
+-    u64 file_size = m_file.GetSize();
+-    m_header.Init();
+-    bool valid_header = m_file.IsOpen() && ValidateHeader(m_file);
+-
+-    // The packaged seed is useful after an update if the old cache is incompatible
+-    // or only contains a header. Keep valid user entries when they are available.
+-    if ((!valid_header || file_size == sizeof(Header)) && !seed_filename.empty())
++    // An incompatible cache or a write interrupted in its first record can use the packaged seed.
++    if (!seed_filename.empty())
+     {
+       File::IOFile seed(seed_filename, "rb");
+-      if (seed.IsOpen() && seed.GetSize() > sizeof(Header) && ValidateHeader(seed))
++      if (seed.IsOpen() && seed.GetSize() >= sizeof(Header) + sizeof(K) + 2 * sizeof(u32) &&
++          ValidateHeader(seed))
+       {
+         seed.Close();
+         Close();
+-        valid_header = false;
+-        if (File::Copy(seed_filename, filename, true) && m_file.Open(filename, "r+b"))
++        if (File::Copy(seed_filename, filename, true) && m_file.Open(filename, "r+b") &&
++            ValidateHeader(m_file))
+         {
+-          file_size = m_file.GetSize();
+-          valid_header = ValidateHeader(m_file);
++          ReadEntries(reader);
++          return m_num_entries;
+         }
++        Close();
+       }
+     }
+
+-    if (valid_header)
++    if (!m_file.IsOpen())
+     {
+-      // good header, read some key/value pairs
+-      K key;
+-
+-      std::unique_ptr<V[]> value = nullptr;
+-      u32 value_size = 0;
+-      u32 entry_number = 0;
+-      u64 last_valid_value_start = m_file.Tell();
+-
+-      while (m_file.ReadArray(&value_size, 1))
+-      {
+-        const u64 next_extent = m_file.Tell() + sizeof(value_size) + value_size;
+-        if (next_extent > file_size)
+-          break;
+-
+-        value = std::make_unique_for_overwrite<V[]>(value_size);
+-
+-        // read key/value and pass to reader
+-        if (m_file.ReadArray(&key, 1) && m_file.ReadArray(value.get(), value_size) &&
+-            m_file.ReadArray(&entry_number, 1) && entry_number == m_num_entries + 1)
+-        {
+-          last_valid_value_start = m_file.Tell();
+-          reader.Read(key, value.get(), value_size);
+-        }
+-        else
+-        {
+-          break;
+-        }
+-
+-        m_num_entries++;
+-      }
+-      m_file.ClearError();
+-      m_file.Seek(last_valid_value_start, File::SeekOrigin::Begin);
+-
+-      return m_num_entries;
++      m_file.Open(filename, "wb");
++      WriteHeader();
+     }
+-
+-    // failed to open file for reading or bad header
+-    // close and recreate file
+-    Close();
+-    m_file.Open(filename, "wb");
+-    WriteHeader();
+     return 0;
+   }
+
+@@ -156,6 +123,38 @@
+   }
+
+ private:
++  void ReadEntries(LinearDiskCacheReader<K, V>& reader)
++  {
++    const u64 file_size = m_file.GetSize();
++    u64 last_valid_value_end = m_file.Tell();
++    K key;
++    u32 value_size = 0;
++    u32 entry_number = 0;
++
++    while (m_file.ReadArray(&value_size, 1))
++    {
++      const u64 offset = m_file.Tell();
++      const u64 record_size = sizeof(K) + static_cast<u64>(value_size) * sizeof(V) +
++                              sizeof(entry_number);
++      if (offset > file_size || record_size > file_size - offset)
++        break;
++
++      auto value = std::make_unique_for_overwrite<V[]>(value_size);
++      if (!m_file.ReadArray(&key, 1) || !m_file.ReadArray(value.get(), value_size) ||
++          !m_file.ReadArray(&entry_number, 1) || entry_number != m_num_entries + 1)
++      {
++        break;
++      }
++
++      last_valid_value_end = m_file.Tell();
++      reader.Read(key, value.get(), value_size);
++      ++m_num_entries;
++    }
++
++    m_file.ClearError();
++    m_file.Seek(last_valid_value_end, File::SeekOrigin::Begin);
++  }
++
+   void WriteHeader() { m_file.WriteArray(&m_header, 1); }
+   bool ValidateHeader(File::IOFile& file) const
+   {

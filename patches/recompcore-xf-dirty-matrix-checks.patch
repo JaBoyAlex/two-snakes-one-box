@@ -1,0 +1,205 @@
+diff --git a/Source/Core/VideoCommon/XFStateManager.cpp b/Source/Core/VideoCommon/XFStateManager.cpp
+--- a/Source/Core/VideoCommon/XFStateManager.cpp
++++ b/Source/Core/VideoCommon/XFStateManager.cpp
+@@ -2,6 +2,8 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/XFStateManager.h"
++
++#include <algorithm>
+ 
+ #include "Common/ChunkFile.h"
+ 
+@@ -45,6 +47,16 @@
+ 
+   if (p.IsReadMode())
+   {
++    // Older states can contain an invalid interval from a write crossing a table boundary.
++    const auto repair_range = [](std::array<int, 2>& range, int words) {
++      if (range[0] >= 0 && (range[0] >= range[1] || range[1] > words))
++        range = {0, words};
++    };
++    repair_range(m_minmax_transform_matrices_changed, XFMEM_POSMATRICES_END - XFMEM_POSMATRICES);
++    repair_range(m_minmax_normal_matrices_changed, XFMEM_NORMALMATRICES_END - XFMEM_NORMALMATRICES);
++    repair_range(m_minmax_post_transform_matrices_changed, XFMEM_POSTMATRICES_END - XFMEM_POSTMATRICES);
++    repair_range(m_minmax_lights_changed, XFMEM_LIGHTS_END - XFMEM_LIGHTS);
++
+     // This is called after a savestate is loaded.
+     // Any constants that can changed based on settings should be re-calculated
+     m_projection_changed = true;
+@@ -53,120 +65,64 @@
+ 
+ void XFStateManager::InvalidateXFRange(int start, int end)
+ {
+-  if (((u32)start >= (u32)g_main_cp_state.matrix_index_a.PosNormalMtxIdx * 4 &&
+-       (u32)start < (u32)g_main_cp_state.matrix_index_a.PosNormalMtxIdx * 4 + 12) ||
+-      ((u32)start >=
+-           XFMEM_NORMALMATRICES + ((u32)g_main_cp_state.matrix_index_a.PosNormalMtxIdx & 31) * 3 &&
+-       (u32)start < XFMEM_NORMALMATRICES +
+-                        ((u32)g_main_cp_state.matrix_index_a.PosNormalMtxIdx & 31) * 3 + 9))
+-  {
+-    m_pos_normal_matrix_changed = true;
+-  }
+-
+-  if (((u32)start >= (u32)g_main_cp_state.matrix_index_a.Tex0MtxIdx * 4 &&
+-       (u32)start < (u32)g_main_cp_state.matrix_index_a.Tex0MtxIdx * 4 + 12) ||
+-      ((u32)start >= (u32)g_main_cp_state.matrix_index_a.Tex1MtxIdx * 4 &&
+-       (u32)start < (u32)g_main_cp_state.matrix_index_a.Tex1MtxIdx * 4 + 12) ||
+-      ((u32)start >= (u32)g_main_cp_state.matrix_index_a.Tex2MtxIdx * 4 &&
+-       (u32)start < (u32)g_main_cp_state.matrix_index_a.Tex2MtxIdx * 4 + 12) ||
+-      ((u32)start >= (u32)g_main_cp_state.matrix_index_a.Tex3MtxIdx * 4 &&
+-       (u32)start < (u32)g_main_cp_state.matrix_index_a.Tex3MtxIdx * 4 + 12))
+-  {
+-    m_tex_matrices_changed[0] = true;
+-  }
+-
+-  if (((u32)start >= (u32)g_main_cp_state.matrix_index_b.Tex4MtxIdx * 4 &&
+-       (u32)start < (u32)g_main_cp_state.matrix_index_b.Tex4MtxIdx * 4 + 12) ||
+-      ((u32)start >= (u32)g_main_cp_state.matrix_index_b.Tex5MtxIdx * 4 &&
+-       (u32)start < (u32)g_main_cp_state.matrix_index_b.Tex5MtxIdx * 4 + 12) ||
+-      ((u32)start >= (u32)g_main_cp_state.matrix_index_b.Tex6MtxIdx * 4 &&
+-       (u32)start < (u32)g_main_cp_state.matrix_index_b.Tex6MtxIdx * 4 + 12) ||
+-      ((u32)start >= (u32)g_main_cp_state.matrix_index_b.Tex7MtxIdx * 4 &&
+-       (u32)start < (u32)g_main_cp_state.matrix_index_b.Tex7MtxIdx * 4 + 12))
+-  {
+-    m_tex_matrices_changed[1] = true;
+-  }
+-
+-  if (start < XFMEM_POSMATRICES_END)
+-  {
+-    if (m_minmax_transform_matrices_changed[0] == -1)
++  if (start >= end)
++    return;
++
++  const auto overlaps = [start, end](int base, int size) {
++    return start < base + size && base < end;
++  };
++  const auto overlaps_position_matrix = [&](int index) { return overlaps(index * 4, 12); };
++  const auto& indices_a = g_main_cp_state.matrix_index_a;
++  if (!m_pos_normal_matrix_changed)
++  {
++    const int index = indices_a.PosNormalMtxIdx;
++    const int normal_base = XFMEM_NORMALMATRICES + (index & 31) * 3;
++    m_pos_normal_matrix_changed = overlaps_position_matrix(index) || overlaps(normal_base, 9);
++  }
++
++  // Texture matrices use six-bit indices and share the position matrix words.
++  if (start < 63 * 4 + 12 && end > XFMEM_POSMATRICES)
++  {
++    if (!m_tex_matrices_changed[0])
+     {
+-      m_minmax_transform_matrices_changed[0] = start;
+-      m_minmax_transform_matrices_changed[1] =
+-          end > XFMEM_POSMATRICES_END ? XFMEM_POSMATRICES_END : end;
++      m_tex_matrices_changed[0] =
++          overlaps_position_matrix(indices_a.Tex0MtxIdx) ||
++          overlaps_position_matrix(indices_a.Tex1MtxIdx) ||
++          overlaps_position_matrix(indices_a.Tex2MtxIdx) ||
++          overlaps_position_matrix(indices_a.Tex3MtxIdx);
+     }
++    if (!m_tex_matrices_changed[1])
++    {
++      const auto& indices_b = g_main_cp_state.matrix_index_b;
++      m_tex_matrices_changed[1] =
++          overlaps_position_matrix(indices_b.Tex4MtxIdx) ||
++          overlaps_position_matrix(indices_b.Tex5MtxIdx) ||
++          overlaps_position_matrix(indices_b.Tex6MtxIdx) ||
++          overlaps_position_matrix(indices_b.Tex7MtxIdx);
++    }
++  }
++
++  // Shader uploads consume offsets relative to their table, including when a
++  // transfer crosses a table boundary or starts in an unused memory region.
++  const auto mark_changed = [start, end](std::array<int, 2>& range, int base, int limit) {
++    if (start >= limit || end <= base)
++      return;
++
++    const int first = std::max(start, base) - base;
++    const int last = std::min(end, limit) - base;
++    if (range[0] < 0)
++      range = {first, last};
+     else
+-    {
+-      if (m_minmax_transform_matrices_changed[0] > start)
+-        m_minmax_transform_matrices_changed[0] = start;
+-
+-      if (m_minmax_transform_matrices_changed[1] < end)
+-        m_minmax_transform_matrices_changed[1] =
+-            end > XFMEM_POSMATRICES_END ? XFMEM_POSMATRICES_END : end;
+-    }
+-  }
+-
+-  if (start < XFMEM_NORMALMATRICES_END && end > XFMEM_NORMALMATRICES)
+-  {
+-    int _start = start < XFMEM_NORMALMATRICES ? 0 : start - XFMEM_NORMALMATRICES;
+-    int _end = end < XFMEM_NORMALMATRICES_END ? end - XFMEM_NORMALMATRICES :
+-                                                XFMEM_NORMALMATRICES_END - XFMEM_NORMALMATRICES;
+-
+-    if (m_minmax_normal_matrices_changed[0] == -1)
+-    {
+-      m_minmax_normal_matrices_changed[0] = _start;
+-      m_minmax_normal_matrices_changed[1] = _end;
+-    }
+-    else
+-    {
+-      if (m_minmax_normal_matrices_changed[0] > _start)
+-        m_minmax_normal_matrices_changed[0] = _start;
+-
+-      if (m_minmax_normal_matrices_changed[1] < _end)
+-        m_minmax_normal_matrices_changed[1] = _end;
+-    }
+-  }
+-
+-  if (start < XFMEM_POSTMATRICES_END && end > XFMEM_POSTMATRICES)
+-  {
+-    int _start = start < XFMEM_POSTMATRICES ? XFMEM_POSTMATRICES : start - XFMEM_POSTMATRICES;
+-    int _end = end < XFMEM_POSTMATRICES_END ? end - XFMEM_POSTMATRICES :
+-                                              XFMEM_POSTMATRICES_END - XFMEM_POSTMATRICES;
+-
+-    if (m_minmax_post_transform_matrices_changed[0] == -1)
+-    {
+-      m_minmax_post_transform_matrices_changed[0] = _start;
+-      m_minmax_post_transform_matrices_changed[1] = _end;
+-    }
+-    else
+-    {
+-      if (m_minmax_post_transform_matrices_changed[0] > _start)
+-        m_minmax_post_transform_matrices_changed[0] = _start;
+-
+-      if (m_minmax_post_transform_matrices_changed[1] < _end)
+-        m_minmax_post_transform_matrices_changed[1] = _end;
+-    }
+-  }
+-
+-  if (start < XFMEM_LIGHTS_END && end > XFMEM_LIGHTS)
+-  {
+-    int _start = start < XFMEM_LIGHTS ? XFMEM_LIGHTS : start - XFMEM_LIGHTS;
+-    int _end = end < XFMEM_LIGHTS_END ? end - XFMEM_LIGHTS : XFMEM_LIGHTS_END - XFMEM_LIGHTS;
+-
+-    if (m_minmax_lights_changed[0] == -1)
+-    {
+-      m_minmax_lights_changed[0] = _start;
+-      m_minmax_lights_changed[1] = _end;
+-    }
+-    else
+-    {
+-      if (m_minmax_lights_changed[0] > _start)
+-        m_minmax_lights_changed[0] = _start;
+-
+-      if (m_minmax_lights_changed[1] < _end)
+-        m_minmax_lights_changed[1] = _end;
+-    }
+-  }
++      range = {std::min(range[0], first), std::max(range[1], last)};
++  };
++  mark_changed(m_minmax_transform_matrices_changed, XFMEM_POSMATRICES, XFMEM_POSMATRICES_END);
++  // Low-address transfers cannot reach any of the remaining tables.
++  if (end <= XFMEM_NORMALMATRICES)
++    return;
++
++  mark_changed(m_minmax_normal_matrices_changed, XFMEM_NORMALMATRICES, XFMEM_NORMALMATRICES_END);
++  mark_changed(m_minmax_post_transform_matrices_changed, XFMEM_POSTMATRICES, XFMEM_POSTMATRICES_END);
++  mark_changed(m_minmax_lights_changed, XFMEM_LIGHTS, XFMEM_LIGHTS_END);
+ }
+ 
+ void XFStateManager::SetTexMatrixChangedA(u32 Value)

@@ -2,11 +2,26 @@
 
 #include "room_transition.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
 namespace twin_snakes
 {
+constexpr std::uint64_t PoseGapLimitTicks(bool camera_guard, bool count_ntsc_fields,
+                                          bool extend_combat_limit)
+{
+  constexpr std::uint64_t ticks_per_second = 486'000'000;
+  constexpr std::uint64_t ticks_per_ms = ticks_per_second / 1'000;
+  constexpr std::uint64_t ntsc_field_ticks = ticks_per_second * 1'001 / 60'000;
+  if (camera_guard && extend_combat_limit)
+    return 60 * ticks_per_ms;
+  // The NTSC preview can add poses across three fields when camera checks are active.
+  if (camera_guard && count_ntsc_fields)
+    return 3 * ntsc_field_ticks;
+  return 50 * ticks_per_ms;
+}
+
 // The command ring can fill while a worker loads a scene's first snapshot.
 // The caller enables startup buffering only with a separate committed-page limit.
 constexpr std::size_t PoseSnapshotQueueLimit(std::uint32_t sequence, bool buffer_startup)
@@ -32,6 +47,7 @@ public:
   {
     bool actor;
     bool geometry;
+    bool cutscene;
   };
 
   using Event = RoomTransition::Event;
@@ -43,6 +59,7 @@ public:
       return event;
 
     m_entry_original = original;
+    m_pressure_hold = 0;
     ResetReadiness();
     if (event == Event::EnteredCutscene)
       m_phase = Phase::Cutscene;
@@ -59,10 +76,33 @@ public:
     m_room.Reset();
     m_phase = Phase::Waiting;
     m_restoring = true;
+    m_pressure_hold = 0;
     ResetReadiness();
   }
 
   Phase CurrentPhase() const { return m_phase; }
+
+  void HoldCutsceneAfterPressure(std::uint64_t guest_tick)
+  {
+    if (m_phase == Phase::Cutscene)
+      HoldAfterPressure(guest_tick, cutscene_hold);
+  }
+
+  void HoldGameplayAfterPressure(std::uint64_t guest_tick)
+  {
+    if (m_phase == Phase::GameplayAfterTransition)
+      HoldAfterPressure(guest_tick, 2 * cutscene_hold);
+  }
+
+  bool CanResumeCutsceneAt(std::uint64_t guest_tick) const
+  {
+    return m_phase == Phase::Cutscene && RestartDelayElapsed(guest_tick);
+  }
+
+  bool CanResumeGameplayAt(std::uint64_t guest_tick) const
+  {
+    return m_phase == Phase::GameplayAfterTransition && RestartDelayElapsed(guest_tick);
+  }
 
   bool IsGameplay(std::string_view stage) const
   {
@@ -78,27 +118,51 @@ public:
 
   Readiness ObserveReadiness(std::string_view stage, std::uint32_t original, std::uint32_t actor,
                              bool require_geometry, bool indexed_geometry,
-                             bool accept_first_actor_after_absence = false)
+                             bool accept_first_actor_after_absence = false,
+                             bool eligible_cutscene = false)
   {
-    if (!AfterTransition(stage, original))
+    const bool gameplay = AfterTransition(stage, original);
+    const bool cutscene = eligible_cutscene && m_phase == Phase::Cutscene &&
+                          m_room.IsCurrent(stage) && original > m_entry_original;
+    if (!gameplay && !cutscene)
     {
       ResetReadiness();
-      return {false, !require_geometry};
+      return {false, !require_geometry, false};
     }
 
     if (original - 1 != m_previous_original)
       ResetReadiness();
-    const bool actor_ready = actor && (actor == m_previous_actor ||
-                                       (accept_first_actor_after_absence && m_observed_absent_actor));
-    const bool geometry_ready = !require_geometry || (indexed_geometry && m_previous_geometry);
+    const bool actor_ready = gameplay && actor &&
+                             (actor == m_previous_actor ||
+                              (accept_first_actor_after_absence && m_observed_absent_actor));
+    const bool geometry_stable = indexed_geometry && m_previous_geometry;
     m_previous_original = original;
-    m_previous_actor = actor;
+    m_previous_actor = gameplay ? actor : 0;
     m_previous_geometry = indexed_geometry;
-    m_observed_absent_actor = !actor;
-    return {actor_ready, geometry_ready};
+    m_observed_absent_actor = gameplay && !actor;
+    return {actor_ready, !require_geometry || geometry_stable, cutscene && geometry_stable};
   }
 
 private:
+  static constexpr std::uint64_t ticks_per_second = 486'000'000;
+  static constexpr std::uint64_t cutscene_hold = 4 * ticks_per_second / 5;
+
+  void HoldAfterPressure(std::uint64_t guest_tick, std::uint64_t initial_hold)
+  {
+    const bool repeated = m_pressure_hold && guest_tick >= m_pressure_tick &&
+                          guest_tick - m_pressure_tick <= m_pressure_hold + 2 * ticks_per_second;
+    // Reopening a stream requires a fresh snapshot. Space retries when pressure
+    // returns soon after capture resumes.
+    m_pressure_hold = repeated ? std::min(2 * m_pressure_hold, 4 * cutscene_hold) : initial_hold;
+    m_pressure_tick = guest_tick;
+  }
+
+  bool RestartDelayElapsed(std::uint64_t guest_tick) const
+  {
+    return !m_pressure_hold || (guest_tick >= m_pressure_tick &&
+                               guest_tick - m_pressure_tick >= m_pressure_hold);
+  }
+
   void ResetReadiness()
   {
     m_previous_actor = 0;
@@ -112,6 +176,8 @@ private:
   std::uint32_t m_entry_original = 0;
   std::uint32_t m_previous_original = 0;
   std::uint32_t m_previous_actor = 0;
+  std::uint64_t m_pressure_tick = 0;
+  std::uint64_t m_pressure_hold = 0;
   bool m_previous_geometry = false;
   bool m_observed_absent_actor = false;
   bool m_restoring = false;

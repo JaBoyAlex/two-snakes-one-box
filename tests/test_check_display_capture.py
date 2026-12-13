@@ -1,0 +1,58 @@
+import io
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from check_display_capture import Capture, Submission, analyze, verify_capture
+
+
+class DisplayCaptureTests(unittest.TestCase):
+    def test_tied_capture_timestamps_count_once(self):
+        submissions = [
+            Submission(0, 0, 0),
+            Submission(1, 0, 9_000),
+            Submission(0, 1, 10_000),
+            Submission(1, 1, 19_000),
+            Submission(2, 1, 24_000),
+            Submission(0, 2, 30_000),
+        ]
+        capture = io.StringIO(
+            "qpc,qpc_hz,visible,rgb_hash,image_hash\n"
+            "0,1000,1,0100,a\n"
+            "10,1000,1,0200,unresolved\n"
+            "10,1000,1,0300,b\n"
+            "20,1000,1,0400,pose\n"
+            "21,1000,1,0400,pose\n"
+            "25,1000,1,0500,b\n"
+            "30,1000,1,0600,c\n"
+        )
+        observations, frequency = verify_capture(capture, submissions)
+        result = analyze(submissions, observations, frequency, [0, 4_860_000, 14_580_000])
+        self.assertEqual(result["verified_markers"], 6)
+        self.assertEqual(result["timestamps"], 5)
+        self.assertAlmostEqual(result["picture_changes_per_second"], 4 / 0.03)
+        self.assertAlmostEqual(result["guest_speed_percent"], 100)
+        self.assertEqual(result["supplemental_compared"], 2)
+        self.assertEqual(result["supplemental_different"], 1)
+
+    def test_rejects_a_prior_marker_reappearing(self):
+        submissions = [Submission(0, i, i * 1000) for i in range(3)]
+        capture = io.StringIO(
+            "qpc,qpc_hz,visible,rgb_hash,image_hash\n"
+            "1,1000,1,0100,a\n"
+            "2,1000,1,0200,b\n"
+            "3,1000,1,0100,a\n"
+        )
+        with self.assertRaisesRegex(ValueError, "moved backward"):
+            verify_capture(capture, submissions)
+
+    def test_rejects_a_backward_timestamp(self):
+        submissions = [Submission(0, i, i * 1000) for i in range(3)]
+        captures = [Capture(1, 10, "a"), Capture(2, 9, "b"), Capture(3, 12, "c")]
+        with self.assertRaisesRegex(ValueError, "moved backward"):
+            analyze(submissions, captures, 1000, [0, 486_000, 972_000])
+
+
+if __name__ == "__main__":
+    unittest.main()

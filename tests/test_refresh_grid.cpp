@@ -25,6 +25,7 @@ static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, true, false))
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(false, true, true)));
 #endif
 
+using twin_snakes::LatePoseRetryDeadline;
 using twin_snakes::NextDoubledOriginalSlot;
 using twin_snakes::NextOriginalSlot;
 using twin_snakes::PoseFitsBeforeOriginal;
@@ -83,6 +84,22 @@ constexpr auto after_load = ProjectOriginalDeadline(99'000, 6'061, 40'000, 20'00
 static_assert(NextOriginalSlot(after_load, 0, 165'000, 14) == 16);
 
 static_assert(RefreshSlotDeadline(0, 120'000, 2) == 16'667);
+static_assert(LatePoseRetryDeadline(1'000'000, 165'003, 26, 29, 1'160'000, 3'030) ==
+              RefreshSlotDeadline(1'000'000, 165'003, 28));
+static_assert(!LatePoseRetryDeadline(0, 165'003, 28, 29, 150'000, 3'030));
+static_assert(!LatePoseRetryDeadline(0, 165'003, 26, 29, 169'694, 3'030));
+static_assert(!LatePoseRetryDeadline(0, 165'003, 26, 29, 150'000, 6'061));
+static_assert(!LatePoseRetryDeadline(0, 165'003, 0, 0, 0, 0));
+static_assert(!LatePoseRetryDeadline(0, 0, 26, 29, 150'000, 0));
+
+// At 119.88 Hz a three-field interval allows a retry after the midpoint.
+static_assert(LatePoseRetryDeadline(0, 119'880, 3, 6, 25'026, 4'171) == 41'708);
+static_assert(!LatePoseRetryDeadline(0, 119'880, 3, 6, 41'708, 4'171));
+// The midpoint in a two-refresh interval already occupies the final free slot.
+static_assert(!LatePoseRetryDeadline(0, 119'880, 1, 2, 8'342, 4'171));
+static_assert(LatePoseRetryDeadline(0, 143'856, 5, 7, 34'759, 3'475) ==
+              RefreshSlotDeadline(0, 143'856, 6));
+
 // Publication jitter can move a pair of nominal intervals to three slots and one slot.
 static_assert(NextDoubledOriginalSlot(23'500, 24'000, 8'000, 0, 120'000, 0, 16'683) == 2);
 static_assert(NextDoubledOriginalSlot(17'000, 23'000, 8'000, 0, 119'880, 1, 16'683) == 3);
@@ -156,6 +173,100 @@ constexpr bool HoldsWorkerLanesUnderPressure()
   return unrestricted.UsesMidpoint() && current.UnderPressure() && current.Excludes(1) &&
          current.Excludes(2) && !current.Excludes(32) && !current.UsesMidpoint();
 }
+
+constexpr bool ReducesTwoPoseIntervalsBeforeAFullHold()
+{
+  PoseFrameSchedule schedule({165'000, 40'000, false, false, true});
+  PoseFrameSchedule single_pose({165'000, 40'000, true, false, true});
+  PoseFrameSchedule unguarded({165'000, 40'000, false, false, false});
+  schedule.Plan(0, 0, false);
+  single_pose.Plan(0, 0, false);
+  unguarded.Plan(0, 0, false);
+  for (std::uint64_t original = 1; original <= 32; ++original)
+  {
+    const auto wall = original * 20'000;
+    const auto guest = original * 16'667 * 486;
+    const auto plan = schedule.Plan(wall, guest, false);
+    const auto single = single_pose.Plan(wall, guest, false);
+    const auto control = unguarded.Plan(wall, guest, false);
+    const bool reduce = original >= 16 && original < 32;
+    if (plan.slot != control.slot || plan.ShedsEarlierPose() != reduce ||
+        single.ShedsEarlierPose() || control.ShedsEarlierPose() ||
+        plan.UnderPressure() != (original == 32) ||
+        (reduce && (!plan.Excludes(1) || plan.Excludes(2) || plan.UsesMidpoint())))
+      return false;
+  }
+  return true;
+}
+
+constexpr bool RestoringTheGuestClearsPendingPoseReduction()
+{
+  PoseFrameSchedule schedule({165'000, 40'000, false, false, true});
+  for (std::uint64_t original = 0; original < 17; ++original)
+    schedule.Plan(original * 20'000, original * 16'667 * 486, false);
+  const auto restored = schedule.Plan(340'000, 100 * 486, true);
+  const auto following = schedule.Plan(360'000, 16'767 * 486, false);
+  return restored.Excludes(1) && restored.Excludes(2) && !restored.ShedsEarlierPose() &&
+         !following.ShedsEarlierPose() && !following.UnderPressure();
+}
+
+static_assert(ReducesTwoPoseIntervalsBeforeAFullHold());
+static_assert(RestoringTheGuestClearsPendingPoseReduction());
+
+constexpr bool HoldsLatePosesWithoutMovingTheOriginal(std::uint64_t refresh_millihertz,
+                                                       bool single_pose)
+{
+  PoseFrameSchedule schedule({refresh_millihertz, 40'000, single_pose, single_pose, true});
+  PoseFrameSchedule control({refresh_millihertz, 40'000, single_pose, single_pose, false});
+  constexpr auto frame_us = 16'683;
+  constexpr auto frame_ticks = frame_us * 486;
+  schedule.Plan(0, 0, false);
+  control.Plan(0, 0, false);
+  const auto normal = schedule.Plan(frame_us, frame_ticks, false);
+  control.Plan(frame_us, frame_ticks, false);
+  const auto late = schedule.Plan(frame_us + 235'414, 2 * frame_ticks, false);
+  const auto baseline = control.Plan(frame_us + 235'414, 2 * frame_ticks, false);
+  const auto caught_up = schedule.Plan(2 * frame_us + 235'414, 3 * frame_ticks, false);
+  const auto baseline_next = control.Plan(2 * frame_us + 235'414, 3 * frame_ticks, false);
+  return !normal.Excludes(2) && !baseline.Excludes(2) && late.slot == baseline.slot &&
+         !late.Excludes(0) && late.Excludes(1) && late.Excludes(2) && !late.UnderPressure() &&
+         late.HoldsLateInterval() && !late.HoldsRepeatedOriginal() &&
+         caught_up.slot == baseline_next.slot &&
+         caught_up.flags == baseline_next.flags && !caught_up.Excludes(2);
+}
+
+constexpr bool KeepsPosesAtLowerGuestCadence()
+{
+  PoseFrameSchedule schedule({165'003, 40'000, false, false, true});
+  schedule.Plan(0, 0, false);
+  const auto long_guest_interval = schedule.Plan(83'417, 83'417 * 486, false);
+  return !long_guest_interval.Excludes(1) && !long_guest_interval.Excludes(2);
+}
+
+static_assert(HoldsLatePosesWithoutMovingTheOriginal(119'880, true));
+static_assert(HoldsLatePosesWithoutMovingTheOriginal(165'003, false));
+static_assert(KeepsPosesAtLowerGuestCadence());
+
+constexpr bool RestoresFullPoseBudgetAfterAnIsolatedStall()
+{
+  PoseFrameSchedule schedule({165'003, 40'000, false, false, true});
+  PoseFrameSchedule control({165'003, 40'000, false, false, false});
+  for (std::uint64_t original = 0; original <= 36; ++original)
+  {
+    const auto guest_us = original * 16'683;
+    const auto wall_us = guest_us + (original >= 12 ? 150'000 : 0);
+    const auto plan = schedule.Plan(wall_us, guest_us * 486, false);
+    const auto baseline = control.Plan(wall_us, guest_us * 486, false);
+    if (plan.slot != baseline.slot || plan.HoldsLateInterval() != (original == 12) ||
+        (original != 12 && plan.flags != baseline.flags))
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+static_assert(RestoresFullPoseBudgetAfterAnIsolatedStall());
 
 constexpr bool ReservesOnePoseForTwoAvailableSlots()
 {

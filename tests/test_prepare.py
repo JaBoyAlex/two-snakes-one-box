@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -348,6 +349,40 @@ class PrepareTests(unittest.TestCase):
         self.assertNotIn('previous command', str(failed.exception))
         self.assertIn(path.name, str(failed.exception))
 
+    def test_runner_classifies_graphics_startup_by_exit_status(self):
+        path = self.root / 'session-test.log'
+        for exit_code, error_type in ((3, twin_snakes.GraphicsStartupError), (1, twin_snakes.SetupError)):
+            with self.subTest(exit_code=exit_code):
+                command = [sys.executable, '-c',
+                           f'import sys; print("runtime failed: graphics startup"); sys.exit({exit_code})']
+                with path.open('w', encoding='utf-8') as log:
+                    with self.assertRaisesRegex(error_type, 'graphics startup') as failed:
+                        twin_snakes.run(command, log, code=25, runtime_diagnostics=True)
+                self.assertIs(type(failed.exception), error_type)
+                self.assertEqual(failed.exception.code, 25)
+
+    def test_automatic_graphics_retries_only_backend_startup_failures(self):
+        command = ['moderngekko-run', '--game', 'example']
+        graphics_failure = twin_snakes.GraphicsStartupError('graphics startup', 25)
+        non_graphics_failure = twin_snakes.SetupError('game startup', 25)
+        for automatic, outcomes, backends, failure in (
+            (True, [None], ['Vulkan'], None),
+            (True, [graphics_failure, None], ['Vulkan', 'D3D'], None),
+            (True, [graphics_failure, graphics_failure, None], ['Vulkan', 'D3D', 'OGL'], None),
+            (True, [graphics_failure] * 3, ['Vulkan', 'D3D', 'OGL'], 'Automatic graphics could not start'),
+            (True, [non_graphics_failure], ['Vulkan'], 'game startup'),
+            (False, [graphics_failure], [], 'graphics startup'),
+        ):
+            with self.subTest(automatic=automatic, backends=backends, failure=failure):
+                with patch.object(twin_snakes, 'run', side_effect=outcomes) as run:
+                    if failure:
+                        with self.assertRaisesRegex(twin_snakes.SetupError, failure):
+                            twin_snakes.run_player(command, None, automatic_graphics=automatic)
+                    else:
+                        twin_snakes.run_player(command, None, automatic_graphics=automatic)
+                expected = [command + ['--graphics', backend] for backend in backends] if automatic else [command]
+                self.assertEqual([call.args[0] for call in run.call_args_list], expected)
+
     def test_play_uses_opted_in_ranges_only_for_the_verified_boot_module(self):
         self.write_extraction(self.root / 'disc1')
         (self.root / 'disc1.dll').write_bytes(b'linked output')
@@ -440,6 +475,40 @@ class PrepareTests(unittest.TestCase):
                     self.assertEqual(environment['TWIN_SNAKES_TEMPORAL_MODE'], mode)
                     self.assertEqual(environment['TWIN_SNAKES_FSR_PROBE_LIVE'], '1')
                     self.assertTrue(Path(environment['TWIN_SNAKES_FSR_PROBE_DIR']).is_dir())
+
+    def test_play_applies_the_vulkan_readback_wait_choice(self):
+        data = self.root
+        self.write_extraction(data / 'disc1')
+        (data / 'disc1.dll').write_bytes(b'module')
+        (data / 'link.complete').touch()
+        twin_snakes.atomic_json(data / 'prepared.json', {'discs': [
+            {'root': 'disc1', 'dol': 'disc1/sys/main.dol', 'module': 'disc1.dll',
+             'metadata': {'dol_sha256': self.disc.dol_sha256}},
+        ]})
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True, automation_dir=None)
+        manifest = json.loads((twin_snakes.ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
+        option = next(setting for setting in manifest['settings'] if setting['id'] == 'vulkan_readback_wait')
+        self.assertEqual(option['in'], 'main')
+        self.assertEqual(option['defaults'], {'vulkan_resource_submit_wait': 'false'})
+        variable = 'TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT'
+
+        with (patch.dict(os.environ), patch.object(twin_snakes, 'run') as run):
+            os.environ.pop(variable, None)
+            twin_snakes.play(args, data, data, io.StringIO())
+            self.assertNotIn(variable, run.call_args.kwargs['env'])
+
+            os.environ[variable] = '1'
+            twin_snakes.play(args, data, data, io.StringIO())
+            self.assertEqual(run.call_args.kwargs['env'][variable], '1')
+
+            config = data / 'user/config.ini'
+            for choice, expected in zip(option['choices'], ('0', '1'), strict=True):
+                with self.subTest(choice=choice['label']):
+                    settings = ''.join(f'{key}={value}\n' for key, value in choice['set'].items())
+                    config.write_text(settings, encoding='utf-8')
+                    os.environ[variable] = '0' if expected == '1' else '1'
+                    twin_snakes.play(args, data, data, io.StringIO())
+                    self.assertEqual(run.call_args.kwargs['env'][variable], expected)
 
     def test_performance_report_is_opt_in_and_excludes_raw_status(self):
         data = self.root
@@ -607,6 +676,36 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(summary['longest_render_pause_seconds'], 1)
         self.assertEqual(summary['longest_guest_pause_seconds'], 0)
         self.assertEqual(summary['longest_present_pause_seconds'], 0)
+
+    def test_performance_report_uses_new_framebuffer_counts(self):
+        report = twin_snakes.performance_report
+        status = self.root / 'status.txt'
+        base = 'state=running\nbooted=1\nthrottle_clock_hz=486000000\nspeed=1\nfps=60\n'
+
+        def sample(seconds, new_xfb):
+            frames = 60 * seconds
+            status.write_text(base + f'guest_ticks={486_000_000 * seconds}\n'
+                              f'frame_count={frames}\npresent_count={frames}\n'
+                              + new_xfb, encoding='utf-8')
+            with patch.object(report.time, 'monotonic', return_value=seconds):
+                return report.read_sample(status)
+
+        first = sample(1, 'new_xfb_count=0\n')
+        paused = sample(2, 'new_xfb_count=0\n')
+        last = sample(3, 'new_xfb_count=40\n')
+        summary = report.summarize([first, paused, last])
+        self.assertEqual(summary['render_counter'], 'new_xfb_count')
+        self.assertEqual(summary['rendered_frames_per_second'], 20)
+        self.assertEqual(summary['presents_per_second'], 60)
+        self.assertEqual(summary['longest_render_pause_seconds'], 1)
+        self.assertEqual(summary['longest_present_pause_seconds'], 0)
+        self.assertNotIn('new_xfb_count', summary)
+
+        for unavailable in ('', 'new_xfb_count=bad\n', 'new_xfb_count=181\n'):
+            with self.subTest(unavailable=unavailable):
+                summary = report.summarize([first, paused, sample(3, unavailable)])
+                self.assertEqual(summary['render_counter'], 'frame_count')
+                self.assertEqual(summary['rendered_frames_per_second'], 60)
 
     def test_performance_report_measures_runner_cpu_without_exporting_counters(self):
         report = twin_snakes.performance_report
