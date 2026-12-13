@@ -300,6 +300,22 @@ class DolphinTexturePackTests(unittest.TestCase):
             self.assertEqual((destination / 'tex1_panel.png').read_bytes(), b'registered replacement')
             self.assertFalse((destination / 'GGSPA4').exists())
 
+    def test_loose_zip_accepts_dolphins_all_games_registration(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Shared UI.zip'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                archive.writestr('Shared/gameids/all.txt', '')
+                archive.writestr('Shared/gameids/GGSPA4.txt', '')
+                archive.writestr('Shared/UI/tex1_panel.png', b'shared replacement')
+                archive.writestr('Shared/PAL/gameids/GGSPA4.txt', '')
+                archive.writestr('Shared/PAL/tex1_panel.png', b'PAL-only replacement')
+
+            _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+
+            self.assertEqual((destination / 'UI/tex1_panel.png').read_bytes(), b'shared replacement')
+            self.assertEqual({item.name for item in destination.rglob('*') if item.is_file()},
+                             {'tex1_panel.png', 'GGSEA4.txt'})
+
     def test_loose_zip_requires_one_safe_texture_root(self):
         for paths, message in (
             (('High/GGSEA4/tex1_panel.png', 'Low/GGSEA4/tex1_panel.png'), 'multiple Twin Snakes'),
