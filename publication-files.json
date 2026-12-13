@@ -118,6 +118,7 @@
   "patches/recompcore-disc-fst-capacity.patch",
   "patches/recompcore-disc-mount-log.patch",
   "patches/recompcore-efb-copy-allocation-recovery.patch",
+  "patches/recompcore-efb-readback-recovery.patch",
   "patches/recompcore-twin-snakes-player-features.patch",
   "patches/recompcore-twin-snakes-fxaa-menu.patch",
   "patches/recompcore-twin-snakes-gameplay-hud-aspect.patch",

@@ -2001,6 +2001,16 @@ Ten windowed runs used dev.513 relinks that differed in the transform-state func
 
 All ten runs shut down normally with zero ordinary interpreter fallback. Across all five pairs, the DSP streams matched throughout at least 14.42 aligned seconds. Windows loopback reported no discontinuity flags and nine valid timestamp gaps over 2 ms, all in control runs. The pinned runtime patch stack reproduced the exact compiled transform-state source.
 
+### Framebuffer readback recovery
+
+The runtime retries a failed guest framebuffer readback once using the same staging texture. It returns a staging texture to the reuse pool after a successful copy. If both attempts fail, the renderer leaves the guest bytes intact, discards the staging texture and skips the cache updates that depend on the RAM write. A valid VRAM copy remains available for rendering.
+
+Four 3× Tower A replays used Direct3D 11 feature level 10.0 on the RTX 3060 Ti. The immediate and deferred paths each recovered 16 injected first-map failures. The copied guest rows matched an independent compact read of the same staging texture. In 16 more immediate and 16 more deferred cases, both maps failed and the destination bytes stayed identical. All four runs drew 471–477 new framebuffers and shut down normally at the original 486 MHz guest clock with zero ordinary interpreter fallback.
+
+The Direct3D 11 Heliport Codec replay used a 2,560 × 2,112 internal framebuffer and recovered 16 more transient map failures. Both the control and fault runs showed the tinted backdrop. Their 2,334 × 1,792 captures came from different guest ticks. Across 16,352 sampled center pixels, the average difference was 0.18 per 8-bit color channel. Both runs shut down normally with zero ordinary interpreter fallback.
+
+Separate native Vulkan and OpenGL smoke runs reached 373 and 286 new framebuffers, respectively, and shut down normally with zero ordinary interpreter fallback. These offscreen runs forced both EFB and XFB guest-memory copies and sustained 77.68% and 59.62% of original speed. They establish progress in that profile. Matched performance and behavior on physical older GPUs remain open. The relinks used the dev.513 runtime as their base, with the indexed transform patch included. The current 120-patch RecompCore stack applied successfully and reproduced the compiled readback changes alongside later prompt and framing edits.
+
 ### Dev.513 post-Raven story call
 
 Play from the managed installation restored a victory-cutscene checkpoint before the Disc 2 story Codec call, using the module built by cold Easy Setup. It reproduced the opening and late dialogue pictures, reached the Warehouse and accepted steering. At 3× offscreen Direct3D 11, it selected 8,476 new framebuffers over the 145.28 guest seconds between the sampled call opening and Warehouse return. It ran at the original 486 MHz guest clock, kept the fixture card unchanged and shut down normally with zero ordinary interpreter fallback. The silent DSP capture contained signal in all 110 sampled one-second chunks during the call. Audible output and physical controller reconnect remain open.
