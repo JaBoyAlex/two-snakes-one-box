@@ -1766,9 +1766,26 @@ A single Windows Play session can now capture several exact guest ticks from the
 
 The FSR HUD replay drew 14–15 indexed overlays. The sampled life fill stayed at columns 16–87 and the alert region at columns 1017–1115 in all five frames. The weighted mean absolute RGB change between consecutive frames in the sampled world region was 1.62–1.88 levels over the three intervals after the cut. The previous single-image settings still captured framebuffer 92,815, which matched its sequence PNG pixel for pixel. A list with a duplicated tick produced zero PNGs and a configuration diagnostic.
 
-The six software Vulkan replays ran at the original 486 MHz guest clock and shut down with native dispatch, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. They reported two code-verification mismatches in total. The sequence captures used synchronous readback. The matched RTX sequence remains open while stability testing uses the card. [Capture instructions](BUILDING.md#optional-vulkan-backbuffer-capture)
+The six software Vulkan replays ran at the original 486 MHz guest clock and shut down with native dispatch, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. They reported two code-verification mismatches in total. The sequence captures used synchronous readback. [Capture instructions](BUILDING.md#optional-vulkan-backbuffer-capture)
 
 The 146 source tests, RecompLauncher schema and 261-file publication check passed. The local Windows stages verified 10,387 standard and 10,393 optional files. The dry-run merge against stability commit `8cd80f9` passed 148 tests and applied 136 pinned renderer patches plus four Vulkan overlays.
+
+#### Matched sequence on the RTX 3060 Ti
+
+Windows Play on driver 621.47 matched the same five guest ticks and framebuffer IDs across FSR 3.1, DLSS Super Resolution, DLAA, 1× FXAA and 2× native rendering. Each configuration matched five successful 10-bit SDR presents at both 756 × 324 and 1,152 × 324. The native reference reported a 1,280 × 1,056 internal framebuffer. The mean absolute RGB difference uses a 490 × 219 crop around the pursuit vehicles and averages all five frames in 8-bit channel levels.
+
+| Mode | Difference from 2× native at 21:9 | Difference from 2× native at 32:9 |
+| --- | ---: | ---: |
+| FXAA | 0.683 | 0.855 |
+| FSR 3.1 | 1.023 | 1.188 |
+| DLSS Super Resolution | 0.969 | 1.085 |
+| DLAA | 1.049 | 1.199 |
+
+All three temporal providers reset on the first captured frame and at the camera cut, then used history on the following three frames at both aspect ratios. At 32:9, the first two captures matched their forced-reset controls pixel for pixel for every provider. On the first frame after the cut, retaining history changed 235,449 pixels in FSR, 307,088 in DLSS Super Resolution and 315,657 in DLAA. The single-tick 32:9 FSR capture also matched its sequence PNG pixel for pixel.
+
+The HUD replay drew 14–15 overlays per frame in all three providers. The sampled life fill and alert bounds stayed fixed within each replay. Differences between providers were at most one pixel per edge. The fourteen RTX replays ended at the original 486 MHz guest clock with Reflex Off, native dispatch, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Thirteen reported one code-verification mismatch each.
+
+The local Windows package checks passed, and the dry-run merge against stability commit `900368c` passed 148 tests. The merged 136-patch renderer and four optional Vulkan overlays reproduced the rebuilt capture sources.
 
 ## December 12 Ocelot temporal preview
 
