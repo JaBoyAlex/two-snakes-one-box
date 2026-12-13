@@ -1708,3 +1708,31 @@ The sample covers 16.97 cutscene guest seconds and 9.99 guest seconds after game
 A fifth replay used the unmodified archived recorder executable. It reached 83.13% of original speed after the return under overlapping host load. It matched all 1,017 shared cutscene pictures against the hashed early-check run and matched 970 of 1,016 against the hashed standard-check run. The cutscene picture differences also occurred between the controls.
 
 All five replays used the original 486 MHz guest clock, preserved submission order, replayed all 6,071 controller polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The preview keeps the existing vertex check. The recorder's synchronization and shared-memory publication costs still need separate measurements.
+
+#### Timing shared packet publication and vertex locking
+
+The private OpenGL producer recorded two hidden pursuit replays at 165.003 Hz with the original 486 MHz guest clock and reserved cores. One replay used readers that drain commands. The other used two Direct3D 11 pose renderers. The profiler recorded the elapsed writer stages for immediate packets and sampled about one in 2,048 calls to the protected-page lock. These timings include profiling overhead and thread interruptions.
+
+| Readers | Post-return packets, excluding bootstraps | Payload | Packet copy and encoding at p95 | Total writer time waiting for a free slot |
+| --- | ---: | ---: | ---: | ---: |
+| Drain commands | 1,543 | 1,348.2 MiB | 164.9 µs | 0.60 ms |
+| Render poses | 1,541 | 1,346.5 MiB | 156.0 µs | 0.60 ms |
+
+The longest slot wait was 9 µs with command readers and 1 µs with pose renderers. After the cutscene, game speed reached 82.29% and 82.55% in the earlier 9.99-guest-second comparison window. Both replays kept the recorder active throughout gameplay pressure. The pose renderers submitted 1,295 extra renders over the full replay and held extras after the return.
+
+The video thread reached the vertex lock 2,702,538 and 2,726,676 times in the two four-guest-second windows after the return, with identical call counts in both runs. Across the four windows, sampled acquisition averaged 119–140 elapsed TSC ticks. The code inside the lock and its release averaged 112–180. The writer's free-slot checks accounted for little elapsed time in this profile. The repeated vertex checks are on the video thread's path to the next original frame.
+
+The first profiling attempt exceeded the command-only readers' 12-second progress timeout while they were waiting for a replacement stream to receive its first packet. Both readers exited, and the writer subsequently stopped on a full ring. The readers now wait for that first packet while watching for producer exit or a terminal stream. Packet arrivals still start the progress deadline. A compiled Windows fixture gave the old and updated readers the same first packet after 12.8 seconds. The old reader exited at its timeout and the updated reader drained the packet. The corrected pursuit run drained 2,466 packets in both readers. The supervised pose renderers already wait for the first scene through the producer lifecycle.
+
+#### Comparing small vertex ranges directly
+
+One exploratory pair raised the minimum range for protected-page tracking from 128 to 512 bytes. Ranges below the new minimum used the existing exact byte comparison. Both runs used the same instrumented producer and one packet-hashing reader under the hidden 165.003 Hz command-only schedule.
+
+| Minimum protected range | Calls to the vertex lock in each four-second gameplay window | Post-return game speed | Cutscene source gap at p95 |
+| --- | ---: | ---: | ---: |
+| 128 bytes | 2,702,538 and 2,726,676 | 95.80% | 26.46 ms |
+| 512 bytes | 1,817,249 in both | 96.78% | 35.02 ms |
+
+The trial removed 32.8–33.4% of the lock acquisitions. Both runs matched all 1,017 shared cutscene original pictures and all 600 originals in the 9.99-second gameplay sample. Later gameplay matched 730 of 766 originals. Only 1,273 of 1,532 shared post-cutscene command packets matched by SHA-256 after excluding packet host timestamps and stream bootstraps. Staggered stream openings and later picture differences limit attribution. The preview keeps the 128-byte minimum. Packet equivalence and cutscene pacing need to hold before adopting a higher threshold.
+
+The two profiling runs and the two small-range replays kept original submission order, the 486 MHz guest clock, and all 6,071 controller polls. All four exited with zero ordinary interpreter fallback and no Windows loopback discontinuities, invalid timestamps, or valid gaps over 2 ms.
