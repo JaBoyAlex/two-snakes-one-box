@@ -624,6 +624,9 @@ def play(args, runtime, data, log):
         env.update(TWIN_SNAKES_FSR_PROBE_DIR=str(output), TWIN_SNAKES_FSR_PROBE_LIVE='1',
                    TWIN_SNAKES_TEMPORAL_MODE=preview)
     env['TWIN_SNAKES_PROMPT_STYLE'] = player_settings.get('prompt_style', 'auto').lower()
+    vulkan_readback_wait = player_settings.get('vulkan_resource_submit_wait', '').lower()
+    if vulkan_readback_wait in {'true', 'false'}:
+        env['TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT'] = '1' if vulkan_readback_wait == 'true' else '0'
     env.pop('MODERNGEKKO_ALTERNATE_DISC', None)
     env.pop('STATICRECOMP_PROFILE_FALLBACK_RANGES', None)
     if (profile and metadata['dol_sha256'] == profile['dol_sha256']

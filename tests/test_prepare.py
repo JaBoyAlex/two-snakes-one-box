@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -440,6 +441,40 @@ class PrepareTests(unittest.TestCase):
                     self.assertEqual(environment['TWIN_SNAKES_TEMPORAL_MODE'], mode)
                     self.assertEqual(environment['TWIN_SNAKES_FSR_PROBE_LIVE'], '1')
                     self.assertTrue(Path(environment['TWIN_SNAKES_FSR_PROBE_DIR']).is_dir())
+
+    def test_play_applies_the_vulkan_readback_wait_choice(self):
+        data = self.root
+        self.write_extraction(data / 'disc1')
+        (data / 'disc1.dll').write_bytes(b'module')
+        (data / 'link.complete').touch()
+        twin_snakes.atomic_json(data / 'prepared.json', {'discs': [
+            {'root': 'disc1', 'dol': 'disc1/sys/main.dol', 'module': 'disc1.dll',
+             'metadata': {'dol_sha256': self.disc.dol_sha256}},
+        ]})
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True, automation_dir=None)
+        manifest = json.loads((twin_snakes.ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
+        option = next(setting for setting in manifest['settings'] if setting['id'] == 'vulkan_readback_wait')
+        self.assertEqual(option['in'], 'main')
+        self.assertEqual(option['defaults'], {'vulkan_resource_submit_wait': 'false'})
+        variable = 'TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT'
+
+        with (patch.dict(os.environ), patch.object(twin_snakes, 'run') as run):
+            os.environ.pop(variable, None)
+            twin_snakes.play(args, data, data, io.StringIO())
+            self.assertNotIn(variable, run.call_args.kwargs['env'])
+
+            os.environ[variable] = '1'
+            twin_snakes.play(args, data, data, io.StringIO())
+            self.assertEqual(run.call_args.kwargs['env'][variable], '1')
+
+            config = data / 'user/config.ini'
+            for choice, expected in zip(option['choices'], ('0', '1'), strict=True):
+                with self.subTest(choice=choice['label']):
+                    settings = ''.join(f'{key}={value}\n' for key, value in choice['set'].items())
+                    config.write_text(settings, encoding='utf-8')
+                    os.environ[variable] = '0' if expected == '1' else '1'
+                    twin_snakes.play(args, data, data, io.StringIO())
+                    self.assertEqual(run.call_args.kwargs['env'][variable], expected)
 
     def test_performance_report_is_opt_in_and_excludes_raw_status(self):
         data = self.root

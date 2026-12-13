@@ -535,6 +535,31 @@
       ]
     },
     {
+      "id": "vulkan_readback_wait",
+      "label": "Vulkan framebuffer readback",
+      "group": "Video",
+      "in": "main",
+      "advanced": true,
+      "help": "Per submission can reduce stalls when reading framebuffers on Vulkan. Restart the game after changing this setting.",
+      "defaults": {
+        "vulkan_resource_submit_wait": "false"
+      },
+      "choices": [
+        {
+          "label": "Standard",
+          "set": {
+            "vulkan_resource_submit_wait": "false"
+          }
+        },
+        {
+          "label": "Per submission (experimental)",
+          "set": {
+            "vulkan_resource_submit_wait": "true"
+          }
+        }
+      ]
+    },
+    {
       "id": "cpu_cache_batching",
       "label": "CPU cache batching",
       "group": "Video",
