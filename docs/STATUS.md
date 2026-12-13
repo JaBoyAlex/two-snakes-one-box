@@ -2434,4 +2434,10 @@ A private Windows probe changed multisampling from 1× to 2× and back on the RT
 
 The same Direct3D 11 probe saved 18 new pipeline UIDs after two reloads and advanced 420 new framebuffers in Tower A at the 486 MHz guest clock with zero ordinary interpreter fallback. This verifies cache persistence on Direct3D 11. The OpenGL reload timing applies to the tested graphics driver.
 
+### Original-frame pacing with recorder profiling compiled out
+
+Removing recorder profiling checks from the build gave mixed CPU cost and submission rates in two native Direct3D 11 pairs at 119.880 Hz. All 1,439 matched post-return originals per pair had identical checksums. The slower trial's three longest original intervals reached 304–314 ms while the guest advanced one field in each interval. The recorder had already retired its stream and the speed guard was holding extra output. The preview keeps its existing recorder build. Those original-frame stalls still need attribution. [Recorder profiling measurements](PURSUIT-PLAYTEST.md#compiling-out-recorder-callback-profiling)
+
+A private one-worker planner can reduce extra rendering before the full speed hold. Its first native pair recorded 48 originals under full holds compared with 144 in the control, and raised offscreen submissions from 103.56 to 109.84 per second. Original game speed fell from 98.90% to 97.38% and the worst original interval grew from 54.58 to 144.68 ms. All 4,231 shared original pictures matched. The policy remains experimental pending pacing at original game speed. [One-worker measurements](PURSUIT-PLAYTEST.md#reducing-one-worker-pose-load-before-a-full-hold)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

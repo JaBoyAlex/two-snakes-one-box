@@ -2243,3 +2243,26 @@ The worker's diagnostic texture check copied selected supplemental images to a D
 The first pair matched all 210 common visible supplemental crops at the same adjacent source ticks. The second pair presented its supplemental pictures at different guest ticks, so it had no comparable visible supplemental crops. All four matched their common cutscene and post-return originals, preserved their original submission order and all 6,071 input polls, and shut down with zero ordinary interpreter fallback. One earlier original differed in the second pair. Windows loopback reported zero discontinuities, invalid timestamps or valid timestamp gaps over 2 ms. A separate native game process used a different CPU core during the second control.
 
 The lighter private timing profile now leaves the worker's texture audit off by default. The audit can still be enabled for transfer-integrity checks. A separate hidden replay used that default, kept all 4,231 originals in order and replayed all 6,071 inputs. It reached 91.00 offscreen submissions/s at 98.42% original speed over 9.99 guest seconds starting three seconds after the return and shut down with zero ordinary interpreter fallback. The change removes a sampled publication delay. Sustained near-120 Hz fullscreen pacing at original game speed remains open.
+
+#### Compiling out recorder callback profiling
+
+A private producer build removed the callback sampler, detailed capture profiling, and the texture-record timing scope from the recorder. The controls used the same capture path with profiling disabled at runtime. Two opposite-order pairs used a warm 1× Direct3D 11 producer, one feature-level 10.0 pose worker, two available physical i5-11400 cores, a hidden 119.880 Hz schedule and the 486 MHz guest clock.
+
+| Over 23.99 matched guest seconds after the return | Profiling-free build second, control → trial | Profiling-free build first, control → trial |
+| --- | ---: | ---: |
+| Game speed | 98.36 → 81.89% | 98.21 → 97.86% |
+| Offscreen submissions/s | 93.73 → 74.07 | 102.75 → 103.53 |
+| Native process CPU ms per guest second | 1,264.52 → 1,312.70 | 1,264.08 → 1,246.31 |
+| Longest original publication interval | 46.86 → 313.89 ms | 40.23 → 41.99 ms |
+
+The three longest original gaps in the slower trial each spanned one NTSC field in guest time. The recorder had already retired its stream, and the speed guard was holding extra output. The 304 ms gap occurred 12.46 wall seconds after retirement. A separate game process ran on another CPU core during part of the comparison. The observations place these largest stalls outside active capture and leave their cause unresolved.
+
+All four replays preserved their original submission order, matched 1,439 post-return original pictures per pair and replayed all 6,071 controller polls with zero ordinary interpreter fallback. One original outside the matched gameplay sample differed in the reverse pair. Windows loopback reported zero discontinuities and one valid timestamp gap over 2 ms in each profiling-free run. The preview keeps its existing recorder build.
+
+#### Reducing one-worker pose load before a full hold
+
+The private one-worker planner can omit every other eligible extra render after its first slow speed sample. It preserves all original refresh slots and keeps the existing full hold after a second slow sample. An isolated long stall can explain a slow sample and already suppresses early reduction in the existing speed guard. The worker still applies recordings for omitted poses. The native scheduling fixture checked the early reduction, recovery, a sustained hold and a guest clock restore.
+
+A hidden same-binary Windows comparison used a 119.880 Hz schedule with one Direct3D 11 feature-level 10.0 worker and two available i5-11400 cores. In 23.99 shared guest seconds after the return, the trial omitted 35 extras through the early reduction and recorded 48 originals under a full hold compared with 144 in the control. The trial reached 109.84 submissions/s at 97.38% original speed. The control reached 103.56 submissions/s at 98.90%. The longest original interval grew from 54.58 to 144.68 ms. The runs matched all 4,231 shared original images and all 6,071 controller polls. Both shut down with zero ordinary interpreter fallback, and Windows loopback recorded zero discontinuities, invalid timestamps or valid timestamp gaps over 2 ms. The one-worker reduction remains experimental.
+
+A separate native replay added a brief delay and a sustained delay on the video thread. The planner omitted eight extra renders before each full hold. It submitted zero extras across the ensuing 48- and 144-original holds, and the sustained slowdown still retired capture 0.418 seconds after its full hold began. The replay presented all 4,246 originals at their recorded guest ticks, matched all 6,071 input polls, shut down with zero ordinary interpreter fallback and passed the Windows loopback checks. This verifies the protection under injected load.
