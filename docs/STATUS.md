@@ -1649,7 +1649,7 @@ Windows Play with FSR 3.1 saved in the launcher profile presented 34 composites 
 
 A second saved-profile Windows Play replay used the Commander Room checkpoint at 1,152 × 324. It presented 29 FSR 3.1 composites with 15 mirrored HUD draws each and completed 41 present callbacks at 486 MHz. It reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
 
-Windows Play repeated the fight on the RTX 3060 Ti using saved launcher settings. In each replay all 12 blackout XFBs reached successful presents on the original path. The first gameplay composite reset history and presented XFB 44,966. Every successful composite replayed 21 HUD draws.
+The initial RTX 3060 Ti replays used saved launcher settings in Windows Play. In each replay all 12 blackout XFBs reached successful presents on the original path. The first gameplay composite reset history and presented XFB 44,966. Every successful composite replayed 21 HUD draws.
 
 | Saved mode | Swapchain | Composites presented | Total present callbacks |
 | --- | --- | ---: | ---: |
@@ -1661,6 +1661,36 @@ Windows Play repeated the fight on the RTX 3060 Ti using saved launcher settings
 | DLAA | 1,152 × 324 | 23 | 85 |
 
 The 21:9 DLSS and 32:9 DLAA replays captured the final 10-bit SDR backbuffer at XFB 44,966 and guest tick 61,526,365,552. The lower-right equipment panel border measured 77 pixels wide with a 12-pixel edge inset in both captures. The upper-left life-bar border measured 132 pixels at 21:9 and 130 pixels at 32:9. The 21:9 DLAA blackout screenshot matched the original-rendering control byte for byte at the same guest tick. At 32:9, F2 moved the primary mapping to port 4 and back while FSR was active. The game sampled two distinct digital input transitions on port 4. All six sessions used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The 32:9 DLAA replay reported zero self-modifying-code verification mismatches. Each other replay reported one.
+
+#### GPU cost during the blackout
+
+Five fixed-input Windows Play replays used the instrumented RTX 3060 Ti build at 1× internal resolution and 1,152 × 324 output. The original and FXAA controls used the same executable with temporal processing disabled. GPU batch spans were paired by XFB ID and exact guest tick across 11 blackout frames and 34 gameplay frames that presented composites in all three temporal modes. The View menu confirmed the FXAA selection in every run.
+
+| Saved mode | Blackout median | Blackout p95 | Gameplay median | Gameplay p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 0.790 ms | 1.053 ms | 0.716 ms | 0.946 ms |
+| FXAA | 0.773 ms | 1.001 ms | 0.713 ms | 0.877 ms |
+| FSR 3.1 | 18.254 ms | 28.687 ms | 17.466 ms | 20.138 ms |
+| DLSS Super Resolution | 18.382 ms | 27.616 ms | 17.841 ms | 20.593 ms |
+| DLAA | 19.111 ms | 27.713 ms | 17.103 ms | 20.366 ms |
+
+All blackout frames used original rendering. The temporal preview still submitted auxiliary scene draws before it reached the blackout overlay. The paired FXAA median differed from native by 0.001 ms during the blackout and by less than 0.001 ms during gameplay. All five replays reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
+The preview now recognizes Mantis's video-channel label at the end of the frame. It skips auxiliary scene drawing after confirming the blackout and uses original rendering for the frame that confirms gameplay has returned. The first subsequent temporal composite resets history. In the 32:9 llvmpipe audit, all 12 blackout frames and the recovery frame matched 917,504 original display-copy bytes apiece at their exact guest ticks. The next three FSR composites reached successful Vulkan presents. The HUD preserved seeded alpha and depth, and its final RGB matched the selected display copies. The first resumed composite had zero valid historical motion vectors. The next two had 229,136 and 229,217. The audit reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
+The RTX 3060 Ti replays matched 11 confirmed blackout frames at exact guest ticks before and after the change. Those frames made no auxiliary scene starts in any updated mode. The first blackout frame still starts the auxiliary scene because the label has yet to appear.
+
+| Saved mode | Updated blackout median | Updated blackout p95 | Paired median reduction | Updated gameplay median |
+| --- | ---: | ---: | ---: | ---: |
+| FSR 3.1 | 0.791 ms | 0.953 ms | 17.507 ms | 17.264 ms |
+| DLSS Super Resolution | 0.769 ms | 0.991 ms | 17.585 ms | 17.601 ms |
+| DLAA | 0.791 ms | 1.270 ms | 18.311 ms | 17.723 ms |
+
+After the blackout, original XFB 44,966 reached presentation in all three runs. The first resumed composite reset history on XFB 44,977. The gameplay timings cover 33 composites per mode matched at exact guest ticks. The FSR, DLSS and DLAA replays completed 147, 131 and 148 present callbacks, respectively, with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The FSR and DLSS replays each reported one self-modifying-code verification mismatch. DLAA reported zero.
+
+The updated 21:9 Windows Play replay on llvmpipe presented the same 12 original blackout frames and one original gameplay frame before restoring FSR. It presented 16 composites at 756 × 324 with 21 mirrored HUD draws each and completed 47 present callbacks with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
+The same build completed a 32:9 Tower A pause-map replay through Windows Play on llvmpipe. The measured map hold presented 26 original frames with zero auxiliary scene starts or provider dispatches. After closing the map, 89 gameplay composites reached presentation. The first resumed composite reset history with zero paired motion geometry. The replays kept the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
 
 ## Disc 2 temporal preview
 

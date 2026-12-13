@@ -821,7 +821,7 @@ diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/EpisodeGuard.inc
-@@ -0,0 +1,325 @@
+@@ -0,0 +1,336 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace Episode
@@ -842,6 +842,13 @@ new file mode 100644
 +  u64 period = 0;
 +};
 +
++enum class Overlay
++{
++  None,
++  PauseMap,
++  MantisBlackout,
++};
++
 +struct Admission
 +{
 +  std::atomic<u64> generation = 0;
@@ -856,8 +863,8 @@ new file mode 100644
 +  unsigned room_samples = 0;
 +  bool started = false;
 +  bool admitted = false;
-+  bool saw_pause_map = false;
-+  bool prev_pause_map = false;
++  Overlay overlay = Overlay::None;
++  Overlay previous_overlay = Overlay::None;
 +  const char* first_event = nullptr;
 +};
 +Admission admission;
@@ -959,12 +966,12 @@ new file mode 100644
 +  ResetDisplayCopy();
 +}
 +
-+void ObservePauseMap()
++void ObserveOverlay(Overlay overlay)
 +{
-+  if (admission.saw_pause_map)
++  if (admission.overlay != Overlay::None)
 +    return;
 +
-+  admission.saw_pause_map = true;
++  admission.overlay = overlay;
 +  if (admission.admitted)
 +  {
 +    admission.admitted = false;
@@ -1030,12 +1037,13 @@ new file mode 100644
 +  admission.aspect_scale = aspect_scale;
 +  admission.start_tick = tick;
 +  admission.started = true;
-+  admission.saw_pause_map = false;
++  admission.overlay = Overlay::None;
 +  if (restored || changed)
-+    admission.prev_pause_map = false;
-+  // The pause-map footer follows a draw that also starts the ordinary HUD in Tower A.
-+  // Keep the native path until a new scene is drawn without the footer.
-+  admission.admitted = !admission.prev_pause_map && SupportedRoom(room) && view.has_value() &&
++    admission.previous_overlay = Overlay::None;
++  // The overlay is recognized after world drawing. Keep original rendering until a frame
++  // confirms the overlay has cleared.
++  admission.admitted = admission.previous_overlay == Overlay::None && SupportedRoom(room) &&
++                       view.has_value() &&
 +                       tick >= FirstAuditTick() &&
 +                       (FsrProbe::LivePresentation() || admission.room_samples < RoomSamples()) &&
 +                       probe.Enabled() && FsrAudit::Enabled();
@@ -1076,13 +1084,16 @@ new file mode 100644
 +  if (forced)
 +    InvalidateAuxiliaryScene("test rejection after temporal dispatch");
 +  const auto difference = ReadCamera();
-+  const bool pause_map = admission.saw_pause_map || admission.prev_pause_map;
++  const char* overlay_reason =
++      admission.overlay == Overlay::PauseMap ? "pause-map" :
++      admission.overlay == Overlay::MantisBlackout ? "mantis-blackout" :
++      admission.previous_overlay == Overlay::PauseMap ? "pause-map-exit" :
++      admission.previous_overlay == Overlay::MantisBlackout ? "mantis-blackout-exit" : nullptr;
 +  const bool finish = admission.admitted && compatible && sized && probe.boundary &&
 +                      !probe.invalidated && HudPass::frame;
-+  const bool sampled_fallback = !finish && (pause_map || forced || std::getenv("TSB_PRIVATE_AUDIT_NATIVE") || admission.first_event || !compatible ||
++  const bool sampled_fallback = !finish && (overlay_reason || forced || std::getenv("TSB_PRIVATE_AUDIT_NATIVE") || admission.first_event || !compatible ||
 +                                 Cut(episode.previous, difference) || source % 193 == 0);
-+  const char* reason = admission.saw_pause_map ? "pause-map" :
-+                       admission.prev_pause_map ? "pause-map-exit" :
++  const char* reason = overlay_reason ? overlay_reason :
 +                       !compatible ? "mid-frame-change" : !sized ? "unsupported-copy" :
 +                       !SupportedRoom(admission.start_room) ? "unsupported-stage" :
 +                       !FsrAudit::Enabled() ? "temporal-disabled" :
@@ -1122,7 +1133,7 @@ new file mode 100644
 +    }
 +  }
 +
-+  if (pause_map)
++  if (overlay_reason)
 +  {
 +    admission.scene.reset();
 +    admission.motion.reset();
@@ -1136,8 +1147,8 @@ new file mode 100644
 +  }
 +  JitterScene::active.reset();
 +  probe.mirror_scene = false;
-+  if (admission.saw_pause_map || episode.perspective)
-+    admission.prev_pause_map = admission.saw_pause_map;
++  if (admission.overlay != Overlay::None || episode.perspective)
++    admission.previous_overlay = admission.overlay;
 +  ObserveCopy();
 +  admission.started = false;
 +  admission.admitted = false;
@@ -2338,7 +2349,7 @@ new file mode 100644
 index 0000000..6759b98
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,548 @@
+@@ -0,0 +1,557 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2699,15 +2710,24 @@ index 0000000..6759b98
 +    Episode::ObserveDraw();
 +    if (Episode::Guard() && count == 4 && SupportedViewport() &&
 +        bpmem.scissorTL.hex == 0x156156 && bpmem.scissorBR.hex == 0x355315 &&
-+        bpmem.blendmode.hex == 0x0004ad && bpmem.zmode.hex == 0x00000f &&
-+        bpmem.genMode.numtexgens == 1 && bpmem.genMode.numtevstages == 0)
++        bpmem.zmode.hex == 0x00000f && bpmem.genMode.numtexgens == 1 &&
++        bpmem.genMode.numtevstages == 0)
 +    {
 +      const auto& image = bpmem.tex.GetUnit(0).texImage0;
 +      // CI8 footer that prompts the player to close the pause map.
-+      if (image.width.Value() == 223 && image.height.Value() == 11 &&
-+          image.format == TextureFormat::C8)
++      if (bpmem.blendmode.hex == 0x0004ad && image.width.Value() == 223 &&
++          image.height.Value() == 11 && image.format == TextureFormat::C8)
 +      {
-+        Episode::ObservePauseMap();
++        Episode::ObserveOverlay(Episode::Overlay::PauseMap);
++        return;
++      }
++      // Mantis's 160 by 50 video-channel label is drawn on top of the blackout.
++      const auto& room = Episode::admission.start_room;
++      if (bpmem.blendmode.hex == 0x00310e && image.width.Value() == 159 &&
++          image.height.Value() == 49 && image.format == TextureFormat::CMPR &&
++          std::string_view(room.data(), room.size()) == "area13a")
++      {
++        Episode::ObserveOverlay(Episode::Overlay::MantisBlackout);
 +        return;
 +      }
 +    }
