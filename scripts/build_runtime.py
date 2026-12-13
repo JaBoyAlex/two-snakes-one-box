@@ -236,6 +236,7 @@ def main():
             'recompcore-opengl-duplicate-program-retirement.patch',
             'recompcore-opengl-staging-fence-recovery.patch',
             'recompcore-opengl-staging-allocation.patch',
+            'recompcore-opengl-staging-upload-rect.patch',
             'recompcore-opengl-worker-program-binding.patch',
             'recompcore-imgui-font-upload-recovery.patch',
             'recompcore-efb-copy-allocation-recovery.patch',
