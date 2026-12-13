@@ -2174,6 +2174,16 @@ Two fresh packaged Windows Play replays restored Heliport on the RTX 3060 Ti at 
 
 All 145 source tests, the RecompLauncher manifest schema and the 260-file source allowlist passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `6ce64b1` passed 147 tests and applied 134 pinned renderer patches plus four Vulkan overlays.
 
+### Reflex timing across save-state loads
+
+The previous latency checker accepted 182 matched present ticks from two archived Reflex Off sessions across startup and a forward Heliport save-state load. The rebuilt Vulkan probe records a save-state generation with each original XFB. A native fixture confirmed that an already queued frame keeps its original generation when the loaded state begins producing new frames.
+
+Packaged Windows Play with the rebuilt probe ran two 21:9 Heliport replays on llvmpipe. It recorded 14 and 11 successful traced presents before the load and 30 per run after the load. The comparison rejected the combined range and matched all 30 restored-gameplay presents. The two runs completed 45 and 42 present callbacks at the original 486 MHz guest clock, with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one code-verification mismatch.
+
+Copies of the archived RTX logs also received generation tags at their recorded load boundary. Both the latency and NVML comparison commands rejected the combined interval and retained the same 156 matched Reflex Off presents and six complete GPU queries per run for the post-load window. This checks the comparison logic using existing hardware measurements. Reflex On and On + Boost are still gated by presentation pacing. [Trace instructions](BUILDING.md#optional-reflex-trace)
+
+All 153 source tests, the RecompLauncher manifest schema and the 262-file publication check passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. A dry-run merge against stability commit `900368c` passed 155 tests and applied 137 pinned renderer patches plus four optional Vulkan overlays.
+
 ### Digital button changes in the Reflex trace
 
 The optional Vulkan runner now follows the most recent sampled digital button change from the port-one guest pad read to the original XFB and its first successful present. Held buttons retain the same change ID. A disconnect or state load clears the previous button state, and the first connected poll establishes a new baseline. The trace records the change's poll ID and timestamps. The report compares samples at the same guest frame and button-change ticks.
