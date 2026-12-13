@@ -8,6 +8,20 @@
 
 namespace twin_snakes
 {
+constexpr std::uint64_t PoseGapLimitTicks(bool camera_guard, bool count_ntsc_fields,
+                                          bool extend_combat_limit)
+{
+  constexpr std::uint64_t ticks_per_second = 486'000'000;
+  constexpr std::uint64_t ticks_per_ms = ticks_per_second / 1'000;
+  constexpr std::uint64_t ntsc_field_ticks = ticks_per_second * 1'001 / 60'000;
+  if (camera_guard && extend_combat_limit)
+    return 60 * ticks_per_ms;
+  // The NTSC preview can add poses across three fields when camera checks are active.
+  if (camera_guard && count_ntsc_fields)
+    return 3 * ntsc_field_ticks;
+  return 50 * ticks_per_ms;
+}
+
 // The command ring can fill while a worker loads a scene's first snapshot.
 // The caller enables startup buffering only with a separate committed-page limit.
 constexpr std::size_t PoseSnapshotQueueLimit(std::uint32_t sequence, bool buffer_startup)

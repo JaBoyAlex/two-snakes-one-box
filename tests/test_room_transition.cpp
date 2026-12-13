@@ -243,6 +243,14 @@ bool TestGameplayPressureBackoff()
   return capture.CanResumeCutsceneAt(300 * ticks_per_ms);
 }
 
+constexpr std::uint64_t ntsc_field_ticks = 8'108'100;
+static_assert(3 * ntsc_field_ticks <= twin_snakes::PoseGapLimitTicks(true, true, false));
+static_assert(3 * ntsc_field_ticks + 1 > twin_snakes::PoseGapLimitTicks(true, true, false));
+static_assert(4 * ntsc_field_ticks > twin_snakes::PoseGapLimitTicks(true, true, true));
+static_assert(twin_snakes::PoseGapLimitTicks(false, true, true) == 24'300'000);
+static_assert(twin_snakes::PoseGapLimitTicks(true, false, false) == 24'300'000);
+static_assert(twin_snakes::PoseGapLimitTicks(true, true, true) == 29'160'000);
+
 int main()
 {
   if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
