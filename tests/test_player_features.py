@@ -450,6 +450,8 @@ class DolphinTexturePackTests(unittest.TestCase):
                 'textures/Codec UI/PAL/tex1_hint.png': b'PAL hint',
                 'textures/Shared/GameIDs/all.txt': b'all',
                 'textures/Shared/tex1_panel.dds': b'shared panel',
+                'textures/Direct/GGSEA4.txt': b'',
+                'textures/Direct/tex1_border.png': b'border with a direct marker',
                 'textures/Other Game/gameids/GGSPA4.txt': b'GGSPA4',
                 'textures/Other Game/tex1_panel.dds': b'PAL panel',
                 'textures/Unregistered/tex1_unused.png': b'unregistered image',
@@ -461,6 +463,7 @@ class DolphinTexturePackTests(unittest.TestCase):
                               for file in installed.rglob('*') if file.is_file()}, {
                 'Codec UI/controls/tex1_hint.png': b'USA hint',
                 'Shared/tex1_panel.dds': b'shared panel',
+                'Direct/tex1_border.png': b'border with a direct marker',
                 'gameids/GGSEA4.txt': b'',
             })
 
@@ -518,6 +521,35 @@ class DolphinTexturePackTests(unittest.TestCase):
             _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
 
             self.assertEqual((destination / 'tex1_panel.png').read_bytes(), b'common')
+
+    def test_loose_zip_combines_supported_packs_from_one_dolphin_textures_export(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Full Dolphin textures.zip'
+            prefix = 'Backup/Load/Textures/'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                for path, payload in {
+                    prefix + 'GGSEA4/Codec/tex1_hint.png': b'USA hint',
+                    prefix + 'GGS/Codec/tex1_hint.png': b'region-free hint',
+                    prefix + 'Shared/all.txt': b'',
+                    prefix + 'Shared/Map/tex1_map.png': b'map panel',
+                    prefix + 'Shared/PAL/GGSPA4.txt': b'',
+                    prefix + 'Shared/PAL/tex1_map.png': b'PAL panel',
+                    prefix + 'HUD/gameids/GGS.txt': b'',
+                    prefix + 'HUD/tex1_border.dds': b'border',
+                    prefix + 'Unregistered/tex1_example.png': b'unregistered panel',
+                    'Backup/Load/ControllerPrompts/xbox/GGSEA4/tex1_hint.png': b'controller texture',
+                    'PAL backup/Load/Textures/GGSPA4/tex1_hint.png': b'separate PAL export',
+                }.items():
+                    archive.writestr(path, payload)
+
+            _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertEqual({path.relative_to(destination).as_posix(): path.read_bytes()
+                              for path in destination.rglob('*') if path.is_file()}, {
+                'GGSEA4/Codec/tex1_hint.png': b'USA hint',
+                'HUD/tex1_border.dds': b'border',
+                'Shared/Map/tex1_map.png': b'map panel',
+                'gameids/GGSEA4.txt': b'',
+            })
 
     def test_imports_flat_archive_of_dolphin_named_textures(self):
         with TemporaryDirectory() as folder:

@@ -104,16 +104,42 @@ def registered_texture_location(parts, registrations):
     return None
 
 
+def loose_export_root(texture_entries, registrations):
+    roots = set()
+    compatible = set()
+    for _, parts in texture_entries:
+        parents = tuple(part.casefold() for part in parts[:-1])
+        for index in range(len(parents) - 2, -1, -1):
+            if parents[index:index + 2] == ('load', 'textures'):
+                root = parents[:index + 2]
+                roots.add(root)
+                if root not in compatible and loose_texture_location(parts, registrations):
+                    compatible.add(root)
+                break
+    roots = compatible or roots
+    if len(roots) > 1:
+        raise TexturePackError('The ZIP contains several Dolphin Load/Textures exports. '
+                               'Import each export in its own ZIP.')
+    return next(iter(roots), ())
+
+
 def texture_members(archive, *, resource_pack, compressed):
     regions = {GAME_ID: {}, REGION_FREE_ID: {}}
     registered = {}
-    registrations = registered_roots(archive, parent=('textures',) if resource_pack else ())
+    export_registrations = set()
+    registrations = registered_roots(archive, allow_direct_markers=True,
+                                     parent=('textures',) if resource_pack else ())
     texture_entries = [(entry, entry.orig_filename.split('/')) for entry in archive.infolist()
                        if not entry.is_dir() and Path(entry.orig_filename).suffix.lower() in {'.png', '.dds'}]
+    export = ()
+    if not resource_pack:
+        texture_entries = [(entry, parts) for entry, parts in texture_entries
+                           if parts[-1].startswith('tex1_')]
+        export = loose_export_root(texture_entries, registrations)
     # Loose releases can ship just the files that Dolphin users place inside their game folder.
     flat = not resource_pack and not registrations and all(
         len(parts) == 1 and TEXTURE_NAME.fullmatch(Path(parts[0]).stem)
-        for _, parts in texture_entries if parts[-1].startswith('tex1_')
+        for _, parts in texture_entries
     )
     source_root = None
     for entry, parts in texture_entries:
@@ -128,7 +154,7 @@ def texture_members(archive, *, resource_pack, compressed):
             else:
                 continue
         else:
-            if not parts[-1].startswith('tex1_'):
+            if export and tuple(part.casefold() for part in parts[:len(export)]) != export:
                 continue
             if flat:
                 files, relative = regions[GAME_ID], parts
@@ -137,11 +163,15 @@ def texture_members(archive, *, resource_pack, compressed):
                 if location is None:
                     continue
                 root, region, relative = location
-                if source_root is not None and root != source_root:
-                    raise TexturePackError('The ZIP has multiple Twin Snakes texture folders. '
-                                           'Put the folder for the version you want in its own ZIP.')
-                source_root = root
-                files = regions[region]
+                if export and root[0] == 'registration':
+                    files, relative = registered, parts[len(export):]
+                    export_registrations.add(root[1])
+                else:
+                    if source_root is not None and root != source_root:
+                        raise TexturePackError('The ZIP has multiple Twin Snakes texture folders. '
+                                               'Put the folder for the version you want in its own ZIP.')
+                    source_root = root
+                    files = regions[region]
 
         validate_member(entry, parts)
         if not compressed and entry.compress_type != ZIP_STORED:
@@ -159,6 +189,9 @@ def texture_members(archive, *, resource_pack, compressed):
                                'in a GGSEA4 or GGS folder, or in a folder registered by a gameids marker.')
     if not registered:
         return members.values()
+    if not members and len(export_registrations) == 1:
+        root, = export_registrations
+        return [(entry, entry.orig_filename.split('/')[len(root):]) for entry, _ in registered.values()]
     # Keep the region folder when mixing layouts so named folders stay independent.
     combined = [(entry, (region, *relative)) for entry, relative in members.values()]
     combined.extend(registered.values())
