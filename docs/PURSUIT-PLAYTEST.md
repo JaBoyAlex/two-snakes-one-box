@@ -1620,3 +1620,21 @@ The first run completed native execution and then failed the harness's optional-
 The existing recorder policy and reserved layout ran one guarded borderless burst on the 2,560 × 1,440 primary 165 Hz display. Windows Graphics Capture saw all 423 submissions over 6.21 seconds, including 76 extra scene renders. Every extra image differed from both adjacent originals. It measured 67.93 distinct picture changes per second at 92.92% original game speed. The p95 display interval was 24.24 ms and the longest was 60.61 ms. The test window preserved the prior foreground window.
 
 Across 363 matched original-frame intervals during the burst, time before the next framebuffer fetch was 24.80 ms at p95. In the longest sampled source interval, 60.60 of 61.43 ms elapsed between the previous capture finishing and the next framebuffer fetch, while the guest advanced one 16.68 ms field. This timing places most of that delay upstream of the new framebuffer fetch. The complete replay preserved all 3,035 originals at their source ticks, matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. Repeatable full-speed 165 Hz delivery and physical older hardware coverage remain open.
+
+#### Isolating the cost of recording graphics commands
+
+Five hidden Windows pursuit replays used the same OpenGL producer, 486 MHz game clock, reserved CPU layout and 165.003 Hz Direct3D 11 compositor. The full preview used two pose workers. The command-only preview used two readers on the same cores that validated packet headers and drained the shared ring without creating a renderer. An original-frame control disabled recording and both workers. All three configurations used the same input replay and original-frame path. Both recording configurations kept the recorder active during sustained gameplay pressure while leaving the cutscene retry policy and compositor speed guard active.
+
+| Run order | Game speed in 16.97 cutscene guest seconds | Game speed in 9.99 post-cutscene guest seconds | Post-cutscene original-frame gap at p95 | Post-cutscene extra renders |
+| --- | ---: | ---: | ---: | ---: |
+| Command-only preview | 99.17% | 93.57% | 21.84 ms | 0 |
+| Full preview | 98.23% | 90.51% | 23.95 ms | 0 |
+| Original-frame control | 100.00% | 100.00% | 17.76 ms | 0 |
+| Full preview repeat | 97.05% | 58.36% | 76.62 ms | 12 |
+| Command-only preview repeat | 98.98% | 97.37% | 20.35 ms | 0 |
+
+In the two command-only runs, each reader received the same 2,550–2,551 packets and about 2,035 MiB of shared payload per replay. The stream that opened after the cutscene accounted for about 1,357 MiB of that payload. Original game speed fell in both orders even with supplemental rendering disabled. The full preview slowed further and varied more between runs. These comparisons isolate the retained recording and ring-traffic path as a contributor. They leave the relative costs of recording, memory traffic and reader scheduling unresolved.
+
+In a later 15.20 guest seconds with 909 shared framebuffer intervals, the time before the next fetch was 17.24 ms at p95 in the original-frame control, 19.18–19.53 ms in the command-only runs and 19.52–19.62 ms in the full preview. The time from fetch to publication stayed at or below 2.22 ms at p95 in all five. This trace covers the later part of gameplay and misses much of the slowest post-cutscene interval in the full preview repeat.
+
+All replays preserved their 15,164 original submissions in source order and matched all 6,071 controller polls per run. Against the original-frame control, 12,112 of 12,115 original pictures matched at shared guest ticks. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms across 25,997 packets. All five shut down with zero ordinary interpreter fallback. The preview retains the gameplay pressure retirement policy. The next capture comparison should measure recorder callbacks and publication during the first seconds after gameplay resumes, where the source slowed most. Visible high-refresh delivery and older hardware coverage still require separate validation.
