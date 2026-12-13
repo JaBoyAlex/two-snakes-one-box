@@ -1644,3 +1644,31 @@ All replays preserved their 15,164 original submissions in source order and matc
 A sixth replay kept both command readers and sampled about one in 256 recorder callbacks during guest seconds 3–7 and 10–14 after gameplay resumed. It also timed all 240 frame handoffs in each window, from the video thread's final command-buffer flush through its queue handoff and frame cleanup. Each window saw about 1.42 million primitive callbacks and 7.72–7.75 million vertex-memory requests. Those requests covered about 10,300 MiB per window, including repeated requests. Scaling the sample mean by call count put the inclusive primitive callbacks at about 2.0 billion elapsed counter ticks per window and their vertex-memory path at about 1.5–1.6 billion. The fully measured video-thread handoffs took 15.3–16.1 million ticks per window. The primitive and vertex scopes overlap, and the worker's asynchronous packet resolution and publication are outside the handoff scope. These timings point to checking the vertex-range reuse path before changing the frame queue.
 
 The instrumented replay ran at 80.07% and 81.64% original game speed in the two windows. The counter includes probe overhead and thread interruptions. The replay preserved all 3,038 originals in source order and matched 3,020 of 3,030 original pictures at shared guest ticks against the original-frame control. Both readers drained 2,503 packets. All 6,071 controller polls matched, and shutdown recorded zero ordinary interpreter fallback. Windows loopback recorded 5,199 signal packets with zero discontinuities, invalid timestamps or gaps over 2 ms.
+
+#### Comparing cached vertex checks at 165 Hz
+
+Two opposite-order pairs compared the original protected-page check with the existing cache of writable parts of a vertex range. They used the same archived OpenGL producer, original 486 MHz guest clock, reserved cores and hidden 165.003 Hz Direct3D 11 compositor. Both command readers stayed active without pose rendering. The trial enabled the existing range-plan option specifically for vertex memory.
+
+| Run order | Cutscene game speed | Longest cutscene source gap | Post-cutscene game speed | Post-cutscene source gap at p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Protected-page check, first | 98.85% | 69.15 ms | 96.06% | 19.69 ms |
+| Cached range plan, second | 98.33% | 97.34 ms | 97.69% | 19.27 ms |
+| Cached range plan, first | 97.57% | 128.16 ms | 96.60% | 19.89 ms |
+| Protected-page check, second | 96.84% | 88.24 ms | 96.17% | 19.84 ms |
+
+The trial improved game speed by 0.43–1.63 percentage points over 9.99 post-cutscene guest seconds. The longest original-frame gap grew in both comparisons over the 16.97 cutscene guest seconds. The original picture checksums matched for all 1,200 frames in the measured post-cutscene windows and 6,019 of 6,054 pictures overall at shared guest ticks. Thirty-four differences occurred after the measured gameplay window in the first pair. Every run preserved original submission order and matched all 6,071 controller polls with zero ordinary interpreter fallback or Windows loopback discontinuities. The range-plan option stays experimental pending a pacing improvement that also preserves cutscene delivery.
+
+#### Reusing only confirmed protected vertex ranges
+
+A separate private build cached successful results from the existing protected-page check. It reused a result only for the same memory range, shadow buffer and write-tracking epoch. Writes to tracked pages, changes to their shadow data and mapping changes invalidate the epoch before protected memory becomes writable. A cache miss still uses the original page check and exact byte comparison when needed. The same build ran with reuse off and on in opposite orders. In the second pair, one of the two command readers also hashed the serialized command and memory-update bytes in both runs.
+
+| Run order | Cutscene game speed | Longest cutscene source gap | Post-cutscene game speed | Post-cutscene source gap at p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Reuse off, first | 98.24% | 77.86 ms | 94.11% | 20.95 ms |
+| Reuse on, second | 97.77% | 72.85 ms | 92.39% | 20.82 ms |
+| Reuse on with packet hashing, first | 98.10% | 80.54 ms | 89.57% | 21.54 ms |
+| Reuse off with packet hashing, second | 97.93% | 96.71 ms | 95.05% | 20.32 ms |
+
+All 1,541 command packets at shared gameplay ticks after the cutscene matched by SHA-256, excluding the stream bootstrap and packet host timestamps. The hashed pair also matched all 1,555 shared post-cutscene original pictures. Its cutscene matched 762 of 1,015 original pictures at shared guest ticks. In the pair without hashing, the picture comparisons matched 585 of 599 inside the measured gameplay window. These runs leave the cause of the original picture differences unresolved. Both comparisons showed slower gameplay speed with this cache. The private preview keeps the existing protected-page check.
+
+A separate audit forced a same-value write through a protected fastmem alias and confirmed that the tracker recorded the resulting write fault. It rechecked at least 5,242,880 cache hits against the original page check in the same epoch with zero mismatches. Across the four comparative runs and the audit, the compositor preserved every original in order, the game matched all 6,071 controller polls per replay, and shutdown recorded zero ordinary interpreter fallback. Windows process loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. These were hidden command-capture replays on the i5-11400 and RTX 3060 Ti.
