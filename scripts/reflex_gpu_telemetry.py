@@ -2,10 +2,14 @@
 
 import argparse
 import csv
+import ctypes
+from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 import math
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 
@@ -52,22 +56,138 @@ def query_gpu(gpu):
     return GpuSample(start, end, uuid.strip(), tuple(map(reading, values)))
 
 
+NVML_SUCCESS = 0
+NVML_ERROR_NOT_SUPPORTED = 3
+NVML_ERROR_NO_PERMISSION = 4
+NVML_CLOCK_GRAPHICS = 0
+NVML_CLOCK_MEM = 2
+LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x00000800
+GPU_UUID = re.compile(r"GPU-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
+
+
+class NvmlUtilization(ctypes.Structure):
+    _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
+
+
+def nvml_function(library, name, *args, result=ctypes.c_int):
+    function = getattr(library, name)
+    function.argtypes = args
+    function.restype = result
+    return function
+
+
+class Nvml:
+    def __init__(self, library):
+        uint_ptr = ctypes.POINTER(ctypes.c_uint)
+        device = ctypes.c_void_p
+        device_ptr = ctypes.POINTER(device)
+        self.init = nvml_function(library, "nvmlInit_v2")
+        self.shutdown = nvml_function(library, "nvmlShutdown")
+        self.error_string = nvml_function(library, "nvmlErrorString", ctypes.c_int, result=ctypes.c_char_p)
+        self.device_count = nvml_function(library, "nvmlDeviceGetCount_v2", uint_ptr)
+        self.handle_by_index = nvml_function(library, "nvmlDeviceGetHandleByIndex_v2", ctypes.c_uint, device_ptr)
+        self.handle_by_uuid = nvml_function(library, "nvmlDeviceGetHandleByUUID", ctypes.c_char_p, device_ptr)
+        self.device_uuid = nvml_function(library, "nvmlDeviceGetUUID", device,
+                                         ctypes.POINTER(ctypes.c_char), ctypes.c_uint)
+        self.clock = nvml_function(library, "nvmlDeviceGetClockInfo", device, ctypes.c_int, uint_ptr)
+        self.power = nvml_function(library, "nvmlDeviceGetPowerUsage", device, uint_ptr)
+        self.utilization = nvml_function(library, "nvmlDeviceGetUtilizationRates", device,
+                                          ctypes.POINTER(NvmlUtilization))
+
+    def check(self, result, operation):
+        if result != NVML_SUCCESS:
+            error = self.error_string(result).decode("ascii", errors="replace")
+            raise ValueError(f"NVML {operation} failed: {error}")
+
+    def select(self, gpu):
+        handle = ctypes.c_void_p()
+        if gpu is not None and GPU_UUID.fullmatch(gpu):
+            self.check(self.handle_by_uuid(gpu.encode("ascii"), ctypes.byref(handle)), "GPU selection")
+        else:
+            count = ctypes.c_uint()
+            self.check(self.device_count(ctypes.byref(count)), "device count")
+            if gpu is None and count.value != 1:
+                raise ValueError("Expected readings for one NVIDIA adapter. Select it with --gpu.")
+            index = 0 if gpu is None else int(gpu)
+            if index >= count.value:
+                raise ValueError(f"NVIDIA adapter index {index} was not found")
+            self.check(self.handle_by_index(index, ctypes.byref(handle)), "GPU selection")
+        uuid = ctypes.create_string_buffer(96)
+        self.check(self.device_uuid(handle, uuid, len(uuid)), "GPU UUID")
+        value = uuid.value.decode("ascii")
+        if not GPU_UUID.fullmatch(value):
+            raise ValueError("NVIDIA did not return a GPU UUID")
+        return handle, value
+
+    def read(self, metric, function, output, *args):
+        result = function(*args, ctypes.byref(output))
+        if result in {NVML_ERROR_NOT_SUPPORTED, NVML_ERROR_NO_PERMISSION}:
+            return None
+        self.check(result, metric)
+        return output
+
+    def sample(self, handle, uuid):
+        # On Windows, perf_counter shares the Vulkan probe's QPC clock.
+        start = time.perf_counter_ns() // 1000
+        graphics = self.read("graphics clock", self.clock, ctypes.c_uint(), handle, NVML_CLOCK_GRAPHICS)
+        memory = self.read("memory clock", self.clock, ctypes.c_uint(), handle, NVML_CLOCK_MEM)
+        power = self.read("power", self.power, ctypes.c_uint(), handle)
+        utilization = self.read("utilization", self.utilization, NvmlUtilization(), handle)
+        end = time.perf_counter_ns() // 1000
+        return GpuSample(start, end, uuid, (
+            None if graphics is None else graphics.value,
+            None if memory is None else memory.value,
+            None if power is None else power.value / 1000,
+            None if utilization is None else utilization.gpu,
+        ))
+
+
+def load_nvml():
+    try:
+        return Nvml(ctypes.CDLL("nvml.dll", winmode=LOAD_LIBRARY_SEARCH_SYSTEM32))
+    except (OSError, AttributeError):
+        directory = os.environ.get("ProgramW6432") or os.environ.get("ProgramFiles")
+        if directory and Path(directory).is_absolute():
+            library = Path(directory) / "NVIDIA Corporation/NVSMI/nvml.dll"
+            try:
+                return Nvml(ctypes.CDLL(str(library)))
+            except (OSError, AttributeError):
+                pass
+    return None
+
+
+@contextmanager
+def gpu_sampler(gpu):
+    # Keep the existing CLI path for other nvidia-smi selectors, including PCI addresses.
+    direct_selector = gpu is None or GPU_UUID.fullmatch(gpu) or re.fullmatch(r"[0-9]+", gpu)
+    nvml = load_nvml() if direct_selector else None
+    if nvml is None:
+        yield partial(query_gpu, gpu), "nvidia-smi"
+        return
+    nvml.check(nvml.init(), "initialization")
+    try:
+        handle, uuid = nvml.select(gpu)
+        yield partial(nvml.sample, handle, uuid), "NVML"
+    finally:
+        nvml.shutdown()
+
+
 def record(path, gpu, samples, interval):
     if os.name != "nt":
         raise ValueError("Recording uses the Windows performance counter")
     if samples < 1 or not math.isfinite(interval) or interval <= 0:
         raise ValueError("Use a positive sample count and interval")
-    with path.open("x", encoding="ascii", newline="") as output:
+    with gpu_sampler(gpu) as (sample_gpu, source), path.open("x", encoding="ascii", newline="") as output:
         writer = csv.writer(output)
         writer.writerow(CSV_FIELDS)
         for index in range(samples):
             deadline = time.perf_counter() + interval
-            sample = query_gpu(gpu)
+            sample = sample_gpu()
             writer.writerow((sample.start, sample.end, sample.uuid, *sample.values))
             output.flush()
             if index + 1 < samples:
                 time.sleep(max(0, deadline - time.perf_counter()))
-    print(f"Recorded {samples} device-wide GPU samples in {path}")
+    print(f"Recorded {samples} device-wide GPU samples via {source} in {path}")
 
 
 def read_samples(path):
