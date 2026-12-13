@@ -1132,6 +1132,12 @@ A 32:9 Ocelot comparison at a verified 1,280 × 1,056 internal framebuffer reduc
 
 After the scissor change, a matched 32:9 Ocelot screenshot was byte-identical to the first correction and the elevator credit again measured 115 pixels. The follow-up Windows QA archive reused the earlier verified package contents with the updated runtime and build notes. Its checksum and all 11,578 indexed file hashes passed, and its runtime matched the tested binary.
 
+### Ending results at ultrawide ratios
+
+Windows Play restored the verified Disc 2 ending results checkpoint on software Vulkan. The Original, 21:9 and 32:9 clients measured 576 × 324, 756 × 324 and 1,152 × 324. All three displayed a 422 × 324 score screen. The two captures at each ratio matched every RGB pixel across all six images. Both guest stage slots reported `ending`, and the score body measured 310 × 274 in each image.
+
+The sessions ran at the original 486 MHz guest clock and shut down normally after 740, 2,462 and 801 present callbacks, respectively, with zero ordinary interpreter fallback steps. The 21:9 replay ran longer while a failed diagnostic screenshot command was retried in the same session. The Original run reported zero self-modifying-code verification mismatches, and the 21:9 and 32:9 runs reported one each.
+
 ## December 12 live controller prompts
 
 An isolated Windows Vulkan run used SDL virtual gamepads and llvmpipe to exercise the same automatic port assignment used by physical gamepads. The previous runner recognized the Xbox, DualSense and keyboard changes across 118 presents. It loaded four Xbox glyphs at startup and generated zero PlayStation glyphs after the DualSense connected.
@@ -1496,6 +1502,14 @@ Windows Play on the RTX 3060 Ti accepted steering in all six configurations. Eac
 | DLAA | 47 | 45 |
 
 All six 10-bit SDR swapchain captures matched guest tick 36,833,896,515 and the same successfully presented XFB. The 756 × 324 and 1,152 × 324 images kept the player life-bar border 14 pixels from the left edge and 131–132 pixels wide. The equipped-item panel border began 12 pixels from the left edge and was 76–77 pixels wide. All six runs reached 86–102 present callbacks at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps or Vulkan validation errors or warnings, and one self-modifying-code verification mismatch each.
+
+#### Matched native, FXAA and FSR output
+
+Windows Play on llvmpipe displayed the same Hind fight XFB at guest tick 36,833,896,515 with native scaling, FXAA and FSR 3.1. All three captures came from the final 8-bit 1,152 × 324 swapchain and matched a successful present. The in-game View menu showed the expected Off and On selections for the native and FXAA controls. The FSR run selected the 1,024 × 896 composite for the captured frame.
+
+Across 1,377 horizontal and vertical world-picture edges with a native luma difference of at least 32 levels, FXAA reduced the mean difference from 40.72 to 28.04 levels. FXAA changed 119,139 of the 373,248 RGB pixels and raised the median luma of the sampled dark life-bar border from 0 to 3.22 levels. These measurements cover one frame on software Vulkan. The native, FXAA and FSR sessions used the original 486 MHz guest clock and shut down normally after 90, 64 and 62 present callbacks, respectively, with zero ordinary interpreter fallback steps. The native control reported zero self-modifying-code verification mismatches. The FXAA and FSR sessions reported one each.
+
+The RTX 3060 Ti controls matched the same guest tick and XFB on the 10-bit SDR swapchain. With the same 32-level cutoff, FXAA reduced mean luma difference from 42.17 to 31.19 across 1,596 world-picture edges and changed 94,969 of 373,248 captured RGB pixels. The native and FXAA runs shut down normally after 107 and 88 present callbacks at the original 486 MHz guest clock, respectively, with zero ordinary interpreter fallback steps. The native control reported one self-modifying-code verification mismatch and the FXAA run reported zero.
 
 ### Temporal previews on default Windows profiles
 
