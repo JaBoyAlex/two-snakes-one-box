@@ -241,6 +241,8 @@ The bundled USA revision 0 game profile enables the framebuffer copies used by t
 
 On Windows, use **File → Controls** or **F3** in the game window. The dialog pauses an active game and resumes it when closed. It also opens without booting with **TwinSnakes.exe --settings**. Choose **Automatic device** to restore controller detection with a keyboard fallback, **Classic keyboard** for the original keyboard bindings, **WASD and mouse** for WASD movement, mouse buttons and mouse-controlled C-stick, or **Gamepad defaults** for the connected controller.
 
+The device list updates while Controls is open. If a selected controller disconnects, the dialog marks it as disconnected and keeps its binding edits. Reconnect it to assign or detect inputs again.
+
 Select a GameCube input and choose **Detect input**, or select a new input and click **Assign input**. **Clear input** removes the selected binding. **Save** writes the player mapping to user/Config/GCPadNew.ini and preserves saved mappings on other ports. When a Dolphin PadProfile1 is configured, saved local changes apply to port 1 in this game. Choose **Dolphin game profile** and save to use the imported bindings again.
 
 The **WASD and mouse** preset uses the arrow keys for the D-pad and F for the right trigger. Select the preset again to apply its current defaults to a saved profile.

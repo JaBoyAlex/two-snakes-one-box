@@ -45,10 +45,18 @@ index 65ebb22..0144e52 100644
  std::string GetPromptFamily(const ciface::Core::DeviceQualifier& device);
  struct PromptBindings
 diff --git a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
-index 9084423..179a4ff 100644
+index 9084423..390f1f8 100644
 --- a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
 +++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
-@@ -19,6 +19,7 @@
+@@ -11,6 +11,7 @@
+ #include <windows.h>
+ 
+ #include "Common/FileUtil.h"
++#include "Common/HookableEvent.h"
+ #include "Common/IniFile.h"
+ #include "Common/WindowSystemInfo.h"
+ #include "Core/Config/ConfigManager.h"
+@@ -19,6 +20,7 @@
  #include "InputCommon/ControllerInterface/ControllerInterface.h"
  #include "InputCommon/ControllerInterface/MappingCommon.h"
  #include "InputCommon/InputConfig.h"
@@ -56,7 +64,14 @@ index 9084423..179a4ff 100644
  #include "UICommon/UICommon.h"
  
  namespace TwinSnakes
-@@ -59,7 +60,7 @@ private:
+@@ -53,13 +55,14 @@ public:
+   }
+ 
+ private:
++  static constexpr UINT DEVICES_CHANGED = WM_APP + 2;
+   enum : int
+   {
+     DEVICE = 100, LAYOUT, CONTROL, INPUT, ASSIGN, CLEAR, CAPTURE, BINDING, REFRESH, NOTICE
    };
    enum Layout : int
    {
@@ -65,7 +80,53 @@ index 9084423..179a4ff 100644
    };
    struct Binding
    {
-@@ -208,12 +209,38 @@ private:
+@@ -124,16 +127,35 @@ private:
+     std::string current;
+     m_mapping.Get("Device", &current);
+     m_devices = g_controller_interface.GetAllDeviceStrings();
+-    if (!current.empty() && std::ranges::find(m_devices, current) == m_devices.end())
++    const bool disconnected =
++        !current.empty() && std::ranges::find(m_devices, current) == m_devices.end();
++    if (disconnected)
+       m_devices.push_back(current);
+     SendMessageW(Field(DEVICE), CB_RESETCONTENT, 0, 0);
+     for (const auto& device : m_devices)
+-      Option(DEVICE, UTF8ToWString(device).c_str());
++    {
++      auto label = UTF8ToWString(device);
++      if (disconnected && device == current)
++        label += L" (disconnected)";
++      Option(DEVICE, label.c_str());
++    }
+     const auto position = std::ranges::find(m_devices, current);
+     Select(DEVICE, position == m_devices.end() ? -1 : static_cast<int>(position - m_devices.begin()));
+     RefreshInputs();
+   }
+ 
++  void OnDevicesChanged()
++  {
++    const int index = Selection(INPUT);
++    const std::string input = index >= 0 ? m_inputs[index] : std::string{};
++    if (m_capturing)
++      EndCapture();
++    RefreshDevices();
++    const auto found = std::ranges::find(m_inputs, input);
++    if (found != m_inputs.end())
++      Select(INPUT, static_cast<int>(found - m_inputs.begin()));
++  }
++
+   static std::wstring DisplayInput(const std::string& input, const std::string& family)
+   {
+     static constexpr std::array<std::string_view, 4> names{"Button S", "Button E", "Button W",
+@@ -188,6 +210,7 @@ private:
+         Option(INPUT, DisplayInput(input, family).c_str());
+     }
+     Select(INPUT, m_inputs.empty() ? -1 : 0);
++    EnableWindow(Field(INPUT), !m_inputs.empty());
+     EnableWindow(Field(ASSIGN), !m_inputs.empty());
+     EnableWindow(Field(CAPTURE), !m_inputs.empty() &&
+                  std::string_view(BINDINGS[control].key) != "Rumble/Motor");
+@@ -208,12 +231,38 @@ private:
      Pad::GetConfig()->GetController(0)->SaveConfig(&m_mapping);
    }
  
@@ -104,7 +165,16 @@ index 9084423..179a4ff 100644
      else if (layout == CLASSIC || layout == MOUSE)
      {
        constexpr const char* keyboard = "DInput/0/Keyboard Mouse";
-@@ -285,20 +312,33 @@ private:
+@@ -264,7 +313,7 @@ private:
+       if (device == devices.end())
+       {
+         Select(LAYOUT, m_layout);
+-        MessageBoxW(m_window, L"Connect a recognized gamepad and refresh the device list.",
++        MessageBoxW(m_window, L"Connect a recognized gamepad and try again.",
+                     L"Controls", MB_OK | MB_ICONINFORMATION);
+         return;
+       }
+@@ -285,20 +334,33 @@ private:
                    L"Controls", MB_OK | MB_ICONERROR);
        return false;
      }
@@ -145,7 +215,7 @@ index 9084423..179a4ff 100644
      }
  
      if (!config.Save(path))
-@@ -353,14 +393,27 @@ private:
+@@ -353,14 +415,30 @@ private:
        Option(CONTROL, binding.label);
      Common::IniFile saved;
      saved.Load(Pad::PortOneConfigPath());
@@ -162,6 +232,9 @@ index 9084423..179a4ff 100644
 +      SetWindowTextW(Field(NOTICE),
 +                     L"Save applies your layout to this game. Choose Dolphin game profile to restore it.");
 +    }
++    m_devices_changed = g_controller_interface.RegisterDevicesChangedCallback([window] {
++      PostMessageW(window, DEVICES_CHANGED, 0, 0);
++    });
      Select(CONTROL, 0);
 -    RefreshDevices();
 +    if (m_dolphin_mapping && !Pad::PrefersLocalPortOne(saved))
@@ -180,7 +253,40 @@ index 9084423..179a4ff 100644
      return TRUE;
    }
  
-@@ -525,6 +578,7 @@ private:
+@@ -460,6 +538,16 @@ private:
+     }
+     if (!self)
+       return FALSE;
++    if (msg == WM_DESTROY)
++    {
++      self->m_devices_changed.reset();
++      return FALSE;
++    }
++    if (msg == DEVICES_CHANGED)
++    {
++      self->OnDevicesChanged();
++      return TRUE;
++    }
+     if (msg == WM_CLOSE)
+     {
+       EndDialog(window, IDCANCEL);
+@@ -489,7 +577,7 @@ private:
+       self->ToggleCapture();
+       return TRUE;
+     case REFRESH:
+-      self->RefreshDevices();
++      self->OnDevicesChanged();
+       return TRUE;
+     case ASSIGN:
+     case CLEAR:
+@@ -519,12 +607,14 @@ private:
+   }
+ 
+   HWND m_window = nullptr;
++  Common::EventHook m_devices_changed;
+   bool m_standalone = false;
+   bool m_initialized = false;
+   bool m_capturing = false;
    std::optional<ciface::Core::InputDetector> m_detector;
    Layout m_layout = CURRENT;
    Common::IniFile::Section m_mapping;
