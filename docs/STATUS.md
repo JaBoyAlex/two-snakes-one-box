@@ -1276,6 +1276,25 @@ The 32:9 clients measured 1,152 × 324 and the 21:9 client measured 756 × 324. 
 
 The replays ran on software Vulkan at the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one code-verification mismatch. The source suite passed all 146 tests, the RecompLauncher schema and the 261-file publication check. The two local stages verified 10,387 standard and 10,393 optional files. The dry-run merge against stability commit `520655d` passed 148 tests and applied 135 pinned renderer patches plus four optional Vulkan overlays.
 
+### Save and load control prompts
+
+The USA Save and Load screens draw the GameCube button names separately from **OK** and **Exit**. The old Windows package kept the GameCube labels. The updated package displays the active bindings and refreshes them when F3 saves a remap. Each row below opened both screens through Windows Play.
+
+| Windows Play profile | Output | OK input | Exit input | Present callbacks |
+| --- | --- | --- | --- | ---: |
+| Previous package | 32:9 | A Button | B Button | 657 |
+| Keyboard after F3 remap | 32:9 | Q | R | 749 |
+| Saved Xbox profile | 32:9 | Y | A | 571 |
+| Saved DualSense profile | 21:9 | Circle | Cross | 692 |
+| Dolphin texture override | 21:9 | Test pattern | Z | 580 |
+| Optional Vulkan package after F3 remap | 21:9 | Q | R | 746 |
+
+On the 32:9 standard package, saving Q and R from F3 changed the hints while the Save screen was open. Opening Load kept both saved bindings. Against the old package, all 775 changed RGB pixels in the compared Load frames fell inside the two button-label regions. The 21:9 FSR preview reproduced both remapped hints on the RTX 3060 Ti. All six profiles kept the memory-card image centered at 422 × 324.
+
+The Xbox and DualSense runs used saved controller profiles. The general Dolphin texture pack used a palette wildcard to replace the OK prefix. Its pattern correlated 0.988 on both screens and the Exit hint still showed Z. Both button-label regions on each screen matched their repeat captures pixel for pixel. Physical controller coverage remains open.
+
+The Windows Play replays ran at the original 486 MHz guest clock and completed with native dispatch, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Five reported one code-verification mismatch each. All 146 source tests, the RecompLauncher schema and the 262-file publication check passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `900368c` passed 148 tests and applied 137 pinned renderer patches plus four optional Vulkan overlays.
+
 ### Remapping an imported Dolphin controller profile
 
 The previous Windows runner opened Controls with GameCube A mapped to J by a Dolphin per-game profile. Saving Q wrote the local controller INI. Reopening Controls still showed J after Play resumed. The replay reached 33 presents on software Vulkan at the original guest clock.
