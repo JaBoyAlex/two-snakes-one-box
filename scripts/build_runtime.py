@@ -291,6 +291,7 @@ def main():
             'recompcore-reduced-fifo-writes.patch',
             'recompcore-bp-early-return.patch',
             'recompcore-xf-dirty-matrix-checks.patch',
+            'recompcore-indexed-xf-memory.patch',
             'recompcore-fifo-write-pointer.patch',
             'recompcore-cpu-resume-address.patch',
             'recompcore-windows-fst-rename-retry.patch',

@@ -2480,4 +2480,12 @@ Publishing directly from tightly packed mapped staging pixels reduced median fet
 
 The guarded fullscreen repeat verified all 4,304 submission markers in 43.68 captured seconds on the 2,560 × 1,440 primary display. It reached 163.96 picture changes/s for 1.92 seconds before the cut and 93.28 picture changes/s at 95.92% game speed in the sampled gameplay after the return. The speed guard retired pose capture four times in that post-return interval. Sustained monitor-native high-refresh gameplay and physical older hardware remain open.
 
+### Indexed graphics loads from unavailable memory
+
+An indexed transform command now keeps the previous transform when its guest memory range is unavailable. The deterministic video path records the load's availability along with its payload so that the consumer can skip that command and still read the following FIFO records in order. Valid loads keep their original draw flush and transform invalidation order.
+
+A native Windows fixture using the original loader routines reproduced an access violation in each mode when memory was unavailable. The revised routines passed both unavailable and boundary-crossing read cases, then completed the next valid load. The deterministic fixture also verified that an interleaved FIFO record retained its bytes at the expected position. Both revisions matched the 128 mapped cases per mode across all indexed-load sizes.
+
+The linked Windows runner replayed Tower A through packaged Play at 1× on an RTX 3060 Ti with two available i5-11400 cores. Direct3D 11 reached 98.98% of original game speed with the fix. The OpenGL profiles configured for deterministic video reached 96.49% before the fix and 96.35% after it. The longest sampled new-frame holds in that OpenGL pair were 0.52 and 0.51 seconds. The matched Tower A DSP samples were byte-identical over 11.04 seconds on Direct3D 11 and 10.86 seconds on OpenGL. A separate Vulkan replay of the Ocelot introduction reached 94.11% of original speed with the fix. All five runs completed native shutdown at the original 486 MHz clock with zero ordinary interpreter fallback. The checkpoint timings and physical older-hardware coverage remain open.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
