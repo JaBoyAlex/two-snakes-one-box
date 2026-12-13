@@ -1259,6 +1259,18 @@ The previous Windows pack importer rejected a ZIP containing a wrapped Dolphin D
 
 Packaged Windows Play loaded the import with texture preloading enabled. F3 changed 819 RGB pixels in the Codec footer after switching to WASD and mouse. Assigning Q to GameCube B changed another 603 pixels confined to that button's region. Restoring Classic reproduced the initial generated PNG byte for byte. Every screen pixel returned to within one RGB level per channel of its initial value. The llvmpipe Vulkan run reached 187 presents and 22,121,522 native dispatches at the original 486 MHz clock. It shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. This replay used synthetic Dolphin-format textures and a keyboard profile.
 
+### Legacy XInput artwork on SDL controllers
+
+A synthetic ZIP used Dolphin's XInput face-button names. The bundled Windows launcher imported it successfully, but the previous runner produced a blank Codec hint for the virtual Xbox pad. The corrected runner maps all four SDL face buttons to the legacy Xbox names. The replay verified exact SDL and wildcard precedence, matching XInput slot precedence, and fallback to a sole XInput profile. A pack with multiple other slots kept its base image. Import preserved the authored host keys. [Dolphin Dynamic Input Textures format](https://github.com/dolphin-emu/dolphin/blob/master/docs/DynamicInputTextures.md)
+
+With texture preloading enabled, the Codec footer showed 609 artwork pixels after the fix and 529 after F3 saved GameCube A to Xbox B. The artwork moved 104.4 capture pixels to the right. Hot switching from Xbox to DualSense restored the base texture, and reconnecting Xbox restored the artwork. The final DualSense capture showed zero artwork pixels with the general prompt preference still set to Xbox. The test preserved the second controller port and the Dolphin per-game profile.
+
+The old and corrected Windows Play runs used software Vulkan at the original 486 MHz guest clock. They completed 111 and 157 present callbacks with 10,169,455 and 17,621,009 native dispatches. Each reported one code-verification mismatch, zero ordinary interpreter fallback steps, and zero Vulkan validation warnings or errors. The replay used synthetic artwork and virtual controllers.
+
+An additional Windows Play run selected the bundled FSR 3.1 preview and used a saved Xbox profile. It presented 44 distinct FSR gameplay composites and reproduced the same 609 artwork pixels in the Codec. The software Vulkan session completed 138 presents and 11,165,540 native dispatches at the original clock. It reported one code-verification mismatch, zero ordinary interpreter fallback steps, and zero Vulkan validation warnings or errors.
+
+The checkpoint passed 123 source tests, the RecompLauncher manifest schema, and the 241-file source allowlist. The Windows stage verified 11,587 indexed files with the optional Vulkan preview. The dry-run merge against `codex/stability-recovery` at `982da3e` passed 132 source tests, the manifest schema, and pinned native patch application.
+
 ## December 12 opening and Briefing framing
 
 Fresh Disc 1 boots played the opening through its natural return to the title. The 16:9 and 21:9 replays used RTX 3060 Ti Vulkan and captured 49 distinct opening pictures per run. The 32:9 replay used llvmpipe and captured 58. The first two credit samples and the returned title measured 422 × 324 in all three runs. The other samples filled their respective 576 × 324, 756 × 324 and 1,152 × 324 windows. The sampled opening-to-title intervals spanned 242.58–242.89 guest seconds. All three runs used native dispatch and recorded zero ordinary fallback steps.
