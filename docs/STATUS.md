@@ -1269,7 +1269,7 @@ The old and corrected Windows Play runs used software Vulkan at the original 486
 
 An additional Windows Play run selected the bundled FSR 3.1 preview and used a saved Xbox profile. It presented 44 distinct FSR gameplay composites and reproduced the same 609 artwork pixels in the Codec. The software Vulkan session completed 138 presents and 11,165,540 native dispatches at the original clock. It reported one code-verification mismatch, zero ordinary interpreter fallback steps, and zero Vulkan validation warnings or errors.
 
-The checkpoint passed 123 source tests, the RecompLauncher manifest schema, and the 241-file source allowlist. The Windows stage verified 11,587 indexed files with the optional Vulkan preview. The dry-run merge against `codex/stability-recovery` at `982da3e` passed 132 source tests, the manifest schema, and pinned native patch application.
+The checkpoint passed 123 source tests, the RecompLauncher manifest schema, and the 241-file source allowlist. The Windows stage verified 11,587 indexed files with the optional Vulkan preview. The dry-run merges against `codex/stability-recovery` at `982da3e` and `f366838` each passed 132 source tests, the manifest schema, and pinned native patch application.
 
 ## December 12 opening and Briefing framing
 
