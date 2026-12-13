@@ -1122,6 +1122,22 @@ In a separate replay with FSR 3.1 active, the imported mod removed the same HUD 
 
 The feature branch passed all 102 source tests, the manifest check and the publication allowlist check. The local Windows package matched all 11,580 indexed file hashes and passed the picker import and cancellation checks. A dry-run merge with the stability branch at `45b58e6` was clean. Its source archive matched the publication allowlist and passed all 106 tests and manifest validation.
 
+### Dolphin exports with several graphics mods
+
+The older Windows importer installed only the USA folder from a Dolphin export with three compatible mods. It also accepted a standalone PAL-only ZIP whose game ID marker sat beside the metadata. The packaged update imported the USA mod and both independently registered packs, skipped the shared edition fallback and unrelated contents, and returned exit code 21 for the PAL-only ZIP. Reimporting over an earlier single-pack installation preserved its disabled state, load order and custom profile data. A source regression also verified rollback on a profile write failure and recovery after an interrupted file move. [Graphics mod installation](BUILDING.md#local-mods-and-texture-packs)
+
+Windows Play loaded the same Disc 2 Tower A checkpoint at 756 × 324 on software Vulkan. Across two samples, the JAMMING label region contained 621 to 622 green pixels with mods off, 35 with the USA mod only, and 35 with the full export. With only the USA mod active, the central scene matched the mods-off reference pixel for pixel. With the independent projection mod enabled, the central scene correlated about 0.847 with the USA-only picture rescaled to 80% and about 0.370 with the unscaled picture. The full export replay used the upgraded installation.
+
+| Tower A profile | Present callbacks | Native dispatches | Code-verification mismatches |
+| --- | ---: | ---: | ---: |
+| Global graphics mods off | 115 | 16,733,004 | 0 |
+| USA HUD mod only | 136 | 17,285,547 | 1 |
+| Full export after upgrading the old import | 154 | 21,896,829 | 1 |
+
+The three replays used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The ZIP used synthetic mods and exercised the built-in draw-skip and projection-scale actions.
+
+All 142 source tests, the RecompLauncher manifest schema and the 260-file publication allowlist passed. The standard and optional Windows packages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `f3e250a` passed 143 tests and applied 134 pinned renderer patches plus four Vulkan overlays.
+
 ### Dolphin Gecko and Action Replay codes
 
 The Windows QA launcher booted Disc 1 with an isolated profile using the packaged **Dolphin Gecko and Action Replay codes** setting. At the same gameplay checkpoint, the two sample codes left health at 100/100 with the setting off. With both codes individually enabled and the setting on, Gecko set current health to 53 and Action Replay set maximum health to 96. With the setting still on and both codes disabled in the game's INI, health stayed at 100/100. All three runs completed 63–67 presents on Vulkan llvmpipe at the original 486 MHz guest clock and shut down with zero ordinary fallback steps.
