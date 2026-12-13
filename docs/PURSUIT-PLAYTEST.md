@@ -1170,6 +1170,14 @@ A same-binary native pair used the 119.88 Hz offscreen pursuit schedule, an Open
 
 The control and cache submitted 114.09 and 104.94 offscreen frames/s during the six-second post-cutscene sample at 100.03% and 99.57% original game speed. Each replay preserved all of its originals in order, matched all 6,071 controller polls, drained its final command stream and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuity flags and zero valid timestamp gaps above 2 ms in both. The cache saves decomposition work. A repeatable gain in gameplay or cutscene delivery remains unverified.
 
+##### Sharing one decomposition within a pose solve
+
+A second private worker skips the second decomposition when the two matrices have bit-identical rotation and scale words. It retains no cached matrix across poses. Translation still comes from the two original transforms. An optimized Windows fixture compared 196,608 complete solves across four pose modes and three fractions. Every output and diagnostic counter matched the previous implementation, and the shortcut avoided 126,045 decompositions. The fixture included mirrored and singular bases, nonfinite values, and large translation jumps.
+
+In a same-binary 119.88 Hz offscreen pursuit pair, the shortcut avoided 51,674 of 1,966,636 decompositions. It found zero eligible pairs in the measured cutscene. The capture streams rearmed at different boundaries, and only one of 926 cutscene originals matched at the same absolute guest tick. Aligning the room-entry markers matched two of 932. The comparisons confirm that the two runs cannot establish cutscene picture parity or a cutscene speed gain. Testing the workers with the same captured packets would give them identical scene input.
+
+The six-second post-cutscene samples submitted 111.23 frames/s with the shortcut disabled and 111.22 with it enabled. Both held approximately 100% original game speed, preserved all original submissions in order, matched all 6,071 controller polls, drained their final command streams and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuity flags in both, with zero valid timestamp gaps above 2 ms in the control and one with the shortcut enabled. The shortcut remains experimental.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
