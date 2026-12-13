@@ -2191,3 +2191,31 @@ The lighter run matched all shared cutscene and gameplay pictures. One shared st
 The lighter profile also ran a 6.51-second guarded fullscreen burst on the 2,560 × 1,440 primary display at 165.003 Hz. Windows Graphics Capture verified 598 of 604 markers across 6.10 observed seconds. It measured 97.92 distinct picture changes/s at 96.05% original game speed. All 244 supplemental crops with both neighboring originals available differed from both. The 95th-percentile picture interval was 18.18 ms and the longest was 24.24 ms. The speed guard held output across 96 originals in the visible sample. Capture stayed active through recorded gameplay, and the full recorded interval reached 111.87 host submissions/s at 96.95% game speed.
 
 A separate native process ran on a different CPU core during part of the fullscreen replay. The replay matched all 4,232 original pictures shared with the hidden lighter run, verified all 6,071 controller polls and passed native shutdown and Windows loopback checks. This establishes above-original display delivery for the constrained Direct3D profile. Stable delivery near the 119.880 Hz target at original game speed remains open.
+
+#### Testing simultaneous multithreading on the same two cores
+
+Two opposite-order Windows replay pairs used the lighter Direct3D 11 feature-level 10.0 profile, one pose worker, the 119.880 Hz schedule and the same two i5-11400 physical cores. One layout gave the game, compositor, worker and audio collector one logical processor on each core. The other let those processes use both logical processors on each core. Both used the same warmed shader cache and opened a 6.5-second 2,560 × 1,440 fullscreen burst on the primary 165.003 Hz monitor.
+
+| Measurement | One logical processor per core | Both logical processors per core |
+| --- | ---: | ---: |
+| Distinct picture changes/s during fullscreen | 96.51–107.28 | 66.91–67.17 |
+| Original game speed during the observed fullscreen sample | 97.86–97.92% | 100.03–100.42% |
+| Submissions/s across 23.99 guest seconds after the return | 103.85–111.62 | 79.78–90.62 |
+| Longest original publication gap in the same post-return interval | 66.07–210.14 ms | 42.19–64.64 ms |
+
+With both logical processors available, the speed guard held supplemental output across 96 originals in each visible sample. It held across 48 in each of the other runs. Both runs with both logical processors retired the capture stream twice during fullscreen. Across those bursts, the compositor classified 292 and 296 originals as ineligible for a supplemental pose while waiting for room coverage and capture to resume. Windows Graphics Capture verified 2,075 markers across the four runs. All 605 supplemental crops with both adjacent originals present differed from both.
+
+All four replays matched each other's cutscene and post-return original images at the shared guest ticks. One earlier image differed across three comparisons. Each replay preserved the original sequence, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps and valid gaps over 2 ms. The test identifies a trade-off between the smoothness of supplemental output and the cost of the longest original-frame stalls on this CPU. Physical older hardware and a sustained near-120 Hz fullscreen run remain open.
+
+#### Reducing the cost of polling shared textures
+
+The private compositor tried acquire loads when it only needed to check whether a shared original or pose texture was ready. Ownership changes continued to use interlocked operations and keyed mutexes. The instrumented repeat performed 536,998 checks with interlocked reads and 539,295 with acquire loads. Both opposite-order pairs used one logical processor on each of the same two physical cores and the same 119.880 Hz Direct3D 11 feature-level 10.0 profile. [Windows synchronization and memory ordering](https://learn.microsoft.com/en-us/windows/win32/sync/synchronization-and-multiprocessor-issues)
+
+| Measurement | Interlocked first, interlocked → acquire | Acquire first, interlocked → acquire |
+| --- | ---: | ---: |
+| Compositor CPU time for the full replay | 5.00 → 4.77 s | 5.52 → 5.27 s |
+| Distinct picture changes/s during fullscreen | 69.45 → 89.75 | 113.42 → 92.78 |
+| Original game speed in the observed fullscreen sample | 98.73 → 98.64% | 95.93 → 95.15% |
+| Longest original publication gap over the 23.99-guest-second post-return sample | 47.10 → 98.36 ms | 50.88 → 43.37 ms |
+
+The direction of the CPU change reversed when measured only during the fullscreen intervals shared within each pair. Compositor CPU time per wall second fell from 56.83 to 51.81 ms in the first pair and rose from 60.78 to 72.52 ms in the reverse pair. The four replays matched every shared original picture, preserved all original submissions and 6,071 controller polls, and shut down with zero ordinary interpreter fallback. All 800 visible supplemental crops with both neighbors available differed from both. Windows loopback registered no discontinuities and one valid timestamp gap above 2 ms in three replays. The preview keeps its existing polling because the lower total CPU time accompanied inconsistent visible pacing and original-frame stalls.
