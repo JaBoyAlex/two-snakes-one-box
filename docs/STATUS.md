@@ -1137,6 +1137,14 @@ The custom Start profiles displayed RB + A on Xbox and R1 + Cross on DualSense. 
 
 The default Xbox and DualSense footer assets and the Xbox A/B-remap asset matched the previous Windows build byte for byte. A compound right-click-or-X binding retained the original footer with 97.41% mask overlap against the earlier keyboard control. All ten Play runs reached 112–139 presents at the original clock and exited normally with zero ordinary interpreter fallback steps. The source suite, RecompLauncher manifest and 11,578-file private Windows package inventory passed.
 
+### Dolphin Dynamic Input Textures after an in-game remap
+
+A Windows Play replay installed a Dolphin-format Dynamic Input Textures fixture targeting the Codec footer. The previous runner generated the Classic footer at startup. After F3 saved WASD and mouse, the generated PNG and the visible footer stayed byte-identical to their earlier captures.
+
+The rebuilt runner regenerated the PNG and changed 787 pixels in the visible footer mask after the same layout switch. A separate F3 edit assigned Q to GameCube B while keeping the Codec exit chord's bindings. It changed 592 pixels in the pack-defined region and preserved the other region pixel for pixel. Reapplying Classic restored the original generated PNG and every pixel in the initial footer mask. Windows Play reached 192 presents and 22,709,179 native dispatches on llvmpipe at the original 486 MHz guest clock and exited with zero ordinary interpreter fallback steps.
+
+With texture preloading enabled, the same fixture reproduced all three transitions and the same footer mask counts. That run reached 203 presents and 23,133,006 native dispatches at the original clock with zero ordinary interpreter fallback steps.
+
 ## December 12 opening and Briefing framing
 
 Fresh Disc 1 boots played the opening through its natural return to the title. The 16:9 and 21:9 replays used RTX 3060 Ti Vulkan and captured 49 distinct opening pictures per run. The 32:9 replay used llvmpipe and captured 58. The first two credit samples and the returned title measured 422 × 324 in all three runs. The other samples filled their respective 576 × 324, 756 × 324 and 1,152 × 324 windows. The sampled opening-to-title intervals spanned 242.58–242.89 guest seconds. All three runs used native dispatch and recorded zero ordinary fallback steps.
