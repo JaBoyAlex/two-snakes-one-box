@@ -1115,6 +1115,12 @@ A 32:9 Ocelot comparison at a verified 1,280 × 1,056 internal framebuffer reduc
 
 After the scissor change, a matched 32:9 Ocelot screenshot was byte-identical to the first correction and the elevator credit again measured 115 pixels. The follow-up Windows QA archive reused the earlier verified package contents with the updated runtime and build notes. Its checksum and all 11,578 indexed file hashes passed, and its runtime matched the tested binary.
 
+### Ending results at ultrawide ratios
+
+Windows Play restored the verified Disc 2 ending results checkpoint on software Vulkan. The Original, 21:9 and 32:9 clients measured 576 × 324, 756 × 324 and 1,152 × 324. All three displayed a 422 × 324 score screen. The two captures at each ratio matched every RGB pixel across all six images. Both guest stage slots reported `ending`, and the score body measured 310 × 274 in each image.
+
+The sessions ran at the original 486 MHz guest clock and shut down normally after 740, 2,462 and 801 present callbacks, respectively, with zero ordinary interpreter fallback steps. The 21:9 replay ran longer while a failed diagnostic screenshot command was retried in the same session. The Original run reported zero self-modifying-code verification mismatches, and the 21:9 and 32:9 runs reported one each.
+
 ## December 12 live controller prompts
 
 An isolated Windows Vulkan run used SDL virtual gamepads and llvmpipe to exercise the same automatic port assignment used by physical gamepads. The previous runner recognized the Xbox, DualSense and keyboard changes across 118 presents. It loaded four Xbox glyphs at startup and generated zero PlayStation glyphs after the DualSense connected.
