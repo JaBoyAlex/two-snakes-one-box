@@ -8,9 +8,11 @@ from threading import Event, Thread
 import unittest
 import uuid
 from unittest.mock import MagicMock, patch
+from zipfile import ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import discord_presence
+import dolphin_texture_pack
 import twin_snakes
 
 
@@ -172,6 +174,68 @@ class DiscordPresenceTests(unittest.TestCase):
         self.assertEqual([opcode for opcode, _ in received], [0, 1, 1])
         self.assertEqual(json.loads(received[1][1])['args']['activity'], {'details': 'Fixture session'})
         self.assertIsNone(json.loads(received[2][1])['args']['activity'])
+
+
+class DolphinTexturePackTests(unittest.TestCase):
+    def write_pack(self, path, entries, compressed=False):
+        manifest = {'name': 'Texture pack', 'id': 'Texture-Pack', 'version': '2'}
+        if compressed:
+            manifest['compressed'] = True
+        with ZipFile(path, 'w') as archive:
+            archive.writestr('manifest.json', json.dumps(manifest))
+            for filename, content in entries.items():
+                archive.writestr(filename, content, compress_type=ZIP_DEFLATED if compressed else None)
+
+    def test_matches_region_and_leaves_loose_textures_unchanged(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder) / 'user'
+            loose = user / 'Load/Textures/GGS/original.png'
+            loose.parent.mkdir(parents=True)
+            loose.write_bytes(b'original')
+            source = Path(folder) / 'pack.zip'
+            self.write_pack(source, {
+                'textures/GGSEA4/folder/replacement.dds': b'US',
+                'textures/GGSPA4/folder/replacement.dds': b'EU',
+                'textures/GGS/region-free.png': b'fallback',
+                'textures/GGSEA4/readme.txt': b'notes',
+            }, compressed=True)
+
+            name, destination = dolphin_texture_pack.install(source, user)
+
+            self.assertEqual(name, 'Texture pack')
+            self.assertEqual((destination / 'folder/replacement.dds').read_bytes(), b'US')
+            self.assertEqual({file.name for file in destination.rglob('*') if file.is_file()},
+                             {'replacement.dds', 'GGSEA4.txt'})
+            self.assertEqual(loose.read_bytes(), b'original')
+            with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'already imported'):
+                dolphin_texture_pack.install(source, user)
+
+    def test_region_free_pack_registers_for_the_supported_disc(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'pack.zip'
+            self.write_pack(source, {'textures/GGS/replacement.png': b'region free'})
+            _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+            self.assertEqual((destination / 'replacement.png').read_bytes(), b'region free')
+
+    def test_failed_import_cleans_up_partial_files(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'pack.zip'
+            user = Path(folder) / 'user'
+            self.write_pack(source, {
+                'textures/GGSEA4/first.png': b'first',
+                'textures/GGSEA4/second.png': b'second',
+            })
+
+            with patch.object(dolphin_texture_pack.shutil, 'copyfileobj',
+                              side_effect=[None, OSError('disk full')]) as copy_member:
+                with self.assertRaisesRegex(OSError, 'disk full'):
+                    dolphin_texture_pack.install(source, user)
+
+            self.assertEqual(copy_member.call_count, 2)
+            self.assertEqual(list((user / 'Load').iterdir()), [user / 'Load/Textures'])
+            self.assertFalse(list((user / 'Load/Textures').iterdir()))
+            self.assertTrue(dolphin_texture_pack.install(source, user)[1].is_dir())
 
 
 if __name__ == '__main__':

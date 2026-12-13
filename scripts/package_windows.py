@@ -140,7 +140,8 @@ def main():
     stage.mkdir(parents=True)
     for name in ['README.md', 'LICENSE', 'THIRD_PARTY.md', 'recomplauncher.json',
                  'dependencies.lock.json', 'supported-builds.json', 'app/discs.py', 'app/discord_presence.py',
-                 'app/performance_report.py', 'app/rel_image.py', 'app/twin_snakes.py']:
+                 'app/dolphin_texture_pack.py', 'app/performance_report.py', 'app/rel_image.py',
+                 'app/twin_snakes.py']:
         destination = stage / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, destination)
