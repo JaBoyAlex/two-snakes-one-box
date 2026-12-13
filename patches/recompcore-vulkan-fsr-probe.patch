@@ -785,7 +785,7 @@ diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/EpisodeGuard.inc
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,291 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace Episode
@@ -1022,6 +1022,7 @@ new file mode 100644
 +                                 Cut(episode.previous, difference) || source % 193 == 0);
 +  const char* reason = !compatible ? "mid-frame-change" : !sized ? "unsupported-copy" :
 +                       !SupportedRoom(admission.start_room) ? "unsupported-stage" :
++                       !FsrAudit::Enabled() ? "temporal-disabled" :
 +                       !probe.boundary ? "no-hud-boundary" :
 +                       probe.invalidated ? "incomplete-scene" : "outside-audit-window";
 +
@@ -1176,7 +1177,7 @@ new file mode 100644
 +bool EnabledInternal()
 +{
 +  static const bool enabled = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_FSR") != nullptr;
-+  return enabled;
++  return enabled && (!DlssProbe::Requested() || DlssProbe::DeviceReady());
 +}
 +
 +void Check(ffxReturnCode_t code, const char* operation)
@@ -2906,7 +2907,7 @@ diff --git a/Source/Core/VideoCommon/VulkanMotion.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/VulkanMotion.inc
-@@ -0,0 +1,419 @@
+@@ -0,0 +1,420 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "VulkanMotion.h"
@@ -2978,7 +2979,8 @@ new file mode 100644
 +    const char* value = std::getenv("TSB_PRIVATE_PIXEL_LIMIT");
 +    return value ? static_cast<unsigned>(std::strtoul(value, nullptr, 10)) : FsrProbe::OutputDirectory() ? 3u : 2u;
 +  }();
-+  return enabled && (!FsrProbe::OutputDirectory() || FsrProbe::SupportsGuest()) &&
++  return enabled &&
++         (!FsrProbe::OutputDirectory() || (FsrProbe::SupportsGuest() && FsrAudit::Enabled())) &&
 +         (FsrProbe::LivePresentation() || frame_index < limit) &&
 +         g_backend_info.api_type == APIType::Vulkan && g_framebuffer_manager;
 +}

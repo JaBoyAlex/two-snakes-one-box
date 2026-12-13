@@ -203,6 +203,8 @@ The standalone replay then fed the three live Dock scene captures into DLSS Supe
 
 The SDK's default Performance preset returned three images and also emitted two layout errors from barriers on images outside the application's four input and output textures. Preset K had zero errors with the same inputs and output usage. Treat preset K as the candidate for the in-game test. The replay checks input compatibility and history response. The live renderer measurements below cover the Dock HUD and headless presentation. Visible moving-character quality and wider camera-cut coverage remain open. [DLSS preset declarations](https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/include/nvsdk_ngx_defs.h) · [Vulkan image barrier requirements](https://docs.vulkan.org/refpages/latest/refpages/source/VkImageMemoryBarrier.html)
 
+The Vulkan device check now gates both NVIDIA modes before scene capture and geometry tracking. The unsupported-adapter replay uses the original display path, which also accepts the in-game FXAA toggle. [Fallback measurements](STATUS.md#temporal-fallback-on-software-vulkan)
+
 ### Running DLSS and DLAA in the game
 
 The Windows probe loads an optional local NGX provider, queries its Vulkan device requirements and dispatches on the game renderer's command buffer. It packs the live motion vectors into RG16F and uses the shared normalized depth and jittered scene color. The HUD uses native depth and alpha and is drawn after the NVIDIA pass. The provider gets frame delta from guest ticks and clears history with the shared scene reset. [Build and launch instructions](BUILDING.md#optional-nvidia-provider)
