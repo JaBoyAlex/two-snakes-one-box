@@ -270,6 +270,7 @@ def main():
             'recompcore-deterministic-fifo-read-pointer.patch',
             'recompcore-reduced-video-polling.patch',
             'recompcore-reduced-fifo-writes.patch',
+            'recompcore-bp-early-return.patch',
             'recompcore-fifo-write-pointer.patch',
             'recompcore-cpu-resume-address.patch',
             'recompcore-windows-fst-rename-retry.patch',
