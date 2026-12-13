@@ -1649,7 +1649,16 @@ Windows Play with FSR 3.1 saved in the launcher profile presented 34 composites 
 
 A second saved-profile Windows Play replay used the Commander Room checkpoint at 1,152 × 324. It presented 29 FSR 3.1 composites with 15 mirrored HUD draws each and completed 41 present callbacks at 486 MHz. It reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
 
-The Mantis RTX replay yielded to the stability worker's presentation test. DLSS Super Resolution and DLAA still need hardware replay coverage in this encounter.
+Windows Play repeated the fight on the RTX 3060 Ti using saved launcher settings. In each replay all 12 blackout XFBs reached successful presents on the original path. The first gameplay composite reset history and presented XFB 44,966. Every successful composite replayed 21 HUD draws.
+
+| Saved mode | Swapchain | Composites presented | Total present callbacks |
+| --- | --- | ---: | ---: |
+| FSR 3.1 | 1,152 × 324 | 34 | 97 |
+| DLSS Super Resolution (Performance K) | 756 × 324 | 22 | 83 |
+| DLSS Super Resolution (Performance K) | 1,152 × 324 | 23 | 77 |
+| DLAA | 756 × 324 | 22 | 75 |
+
+The 21:9 DLSS replay captured the final 10-bit SDR backbuffer at XFB 44,966 and guest tick 61,526,365,552. The 21:9 DLAA blackout screenshot matched the original-rendering control byte for byte at the same guest tick. At 32:9, F2 moved the primary mapping to port 4 and back while FSR was active. The game sampled two distinct digital input transitions on port 4. All four sessions used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch each. A separate 32:9 DLAA trial yielded to the stability worker's presentation test.
 
 ## Disc 2 temporal preview
 
