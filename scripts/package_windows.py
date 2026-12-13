@@ -67,8 +67,8 @@ def stage_local_temporal_preview(source, stage, files):
         'id': 'temporal_mode',
         'label': 'Temporal rendering preview',
         'group': 'Video',
-        'help': 'Uses Vulkan in supported scenes. Other frames use normal rendering and the selected '
-                'anti-aliasing. Restart Play to apply.',
+        'help': 'Automatic graphics tries the Vulkan preview first. Other frames use normal rendering '
+                'and the selected anti-aliasing. Restart Play to apply.',
         'defaults': {'temporal_mode': 'native'},
         'choices': [{'label': label, 'set': {'temporal_mode': mode}} for mode, label in modes.items()],
     }

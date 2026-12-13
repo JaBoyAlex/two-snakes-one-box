@@ -361,6 +361,23 @@ class PrepareTests(unittest.TestCase):
                 self.assertIs(type(failed.exception), error_type)
                 self.assertEqual(failed.exception.code, 25)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows loader errors')
+    def test_runner_distinguishes_loader_failures_from_native_crashes(self):
+        invalid_runner = self.root / 'invalid.exe'
+        invalid_runner.write_bytes(b'invalid executable')
+        path = self.root / 'session-test.log'
+        with path.open('w', encoding='utf-8') as log:
+            with self.assertRaises(twin_snakes.RuntimeLoaderError):
+                twin_snakes.run([invalid_runner], log, code=25, runtime_diagnostics=True)
+        for status, expected in ((0xC0000135, twin_snakes.RuntimeLoaderError),
+                                 (0xC0000005, twin_snakes.SetupError)):
+            with self.subTest(status=status), path.open('w', encoding='utf-8') as log:
+                command = [sys.executable, '-c',
+                           f'import ctypes; ctypes.windll.kernel32.ExitProcess({status})']
+                with self.assertRaises(expected) as failed:
+                    twin_snakes.run(command, log, code=25, runtime_diagnostics=True)
+                self.assertIs(type(failed.exception), expected)
+
     def test_automatic_graphics_retries_only_backend_startup_failures(self):
         command = ['moderngekko-run', '--game', 'example']
         graphics_failure = twin_snakes.GraphicsStartupError('graphics startup', 25)
@@ -807,19 +824,50 @@ class PrepareTests(unittest.TestCase):
             self.assertNotIn('--graphics', run.call_args.args[0])
             self.assertIn('requires Vulkan', log.getvalue())
 
-            config.write_text('backend=Auto\ntemporal_mode=fsr\n', encoding='ascii')
-            with patch.object(twin_snakes, 'run_player') as run_player:
+            for mode in ('fsr', 'dlss', 'dlaa'):
+                config.write_text(f'backend=Auto\ntemporal_mode={mode}\n', encoding='ascii')
+                run.reset_mock()
                 twin_snakes.play(args, data, data, io.StringIO())
-                command = run_player.call_args.args[0]
-                self.assertEqual(command[0].name, 'moderngekko-run')
-                self.assertEqual(run_player.call_args.kwargs['automatic_graphics'], os.name == 'nt')
-
-                args.temporal_preview = 'fsr'
-                twin_snakes.play(args, data, data, io.StringIO())
-                command = run_player.call_args.args[0]
+                run.assert_called_once()
+                command = run.call_args.args[0]
                 self.assertEqual(command[0].name, 'moderngekko-fsr-probe')
                 self.assertEqual(command[-2:], ['--graphics', 'Vulkan'])
-                self.assertFalse(run_player.call_args.kwargs['automatic_graphics'])
+                self.assertEqual(run.call_args.kwargs['env']['TWIN_SNAKES_TEMPORAL_MODE'], mode)
+
+            graphics_failure = twin_snakes.GraphicsStartupError('graphics startup', 25)
+            loader_failure = twin_snakes.RuntimeLoaderError('invalid executable', 25)
+            native_failure = twin_snakes.SetupError('native execution failed', 25)
+            for backend, preview_failure, native_attempts, explicit in (
+                ('Auto', graphics_failure, ['Vulkan', 'D3D'], False),
+                ('Auto', loader_failure, ['Vulkan'], False),
+                ('Vulkan', graphics_failure, [None], False),
+                ('Auto', native_failure, [], False),
+                ('Auto', graphics_failure, [], True),
+            ):
+                with self.subTest(backend=backend, failure=preview_failure, explicit=explicit):
+                    config.write_text(f'backend={backend}\ntemporal_mode=fsr\nprompt_style=playstation\n',
+                                      encoding='ascii')
+                    args.temporal_preview = 'fsr' if explicit else None
+                    run.reset_mock()
+                    run.side_effect = [preview_failure] + [graphics_failure] * (len(native_attempts) - 1) + [None]
+                    log = io.StringIO()
+                    if native_attempts:
+                        twin_snakes.play(args, data, data, log)
+                        self.assertIn('Trying original rendering', log.getvalue())
+                    else:
+                        with self.assertRaisesRegex(twin_snakes.SetupError, str(preview_failure)):
+                            twin_snakes.play(args, data, data, log)
+                        self.assertNotIn('Trying original rendering', log.getvalue())
+                    preview_call, *native_calls = run.call_args_list
+                    self.assertEqual(preview_call.args[0][0].name, 'moderngekko-fsr-probe')
+                    self.assertEqual(len(native_calls), len(native_attempts))
+                    for attempt, call in zip(native_attempts, native_calls, strict=True):
+                        command = call.args[0]
+                        expected = [self.root / 'moderngekko-run', *preview_call.args[0][1:-2]]
+                        self.assertEqual(command, expected + (['--graphics', attempt] if attempt else []))
+                        self.assertEqual(call.kwargs['env']['TWIN_SNAKES_PROMPT_STYLE'], 'playstation')
+                        self.assertEqual(call.kwargs['env'].get('TWIN_SNAKES_TEMPORAL_MODE'),
+                                         os.environ.get('TWIN_SNAKES_TEMPORAL_MODE'))
 
     def test_damaged_prepared_record_reopens_setup(self):
         prepared = self.root / 'prepared.json'

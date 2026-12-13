@@ -26,6 +26,8 @@ from rel_image import link_rel_image
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_FORMAT = 3
 GRAPHICS_STARTUP_EXIT = 3
+WINDOWS_IMAGE_LOAD_ERRORS = {126, 127, 193, 216}  # GetLastError codes from CreateProcessW.
+WINDOWS_IMAGE_LOAD_EXITS = {0xC000007B, 0xC0000135, 0xC0000138, 0xC0000139}  # NTSTATUS codes.
 DEFAULT_PLAYER_CONFIG = ('resolution=640x528\nbackend=Vulkan\nshow_fps_in_title=true\n'
                          'fullscreen=auto\n')
 
@@ -37,6 +39,10 @@ class SetupError(Exception):
 
 
 class GraphicsStartupError(SetupError):
+    pass
+
+
+class RuntimeLoaderError(SetupError):
     pass
 
 
@@ -202,9 +208,14 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
             if not application.startswith(('\\\\?\\', '\\\\.\\')):
                 application = ('\\\\?\\UNC\\' + application[2:] if application.startswith('\\\\')
                                else '\\\\?\\' + application)
-    process = subprocess.Popen(arguments, executable=application, stdout=subprocess.PIPE if on_line else log,
-                               stderr=subprocess.STDOUT, env=env,
-                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    try:
+        process = subprocess.Popen(arguments, executable=application, stdout=subprocess.PIPE if on_line else log,
+                                   stderr=subprocess.STDOUT, env=env,
+                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    except OSError as exc:
+        if runtime_diagnostics and os.name == 'nt' and getattr(exc, 'winerror', None) in WINDOWS_IMAGE_LOAD_ERRORS:
+            raise RuntimeLoaderError(f'{Path(command[0]).name} could not load. {exc}', code) from exc
+        raise
     try:
         with discord_presence.session(presence_id, process.pid) as presence_notes:
             if on_line:
@@ -231,7 +242,12 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
             message += f' See {Path(log.name).name} in the local logs folder.'
         else:
             message += ' See the local log.'
-        error = GraphicsStartupError if runtime_diagnostics and result == GRAPHICS_STARTUP_EXIT else SetupError
+        error = SetupError
+        if runtime_diagnostics:
+            if result == GRAPHICS_STARTUP_EXIT:
+                error = GraphicsStartupError
+            elif os.name == 'nt' and (result & 0xFFFFFFFF) in WINDOWS_IMAGE_LOAD_EXITS:
+                error = RuntimeLoaderError
         raise error(message, code)
 
 
@@ -628,24 +644,24 @@ def play(args, runtime, data, log):
         config.write_text(DEFAULT_PLAYER_CONFIG, encoding='utf-8')
     config_text = config.read_text(encoding='utf-8-sig', errors='replace')
     player_settings = read_player_settings(config_text)
-    preview = getattr(args, 'temporal_preview', None)
+    explicit_preview = getattr(args, 'temporal_preview', None)
+    preview = explicit_preview
+    backend = player_settings.get('backend', 'Vulkan').lower()
+    automatic_graphics = sys.platform == 'win32' and backend == 'auto'
     if preview is None and sys.platform == 'win32':
         requested = player_settings.get('temporal_mode', '').lower()
         if requested in {'fsr', 'dlss', 'dlaa'}:
             required = ['moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll']
             if requested in {'dlss', 'dlaa'}:
                 required += ['tsb-dlss-probe.dll', 'nvngx_dlss.dll']
-            if player_settings.get('backend', 'Vulkan').lower() != 'vulkan':
+            if backend not in {'auto', 'vulkan'}:
                 log.write(f'Temporal preview {requested} requires Vulkan. Using original rendering.\n')
             elif all((runtime / name).is_file() for name in required):
                 preview = requested
             else:
                 log.write(f'Temporal preview {requested} is unavailable in this installation. '
                           'Using original rendering.\n')
-    automatic_graphics = (os.name == 'nt' and not preview
-                          and player_settings.get('backend', '').lower() == 'auto')
-    runner = tool(runtime, 'moderngekko-fsr-probe' if preview else 'moderngekko-run')
-    command = [runner, '--game', data / entry['root'],
+    command = ['--game', data / entry['root'],
                '--module', data / entry['module'], '--user-dir', user,
                '--title', 'Twin Snakes Recomp']
     if player_settings.get('native_mods', '').lower() in {'0', 'false', 'off'}:
@@ -657,15 +673,6 @@ def play(args, runtime, data, log):
     if args.automation_dir:
         command += ['--automation-dir', args.automation_dir.resolve()]
     env = os.environ.copy()
-    if preview:
-        if not (runtime / 'amd_fidelityfx_vk.dll').is_file():
-            raise SetupError('The temporal runtime is missing its FidelityFX Vulkan provider. '
-                             'Build the preview as described in docs/BUILDING.md.')
-        output = data / 'logs/temporal-preview'
-        output.mkdir(parents=True, exist_ok=True)
-        command += ['--graphics', 'Vulkan']
-        env.update(TWIN_SNAKES_FSR_PROBE_DIR=str(output), TWIN_SNAKES_FSR_PROBE_LIVE='1',
-                   TWIN_SNAKES_TEMPORAL_MODE=preview)
     env['TWIN_SNAKES_PROMPT_STYLE'] = player_settings.get('prompt_style', 'auto').lower()
     vulkan_readback_wait = player_settings.get('vulkan_resource_submit_wait', '').lower()
     if vulkan_readback_wait in {'true', 'false'}:
@@ -683,13 +690,36 @@ def play(args, runtime, data, log):
             env['STATICRECOMP_PROFILE_FALLBACK_RANGES'] = ','.join(jit_ranges)
     if len(discs) == 2:
         env['MODERNGEKKO_ALTERNATE_DISC'] = str(data / discs[2 - args.boot_disc]['dol'])
+
+    def launch(*, presence_id=None, status_dir=None):
+        arguments = [*command, '--status-dir', status_dir] if status_dir else command
+        options = dict(code=25, runtime_diagnostics=True, presence_id=presence_id)
+        if preview:
+            if not (runtime / 'amd_fidelityfx_vk.dll').is_file():
+                raise SetupError('The temporal runtime is missing its FidelityFX Vulkan provider. '
+                                 'Build the preview as described in docs/BUILDING.md.')
+            output = data / 'logs/temporal-preview'
+            output.mkdir(parents=True, exist_ok=True)
+            preview_env = env | {'TWIN_SNAKES_FSR_PROBE_DIR': str(output), 'TWIN_SNAKES_FSR_PROBE_LIVE': '1',
+                                 'TWIN_SNAKES_TEMPORAL_MODE': preview}
+            try:
+                run_player([tool(runtime, 'moderngekko-fsr-probe'), *arguments, '--graphics', 'Vulkan'],
+                           log, env=preview_env, automatic_graphics=False, **options)
+                return
+            except (GraphicsStartupError, RuntimeLoaderError) as exc:
+                if explicit_preview:
+                    raise
+                log.write(f'Temporal preview {preview} could not start. {exc} Trying original rendering.\n')
+                log.flush()
+        run_player([tool(runtime, 'moderngekko-run'), *arguments], log, env=env,
+                   automatic_graphics=automatic_graphics, **options)
+
     # Distinct package folders have distinct data locks and can share this desktop.
     player_lock = nullcontext() if args.headless else file_lock(
         user_data_directory() / 'player.lock', 'Twin Snakes is already running.')
     with player_lock:
         if args.automation_dir or args.headless:
-            run_player(command, log, code=25, env=env, runtime_diagnostics=True,
-                       automatic_graphics=automatic_graphics)
+            launch()
             return
 
         presence_id = discord_presence.application_id(player_settings)
@@ -699,11 +729,12 @@ def play(args, runtime, data, log):
             log.flush()
         settings = performance_report.report_settings(config_text)
         if not settings.pop('enabled'):
-            run_player(command, log, code=25, env=env, runtime_diagnostics=True,
-                       presence_id=presence_id, automatic_graphics=automatic_graphics)
+            launch(presence_id=presence_id)
             return
+        if explicit_preview:
+            settings['requested_backend'] = 'Vulkan'
         if preview:
-            settings.update(requested_backend='Vulkan', requested_temporal_preview=preview)
+            settings['requested_temporal_preview'] = preview
 
         core_settings = performance_report.requested_core_settings(user / 'Config/Dolphin.ini')
         if core_settings:
@@ -718,9 +749,7 @@ def play(args, runtime, data, log):
             collector.start()
             completed = False
             try:
-                run_player([*command, '--status-dir', directory], log, code=25, env=env,
-                           runtime_diagnostics=True, presence_id=presence_id,
-                           automatic_graphics=automatic_graphics)
+                launch(presence_id=presence_id, status_dir=directory)
                 completed = True
             finally:
                 stop.set()
