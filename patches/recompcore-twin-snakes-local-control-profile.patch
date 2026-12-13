@@ -349,13 +349,14 @@ index 9084423..afd70bb 100644
    std::vector<std::string> m_inputs;
  };
 diff --git a/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp b/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp
-index 672ad08..f4b8606 100644
+index 672ad08d2d..ba30dc6603 100644
 --- a/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp
 +++ b/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp
-@@ -3,8 +3,11 @@
+@@ -3,8 +3,12 @@
  
  #include "InputCommon/DynamicInputTextures/DITConfiguration.h"
  
++#include <algorithm>
 +#include <array>
  #include <optional>
  #include <string>
@@ -364,7 +365,7 @@ index 672ad08..f4b8606 100644
  
  #include <picojson.h>
  
-@@ -13,11 +16,64 @@
+@@ -13,11 +17,112 @@
  #include "Common/Logging/Log.h"
  #include "Common/StringUtil.h"
  #include "Core/Config/ConfigManager.h"
@@ -404,32 +405,80 @@ index 672ad08..f4b8606 100644
 +  return single_profile;
 +}
 +
-+auto FindLegacyXboxImage(const Data::HostKeyToImagePath& buttons, std::string_view expression)
++std::string_view LegacyXboxControl(std::string_view expression, std::string_view emulated_key)
 +{
-+  constexpr std::array<std::pair<std::string_view, std::string_view>, 4> faces{{
-+      {"Button S", "Button A"}, {"Button E", "Button B"},
-+      {"Button W", "Button X"}, {"Button N", "Button Y"},
-+  }};
-+  auto control = expression;
-+  if (control.size() > 2 && control.front() == '`' && control.back() == '`')
-+    control = control.substr(1, control.size() - 2);
++  expression = StripWhitespace(expression);
++  // Preserve the primary controls when the automatic profile adds the Codec shortcut.
++  if (emulated_key == "Buttons/A" && expression == "`Button S` | Back")
++    return "Button S";
++  if (emulated_key == "Buttons/Start" && expression == "Start | Back")
++    return "Start";
 +
++  if (const auto comparison = SplitStringIntoArray<2>(expression, '>'))
++  {
++    const auto trigger = StripWhitespace((*comparison)[0]);
++    const auto value = StripWhitespace((*comparison)[1]);
++    if ((trigger != "`Trigger L`" && trigger != "`Trigger R`") || value.empty())
++      return {};
++
++    double threshold = 0;
++    const auto [end, error] = Common::FromChars(value, threshold);
++    if (error != std::errc{} || end != value.data() + value.size() ||
++        !(threshold >= 0 && threshold < 1))
++    {
++      return {};
++    }
++    return trigger.substr(1, trigger.size() - 2);
++  }
++
++  if (expression.size() > 2 && expression.front() == '`' && expression.back() == '`')
++    return expression.substr(1, expression.size() - 2);
++  return expression;
++}
++
++auto FindLegacyXboxImage(const Data::HostKeyToImagePath& buttons, const std::string& expression,
++                         std::string_view emulated_key)
++{
++  const auto exact = buttons.find(expression);
++  if (exact != buttons.end())
++    return exact;
++
++  constexpr std::array<std::pair<std::string_view, std::string_view>, 4> faces{{
++      {"Button S", "Button A"}, {"Button E", "Button B"}, {"Button W", "Button X"}, {"Button N", "Button Y"},
++  }};
++  constexpr auto common_names = std::to_array<std::string_view>({
++      "Back", "Guide", "Start", "Thumb L", "Thumb R", "Shoulder L", "Shoulder R",
++      "Pad N", "Pad S", "Pad W", "Pad E", "Trigger L", "Trigger R",
++      "Left X-", "Left X+", "Left Y-", "Left Y+", "Right X-", "Right X+", "Right Y-", "Right Y+",
++  });
++  const auto control = LegacyXboxControl(expression, emulated_key);
++  std::string_view legacy_name;
 +  for (const auto& [sdl, xinput] : faces)
 +  {
-+    if (control != sdl)
-+      continue;
-+    const std::string name{xinput};
-+    const auto quoted = buttons.find('`' + name + '`');
-+    return quoted != buttons.end() ? quoted : buttons.find(name);
++    if (control == sdl)
++    {
++      legacy_name = xinput;
++      break;
++    }
 +  }
-+  return buttons.find(std::string{expression});
++
++  if (legacy_name.empty())
++  {
++    if (std::ranges::find(common_names, control) == common_names.end())
++      return buttons.end();
++    legacy_name = control;
++  }
++
++  const std::string name{legacy_name};
++  const auto quoted = buttons.find('`' + name + '`');
++  return quoted != buttons.end() ? quoted : buttons.find(name);
 +}
 +}  // namespace
 +
  Configuration::Configuration(const std::string& json_path)
  {
    picojson::value root;
-@@ -112,24 +168,18 @@ void Configuration::GenerateTexture(const Common::IniFile& file,
+@@ -112,24 +217,18 @@ void Configuration::GenerateTexture(const Common::IniFile& file,
        continue;
      }
  
@@ -462,14 +511,15 @@ index 672ad08..f4b8606 100644
        {
          // If we get here, that means the controller is set to a
          // device not exposed to the pack
-@@ -140,7 +190,9 @@ void Configuration::GenerateTexture(const Common::IniFile& file,
+@@ -140,7 +239,10 @@ void Configuration::GenerateTexture(const Common::IniFile& file,
        std::string host_key;
        sec->Get(emulated_key, &host_key);
  
 -      const auto input_image_iter = host_devices_iter->second.find(host_key);
 +      const auto& buttons = host_devices_iter->second;
 +      const auto input_image_iter =
-+          use_legacy_xbox ? FindLegacyXboxImage(buttons, host_key) : buttons.find(host_key);
++          use_legacy_xbox ? FindLegacyXboxImage(buttons, host_key, emulated_key) :
++                            buttons.find(host_key);
        if (input_image_iter == host_devices_iter->second.end())
        {
          dirty = true;
