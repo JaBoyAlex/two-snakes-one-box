@@ -2116,3 +2116,24 @@ The patched pinned recorder compiled on Windows. A fixture using the original an
 The equivalent private OpenGL producer replayed the pursuit with the original 486 MHz clock and two command readers. It matched all 2,719 shared packet hashes after the first half guest second of gameplay and all 4,226 original picture checksums shared with the reference. Two of 17 shared packet hashes differed during the first half second. The recording streams opened four original frames apart after the return. Both readers drained 3,785 packets. The patched run held 99.99% original game speed across 24.44 guest seconds of recorded gameplay, replayed all 6,071 controller polls, and passed native shutdown and Windows loopback checks.
 
 With both Direct3D 11 feature-level 10.0 render workers active, the patched preview matched all 4,236 shared original pictures against the preceding rendered reference. It submitted every original in order and replayed all 6,071 controller polls. Windows loopback reported zero discontinuities, invalid timestamps or valid gaps over 2 ms. Native shutdown reported zero ordinary interpreter fallback and both workers drained their terminal packets. The run averaged 141.40 offscreen submissions/s at 99.92% game speed across recorded gameplay. Recording retired under pressure and left a 3.21-second gap without a supplemental render. The fixture verifies the consistency fix. Rendered pacing near monitor refresh remains open.
+
+#### Keeping capture through a brief gameplay slowdown
+
+The private preview can keep recording while the existing game-speed guard holds supplemental output after a room transition. The recorder checks the next 266.7 ms of guest time, with an earlier decision on the first original at or after 400 ms of wall time. If game speed is below 98% when it checks, the recorder retires the stream. If game speed has recovered, it checks another window while the output hold continues. The timing fixture covers 60 Hz and 30 Hz originals, sustained pressure, the recovery threshold and a discontinuous clock.
+
+The native comparison used the same OpenGL producer, two Direct3D 11 feature-level 10.0 workers, a hidden 165.003 Hz compositor and the original 486 MHz guest clock. Both runs delayed the video thread in the same two parts of recorded gameplay. The first delay ended when the speed guard began holding supplemental output. The second continued across the hold.
+
+| Measurement | Immediate retirement | Recovery check |
+| --- | ---: | ---: |
+| Gap between extra submissions around the brief slowdown | 1.683 s | 0.799 s |
+| Stream reopened after the brief slowdown | Yes | No |
+| Wall time from sustained hold to retirement | Immediate | 0.402 s |
+| Gap between extra submissions around the sustained slowdown | 3.292 s | 3.335 s |
+| Original game speed over 24.44 guest seconds with both delays | 93.57% | 93.54% |
+| Offscreen submissions/s over the same interval | 133.38 | 137.29 |
+
+The short hold began and ended on the same original indices in both runs. The recovery check kept the existing stream and submitted an extra render with the first eligible original after recovery. Both runs still retired the stream during the longer hold. All 179 shared picture differences against the immediate-retirement control occurred late in the neutral section. Each matched the preceding NTSC field in the replay without injected delays. The recovery-check run matched all 4,237 of its original pictures shared with that replay at their guest ticks. Both stressed runs preserved original submission order, replayed all 6,071 inputs and passed native shutdown and Windows loopback checks.
+
+A follow-up enabled the recovery check and removed the injected delays. The guarded fullscreen window ran on the 2,560 × 1,440 primary display at 165.003 Hz. Over 6.20 observed wall seconds, Windows Graphics Capture verified 980 of 1,006 submission markers and measured 157.90 distinct picture changes/s at 100.20% original game speed. The 95th-percentile picture interval was 6.06 ms and the longest was 18.18 ms. All 593 supplemental crops with both neighboring originals available differed from both. The speed guard remained clear throughout the observed window, so this run verifies display delivery with the recovery policy enabled under normal load.
+
+Across the 24.44 guest seconds of recorded gameplay, including hidden playback on both sides of fullscreen, the run reached 163.95 host submissions/s at 100.00% game speed. Command recording stayed active throughout that interval. A late sustained slowdown after recorded input ended retired the stream. The full replay matched all 4,235 shared original pictures and all 6,071 controller polls. It shut down with zero ordinary interpreter fallback and passed Windows loopback checks. Longer visible sessions, additional scenes and physical older hardware remain open.

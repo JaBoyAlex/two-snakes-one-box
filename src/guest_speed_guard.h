@@ -89,4 +89,69 @@ private:
   bool m_holding = false;
   bool m_stall_explains_slow_window = false;
 };
+
+// Checks whether the recorder can keep its stream while supplemental output is held.
+// The original-frame speed guard continues to decide when supplemental output resumes.
+class RecordingPressureProbe
+{
+public:
+  enum class Decision
+  {
+    Inactive,
+    Measuring,
+    KeepRecording,
+    Retire,
+  };
+
+  constexpr Decision Observe(bool output_held, std::uint64_t source_us, std::uint64_t guest_ticks)
+  {
+    if (!output_held)
+    {
+      m_active = false;
+      return Decision::Inactive;
+    }
+
+    if (!m_active)
+    {
+      m_active = true;
+      StartWindow(source_us, guest_ticks);
+      return Decision::Measuring;
+    }
+    if (source_us <= m_last_source_us || guest_ticks < m_last_guest_ticks)
+    {
+      m_active = false;
+      return Decision::Retire;
+    }
+
+    constexpr std::uint64_t ticks_per_us = 486;
+    constexpr std::uint64_t guest_window_us = 266'666;
+    constexpr std::uint64_t wall_window_us = 400'000;
+    m_last_source_us = source_us;
+    m_last_guest_ticks = guest_ticks;
+    const auto wall_us = source_us - m_start_source_us;
+    const auto guest_us = (guest_ticks - m_start_guest_ticks) / ticks_per_us;
+    if (guest_us < guest_window_us && wall_us < wall_window_us)
+      return Decision::Measuring;
+
+    // Use the same 98% recovery threshold as GuestSpeedGuard.
+    if (guest_us < wall_us - wall_us / 50)
+      return Decision::Retire;
+
+    StartWindow(source_us, guest_ticks);
+    return Decision::KeepRecording;
+  }
+
+private:
+  constexpr void StartWindow(std::uint64_t source_us, std::uint64_t guest_ticks)
+  {
+    m_start_source_us = m_last_source_us = source_us;
+    m_start_guest_ticks = m_last_guest_ticks = guest_ticks;
+  }
+
+  std::uint64_t m_start_source_us = 0;
+  std::uint64_t m_start_guest_ticks = 0;
+  std::uint64_t m_last_source_us = 0;
+  std::uint64_t m_last_guest_ticks = 0;
+  bool m_active = false;
+};
 }  // namespace twin_snakes

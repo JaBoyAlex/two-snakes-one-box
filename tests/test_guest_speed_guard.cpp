@@ -146,6 +146,68 @@ constexpr bool LateIntervalsStillCountTowardSustainedHold(std::uint64_t normal_w
 static_assert(LateIntervalsStillCountTowardSustainedHold(16'667, false));
 static_assert(LateIntervalsStillCountTowardSustainedHold(20'000, true));
 
+using twin_snakes::RecordingPressureProbe;
+using ProbeDecision = RecordingPressureProbe::Decision;
+
+constexpr bool RecordingSurvivesARecoveredHoldAtEitherCadence(std::uint64_t frame_us)
+{
+  RecordingPressureProbe probe;
+  if (probe.Observe(true, 0, 0) != ProbeDecision::Measuring)
+    return false;
+  for (std::uint64_t time = frame_us; time < 266'666; time += frame_us)
+  {
+    if (probe.Observe(true, time, time * 486) != ProbeDecision::Measuring)
+      return false;
+  }
+  const auto window_end = (266'666 + frame_us - 1) / frame_us * frame_us;
+  return probe.Observe(true, window_end, window_end * 486) == ProbeDecision::KeepRecording &&
+         probe.Observe(true, window_end + frame_us, (window_end + frame_us) * 486) ==
+             ProbeDecision::Measuring &&
+         probe.Observe(false, window_end + 2 * frame_us, (window_end + 2 * frame_us) * 486) ==
+             ProbeDecision::Inactive;
+}
+
+constexpr bool RecordingRetiresOnAnotherSlowWindow()
+{
+  RecordingPressureProbe probe;
+  return probe.Observe(true, 0, 0) == ProbeDecision::Measuring &&
+         probe.Observe(true, 266'667, 266'667 * 486ull) == ProbeDecision::KeepRecording &&
+         probe.Observe(true, 566'667, 533'334 * 486ull) == ProbeDecision::Retire;
+}
+
+constexpr bool RecordingRetirementHasAHostDeadline()
+{
+  RecordingPressureProbe probe;
+  return probe.Observe(true, 0, 0) == ProbeDecision::Measuring &&
+         probe.Observe(true, 399'999, 0) == ProbeDecision::Measuring &&
+         probe.Observe(true, 400'000, 0) == ProbeDecision::Retire;
+}
+
+constexpr ProbeDecision RecordingDecisionAtSpeed(std::uint64_t guest_us)
+{
+  RecordingPressureProbe probe;
+  probe.Observe(true, 0, 0);
+  return probe.Observe(true, 300'000, guest_us * 486);
+}
+
+constexpr bool RecordingRetirementHandlesAClockDiscontinuity()
+{
+  RecordingPressureProbe probe;
+  return probe.Observe(true, 10, 20) == ProbeDecision::Measuring &&
+         probe.Observe(true, 11, 19) == ProbeDecision::Retire &&
+         probe.Observe(false, 1, 1) == ProbeDecision::Inactive &&
+         probe.Observe(true, 2, 2) == ProbeDecision::Measuring &&
+         probe.Observe(true, 2, 3) == ProbeDecision::Retire;
+}
+
+static_assert(RecordingSurvivesARecoveredHoldAtEitherCadence(16'667));
+static_assert(RecordingSurvivesARecoveredHoldAtEitherCadence(33'334));
+static_assert(RecordingRetiresOnAnotherSlowWindow());
+static_assert(RecordingRetirementHasAHostDeadline());
+static_assert(RecordingDecisionAtSpeed(294'000) == ProbeDecision::KeepRecording);
+static_assert(RecordingDecisionAtSpeed(293'999) == ProbeDecision::Retire);
+static_assert(RecordingRetirementHandlesAClockDiscontinuity());
+
 int main()
 {
   return 0;
