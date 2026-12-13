@@ -1877,3 +1877,25 @@ Two more guarded fullscreen runs used the same Direct3D 11 producer, primary dis
 The skip trial reported 46,139 changed matrices across 488 omitted packets, compared with 375,756 across 507 in the two-worker reference. All 56 single-worker and all 37 skip-trial supplemental crops with both neighboring originals available differed from both. With one worker, active recording occupied 4.44 of the 9.99 guest seconds after the return, compared with 1.23 with two workers. During those active intervals the game ran at 91.41% and 88.06%, respectively, and it ran above 100% across the remaining intervals. Both worker variants remain opt-in for testing.
 
 A hidden replay kept command capture running and replaced both pose renderers with readers that only drained packets. Post-cutscene game speed still measured 93.59% across the same 9.99 guest seconds, compared with 99.99% in the original-frame control with recording disabled. Each reader drained 2,515 packets across four streams, with about 1,357 MiB per reader from the post-cutscene stream. The replay measures recording and shared-ring traffic together. Its checksums matched all 3,026 common original pictures from the originals-only control. Every run delivered all original frames at their guest timestamps and replayed all 6,071 input polls. Windows audio reported zero discontinuities, invalid timestamps or valid gaps over 2 ms, and native shutdown recorded zero ordinary interpreter fallback.
+
+#### Retaining vertex-page checks across unrelated writes
+
+The private recorder remembers pages that the locked check proved equal to the capture buffer and protected through every mapped alias. A write or snapshot change expires the affected pages before they become writable. A mapping change or an unclassified invalidation expires the entire cache. Ranges without a current proof still use the existing comparison. The Windows fixture exercised three views of the same memory, a write on the second page of a two-page range, capture-buffer changes, and a mapping reset.
+
+The native audit forced a write through a guest alias and checked at least 18,874,368 cached hits against the locked reference. At least 18,837,213 of those hits reused a proof after the global epoch had changed. The audit completed with every shared original image checksum matching the locked reference.
+
+The timed tests used the same Direct3D 11 producer in both modes, the 486 MHz guest clock and the full 12-logical-CPU Windows mask. The compositor stayed hidden at 165.003 Hz. Both consumers drained the recorded commands without rendering extra poses. Timing covers 16.97 guest seconds of cutscene and 9.99 guest seconds of post-return gameplay.
+
+| Measurement | Reference first, reference → reuse | Reuse first with command hashing, reference → reuse |
+| --- | ---: | ---: |
+| Cutscene game speed | 96.02% → 98.63% | 96.54% → 98.68% |
+| Cutscene original-frame gap at p95 | 43.58 → 23.61 ms | 33.31 → 27.42 ms |
+| Post-return game speed | 84.69% → 94.67% | 85.76% → 95.22% |
+| Post-return original-frame gap at p95 | 23.85 → 20.08 ms | 23.88 → 20.58 ms |
+| Post-return game-process CPU seconds per guest second | 1.624 → 1.463 | 1.589 → 1.452 |
+
+The pairs matched all 3,029 and 3,026 common original picture checksums, respectively. The hashed comparison matched 1,536 of 1,538 common post-return packets. The reference and trial reopened recording a tenth of a guest second apart. Both differences occurred in the first half guest second after the return. The two consumers still drained approximately 1,360 MiB each after the return with reuse enabled.
+
+In a separate pair, both recorders opened their only stream at the same guest tick after the return. All 1,459 shared post-bootstrap packet hashes and all 3,029 common original picture checksums matched. This configuration reached 92.84% post-return game speed with reuse and 93.19% with the locked check. Across the audit and timed replays, every original submitted in order, all 6,071 input polls matched, native shutdown reported zero ordinary interpreter fallback, and Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+With both renderers enabled and the speed guard active, the cutscene reached 123.78 hidden submissions/s with reuse and 122.51 with the locked check. The sampled gameplay reached 71.12 and 71.71 submissions/s at 99.27% and 99.54% game speed. Recording stayed active for 1.50 guest seconds in both gameplay samples. During those active periods, reuse reached 85.11% game speed, compared with 82.50% for the locked check. The longest post-return source gap grew from 47.21 to 61.49 ms. In both runs, that gap began at the same stream restart, 6.69 guest seconds after the return. All 3,032 common original picture checksums matched. These are compositor submissions, with no physical display measurement for this trial.
