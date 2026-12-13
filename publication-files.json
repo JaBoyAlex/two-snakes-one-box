@@ -155,6 +155,7 @@
   "patches/recompcore-opengl-staging-fence-recovery.patch",
   "patches/recompcore-opengl-worker-program-binding.patch",
   "patches/recompcore-paired-single-sse2.patch",
+  "patches/recompcore-pipeline-uid-cache-tail-recovery.patch",
   "patches/recompcore-presented-xfb-view.patch",
   "patches/recompcore-reduced-fifo-writes.patch",
   "patches/recompcore-bp-early-return.patch",

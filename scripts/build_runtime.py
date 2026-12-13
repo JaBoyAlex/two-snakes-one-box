@@ -244,6 +244,7 @@ def main():
             'recompcore-register-sync.patch',
             'recompcore-x64-condition-register.patch',
             'recompcore-headless-shader-progress.patch',
+            'recompcore-pipeline-uid-cache-tail-recovery.patch',
             'recompcore-unused-tev-constants.patch',
             'recompcore-headless-frame-timing.patch',
             'recompcore-windows-headless-opengl.patch',
