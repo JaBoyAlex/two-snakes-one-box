@@ -1096,9 +1096,16 @@ The audit preserved all 2,995 original submissions and matched all 2,834 origina
 
 The live direct recorder creates a byte buffer for each changed memory range. The private preview returns one recent batch of buffers after the shared command writer publishes them. It reuses a buffer when its capacity holds the next update and always copies the current payload bytes. A retained batch can hold up to 4 MiB of payload capacity. The writer serializes each payload using the existing shared-ring packet format.
 
-The same Windows binary replayed the pursuit with reuse enabled and disabled. Both used Direct3D 11, one pose worker, two i5-11400 cores and hidden 119.88 Hz output. With reuse enabled, the producer reused capacity for 2.41 million of 3.90 million nonempty update payloads in accepted packets, or 61.89%. These updates held 111.25 MiB of payload data. Across the same 17 guest seconds of the cutscene, the control and reuse runs held 98.40% and 99.15% original game speed. The four-second slowdown reached 93.71% with 22 supplemental renders in the control and 97.50% with 54 in the reuse replay. The runs entered and left the cutscene on different guest ticks, and this pair leaves the sustained throughput effect unconfirmed.
+Two opposite-order pairs used the same Windows binary, Direct3D 11, one pose worker, two i5-11400 cores and hidden 119.88 Hz output. The reuse runs pooled capacity for 2.41 million and 2.36 million nonempty payloads in accepted packets, or 61.89% and 60.14% of their requests. The reused buffers held 111.25 and 106.82 MiB of payload data. The four-second slowdown is measured at the same guest ticks in all four runs.
 
-The replays matched all 2,838 shared original picture checksums, including 927 cutscene pictures. Each matched the 6,071 controller polls, drained every published command packet and shut down with zero ordinary interpreter fallback and no Windows loopback audio discontinuities or valid timestamp gaps over 2 ms. The allocation result is for the private preview. Visible output and older hardware remain open for this change.
+| Pair and mode | Game speed over 17 guest seconds | Game speed in slow four seconds | Supplemental renders in slow four seconds |
+| --- | ---: | ---: | ---: |
+| First pair, control | 98.40% | 93.71% | 22 |
+| First pair, reuse | 99.15% | 97.50% | 54 |
+| Reverse pair, control | 98.22% | 92.92% | 46 |
+| Reverse pair, reuse | 97.81% | 94.57% | 53 |
+
+Reuse improved the slow section in both pairs. Game speed over the full 17 seconds rose in one pair and fell in the other. All 5,699 original picture checksums at shared guest ticks matched within the pairs, including 1,856 cutscene pictures. Each run matched all 6,071 controller polls, drained its published command packets and shut down with zero ordinary interpreter fallback and no Windows loopback audio discontinuities or valid timestamp gaps over 2 ms. The change remains in the private preview. Visible output and older hardware remain open for this change.
 
 #### Measuring pursuit graphics recording without pose rendering
 
