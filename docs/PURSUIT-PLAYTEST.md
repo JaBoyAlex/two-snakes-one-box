@@ -1981,3 +1981,27 @@ In a same-binary capture-only comparison with command hashing active, the 24.44-
 The first 9.99 guest seconds of sampled gameplay had fewer submissions with the grouped scan, falling from 155.03 to 141.82 per second. Eleven original images in that window matched by sequence with a one-field timing shift. Both runs replayed all 6,071 recorded controller polls, submitted every original in order and shut down with zero ordinary interpreter fallback. Windows loopback reported no discontinuities, invalid timestamps or valid gaps over 2 ms. The trial stays opt-in pending repeatable gains during active gameplay and a visible check.
 
 The checked-in scanner and its CMake fixture reproduce the 124,884 scalar comparisons. The preview relink using that header reproduced all 743 machine-code sections of the recorder object used in the timing runs. [SSE2 bounds scan](../src/vertex_index_bounds.h)
+
+#### Retaining protected texture checks across unrelated writes
+
+The existing private OpenGL producer uses a texture range plan that expires when the write tracker's global epoch changes. The trial keeps a plan across a classified write if none of its previously protected pages changed. It rechecks affected pages and still compares every uncovered span byte for byte. A mapping or shadow change invalidates the affected proof before reuse. The existing texture comparison handles unavailable plans.
+
+The Windows fixture used three aliases of the same mapped memory. It verified partial coverage, unrelated writes, writes to protected texture pages, changes to the recorder shadow, promotion of an exposed range on a later epoch, unclassified invalidations and remapping. It also verified 64-page masks and the fallback for wider ranges or a different live mapping. All fixture classifications matched the byte comparison.
+
+The native OpenGL command-reader audit matched the byte comparison for all 1,835,190 classified texture reads. It retained 313,729 of those plans across intervening write epochs. Protected pages accounted for 104.92 GB out of 106.84 GB of requested bytes in the classified ranges, including repeated requests. Both command readers drained 3,702 packets, and the game submitted all 4,237 originals in source order.
+
+In the capture-only pair, both readers hashed the packets with the same producer binary and the original 486 MHz guest clock. Game-process CPU time in the matched 9.99-guest-second sample fell from 1.454 to 1.403 CPU seconds per guest second, a 3.5% reduction. The full 24.44-guest-second recorded portion ran at 100.00% and 99.93% original speed, respectively. Original video intervals at p95 were 18.25 and 18.76 ms. From half a guest second after the return through the controlled neutral interval, all 2,455 packet hashes at shared guest ticks matched. Two packet hashes differed within the first half second, and the original pictures matched at all shared ticks after the return.
+
+The rendered comparisons used the same producer binary, two Direct3D 11 feature-level 10.0 workers and hidden output at a 165.003 Hz target. The game clock stayed at 486 MHz. Each pair replayed the same 24.44 guest seconds of recorded gameplay. The CPU sample covers 9.99 guest seconds within that interval.
+
+| Existing plans → per-page plans | Trial first | Reference first |
+| --- | ---: | ---: |
+| Game-process CPU seconds per guest second | 1.389 → 1.435 | 1.445 → 1.419 |
+| Recorded gameplay speed | 97.27% → 96.32% | 97.88% → 84.57% |
+| Recorded gameplay offscreen submissions/s | 137.43 → 113.35 | 113.93 → 100.87 |
+| Original interval p95 | 19.62 → 23.54 ms | 20.41 → 35.73 ms |
+| Longest recorded interval without a supplemental render | 1.61 → 3.27 s | 3.22 → 7.94 s |
+
+The first reference cutscene ran at 69.08% game speed. In the repeat it reached 98.98%. Command recording was retired for 7.88 seconds of the second trial's 7.94-second supplemental render gap. These variations limit attribution of the slowdowns to the texture checks. Both comparisons showed lower recorded-gameplay throughput with the per-page plans, so the preview keeps the existing texture path.
+
+The first rendered pair matched 4,183 of 4,230 original picture checksums at shared guest ticks. All 47 differences occurred in the 9.99-second CPU sample. A one-field alignment accounted for 46 of them. The two reference runs also differed at 39 shared ticks in that sample. The reverse-order pair matched all 4,229 shared original picture checksums. All four rendered runs kept their original submissions in source order, replayed all 6,071 controller polls, and shut down with zero ordinary interpreter fallback. The final run left one supplemental packet per worker pending at shutdown. Windows loopback reported one timestamp gap over 2 ms in the first reference and no gaps over 2 ms in the other three runs. All four reported zero discontinuities and invalid timestamps.
