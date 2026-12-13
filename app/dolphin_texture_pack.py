@@ -1,4 +1,4 @@
-"""Import a Dolphin Resource Pack into the profile's existing texture loader."""
+"""Import Dolphin texture ZIPs into the profile's existing texture loader."""
 import json
 import ntpath
 from pathlib import Path, PureWindowsPath
@@ -37,23 +37,41 @@ def read_manifest(archive):
     return manifest
 
 
-def texture_members(archive, compressed):
+def texture_members(archive, *, resource_pack, compressed):
     regions = {GAME_ID: {}, GAME_ID[:3]: {}}
     is_reserved = getattr(ntpath, 'isreserved', lambda name: PureWindowsPath(name).is_reserved())
+    source_root = None
     for entry in archive.infolist():
         parts = entry.orig_filename.split('/')
-        if (entry.is_dir() or len(parts) < 3 or parts[0] != 'textures' or
-                parts[1] not in regions or Path(parts[-1]).suffix.lower() not in {'.png', '.dds'}):
+        if entry.is_dir() or Path(parts[-1]).suffix.lower() not in {'.png', '.dds'}:
             continue
-        relative = parts[2:]
+        if resource_pack:
+            if len(parts) < 3 or parts[0] != 'textures' or parts[1] not in regions:
+                continue
+            region_index = 1
+        else:
+            if not parts[-1].startswith('tex1_'):
+                continue
+            region_index = next((index for index in range(len(parts) - 2, -1, -1)
+                                 if re.fullmatch(r'GGS(?:[A-Z0-9]{3})?', parts[index].upper())), None)
+            if region_index is None or parts[region_index].upper() not in regions:
+                continue
+
         if any(not part or part in {'.', '..'} or part.endswith(('.', ' ')) or
-               re.search(r'[<>:"\\|?*\x00-\x1f]', part) or is_reserved(part) for part in relative):
+               re.search(r'[<>:"\\|?*\x00-\x1f]', part) or is_reserved(part) for part in parts):
             raise TexturePackError('A texture in the pack has an invalid file path.')
         if stat.S_ISLNK(entry.external_attr >> 16):
             raise TexturePackError('The texture pack contains a symbolic link.')
         if not compressed and entry.compress_type != ZIP_STORED:
             raise TexturePackError('Compressed textures require the compressed flag in manifest.json.')
-        region = regions[parts[1]]
+
+        root = tuple(part.casefold() for part in parts[:region_index])
+        if source_root is not None and root != source_root:
+            raise TexturePackError('The ZIP has multiple Twin Snakes texture folders. '
+                                   'Put the folder for the version you want in its own ZIP.')
+        source_root = root
+        relative = parts[region_index + 1:]
+        region = regions[parts[region_index].upper()]
         key = tuple(part.casefold() for part in relative)
         if key in region:
             raise TexturePackError('The texture pack contains duplicate texture files.')
@@ -61,17 +79,25 @@ def texture_members(archive, compressed):
 
     members = regions[GAME_ID] or regions[GAME_ID[:3]]
     if not members:
-        raise TexturePackError('The pack contains no Twin Snakes PNG or DDS textures.')
+        raise TexturePackError('The ZIP needs Twin Snakes PNG or DDS textures in a GGSEA4 or GGS folder.')
     return members.values()
 
 
 def install(archive_path, user_directory):
     try:
         with ZipFile(archive_path) as archive:
-            manifest = read_manifest(archive)
-            members = texture_members(archive, manifest.get('compressed', False))
+            resource_pack = any(entry.orig_filename == 'manifest.json' for entry in archive.infolist())
+            if resource_pack:
+                manifest = read_manifest(archive)
+                name, identifier = manifest['name'], manifest['id']
+                compressed = manifest.get('compressed', False)
+            else:
+                name = archive_path.stem.strip(' .') or 'Texture pack'
+                identifier = re.sub(r'[<>:"\\|?*\x00-\x1f]', '-', name)
+                compressed = True
+            members = texture_members(archive, resource_pack=resource_pack, compressed=compressed)
             texture_root = user_directory / 'Load/Textures'
-            destination = texture_root / f"Dolphin - {manifest['id'].lower()}"
+            destination = texture_root / f'Dolphin - {identifier.lower()}'
             if destination.exists() or destination.is_symlink():
                 raise TexturePackError(f'This texture pack is already imported at {destination}.')
             texture_root.mkdir(parents=True, exist_ok=True)
@@ -90,4 +116,4 @@ def install(archive_path, user_directory):
                 staged.rename(destination)
     except (BadZipFile, RuntimeError, EOFError) as exc:
         raise TexturePackError('The texture pack ZIP could not be read.') from exc
-    return manifest['name'], destination
+    return name, destination

@@ -52,6 +52,7 @@ WINDOWS_INLINE_NOTICES = (
 PATCH_PREREQUISITES = {
     'moderngekko-title-render-fps.patch': ('moderngekko-title-game-speed.patch',),
     'moderngekko-windows-per-monitor-dpi.patch': ('moderngekko-windows-utf8-paths.patch',),
+    'moderngekko-windows-long-paths.patch': ('moderngekko-windows-per-monitor-dpi.patch',),
     'moderngekko-skip-duplicate-game-inspection.patch': ('moderngekko-disc-pair.patch',),
     'moderngekko-cache-asset-relative-paths.patch': ('moderngekko-windows-asset-hash.patch',),
     'moderngekko-graphics-config-compatibility.patch': ('moderngekko-direct3d11-settings.patch',),
@@ -177,6 +178,7 @@ def main():
             'moderngekko-graphics-config-compatibility.patch',
             'moderngekko-title-render-fps.patch',
             'moderngekko-windows-per-monitor-dpi.patch',
+            'moderngekko-windows-long-paths.patch',
             'moderngekko-create-shader-cache.patch',
             'moderngekko-cache-asset-relative-paths.patch',
             'moderngekko-automation-load-result.patch',

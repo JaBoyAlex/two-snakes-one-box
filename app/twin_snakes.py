@@ -694,7 +694,7 @@ def main():
     action.add_argument('--user-content', action='store_true',
                         help='Open the Windows folder for local textures, mods and game settings')
     action.add_argument('--import-texture-pack', nargs='?', const='', metavar='ZIP',
-                        help='Import a Dolphin Resource Pack ZIP for the selected installation')
+                        help='Import a Dolphin texture ZIP for the selected installation')
     parser.add_argument('--discord-application-id', metavar='ID')
     parser.add_argument('--discord-presence', choices=['on', 'off'])
     parser.add_argument('--disc1', type=Path)
@@ -733,7 +733,7 @@ def main():
                 if args.import_texture_pack:
                     pack = Path(args.import_texture_pack)
                 elif os.name == 'nt':
-                    pack = pick_file('Select a Dolphin Resource Pack', 'Dolphin Resource Packs\0*.zip\0\0')
+                    pack = pick_file('Select a Dolphin texture pack', 'Dolphin texture ZIPs\0*.zip\0\0')
                 else:
                     raise SetupError('Pass a ZIP path to --import-texture-pack.')
                 try:

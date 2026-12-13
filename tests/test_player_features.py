@@ -240,6 +240,51 @@ class DolphinTexturePackTests(unittest.TestCase):
             self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
             self.assertEqual((destination / 'replacement.png').read_bytes(), b'region free')
 
+    def test_loose_zip_imports_the_supported_region_from_a_wrapped_dolphin_folder(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Community textures é.zip'
+            prefix = 'Community pack/Load/Textures/'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                archive.writestr(prefix + 'GGSEA4/controls/tex1_hint.png', b'USA hint')
+                archive.writestr(prefix + 'GGSEA4/ui/tex1_panel.dds', b'USA panel')
+                archive.writestr(prefix + 'GGSPA4/controls/tex1_hint.png', b'PAL hint')
+                archive.writestr(prefix + 'GGS/tex1_region_free.png', b'common')
+                archive.writestr(prefix + 'GGSEA4/logo.png', b'artwork')
+
+            name, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+
+            self.assertEqual(name, 'Community textures é')
+            self.assertEqual(destination.name, 'Dolphin - community textures é')
+            self.assertEqual((destination / 'controls/tex1_hint.png').read_bytes(), b'USA hint')
+            self.assertEqual((destination / 'ui/tex1_panel.dds').read_bytes(), b'USA panel')
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+            self.assertEqual(len(list(destination.rglob('*.png'))), 1)
+
+    def test_loose_zip_imports_region_free_textures_from_the_archive_root(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Shared textures.zip'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('GGS/tex1_panel.png', b'common')
+
+            _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+
+            self.assertEqual((destination / 'tex1_panel.png').read_bytes(), b'common')
+
+    def test_loose_zip_requires_one_safe_texture_root(self):
+        for paths, message in (
+            (('High/GGSEA4/tex1_panel.png', 'Low/GGSEA4/tex1_panel.png'), 'multiple Twin Snakes'),
+            (('GGSEA4/../tex1_panel.png',), 'invalid file path'),
+        ):
+            with self.subTest(paths=paths), TemporaryDirectory() as folder:
+                source = Path(folder) / 'Pack.zip'
+                user = Path(folder) / 'user'
+                with ZipFile(source, 'w') as archive:
+                    for path in paths:
+                        archive.writestr(path, b'replacement')
+                with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, message):
+                    dolphin_texture_pack.install(source, user)
+                self.assertFalse((user / 'Load/Textures').exists())
+
     def test_failed_import_cleans_up_partial_files(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'pack.zip'
