@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 namespace twin_snakes
 {
@@ -48,6 +49,24 @@ constexpr std::uint64_t RefreshSlotDeadline(std::uint64_t origin_us,
                                             std::uint64_t slot)
 {
   return origin_us + (slot * RefreshUnits + refresh_millihertz / 2) / refresh_millihertz;
+}
+
+// Give a missed later pose one opportunity on the last refresh before its original.
+constexpr std::optional<std::uint64_t> LatePoseRetryDeadline(std::uint64_t origin_us,
+                                                             std::uint64_t refresh_millihertz,
+                                                             std::uint64_t pose_slot,
+                                                             std::uint64_t original_slot,
+                                                             std::uint64_t now_us,
+                                                             std::uint64_t minimum_interval_us)
+{
+  if (refresh_millihertz == 0 || original_slot <= pose_slot || original_slot - pose_slot <= 1)
+    return std::nullopt;
+
+  const auto deadline = RefreshSlotDeadline(origin_us, refresh_millihertz, original_slot - 1);
+  const auto original = RefreshSlotDeadline(origin_us, refresh_millihertz, original_slot);
+  if (now_us >= deadline || !PoseFitsBeforeOriginal(deadline, original, minimum_interval_us))
+    return std::nullopt;
+  return deadline;
 }
 
 // Prefer one midpoint between originals when guest time advances by two refreshes.

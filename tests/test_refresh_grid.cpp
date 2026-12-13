@@ -25,6 +25,7 @@ static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, true, false))
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(false, true, true)));
 #endif
 
+using twin_snakes::LatePoseRetryDeadline;
 using twin_snakes::NextDoubledOriginalSlot;
 using twin_snakes::NextOriginalSlot;
 using twin_snakes::PoseFitsBeforeOriginal;
@@ -83,6 +84,14 @@ constexpr auto after_load = ProjectOriginalDeadline(99'000, 6'061, 40'000, 20'00
 static_assert(NextOriginalSlot(after_load, 0, 165'000, 14) == 16);
 
 static_assert(RefreshSlotDeadline(0, 120'000, 2) == 16'667);
+static_assert(LatePoseRetryDeadline(1'000'000, 165'003, 26, 29, 1'160'000, 3'030) ==
+              RefreshSlotDeadline(1'000'000, 165'003, 28));
+static_assert(!LatePoseRetryDeadline(0, 165'003, 28, 29, 150'000, 3'030));
+static_assert(!LatePoseRetryDeadline(0, 165'003, 26, 29, 169'694, 3'030));
+static_assert(!LatePoseRetryDeadline(0, 165'003, 26, 29, 150'000, 6'061));
+static_assert(!LatePoseRetryDeadline(0, 165'003, 0, 0, 0, 0));
+static_assert(!LatePoseRetryDeadline(0, 0, 26, 29, 150'000, 0));
+
 // Publication jitter can move a pair of nominal intervals to three slots and one slot.
 static_assert(NextDoubledOriginalSlot(23'500, 24'000, 8'000, 0, 120'000, 0, 16'683) == 2);
 static_assert(NextDoubledOriginalSlot(17'000, 23'000, 8'000, 0, 119'880, 1, 16'683) == 3);
