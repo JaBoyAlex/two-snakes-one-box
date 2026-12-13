@@ -1418,6 +1418,19 @@ One Windows Play startup on the RTX 3060 Ti reported a 1,152 × 324 client while
 
 Windows Play on llvmpipe and on the RTX 3060 Ti confirmed actual swapchain sizes of 1,152 × 324, 756 × 324 and 1,152 × 324 in that order. The llvmpipe run used the regular Windows runner and reached 109 presents across Tower A and the pursuit. The RTX run selected DLAA 310.9.16 and reached 397 present callbacks, including 197 Tower A and 146 pursuit composites that reached successful presents. The first accepted capture in each room reset history. The 32:9 DLAA captures measured a 130–131 px life bar and 77 px equipment borders. Both runs used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The startup sizes already matched during these replays. The focused test exercised the deferred path with lagging capabilities.
 
+### Direct3D 11 and OpenGL ultrawide output
+
+The same staged Windows Play runtime tested Direct3D 11 and OpenGL on the RTX 3060 Ti at 1× internal resolution. Each session restored Heliport gameplay, opened and closed the Codec with GameCube Start + A, then restored a checkpoint before Baker's footage. Gameplay before and after the Codec and the real-time lead-in to the movie each filled the requested window. During the Codec, repeated captures used a 422 × 324 draw area and reproduced their hashes. The decoded movie matches kept the original 422 × 232 active picture.
+
+| Backend | Client size | Heliport radar width | Matched movie frames | Present callbacks |
+| --- | ---: | ---: | ---: | ---: |
+| Direct3D 11 | 756 × 324 | 101 px | 16 | 985 |
+| Direct3D 11 | 1,152 × 324 | 99 px | 16 | 966 |
+| OpenGL | 756 × 324 | 101 px | 16 | 990 |
+| OpenGL | 1,152 × 324 | 100 px | 15 | 908 |
+
+Direct3D 11 at 21:9 and OpenGL at both ratios also verified the in-game View menu's FXAA checkmark through Off, On and Off while the Codec stayed open. The automated screenshots sample the guest framebuffer before post-processing. All four runs used the original 486 MHz guest clock and exited normally with zero ordinary interpreter fallback steps.
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
