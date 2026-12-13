@@ -1345,6 +1345,14 @@ A separate audit compared three original framebuffers per room with the FSR-disa
 
 The first dispatch in each room had zero valid historical motion samples. The two subsequent Tower A frames recorded 175–176 samples moving at least 0.1 input pixels. The two pursuit frames recorded 4,419–4,829 even though the sampled camera pose stayed fixed. Hardware validation for the new rooms remains open. [Disc 2 capture boundaries](GRAPHICS-INTEGRATION.md#disc-2-hud-coverage)
 
+### Temporal fallback on software Vulkan
+
+A Tower A audit deliberately rejected the third scene after FSR had already dispatched. Vulkan presented the original 512 × 448 framebuffer. Its 917,504 bytes matched the original image retained by the accepted replay at the same guest tick. It still differed from the FSR-disabled reference by six one-level RGB values. The next accepted composite reset history. Delaying FSR admission until that same guest tick matched the original reference across all three samples. Two native-output controls also agreed with each other on a later image that differed from the earlier native repeat by 21 one-level RGB values. Exact parity across repeats remains open.
+
+Windows Play requested DLSS at 21:9 on llvmpipe. The previous runtime started one auxiliary Tower A scene and mirrored one feedback copy before reporting the unavailable NVIDIA provider. The rebuilt runtime used the original presentation path directly in Tower A and the pursuit, skipping auxiliary capture and motion tracking. It recorded 97 presents and 10,313,064 native dispatches with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
+
+The rebuilt DLAA request repeated the original-path fallback at 32:9 with zero auxiliary scenes. The in-game View menu enabled FXAA after present 96. Play advanced to 110 presents and saved the FXAA choice. On the same rebuild, FSR at 32:9 presented 41 Tower A and 37 pursuit composites and reset history on each checkpoint load. Both runs shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. NVIDIA hardware validation for these rooms remains open.
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
