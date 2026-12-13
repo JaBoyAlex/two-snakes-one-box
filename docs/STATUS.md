@@ -2456,4 +2456,14 @@ Two opposite-order Tower A comparisons ran the pinned Windows build through pack
 
 The same build also replayed Tower A through packaged Play on OpenGL at 1× on the two-core profile. It sustained 88.90% of original speed over the sampled window and shut down at 486 MHz with zero ordinary interpreter fallback.
 
+### Pending shader work across worker changes
+
+Shader workers now check the pending queue before sleeping. A replacement pool can pick up work accepted by the previous pool without waiting for a new submission. If the worker count falls to zero or the replacement pool cannot start, the calling thread compiles the remaining jobs in priority order.
+
+A Windows fixture using the worker implementation reproduced three stranded jobs after a worker restart, a switch to zero workers, and a failed worker startup. With the fix, all three jobs ran once in priority order in each case. The two successful jobs entered the retrieval queue. The worker startup failure still returned a failure result to its caller.
+
+A separate probe counted 28 pipeline jobs that ran before their shader dependencies were ready during the Ocelot introduction on Direct3D 11. All 28 were retried. The warm Tower A replays on Direct3D 11 and OpenGL recorded zero such retries.
+
+The linked Windows runner replayed Tower A through packaged Play at 1× on an RTX 3060 Ti with two available i5-11400 cores. The Direct3D 11 comparison matched 10.14 seconds of aligned DSP audio byte for byte. Guest speed was 90.40% before the change and 99.12% after it, with host CPU occupancy of 53.3% and 22.4% respectively. A Vulkan replay of the updated runner reached 99.12% of original speed. Separate profiles using two shader precompiler workers followed by synchronous compilation reached 74.44% in the Direct3D 11 Ocelot introduction and 97.60% in OpenGL Tower A. All five replays shut down normally at the 486 MHz guest clock with zero ordinary interpreter fallback. The two-core Ocelot slowdown remains open.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
