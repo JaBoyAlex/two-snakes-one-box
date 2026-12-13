@@ -2088,6 +2088,19 @@ The same staged Windows Play runtime tested Direct3D 11 and OpenGL on the RTX 30
 
 Direct3D 11 at 21:9 and OpenGL at both ratios also verified the in-game View menu's FXAA checkmark through Off, On and Off while the Codec stayed open. The automated screenshots sample the guest framebuffer before post-processing. All four runs used the original 486 MHz guest clock and exited normally with zero ordinary interpreter fallback steps.
 
+### FXAA output at Direct3D feature level 10.0
+
+Windows Play restored Heliport at 1× on Microsoft's WARP software rasterizer with Direct3D feature level 10.0. A private readback captured the guest framebuffer and the final 10-bit SDR backbuffer at guest tick 148,610,214,324. DXGI accepted the captured present in each run. The guest framebuffer matched byte for byte within each FXAA pair, and a repeat 32:9 Off capture reproduced the entire final backbuffer. [Microsoft WARP guide](https://learn.microsoft.com/windows/win32/direct3darticles/directx-warp)
+
+| Output | Changed RGB pixels | Sampled edge pairs | Mean luma step with FXAA off | Mean luma step with FXAA on |
+| --- | ---: | ---: | ---: | ---: |
+| 756 × 324 | 140,401 | 4,305 | 33.82 | 25.72 |
+| 1,152 × 324 | 198,822 | 6,960 | 33.98 | 24.17 |
+
+The comparison sampled horizontal and vertical scene edges with a baseline luma difference of at least 24 on a 0–255 scale. The 21:9 replay started with FXAA saved in its profile. The 32:9 replay enabled FXAA through the View menu and cleared the saved setting when it switched back to Off. The four comparison runs reached 61–233 present callbacks at the original 486 MHz guest clock. Each ran native game code and shut down with zero ordinary interpreter fallback steps and one code-verification mismatch.
+
+A separate run with the packaged Windows executable selected Microsoft Basic Render Driver. The game loaded the WARP rasterizer, honored the saved FXAA choice, switched Off and back On through the View menu, and retained FXAA in the profile. It reached 87 present callbacks and 1,900,055 native dispatches at the original clock, with zero ordinary interpreter fallback steps and one code-verification mismatch. These checks cover the legacy shader path and the packaged software renderer. FXAA cost on physical low-end GPUs remains unmeasured.
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
