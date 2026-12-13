@@ -1130,6 +1130,16 @@ Three other attempts missed the final slot because the worker published the pose
 
 The Windows game replays preserved all 2,993 and 2,995 selected originals in source order, held optional draws at flagged camera cuts, room changes and the state restore, and matched all 6,071 recorded controller polls. Each worker drained its final command stream. Windows loopback showed zero discontinuities and zero valid timestamp gaps over 2 ms. Both runtimes shut down with zero ordinary interpreter fallback. Visible delivery at 119.88 Hz and testing on representative older hardware remain open.
 
+##### Retaining the copy-time texture through packet completion
+
+A Direct3D 11 worker probe traced 18 rejected duplicate texture offers in nine three-copy packets during a 119.88 Hz offscreen pursuit replay. The first shared offer for each packet succeeded. The two subsequent offers were rejected because they reused its sequence, and CPU readback supplied the published image in all nine cases. The compositor drew three of those images.
+
+Looking up the XFB again at packet completion produced zero shared publications out of 2,119. The next private build retained the direct texture at the copy itself and published it after packet completion when all copies agreed on address, dimensions and stride. A compiled fixture checked that the handoff used the last retained texture after the cache value changed, kept the CPU fallback when targets differed or sharing failed, and cleared pending state at the next packet.
+
+In the retained-texture replay, all eight same-target three-copy packets published shared textures. One reached the offscreen compositor before its deadline. All 27 mixed-target packets used CPU fallback. Across the run, 1,977 of 2,004 worker publications shared a texture. All 2,968 original submissions retained their source order and guest timestamps, the worker drained its final 1,483 packets, and all 6,071 input polls matched. Windows loopback recorded zero discontinuities or valid timestamp gaps over 2 ms. Native shutdown reported zero ordinary interpreter fallback.
+
+The six-second post-cutscene sample submitted 89.80 frames/s at 98.42% original game speed with retained textures. The earlier diagnostic submitted 109.93 at 99.88%. These runs had different capture restarts and original frame counts. The test demonstrates a GPU path for the matching copies. Its whole-route performance and image parity still need a controlled comparison before adopting the transfer policy.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
