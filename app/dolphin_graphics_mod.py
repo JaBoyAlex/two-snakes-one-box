@@ -1,6 +1,7 @@
 """Import local Dolphin graphics mods and register them in the game's profile."""
 
 import filecmp
+from itertools import takewhile
 import json
 from pathlib import Path
 import posixpath
@@ -19,26 +20,41 @@ class GraphicsModError(ValueError):
     pass
 
 
+def in_graphics_export(parts):
+    return any(part.casefold() == 'graphicmods' for part in parts[:-1])
+
+
 def graphics_members(archive):
     entries = [(entry, tuple(entry.orig_filename.split('/'))) for entry in archive.infolist()
                if not entry.is_dir()]
     metadata = [(entry, parts) for entry, parts in entries if parts[-1] == 'metadata.json']
-    registrations = registered_roots(archive)
-    locations = [(entry, location) for entry, parts in metadata
-                 if (location := loose_texture_location(parts, registrations)) is not None]
-    if locations:
-        region = GAME_ID if any(location[1] == GAME_ID for _, location in locations) else REGION_FREE_ID
-        roots = {location[0] for _, location in locations if location[1] == region}
-        if len(roots) != 1:
-            raise GraphicsModError('The ZIP has several graphics mod folders for this region. '
-                                   'Import each folder in its own ZIP.')
-        root, = roots
+    if any(in_graphics_export(parts) for _, parts in metadata):
+        entries = [(entry, parts) for entry, parts in entries if in_graphics_export(parts)]
+        metadata = [(entry, parts) for entry, parts in metadata if in_graphics_export(parts)]
+    registrations = registered_roots(archive, allow_direct_markers=True)
+    editions = {}
+    for _, parts in metadata:
+        location = loose_texture_location(parts, registrations)
+        if location is not None:
+            root, region, _ = location
+            if root not in editions or region == GAME_ID:
+                editions[root] = region
+    if editions:
         selected = []
+        roots = set()
         for entry, parts in entries:
             location = loose_texture_location(parts, registrations)
-            if location and location[:2] == (root, region) and location[2][0].casefold() != 'gameids':
-                selected.append((entry, parts, location[2]))
-        return selected
+            if location is None:
+                continue
+            root, region, relative = location
+            if (editions.get(root) != region or relative[0].casefold() == 'gameids'
+                    or re.fullmatch(r'(?:all|GGS(?:[A-Z0-9]{3})?)\.txt', parts[-1], re.IGNORECASE)):
+                continue
+            selected.append((entry, parts))
+            roots.add(tuple(part.casefold() for part in parts[:-len(relative)]))
+        # Preserve the separation between mod folders and their relative asset paths.
+        depth = sum(1 for _ in takewhile(lambda parts: len(set(parts)) == 1, zip(*roots)))
+        return [(entry, parts, parts[depth:]) for entry, parts in selected]
     if len(metadata) == 1 and not registrations:
         _, parts = metadata[0]
         if len(parts) == 1 or (len(parts) == 2 and not re.fullmatch(
@@ -114,7 +130,7 @@ def same_content(staged, destination):
 
 
 def install(archive_path, user_directory, save_profile):
-    """Install a single edition and enable its entries without resetting the profile."""
+    """Install compatible mods and enable their entries without resetting the profile."""
     name = archive_path.stem.strip(' .') or 'Graphics mod'
     identifier = re.sub(r'[<>:"\\|?*\x00-\x1f]', '-', name)
     mod_root = user_directory / 'Load/GraphicMods'

@@ -298,6 +298,43 @@ class DolphinGraphicsModTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), previous)
             self.assertEqual(json.loads((destination / 'metadata.json').read_bytes()), self.metadata())
 
+    def test_import_combines_independent_graphics_mods_from_a_dolphin_export(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            source = root / 'Visuals.zip'
+            prefix = 'Dolphin/Load/GraphicMods/'
+            self.write_graphics_zip(source, {
+                prefix + 'GGSEA4/metadata.json': self.metadata('USA'),
+                prefix + 'GGS/metadata.json': self.metadata('Region-free fallback'),
+                prefix + 'Global/all.txt': b'',
+                prefix + 'Global/content/metadata.json': self.metadata('Global', 'shader.glsl'),
+                prefix + 'Global/content/shader.glsl': b'synthetic shader',
+                prefix + 'Local/gameids/GGS.txt': b'',
+                prefix + 'Local/metadata.json': self.metadata('Named GGS'),
+                prefix + 'Foreign/GGSPA4.txt': b'',
+                prefix + 'Foreign/metadata.json': self.metadata('PAL-only'),
+                'Dolphin/Load/Textures/GGS/metadata.json': self.metadata('Other content type'),
+            })
+
+            _, destination = self.install(source, user)
+            self.assertEqual(
+                {path.relative_to(destination).as_posix() for path in destination.rglob('*')
+                 if path.is_file()},
+                {'GGSEA4/metadata.json', 'Global/content/metadata.json',
+                 'Global/content/shader.glsl', 'Local/metadata.json'},
+            )
+            self.assertEqual((destination / 'Global/content/shader.glsl').read_bytes(), b'synthetic shader')
+            profile = user / 'Config/GraphicMods/GGSEA4.json'
+            self.assertEqual(json.loads(profile.read_text(encoding='utf-8'))['mods'], [
+                {'source': 'user', 'path': f'GGSEA4/{destination.name}/{name}/metadata.json',
+                 'enabled': True, 'weight': weight}
+                for weight, name in enumerate(('GGSEA4', 'Global/content', 'Local'))
+            ])
+            previous = profile.read_bytes()
+            self.install(source, user)
+            self.assertEqual(profile.read_bytes(), previous)
+
     def test_save_failure_rolls_back_new_mod_files(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -313,6 +350,8 @@ class DolphinGraphicsModTests(unittest.TestCase):
     def test_refuses_invalid_imports_without_registering_them(self):
         for entries, message in (
                 ({'Load/GraphicMods/GGSPA4/metadata.json': self.metadata()}, 'GGSEA4 or GGS'),
+                ({'Other Region/metadata.json': self.metadata(),
+                  'Other Region/GGSPA4.txt': b''}, 'GGSEA4 or GGS'),
                 ({'metadata.json': self.metadata(asset='../missing.glsl')}, 'missing from its pack'),
                 ({'metadata.json': b'{}'}, 'No graphics mod groups'),
                 ({'metadata.json': self.metadata(), '../stray.glsl': b'data'}, 'invalid file path'),
