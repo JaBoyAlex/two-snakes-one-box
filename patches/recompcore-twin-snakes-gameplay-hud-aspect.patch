@@ -1,15 +1,66 @@
+diff --git a/Source/Core/VideoCommon/GeometryShaderManager.cpp b/Source/Core/VideoCommon/GeometryShaderManager.cpp
+index b7af797..00a1825 100644
+--- a/Source/Core/VideoCommon/GeometryShaderManager.cpp
++++ b/Source/Core/VideoCommon/GeometryShaderManager.cpp
+@@ -44,7 +44,7 @@ void GeometryShaderManager::SetVSExpand(VSExpand expand)
+   }
+ }
+ 
+-void GeometryShaderManager::SetConstants(PrimitiveType prim)
++void GeometryShaderManager::SetConstants(PrimitiveType prim, float viewport_width_scale)
+ {
+   if (m_projection_changed && g_ActiveConfig.stereo_mode != StereoMode::Off)
+   {
+@@ -76,11 +76,13 @@ void GeometryShaderManager::SetConstants(PrimitiveType prim)
+       SetVSExpand(VSExpand::None);
+   }
+ 
+-  if (m_viewport_changed)
++  // Line expansion converts the guest line width to clip space using the active viewport.
++  const float viewport_width = 2.0f * xfmem.viewport.wd * viewport_width_scale;
++  if (m_viewport_changed || constants.lineptparams[0] != viewport_width)
+   {
+     m_viewport_changed = false;
+ 
+-    constants.lineptparams[0] = 2.0f * xfmem.viewport.wd;
++    constants.lineptparams[0] = viewport_width;
+     constants.lineptparams[1] = -2.0f * xfmem.viewport.ht;
+ 
+     dirty = true;
+diff --git a/Source/Core/VideoCommon/GeometryShaderManager.h b/Source/Core/VideoCommon/GeometryShaderManager.h
+index de2abdd..3798165 100644
+--- a/Source/Core/VideoCommon/GeometryShaderManager.h
++++ b/Source/Core/VideoCommon/GeometryShaderManager.h
+@@ -17,7 +17,7 @@ public:
+   void Dirty();
+   void DoState(PointerWrap& p);
+ 
+-  void SetConstants(PrimitiveType prim);
++  void SetConstants(PrimitiveType prim, float viewport_width_scale);
+   void SetViewportChanged();
+   void SetProjectionChanged();
+   void SetLinePtWidthChanged();
 diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+index 4912d44..670011b 100644
 --- a/Source/Core/VideoCommon/VertexManagerBase.cpp
 +++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
-@@ -191,6 +191,43 @@
+@@ -191,6 +191,79 @@ bool IsTwinSnakesBriefingOverlay(VertexShaderManager& shader,
           bounds->left < bounds->right && bounds->right <= 300.f;
  }
  
-+std::optional<float> GetTwinSnakesGameplayHudAnchor(VertexShaderManager& shader,
-+                                                   const PortableVertexDeclaration& format,
-+                                                   const u8* end, u32 count)
++struct TwinSnakesHudPlacement
 +{
-+  if (VertexLoaderManager::SawTwinSnakesCutsceneMask() || count < 4 || count > 32 || count % 4 != 0 ||
++  float anchor;
++  bool preserve_line_width = false;
++};
++
++std::optional<TwinSnakesHudPlacement> GetTwinSnakesGameplayHudAnchor(VertexShaderManager& shader,
++                                                   const PortableVertexDeclaration& format,
++                                                   const u8* end, u32 count, bool& pause_map_seen)
++{
++  const bool pause_border_batch = pause_map_seen && count == 44;
++  if (VertexLoaderManager::SawTwinSnakesCutsceneMask() || count < 4 || count % 4 != 0 ||
++      (count > 32 && !pause_border_batch) ||
 +      bpmem.blendmode.hex != 0x0004ad || bpmem.zmode.hex != 0x00000f ||
 +      bpmem.scissorTL.hex != 0x156156 || bpmem.scissorBR.hex != 0x355315 ||
 +      bpmem.genMode.numtexgens != 1 || bpmem.genMode.numtevstages != 0)
@@ -25,19 +76,47 @@ diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCo
 +           bounds->right <= right + tolerance && bounds->bottom <= bottom + tolerance;
 +  };
 +
++  const auto& texture = bpmem.tex.GetUnit(0).texImage0;
++  const u32 width = texture.width.Value() + 1;
++  const u32 height = texture.height.Value() + 1;
++
++  // The exit hint is drawn before the borders and labels on each pause-map frame.
++  if (count == 4 && texture.format == TextureFormat::C8 && width == 224 && height == 12 &&
++      inside(247.f, 407.167f, 471.f, 421.167f))
++  {
++    pause_map_seen = true;
++    return TwinSnakesHudPlacement{256.f};
++  }
++  if (pause_map_seen)
++  {
++    // The border expands horizontally during the transition out of the map.
++    const bool map_border = pause_border_batch && bounds->left <= 48.25f &&
++                            bounds->right >= 466.75f &&
++                            std::abs(bounds->top + 14.f) <= .25f &&
++                            std::abs(bounds->bottom - 449.167f) <= .25f;
++    const bool map_chart = count == 12 && inside(326.f, 350.f, 463.f, 386.167f);
++    const bool map_lines = texture.format == TextureFormat::RGBA8 && width == 8 && height == 8 &&
++                           (map_border || map_chart);
++    const bool map_name = count == 4 && texture.format == TextureFormat::I4 && width == 576 &&
++                          height == 64 && inside(80.f, 53.f, 352.f, 74.f);
++    const bool map_legend = count == 4 && texture.format == TextureFormat::C8 && height == 10 &&
++                            (width == 24 || width == 54 || width == 62) &&
++                            inside(236.f, 315.f, 387.f, 400.167f);
++    if (map_lines || map_name || map_legend)
++      return TwinSnakesHudPlacement{256.f, map_lines};
++  }
++
 +  // Keep bar segments, labels and panel art together at their original distance from the edge.
 +  if (inside(16.f, 32.f, 177.f, 47.5f) || inside(14.f, 354.625f, 108.f, 423.5f))
-+    return 0.f;
++    return TwinSnakesHudPlacement{0.f};
 +  if (inside(404.f, 354.625f, 498.f, 423.5f))
-+    return 512.f;
++    return TwinSnakesHudPlacement{512.f};
 +
 +  // The Heliport location card combines both lines in one centered texture.
-+  const auto& texture = bpmem.tex.GetUnit(0).texImage0;
-+  if (count == 4 && texture.format == TextureFormat::C8 && texture.width.Value() + 1 == 264 &&
-+      texture.height.Value() + 1 == 80 &&
++  if (count == 4 && texture.format == TextureFormat::C8 && width == 264 && height == 80 &&
 +      std::abs(bounds->left - 124.f) <= .125f && std::abs(bounds->right - 388.f) <= .125f &&
 +      std::abs(bounds->top - 164.5f) <= .125f && std::abs(bounds->bottom - 257.833f) <= .125f)
-+    return 256.f;
++    return TwinSnakesHudPlacement{256.f};
 +
 +  return std::nullopt;
 +}
@@ -45,35 +124,74 @@ diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCo
  enum class OverlayScissor
  {
    Unchanged,
-@@ -875,6 +912,12 @@
+@@ -875,6 +948,13 @@ void VertexManagerBase::Flush()
              can_adjust_overlay &&
              IsTwinSnakesBriefingOverlay(vertex_shader_manager, declaration, m_cur_buffer_pointer,
                                          vertices);
-+        const auto gameplay_hud_anchor =
++        const auto gameplay_hud =
 +            can_adjust_overlay && !radar_contents && !radar_border && !cutscene_overlay &&
 +                    !briefing_overlay ?
 +                GetTwinSnakesGameplayHudAnchor(vertex_shader_manager, declaration,
-+                                               m_cur_buffer_pointer, vertices) :
++                                               m_cur_buffer_pointer, vertices,
++                                               m_flush_statistics.has_pause_map) :
 +                std::nullopt;
          if (radar_contents || radar_border)
          {
            SetTwinSnakesOverlayViewport(496.f, radar_contents ? OverlayScissor::Radar :
-@@ -889,11 +932,17 @@
+@@ -889,11 +969,20 @@ void VertexManagerBase::Flush()
          {
            SetTwinSnakesOverlayViewport(0.f, OverlayScissor::Unchanged, overlay_scale);
          }
-+        else if (gameplay_hud_anchor)
++        else if (gameplay_hud)
 +        {
-+          SetTwinSnakesOverlayViewport(*gameplay_hud_anchor, OverlayScissor::Unchanged,
++          SetTwinSnakesOverlayViewport(gameplay_hud->anchor, OverlayScissor::Unchanged,
 +                                      overlay_scale);
 +        }
  
++        const bool scaled_lines = gameplay_hud && gameplay_hud->preserve_line_width &&
++                                  m_current_primitive_type == PrimitiveType::Lines;
          RenderDrawCall(pixel_shader_manager, geometry_shader_manager, custom_pixel_shader_contents,
-                        custom_pixel_shader_uniforms, m_current_primitive_type, pipeline_object);
+-                       custom_pixel_shader_uniforms, m_current_primitive_type, pipeline_object);
++                       custom_pixel_shader_uniforms, m_current_primitive_type, pipeline_object,
++                       scaled_lines ? overlay_scale : 1.f);
  
 -        if (radar_contents || radar_border || cutscene_overlay || briefing_overlay)
 +        if (radar_contents || radar_border || cutscene_overlay || briefing_overlay ||
-+            gameplay_hud_anchor)
++            gameplay_hud)
          {
            BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), bpmem.scissorTL,
                                              bpmem.scissorBR, bpmem.scissorOffset, xfmem.viewport);
+@@ -1299,10 +1388,10 @@ void VertexManagerBase::RenderDrawCall(
+     PixelShaderManager& pixel_shader_manager, GeometryShaderManager& geometry_shader_manager,
+     const CustomPixelShaderContents& custom_pixel_shader_contents,
+     std::span<u8> custom_pixel_shader_uniforms, PrimitiveType primitive_type,
+-    const AbstractPipeline* current_pipeline)
++    const AbstractPipeline* current_pipeline, float viewport_width_scale)
+ {
+   // Now we can upload uniforms, as nothing else will override them.
+-  geometry_shader_manager.SetConstants(primitive_type);
++  geometry_shader_manager.SetConstants(primitive_type, viewport_width_scale);
+   pixel_shader_manager.SetConstants();
+   if (!custom_pixel_shader_uniforms.empty() &&
+       pixel_shader_manager.custom_constants.data() != custom_pixel_shader_uniforms.data())
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.h b/Source/Core/VideoCommon/VertexManagerBase.h
+index 8f0ba13..245b907 100644
+--- a/Source/Core/VideoCommon/VertexManagerBase.h
++++ b/Source/Core/VideoCommon/VertexManagerBase.h
+@@ -87,6 +87,7 @@ private:
+     ProjectionCounts orthographic;
+     bool has_world_perspective = false;
+     bool has_fullscreen_movie = false;
++    bool has_pause_map = false;
+   };
+ 
+ public:
+@@ -235,7 +236,7 @@ private:
+                       GeometryShaderManager& geometry_shader_manager,
+                       const CustomPixelShaderContents& custom_pixel_shader_contents,
+                       std::span<u8> custom_pixel_shader_uniforms, PrimitiveType primitive_type,
+-                      const AbstractPipeline* current_pipeline);
++                      const AbstractPipeline* current_pipeline, float viewport_width_scale);
+   void UpdatePipelineConfig();
+   void UpdatePipelineObject();
+ 

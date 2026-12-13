@@ -1142,9 +1142,23 @@ The wide renderer now centers the Heliport location card at its original proport
 | 21:9 | 132 → 73 px | 167 → 93 px |
 | 32:9 | 201 → 73 px | 252 → 93 px |
 
-Both rebuilt runs opened the pause map with Start + B and returned to full-width gameplay. The pause map border still measured 621 pixels at 21:9 and 946 at 32:9, compared with 346 at Original aspect. The map and its footer still need an aspect correction. The initial diagnostic used Start alone. A subsequent replay used the original pause chord and verified both transitions. [Original instruction booklet](https://manuals.plus/nintendo/gamecube-metal-gear-solid-the-twin-snakes-manual)
+The two location-card runs completed 211 and 165 present callbacks at the original 486 MHz guest clock. Both shut down normally with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. Each reported one self-modifying-code verification mismatch.
 
-The rebuilt 21:9 and 32:9 sessions completed 211 and 165 present callbacks at the original 486 MHz guest clock. Both shut down normally with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. Each reported one self-modifying-code verification mismatch.
+A follow-up opened and closed the pause map with Start + B. The draw trace identified the exit footer before the frame, chart and labels. The wide renderer centers those 2D draws and uses the adjusted viewport width for line expansion so the vertical rules remain visible at 1× internal resolution. The perspective map marker and full-width backdrop use their existing viewport. [Original instruction booklet](https://manuals.plus/nintendo/gamecube-metal-gear-solid-the-twin-snakes-manual)
+
+| Checkpoint and aspect | Visible border width | Spacing between border rule centers | Visible exit footer width | Visible 3D marker width |
+| --- | ---: | ---: | ---: | ---: |
+| Heliport, Original | 346 px | 345 px | 178 px | 73 px |
+| Heliport, 21:9 | 621 to 347 px | 345.5 px | 320 to 179 px | 73 px |
+| Heliport, 32:9 | 946 to 350 px | 347 px | 489 to 180 px | 72 px |
+| Tower A, Original | 346 px | 345 px | 178 px | 45 px |
+| Tower A, 32:9 | 350 px | 347 px | 178 px | 45 px |
+
+Windows Play restored the Disc 1 Heliport and Disc 2 Tower A checkpoints using the staged runtime on software Vulkan. All three wide sessions opened the pause map and resumed gameplay at 756 × 324 or 1,152 × 324. Each map capture showed continuous outer rules over the measured 257 rows. The sessions completed 114, 113 and 116 present callbacks at the original 486 MHz guest clock, with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The 21:9 replay reported zero self-modifying-code verification mismatches, and both 32:9 replays reported one each.
+
+A fourth 32:9 Heliport replay finished after 139 presents. The first resumed image contained three bright pixels at the bottom-left border corner. A capture 0.42 guest seconds later showed zero bright pixels in the sampled corner and vertical rule bands.
+
+The 98 source tests and official RecompLauncher manifest check passed. The local Windows package matched the tested runtime and all 11,579 indexed file hashes.
 
 ### Ending results at ultrawide ratios
 
