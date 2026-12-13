@@ -1672,3 +1672,20 @@ A separate private build cached successful results from the existing protected-p
 All 1,541 command packets at shared gameplay ticks after the cutscene matched by SHA-256, excluding the stream bootstrap and packet host timestamps. The hashed pair also matched all 1,555 shared post-cutscene original pictures. Its cutscene matched 762 of 1,015 original pictures at shared guest ticks. In the pair without hashing, the picture comparisons matched 585 of 599 inside the measured gameplay window. These runs leave the cause of the original picture differences unresolved. Both comparisons showed slower gameplay speed with this cache. The private preview keeps the existing protected-page check.
 
 A separate audit forced a same-value write through a protected fastmem alias and confirmed that the tracker recorded the resulting write fault. It rechecked at least 5,242,880 cache hits against the original page check in the same epoch with zero mismatches. Across the four comparative runs and the audit, the compositor preserved every original in order, the game matched all 6,071 controller polls per replay, and shutdown recorded zero ordinary interpreter fallback. Windows process loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. These were hidden command-capture replays on the i5-11400 and RTX 3060 Ti.
+
+#### Batching immediate vertex reads by primitive
+
+A private recorder build reads the current graphics registers once per primitive and walks the cached indexed-component layout directly. Each component still scans its own indices and calls the existing recorder with the same range and update order. This uses the same loop as the preview's batched reads from frame-boundary snapshots. The trial applies to immediate vertex reads with narrow ranges and a cached layout. Sparse ranges, display-list bounds reuse and the full capture profiler use the existing component path.
+
+Two opposite-order pairs used the same OpenGL executable, clocks and reserved CPU layout at a hidden 165.003 Hz target. Both command-ring readers drained the recording without drawing extra scenes. In the second pair, one reader also hashed each serialized packet. A separate game instance overlapped part of the test series, so small timing differences include changes in host load.
+
+| Run order | Cutscene game speed | Longest cutscene source gap | Post-cutscene game speed | Longest post-cutscene source gap |
+| --- | ---: | ---: | ---: | ---: |
+| Per component, first | 98.58% | 68.48 ms | 95.76% | 27.64 ms |
+| Per primitive, second | 99.09% | 66.72 ms | 96.70% | 42.94 ms |
+| Per primitive with packet hashing, first | 98.09% | 81.35 ms | 92.97% | 52.34 ms |
+| Per component with packet hashing, second | 95.12% | 117.34 ms | 94.48% | 26.11 ms |
+
+A compiled fixture ran the recorder's trial loop against an independent scalar range generator. All 451,070 emitted ranges matched across 100,064 layouts, including both index widths, empty and all-sentinel inputs, unaligned buffers, and 65,535-vertex primitives. The live comparisons matched all 2,034 cutscene and 3,100 post-cutscene original picture checksums at shared ticks. One earlier picture differed in the first pair. The hashed pair matched 1,534 of 1,536 shared post-cutscene packets after excluding packet timestamps and the stream bootstrap. Both differences fell within 0.41 guest seconds of gameplay resuming. The streams reopened seven fields apart, so the replay leaves the cause of these differences unresolved.
+
+The cutscene sample lasted 16.97 guest seconds, and the gameplay sample lasted 9.99 guest seconds. The trial improved cutscene speed and shortened the worst cutscene frame gap in both orders. Gameplay speed changed in opposite directions, and the longest gameplay gap increased in both. The four replays each matched all 6,071 controller polls, submitted their originals in source order and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The private preview keeps per-component recording for immediate reads while the frame-gap regressions remain open.
