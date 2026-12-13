@@ -271,6 +271,8 @@ The idle Codec exit hint shows **Menu** on Xbox or **Options** on PlayStation wi
 
 The flashing title hint on the USA disc shows the active Start binding for Xbox, PlayStation and keyboard layouts. It keeps the game's original hint for GameCube artwork or a binding without a single readable button or key. A controller prompt pack or a general Dolphin texture pack can supply the title hint.
 
+The USA memory card screens show the active GameCube A binding for **OK** and the active GameCube B binding for **Exit**. These two hints update when you save a supported remap through **F3**. Controller prompt packs and general Dolphin texture packs can supply either hint.
+
 For additional in-game art, place a matching Dolphin-format prompt texture pack in user/Load/ControllerPrompts/playstation/GGSEA4 or the equivalent xbox, nintendo, gamecube or keyboard folder. Enable **Game Settings → Mods → Dolphin texture packs** and restart with the controller connected. The selected pack takes priority over general textures with the same filenames. Use a pack whose labels match your bindings. Existing Dolphin Dynamic Input Textures packs go in user/Load/DynamicInputTextures/GGSEA4. Saving an in-game remap through **F3** refreshes the generated textures while the game is open. [Independently distributed PS5 Controller Prompts pack](https://www.moddb.com/games/metal-gear-solid-the-twin-snakes/addons/ggsea4-ps5)
 
 ### Local mods and texture packs

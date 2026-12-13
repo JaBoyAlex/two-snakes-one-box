@@ -97,6 +97,7 @@ PATCH_PREREQUISITES = {
     'recompcore-twin-snakes-xinput-fallback.patch': (
         'recompcore-twin-snakes-pause-map-prompt.patch', 'recompcore-twin-snakes-local-control-profile.patch'),
     'recompcore-twin-snakes-title-start-prompt.patch': ('recompcore-twin-snakes-xinput-fallback.patch',),
+    'recompcore-twin-snakes-card-prompts.patch': ('recompcore-twin-snakes-title-start-prompt.patch',),
     'recompcore-twin-snakes-boss-hud-aspect.patch': ('recompcore-twin-snakes-gameplay-hud-aspect.patch',),
     'recompcore-twin-snakes-weapon-hud-aspect.patch': ('recompcore-twin-snakes-boss-hud-aspect.patch',),
     'recompcore-twin-snakes-movie-aspect.patch': ('recompcore-twin-snakes-briefing-aspect.patch',),
@@ -315,6 +316,7 @@ def main():
             'recompcore-twin-snakes-local-control-profile.patch',
             'recompcore-twin-snakes-xinput-fallback.patch',
             'recompcore-twin-snakes-title-start-prompt.patch',
+            'recompcore-twin-snakes-card-prompts.patch',
             'recompcore-twin-snakes-movie-aspect.patch',
             'recompcore-twin-snakes-gameplay-hud-aspect.patch',
             'recompcore-twin-snakes-boss-hud-aspect.patch',

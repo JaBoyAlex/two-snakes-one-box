@@ -77,7 +77,7 @@ The [graphics integration audit](GRAPHICS-INTEGRATION.md) records the capture po
 ## 7. Other platforms and extras
 
 - Verify the Discord Rich Presence toggle against the desktop client using the project’s registered Application ID.
-- Check Xbox, PlayStation, Nintendo and GameCube prompts on physical controllers, including reconnects and saved bindings. Built-in replacements cover four standalone face-button prompts. The title, idle Codec and pause-map hints follow supported Xbox, PlayStation and keyboard bindings. Check the remaining prompts embedded in larger textures.
+- Check Xbox, PlayStation, Nintendo and GameCube prompts on physical controllers, including reconnects and saved bindings. Built-in replacements cover four standalone face-button prompts. The title, idle Codec, pause-map and memory-card hints follow supported Xbox, PlayStation and keyboard bindings. Check the remaining prompts embedded in larger textures.
 - Add a RecompLauncher option to skip the intro movie. Verify that the game reaches the intended menu and plays the subsequent story sequences normally.
 
 - Add RecompLauncher achievement support after the core release work, once gameplay events are reliable. Verify that unlocks appear in RecompLauncher and that reloading a save or replaying an event does not award them twice. [Recomp Achievements integration guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#achievements)
