@@ -2172,6 +2172,16 @@ The comparison sampled horizontal and vertical scene edges with a baseline luma 
 
 A separate run with the packaged Windows executable selected Microsoft Basic Render Driver. The game loaded the WARP rasterizer, honored the saved FXAA choice, switched Off and back On through the View menu, and retained FXAA in the profile. It reached 87 present callbacks and 1,900,055 native dispatches at the original clock, with zero ordinary interpreter fallback steps and one code-verification mismatch. These checks cover the legacy shader path and the packaged software renderer. FXAA cost on physical low-end GPUs remains unmeasured.
 
+### FXAA and FSR settings in RecompLauncher
+
+RecompLauncher 0.90 Beta 68 used a disposable portable profile and the staged Windows package with the optional Vulkan runtime. Game Settings saved 21:9 and FXAA. After restarting the launcher, regular **Play** opened Direct3D 11 with FXAA checked in the game's View menu and a 756 × 324 client. Turning FXAA off in the game took effect during play and persisted on shutdown. Reopening Game Settings showed Off. The run reached 2,467 presents and 79,844,983 native dispatches.
+
+In the same profile, Game Settings saved 32:9 and FSR 3.1 while Direct3D 11 was selected. Play used the Microsoft WARP rasterizer and original rendering, as expected for this backend. The 1,152 × 324 client started with FXAA Off. The in-game switch back to On persisted, and RecompLauncher showed FXAA when Game Settings reopened. The stored FSR 3.1 choice was retained. The replay reached at least 37 presents and 538,128 native dispatches.
+
+After switching the saved backend to Vulkan in Game Settings, the packaged Play command replayed the same profile from a Heliport checkpoint on llvmpipe. The diagnostic selected 51 FSR 3.1 composites at 1,024 × 896 through the 1,152 × 324 swapchain. The first composite reset history, and the next retained it. Steering changed the captured image, and FXAA remained saved. The replay reached 69 presents and 2,244,499 native dispatches with no Vulkan validation warnings or errors. All three runs used the original 486 MHz guest clock and reported zero ordinary interpreter fallback steps and one code-verification mismatch each.
+
+All 140 source tests, the RecompLauncher manifest schema and the 260-file publication allowlist passed. Both Windows stages passed their file hash checks. The merge dry-run against stability commit `9fab14d` applied all 132 pinned renderer patches and both Vulkan overlays.
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
