@@ -1365,7 +1365,24 @@ A Tower A audit deliberately rejected the third scene after FSR had already disp
 
 Windows Play requested DLSS at 21:9 on llvmpipe. The previous runtime started one auxiliary Tower A scene and mirrored one feedback copy before reporting the unavailable NVIDIA provider. The rebuilt runtime used the original presentation path directly in Tower A and the pursuit, skipping auxiliary capture and motion tracking. It recorded 97 presents and 10,313,064 native dispatches with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
 
-The rebuilt DLAA request repeated the original-path fallback at 32:9 with zero auxiliary scenes. The in-game View menu enabled FXAA after present 96. Play advanced to 110 presents and saved the FXAA choice. On the same rebuild, FSR at 32:9 presented 41 Tower A and 37 pursuit composites and reset history on each checkpoint load. Both runs shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. NVIDIA hardware validation for these rooms remains open.
+The rebuilt DLAA request repeated the original-path fallback at 32:9 with zero auxiliary scenes. The in-game View menu enabled FXAA after present 96. Play advanced to 110 presents and saved the FXAA choice. On the same rebuild, FSR at 32:9 presented 41 Tower A and 37 pursuit composites and reset history on each checkpoint load. Both runs shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
+
+### NVIDIA Windows Play and Reflex Off timing reports
+
+Windows Play used NGX 310.9.16 on the RTX 3060 Ti with driver 621.47. The two Disc 2 replays loaded Tower A and the pursuit, accepted steering input, and reset the provider's history on the first composite in each room. Tower A replayed 18–19 HUD draws per shown composite, and the pursuit replayed 14–15.
+
+| Mode | Vulkan swapchain | Tower A composites | Pursuit composites | Total present callbacks |
+| --- | ---: | ---: | ---: | ---: |
+| DLSS Super Resolution, Performance K | 756 × 324 | 237 | 96 | 397 |
+| DLAA | 1,152 × 324 | 207 | 96 | 346 |
+
+Both sessions shut down normally at the original 486 MHz guest clock. They recorded zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The shutdown counters recorded one self-modifying-code verification mismatch per run.
+
+The optional Reflex Off probe now queries the driver after every 16 successful marked presents and before retiring the swapchain. A fixture with simulated driver reports exercised a short swapchain, a failed present, a suboptimal present, and duplicate suppression. The RTX DLSS run matched eight driver reports to 397 successful marked presents. Three of the eight arrived in the final query. The DLAA run queried both swapchains, including a two-present swapchain retired on resize, and received zero reports across 345 marked presents. The 148-present llvmpipe run recorded 145 successful host-traced presents and zero driver reports. The matched Disc 2 reports had no GPU render timestamps. [Vulkan frame attribution](https://docs.vulkan.org/spec/latest/chapters/VK_KHR_surface/wsi.html)
+
+A 32:9 DLSS Windows Play replay on the same RTX presented 43 Heliport composites before Baker's recorded footage and 23 after returning to gameplay. The cutscene phase logged three detected camera cuts and zero temporal dispatches. The sampled movie interval presented 269 original framebuffers. All 17 matched movie samples kept the 422 × 232 picture, and the five paired subtitle masks agreed by at least 98.43%. Returning to gameplay reset history on the first dispatch. The replay used a warm shader cache and two logical processors. The one-processor cold attempt reached the Vulkan swapchain and timed out before the first present.
+
+The completed movie replay reached 682 presents with zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps, and zero code-verification mismatches. Reflex Off matched 114 driver reports to 678 successfully marked presents. Four contained GPU render timestamps. Reflex On, On + Boost, and physical input-to-display latency remain open.
 
 ## Dev.501 Tower A with CPU contention
 

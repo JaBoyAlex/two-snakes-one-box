@@ -88,7 +88,6 @@ index 0b36eac191dcd417e7ca3b2d970f58885f5d6e63..1f1fa7d9ddfc8b31de5cd62f66c5c16c
  
  void CommandBufferManager::BeginCommandBuffer()
 diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
-index ed175ae9366f8e2f43598533f05dd30b78a768b2..23382d95d7b425428aee2a1bcb71eb0f5a2bc5d0 100644
 --- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
 +++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
 @@ -2,6 +2,7 @@
@@ -99,7 +98,15 @@ index ed175ae9366f8e2f43598533f05dd30b78a768b2..23382d95d7b425428aee2a1bcb71eb0f
  
  #include <algorithm>
  #include <cstdio>
-@@ -432,10 +433,19 @@ bool SwapChain::CreateSwapChain()
+@@ -395,6 +396,7 @@
+     SetFullscreenState(false);
+ 
+   VkSwapchainKHR old_swap_chain = m_swap_chain;
++  ReflexTrace::FinishSwapchain(old_swap_chain);
+   m_swap_chain = VK_NULL_HANDLE;
+   m_current_fullscreen_state = false;
+ 
+@@ -432,10 +434,19 @@
    const VkDevice device = g_vulkan_context->GetDevice();
    const auto create_swap_chain = [&] {
      VkSwapchainKHR new_swap_chain = VK_NULL_HANDLE;
@@ -119,6 +126,14 @@ index ed175ae9366f8e2f43598533f05dd30b78a768b2..23382d95d7b425428aee2a1bcb71eb0f
      return result;
    };
  
+@@ -596,6 +607,7 @@
+   if (m_current_fullscreen_state)
+     SetFullscreenState(false);
+ 
++  ReflexTrace::FinishSwapchain(m_swap_chain);
+   vkDestroySwapchainKHR(g_vulkan_context->GetDevice(), m_swap_chain, nullptr);
+   m_swap_chain = VK_NULL_HANDLE;
+   m_current_fullscreen_state = false;
 diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
 index 980843d41381012645e99d6119186fe3491f883a..dd1a64fd76228ee97d00ff0ec7920d149831a30d 100644
 --- a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
