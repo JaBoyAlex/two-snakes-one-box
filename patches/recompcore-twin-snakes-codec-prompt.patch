@@ -1,0 +1,243 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -185,21 +185,22 @@
+
+   Common::IniFile::Section mapping;
+   pad->SaveConfig(&mapping);
++  const auto physical_control = [&mapping](std::string_view control) {
++    std::string expression;
++    mapping.Get(control, &expression);
++    constexpr std::string_view codec_shortcut = " | Back";
++    if (expression.ends_with(codec_shortcut))
++      expression.resize(expression.size() - codec_shortcut.size());
++    if (expression.size() > 2 && expression.front() == '`' && expression.back() == '`')
++      return expression.substr(1, expression.size() - 2);
++    return expression;
++  };
++  result.codec_start_is_standard = physical_control("Buttons/Start") == "Start";
+   constexpr std::array<std::string_view, 4> controls{"Buttons/A", "Buttons/B", "Buttons/X", "Buttons/Y"};
+   constexpr std::array<std::string_view, 4> names{"Button S", "Button E", "Button W", "Button N"};
+   for (size_t i = 0; i != controls.size(); ++i)
+   {
+-    std::string expression;
+-    if (!mapping.Get(controls[i], &expression))
+-      continue;
+-    const auto quote = char(96);
+-    if (expression.size() > 2 && expression.front() == quote)
+-    {
+-      const auto closing = expression.find(quote, 1);
+-      if (closing == expression.size() - 1 || expression.substr(closing + 1) == " | Back")
+-        expression = expression.substr(1, closing - 1);
+-    }
+-    const auto found = std::ranges::find(names, expression);
++    const auto found = std::ranges::find(names, physical_control(controls[i]));
+     if (found != names.end())
+       result.faces[i] = static_cast<int>(found - names.begin());
+   }
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -35,6 +35,7 @@
+ {
+   std::string family;
+   std::array<int, 4> faces;
++  bool codec_start_is_standard = false;
+
+   bool operator==(const PromptBindings&) const = default;
+ };
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -65,6 +65,20 @@
+   const auto& glyphs = bindings.family == "playstation" ? TwinSnakes::PLAYSTATION_GLYPHS :
+                                                         TwinSnakes::XBOX_GLYPHS;
+   const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
++  const auto register_prompt = [prompt_ids](const std::string& id, const std::string& path,
++                                           const auto& draw) {
++    if (s_texture_assets.contains(id) ||
++        (!File::Exists(path) &&
++         (!File::CreateFullPath(path) || !InputCommon::WriteImage(path, draw()))))
++    {
++      return;
++    }
++    const auto asset_id = MakeTextureAssetId(path);
++    s_texture_assets.try_emplace(id, TextureAsset{false, asset_id});
++    s_file_library->SetAssetIDMapData(asset_id, {{"texture", StringToPath(path)}});
++    prompt_ids->insert(id);
++    s_prompt_textures_loaded = true;
++  };
+   for (size_t i = 0; i != ids.size(); ++i)
+   {
+     int face = bindings.faces[i];
+@@ -73,23 +87,25 @@
+     if (bindings.family == "nintendo")
+       face = nintendo_faces[face];
+
+-    const std::string id{ids[i]};
+-    if (s_texture_assets.contains(id))
+-      continue;
+-
+     const auto path = fmt::format("{}v1-{}-{}.png", directory, bindings.family, face);
+-    if (!File::Exists(path) &&
+-        (!File::CreateFullPath(path) ||
+-         !InputCommon::WriteImage(path, TwinSnakes::DrawButtonGlyph(glyphs[face]))))
+-    {
+-      continue;
+-    }
+-    const auto asset_id = MakeTextureAssetId(path);
+-    s_texture_assets.try_emplace(id, TextureAsset{false, asset_id});
+-    s_file_library->SetAssetIDMapData(asset_id, {{"texture", StringToPath(path)}});
+-    prompt_ids->insert(id);
+-    s_prompt_textures_loaded = true;
+-  }
++    register_prompt(std::string{ids[i]}, path, [&] { return TwinSnakes::DrawButtonGlyph(glyphs[face]); });
++  }
++
++  if (bindings.family == "nintendo" || !bindings.codec_start_is_standard || bindings.faces[0] < 0)
++    return;
++
++  // The idle Codec exit hint is its own color-indexed texture in GGSEA4.
++  const std::string codec_id{"tex1_222x14_78302bed346c8a6a_593c4600a6e73c62_8"};
++  if (s_texture_assets.contains("tex1_222x14_78302bed346c8a6a_$_8") ||
++      s_texture_assets.contains("tex1_222x14_$_593c4600a6e73c62_8"))
++  {
++    return;
++  }
++  const int face = bindings.faces[0];
++  const auto path = fmt::format("{}v1-codec-{}-{}.png", directory, bindings.family, face);
++  register_prompt(codec_id, path, [&] {
++    return TwinSnakes::DrawCodecExitPrompt(bindings.family == "playstation", glyphs[face]);
++  });
+ }
+
+ auto FindTexture(const TextureInfo& texture_info)
+@@ -250,10 +266,18 @@
+   s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
+ }
+
++bool HiresTexture::IsBuiltInPromptTexture(u32 width, u32 height, TextureFormat format)
++{
++  return (width == 32 && height == 32 && format == TextureFormat::RGBA8) ||
++         (width == TwinSnakes::CODEC_HINT_WIDTH && height == TwinSnakes::CODEC_HINT_HEIGHT &&
++          format == TextureFormat::C4);
++}
++
+ bool HiresTexture::HasPromptTextures(const TextureInfo& texture_info)
+ {
+-  return s_prompt_textures_loaded && texture_info.GetRawWidth() == 32 &&
+-         texture_info.GetRawHeight() == 32 && texture_info.GetTextureFormat() == TextureFormat::RGBA8;
++  return s_prompt_textures_loaded &&
++         IsBuiltInPromptTexture(texture_info.GetRawWidth(), texture_info.GetRawHeight(),
++                                texture_info.GetTextureFormat());
+ }
+
+ std::shared_ptr<HiresTexture> HiresTexture::Search(const TextureInfo& texture_info)
+diff --git a/Source/Core/VideoCommon/HiresTextures.h b/Source/Core/VideoCommon/HiresTextures.h
+--- a/Source/Core/VideoCommon/HiresTextures.h
++++ b/Source/Core/VideoCommon/HiresTextures.h
+@@ -34,6 +34,7 @@
+   static PromptRefresh RefreshControllerPrompts();
+   static void Clear();
+   static void Shutdown();
++  static bool IsBuiltInPromptTexture(u32 width, u32 height, TextureFormat format);
+   static bool HasPromptTextures(const TextureInfo& texture_info);
+   static std::shared_ptr<HiresTexture> Search(const TextureInfo& texture_info);
+
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -178,8 +178,8 @@
+     const auto affected = [prompt_refresh](const TCacheEntry& entry) {
+       return !entry.IsCopy() && !entry.is_xfb_container &&
+              (prompt_refresh == HiresTexture::PromptRefresh::Pack ||
+-              (entry.native_width == 32 && entry.native_height == 32 &&
+-               entry.format == TextureFormat::RGBA8));
++              HiresTexture::IsBuiltInPromptTexture(entry.native_width, entry.native_height,
++                                                   entry.format.texfmt));
+     };
+
+     for (auto iter = m_textures_by_address.begin(); iter != m_textures_by_address.end();)
+diff --git a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+--- a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
++++ b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+@@ -2,6 +2,7 @@
+
+ #pragma once
+
++#include <algorithm>
+ #include <array>
+ #include <cmath>
+ #include <string>
+@@ -51,5 +52,71 @@
+   }
+   return image;
+ }
++
++inline constexpr u32 CODEC_HINT_WIDTH = 222;
++inline constexpr u32 CODEC_HINT_HEIGHT = 14;
++
++inline InputCommon::ImagePixelData DrawCodecExitPrompt(bool playstation, const Glyph& face)
++{
++  constexpr u32 dot = 4;
++  constexpr u32 advance = 6 * dot;
++  constexpr u32 icon_size = 24;
++  constexpr u32 gap = 12;
++  constexpr InputCommon::Pixel ink{255, 255, 255, 255};
++  struct Letter
++  {
++    char character;
++    std::array<std::string_view, 5> rows;
++  };
++  constexpr std::array letters{
++      Letter{'E', {"#####", "#....", "####.", "#....", "#####"}},
++      Letter{'I', {"#####", "..#..", "..#..", "..#..", "#####"}},
++      Letter{'M', {"#...#", "##.##", "#.#.#", "#...#", "#...#"}},
++      Letter{'N', {"#...#", "##..#", "#.#.#", "#..##", "#...#"}},
++      Letter{'O', {".###.", "#...#", "#...#", "#...#", ".###."}},
++      Letter{'P', {"####.", "#...#", "####.", "#....", "#...."}},
++      Letter{'S', {".####", "#....", ".###.", "....#", "####."}},
++      Letter{'T', {"#####", "..#..", "..#..", "..#..", "..#.."}},
++      Letter{'U', {"#...#", "#...#", "#...#", "#...#", ".###."}},
++      Letter{'X', {"#...#", ".#.#.", "..#..", ".#.#.", "#...#"}},
++      Letter{'+', {"..#..", "..#..", "#####", "..#..", "..#.."}},
++  };
++  InputCommon::ImagePixelData image(CODEC_HINT_WIDTH * 2, CODEC_HINT_HEIGHT * 2);
++  const auto draw_text = [&](std::string_view text, u32 left) {
++    for (char character : text)
++    {
++      const auto letter = std::ranges::find(letters, character, &Letter::character);
++      if (letter != letters.end())
++      {
++        constexpr u32 top = (CODEC_HINT_HEIGHT * 2 - 5 * dot) / 2;
++        for (u32 y = 0; y < 5 * dot; ++y)
++        {
++          for (u32 x = 0; x < 5 * dot; ++x)
++          {
++            if (letter->rows[y / dot][x / dot] == '#')
++              image.pixels[(top + y) * image.width + left + x] = ink;
++          }
++        }
++      }
++      left += advance;
++    }
++  };
++
++  const std::string_view chord = playstation ? "OPTIONS +" : "MENU +";
++  constexpr std::string_view action = "EXIT";
++  const u32 chord_width = static_cast<u32>(chord.size()) * advance;
++  const u32 action_width = static_cast<u32>(action.size()) * advance - dot;
++  const u32 total_width = chord_width + icon_size + gap + action_width;
++  const u32 left = (image.width - total_width) / 2;
++  draw_text(chord, left);
++  const u32 icon_x = left + chord_width;
++  const u32 icon_y = (image.height - icon_size) / 2;
++  const auto icon = InputCommon::Resize(InputCommon::ResizeMode::Nearest,
++                                      DrawButtonGlyph({face.rows, ink}), icon_size, icon_size);
++  InputCommon::CopyImageRegion(icon, image, {0, 0, icon_size, icon_size},
++                              {icon_x, icon_y, icon_x + icon_size, icon_y + icon_size});
++  draw_text(action, icon_x + icon_size + gap);
++  return image;
++}
+ }  // namespace TwinSnakes
+

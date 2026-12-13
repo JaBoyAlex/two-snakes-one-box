@@ -217,6 +217,8 @@ The controls menu labels face buttons using the detected controller family. **Ga
 
 Built-in Xbox, PlayStation and Nintendo icons replace four standalone face-button textures when those inputs are mapped to standard gamepad face buttons. The game also contains prompts baked into larger textures. The replacements refresh when automatic controller selection switches families or you save an in-game remap.
 
+The idle Codec exit hint shows **Menu** on Xbox or **Options** on PlayStation, with the face button currently assigned to GameCube A. It uses the original hint for a custom Start binding or a binding without a standard face button. Controller prompt packs can supply their own Codec hint.
+
 For additional in-game art, place a matching Dolphin-format prompt texture pack in user/Load/ControllerPrompts/playstation/GGSEA4 or the equivalent xbox, nintendo, gamecube or keyboard folder. Enable **Game Settings → Mods → Dolphin texture packs** and restart with the controller connected. The selected pack takes priority over general textures with the same filenames. Use a pack whose labels match your bindings. Existing Dolphin Dynamic Input Textures packs go in user/Load/DynamicInputTextures/GGSEA4. [Independently distributed PS5 Controller Prompts pack](https://www.moddb.com/games/metal-gear-solid-the-twin-snakes/addons/ggsea4-ps5)
 
 ### Local mods and texture packs
