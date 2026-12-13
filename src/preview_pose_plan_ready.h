@@ -5,17 +5,24 @@
 
 namespace twin_snakes
 {
-// One pose worker waits on this event. The published sequence is the source of truth,
-// since Windows can coalesce two notifications before the worker reads the plan.
+// Plan notifications wake one worker to read the latest published sequence.
+// A replacement stream has its own mapping and can wake both workers.
 class PreviewPosePlanReady
 {
 public:
-  explicit PreviewPosePlanReady(const char* display_mapping)
+  enum class Kind
   {
-    if (display_mapping && *display_mapping)
+    PosePlan,
+    ReplacementStream,
+  };
+
+  explicit PreviewPosePlanReady(const char* mapping, Kind kind = Kind::PosePlan)
+  {
+    if (mapping && *mapping)
     {
-      const auto name = std::string(display_mapping) + "-pose-plan-ready";
-      m_event = CreateEventA(nullptr, FALSE, FALSE, name.c_str());
+      const bool broadcast = kind == Kind::ReplacementStream;
+      const auto name = std::string(mapping) + (broadcast ? "-stream-ready" : "-pose-plan-ready");
+      m_event = CreateEventA(nullptr, broadcast, FALSE, name.c_str());
     }
   }
 
