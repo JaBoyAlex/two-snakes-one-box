@@ -887,8 +887,8 @@ new file mode 100644
 +{
 +  const std::string_view name(room.data(), room.size());
 +  // The first Sniper Wolf fight starts with the jammed radar's standard overlay blend.
-+  if (name == "area06b" || name == "area15a" || name == "area17a" ||
-+      name == "area19a" || name == "area23a")
++  if (name == "area06b" || name == "area08a" || name == "area12b" ||
++      name == "area15a" || name == "area17a" || name == "area19a" || name == "area23a")
 +    return 0x0004ad;
 +  if (name == "area27b")
 +    return 0x00310e;

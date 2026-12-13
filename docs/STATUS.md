@@ -1618,6 +1618,23 @@ Five fixed-camera Windows Play replays used the instrumented RTX 3060 Ti build a
 
 FXAA added a median 0.014 ms to the paired GPU batch spans. The Windows View menu confirmed the respective FXAA settings in the native and FXAA controls. The five runs reached 96–133 present callbacks at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each reported one code-verification mismatch.
 
+### Tank and Ninja temporal preview
+
+The previous renderer's temporal guard classified the Tank fight in `area08a` and the Ninja fight in `area12b` as unsupported. Separate software Vulkan draw traces found a full-viewport textured overlay immediately after the perspective draws in all 45 Tank frames and all 46 Ninja frames sampled. Both use the existing standard HUD blend and leave depth unwritten. The optional preview uses that boundary in both fights to capture the scene and replay the HUD afterward.
+
+At 32:9 on llvmpipe, three FSR 3.1 composites in each fight reached successful presents. All six original 512 × 448 display copies matched their pre-change original-rendering controls byte for byte at the same guest ticks. The compositing pass preserved seeded alpha and depth and reproduced the RGB of the selected composite at every pixel. After a history reset, one Ninja frame carried 229,330 valid motion vectors, including 746 moving at least 0.1 input pixel. The stationary Tank sample with history contained 229,373 valid vectors. A separate Tank steering replay reset history on its first composite. The next two presented composites each had more than 229,000 valid vectors moving at least 0.1 input pixel.
+
+Packaged Windows Play used the saved preview choices on an RTX 3060 Ti with driver 621.47. All four replays accepted steering and reset history on the first eligible frame.
+
+| Fight | Saved mode | Output | Successful composites | HUD draws per composite |
+| --- | --- | ---: | ---: | ---: |
+| Tank | FSR 3.1 | 756 × 324 | 42 | 17 |
+| Tank | DLSS Super Resolution | 1,152 × 324 | 40 | 17 |
+| Ninja | FSR 3.1 | 1,152 × 324 | 45 | 16 |
+| Ninja | DLAA | 756 × 324 | 43 | 16 |
+
+The two Tank runs captured the final 10-bit SDR swapchain from the same successfully presented XFB 16,036 at guest tick 36,899,781,745. The Ninja hardware runs were verified through the frames selected for successful Vulkan presents and the gameplay captures. All four used the original 486 MHz guest clock setting and shut down after 65–76 present callbacks. Each reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
+
 ## Disc 2 temporal preview
 
 The original Windows FSR preview fell back to the original framebuffer throughout the sampled Tower A and pursuit checkpoints on Disc 2. The replay observed zero radar-boundary draws in 69 copies in area17a and 64 in area27b. Diagnostic draw traces located the first HUD draw after world geometry in 18 Tower A and 15 pursuit frames. The two HUDs start with different blend states. The optional renderer now uses the measured first HUD draw for each room.
