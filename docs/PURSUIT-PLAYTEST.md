@@ -1899,3 +1899,26 @@ The pairs matched all 3,029 and 3,026 common original picture checksums, respect
 In a separate pair, both recorders opened their only stream at the same guest tick after the return. All 1,459 shared post-bootstrap packet hashes and all 3,029 common original picture checksums matched. This configuration reached 92.84% post-return game speed with reuse and 93.19% with the locked check. Across the audit and timed replays, every original submitted in order, all 6,071 input polls matched, native shutdown reported zero ordinary interpreter fallback, and Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms.
 
 With both renderers enabled and the speed guard active, the cutscene reached 123.78 hidden submissions/s with reuse and 122.51 with the locked check. The sampled gameplay reached 71.12 and 71.71 submissions/s at 99.27% and 99.54% game speed. Recording stayed active for 1.50 guest seconds in both gameplay samples. During those active periods, reuse reached 85.11% game speed, compared with 82.50% for the locked check. The longest post-return source gap grew from 47.21 to 61.49 ms. In both runs, that gap began at the same stream restart, 6.69 guest seconds after the return. All 3,032 common original picture checksums matched. These are compositor submissions, with no physical display measurement for this trial.
+
+#### Removing first-packet copies at stream restarts
+
+At the previously measured restart 6.69 guest seconds after gameplay resumed, the next original took 47.21 and 61.49 ms with two pose workers. The originals-only replay took 16.75 ms at the same guest tick, and a replay keeping an established recorder active with command-only readers took 15.96 ms. In the two-worker runs the writer published the first packet about 19 ms into the gap. Both workers loaded it about 25–41 ms into the gap.
+
+The current private producer still copied its first frame into the recording file and cloned that file for the writer. A relink carries forward the earlier ownership-transfer changes onto the current Direct3D 11 producer. It moves the first packet and the graphics bootstrap into the writer together. Eligible live shared streams put the command bytes and ordered memory updates in packet zero and keep the FIFO addresses in the bootstrap. Local recordings use the full file with its first frame. A native audit matched four transferred graphics bootstraps and all four corresponding first command packets against their copies, including 25.09 MB of command and update data.
+
+Two opposite-order comparisons used the same producer, two Direct3D 11 feature-level 10.0 workers, the original 486 MHz guest clock and hidden output at 165.003 Hz. The producer timing starts before adding the first frame and ends once the asynchronous writer accepts it. The restart medians cover six to eight post-return starts per run. The 9.99-guest-second gameplay sample is aligned across runs.
+
+| Measurement | Copy first, copy → move | Move first, copy → move |
+| --- | ---: | ---: |
+| Median producer handoff at a post-return start | 7.98 → 0.92 ms | 7.84 → 0.98 ms |
+| Median gap after the first original in a post-return stream | 50.19 → 40.50 ms | 48.21 → 43.84 ms |
+| Post-return game speed | 100.56% → 99.65% | 97.99% → 99.77% |
+| Post-return offscreen submissions/s | 68.63 → 71.99 | 96.00 → 67.79 |
+
+The reverse pair opened its first post-return stream at the same guest tick. The producer handoff fell from 7.34 to 0.88 ms, and the gap before the next original fell from 40.96 to 38.44 ms. The two pairs matched all 3,027 and 3,034 common original picture checksums, respectively. Continuous capture and supplemental draw counts varied across the replays.
+
+Another pair kept producer ownership transfer on and enabled the existing option to move the decoded first packet into each Direct3D 11 worker's recording. Median storage time across 22 bootstraps per mode fell from 4.86 to 1.65 ms, including the work to load the graphics registers. Both modes opened the first post-return stream at the same guest tick. The next original arrived after 41.50 ms with the copy and 35.42 ms with the move. All 3,034 common original picture checksums matched.
+
+During sampled gameplay, the move reached 99.65% game speed and 81.17 offscreen submissions/s. The copy reached 96.59% and 104.77 submissions/s. Recording stayed active for 2.62 and 5.16 guest seconds, respectively, out of the same 9.99-second interval. Both ownership options remain available in the private preview. The comparisons establish lower first-packet costs and leave a repeatable increase in sustained output unverified.
+
+One OpenGL producer replay with both moves enabled reached 125.99 offscreen submissions/s at 98.29% game speed after the cutscene, with 682 additional scene renders in the 9.99-guest-second sample. The largest original-frame gap in that interval was 38.44 ms. This checks the OpenGL producer with the same Direct3D 11 workers on the local RTX 3060 Ti. All replays preserved the original submission order and all 6,071 controller inputs. Native shutdown reported zero ordinary interpreter fallback. Windows audio reported no discontinuities, invalid timestamps or valid gaps over 2 ms.
