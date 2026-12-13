@@ -3,7 +3,8 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <span>
+#include <tuple>
+#include <utility>
 
 namespace ReflexTrace
 {
@@ -16,7 +17,7 @@ struct Driver
   PFN_vkSetLatencyMarkerNV marker{};
   PFN_vkGetLatencyTimingsNV timings{};
   PFN_vkSetLatencySleepModeNV mode{};
-  FrameLatency::Counter last_report{};
+  std::vector<VkLatencyTimingsFrameReportNV> previous_reports;
   unsigned marked_presents{};
   unsigned report_queries{};
   unsigned new_reports{};
@@ -27,6 +28,15 @@ using FrameLatency::Counter;
 unsigned long long Log(Counter value)
 {
   return value;
+}
+
+auto TimingValues(const VkLatencyTimingsFrameReportNV& report)
+{
+  return std::tie(report.renderSubmitStartTimeUs, report.renderSubmitEndTimeUs,
+                  report.presentStartTimeUs, report.presentEndTimeUs, report.gpuRenderStartTimeUs,
+                  report.gpuRenderEndTimeUs, report.inputSampleTimeUs, report.simStartTimeUs,
+                  report.simEndTimeUs, report.driverStartTimeUs, report.driverEndTimeUs,
+                  report.osRenderQueueStartTimeUs, report.osRenderQueueEndTimeUs);
 }
 
 void ReadDriverReports(VkSwapchainKHR swapchain)
@@ -40,20 +50,25 @@ void ReadDriverReports(VkSwapchainKHR swapchain)
       info.timingCount, {VK_STRUCTURE_TYPE_LATENCY_TIMINGS_FRAME_REPORT_NV});
   info.pTimings = reports.data();
   driver.timings(driver.device, swapchain, &info);
-  for (const auto& report : std::span(reports).first(info.timingCount))
+  reports.resize(std::min<std::size_t>(reports.size(), info.timingCount));
+  for (const auto& report : reports)
   {
-    if (report.presentID <= driver.last_report)
+    if (!report.presentID)
       continue;
-    driver.last_report = report.presentID;
+    const auto previous = std::ranges::find(driver.previous_reports, report.presentID,
+                                            &VkLatencyTimingsFrameReportNV::presentID);
+    if (previous != driver.previous_reports.end() && TimingValues(*previous) == TimingValues(report))
+      continue;
     ++driver.new_reports;
-    std::fprintf(stderr, "[reflex driver] id=%llu submit=%llu/%llu present=%llu/%llu gpu=%llu/%llu "
-                         "input=%llu simulation=%llu/%llu driver=%llu/%llu os_queue=%llu/%llu\n",
+    std::fprintf(stderr, "[reflex driver snapshot] id=%llu submit=%llu/%llu present=%llu/%llu "
+                         "gpu=%llu/%llu input=%llu simulation=%llu/%llu driver=%llu/%llu os_queue=%llu/%llu\n",
                  Log(report.presentID), Log(report.renderSubmitStartTimeUs), Log(report.renderSubmitEndTimeUs),
                  Log(report.presentStartTimeUs), Log(report.presentEndTimeUs), Log(report.gpuRenderStartTimeUs),
                  Log(report.gpuRenderEndTimeUs), Log(report.inputSampleTimeUs), Log(report.simStartTimeUs),
                  Log(report.simEndTimeUs), Log(report.driverStartTimeUs), Log(report.driverEndTimeUs),
                  Log(report.osRenderQueueStartTimeUs), Log(report.osRenderQueueEndTimeUs));
   }
+  driver.previous_reports = std::move(reports);
 }
 }
 
@@ -111,6 +126,7 @@ void ConfigureSwapchain(VkSwapchainKHR swapchain)
     return;
   // RecompCore drains its submission worker before replacing a swapchain.
   driver.swapchain = swapchain;
+  driver.previous_reports.clear();
   driver.marked_presents = 0;
   driver.report_queries = 0;
   driver.new_reports = 0;

@@ -14,7 +14,7 @@ HOST = re.compile(
     r"present=(\d+)/(\d+) result=(-?\d+)"
 )
 DRIVER = re.compile(
-    r"\[reflex driver\] id=(\d+) submit=(\d+)/(\d+) present=(\d+)/(\d+) gpu=(\d+)/(\d+)"
+    r"\[reflex driver( snapshot)?\] id=(\d+) submit=(\d+)/(\d+) present=(\d+)/(\d+) gpu=(\d+)/(\d+)"
     r"(?: input=(\d+) simulation=(\d+)/(\d+) driver=(\d+)/(\d+) os_queue=(\d+)/(\d+))?"
 )
 INPUT = re.compile(r"\[reflex input\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+)")
@@ -56,7 +56,8 @@ def record_duration(samples, present_sample, phase, duration):
 def validate(path, windowed, require_driver, samples=None, reversed_intervals=None, *, present_samples=None):
     host_frames = {}
     polls = {}
-    driver_rows = []
+    driver_rows = {}
+    snapshots = set()
     input_rows = {}
     stick_rows = {}
     previous_id = previous_fence = 0
@@ -66,11 +67,23 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     for number, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         if "Validation Error:" in raw or "Validation Warning:" in raw:
             raise ValueError(f"Vulkan validation message on line {number}")
-        if raw.startswith("[reflex driver]"):
+        if raw.startswith(("[reflex driver]", "[reflex driver snapshot]")):
             row = DRIVER.fullmatch(raw)
             if not row:
                 raise ValueError(f"Invalid driver timing on line {number}")
-            driver_rows.append(tuple(int(field or 0) for field in row.groups()))
+            snapshot, frame, *fields = row.groups()
+            frame = int(frame)
+            timestamps = tuple(int(field or 0) for field in fields)
+            if frame in driver_rows:
+                if not snapshot or frame not in snapshots:
+                    raise ValueError(f"Driver frame {frame} has no unique host match")
+                previous = driver_rows[frame]
+                if any(old and new and old != new for old, new in zip(previous, timestamps)):
+                    raise ValueError(f"Driver snapshots disagree for frame {frame}")
+                timestamps = tuple(new or old for old, new in zip(previous, timestamps))
+            driver_rows[frame] = timestamps
+            if snapshot:
+                snapshots.add(frame)
             continue
         if raw.startswith(("[reflex input]", "[reflex stick]")):
             pattern, rows = (STICK, stick_rows) if raw.startswith("[reflex stick]") else (INPUT, input_rows)
@@ -182,10 +195,13 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
                 record_duration(samples, present_sample, present_phase, present_begin - sampled)
 
     driver_ids = set()
-    for (frame, submit_begin, submit_end, present_begin, present_end, gpu_begin, gpu_end,
-         input_time, sim_begin, sim_end, driver_begin, driver_end, queue_begin, queue_end) in driver_rows:
-        if frame not in host_frames or frame in driver_ids:
+    for frame, timestamps in driver_rows.items():
+        if frame not in host_frames:
             raise ValueError(f"Driver frame {frame} has no unique host match")
+        (submit_begin, submit_end, present_begin, present_end, gpu_begin, gpu_end,
+         input_time, sim_begin, sim_end, driver_begin, driver_end, queue_begin, queue_end) = timestamps
+        if frame in snapshots and not all((submit_begin, submit_end, present_begin, present_end)):
+            continue
         if not (0 < submit_begin <= submit_end <= present_begin <= present_end):
             raise ValueError(f"Driver markers are out of order for frame {frame}")
         if gpu_begin and gpu_end and gpu_end < gpu_begin:

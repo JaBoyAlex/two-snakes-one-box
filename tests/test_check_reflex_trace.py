@@ -71,6 +71,34 @@ class ReflexTraceTests(unittest.TestCase):
         self.assertEqual(samples["OS render queue"], [6])
         self.assertEqual(samples["Driver GPU render"], [8])
 
+    def test_driver_snapshots_keep_late_phase_data_for_each_successful_present(self):
+        counts, samples = self.assert_trace([
+            host_row(1, (130, 132)), host_row(2, (230, 232)),
+            host_row(3, (330, 332), -1000001004),
+            host_row(4, (430, 432)), host_row(5, (530, 532)),
+            "[reflex driver snapshot] id=2 submit=210/211 present=212/214 gpu=0/0",
+            "[reflex driver snapshot] id=4 submit=410/411 present=0/0 gpu=0/0",
+            "[reflex driver snapshot] id=5 submit=0/0 present=0/0 gpu=0/0",
+            "[reflex driver snapshot] id=2 submit=0/0 present=0/0 gpu=219/227 "
+            "input=0 simulation=0/0 driver=0/0 os_queue=214/219",
+            "[reflex driver snapshot] id=3 submit=310/311 present=312/314 gpu=319/327",
+            "[reflex driver snapshot] id=4 submit=0/0 present=412/416 gpu=418/427",
+            "[reflex driver snapshot] id=2 submit=210/211 present=212/214 gpu=0/0",
+        ], windowed=True, require_driver=True)
+
+        self.assertEqual(counts, (5, 5, 4, 2))
+        self.assertEqual(samples["Driver present markers"], [2, 4])
+        self.assertEqual(samples["OS render queue"], [5])
+        self.assertEqual(samples["Driver GPU render"], [8, 9])
+
+    def test_driver_snapshots_reject_conflicting_timestamps(self):
+        with self.assertRaisesRegex(ValueError, "Driver snapshots disagree for frame 1"):
+            self.assert_trace([
+                host_row(1, (130, 132)), host_row(2, (230, 232)),
+                "[reflex driver snapshot] id=1 submit=110/111 present=112/114 gpu=119/127",
+                "[reflex driver snapshot] id=1 submit=110/111 present=112/114 gpu=120/128",
+            ], windowed=True, require_driver=False)
+
     def test_counts_reversed_driver_queue_interval_and_keeps_other_timings(self):
         reversed_intervals = Counter()
         counts, samples = self.assert_trace([
