@@ -12,6 +12,7 @@
   "recomplauncher.json",
   ".github/workflows/checks.yml",
   "app/discord_presence.py",
+  "app/dolphin_texture_pack.py",
   "app/discs.py",
   "app/performance_report.py",
   "app/rel_image.py",

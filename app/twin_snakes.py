@@ -17,6 +17,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from discs import DiscError, inspect_iso, validate_pair
 import discord_presence
+import dolphin_texture_pack
 import performance_report
 from rel_image import link_rel_image
 
@@ -95,7 +96,7 @@ def progress(fraction, message):
     print(f'progress {fraction:.3f} {message}', flush=True)
 
 
-def pick_disc(number):
+def pick_file(title, file_filter):
     import ctypes
     from ctypes import wintypes
 
@@ -116,14 +117,19 @@ def pick_disc(number):
     filename = ctypes.create_unicode_buffer(32768)
     dialog = OpenFileName()
     dialog.lStructSize = ctypes.sizeof(dialog)
-    dialog.lpstrFilter = 'GameCube disc images\0*.iso;*.gcm;*.rvz;*.gcz\0\0'
+    dialog.lpstrFilter = file_filter
     dialog.lpstrFile = ctypes.cast(filename, wintypes.LPWSTR)
     dialog.nMaxFile = len(filename)
-    dialog.lpstrTitle = f'Select Twin Snakes — Disc {number}'
+    dialog.lpstrTitle = title
     dialog.Flags = 0x1000 | 0x800 | 0x8  # File/path must exist; preserve cwd.
     if not ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(dialog)):
-        raise SetupError('Disc selection cancelled.', 26)
+        raise SetupError('File selection cancelled.', 26)
     return Path(filename.value)
+
+
+def pick_disc(number):
+    return pick_file(f'Select Twin Snakes — Disc {number}',
+                     'GameCube disc images\0*.iso;*.gcm;*.rvz;*.gcz\0\0')
 
 
 @contextmanager
@@ -687,6 +693,8 @@ def main():
                         help='Open the Windows controller remapping menu')
     action.add_argument('--user-content', action='store_true',
                         help='Open the Windows folder for local textures, mods and game settings')
+    action.add_argument('--import-texture-pack', nargs='?', const='', metavar='ZIP',
+                        help='Import a Dolphin Resource Pack ZIP for the selected installation')
     parser.add_argument('--discord-application-id', metavar='ID')
     parser.add_argument('--discord-presence', choices=['on', 'off'])
     parser.add_argument('--disc1', type=Path)
@@ -702,12 +710,14 @@ def main():
     parser.add_argument('--gui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     configuring_presence = args.discord_application_id is not None or args.discord_presence is not None
-    if (configuring_presence or args.settings or args.user_content) and (args.prepare or args.inspect):
+    import_pack = args.import_texture_pack is not None
+    player_action = args.settings or args.user_content or import_pack
+    if (configuring_presence or player_action) and (args.prepare or args.inspect):
         parser.error('Use player settings separately from disc setup and inspection')
-    if configuring_presence and (args.settings or args.user_content):
+    if configuring_presence and player_action:
         parser.error('Use Discord setup separately from other player settings')
-    if args.temporal_preview and (os.name != 'nt' or args.prepare or args.inspect or args.settings
-                                 or args.user_content or configuring_presence):
+    if args.temporal_preview and (os.name != 'nt' or args.prepare or args.inspect
+                                 or player_action or configuring_presence):
         parser.error('--temporal-preview is available when playing on Windows')
     if args.experimental_rel and not args.prepare:
         parser.error('--experimental-rel requires --prepare')
@@ -718,6 +728,24 @@ def main():
             if configuring_presence:
                 configure_presence(data / 'user/config.ini', client_id=args.discord_application_id,
                                    enabled=None if args.discord_presence is None else args.discord_presence == 'on')
+                return 0
+            if import_pack:
+                if args.import_texture_pack:
+                    pack = Path(args.import_texture_pack)
+                elif os.name == 'nt':
+                    pack = pick_file('Select a Dolphin Resource Pack', 'Dolphin Resource Packs\0*.zip\0\0')
+                else:
+                    raise SetupError('Pass a ZIP path to --import-texture-pack.')
+                try:
+                    name, destination = dolphin_texture_pack.install(pack, data / 'user')
+                except (OSError, dolphin_texture_pack.TexturePackError) as exc:
+                    raise SetupError(str(exc)) from exc
+                message = f'Imported {name} into {destination}.'
+                print(message, flush=True)
+                if not args.import_texture_pack:
+                    import ctypes
+                    message += '\n\nEnable Dolphin texture packs in the profile to use it.'
+                    ctypes.windll.user32.MessageBoxW(None, message, 'Twin Snakes Recomp', 0x40)
                 return 0
             if args.user_content:
                 if os.name != 'nt':
@@ -760,7 +788,7 @@ def main():
         return 20
     except SetupError as exc:
         print(f'Error: {exc}', file=sys.stderr)
-        if args.gui and os.name == 'nt' and exc.code != 26:
+        if (args.gui or args.import_texture_pack == '') and os.name == 'nt' and exc.code != 26:
             import ctypes
             ctypes.windll.user32.MessageBoxW(None, str(exc), 'Twin Snakes Recomp', 0x10)
         return exc.code

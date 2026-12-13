@@ -225,7 +225,7 @@ For additional in-game art, place a matching Dolphin-format prompt texture pack 
 
 ### Local mods and texture packs
 
-Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnakes.exe --user-content** to create and open the local content folders. Add **--data PATH** for another installation, including one managed by RecompLauncher. Extract packs before copying them. All paths in the table start at the installation's user directory.
+Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnakes.exe --user-content** to create and open the local content folders. Add **--data PATH** for another installation, including one managed by RecompLauncher. All paths in the table start at the installation's user directory.
 
 | Format | Location | RecompLauncher setting |
 | --- | --- | --- |
@@ -233,6 +233,8 @@ Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnake
 | Dolphin graphics mods | Load/GraphicMods/GGSEA4. Copy the enabled profile to Config/GraphicMods/GGSEA4.json | **Dolphin graphics mods** |
 | Dolphin Gecko and Action Replay codes | GameSettings/GGSEA4.ini with the corresponding enabled sections | **Dolphin Gecko and Action Replay codes** |
 | ModernGekko native code mods | Mods. Use ModernGekko packages with the .mgm extension | **ModernGekko code mods** |
+
+For Dolphin Resource Pack ZIPs, run **TwinSnakes.exe --import-texture-pack** to open the file picker, or pass the ZIP path after the option. Include **--data PATH** for a RecompLauncher installation. The importer registers a named folder in user/Load/Textures and selects the USA textures or the region-free set. Enable **Dolphin texture packs** in the profile to use the import. Move the imported folder out of user/Load/Textures to remove it. [Dolphin Resource Pack format](https://github.com/dolphin-emu/dolphin/blob/master/docs/ResourcePacks.md)
 
 For block-compressed DDS replacements, the top mip level needs a width and height that are multiples of four.
 
