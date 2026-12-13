@@ -56,7 +56,7 @@ def registered_roots(archive):
         marker = re.fullmatch(r'([A-Z0-9]{3}|[A-Z0-9]{6})\.TXT', parts[-1].upper())
         if marker is None:
             continue
-        region = marker[1]
+        region = REGION_FREE_ID if marker[1] == 'ALL' else marker[1]
         if region in {GAME_ID, REGION_FREE_ID}:
             validate_member(entry, parts)
         root = tuple(part.casefold() for part in parts[:-2])
