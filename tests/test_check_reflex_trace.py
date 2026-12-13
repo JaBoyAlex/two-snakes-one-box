@@ -1,24 +1,39 @@
 from collections import Counter, defaultdict
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_reflex_trace import validate
+from check_reflex_trace import compare_windowed, validate
 
 
-def host_row(frame, present, result=0):
+def host_row(frame, present, result=0, *, guest_tick=None, poll_tick=None):
     stamp = frame * 100
+    guest_tick = stamp if guest_tick is None else guest_tick
+    poll_tick = guest_tick if poll_tick is None else poll_tick
     begin, end = present
     return (
-        f"[reflex host] id={frame} xfb={frame} fence={frame} guest_tick={stamp} "
-        f"poll={frame} poll_tick={stamp} poll_us={stamp} copy_us={stamp + 10} queue_us={stamp + 15} "
+        f"[reflex host] id={frame} xfb={frame} fence={frame} guest_tick={guest_tick} "
+        f"poll={frame} poll_tick={poll_tick} poll_us={stamp} copy_us={stamp + 10} queue_us={stamp + 15} "
         f"submit={stamp + 20}/{stamp + 25} result=0 present={begin}/{end} result={result}"
     )
 
 
 class ReflexTraceTests(unittest.TestCase):
+    def compare(self, control_rows, trial_rows, require_driver=False):
+        with TemporaryDirectory() as directory:
+            control = Path(directory) / "control.log"
+            trial = Path(directory) / "trial.log"
+            control.write_text("\n".join(control_rows), encoding="utf-8")
+            trial.write_text("\n".join(trial_rows), encoding="utf-8")
+            output = StringIO()
+            with redirect_stdout(output):
+                compare_windowed([control, trial], 100, 700, require_driver)
+            return output.getvalue()
+
     def assert_trace(self, rows, windowed, require_driver, reversed_intervals=None):
         samples = defaultdict(list)
         with TemporaryDirectory() as directory:
@@ -92,3 +107,42 @@ class ReflexTraceTests(unittest.TestCase):
         self.assertEqual(samples["Host submit call"], [5, 5])
         self.assertNotIn("Host guest poll to present start", samples)
         self.assertNotIn("Driver GPU render", samples)
+
+    def test_comparison_matches_present_and_interval_anchors(self):
+        output = self.compare([
+            host_row(1, (130, 132)),
+            host_row(2, (230, 232), poll_tick=195),
+            host_row(3, (330, 332), -1000001004),
+            host_row(4, (430, 432)),
+            host_row(5, (530, 532)),
+            host_row(6, (630, 632), guest_tick=500),
+            host_row(7, (730, 732), guest_tick=600),
+            host_row(8, (830, 832), guest_tick=700),
+            "[reflex driver] id=1 submit=110/111 present=112/114 gpu=119/127",
+            "[reflex driver] id=3 submit=310/311 present=312/314 gpu=319/327",
+        ], [
+            host_row(1, (134, 137)),
+            host_row(2, (234, 237), guest_tick=150),
+            host_row(3, (334, 337), guest_tick=200, poll_tick=190),
+            host_row(4, (434, 437), guest_tick=300),
+            host_row(5, (534, 537), guest_tick=400),
+            host_row(6, (634, 637), guest_tick=500),
+            host_row(7, (734, 737), guest_tick=600),
+            host_row(8, (839, 842), guest_tick=700),
+            "[reflex driver] id=1 submit=110/111 present=112/114 gpu=119/129",
+            "[reflex driver] id=4 submit=410/411 present=412/414 gpu=419/429",
+        ], require_driver=True)
+        self.assertIn("5 matched successful present ticks", output)
+        self.assertIn("Host guest poll to present start (4 of 5 matched ticks", output)
+        self.assertIn("Host successful original present spacing (1 of 5 matched ticks", output)
+        self.assertIn("Driver GPU render (1 of 5 matched ticks", output)
+        self.assertIn("Run 2 median 10  p95 10  max 10  paired median delta vs run 1 +2", output)
+
+    def test_driver_required_comparison_rejects_disjoint_reports(self):
+        first, second = host_row(1, (130, 132)), host_row(2, (230, 232))
+        with self.assertRaisesRegex(ValueError, "no driver timing reports on matched guest ticks"):
+            self.compare(
+                [first, second, "[reflex driver] id=1 submit=110/111 present=112/114 gpu=119/127"],
+                [first, second, "[reflex driver] id=2 submit=210/211 present=212/214 gpu=219/227"],
+                require_driver=True,
+            )
