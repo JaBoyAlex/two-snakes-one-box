@@ -1160,6 +1160,16 @@ For the four shared packets, a median 13.73 ms elapsed between starting command 
 
 The instrumented replay preserved all 2,936 originals and 6,071 controller polls, drained all 1,451 packets in its final stream and used zero ordinary interpreter fallback. Windows audio recorded no discontinuity flags and one valid timestamp gap above 2 ms. The six-second post-cutscene sample submitted 100.95 offscreen frames/s at 100.21% original game speed. This diagnostic run started different capture segments than the earlier replay and does not establish a throughput change.
 
+##### Reusing rotation and scale for matching joint bases
+
+The private pose worker can retain two matrix decompositions per joint. The key matches all nine rotation and scale words bit for bit. The worker reads each transform's translation from its current matrix and keeps the existing finite-value, history-age and discontinuity checks. Changing a model's asset or joint count or clearing its pose history also clears the cached decompositions.
+
+A compiled Windows fixture compared 20,007 cached and uncached results bit for bit, including translated matrices, mirrored scales and a rejected singular basis. Four optimized runs over the same synthetic joint track produced matching checksums. The decomposition loop took 6.24–7.07 ms with the previous path and 3.63–3.86 ms with the cache.
+
+A same-binary native pair used the 119.88 Hz offscreen pursuit schedule, an OpenGL producer and one Direct3D 11 pose worker on two i5-11400 cores. The cache reused 1,058,827 of 2,016,606 decompositions, including 187,477 of 383,562 during the cutscene. The replays matched 956 of 1,010 cutscene original pictures at aligned guest ticks. The control encountered 13 cutscene packets with a final texture lookup, and the cache encountered seven. Their median times from starting replay to reaching the final copy were 11.84 and 15.55 ms, respectively. The two runs had no matched final-copy samples at shared guest ticks with identical original pictures.
+
+The control and cache submitted 114.09 and 104.94 offscreen frames/s during the six-second post-cutscene sample at 100.03% and 99.57% original game speed. Each replay preserved all of its originals in order, matched all 6,071 controller polls, drained its final command stream and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuity flags and zero valid timestamp gaps above 2 ms in both. The cache saves decomposition work. A repeatable gain in gameplay or cutscene delivery remains unverified.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
