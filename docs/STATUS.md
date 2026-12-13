@@ -1556,6 +1556,19 @@ The optional Vulkan trace now brackets the final SDR blit and matches it to a su
 
 All four sessions used the original 486 MHz guest clock, closed normally after 83–86 present callbacks and reported zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The 21:9 native and 32:9 FXAA runs each reported one self-modifying-code verification mismatch. The other two reported zero. These draw intervals include Vulkan pipeline waits. Costs on physical older GPUs remain open. [Matched draw timing procedure](BUILDING.md#optional-vulkan-gpu-timestamps)
 
+#### FXAA at larger ultrawide outputs on RTX 3060 Ti
+
+Four Windows Play replays restored the same Tower A checkpoint at 1× internal resolution on the RTX 3060 Ti with driver 621.47. Each native and FXAA pair shared 36 successful present ticks. FXAA ran second at 21:9 and first at 32:9. The 32:9 control waited for a separate interval when the stability worker released the GPU.
+
+| Output | Native draw median | FXAA draw median | Paired increase median | Paired increase p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 2,520 × 1,080 (21:9) | 0.026 ms | 0.100 ms | 0.075 ms | 0.076 ms |
+| 2,304 × 648 (32:9) | 0.015 ms | 0.057 ms | 0.042 ms | 0.043 ms |
+
+The timing replays stayed at the original 486 MHz guest clock with Reflex Off and shut down normally after 106–125 present callbacks. All reported zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Three reported one self-modifying-code verification mismatch each. These measurements cover the final draw on this adapter. Physical older GPU measurements remain open.
+
+A separate pair captured the final 21:9 image from the 10-bit SDR swapchain at XFB 16,441 and guest tick 38,837,447,848. FXAA changed 314,452 RGB pixels. In the central 75% of the picture in each dimension, 525 neighboring pairs had a native luma difference of at least eight levels. Their mean difference fell from 10.47 to 5.04 levels with FXAA.
+
 ### Post-processed Vulkan backbuffer capture
 
 The experimental Vulkan probe can capture the final swapchain image at an exact guest tick. It records the copy before presenting and saves the PNG after the submission fence completes. The original screenshot command continues to sample the guest framebuffer. [Capture instructions](BUILDING.md#optional-vulkan-backbuffer-capture)
