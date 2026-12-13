@@ -265,6 +265,8 @@ Select a GameCube input and choose **Detect input**, or select a new input and c
 
 The **WASD and mouse** preset uses the arrow keys for the D-pad and F for the right trigger. Select the preset again to apply its current defaults to a saved profile.
 
+With **Automatic device** active, set **Game Settings → Controls → Keyboard fallback** to **Classic keyboard** or **WASD and mouse**. Apply the choice on the next Play launch. When a gamepad connects, Automatic uses that gamepad. When it disconnects, Automatic returns to your chosen keyboard layout. Saved custom bindings and Dolphin game profiles take precedence. Standalone players can set `TwinSnakesKeyboardFallbackWASD = True` in the `[Core]` section of `user/Config/Dolphin.ini`.
+
 The Controls dialog uses the face button names of the selected device. Xbox face buttons use the same in-game icons for SDL and XInput mappings. **Game Settings → Controls → Controller button icons** selects the artwork used during play. Standalone players can set prompt_style to auto, xbox, playstation, nintendo or gamecube in user/config.ini.
 
 Built-in Xbox, PlayStation and Nintendo icons replace four standalone face-button textures when those inputs are mapped to standard gamepad face buttons. The game also contains prompts baked into larger textures. The replacements refresh when automatic controller selection switches families or you save an in-game remap.

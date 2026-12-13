@@ -755,6 +755,30 @@
       ]
     },
     {
+      "id": "keyboard_fallback",
+      "label": "Keyboard fallback",
+      "group": "Controls",
+      "in": "window",
+      "help": "Choose the layout Automatic device uses when no gamepad is connected. Applies on the next launch.",
+      "defaults": {
+        "Core/TwinSnakesKeyboardFallbackWASD": "False"
+      },
+      "choices": [
+        {
+          "label": "Classic keyboard",
+          "set": {
+            "Core/TwinSnakesKeyboardFallbackWASD": "False"
+          }
+        },
+        {
+          "label": "WASD and mouse",
+          "set": {
+            "Core/TwinSnakesKeyboardFallbackWASD": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "graphics_mods",
       "label": "Dolphin graphics mods",
       "group": "Mods",

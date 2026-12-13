@@ -1,0 +1,140 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+index e52a3ea..ede1e16 100644
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -56,6 +56,8 @@ bool PrefersLocalPortOne(const Common::IniFile& config)
+   return primary && primary->Get("TwinSnakesOverridePadProfile", &prefer_local) && prefer_local;
+ }
+ 
++static const ciface::Core::DeviceQualifier WIN32_KEYBOARD{"DInput", 0, "Keyboard Mouse"};
++
+ static constexpr std::array<std::string_view, 4> FACE_CONTROLS{
+     "Buttons/A", "Buttons/B", "Buttons/X", "Buttons/Y"};
+ static constexpr std::array<std::string_view, 4> SDL_FACES{
+@@ -98,6 +100,32 @@ std::shared_ptr<ciface::Core::Device> FindGamepad(std::string_view preferred)
+   return first_sdl ? first_sdl : first_xinput;
+ }
+ 
++Common::IniFile::Section MakeKeyboardProfile(bool wasd_and_mouse)
++{
++  GCPad defaults(0);
++  defaults.LoadDefaults(g_controller_interface);
++  Common::IniFile::Section mapping;
++  defaults.SaveConfig(&mapping);
++  mapping.Set("Device", WIN32_KEYBOARD.ToString());
++  if (wasd_and_mouse)
++  {
++    constexpr std::array bindings{
++        std::pair{"Main Stick/Up", "W"}, std::pair{"Main Stick/Down", "S"},
++        std::pair{"Main Stick/Left", "A"}, std::pair{"Main Stick/Right", "D"},
++        std::pair{"Buttons/A", "Click 0"}, std::pair{"Buttons/B", "Click 1"},
++        std::pair{"Buttons/X", "R"}, std::pair{"Buttons/Y", "E"}, std::pair{"Buttons/Z", "TAB"},
++        std::pair{"C-Stick/Up", "Axis Y-"}, std::pair{"C-Stick/Down", "Axis Y+"},
++        std::pair{"C-Stick/Left", "Axis X-"}, std::pair{"C-Stick/Right", "Axis X+"},
++        std::pair{"Triggers/L", "Q"}, std::pair{"Triggers/R", "F"}, std::pair{"D-Pad/Up", "UP"},
++        std::pair{"D-Pad/Down", "DOWN"}, std::pair{"D-Pad/Left", "LEFT"},
++        std::pair{"D-Pad/Right", "RIGHT"},
++    };
++    for (const auto& [control, input] : bindings)
++      mapping.Set(control, std::string{"`"} + input + '`');
++  }
++  return mapping;
++}
++
+ static void UpdateDefaultGamepad(bool reloaded)
+ {
+   if (!s_auto_gamepad_enabled)
+@@ -125,13 +153,26 @@ static void UpdateDefaultGamepad(bool reloaded)
+   const auto device = FindGamepad();
+   if (!device)
+   {
+-    if (reloaded || selected.source == "SDL" || selected.source == "XInput" ||
++    static const Config::Info<bool> keyboard_fallback_wasd{
++        {Config::System::Main, "Core", "TwinSnakesKeyboardFallbackWASD"}, false};
++    const bool wasd_and_mouse =
++        Config::Get(keyboard_fallback_wasd) && g_controller_interface.FindDevice(WIN32_KEYBOARD);
++    if (wasd_and_mouse || reloaded || selected.source == "SDL" || selected.source == "XInput" ||
+         !pad->IsDefaultDeviceConnected())
+     {
+-      pad->SetDefaultDevice(ciface::Core::DeviceQualifier{});
+-      pad->LoadDefaults(g_controller_interface);
++      if (wasd_and_mouse)
++      {
++        auto mapping = MakeKeyboardProfile(true);
++        pad->LoadConfig(&mapping);
++        std::fprintf(stderr, "[input] Using WASD and mouse fallback controls\n");
++      }
++      else
++      {
++        pad->SetDefaultDevice(ciface::Core::DeviceQualifier{});
++        pad->LoadDefaults(g_controller_interface);
++        std::fprintf(stderr, "[input] Using default keyboard controls\n");
++      }
+       pad->UpdateReferences(g_controller_interface);
+-      std::fprintf(stderr, "[input] Using default keyboard controls\n");
+     }
+     return;
+   }
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+index 36f91f9..d6f239f 100644
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -36,6 +36,7 @@ bool IsAutomaticPortOne(const Common::IniFile& config);
+ bool PrefersLocalPortOne(const Common::IniFile& config);
+ std::shared_ptr<ciface::Core::Device> FindGamepad(std::string_view preferred = {});
+ Common::IniFile::Section MakeGamepadProfile(const ciface::Core::Device& device, bool codec_shortcut);
++Common::IniFile::Section MakeKeyboardProfile(bool wasd_and_mouse);
+ std::string_view CanonicalGamepadControl(std::string_view source, std::string_view control);
+ std::string GetControllerFamily(const ciface::Core::DeviceQualifier& device);
+ struct PromptBindings
+diff --git a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+index 15a6c37..47dfcfe 100644
+--- a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
++++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+@@ -16,7 +16,6 @@
+ #include "Common/WindowSystemInfo.h"
+ #include "Core/Config/ConfigManager.h"
+ #include "Core/HW/GCPad.h"
+-#include "Core/HW/GCPadEmu.h"
+ #include "InputCommon/ControllerInterface/ControllerInterface.h"
+ #include "InputCommon/ControllerInterface/MappingCommon.h"
+ #include "InputCommon/InputConfig.h"
+@@ -266,37 +265,7 @@ private:
+     }
+     else if (layout == CLASSIC || layout == MOUSE)
+     {
+-      constexpr const char* keyboard = "DInput/0/Keyboard Mouse";
+-      GCPad defaults(0);
+-      defaults.LoadDefaults(g_controller_interface);
+-      m_mapping = Common::IniFile::Section{};
+-      defaults.SaveConfig(&m_mapping);
+-      m_mapping.Set("Device", std::string(keyboard));
+-      if (layout == MOUSE)
+-      {
+-        const auto bind = [this](const char* control, const char* input) {
+-          m_mapping.Set(control, std::string{"\x60"} + input + "\x60");
+-        };
+-        bind("Main Stick/Up", "W");
+-        bind("Main Stick/Down", "S");
+-        bind("Main Stick/Left", "A");
+-        bind("Main Stick/Right", "D");
+-        bind("Buttons/A", "Click 0");
+-        bind("Buttons/B", "Click 1");
+-        bind("Buttons/X", "R");
+-        bind("Buttons/Y", "E");
+-        bind("Buttons/Z", "TAB");
+-        bind("C-Stick/Up", "Axis Y-");
+-        bind("C-Stick/Down", "Axis Y+");
+-        bind("C-Stick/Left", "Axis X-");
+-        bind("C-Stick/Right", "Axis X+");
+-        bind("Triggers/L", "Q");
+-        bind("Triggers/R", "F");
+-        bind("D-Pad/Up", "UP");
+-        bind("D-Pad/Down", "DOWN");
+-        bind("D-Pad/Left", "LEFT");
+-        bind("D-Pad/Right", "RIGHT");
+-      }
++      m_mapping = Pad::MakeKeyboardProfile(layout == MOUSE);
+     }
+     else if (layout == GAMEPAD)
+     {
