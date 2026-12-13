@@ -1084,6 +1084,14 @@ A repeat with the window visible and Windows Graphics Capture disabled submitted
 
 The captured replay preserved all 2,998 original submissions, and the repeat preserved all 3,005. Both workers retired every published packet in the final stream, 1,505 in the captured run and 1,512 in the repeat. Each replay matched all 6,071 controller polls, recorded no Windows audio discontinuities or valid timestamp gaps over 2 ms, and shut down with zero ordinary interpreter fallback. Both used the original game clock. These checks cover post-cutscene gameplay on the local monitor. Longer visible gameplay, real-time cutscene pacing and representative older hardware remain open.
 
+#### Clearing only the written pages of the recorder shadow
+
+The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
+
+Two Windows replays used Direct3D 11, one pose worker, two i5-11400 cores and a hidden 119.88 Hz compositor. Each used two full clears and three sparse clears. Each sparse sequence zeroed 16.58 MiB across the three starts, compared with 96 MiB for three full clears. In the audit run, all bytes in each 32 MiB shadow were zero before the next capture. With the audit disabled, the three sparse clears took 0.147–0.223 ms. The two full clears in that run took 0.879 and 1.216 ms at different stream starts.
+
+The audit preserved all 2,995 original submissions and matched all 2,834 original picture checksums at shared guest ticks against the earlier full-clear Direct3D 11 replay. The repeat preserved all 2,994 originals and matched all 2,823 shared picture checksums. Each comparison included 930 matching cutscene pictures. Both runs matched all 6,071 inputs, drained the final command stream and shut down with no ordinary interpreter fallback or Windows loopback audio discontinuities. The repeat reached 97.59% original game speed in the four-second cutscene slowdown and submitted eight supplemental renders there. This series measures restart work and leaves sustained cutscene rendering performance open.
+
 #### Measuring pursuit graphics recording without pose rendering
 
 The two-core Direct3D 11 test kept the normal recorder, 16-slot command ring, original framebuffer capture and hidden 119.88 Hz compositor. A lightweight reader checked each packet header and retired its slot without replaying graphics commands or creating a renderer. Both capture-only runs checked all three stream lifetimes. The first restored the checkpoint as soon as the reader was ready. The repeat waited for at least 240 presents before restoring, matching the warmup condition used for the full-pipeline run. The original-frame-only reference used the same producer with publication timing disabled.
