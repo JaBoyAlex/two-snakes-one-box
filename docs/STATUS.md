@@ -1752,6 +1752,24 @@ After adding packed 10-bit capture, an 8-bit llvmpipe FSR repeat at the same tic
 
 The RTX 3060 Ti selected a packed 10-bit SDR swapchain. Windows Play captured the same Heliport XFB at guest tick 148,605,477,184 with FXAA, FSR 3.1, DLSS Super Resolution and DLAA. All four 1,152 × 324 captures contained nonblack pixels along the full height of both outer columns. Each temporal mode presented its HUD composite on the captured frame. The four runs shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
 
+### Matched pursuit backbuffer sequence
+
+A single Windows Play session can now capture several exact guest ticks from the final Vulkan backbuffer. The previous probe completed the pursuit replay with zero PNGs when given the sequence settings. The updated probe saved five 1,152 × 324 PNGs in each of three 32:9 replays on llvmpipe. The FSR 3.1, FXAA and FSR forced-reset captures shared the same five guest ticks and framebuffer IDs. Each PNG matched a successful present.
+
+| Frame | Framebuffer ID | FSR reset | RGB pixels changed against the FSR forced-reset control |
+| --- | ---: | ---: | ---: |
+| First sampled frame after restoring the checkpoint | 92,732 | 1 | 0 |
+| First frame at the camera cut | 92,811 | 1 | 0 |
+| First frame after the cut | 92,815 | 0 | 235,658 |
+| Second frame after the cut | 92,819 | 0 | 256,577 |
+| Third frame after the cut | 92,823 | 0 | 270,783 |
+
+The FSR HUD replay drew 14–15 indexed overlays. The sampled life fill stayed at columns 16–87 and the alert region at columns 1017–1115 in all five frames. The weighted mean absolute RGB change between consecutive frames in the sampled world region was 1.62–1.88 levels over the three intervals after the cut. The previous single-image settings still captured framebuffer 92,815, which matched its sequence PNG pixel for pixel. A list with a duplicated tick produced zero PNGs and a configuration diagnostic.
+
+The six software Vulkan replays ran at the original 486 MHz guest clock and shut down with native dispatch, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. They reported two code-verification mismatches in total. The sequence captures used synchronous readback. The matched RTX sequence remains open while stability testing uses the card. [Capture instructions](BUILDING.md#optional-vulkan-backbuffer-capture)
+
+The 146 source tests, RecompLauncher schema and 261-file publication check passed. The local Windows stages verified 10,387 standard and 10,393 optional files. The dry-run merge against stability commit `8cd80f9` passed 148 tests and applied 136 pinned renderer patches plus four Vulkan overlays.
+
 ## December 12 Ocelot temporal preview
 
 The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.
