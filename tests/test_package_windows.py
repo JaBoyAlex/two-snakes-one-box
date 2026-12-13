@@ -180,6 +180,50 @@ class PackageWindowsTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, 'Private'):
                     check_package_tree(root, runtime=True)
 
+    def test_temporal_preview_only_adds_available_provider_choices_to_local_stages(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'local-probe'
+            stage = root / 'stage'
+            (source / 'licenses').mkdir(parents=True)
+            stage.mkdir()
+            project_manifest = Path(package_windows.ROOT / 'recomplauncher.json')
+            manifest = stage / project_manifest.name
+            manifest.write_bytes(project_manifest.read_bytes())
+            for name in package_windows.LOCAL_FSR_FILES:
+                (source / name).write_text(name, encoding='ascii')
+            files = package_windows.local_temporal_files(source)
+            package_windows.stage_local_temporal_preview(source, stage, files)
+            settings = json.loads(manifest.read_text(encoding='utf-8'))['settings']
+            preview, = [setting for setting in settings if setting['id'] == 'temporal_mode']
+            self.assertEqual(preview['defaults'], {'temporal_mode': 'native'})
+            self.assertEqual([choice['set']['temporal_mode'] for choice in preview['choices']], ['native', 'fsr'])
+            check_package_tree(stage, local_temporal_files=files)
+            with self.assertRaisesRegex(SystemExit, 'Private file in package input'):
+                check_package_tree(stage)
+
+            (source / 'tsb-dlss-probe.dll').touch()
+            with self.assertRaisesRegex(SystemExit, 'Missing local temporal preview input'):
+                package_windows.local_temporal_files(source)
+            for name in package_windows.LOCAL_DLSS_FILES:
+                (source / name).write_text(name, encoding='ascii')
+            manifest.write_bytes(project_manifest.read_bytes())
+            files = package_windows.local_temporal_files(source)
+            package_windows.stage_local_temporal_preview(source, stage, files)
+            preview, = [setting for setting in json.loads(manifest.read_text(encoding='utf-8'))['settings']
+                        if setting['id'] == 'temporal_mode']
+            self.assertEqual([choice['set']['temporal_mode'] for choice in preview['choices']],
+                             ['native', 'fsr', 'dlss', 'dlaa'])
+            for name in files:
+                self.assertEqual((stage / 'runtime' / name).read_text(encoding='ascii'), name)
+            self.assertNotIn('temporal_mode', project_manifest.read_text(encoding='utf-8'))
+
+        with patch.object(sys, 'argv', ['package_windows.py', '--tools', 'tools',
+                                        '--local-temporal-runtime', 'probe']), \
+             self.assertRaises(SystemExit) as error, patch('sys.stderr'):
+            package_windows.main()
+        self.assertEqual(error.exception.code, 2)
+
     def test_checks_runtime_paths_again_in_the_package(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

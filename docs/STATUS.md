@@ -1676,6 +1676,12 @@ The 32:9 Raven replay on the RTX 3060 Ti began with no saved `CPUThread` value. 
 
 A separate ordinary Windows Play process reused the Heliport profile's saved threading setting. Its boot log confirmed separate threads, and it accepted steering and completed 44 present callbacks on llvmpipe. The three llvmpipe runs reported zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch each.
 
+### Saved temporal preview choices in RecompLauncher
+
+A local Windows stage with the FSR and NVIDIA providers displayed **Native**, **FSR 3.1**, **DLSS Super Resolution**, and **DLAA** in RecompLauncher 0.90 Beta 68 under **Game Settings → Video**. Selecting each option saved the corresponding value in the profile. The stage-only packager lists the options supported by the supplied local files. The standard Windows package keeps the existing manifest and contains none of the preview binaries.
+
+The staged Windows Play command opened the saved Heliport profile at 21:9 with the regular Play arguments. On llvmpipe, FSR 3.1 accepted steering and produced 29 successful upscaled presents in a 45-present sample. DLSS and DLAA detected the unsupported adapter and used original rendering for all 41 and 43 sampled presents, respectively. The Native selection used the standard runner for 42 presents. A standard package with a saved DLSS setting logged that its provider was unavailable and used the standard runner for 43 presents. All five sessions accepted steering, retained the FXAA choice, used the original 486 MHz guest clock, and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. RTX rendering through the saved-choice entry point still needs a separate hardware run. [Windows Play settings](BUILDING.md#starting-a-temporal-preview-from-windows-play)
+
 ### Temporal fallback on software Vulkan
 
 A Tower A audit deliberately rejected the third scene after FSR had already dispatched. Vulkan presented the original 512 × 448 framebuffer. Its 917,504 bytes matched the original image retained by the accepted replay at the same guest tick. It still differed from the FSR-disabled reference by six one-level RGB values. The next accepted composite reset history. Delaying FSR admission until that same guest tick matched the original reference across all three samples. Two native-output controls also agreed with each other on a later image that differed from the earlier native repeat by 21 one-level RGB values. Exact parity across repeats remains open.

@@ -672,6 +672,42 @@ class PrepareTests(unittest.TestCase):
                 self.assertEqual((self.root / 'prepared.needs-repair.json').read_bytes(), original_record)
                 damaged.write_bytes(original)
 
+    def test_play_applies_saved_temporal_mode_or_falls_back(self):
+        data = self.root
+        self.write_extraction(data / 'disc1')
+        (data / 'disc1.dll').write_bytes(b'linked output')
+        (data / 'link.complete').touch()
+        twin_snakes.atomic_json(data / 'prepared.json', {'discs': [
+            {'root': 'disc1', 'dol': 'disc1/sys/main.dol', 'module': 'disc1.dll',
+             'metadata': {'dol_sha256': self.disc.dol_sha256}},
+        ]})
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
+                               automation_dir=None, temporal_preview=None)
+        with (patch.object(twin_snakes, 'run') as run,
+              patch.object(twin_snakes.sys, 'platform', 'win32')):
+            config = data / 'user/config.ini'
+            config.parent.mkdir()
+            config.write_text('backend=Vulkan\ntemporal_mode=dlss\n', encoding='ascii')
+            log = io.StringIO()
+            twin_snakes.play(args, data, data, log)
+            self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-run')
+            self.assertIn('unavailable in this installation', log.getvalue())
+
+            for name in ('moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll',
+                         'tsb-dlss-probe.dll', 'nvngx_dlss.dll'):
+                (data / name).touch()
+            for mode in ('fsr', 'dlss', 'dlaa'):
+                config.write_text(f'backend=Vulkan\ntemporal_mode={mode}\n', encoding='ascii')
+                twin_snakes.play(args, data, data, io.StringIO())
+                self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-fsr-probe')
+                self.assertEqual(run.call_args.kwargs['env']['TWIN_SNAKES_TEMPORAL_MODE'], mode)
+
+            config.write_text('backend=D3D\ntemporal_mode=fsr\n', encoding='ascii')
+            twin_snakes.play(args, data, data, log)
+            self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-run')
+            self.assertNotIn('--graphics', run.call_args.args[0])
+            self.assertIn('requires Vulkan', log.getvalue())
+
     def test_damaged_prepared_record_reopens_setup(self):
         prepared = self.root / 'prepared.json'
         repair = self.root / 'prepared.needs-repair.json'

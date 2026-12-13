@@ -21,10 +21,15 @@ PRIVATE_SUFFIXES = {
 EXPERIMENTAL_RUNTIME_FILES = {
     'moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll', 'tsb-dlss-probe.dll', 'nvngx_dlss.dll',
 }
+LOCAL_FSR_FILES = (
+    'moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll', 'licenses/FidelityFX-SDK-LICENSE.txt',
+)
+LOCAL_DLSS_FILES = ('tsb-dlss-probe.dll', 'nvngx_dlss.dll', 'licenses/NVIDIA-RTX-SDK-LICENSE.txt')
 D3D_GENERIC_SHADER = re.compile(r'D3D-(?:(sm4[01])-)?(uber-vs|uber-ps|gs)-[0-9A-F]{6,8}\.cache')
 
 
-def check_package_tree(root, *, runtime=False):
+def check_package_tree(root, *, runtime=False, local_temporal_files=()):
+    local_runtime_paths = {('runtime/' + name).casefold() for name in local_temporal_files}
     for path in root.rglob('*'):
         relative = path.relative_to(root)
         in_runtime = runtime or relative.parts[0].casefold() == 'runtime'
@@ -33,8 +38,43 @@ def check_package_tree(root, *, runtime=False):
             raise SystemExit(f'Private path in package input: {relative.as_posix()}')
         if path.is_file() and (path.suffix.casefold() in PRIVATE_SUFFIXES
                                or path.name.casefold().endswith('_recomp.dll')
-                               or path.name.casefold() in EXPERIMENTAL_RUNTIME_FILES):
+                               or (path.name.casefold() in EXPERIMENTAL_RUNTIME_FILES
+                                   and relative.as_posix().casefold() not in local_runtime_paths)):
             raise SystemExit(f'Private file in package input: {relative.as_posix()}')
+
+
+def local_temporal_files(source):
+    files = LOCAL_FSR_FILES
+    if any((source / name).exists() for name in LOCAL_DLSS_FILES):
+        files += LOCAL_DLSS_FILES
+    for name in files:
+        if not (source / name).is_file():
+            raise SystemExit(f'Missing local temporal preview input: {name}')
+    return files
+
+
+def stage_local_temporal_preview(source, stage, files):
+    for name in files:
+        destination = stage / 'runtime' / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / name, destination)
+    manifest = stage / 'recomplauncher.json'
+    config = json.loads(manifest.read_text(encoding='utf-8'))
+    modes = {'native': 'Native', 'fsr': 'FSR 3.1'}
+    if 'tsb-dlss-probe.dll' in files:
+        modes.update(dlss='DLSS Super Resolution', dlaa='DLAA')
+    setting = {
+        'id': 'temporal_mode',
+        'label': 'Temporal rendering preview',
+        'group': 'Video',
+        'help': 'Uses Vulkan in supported scenes. Other frames use normal rendering and the selected '
+                'anti-aliasing. Restart Play to apply.',
+        'defaults': {'temporal_mode': 'native'},
+        'choices': [{'label': label, 'set': {'temporal_mode': mode}} for mode, label in modes.items()],
+    }
+    index = next(index for index, item in enumerate(config['settings']) if item['id'] == 'anti_aliasing')
+    config['settings'].insert(index + 1, setting)
+    manifest.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
 def copy_game_runtime(runtime, destination, builds):
@@ -111,6 +151,8 @@ def main():
                         help='Bundle the public Application ID registered for this game')
     parser.add_argument('--stage-only', action='store_true',
                         help='Prepare a local RecompLauncher build folder without creating an archive')
+    parser.add_argument('--local-temporal-runtime', type=Path,
+                        help='Add an already built Vulkan temporal preview to a stage-only build')
     parser.add_argument('--seed-d3d-shaders', action='store_true',
                         help='Generate generic Direct3D 11 shaders on this Windows build machine')
     args = parser.parse_args()
@@ -118,6 +160,11 @@ def main():
         parser.error('--version must be a version such as 0.1.0-dev')
     if args.discord_application_id is not None and not re.fullmatch(r'[1-9][0-9]{16,19}', args.discord_application_id):
         parser.error('--discord-application-id must be the numeric ID from the Discord Developer Portal')
+    temporal_files = ()
+    if args.local_temporal_runtime is not None:
+        if not args.stage_only:
+            parser.error('--local-temporal-runtime requires --stage-only')
+        temporal_files = local_temporal_files(args.local_temporal_runtime)
     vc_runtime = args.vc_runtime_dir
     if vc_runtime is None and os.environ.get('VCToolsRedistDir'):
         vc_runtime = Path(os.environ['VCToolsRedistDir']) / 'x64/Microsoft.VC143.CRT'
@@ -155,6 +202,8 @@ def main():
     copy_game_runtime(args.runtime, stage / 'runtime', builds)
     for name in VC_FILES:
         shutil.copy2(vc_runtime / name, stage / 'runtime' / name)
+    if temporal_files:
+        stage_local_temporal_preview(args.local_temporal_runtime, stage, temporal_files)
     if args.seed_d3d_shaders:
         generate_d3d_shader_seed(stage / 'runtime')
     shutil.copytree(args.tools / 'python', stage / 'python')
@@ -174,7 +223,9 @@ def main():
     # Run the entry points before recording the files in the assembled package.
     subprocess.run([str(stage / 'TwinSnakes.exe'), '--help'], check=True)
     subprocess.run([str(stage / 'runtime/moderngekko-run.exe'), '--help'], check=True)
-    check_package_tree(stage)
+    if temporal_files:
+        subprocess.run([str(stage / 'runtime/moderngekko-fsr-probe.exe'), '--help'], check=True)
+    check_package_tree(stage, local_temporal_files=temporal_files)
     manifest = {}
     for path in sorted(stage.rglob('*')):
         if path.is_file():

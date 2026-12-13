@@ -591,6 +591,19 @@ def play(args, runtime, data, log):
     config_text = config.read_text(encoding='utf-8-sig', errors='replace')
     player_settings = read_player_settings(config_text)
     preview = getattr(args, 'temporal_preview', None)
+    if preview is None and sys.platform == 'win32':
+        requested = player_settings.get('temporal_mode', '').lower()
+        if requested in {'fsr', 'dlss', 'dlaa'}:
+            required = ['moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll']
+            if requested in {'dlss', 'dlaa'}:
+                required += ['tsb-dlss-probe.dll', 'nvngx_dlss.dll']
+            if player_settings.get('backend', 'Vulkan').lower() != 'vulkan':
+                log.write(f'Temporal preview {requested} requires Vulkan. Using original rendering.\n')
+            elif all((runtime / name).is_file() for name in required):
+                preview = requested
+            else:
+                log.write(f'Temporal preview {requested} is unavailable in this installation. '
+                          'Using original rendering.\n')
     runner = tool(runtime, 'moderngekko-fsr-probe' if preview else 'moderngekko-run')
     command = [runner, '--game', data / entry['root'],
                '--module', data / entry['module'], '--user-dir', user,
