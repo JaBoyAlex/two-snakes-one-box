@@ -1768,10 +1768,10 @@ new file mode 100644
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.h b/Source/Core/VideoCommon/GpuHud.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4be8feb209cd43cc7195e5cc7a4272c3f29cdd33
+index 0000000..6578453
 --- /dev/null
 +++ b/Source/Core/VideoCommon/GpuHud.h
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,31 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#pragma once
@@ -1800,7 +1800,8 @@ index 0000000000000000000000000000000000000000..4be8feb209cd43cc7195e5cc7a4272c3
 +void BeginGxFeedbackBindings();
 +void TrackGxFeedbackBinding(unsigned slot, const TCacheEntry& bound);
 +void SetGxFeedbackBindings(bool auxiliary);
-+void InvalidateAuxiliaryScene(const char* reason);
++void InvalidateModifiedFeedback(const TCacheEntry& entry);
++void InvalidateAuxiliaryScene(const char* reason, bool require_mirroring = true);
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.inc b/Source/Core/VideoCommon/GpuHud.inc
 new file mode 100644
@@ -2202,9 +2203,10 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
    if (m_onscreen_ui)
 diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoCommon/TemporalCapture.inc
 new file mode 100644
+index 0000000..6759b98
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,527 @@
+@@ -0,0 +1,538 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2507,10 +2509,21 @@ new file mode 100644
 +  }
 +}
 +
-+void InvalidateAuxiliaryScene(const char* reason)
++void InvalidateModifiedFeedback(const TCacheEntry& entry)
++{
++  const auto* scene = JitterScene::active.get();
++  if (scene && std::ranges::any_of(scene->feedback, [&](const auto& mirrored) {
++        return mirrored.original.get() == &entry;
++      }))
++  {
++    InvalidateAuxiliaryScene("graphics mod changed mirrored feedback material");
++  }
++}
++
++void InvalidateAuxiliaryScene(const char* reason, bool require_mirroring)
 +{
 +  if (!IsolatedJitterRequested() || !Episode::Guard() || !Episode::admission.admitted ||
-+      !probe.mirror_scene || probe.invalidated)
++      (require_mirroring && !probe.mirror_scene) || probe.invalidated)
 +    return;
 +  probe.invalidated = true;
 +  std::fprintf(stderr, "[isolated scene] rejected source=%u reason=%s\n", Episode::episode.sequence,
@@ -2663,7 +2676,7 @@ new file mode 100644
 +      auto* scene = JitterScene::active.get();
 +      const auto format = copy.tp_realFormat();
 +      const bool feedback = scene && !probe.boundary && !copy.clear && !copy.half_scale &&
-+                            !g_ActiveConfig.bGraphicMods && bpmem.copyTexSrcXY.x == 0 &&
++                            bpmem.copyTexSrcXY.x == 0 &&
 +                            bpmem.copyTexSrcXY.y == 0 && static_cast<int>(bpmem.copyTexSrcWH.x) + 1 == native.GetWidth() &&
 +                            static_cast<int>(bpmem.copyTexSrcWH.y) + 1 == native.GetHeight() &&
 +                            (format == EFBCopyFormat::RGBA8 || format == EFBCopyFormat::RGB565);
@@ -2733,6 +2746,7 @@ new file mode 100644
 +}
 +}
 diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+index 116b9e3..4102d05 100644
 --- a/Source/Core/VideoCommon/TextureCacheBase.cpp
 +++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
 @@ -2,6 +2,12 @@
@@ -2748,7 +2762,7 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
  
  #include <algorithm>
  #include <chrono>
-@@ -1074,12 +1080,14 @@
+@@ -1101,12 +1107,14 @@ void TextureCacheBase::BindTextures(BitSet32 used_textures,
  {
    auto& system = Core::System::GetInstance();
    auto& pixel_shader_manager = system.GetPixelShaderManager();
@@ -2763,7 +2777,16 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
        pixel_shader_manager.SetTexDims(i, tentry->native_width, tentry->native_height);
  
        auto& state = samplers[i];
-@@ -2895,57 +2903,111 @@
+@@ -2386,6 +2394,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(
+             action->AfterEFB(&efb);
+             if (efb.material)
+             {
++              // The auxiliary copy was encoded before the graphics mod applied its material.
++              TemporalCapture::InvalidateModifiedFeedback(*entry);
+               ApplyMaterialToCacheEntry(*efb.material, entry.get());
+             }
+           }
+@@ -2925,57 +2935,111 @@ bool TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
        is_depth_copy ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
                        g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
  
@@ -3413,3 +3436,38 @@ new file mode 100644
 +  ++frame_index;
 +}
 +}
+diff --git a/Source/Core/VideoCommon/VertexShaderManager.cpp b/Source/Core/VideoCommon/VertexShaderManager.cpp
+index 6d69803..4bb96d4 100644
+--- a/Source/Core/VideoCommon/VertexShaderManager.cpp
++++ b/Source/Core/VideoCommon/VertexShaderManager.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "VideoCommon/VertexShaderManager.h"
+ 
++#include "GpuHud.h"
++
+ #include <array>
+ #include <cmath>
+ #include <cstring>
+@@ -418,6 +420,7 @@ void VertexShaderManager::SetConstants(std::span<const std::string> textures,
+     m_projection_graphics_mod_change = !projection_actions.empty();
+ 
+     auto corrected_matrix = LoadProjectionMatrix();
++    const auto guest_projection = corrected_matrix.data;
+ 
+     GraphicsModActionData::Projection projection{&corrected_matrix};
+     for (const auto& action : projection_actions)
+@@ -425,6 +428,13 @@ void VertexShaderManager::SetConstants(std::span<const std::string> textures,
+       action->OnProjection(&projection);
+     }
+ 
++    // Motion and jitter are calibrated from the guest's perspective projection.
++    if (xfmem.projection.type == ProjectionType::Perspective && !projection_actions.empty() &&
++        corrected_matrix.data != guest_projection)
++    {
++      TemporalCapture::InvalidateAuxiliaryScene("graphics mod changed perspective projection", false);
++    }
++
+     memcpy(constants.projection.data(), corrected_matrix.data.data(), 4 * sizeof(float4));
+     dirty = true;
+   }

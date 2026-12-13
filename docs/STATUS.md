@@ -1453,6 +1453,26 @@ The first accepted composite after each pause reset provider history and reporte
 
 A separate 21:9 software Vulkan replay loaded the Tower A gameplay checkpoint while the map was still open. The first display copy after the second load was admitted to FSR with a history reset and zero paired motion geometry. It went on to show 50 gameplay composites after the load. The session completed 128 presents with zero ordinary interpreter fallback steps, zero self-modifying-code verification mismatches and zero Vulkan validation warnings or errors.
 
+### Dolphin graphics mods with temporal upscaling
+
+Enabling Dolphin graphics mods previously stopped the Vulkan preview from dispatching FSR in Tower A. On the 21:9 software Vulkan control, Windows Play presented 43 original pictures with the mod disabled in its profile and 45 with the HUD mod enabled. Both runs issued zero FSR dispatches. The rebuilt preview mirrors compatible framebuffer copies using the game's resolved graphics-mod settings. It presents the original picture if a mod changes the perspective projection, changes the material on a mirrored copy, or prevents a required copy.
+
+| Tower A profile | Preview and output | Composed pictures presented | Original pictures presented | Provider dispatches |
+| --- | --- | ---: | ---: | ---: |
+| Graphics mods enabled globally, profile mod disabled | FSR 3.1, software Vulkan, 21:9 | 42 | 0 | 43 |
+| HUD label hidden | FSR 3.1, software Vulkan, 21:9 | 42 | 0 | 43 |
+| Replacement HUD texture | FSR 3.1, software Vulkan, 21:9 | 42 | 0 | 43 |
+| HUD label hidden | DLSS Super Resolution, RTX 3060 Ti, 32:9 | 59 | 0 | 59 |
+| Graphics mods enabled globally, profile mod disabled | DLAA, RTX 3060 Ti, 21:9 | 62 | 0 | 62 |
+| Framebuffer copy scaled 2× | FSR 3.1, RTX 3060 Ti, 21:9 | 70 | 0 | 70 |
+| Perspective projection scaled | FSR 3.1, RTX 3060 Ti, 21:9 | 0 | 77 | 0 |
+| Framebuffer copy material changed | FSR 3.1, RTX 3060 Ti, 21:9 | 0 | 63 | 0 |
+| Required framebuffer copy skipped | FSR 3.1, RTX 3060 Ti, 21:9 | 0 | 59 | 0 |
+
+The table counts successful Vulkan presents and provider dispatches in the measured gameplay intervals. The software runs logged one provisional dispatch apiece beyond the sampled successful presents. At two matching guest ticks, hiding the green JAMMING label changed exactly 2,138 RGB pixels per capture. All changes fell inside its 180 × 13 pixel rectangle. A separate Dolphin-format PNG replacement put 796 magenta pixels inside that same rectangle in each capture with FSR active.
+
+All runs used the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The RTX runs used driver 621.47. Individual sessions recorded zero or one self-modifying-code verification mismatch. Coverage is limited to the tested Tower A fixtures.
+
 ### Uninterrupted Dock-to-Heliport temporal playback
 
 Windows Play restored one Dock checkpoint per mode on the RTX 3060 Ti, then replayed 4,049 controller fields at the original 486 MHz guest clock. FSR and DLSS reached the elevator cinematic, Heliport and the later cinematic at identical guest ticks. Each of those stage changes occurred about three guest fields later in the DLAA run.
