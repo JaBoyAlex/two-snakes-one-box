@@ -1605,4 +1605,12 @@ The 165 Hz monitor capture confirmed distinct supplemental renders with the upda
 
 A source follow-up checks unchanged graphics-register writes before acquiring the rendering managers. The visible OpenGL diagnostic pair matched 3,029 original picture checksums and reduced median BP handling from 1.107 to 0.941 ms over 284 matched intervals. The dev.511 archive predates this source change. [Graphics FIFO measurements](PURSUIT-PLAYTEST.md#measuring-graphics-command-cost-inside-the-fifo)
 
+Three visible OpenGL probes traced the indexed transforms behind the same FIFO slowdown. Each recorded 1,013,574 loads in the matched post-cutscene window. A split sample assigned 60.7% of measured time to flushing pending draws and 10.0% to transform invalidation. Texture lookup and sampler preparation took the largest measured share inside 867 sampled pending draws. All three probes matched 3,029 shared original pictures and all 6,071 controller polls, with zero ordinary interpreter fallback and zero Windows audio discontinuities. [Draw measurements](PURSUIT-PLAYTEST.md#finding-the-draw-work-behind-indexed-transforms)
+
+## Merged Windows runtime with Vulkan startup fixes
+
+The native build from `496fabd` combined the controller-aware Codec hints, prerecorded-movie framing, unchanged-register optimization and Vulkan startup fixes. The build verified 40 pinned checkouts and 146 patched source files. The optional FSR and Reflex overlays applied to that base and retained one Win32 instance-handle fix in the resulting swapchain source.
+
+Windows Play ran that exact runner on software Vulkan with the validation layer enabled. At 32:9 and the original 486 MHz guest clock, the 1,152 by 324 window reached 507 presents and shut down normally with 23,397,381 native dispatches, zero ordinary interpreter fallback and zero Vulkan validation messages. All 15 matched decoded frames kept the 422 by 232 movie picture. Ten matched frames had full luma correlation against the reference captures, and all nine paired subtitle masks matched. The RTX 3060 Ti ran the same binary through 336 presents at that window size before the activity guard stopped the replay when another graphics test started. Full hardware replay and testing the next installer archive remain open.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
