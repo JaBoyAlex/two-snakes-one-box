@@ -2369,6 +2369,10 @@ With extra rendering disabled, both OpenGL and Direct3D 11 showed recurring pre-
 
 The pursuit preview now uses the current BP write and XF dirty-range fixes in its producer. In the reverse-order comparison, game-process CPU per guest second fell 3.9% in the cutscene and 7.6% after the return. The post-return sample reached 97.56% original speed and 70.09 hidden submissions/s. The longest cutscene gap grew from 79.81 to 100.27 ms, and the room-return marker shifted 34 guest video fields in that run. The pairs matched all 5,935 common original picture checksums. [Updated producer measurements](PURSUIT-PLAYTEST.md#applying-the-current-register-and-transform-fixes-to-the-preview)
 
+The 34-field room-return variation accumulated at the opening cutscene hold. The same long hold occurred in an older originals-only replay. The rebuilt replay and its reference matched all 2,701 original pictures by sequence from the first capture to their shared endpoint. [Transition timing](PURSUIT-PLAYTEST.md#locating-the-variation-in-pursuit-room-return-timing)
+
+The rebuilt preview's fullscreen sample on the primary 165.003 Hz display delivered 53.82 distinct picture changes/s while its speed guard held all extra renders. With the recorder and workers disabled, fullscreen gameplay ran at 88.44% of original speed with Windows Graphics Capture and 93.84% with display capture disabled. The native source recovered after the windows hid. [Fullscreen measurements](PURSUIT-PLAYTEST.md#measuring-the-rebuilt-preview-on-the-primary-display)
+
 ### OpenGL partial staging uploads
 
 A persistent upload rectangle with a nonzero left offset could request a flush past the end of its mapping when the rectangle reached the last row. The corrected upload counts full row strides between rows and stops at the right edge of the final row. Empty rectangles return before any OpenGL call. Uploads also use the requested destination mip level. [OpenGL mapped range requirements](https://registry.khronos.org/OpenGL/specs/gl/glspec46.core.pdf#page=100)

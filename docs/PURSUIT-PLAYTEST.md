@@ -1831,3 +1831,23 @@ The private pursuit producer was still using earlier graphics register and trans
 The comparison covers about 17 guest seconds of cutscene and 9.99 guest seconds after the return. In reverse order, where the sampler found no other native game processes, the rebuilt producer used 3.9% less CPU per guest second in the cutscene and 7.6% less after the return. Separate game processes used 15.68 and 13.45 CPU seconds during the first pair's cutscene samples. The runs compare both fixes together.
 
 The pairs matched all 3,027 and 2,908 common original picture checksums, respectively. The second rebuilt run recorded the room return 34 guest video fields later than its reference. All four runs delivered all original frames in order and replayed all 6,071 input polls. Windows audio reported no discontinuities, invalid timestamps or valid gaps over 2 ms. Native shutdown recorded zero ordinary interpreter fallback steps. The private comparison harness now defaults to the rebuilt producer. Worst-case cutscene gaps, repeatable transition timing and sustained visible high refresh remain open.
+
+#### Locating the variation in pursuit room-return timing
+
+The rebuilt producer and its reference detected the cut and return on the same original sequence numbers. The rebuilt replay was one guest field later at the cut. Two original intervals into the cutscene, the selected framebuffer hold lasted 3.003 guest seconds in the rebuilt replay and 2.436 guest seconds in the reference. After that hold the original timestamps stayed 35 fields apart until the return narrowed the difference to 34 fields. All 2,701 original picture checksums from the first capture through the shared playback endpoint matched by sequence.
+
+Two earlier original-frame controls with pose capture disabled recorded the same two variants. The holds were 3.003 and 2.419 guest seconds, and the reported return ticks matched the long and short variants of the rebuilt-producer comparison. The timing difference arises at cutscene entry, before the preview's room-return detection.
+
+#### Measuring the rebuilt preview on the primary display
+
+The rebuilt Direct3D 11 producer ran the same Disc 2 pursuit at the original guest clock. A guarded fullscreen window opened on the 2,560 × 1,440 primary display at 165.003 Hz after gameplay returned. The first replay used two pose workers and the second disabled both recording and the workers. Windows Graphics Capture matched every submission marker in the observed spans of 6.19 and 6.21 seconds, respectively. It measured 53.82 and 53.17 distinct picture changes/s, all from original frames. The speed guard had already retired recording when the first window opened and held extra renders throughout the sample.
+
+The third replay kept recording and the workers disabled and opened the same guarded window without Windows Graphics Capture. The following speeds come from the original guest and host timestamps. The adjacent samples cover two wall seconds on either side of each 6.50-second fullscreen interval.
+
+| Mode | Game speed before fullscreen | Game speed in fullscreen | Game speed after fullscreen | Fullscreen original `Present` call at p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Two pose workers with display capture | 90.06% | 89.74% | 86.80% | 0.089 ms |
+| Originals only with display capture | 100.29% | 88.44% | 100.47% | 0.096 ms |
+| Originals only with display capture disabled | 101.13% | 93.84% | 105.02% | 0.127 ms |
+
+With display capture disabled, the compositor submitted 56.25 originals/s while fullscreen. These are submission timestamps. The comparison reproduced a visible-window slowdown even with recording, pose rendering and the display sampler disabled. Short `Present` calls put the remaining delay outside the measured call itself. All three runs submitted their original frames in order and replayed all 6,071 controller polls. Both original-only runs matched all 3,026 common original picture checksums. Windows audio reported no discontinuities or invalid timestamps and the native runners shut down with zero ordinary interpreter fallback.
