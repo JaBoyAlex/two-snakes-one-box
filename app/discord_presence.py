@@ -11,6 +11,7 @@ import uuid
 
 
 PACKAGED_APPLICATION_ID = Path(__file__).with_name('discord-application-id.txt')
+REPLY_TIMEOUT = 3
 
 
 def valid_application_id(value):
@@ -36,11 +37,6 @@ def application_id(settings):
 def packet(opcode, body):
     payload = json.dumps(body, separators=(',', ':')).encode('utf-8')
     return struct.pack('<II', opcode, len(payload)) + payload
-
-
-def activity_packet(pid, activity):
-    return packet(1, {'cmd': 'SET_ACTIVITY', 'args': {'pid': pid, 'activity': activity},
-                      'nonce': uuid.uuid4().hex})
 
 
 def read_frames(buffer):
@@ -79,11 +75,19 @@ def write_frame(pipe, frame):
         raise OSError('Incomplete Discord IPC write')
 
 
+def send_activity(pipe, pid, activity):
+    nonce = uuid.uuid4().hex
+    write_frame(pipe, packet(1, {'cmd': 'SET_ACTIVITY', 'args': {'pid': pid, 'activity': activity},
+                                 'nonce': nonce}))
+    return nonce
+
+
 def publish(pipe, client_id, pid, activity, stop):
     write_frame(pipe, packet(0, {'v': 1, 'client_id': client_id}))
     pending = bytearray()
+    activity_nonce = None
     published = False
-    deadline = time.monotonic() + 3
+    deadline = time.monotonic() + REPLY_TIMEOUT
     try:
         while not stop.is_set() and (published or time.monotonic() < deadline):
             pending.extend(read_available(pipe))
@@ -92,18 +96,25 @@ def publish(pipe, client_id, pid, activity, stop):
                     return published
                 if opcode == 3:
                     write_frame(pipe, struct.pack('<II', 4, len(payload)) + payload)
-                if opcode == 1:
-                    message = json.loads(payload)
-                    if isinstance(message, dict) and message.get('evt') == 'ERROR':
-                        return False
-                    if (not published and isinstance(message, dict)
-                            and message.get('evt') == 'READY'):
-                        write_frame(pipe, activity_packet(pid, activity))
-                        published = True
+                if opcode != 1:
+                    continue
+                message = json.loads(payload)
+                if not isinstance(message, dict):
+                    continue
+                event = message.get('evt')
+                reply_nonce = message.get('nonce')
+                if event == 'ERROR' and (reply_nonce is None or reply_nonce == activity_nonce):
+                    return False
+                if activity_nonce is None and event == 'READY':
+                    activity_nonce = send_activity(pipe, pid, activity)
+                    deadline = time.monotonic() + REPLY_TIMEOUT
+                elif (activity_nonce is not None and reply_nonce == activity_nonce
+                      and message.get('cmd') == 'SET_ACTIVITY' and event is None):
+                    published = True
             stop.wait(0.1 if not published else 0.5)
     finally:
-        if published and stop.is_set():
-            write_frame(pipe, activity_packet(pid, None))
+        if activity_nonce is not None and stop.is_set():
+            send_activity(pipe, pid, None)
     return published
 
 
