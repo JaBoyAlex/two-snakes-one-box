@@ -14,10 +14,11 @@ from reflex_gpu_telemetry import (
 
 
 class ReflexGpuTelemetryTests(unittest.TestCase):
-    def create_run(self, root, name, offset, ticks, uuid="GPU-A"):
+    def create_run(self, root, name, offset, ticks, uuid="GPU-A", mode_lines=()):
         trace = root / f"{name}.log"
         telemetry = root / f"{name}.csv"
         lines = ["[reflex probe] Vulkan low latency revision=3, scheduling mode=Off"]
+        lines.extend(mode_lines)
         for frame, tick in enumerate(ticks, 1):
             stamp = offset + frame * 100
             lines.append(
@@ -140,3 +141,19 @@ class ReflexGpuTelemetryTests(unittest.TestCase):
                     self.create_run(root, "trial", 1000, [100, 200, 300], uuid="GPU-B")]
             with self.assertRaisesRegex(ValueError, "same NVIDIA adapter"):
                 align(runs, 100, 300)
+
+    def test_mode_comparison_requires_configuration_success(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            off = self.create_run(root, "control", 0, [100, 200, 300],
+                                  mode_lines=["[reflex probe] set Off result=0"])
+            rejected = self.create_run(root, "rejected", 1000, [100, 220, 300],
+                                       mode_lines=["[reflex probe] set On result=-3"])
+            with self.assertRaisesRegex(ValueError, "expected Reflex On.*no accepted mode"):
+                align([off, rejected], 90, 310, expected_modes=["Off", "On"])
+            accepted = self.create_run(root, "accepted", 1000, [100, 220, 300],
+                                       mode_lines=["[reflex probe] set On result=-3",
+                                                   "[reflex probe] set On result=0"])
+            mode_labels = []
+            align([off, accepted], 90, 310, expected_modes=["Off", "On"], mode_labels=mode_labels)
+            self.assertEqual(mode_labels, ["Reflex Off confirmed", "Reflex On confirmed"])

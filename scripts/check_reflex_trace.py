@@ -21,6 +21,8 @@ INPUT = re.compile(r"\[reflex input\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=
 STICK = re.compile(
     r"\[reflex stick\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+) x=(-1|0|1) y=(-1|0|1)"
 )
+REFLEX_MODES = ("Off", "On", "On + Boost")
+MODE_RESULT = re.compile(r"\[reflex probe\] set (Off|On|On \+ Boost) result=(-?\d+)")
 DRIVER_INTERVALS = (
     "Driver input sample to render submit", "Driver simulation markers",
     "Driver submission processing", "OS render queue", "Driver GPU render",
@@ -44,6 +46,7 @@ class PresentSample:
     durations: dict[str, int] = field(default_factory=dict)
     button_change_tick: int | None = None
     stick_change: tuple[int, int, int] | None = None
+    reflex_scope: tuple[int, str] | None = None
 
 
 def record_duration(samples, present_sample, phase, duration):
@@ -66,9 +69,17 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     successful_presents = set()
     previous_present = 0
     previous_tick = None
+    swapchain = 0
+    reflex_scope = None
     for number, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         if "Validation Error:" in raw or "Validation Warning:" in raw:
             raise ValueError(f"Vulkan validation message on line {number}")
+        if raw.startswith("[reflex probe] set "):
+            swapchain += 1
+            mode = MODE_RESULT.fullmatch(raw)
+            reflex_scope = (swapchain, mode[1]) if mode and int(mode[2]) == 0 else None
+        elif raw.startswith("[reflex swapchain]"):
+            reflex_scope = None
         if raw.startswith(("[reflex driver]", "[reflex driver snapshot]")):
             row = DRIVER.fullmatch(raw)
             if not row:
@@ -139,7 +150,7 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
                 present_spacing = present_begin - previous_present
             if present_samples is not None:
                 present_sample = PresentSample(guest_tick, poll_tick if poll else None, previous_tick,
-                                               present_begin, present_end)
+                                               present_begin, present_end, reflex_scope=reflex_scope)
                 present_samples[frame] = present_sample
             previous_present = present_begin
             previous_tick = guest_tick
@@ -275,9 +286,33 @@ def describe(values):
     return f"median {median(ordered):g}  p95 {p95}  max {ordered[-1]}"
 
 
-def compare_windowed(logs, first, last, require_driver=False):
+def mode_expectations(count, expected_modes):
+    if expected_modes is None:
+        return [None] * count
+    if len(expected_modes) != count:
+        raise ValueError("Supply one --expect-mode for each input run")
+    return expected_modes
+
+
+def describe_mode(path, first_sample, last_sample, expected):
+    if first_sample.reflex_scope != last_sample.reflex_scope:
+        observed = "the measured interval crosses a swapchain change"
+    elif first_sample.reflex_scope is None:
+        observed = "no accepted mode on the measured swapchain"
+    else:
+        _, mode = first_sample.reflex_scope
+        if expected is None or mode == expected:
+            return f"Reflex {mode} confirmed"
+        observed = f"the driver confirmed {mode}"
+    if expected is not None:
+        raise ValueError(f"{path}: expected Reflex {expected}, but {observed}")
+    return "Reflex mode unconfirmed"
+
+
+def compare_windowed(logs, first, last, require_driver=False, *, expected_modes=None):
     if not 0 <= first <= last:
         raise ValueError("Guest ticks must form a nonnegative range")
+    expected = mode_expectations(len(logs), expected_modes)
     traces = []
     for path in logs:
         samples = {}
@@ -289,9 +324,12 @@ def compare_windowed(logs, first, last, require_driver=False):
     intervals = matched_intervals(traces, common)
     if require_driver and not intervals[DRIVER_MARKERS[0]]:
         raise ValueError("The traces share no driver timing reports on matched guest ticks")
+    begin, end = min(common), max(common)
+    modes = [describe_mode(path, trace[begin], trace[end], wanted)
+             for path, trace, wanted in zip(logs, traces, expected)]
     print(f"{len(common):,} matched successful present ticks within {first:,} to {last:,}")
-    for index, (path, trace) in enumerate(zip(logs, traces), 1):
-        print(f"Run {index}: {path} ({len(trace):,} eligible ticks)")
+    for index, (path, trace, mode) in enumerate(zip(logs, traces, modes), 1):
+        print(f"Run {index}: {path} ({len(trace):,} eligible ticks, {mode})")
     for phase, cohort in intervals.items():
         print(f"{phase} ({len(cohort):,} of {len(common):,} matched ticks, microseconds)")
         if not cohort:
@@ -313,17 +351,22 @@ def main():
                         help="report duration distributions for the observed host and driver phases")
     parser.add_argument("--guest-ticks", type=int, nargs=2, metavar=("FIRST", "LAST"),
                         help="compare two or more windowed logs at shared successful present ticks")
+    parser.add_argument("--expect-mode", action="append", choices=REFLEX_MODES,
+                        help="require an accepted Reflex mode for each log in a comparison")
     args = parser.parse_args()
     if args.guest_ticks is not None:
         if len(args.log) < 2:
             parser.error("--guest-ticks requires at least two windowed logs")
         try:
-            compare_windowed(args.log, *args.guest_ticks, require_driver=args.require_driver)
+            compare_windowed(args.log, *args.guest_ticks, require_driver=args.require_driver,
+                             expected_modes=args.expect_mode)
         except (OSError, ValueError) as error:
             parser.exit(1, f"{error}\n")
         return
     if len(args.log) != 1:
         parser.error("Comparing multiple logs requires --guest-ticks")
+    if args.expect_mode is not None:
+        parser.error("--expect-mode requires a --guest-ticks comparison")
     samples = defaultdict(list) if args.timings else None
     reversed_intervals = Counter()
     conflicting_snapshots = set()

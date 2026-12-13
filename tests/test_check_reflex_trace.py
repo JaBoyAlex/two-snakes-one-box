@@ -25,7 +25,7 @@ def host_row(frame, present, result=0, *, guest_tick=None, poll_tick=None):
 
 
 class ReflexTraceTests(unittest.TestCase):
-    def compare(self, control_rows, trial_rows, require_driver=False):
+    def compare(self, control_rows, trial_rows, require_driver=False, expected_modes=None):
         with TemporaryDirectory() as directory:
             control = Path(directory) / "control.log"
             trial = Path(directory) / "trial.log"
@@ -33,7 +33,8 @@ class ReflexTraceTests(unittest.TestCase):
             trial.write_text("\n".join(trial_rows), encoding="utf-8")
             output = StringIO()
             with redirect_stdout(output):
-                compare_windowed([control, trial], 100, 700, require_driver)
+                compare_windowed([control, trial], 100, 700, require_driver,
+                                 expected_modes=expected_modes)
             return output.getvalue()
 
     def assert_trace(self, rows, windowed, require_driver, reversed_intervals=None, *,
@@ -218,6 +219,27 @@ class ReflexTraceTests(unittest.TestCase):
         trial[1] = host_row(2, (234, 237), poll_tick=195)
         trial[-1] = "[reflex input] id=2 poll=2 tick=195 sampled_us=202"
         self.assertIn(f"{HOST_BUTTON_CHANGE} (0 of 2 matched ticks", self.compare(control, trial))
+
+    def test_mode_comparison_reports_the_driver_accepted_modes(self):
+        presents = [host_row(1, (130, 132)), host_row(2, (230, 232))]
+        off = ["[reflex probe] set Off result=0", *presents]
+        boost = ["[reflex probe] set On + Boost result=0", *presents]
+        output = self.compare(off, boost, expected_modes=["Off", "On + Boost"])
+        self.assertIn("Reflex Off confirmed", output)
+        self.assertIn("Reflex On + Boost confirmed", output)
+        with self.assertRaisesRegex(ValueError, r"expected Reflex On.*confirmed On \+ Boost"):
+            self.compare(off, boost, expected_modes=["Off", "On"])
+
+    def test_mode_comparison_rejects_a_recreated_swapchain(self):
+        first = host_row(1, (130, 132))
+        second = host_row(2, (230, 232))
+        off = ["[reflex probe] set Off result=0", first, second]
+        recreated = ["[reflex probe] set Off result=0", first,
+                     "[reflex swapchain] presents=1 queries=1 reports=0",
+                     "[reflex probe] set Off result=0", second]
+        with self.assertRaisesRegex(ValueError, "measured interval crosses a swapchain change"):
+            self.compare(off, recreated, expected_modes=["Off", "Off"])
+        self.assertIn("Reflex mode unconfirmed", self.compare(off, recreated))
 
     def test_comparison_matches_present_and_interval_anchors(self):
         output = self.compare([
