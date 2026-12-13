@@ -1584,7 +1584,33 @@ Each presented composite replayed 21 or 22 HUD draws. In each run, all 15 detect
 
 The separate buffer audit used a 1,152 × 304 swapchain for three presented composites. Each 512 × 448 original framebuffer matched the FSR-disabled control byte for byte at the same guest tick. The HUD replay preserved seeded alpha and depth, changed pixels in the boss gauge, jammed radar and equipment panels, and matched the selected composite at every RGB pixel. The state load and subsequent projection change reset history.
 
-A 1,152 × 324 motion audit issued scripted steering and presented three further composites. The first reset history with zero valid motion samples. The next two had 227,161 and 227,148 valid samples, including 378 and 371 moving at least 0.1 input pixels while the guest camera pose stayed fixed. All three depth and motion buffers contained finite values. The audit reached 43 presents with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. It reported one code-verification mismatch. FSR, DLSS Super Resolution and DLAA still need physical GPU coverage in this encounter.
+A 1,152 × 324 motion audit issued scripted steering and presented three further composites. The first reset history with zero valid motion samples. The next two had 227,161 and 227,148 valid samples, including 378 and 371 moving at least 0.1 input pixels while the guest camera pose stayed fixed. All three depth and motion buffers contained finite values. The audit reached 43 presents with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. It reported one code-verification mismatch.
+
+#### RTX 3060 Ti replay
+
+Windows Play accepted steering and camera inputs in all six Vulkan replays on NVIDIA driver 621.47. Each successfully presented composite replayed 21 or 22 HUD draws. The first composite and all 16 detected camera discontinuities in each run reset history.
+
+| Mode | 21:9 composites | 32:9 composites |
+| --- | ---: | ---: |
+| FSR 3.1 | 104 | 107 |
+| DLSS Super Resolution | 97 | 103 |
+| DLAA | 98 | 97 |
+
+All six 10-bit SDR swapchain captures matched presented XFB 15,779 at guest tick 37,004,464,624. The boss gauge measured 151–152 pixels at 21:9 and 147–148 at 32:9. The jammed radar measured 108–109 pixels at 21:9 and 101 at 32:9. The runs reached 128–159 present callbacks at the original 486 MHz guest clock and exited with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Five runs reported one code-verification mismatch each. The 32:9 FSR run reported zero. Each preview used shared CPU and video threading and preserved the profile's separate-thread setting.
+
+#### Matched GPU cost and output at 32:9
+
+Five fixed-camera Windows Play replays used the instrumented RTX 3060 Ti build at 1× internal resolution and 1,152 × 324 output. The timings cover 34 common successful present ticks from 37,036,827,842 to 37,304,391,326. The image comparison used the 10-bit swapchain capture of XFB 15,779 at guest tick 37,004,464,624 in every mode. The luma column measures the mean step across 732 scene edges with a native luma difference of at least 32 levels.
+
+| Mode | Median GPU batch span | 95th-percentile GPU batch span | Mean luma step |
+| --- | ---: | ---: | ---: |
+| Native | 0.400 ms | 0.526 ms | 43.92 |
+| FXAA | 0.415 ms | 0.514 ms | 29.48 |
+| FSR 3.1 | 9.265 ms | 10.217 ms | 21.98 |
+| DLSS Super Resolution | 9.447 ms | 10.620 ms | 23.57 |
+| DLAA | 9.339 ms | 10.657 ms | 20.94 |
+
+FXAA added a median 0.014 ms to the paired GPU batch spans. The Windows View menu confirmed the respective FXAA settings in the native and FXAA controls. The five runs reached 96–133 present callbacks at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each reported one code-verification mismatch.
 
 ## Disc 2 temporal preview
 
