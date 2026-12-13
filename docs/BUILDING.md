@@ -258,6 +258,8 @@ A loose ZIP can also use a named Dolphin pack folder with a **gameids/GGSEA4.txt
 
 For block-compressed DDS replacements, the top mip level needs a width and height that are multiples of four.
 
+Run **TwinSnakes.exe --import-graphics-mod** to open the ZIP picker, or pass the ZIP path after the option. Include **--data PATH** to target a RecompLauncher installation. The ZIP can contain a standalone **metadata.json**, a **GGSEA4** or **GGS** folder under **Load/GraphicMods**, or a named pack with a matching **gameids** marker. The importer keeps the pack's asset paths and adds enabled entries to **Config/GraphicMods/GGSEA4.json** after the existing entries. Importing the same ZIP again keeps those entries and their settings. Turn on **Dolphin graphics mods** in the profile to load the pack during Play.
+
 Put Gecko definitions under `[Gecko]` and Action Replay definitions under `[ActionReplay]`. List the exact dollar-prefixed names of the codes you want in `[Gecko_Enabled]` or `[ActionReplay_Enabled]`. Then turn on **Dolphin Gecko and Action Replay codes** in the profile. Both USA revision 0 discs use the same game ID and read the same game settings file.
 
 Standalone installations use HiresTextures and EnableMods under [Settings] in user/Config/GFX.ini, EnableCheats under [Core] in user/Config/Dolphin.ini, and native_mods in user/config.ini. Native mods execute local machine code. Gecko and Action Replay compatibility depends on the code. Changes to statically recompiled instructions may require a ModernGekko mod built for the supported revision. [Dolphin resource pack format](https://github.com/dolphin-emu/dolphin/blob/master/docs/ResourcePacks.md)

@@ -13,6 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import discord_presence
+import dolphin_graphics_mod
 import dolphin_texture_pack
 import twin_snakes
 
@@ -196,6 +197,115 @@ class DiscordPresenceTests(unittest.TestCase):
         self.assertEqual([opcode for opcode, _ in received], [0, 1, 1])
         self.assertEqual(json.loads(received[1][1])['args']['activity'], {'details': 'Fixture session'})
         self.assertIsNone(json.loads(received[2][1])['args']['activity'])
+
+
+class DolphinGraphicsModTests(unittest.TestCase):
+    def write_graphics_zip(self, path, entries):
+        with ZipFile(path, 'w', compression=ZIP_DEFLATED) as archive:
+            for member, content in entries.items():
+                archive.writestr(member, json.dumps(content) if isinstance(content, dict) else content)
+
+    def metadata(self, name='Example', asset=None):
+        result = {
+            'meta': {'title': name},
+            'groups': [{'name': 'HUD', 'targets': [
+                {'type': 'draw_started', 'texture_filename': 'tex1_panel'}]}],
+            'features': [{'group': 'HUD', 'action': 'skip'}],
+        }
+        if asset is not None:
+            result['assets'] = [{'name': 'data', 'data': {'file': asset}}]
+        return result
+
+    def install(self, source, user):
+        return dolphin_graphics_mod.install(source, user, twin_snakes.atomic_json)
+
+    def test_import_keeps_profile_and_registers_every_mod_in_the_selected_edition(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            path = user / 'Config/GraphicMods/GGSEA4.json'
+            previous = {'source': 'system', 'path': 'GGSEA4/existing/metadata.json',
+                        'enabled': False, 'weight': 6, 'features': [{'setting': 'value'}]}
+            twin_snakes.atomic_json(path, {'mods': [previous], 'extension': 'keep'})
+            source = root / 'HUD élargi.zip'
+            prefix = 'Pack/Load/GraphicMods/'
+            self.write_graphics_zip(source, {
+                prefix + 'GGSEA4/left/metadata.json': self.metadata('Left', '../common/custom.glsl'),
+                prefix + 'GGSEA4/right/metadata.json': self.metadata('Right'),
+                prefix + 'GGSEA4/common/custom.glsl': b'shader asset',
+                prefix + 'GGSPA4/metadata.json': self.metadata('PAL'),
+                prefix + 'GGS/metadata.json': self.metadata('fallback'),
+            })
+
+            name, destination = self.install(source, user)
+            self.assertEqual(name, 'HUD élargi')
+            self.assertEqual((destination / 'common/custom.glsl').read_bytes(), b'shader asset')
+            self.assertEqual({entry.name for entry in destination.iterdir()}, {'left', 'right', 'common'})
+            config = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(config['extension'], 'keep')
+            self.assertEqual(config['mods'][0], previous)
+            self.assertEqual(config['mods'][1:], [
+                {'source': 'user', 'path': f'GGSEA4/{destination.name}/{side}/metadata.json',
+                 'enabled': True, 'weight': weight}
+                for weight, side in enumerate(('left', 'right'), start=7)
+            ])
+            self.assertFalse((user / 'Config/GFX.ini').exists())
+
+    def test_retry_registers_existing_files_and_preserves_a_disabled_entry(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            source = root / 'Pack.zip'
+            self.write_graphics_zip(source, {
+                'Visual Pack/gameids/GGS.txt': b'',
+                'Visual Pack/metadata.json': self.metadata(),
+            })
+            _, destination = self.install(source, user)
+            self.assertFalse((destination / 'gameids').exists())
+            path = user / 'Config/GraphicMods/GGSEA4.json'
+            path.unlink()
+            self.install(source, user)
+            config = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(len(config['mods']), 1)
+            config['mods'][0]['enabled'] = False
+            twin_snakes.atomic_json(path, config)
+            previous = path.read_bytes()
+            self.install(source, user)
+            self.assertEqual(path.read_bytes(), previous)
+            self.write_graphics_zip(source, {'metadata.json': self.metadata('Different')})
+            with self.assertRaisesRegex(dolphin_graphics_mod.GraphicsModError, 'different graphics mod'):
+                self.install(source, user)
+            self.assertEqual(path.read_bytes(), previous)
+            self.assertEqual(json.loads((destination / 'metadata.json').read_bytes()), self.metadata())
+
+    def test_save_failure_rolls_back_new_mod_files(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            source = root / 'Pack.zip'
+            self.write_graphics_zip(source, {'metadata.json': self.metadata()})
+            with self.assertRaisesRegex(OSError, 'profile locked'):
+                dolphin_graphics_mod.install(source, user, MagicMock(side_effect=OSError('profile locked')))
+            self.assertFalse(list((user / 'Load/GraphicMods/GGSEA4').iterdir()))
+            self.assertFalse((user / 'Config/GraphicMods/GGSEA4.json').exists())
+            self.assertTrue(self.install(source, user)[1].is_dir())
+
+    def test_refuses_invalid_imports_without_registering_them(self):
+        for entries, message in (
+                ({'Load/GraphicMods/GGSPA4/metadata.json': self.metadata()}, 'GGSEA4 or GGS'),
+                ({'metadata.json': self.metadata(asset='../missing.glsl')}, 'missing from its pack'),
+                ({'metadata.json': b'{}'}, 'No graphics mod groups'),
+                ({'metadata.json': self.metadata(), '../stray.glsl': b'data'}, 'invalid file path'),
+        ):
+            with self.subTest(entries=entries), TemporaryDirectory() as folder:
+                root = Path(folder)
+                user = root / 'user'
+                source = root / 'Pack.zip'
+                self.write_graphics_zip(source, entries)
+                with self.assertRaisesRegex(dolphin_graphics_mod.GraphicsModError, message):
+                    self.install(source, user)
+                self.assertFalse((user / 'Load/GraphicMods').exists())
+                self.assertFalse((user / 'Config/GraphicMods/GGSEA4.json').exists())
 
 
 class DolphinTexturePackTests(unittest.TestCase):
