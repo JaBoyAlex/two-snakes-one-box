@@ -1939,3 +1939,25 @@ Windows Graphics Capture recovered 677 of 686 submission markers during 6.21 sam
 Both runs kept every original submission in order and matched all 6,071 recorded inputs. The 3,766 common original checksums from cutscene entry through the extended replay matched. One common earlier image differed. Both completed native shutdown with zero ordinary interpreter fallback. Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms.
 
 A separate hidden pair combined the vertex-page trial with both first-packet moves. It used the same OpenGL producer binary, both Direct3D 11 workers and the same extended route. During the 24.44-guest-second recorded section, page reuse raised game speed from 97.86% to 98.53% while offscreen submissions moved from 148.10 to 147.30 per second. During the neutral section, game speed rose from 97.72% to 98.74% and submissions rose from 143.44 to 150.53 per second. The longest original-frame gap in the recorded section shortened from 39.21 to 37.12 ms. Both runs went about 1.6 seconds without a supplemental draw. All 4,237 shared original picture checksums and all 6,071 recorded input polls matched. Native shutdown and Windows loopback checks passed. The combined configuration remains experimental pending repeatable visible results.
+
+#### Retrying gameplay capture after the speed guard recovers
+
+Across the longer fullscreen replay and the hidden vertex-page pair, the speed guard ended its hold 0.801 guest seconds after each of nine gameplay retirements during the recorded route. The recorder still waited until 1.602 seconds to rearm in eight cases and 3.203 seconds in one. The first supplemental draw followed at 1.635 or 3.237 seconds. The guard and recorder both contribute to the pause.
+
+The adaptive gameplay policy allows a first retry after 0.8 guest seconds. The speed, scene, geometry and worker readiness checks still apply. If pressure returns within two guest seconds of the actual rearm, the next delay doubles up to 3.2 seconds. The native transition fixture verified the delay boundaries, a rearm delayed by worker readiness, the cap and reset after a restore. The private player can select either retry policy.
+
+Two opposite-order comparisons used the same instrumented OpenGL producer, both Direct3D 11 workers, both first-packet moves and vertex-page reuse. The compositor stayed hidden and targeted 165.003 Hz. The table covers the matched 24.44 guest seconds of recorded gameplay after the return. The retry delay is measured from retirement to the original paired with the first submitted supplemental render.
+
+| Measurement | Existing policy first, existing → adaptive | Adaptive first, existing → adaptive |
+| --- | ---: | ---: |
+| Capture retirements during recorded gameplay | 2 → 6 | 6 → 8 |
+| Median delay until the first supplemental render | 2.44 → 1.23 guest s | 3.24 → 1.64 guest s |
+| Game speed | 98.08% → 98.88% | 98.99% → 98.43% |
+| Offscreen submissions/s | 139.78 → 126.67 | 83.56 → 104.02 |
+| Longest interval without a supplemental submission | 3.18 → 3.20 s | 3.21 → 3.21 s |
+
+The fastest adaptive restart submitted an extra render 0.834 guest seconds after retirement. Both pairs matched all 4,231 shared original picture checksums, and each run preserved the 6,071 recorded inputs. Native shutdown and Windows loopback checks passed. Earlier retries increased the number of retirements and left the longest gaps near 3.2 seconds. The preview keeps the existing retry policy and retains the adaptive variant in the private test build.
+
+One additional native replay kept the existing retry policy and used a single Direct3D 11 feature-level 10.0 pose worker. Windows confined the game, worker, compositor and audio collector to one logical processor on each of two physical i5-11400 cores. The same OpenGL producer reached 68.01 hidden submissions/s at 100.01% original game speed during the recorded gameplay sample. It reached 69.00 submissions/s at 98.83% game speed during the neutral extension. Both intervals had gaps of about 3.22 seconds without extra renders.
+
+The constrained replay submitted all 4,236 originals in order, matched all recorded inputs and shut down with zero ordinary interpreter fallback or Windows loopback discontinuities. Against the full-CPU replay with the existing policy, all 2,754 common post-return pictures matched at their guest ticks. The cutscene matched all 1,017 pictures in sequence. A stretch of 47 cutscene pictures arrived one guest video field later on the two-core allocation, producing 46 differences when compared by guest tick. This run verifies the profile on the local PC under a two-core limit. Older physical CPUs and GPUs still need direct validation.
