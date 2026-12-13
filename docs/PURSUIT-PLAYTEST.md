@@ -1276,6 +1276,25 @@ Every picture published by both workers matched. That includes 96 matching pictu
 
 The full replays kept all 2,984 and 2,999 original submissions in order, preserved all 6,071 scripted controller polls per run and drained both command rings. Native shutdown reported zero ordinary interpreter fallback. Both Windows loopback captures recorded zero discontinuities, invalid timestamps or gaps over 2 ms. Visible delivery and a single-worker run remain open for this change.
 
+##### Skipping the staging map for an expired pose
+
+The private Direct3D 11 worker checks the compositor's release cursor before mapping a pending pose capture into CPU memory. Graphics commands, game-visible framebuffer writes and the queued copy to the staging texture still run. A released slot drops only its pending CPU readback. The next eligible slot uses the regular map and publication path. On Direct3D 11, mapping a staging resource can wait for the GPU to finish the copy. [Direct3D 11 resource mapping](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-map)
+
+The 1× Direct3D 11 path already publishes from guest memory. Two native control runs with the staging check assigned to opposite workers skipped zero staging maps and matched all 4,237 common pose images. Both kept all 5,925 original submissions in order, preserved all scripted input polls and ended with zero ordinary interpreter fallback.
+
+Two 2× runs used an OpenGL game producer, two Direct3D 11 pose workers at feature level 10.0, and hidden 119.88 Hz output on the RTX 3060 Ti. Both workers used the same half-frame pose and read the same command packets. The trial switched workers between replays.
+
+| Trial worker | Matching command packets | Matching common pose images | Staging maps skipped | Matching images immediately after a skip |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 2,203 | 1,209 | 686 | 90 |
+| First | 2,201 | 1,314 | 652 | 146 |
+
+The 1,338 skipped maps covered 4.57 GiB of staging image data. Forty skips occurred in the cutscene. The compositor used none of the discarded images. Both runs kept all 5,944 original submissions in order at their source guest ticks, matched all 6,071 controller polls per run and drained both command rings. Windows loopback reported zero discontinuities, zero invalid timestamps and one valid timestamp gap above 2 ms across the two runs.
+
+Among matched packets with a discarded readback, median replay time fell by 358 µs with the trial on the second worker and rose by 817 µs with the trial on the first. In the six-second source window starting three guest seconds after gameplay resumed, the producer sustained 82.60% and 87.07% of original speed, and neither replay submitted an extra pose. The change removes redundant maps in this replay. A repeatable throughput gain and stable 2× high-refresh output remain open.
+
+A third 2× replay used one midpoint worker on the same three available CPU cores. The post-return window sustained 92.18% of original speed and submitted 104 extra poses, equivalent to 69.88 submissions per source wall second. The full replay skipped 236 staging maps, submitted all 2,998 originals and 1,303 extra poses, and drained its final 1,505 command packets. It matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The one-worker result is a single hidden replay and still falls short of original speed at 2×.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
