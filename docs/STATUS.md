@@ -1449,6 +1449,19 @@ A 32:9 DLSS Windows Play replay on the same RTX presented 43 Heliport composites
 
 The completed movie replay reached 682 presents with zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps, and zero code-verification mismatches. Reflex Off matched 114 driver reports to 678 successfully marked presents. Four contained GPU render timestamps. Reflex On, On + Boost, and physical input-to-display latency remain open.
 
+### Prerecorded movies with DLAA
+
+Windows Play used DLAA on the RTX 3060 Ti at the original 486 MHz guest clock. Each replay steered in the Heliport, restored a checkpoint before Baker's prerecorded footage, and returned to the Heliport. The cutscene issued zero DLAA dispatches. The first gameplay dispatch after returning reset history.
+
+| Aspect ratio | Vulkan swapchain | DLAA presents before and after | Original presents during the sampled movie | Total present callbacks |
+| --- | ---: | ---: | ---: | ---: |
+| 21:9 | 756 × 324 | 47 / 23 | 422 | 871 |
+| 32:9 | 1,152 × 324 | 51 / 22 | 396 | 834 |
+
+The 17 distinct movie samples at 21:9 and 16 at 32:9 retained the 422 × 232 picture. Four and six matched the same decoded frames in the Original aspect control. Every paired subtitle mask overlapped by at least 98.43%. Capturing the successfully presented 10-bit Vulkan backbuffer at the same guest tick showed the same centered picture with black side bars. The full 422 × 324 center crops matched byte for byte, and the film picture's luma correlation with the decoded reference was 0.99568. The pixel comparison used a private profile with runtime notifications disabled to keep the save-state messages out of the capture.
+
+Both runs shut down normally after 37,512,506 and 35,931,331 native dispatches, respectively. Vulkan validation reported zero warnings or errors. The shutdown counters reported zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch in each run.
+
 ### Reflex Off driver timing coverage
 
 The optional Vulkan probe reports the driver-provided input, simulation, submission processing and OS render queue timestamps alongside the existing submit, present and GPU timestamps. The report checker counts complete intervals for successful presents and lists reversed optional pairs separately. A simulated driver returned two matched reports with all five measured intervals, and the checker also verified that incomplete intervals and failed presents stay out of the duration statistics. [Vulkan latency timing report fields](https://docs.vulkan.org/refpages/latest/refpages/source/VkLatencyTimingsFrameReportNV.html)
