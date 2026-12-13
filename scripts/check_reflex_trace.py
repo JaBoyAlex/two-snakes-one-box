@@ -1,7 +1,7 @@
 """Check original-frame attribution in a private Vulkan Reflex trace."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import math
 from pathlib import Path
 import re
@@ -12,10 +12,17 @@ HOST = re.compile(
     r"poll_us=(\d+) copy_us=(\d+) queue_us=(\d+) submit=(\d+)/(\d+) result=(-?\d+) "
     r"present=(\d+)/(\d+) result=(-?\d+)"
 )
-DRIVER = re.compile(r"\[reflex driver\] id=(\d+) submit=(\d+)/(\d+) present=(\d+)/(\d+) gpu=(\d+)/(\d+)")
+DRIVER = re.compile(
+    r"\[reflex driver\] id=(\d+) submit=(\d+)/(\d+) present=(\d+)/(\d+) gpu=(\d+)/(\d+)"
+    r"(?: input=(\d+) simulation=(\d+)/(\d+) driver=(\d+)/(\d+) os_queue=(\d+)/(\d+))?"
+)
+DRIVER_INTERVALS = (
+    "Driver input sample to render submit", "Driver simulation markers",
+    "Driver submission processing", "OS render queue", "Driver GPU render",
+)
 
 
-def validate(path, windowed, require_driver, samples=None):
+def validate(path, windowed, require_driver, samples=None, reversed_intervals=None):
     host_ids = set()
     polls = {}
     driver_rows = []
@@ -29,7 +36,7 @@ def validate(path, windowed, require_driver, samples=None):
             row = DRIVER.fullmatch(raw)
             if not row:
                 raise ValueError(f"Invalid driver timing on line {number}")
-            driver_rows.append(tuple(map(int, row.groups())))
+            driver_rows.append(tuple(int(field or 0) for field in row.groups()))
             continue
         if not raw.startswith("[reflex host]"):
             continue
@@ -92,7 +99,8 @@ def validate(path, windowed, require_driver, samples=None):
         raise ValueError("A headless trace should have no swapchain presents or driver timing reports")
 
     driver_ids = set()
-    for frame, submit_begin, submit_end, present_begin, present_end, gpu_begin, gpu_end in driver_rows:
+    for (frame, submit_begin, submit_end, present_begin, present_end, gpu_begin, gpu_end,
+         input_time, sim_begin, sim_end, driver_begin, driver_end, queue_begin, queue_end) in driver_rows:
         if frame not in host_ids or frame in driver_ids:
             raise ValueError(f"Driver frame {frame} has no unique host match")
         if not (0 < submit_begin <= submit_end <= present_begin <= present_end):
@@ -100,11 +108,23 @@ def validate(path, windowed, require_driver, samples=None):
         if gpu_begin and gpu_end and gpu_end < gpu_begin:
             raise ValueError(f"Driver GPU times are out of order for frame {frame}")
         driver_ids.add(frame)
-        if samples is not None and frame in successful_presents:
+        measure = samples is not None and frame in successful_presents
+        if measure:
             samples["Driver render submit markers"].append(submit_end - submit_begin)
             samples["Driver present markers"].append(present_end - present_begin)
-            if gpu_begin and gpu_end:
-                samples["Driver GPU render"].append(gpu_end - gpu_begin)
+        intervals = (
+            (input_time, submit_begin), (sim_begin, sim_end),
+            (driver_begin, driver_end), (queue_begin, queue_end), (gpu_begin, gpu_end),
+        )
+        for name, (begin, end) in zip(DRIVER_INTERVALS, intervals):
+            if not (begin and end):
+                continue
+            if end < begin:
+                if reversed_intervals is not None and frame in successful_presents:
+                    reversed_intervals[name] = reversed_intervals.get(name, 0) + 1
+                continue
+            if measure:
+                samples[name].append(end - begin)
     matched_driver_ids = driver_ids & successful_presents
     if require_driver and not matched_driver_ids:
         raise ValueError("Expected driver latency timing reports for successful Vulkan presents")
@@ -121,9 +141,10 @@ def main():
                         help="report duration distributions for the observed host and driver phases")
     args = parser.parse_args()
     samples = defaultdict(list) if args.timings else None
+    reversed_intervals = Counter()
     try:
         submissions, polls, presents, driver = validate(
-            args.log, args.windowed or args.require_driver, args.require_driver, samples
+            args.log, args.windowed or args.require_driver, args.require_driver, samples, reversed_intervals
         )
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
@@ -135,6 +156,11 @@ def main():
             p95 = ordered[math.ceil(len(ordered) * 0.95) - 1]
             print(f"{phase} ({len(ordered)} samples, microseconds)  "
                   f"median {median(ordered):g}  p95 {p95}  max {ordered[-1]}")
+        if driver:
+            for phase in DRIVER_INTERVALS:
+                count = reversed_intervals[phase]
+                invalid = f" ({count} reversed)" if count else ""
+                print(f"{phase} coverage {len(samples.get(phase, ()))} of {driver} matched driver reports{invalid}")
 
 
 if __name__ == "__main__":

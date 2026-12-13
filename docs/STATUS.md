@@ -1398,6 +1398,12 @@ A 32:9 DLSS Windows Play replay on the same RTX presented 43 Heliport composites
 
 The completed movie replay reached 682 presents with zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps, and zero code-verification mismatches. Reflex Off matched 114 driver reports to 678 successfully marked presents. Four contained GPU render timestamps. Reflex On, On + Boost, and physical input-to-display latency remain open.
 
+### Reflex Off driver timing coverage
+
+The optional Vulkan probe reports the driver-provided input, simulation, submission processing and OS render queue timestamps alongside the existing submit, present and GPU timestamps. The report checker counts complete intervals for successful presents and lists reversed optional pairs separately. A simulated driver returned two matched reports with all five measured intervals, and the checker also verified that incomplete intervals and failed presents stay out of the duration statistics. [Vulkan latency timing report fields](https://docs.vulkan.org/refpages/latest/refpages/source/VkLatencyTimingsFrameReportNV.html)
+
+Windows Play used the probe with original rendering at 21:9 on the RTX 3060 Ti. Reflex Off was accepted by driver 621.47 in all three replays. The two 640 × 528 internal resolution runs matched 30 of 619 and 31 of 617 successful original presents to driver reports. The 2,560 × 2,112 run matched 30 of 610. Two of the 91 matched reports supplied complete OS queue and GPU intervals. One report returned a reversed driver-processing pair, which the checker counted without using it as a duration. The device returned zero input or simulation timestamps in these replays. The llvmpipe control recorded 90 successful original presents with host timings only. All four sessions used the original 486 MHz guest clock and exited normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
+
 ### Life bar and equipped-item framing on ultrawide
 
 The widescreen renderer now draws the recognized life-bar and equipped-item panels at their original proportions, anchored to the corresponding screen edge. Windows Play restored Tower A and the pursuit with standard Vulkan presentation on llvmpipe. The table measures the horizontal borders in 324-pixel-high captures.
