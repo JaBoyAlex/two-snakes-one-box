@@ -2236,6 +2236,22 @@ On Disc 2, a Tower A alarm pair using the same settings covered 15.87 matched gu
 
 One additional run tested the opt-in vector routing with standard FIFO writes. It reached 69.90% of original game speed and recorded 556 ordinary interpreter fallback steps, with native dispatch still active. All Ocelot runs, including the controls, logged transient code verification mismatches and cleared them before shutdown. Vector routing remains experimental. The feature-level override tests the API path on the current adapter. Physical older CPUs, GPUs, and drivers still need validation.
 
+### Transform write ranges and shader constants
+
+The shared graphics runtime now checks the entire XF memory write when deciding which active position, normal, and texture matrices to refresh. It clips changes to each shader table before converting them to table-relative offsets. A write starting before a table can now include its first entries with a valid upload range. Loading a save with an invalid pending interval schedules a refresh of the affected table.
+
+A compiled test of the patched function matched an independent per-word reference on 8,912,896 cases, covering every XF memory start address, 0–16-word transfers, varied matrix indices, and previously dirty state. The previous implementation disagreed on 147,695 nonempty transfers in that fixture. A separate restore check covered invalid saved intervals, valid saved intervals, and clean tables. These are synthetic checks of the renderer's state bookkeeping.
+
+The rebuilt Windows runtime used the verified dev.516 package's Play entry point. Seven 1× windowed replays covered both discs at normal process priority and the original 486 MHz guest clock. The paired speeds below use shared guest ticks. The audio column gives the aligned byte-for-byte DSP overlap.
+
+| Checkpoint | Shared guest seconds | Previous runtime speed | Updated runtime speed | Matching DSP |
+| --- | ---: | ---: | ---: | ---: |
+| Disc 1 Ocelot, Direct3D 11, previous first | 9.74 | 99.00% | 96.19% | 8.94 s |
+| Disc 1 Ocelot, Direct3D 11, updated first | 10.76 | 100.56% | 99.54% | 10.01 s |
+| Disc 2 Tower A, Vulkan | 10.98 | 99.99% | 99.99% | 10.18 s |
+
+The updated OpenGL runtime also replayed Tower A at 99.83% speed and 59.84 new framebuffers per host second. All seven runs dispatched native code, exited normally with zero ordinary interpreter fallback, and recorded no VBlank intervals above 50 ms in their measured windows. Ocelot ran 1.02–2.81 percentage points slower with the updated runtime. These checks cover native startup and checkpoint playback on the local RTX 3060 Ti. Physical older hardware and high-refresh validation remain open.
+
 ### CPU scheduling and the 165 Hz pursuit preview
 
 In the private high-refresh preview, reserving three physical cores for the game advanced cutscene throughput in both test orders, while post-cutscene delivery varied. Two runs that kept recording during sustained pressure slowed to 71.72–89.27% of original speed after the cutscene. The existing retirement policy held 99.81% in the intervening control. A guarded run with that policy and reserved cores reached 67.93 distinct picture changes per second on the physical 165 Hz display at 92.92% original game speed. The monitor captured all 76 supplemental renders, each distinct from both neighboring originals. The largest sampled source delay remained upstream of the framebuffer fetch. [Pursuit pacing measurements](PURSUIT-PLAYTEST.md#reserving-cpu-cores-for-the-game-at-165-hz)
