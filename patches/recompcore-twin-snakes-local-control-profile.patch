@@ -348,6 +348,131 @@ index 9084423..afd70bb 100644
    std::vector<std::string> m_devices;
    std::vector<std::string> m_inputs;
  };
+diff --git a/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp b/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp
+index 672ad08..f4b8606 100644
+--- a/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp
++++ b/Source/Core/InputCommon/DynamicInputTextures/DITConfiguration.cpp
+@@ -3,8 +3,11 @@
+ 
+ #include "InputCommon/DynamicInputTextures/DITConfiguration.h"
+ 
++#include <array>
+ #include <optional>
+ #include <string>
++#include <string_view>
++#include <utility>
+ 
+ #include <picojson.h>
+ 
+@@ -13,11 +16,64 @@
+ #include "Common/Logging/Log.h"
+ #include "Common/StringUtil.h"
+ #include "Core/Config/ConfigManager.h"
++#include "Core/HW/GCPad.h"
++#include "InputCommon/ControllerInterface/CoreDevice.h"
+ #include "InputCommon/DynamicInputTextures/DITSpecification.h"
+ #include "InputCommon/ImageOperations.h"
+ 
+ namespace InputCommon::DynamicInputTextures
+ {
++namespace
++{
++auto FindLegacyXboxProfile(const Data& texture, const std::string& name)
++{
++  const auto& devices = texture.m_host_devices;
++  ciface::Core::DeviceQualifier controller;
++  controller.FromString(name);
++  if (controller.source != "SDL" || Pad::GetControllerFamily(controller) != "xbox")
++    return devices.end();
++
++  const auto same_slot = devices.find(
++      ciface::Core::DeviceQualifier{"XInput", controller.cid, "Gamepad"}.ToString());
++  if (same_slot != devices.end())
++    return same_slot;
++
++  // A pack authored for one Xbox pad can supply the same artwork for another slot.
++  auto single_profile = devices.end();
++  for (int slot = 0; slot < 4; ++slot)
++  {
++    const auto profile = devices.find(ciface::Core::DeviceQualifier{"XInput", slot, "Gamepad"}.ToString());
++    if (profile == devices.end())
++      continue;
++    if (single_profile != devices.end())
++      return devices.end();
++    single_profile = profile;
++  }
++  return single_profile;
++}
++
++auto FindLegacyXboxImage(const Data::HostKeyToImagePath& buttons, std::string_view expression)
++{
++  constexpr std::array<std::pair<std::string_view, std::string_view>, 4> faces{{
++      {"Button S", "Button A"}, {"Button E", "Button B"},
++      {"Button W", "Button X"}, {"Button N", "Button Y"},
++  }};
++  auto control = expression;
++  if (control.size() > 2 && control.front() == '`' && control.back() == '`')
++    control = control.substr(1, control.size() - 2);
++
++  for (const auto& [sdl, xinput] : faces)
++  {
++    if (control != sdl)
++      continue;
++    const std::string name{xinput};
++    const auto quoted = buttons.find('`' + name + '`');
++    return quoted != buttons.end() ? quoted : buttons.find(name);
++  }
++  return buttons.find(std::string{expression});
++}
++}  // namespace
++
+ Configuration::Configuration(const std::string& json_path)
+ {
+   picojson::value root;
+@@ -112,24 +168,18 @@ void Configuration::GenerateTexture(const Common::IniFile& file,
+       continue;
+     }
+ 
+-    bool device_found = true;
+-    auto host_devices_iter = texture_data.m_host_devices.find(device_name);
+-    if (host_devices_iter == texture_data.m_host_devices.end())
+-    {
+-      // If we fail to find our exact device,
+-      // it's possible the creator doesn't care (single player game)
+-      // and has used a wildcard for any device
+-      host_devices_iter = texture_data.m_host_devices.find("");
++    const auto& host_devices = texture_data.m_host_devices;
++    auto host_devices_iter = host_devices.find(device_name);
++    if (host_devices_iter == host_devices.end())
++      host_devices_iter = host_devices.find("");
+ 
+-      if (host_devices_iter == texture_data.m_host_devices.end())
+-      {
+-        device_found = false;
+-      }
+-    }
++    const bool use_legacy_xbox = host_devices_iter == host_devices.end();
++    if (use_legacy_xbox)
++      host_devices_iter = FindLegacyXboxProfile(texture_data, device_name);
+ 
+     for (auto& [emulated_key, rects] : emulated_controls_iter->second)
+     {
+-      if (!device_found)
++      if (host_devices_iter == host_devices.end())
+       {
+         // If we get here, that means the controller is set to a
+         // device not exposed to the pack
+@@ -140,7 +190,9 @@ void Configuration::GenerateTexture(const Common::IniFile& file,
+       std::string host_key;
+       sec->Get(emulated_key, &host_key);
+ 
+-      const auto input_image_iter = host_devices_iter->second.find(host_key);
++      const auto& buttons = host_devices_iter->second;
++      const auto input_image_iter =
++          use_legacy_xbox ? FindLegacyXboxImage(buttons, host_key) : buttons.find(host_key);
+       if (input_image_iter == host_devices_iter->second.end())
+       {
+         dirty = true;
 diff --git a/Source/Core/InputCommon/InputConfig.cpp b/Source/Core/InputCommon/InputConfig.cpp
 index efa3527..719f08c 100644
 --- a/Source/Core/InputCommon/InputConfig.cpp
