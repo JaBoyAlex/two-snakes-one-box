@@ -1653,6 +1653,8 @@ The private pursuit preview now transfers the first live graphics packet after t
 
 The private pursuit preview also moves the first command payload into the shared ring. Six Direct3D 11 audit packets matched the previous copy path, whose reference copy took 0.50 ms at the median and 4.03 ms at the maximum. The repeat without audit copies moved 25.07 MiB across five starts, passed the worker shutdown check and matched all 997 shared cutscene images. The audit run ended one worker packet below the wrapper's expectation despite submitting all original frames. [First-packet results](PURSUIT-PLAYTEST.md#moving-the-first-live-command-packet-into-the-shared-ring)
 
+The private shutdown verifier now compares the writer's accepted and published totals with the command ring and each worker's retirement cursor. The Direct3D 11 audit retired all 1,475 final-stream packets. The OpenGL 165.003 Hz hidden repeat retired all 1,517 in both workers and reached 156.35 submissions/s during six post-cutscene guest seconds at 100.00% game speed. Each run kept all original frames and controller polls in order with zero ordinary interpreter fallback and no Windows audio discontinuities. The earlier one-packet difference did not recur. [Command-ring verification](PURSUIT-PLAYTEST.md#verifying-the-final-shared-command-packets)
+
 ## Merged Windows runtime with Vulkan startup fixes
 
 The native build from `496fabd` combined the controller-aware Codec hints, prerecorded-movie framing, unchanged-register optimization and Vulkan startup fixes. The build verified 40 pinned checkouts and 146 patched source files. The optional FSR and Reflex overlays applied to that base and retained one Win32 instance-handle fix in the resulting swapchain source.

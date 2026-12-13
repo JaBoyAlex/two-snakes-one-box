@@ -1068,6 +1068,14 @@ On two i5-11400 cores, the Direct3D 11 preview matched all six transferred packe
 
 With the reference copies disabled, the repeat passed the worker's shutdown check. It moved 25.07 MiB across five starts without copying the frame payload and used the existing local-recording path once. It submitted all 2,988 original frames in order and matched all 997 shared cutscene pictures against the preceding ownership-transfer preview. Of 2,913 original pictures at matched guest timestamps, one startup picture differed. Both runs matched all 6,071 controller polls and completed native execution with zero ordinary interpreter fallback and no Windows loopback audio discontinuities. The tests used hidden 119.88 Hz output and measure startup work removed. The audit shutdown discrepancy and visible pacing at 165 Hz remain open.
 
+#### Verifying the final shared command packets
+
+The shutdown test now reads the shared ring after the producer and workers exit. It compares the highest published packet tag and each worker's retirement cursor with the writer's accepted and published totals. The original-image trace retains its own exact sequence check. This gives each worker an expected count from the stream it actually reads.
+
+The two-core Direct3D 11 audit published all 1,475 accepted packets in the final stream. Its worker retired all 1,475 packets. With the audit copies disabled, the OpenGL producer replay used all six i5-11400 cores, two Direct3D 11 pose workers and hidden output scheduled at 165.003 Hz. It published all 1,517 accepted packets, and both workers retired all 1,517. The earlier one-packet difference did not recur. The archived run had no independent publication count, so its cause remains unverified.
+
+Direct3D 11 submitted all 2,960 originals in order. OpenGL submitted all 3,006 originals. Six guest seconds of post-cutscene gameplay in the OpenGL run produced 156.35 submissions per host second, with 585 supplemental scene renders at 100.00% original game speed. Both runs matched all 6,071 controller polls, had zero ordinary interpreter fallback and recorded no Windows loopback audio discontinuities or valid timestamp gaps over 2 ms. This test measured compositor submissions with hidden output. Monitor delivery for this build remains unverified.
+
 #### Measuring pursuit graphics recording without pose rendering
 
 The two-core Direct3D 11 test kept the normal recorder, 16-slot command ring, original framebuffer capture and hidden 119.88 Hz compositor. A lightweight reader checked each packet header and retired its slot without replaying graphics commands or creating a renderer. Both capture-only runs checked all three stream lifetimes. The first restored the checkpoint as soon as the reader was ready. The repeat waited for at least 240 presents before restoring, matching the warmup condition used for the full-pipeline run. The original-frame-only reference used the same producer with publication timing disabled.
