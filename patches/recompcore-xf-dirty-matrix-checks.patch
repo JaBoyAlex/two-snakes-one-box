@@ -27,7 +27,7 @@ diff --git a/Source/Core/VideoCommon/XFStateManager.cpp b/Source/Core/VideoCommo
      // This is called after a savestate is loaded.
      // Any constants that can changed based on settings should be re-calculated
      m_projection_changed = true;
-@@ -53,120 +65,60 @@
+@@ -53,120 +65,64 @@
  
  void XFStateManager::InvalidateXFRange(int start, int end)
  {
@@ -193,6 +193,10 @@ diff --git a/Source/Core/VideoCommon/XFStateManager.cpp b/Source/Core/VideoCommo
 +      range = {std::min(range[0], first), std::max(range[1], last)};
 +  };
 +  mark_changed(m_minmax_transform_matrices_changed, XFMEM_POSMATRICES, XFMEM_POSMATRICES_END);
++  // Low-address transfers cannot reach any of the remaining tables.
++  if (end <= XFMEM_NORMALMATRICES)
++    return;
++
 +  mark_changed(m_minmax_normal_matrices_changed, XFMEM_NORMALMATRICES, XFMEM_NORMALMATRICES_END);
 +  mark_changed(m_minmax_post_transform_matrices_changed, XFMEM_POSTMATRICES, XFMEM_POSTMATRICES_END);
 +  mark_changed(m_minmax_lights_changed, XFMEM_LIGHTS, XFMEM_LIGHTS_END);

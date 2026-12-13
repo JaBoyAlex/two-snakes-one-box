@@ -2252,6 +2252,22 @@ The rebuilt Windows runtime used the verified dev.516 package's Play entry point
 
 The updated OpenGL runtime also replayed Tower A at 99.83% speed and 59.84 new framebuffers per host second. All seven runs dispatched native code, exited normally with zero ordinary interpreter fallback, and recorded no VBlank intervals above 50 ms in their measured windows. Ocelot ran 1.02–2.81 percentage points slower with the updated runtime. These checks cover native startup and checkpoint playback on the local RTX 3060 Ti. Physical older hardware and high-refresh validation remain open.
 
+### Skipping irrelevant transform table checks
+
+A follow-up tested skipping the remaining shader table checks for low-address writes and omitting stores when the dirty range already covered a transfer. The combined trial matched the corrected state in all 8,912,896 fixture cases. Two Direct3D 11 Ocelot pairs on two physical cores showed an increase of 1.0% and a decrease of 13.8% in native CPU time per guest second. Host CPU use differed by up to 16 percentage points in those pairs. The Vulkan Tower A replay pair used 4.6% more CPU with the combined trial. All three pairs matched at least 6.19 seconds of aligned DSP output. The conditional stores were left out of the follow-up.
+
+With only the early return, eight alternating fixture runs per workload took a median of 101.27 ms for 6.29 million position transfers, down from 110.19 ms. Repeated transfers already covered by the dirty range took 84.86 ms, down from 86.91 ms. The mixed-table workload took 129.92 ms, down from 133.75 ms. The early return matched the corrected state in all 8,912,896 cases, including transfers crossing table boundaries. These times describe the state tracking function in isolation.
+
+The early return is included in the source. Six Play replays compared it with the corrected runtime at 1×, normal process priority and the original 486 MHz guest clock. Windows restricted the runner to one logical processor on each of two i5-11400 cores. Native CPU time and game speed were measured over shared guest ticks.
+
+| Checkpoint and order | Shared guest seconds | CPU ms per guest second, previous / updated | Game speed, previous / updated |
+| --- | ---: | ---: | ---: |
+| Disc 1 Ocelot, Direct3D 11, previous first | 8.51 | 2,301 / 2,226 | 76.91% / 87.13% |
+| Disc 1 Ocelot, Direct3D 11, updated first | 8.53 | 2,371 / 2,359 | 80.14% / 77.10% |
+| Disc 2 Tower A, Vulkan | 10.93 | 1,148 / 1,141 | 98.85% / 99.12% |
+
+The pairs held 56.06–59.94 new framebuffers per guest second and matched 7.73–10.13 seconds of aligned DSP audio byte for byte. All six exited normally with native dispatch and zero ordinary interpreter fallback. Ocelot's longest measured VBlank intervals varied from 45.73 to 828.30 ms across both builds, and host CPU use differed between runs. The early return reduced measured CPU cost in each pair. Full-speed Ocelot under the two-core limit remains unresolved.
+
 ### CPU scheduling and the 165 Hz pursuit preview
 
 In the private high-refresh preview, reserving three physical cores for the game advanced cutscene throughput in both test orders, while post-cutscene delivery varied. Two runs that kept recording during sustained pressure slowed to 71.72–89.27% of original speed after the cutscene. The existing retirement policy held 99.81% in the intervening control. A guarded run with that policy and reserved cores reached 67.93 distinct picture changes per second on the physical 165 Hz display at 92.92% original game speed. The monitor captured all 76 supplemental renders, each distinct from both neighboring originals. The largest sampled source delay remained upstream of the framebuffer fetch. [Pursuit pacing measurements](PURSUIT-PLAYTEST.md#reserving-cpu-cores-for-the-game-at-165-hz)
