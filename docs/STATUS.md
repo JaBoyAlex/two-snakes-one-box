@@ -1824,6 +1824,14 @@ The private 149.97 MiB Windows ZIP contains the verified staging index, and all 
 
 The exact archived Easy Setup command ran from the matching staged files with an isolated profile and a system-only `PATH`. It verified both discs, reused their private extracted data and built a new shared native module in 46.11 seconds. Play detected a deliberately damaged setup record and requested repair. The prepare command repaired it in 2.61 seconds and preserved the module, settings and fixture save byte for byte. At 1× offscreen, Disc 1 drew 120 new framebuffers on Direct3D 11 and Disc 2 drew 125 on OpenGL using the new module. Both held the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback.
 
-The checks ran on the existing Windows account. The lab volumes still lack room for the managed install and update fixture, which keeps a download and a separate extracted installation. Clean-account RecompLauncher validation, the final gameplay checkpoints, physical controller reconnect and representative older hardware remain release gates. [Release gates](ROADMAP.md)
+These checks ran on the existing Windows account. The managed installation was verified separately below.
+
+### Dev.513 managed install, update and disc change
+
+The RecompLauncher beta 68 installer component downloaded the exact Windows ZIP over a loopback catalog, checked its digest and installed all 10,394 indexed files in 44.36 seconds. It found Easy Setup in the installed manifest. A separate managed update from the public dev.77 archive took 88.80 seconds. All 10,394 updated file hashes matched, Easy Setup was discovered, and all four test player files retained their exact bytes. Both tests used isolated directories on the existing Windows account.
+
+Play from the managed installation reached the story door at 1× offscreen Vulkan, mounted Disc 2 and kept the 29,340-byte file-table capacity. It reached Tower A at story progress 209 and drew another 2,418 new framebuffers after the swap check. Mei Ling wrote a new 24,640-byte save. A fresh process loaded it from Disc 2 and accepted steering at the same story progress. Both card files retained their bytes across the restart. Both runs used a verified native module at the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback.
+
+The handoff harness printed the completed checks before its summary writer failed on a missing metadata variable. The wrapper now passes that metadata to the writer. A separate audit of the retained evidence confirmed the runtime path, disc mounts, file-table size, story progress, steering commands, card file sizes and native shutdowns. Clean-account RecompLauncher setup, update and repair, the remaining release-profile gameplay checks, physical controller reconnect and representative older hardware remain release gates. [Release gates](ROADMAP.md)
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
