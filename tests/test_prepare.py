@@ -807,6 +807,20 @@ class PrepareTests(unittest.TestCase):
             self.assertNotIn('--graphics', run.call_args.args[0])
             self.assertIn('requires Vulkan', log.getvalue())
 
+            config.write_text('backend=Auto\ntemporal_mode=fsr\n', encoding='ascii')
+            with patch.object(twin_snakes, 'run_player') as run_player:
+                twin_snakes.play(args, data, data, io.StringIO())
+                command = run_player.call_args.args[0]
+                self.assertEqual(command[0].name, 'moderngekko-run')
+                self.assertEqual(run_player.call_args.kwargs['automatic_graphics'], os.name == 'nt')
+
+                args.temporal_preview = 'fsr'
+                twin_snakes.play(args, data, data, io.StringIO())
+                command = run_player.call_args.args[0]
+                self.assertEqual(command[0].name, 'moderngekko-fsr-probe')
+                self.assertEqual(command[-2:], ['--graphics', 'Vulkan'])
+                self.assertFalse(run_player.call_args.kwargs['automatic_graphics'])
+
     def test_damaged_prepared_record_reopens_setup(self):
         prepared = self.root / 'prepared.json'
         repair = self.root / 'prepared.needs-repair.json'
