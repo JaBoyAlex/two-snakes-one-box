@@ -1666,6 +1666,31 @@ At 32:9 on llvmpipe, FSR 3.1 retained the 130–131 px life bar and the 77 px eq
 
 At 21:9 on the RTX 3060 Ti, the corrected FSR 3.1 runtime kept the life bar at 131–132 px and both Tower A equipment borders at 76 px during steering. The 756 × 324 Vulkan swapchain successfully presented 185 Tower A composites and 96 pursuit composites, with history reset on the first accepted capture in each room. Windows Play reached 319 present callbacks with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
 
+### Open item and weapon selectors on ultrawide
+
+Windows Play opened both selectors from the Tower A checkpoint, moved the selection with the stick and closed each menu by releasing its trigger. The corrected renderer keeps the artwork against the corresponding screen edge and draws the dimmed 3D scene across the full width. The life bar stays on the left.
+
+| Output | Item description box | Weapon description box | Present callbacks |
+| --- | ---: | ---: | ---: |
+| Original aspect control | 263 px | 263 px | — |
+| 32:9 before the correction | 719–720 px | 719–720 px | — |
+| 21:9, corrected | 263 px | 264 px | 231 |
+| 32:9, corrected | 263 px | 262 px | 230 |
+
+The corrected Windows runner used Vulkan on llvmpipe at 1× and the original 486 MHz guest clock. Both sessions shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The 21:9 run reported one self-modifying-code verification mismatch. The 32:9 run reported zero. At 1×, the original-sized text looks more pixelated in the wider captures. The bright glyph masks overlapped 59–66% with the original reference at 21:9 and 45–47% at 32:9 after alignment within two pixels.
+
+The Vulkan previews kept composing through the sampled open and scrolling intervals.
+
+| Mode and output | Item composite presents | Weapon composite presents | Present callbacks |
+| --- | ---: | ---: | ---: |
+| FSR 3.1 at 32:9 on llvmpipe | 39 | 40 | 224 |
+| DLSS Super Resolution at 32:9 on RTX 3060 Ti | 71 | 77 | 417 |
+| DLAA at 21:9 on RTX 3060 Ti | 87 | 95 | 468 |
+
+Each preview presented one original framebuffer after the weapon selector closed while a guest texture copy was outside the preview's supported path. Each resumed successful composites. The preview runs used the original 486 MHz guest clock and reported zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The FSR and DLAA sessions recorded one self-modifying-code verification mismatch each. The DLSS session recorded zero.
+
+Two additional 32:9 FSR runs captured the swapchain output after confirming each sampled composite reached a successful present. The item box measured 263 pixels and the weapon box measured 263–264 pixels. The bright glyph masks overlapped 70% and 71% with the Original aspect reference at the same alignment tolerance.
+
 ### Early resize on Windows Vulkan
 
 One Windows Play startup on the RTX 3060 Ti reported a 1,152 × 324 client while Vulkan still reported a fixed 1,536 × 871 surface and created that larger swapchain. The runtime now checks the client extent after swapchain creation. When the sizes differ, it waits for the Vulkan surface to accept the client extent before requesting the standard resize. A focused test reproduced the lagging capabilities, checked the retry interval and covered the minimized and exclusive-fullscreen cases. [Vulkan surface capabilities](https://docs.vulkan.org/refpages/latest/refpages/source/VkSurfaceCapabilitiesKHR.html)
