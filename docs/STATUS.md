@@ -2470,4 +2470,8 @@ The linked Windows runner replayed Tower A through packaged Play at 1× on an RT
 
 The long transition test ran hidden while the desktop was active. The OpenGL original-only control and the two-worker preview reached 81.34% and 81.12% game speed over the same 13.20 guest seconds after the room return. The preview recorded 55.26 offscreen submissions/s in that interval. Both preserved their original sequence, matched all 6,071 controller polls, and passed the sampled Windows audio checks. The capture checker now reports individual intervals by original-frame range. The full transition still needs validation at original game speed and on the monitor. [Pursuit transition measurements](PURSUIT-PLAYTEST.md#measuring-the-full-pursuit-transition)
 
+### OpenGL preview staging reuse
+
+Reusing one staging texture for 4,232 originals reduced median time from fetching an image to publishing it from 799 to 658 µs after the room return. The control allocated a staging texture for each of its 4,235 originals. A two-worker replay matched all 44 sampled copies against fresh readbacks of the same framebuffer and preserved all 4,232 original submissions. The original-only pair still had unexplained checksum differences across separate replays. The audited preview reached 68.87 offscreen submissions/s at 96.57% of original game speed after the return. This optimization remains private pending further preview validation. [OpenGL staging measurements](PURSUIT-PLAYTEST.md#reusing-the-opengl-staging-texture-for-original-frames)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

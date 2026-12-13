@@ -2321,3 +2321,23 @@ A private native test extended the guarded fullscreen interval to 44 seconds and
 The preview retired capture for speed pressure 11 times and submitted 464 supplemental renders across the full run. Both replays kept their entire original sequence and matched all 6,071 controller polls. All 2,750 originals compared at shared ticks after the return matched. A one-field offset accounted for the 46 cutscene differences at shared ticks. One earlier picture differed. Both sampled loopback streams recorded zero discontinuities, invalid timestamps, or valid timestamp gaps over 2 ms. Both runs shut down normally at the original guest clock with zero ordinary interpreter fallback.
 
 The display checker can measure an individual phase by original-frame range. On the earlier visible 165 Hz trace it measured 156.84 distinct picture changes/s at 100.17% guest speed over a selected 2.33-second gameplay interval. All 224 supplemental crops with both neighbors sampled differed from both. The extended physical-display measurement remains open. [Capture checker](../scripts/check_display_capture.py)
+
+#### Separating video-event overhead from framebuffer readback
+
+Two headless original-only OpenGL replays used the same native producer and the same input route. The trial combined the video-interface swap and the next-frame timing update into one queued callback for each of its 4,898 video fields. Over 13.20 matched guest seconds after the room return, speed went from 97.39% to 97.50% and the longest original interval went from 25.62 to 46.62 ms. The 24.51-guest-second cutscene interval went from 95.46% to 92.22% of original speed.
+
+Both replays submitted every original in order, replayed all 6,071 inputs, passed the Windows loopback checks, and shut down with zero ordinary interpreter fallback. They matched every shared original image checksum before and during the cutscene. After the return, they matched 2,142 of 2,755 shared original checksums. The callback combination stays experimental.
+
+The timing update and the draw flush at the head of the asynchronous queue stayed below the 4 ms trace threshold. The timed swap callbacks included framebuffer capture. Two slow swaps of 23.19 and 26.74 ms spent 13.63 and 16.93 ms between submitting the staging copy and completing its flush. A 29.85 ms cutscene swap spent 14.09 ms between mapping that copy and finishing the transfer. These spans isolate costs in the preview's framebuffer readback and publication.
+
+#### Reusing the OpenGL staging texture for original frames
+
+The private preview trial keeps an OpenGL readback texture while the framebuffer dimensions stay compatible. It still copies each mapped image into CPU memory before unmapping and publishing it. In a same-executable original-only pair, the control requested 4,235 allocations, and the reuse run allocated once for 4,232 original images.
+
+Across 792 aligned transfers after the room return, median time from starting the transfer to queuing the staging copy fell from 188 to 128 µs. Median fetch-to-publication time fell from 799 to 658 µs. The 95th percentile fell from 1.29 to 1.12 ms. Over the same 13.20 guest seconds, game speed was 100.38% in the control and 100.21% in the trial. The longest original interval fell from 28.73 to 20.84 ms.
+
+All 1,017 shared cutscene images matched. The two replays matched 1,760 of 2,753 shared checksums after the return. Both preserved every original submission and all 6,071 input polls, passed the sampled Windows audio checks, and shut down with zero ordinary interpreter fallback.
+
+A separate hidden replay enabled two pose workers on the 165.003 Hz schedule. It compared 44 original images byte for byte against a fresh staging texture copied from the same framebuffer at the same guest tick. All 44 comparisons matched. The preview allocated its normal staging texture once and submitted all 4,232 original images in order plus 1,277 extra renders. The sampled Windows audio stream contained 6,199 packets with zero discontinuities, invalid timestamps or gaps over 2 ms.
+
+The audited run averaged 80.74 offscreen submissions/s at 89.30% original game speed over 16.97 guest seconds of cutscene. In 23.99 guest seconds after the return, it reached 68.87 offscreen submissions/s at 96.57% original speed, with a longest original interval of 53.78 ms. The same-frame copy check covers sampled readback correctness. What caused the checksum differences between the separate replays remains unresolved. Reuse stays in the private preview while sustained game speed and monitor presentation are verified.
