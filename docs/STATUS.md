@@ -1119,6 +1119,8 @@ Windows Play opened the Heliport Codec with the Classic keyboard layout and rend
 
 The custom Start profiles displayed RB + A on Xbox and R1 + Cross on DualSense. Both 583 × 448 screenshots matched their repeat captures, and their footer masks correlated 0.792 and 0.778 with the generated art. A general Dolphin texture pack overrode the keyboard footer with a three-bar test image. Its mask matched 968 of the 969 marked pixels in the earlier controller-pack capture. The Xbox controller pack's palette wildcard matched all 969 marked pixels. These runs used saved controller profiles and scripted guest input. Physical controller input remains unverified for the new chords.
 
+The default Xbox and DualSense footer assets and the Xbox A/B-remap asset matched the previous Windows build byte for byte. A compound right-click-or-X binding retained the original footer with 97.41% mask overlap against the earlier keyboard control. All ten Play runs reached 112–139 presents at the original clock and exited normally with zero ordinary interpreter fallback steps. The source suite, RecompLauncher manifest and 11,578-file private Windows package inventory passed.
+
 ## December 12 opening and Briefing framing
 
 Fresh Disc 1 boots played the opening through its natural return to the title. The 16:9 and 21:9 replays used RTX 3060 Ti Vulkan and captured 49 distinct opening pictures per run. The 32:9 replay used llvmpipe and captured 58. The first two credit samples and the returned title measured 422 × 324 in all three runs. The other samples filled their respective 576 × 324, 756 × 324 and 1,152 × 324 windows. The sampled opening-to-title intervals spanned 242.58–242.89 guest seconds. All three runs used native dispatch and recorded zero ordinary fallback steps.
