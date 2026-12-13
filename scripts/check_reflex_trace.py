@@ -31,6 +31,8 @@ class PresentSample:
     tick: int
     poll_tick: int | None
     previous_tick: int | None
+    present_begin_us: int
+    present_end_us: int
     durations: dict[str, int] = field(default_factory=dict)
 
 
@@ -97,7 +99,8 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
                     raise ValueError(f"Host present starts are out of order for frame {frame}")
                 present_spacing = present_begin - previous_present
             if present_samples is not None:
-                present_sample = PresentSample(guest_tick, poll_tick if poll else None, previous_tick)
+                present_sample = PresentSample(guest_tick, poll_tick if poll else None, previous_tick,
+                                               present_begin, present_end)
                 present_samples[frame] = present_sample
             previous_present = present_begin
             previous_tick = guest_tick
