@@ -1587,3 +1587,36 @@ Two 2× pursuit replays sent identical command packets and the same midpoint to 
 | First | 2,502 | 1,759 | +75 µs | −0.71% |
 
 Both replays preserved every original image's source tick and submission order, matched all 6,071 input polls, drained both final command streams and shut down with zero ordinary interpreter fallback. They submitted 1,876 and 1,219 extra scene renders overall. Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms across 8,798 packets. Whole-packet replay time and cycles varied by worker assignment. The fixed-length path remains private pending a repeatable pacing gain. Physical older hardware and visible display delivery remain open.
+
+#### Reserving CPU cores for the game at 165 Hz
+
+Two opposite-order Windows pairs used the same OpenGL game producer, two Direct3D 11 pose workers and hidden 165.003 Hz compositor. The shared layout let every process use one logical processor on each of the six physical i5-11400 cores. The reserved layout gave three of those processors to the game, one to each pose worker and one to the compositor and audio collector. Windows reported the assigned affinity for the launcher, native runner, both workers, compositor and loopback process. The replays used the same priorities and ran without an injected stall or a scheduled test workload. Separate local graphics QA ran concurrently.
+
+| Layout and run order | Cutscene game speed | Cutscene submissions per source wall second | Post-cutscene game speed | Post-cutscene submissions per source wall second |
+| --- | ---: | ---: | ---: | ---: |
+| Shared, first | 97.93% | 122.19 | 97.75% | 108.48 |
+| Reserved, second | 98.26% | 127.12 | 99.51% | 71.69 |
+| Reserved, first | 98.39% | 128.56 | 98.72% | 78.73 |
+| Shared, second | 92.88% | 112.87 | 92.11% | 62.31 |
+
+The samples covered 16.97 common guest seconds in the cutscene and 9.99 after the return to gameplay. Reserving cores improved cutscene throughput in both orders. After the cutscene, source intervals at p95 were 19.77–20.00 ms with reserved cores and 19.77–24.37 ms with shared cores. Post-cutscene throughput varied in both layouts. The reserved runs repeatedly retired and reopened the capture stream after the return. Windows affinity remains a private benchmark setting.
+
+All 6,056 common original pictures in the two comparisons matched byte for byte at shared guest ticks. Every replay preserved its original submissions and matched all 6,071 input polls. All four shut down with zero ordinary interpreter fallback. Windows loopback recorded 20,797 signal packets with zero discontinuities, invalid timestamps or valid gaps over 2 ms. These counts measure hidden compositor submissions on the local hardware.
+
+#### Keeping capture active during the gameplay speed guard
+
+Two follow-up runs kept recording when the speed guard held optional output after the cutscene. Both used the reserved-core layout. The cutscene behavior, restore rules and compositor speed guard stayed active. An intervening control used the existing policy that retires and reopens the recorder after gameplay pressure.
+
+| Recorder policy | Original speed after the cutscene | Extra renders in 9.99 guest seconds | Originals under a sustained hold |
+| --- | ---: | ---: | ---: |
+| Keep recording, first | 71.72% | 0 | 600 of 600 |
+| Retire and reopen | 99.81% | 80 | 140 of 600 |
+| Keep recording, repeat | 89.27% | 94 | 535 of 599 |
+
+The first run completed native execution and then failed the harness's optional-render checkpoint because it produced no extra scene renders after the return. All three kept the original clock and source submission order, matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. The first run matched all 3,026 common original pictures against the control, and the repeat matched 2,989 of 3,029. Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms. Continuous recording left the game substantially below its original speed even while the compositor held extras. The preview keeps the recorder retirement policy in this profile.
+
+#### Measuring the reserved layout on the primary display
+
+The existing recorder policy and reserved layout ran one guarded borderless burst on the 2,560 × 1,440 primary 165 Hz display. Windows Graphics Capture saw all 423 submissions over 6.21 seconds, including 76 extra scene renders. Every extra image differed from both adjacent originals. It measured 67.93 distinct picture changes per second at 92.92% original game speed. The p95 display interval was 24.24 ms and the longest was 60.61 ms. The test window preserved the prior foreground window.
+
+Across 363 matched original-frame intervals during the burst, time before the next framebuffer fetch was 24.80 ms at p95. In the longest sampled source interval, 60.60 of 61.43 ms elapsed between the previous capture finishing and the next framebuffer fetch, while the guest advanced one 16.68 ms field. This timing places most of that delay upstream of the new framebuffer fetch. The complete replay preserved all 3,035 originals at their source ticks, matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. Repeatable full-speed 165 Hz delivery and physical older hardware coverage remain open.

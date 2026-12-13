@@ -2186,4 +2186,8 @@ After repair, the installed Play command used that module and drew 120 new offsc
 
 Five Windows Play replays from the staged package opened and closed the pause map using the Heliport and Tower A checkpoints. The map border width was 346–347 pixels on Vulkan at original and 21:9, and 346–350 pixels on Direct3D 11 at original and 32:9. The 32:9 OpenGL replay measured 350 pixels. The borders cleared after resuming in every replay. With a saved Tab + Z keyboard mapping, the visible exit hints overlapped the resized generated glyph mask by 80.0–88.2%. All five runs advanced 169–179 native framebuffers at the original 486 MHz guest clock with zero ordinary interpreter fallback and zero self-modifying-code verification mismatches.
 
+### CPU scheduling and the 165 Hz pursuit preview
+
+In the private high-refresh preview, reserving three physical cores for the game advanced cutscene throughput in both test orders, while post-cutscene delivery varied. Two runs that kept recording during sustained pressure slowed to 71.72–89.27% of original speed after the cutscene. The existing retirement policy held 99.81% in the intervening control. A guarded run with that policy and reserved cores reached 67.93 distinct picture changes per second on the physical 165 Hz display at 92.92% original game speed. The monitor captured all 76 supplemental renders, each distinct from both neighboring originals. The largest sampled source delay remained upstream of the framebuffer fetch. [Pursuit pacing measurements](PURSUIT-PLAYTEST.md#reserving-cpu-cores-for-the-game-at-165-hz)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
