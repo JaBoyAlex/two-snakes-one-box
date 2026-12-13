@@ -1188,6 +1188,19 @@ The shortcut skipped 52,487 and 51,945 decompositions during the two runs. Neith
 
 Both runs preserved all original submissions in order, matched all 6,071 controller polls, drained both command streams and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuity flags or valid timestamp gaps above 2 ms in either run.
 
+##### Comparing the basis cache on identical packets
+
+Two more runs used the same shared-packet setup with the multi-frame basis cache enabled on one worker. Both workers received matching packet positions and input hashes for all 2,468 packets in the first run and all 2,477 in the second. All 2,243 and 2,263 common pose images matched. The workers switched cache assignments between runs. Each worker measured its own CPU cycles during command replay as well as elapsed time. [Windows thread cycle counter](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-querythreadcycletime)
+
+| Cache worker | Avoided cutscene decompositions | Matched cutscene packets with a rendered result | Median paired change in replay time | Median paired change in CPU cycles |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 175,656 of 358,778 | 740 | −782 µs | −0.68% |
+| First | 163,342 of 334,146 | 699 | +897 µs | +23.00% |
+
+Outside the cutscene, the median paired changes in replay time were −1,186 µs and +140.5 µs. The corresponding cycle changes were −2.82% and +0.96%. The cache avoided nearly half of the cutscene decompositions in both runs. The quicker elapsed replay remained with the second worker, and a repeatable reduction in CPU cycles remains unverified.
+
+The runs kept all 2,950 and 2,995 original submissions in order, matched all 6,071 controller polls, drained both workers and shut down with zero ordinary interpreter fallback. Both Windows loopback streams had zero discontinuity flags or valid timestamp gaps above 2 ms. The cache remains experimental.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
