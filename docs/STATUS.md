@@ -1125,6 +1125,10 @@ The production Windows QA archive removed the virtual-device fixture and diagnos
 
 The WASD-and-mouse preset inherited F for D-pad Left while binding F to the right trigger. The preset now assigns the four arrow keys to the D-pad. The staged Windows launcher saved the corrected preset in its settings dialog and from F3 during play. Switching to Classic restored its original bindings, and saving WASD and mouse again restored the four arrow bindings and the separate F trigger. The in-game run resumed at the original 486 MHz guest clock and reported 538,126 native dispatches with zero ordinary fallback steps.
 
+A private Heliport replay selected both layouts through F3 and sampled the GameCube controller state received by the running game. Classic sent main-stick up from the Up arrow, GameCube A from X, and D-pad Left from F. WASD sent the same main-stick value from W and kept the stick centered when the Up arrow pressed D-pad Up. WASD F sent only the right trigger at 255. Left and right mouse clicks sent GameCube A and B. Separate mouse motions increased the corresponding C-stick component from 128 to 231 in the first samples. F3 paused guest ticks for both saves.
+
+The game reached 73 presents at the original 486 MHz clock and shut down with 2,712,849 native dispatches and zero ordinary fallback steps. The fixture injected DirectInput state before the normal binding code and enabled background input in the isolated test desktop. Physical device and window-focus behavior still need coverage.
+
 ## December 12 opening and Briefing framing
 
 Fresh Disc 1 boots played the opening through its natural return to the title. The 16:9 and 21:9 replays used RTX 3060 Ti Vulkan and captured 49 distinct opening pictures per run. The 32:9 replay used llvmpipe and captured 58. The first two credit samples and the returned title measured 422 × 324 in all three runs. The other samples filled their respective 576 × 324, 756 × 324 and 1,152 × 324 windows. The sampled opening-to-title intervals spanned 242.58–242.89 guest seconds. All three runs used native dispatch and recorded zero ordinary fallback steps.
