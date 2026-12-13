@@ -1643,6 +1643,8 @@ The restored preview also replayed the pursuit with the OpenGL producer and two 
 
 The private pursuit preview now transfers the first live graphics packet after the writer accepts it. A two-core Direct3D 11 audit matched all six transferred bootstraps against full copies, whose median producer time was 3.02 ms. The replay with audit copies disabled transferred 20.53 MiB across five starts, matched all 997 common cutscene pictures and all 6,071 controller polls, and recorded zero ordinary interpreter fallback and zero Windows audio discontinuities. [Bootstrap measurements](PURSUIT-PLAYTEST.md#transferring-the-live-streams-first-graphics-packet)
 
+The private pursuit preview also moves the first command payload into the shared ring. Six Direct3D 11 audit packets matched the previous copy path, whose reference copy took 0.50 ms at the median and 4.03 ms at the maximum. The repeat without audit copies moved 25.07 MiB across five starts, passed the worker shutdown check and matched all 997 shared cutscene images. The audit run ended one worker packet below the wrapper's expectation despite submitting all original frames. [First-packet results](PURSUIT-PLAYTEST.md#moving-the-first-live-command-packet-into-the-shared-ring)
+
 ## Merged Windows runtime with Vulkan startup fixes
 
 The native build from `496fabd` combined the controller-aware Codec hints, prerecorded-movie framing, unchanged-register optimization and Vulkan startup fixes. The build verified 40 pinned checkouts and 146 patched source files. The optional FSR and Reflex overlays applied to that base and retained one Win32 instance-handle fix in the resulting swapchain source.
