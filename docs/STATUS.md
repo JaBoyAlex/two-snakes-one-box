@@ -1132,6 +1132,20 @@ A 32:9 Ocelot comparison at a verified 1,280 × 1,056 internal framebuffer reduc
 
 After the scissor change, a matched 32:9 Ocelot screenshot was byte-identical to the first correction and the elevator credit again measured 115 pixels. The follow-up Windows QA archive reused the earlier verified package contents with the updated runtime and build notes. Its checksum and all 11,578 indexed file hashes passed, and its runtime matched the tested binary.
 
+### Heliport location title and pause map
+
+The wide renderer now centers the Heliport location card at its original proportions. The draw trace identified one 264 × 80 texture containing both lines. Windows Play measured these visible widths in 324-pixel-high images on software Vulkan.
+
+| Output | English title before and after | Japanese title before and after |
+| --- | ---: | ---: |
+| Original reference | 74 px | 93 px |
+| 21:9 | 132 → 73 px | 167 → 93 px |
+| 32:9 | 201 → 73 px | 252 → 93 px |
+
+Both rebuilt runs opened the pause map with Start + B and returned to full-width gameplay. The pause map border still measured 621 pixels at 21:9 and 946 at 32:9, compared with 346 at Original aspect. The map and its footer still need an aspect correction. The initial diagnostic used Start alone. A subsequent replay used the original pause chord and verified both transitions. [Original instruction booklet](https://manuals.plus/nintendo/gamecube-metal-gear-solid-the-twin-snakes-manual)
+
+The rebuilt 21:9 and 32:9 sessions completed 211 and 165 present callbacks at the original 486 MHz guest clock. Both shut down normally with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. Each reported one self-modifying-code verification mismatch.
+
 ### Ending results at ultrawide ratios
 
 Windows Play restored the verified Disc 2 ending results checkpoint on software Vulkan. The Original, 21:9 and 32:9 clients measured 576 × 324, 756 × 324 and 1,152 × 324. All three displayed a 422 × 324 score screen. The two captures at each ratio matched every RGB pixel across all six images. Both guest stage slots reported `ending`, and the score body measured 310 × 274 in each image.
