@@ -13,6 +13,7 @@ bool SelectDevice(VkInstance instance, VkPhysicalDevice adapter, uint32_t api_ve
                   const std::vector<VkExtensionProperties>& available, std::vector<std::string>& enabled);
 void SetupDevice(VkDevice device, bool driver_enabled);
 void ConfigureSwapchain(VkSwapchainKHR swapchain);
+void FinishSwapchain(VkSwapchainKHR swapchain);
 bool DriverEnabled();
 bool CanMark(VkSwapchainKHR swapchain);
 void SetMarker(VkSwapchainKHR swapchain, FrameLatency::Counter id, VkLatencyMarkerNV marker);

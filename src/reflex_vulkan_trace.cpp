@@ -17,6 +17,9 @@ struct Driver
   PFN_vkGetLatencyTimingsNV timings{};
   PFN_vkSetLatencySleepModeNV mode{};
   FrameLatency::Counter last_report{};
+  unsigned marked_presents{};
+  unsigned report_queries{};
+  unsigned new_reports{};
 };
 Driver driver;
 
@@ -28,6 +31,7 @@ unsigned long long Log(Counter value)
 
 void ReadDriverReports(VkSwapchainKHR swapchain)
 {
+  ++driver.report_queries;
   VkGetLatencyMarkerInfoNV info{VK_STRUCTURE_TYPE_GET_LATENCY_MARKER_INFO_NV};
   driver.timings(driver.device, swapchain, &info);
   if (!info.timingCount)
@@ -41,6 +45,7 @@ void ReadDriverReports(VkSwapchainKHR swapchain)
     if (report.presentID <= driver.last_report)
       continue;
     driver.last_report = report.presentID;
+    ++driver.new_reports;
     std::fprintf(stderr, "[reflex driver] id=%llu submit=%llu/%llu present=%llu/%llu gpu=%llu/%llu\n",
                  Log(report.presentID), Log(report.renderSubmitStartTimeUs), Log(report.renderSubmitEndTimeUs),
                  Log(report.presentStartTimeUs), Log(report.presentEndTimeUs), Log(report.gpuRenderStartTimeUs),
@@ -103,6 +108,9 @@ void ConfigureSwapchain(VkSwapchainKHR swapchain)
     return;
   // RecompCore drains its submission worker before replacing a swapchain.
   driver.swapchain = swapchain;
+  driver.marked_presents = 0;
+  driver.report_queries = 0;
+  driver.new_reports = 0;
   const VkLatencySleepModeInfoNV off{VK_STRUCTURE_TYPE_LATENCY_SLEEP_MODE_INFO_NV, nullptr,
                                      VK_FALSE, VK_FALSE, 0};
   const auto result = driver.mode(driver.device, swapchain, &off);
@@ -114,6 +122,17 @@ void ConfigureSwapchain(VkSwapchainKHR swapchain)
 bool CanMark(VkSwapchainKHR swapchain)
 {
   return swapchain && swapchain == driver.swapchain;
+}
+
+void FinishSwapchain(VkSwapchainKHR swapchain)
+{
+  if (!CanMark(swapchain))
+    return;
+  if (driver.marked_presents)
+    ReadDriverReports(swapchain);
+  std::fprintf(stderr, "[reflex swapchain] presents=%u queries=%u reports=%u\n",
+               driver.marked_presents, driver.report_queries, driver.new_reports);
+  driver.swapchain = VK_NULL_HANDLE;
 }
 
 void SetMarker(VkSwapchainKHR swapchain, Counter id, VkLatencyMarkerNV marker)
@@ -137,7 +156,9 @@ void Write(const FrameLatency::Submission& frame, Counter submit_begin, Counter 
                Log(frame.id), Log(original.xfb), Log(frame.fence), Log(original.guest_tick), Log(poll.sequence),
                Log(poll.guest_tick), Log(poll.time_us), Log(original.copy_us), Log(frame.queued_us),
                Log(submit_begin), Log(submit_end), submit_result, Log(present_begin), Log(present_end), present_result);
-  if (swapchain && swapchain == driver.swapchain && frame.id % 16 == 0)
+  if (CanMark(swapchain) && present_begin &&
+      (present_result == VK_SUCCESS || present_result == VK_SUBOPTIMAL_KHR) &&
+      ++driver.marked_presents % 16 == 0)
     ReadDriverReports(swapchain);
 }
 }
