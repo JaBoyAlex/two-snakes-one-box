@@ -1201,6 +1201,14 @@ Outside the cutscene, the median paired changes in replay time were −1,186 µs
 
 The runs kept all 2,950 and 2,995 original submissions in order, matched all 6,071 controller polls, drained both workers and shut down with zero ordinary interpreter fallback. Both Windows loopback streams had zero discontinuity flags or valid timestamp gaps above 2 ms. The cache remains experimental.
 
+##### Skipping the offscreen Direct3D worker's immediate present
+
+The Direct3D 11 pose worker already prepares its framebuffer for a separate compositor. A private trial skipped the worker's own immediate present on eligible offscreen replay copies while keeping framebuffer writes and the compositor handoff. The trial moved between workers in two 119.88 Hz pairs. Both workers read identical command payloads on all 2,361 and 2,312 shared packets. All 2,185 and 2,104 common pose images matched.
+
+The trial skipped 663 and 596 immediate-present calls during the cutscene. The paired median cycle counts fell by 0.41% and 0.93%, while elapsed replay increased by 163 and 58 µs. Outside the cutscene, cycle counts were within 0.07% and elapsed replay changed by +718 and −149 µs. The preview retains the current present path.
+
+Both replays kept every original in order, matched all 6,071 controller polls, drained their final command streams and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuity flags. The second run recorded one valid timestamp gap above 2 ms.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
