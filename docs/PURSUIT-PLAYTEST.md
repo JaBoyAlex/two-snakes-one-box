@@ -1736,3 +1736,24 @@ One exploratory pair raised the minimum range for protected-page tracking from 1
 The trial removed 32.8–33.4% of the lock acquisitions. Both runs matched all 1,017 shared cutscene original pictures and all 600 originals in the 9.99-second gameplay sample. Later gameplay matched 730 of 766 originals. Only 1,273 of 1,532 shared post-cutscene command packets matched by SHA-256 after excluding packet host timestamps and stream bootstraps. Staggered stream openings and later picture differences limit attribution. The preview keeps the 128-byte minimum. Packet equivalence and cutscene pacing need to hold before adopting a higher threshold.
 
 The two profiling runs and the two small-range replays kept original submission order, the 486 MHz guest clock, and all 6,071 controller polls. All four exited with zero ordinary interpreter fallback and no Windows loopback discontinuities, invalid timestamps, or valid gaps over 2 ms.
+
+#### Reusing verified pages across vertex ranges
+
+The private recorder now tests a thread-local bitset of protected pages. A successful check under the write-tracker lock records every page covered by the request. Other vertex ranges can reuse the check if all their pages are marked and the write-tracker epoch and shadow buffer still match. A write fault, shadow invalidation or mapping transition clears the proof on the next lookup. Unverified ranges use the existing locked check and exact comparison.
+
+A compiled Windows fixture compared 268,355 range checks with a scalar reference, including unaligned endpoints, spans crossing a bitset word, and reset and full-memory checks. A native audit then forced writes through a protected fastmem alias and verified at least 18,874,368 positive lookups through the reference check. It observed the write probe on 5 capture stops and recorded no same-epoch mismatches.
+
+In the first hidden 165.003 Hz pair, two readers drained and hashed command packets without drawing poses. Post-cutscene game speed rose from 74.42% to 91.73% across the same 9.99 guest seconds. The p95 original-frame gap fell from 26.65 to 21.46 ms. The pair matched all 1,553 shared post-cutscene original images and 1,545 of 1,546 shared command packets. The single packet difference occurred about 0.10 guest seconds after the return, near the replacement stream opening. Additional game processes were active during the comparison.
+
+In reverse order, post-cutscene game speed rose from 92.97% to 94.09%. Game-process CPU time fell from 1.480 to 1.443 CPU seconds per guest second. Other measured game processes used at least 9.42–9.53 CPU seconds during those windows. The p95 original gap moved from 20.69 to 20.84 ms and the worst gap grew from 27.45 to 31.93 ms. That pair matched 1,282 of 1,538 shared post-cutscene command packets. The two standard replays matched 701 of 1,545 shared packets, and the two reuse replays matched 923 of 1,539. The original image differences also occurred in the same-mode comparisons. These runs show the CPU cost change and leave cross-run packet determinism open.
+
+A full hidden pair then rendered poses with two Direct3D 11 workers. It used the same 165.003 Hz target and enabled the existing capture retirement and recovery rules.
+
+| Page check | Cutscene submissions per wall second | Post-cutscene game speed | Post-cutscene extra renders | Post-cutscene submissions per wall second |
+| --- | ---: | ---: | ---: | ---: |
+| Reuse | 126.06 | 78.16% | 75 | 52.72 |
+| Standard | 123.16 | 98.00% | 92 | 67.76 |
+
+The full pair matched all 3,033 shared original pictures. Across 455 shared post-cutscene intervals when both capture streams were inactive, the reuse run measured 81.33% game speed and the standard run measured 103.61%. Slower game progress persisted outside the recorder's active windows. The page reuse path stays experimental pending a repeatable gain with pose rendering active.
+
+All seven pursuit replays kept the 486 MHz guest clock and the original submission order, matched all 6,071 input polls per replay, and shut down with zero ordinary interpreter fallback. Windows process loopback recorded zero discontinuities, invalid timestamps or valid timestamp gaps over 2 ms. The compositor ran hidden on the local i5-11400 and RTX 3060 Ti.
