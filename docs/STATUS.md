@@ -1357,6 +1357,18 @@ The corrected 21:9 FSR preview repeated the Windows Play sequence with the Vulka
 
 The regular Windows Play runner repeated the movie at 16:9 with the Vulkan validation layer enabled. The 3D lead-in filled the 576 × 324 client. All 15 decoded movie matches used the 422 × 232 picture, and the seven paired subtitle masks matched exactly. This run reported zero Vulkan validation warnings or errors and ended normally after 508 present callbacks and 23,550,324 native dispatches with zero ordinary fallback steps. The 21:9 and 16:9 runs used software Vulkan at 1× and the original 486 MHz guest clock.
 
+### Live Codec transitions with temporal upscaling
+
+Windows Play on an RTX 3060 Ti with driver 621.47 restored the same Heliport checkpoint for each mode. GameCube Start + A opened and closed the Codec in the same session. The 3D gameplay used the full swapchain before and after the call. While the Codec stayed open, its 422 × 324 captures matched their repeats byte for byte. The sampled Codec intervals issued no temporal dispatches and selected no temporal composites.
+
+| Mode | Swapchain | Composites presented before Codec | Successful presents while Codec stayed open | Composites presented after closing |
+| --- | ---: | ---: | ---: | ---: |
+| FSR 3.1 | 1,152 × 324 | 18 | 53 | 83 |
+| DLSS Super Resolution, Performance K | 756 × 324 | 21 | 58 | 80 |
+| DLAA | 1,152 × 324 | 20 | 53 | 84 |
+
+Each mode reset history on its first accepted capture after closing and again on the first composite that reached a successful present. The returning gameplay accepted steering and rendered a changed image at full width. The sessions ended normally after 327, 331 and 334 present callbacks, respectively. All three used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
 ## December 12 Ocelot temporal preview
 
 The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.
