@@ -1180,6 +1180,14 @@ In a same-binary 119.88 Hz offscreen pursuit pair, the shortcut avoided 51,674 o
 
 The six-second post-cutscene samples submitted 111.23 frames/s with the shortcut disabled and 111.22 with it enabled. Both held approximately 100% original game speed, preserved all original submissions in order, matched all 6,071 controller polls, drained their final command streams and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuity flags in both, with zero valid timestamp gaps above 2 ms in the control and one with the shortcut enabled. The shortcut remains experimental.
 
+##### Applying the shortcut to shared command packets
+
+Two offscreen Windows pursuit runs sent one OpenGL producer's captured commands to two Direct3D 11 workers at the same fixed half-frame pose. The workers used CPU pose readback, shared three i5-11400 cores with the producer, and targeted 119.88 Hz. Packet positions and input hashes matched for all 2,489 packets in the first run and all 2,410 in the repeat. The workers produced identical output hashes for all 2,292 and 2,223 common pose images, including all 736 and 654 common cutscene images.
+
+The shortcut skipped 52,487 and 51,945 decompositions during the two runs. Neither run found an eligible cutscene pair. With the shortcut on the second worker, median command replay time was 4.42 ms for that worker and 5.10 ms for the first worker across the 736 matched cutscene images. Switching the shortcut to the first worker yielded 4.48 ms for that worker and 4.19 ms for the second across the 654 matched images. The timing advantage remained with the second worker. These comparisons verify picture parity on identical inputs and leave a repeatable timing gain unverified.
+
+Both runs preserved all original submissions in order, matched all 6,071 controller polls, drained both command streams and shut down with zero ordinary interpreter fallback. Windows audio recorded zero discontinuity flags or valid timestamp gaps above 2 ms in either run.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
