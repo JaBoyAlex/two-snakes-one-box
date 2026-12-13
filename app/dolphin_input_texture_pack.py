@@ -15,41 +15,51 @@ from dolphin_texture_pack import (
 
 def pack_members(archive):
     registrations = registered_roots(archive, allow_direct_markers=True)
-    located = []
+    exports = {}
     for entry in archive.infolist():
         if entry.is_dir():
             continue
         parts = entry.orig_filename.split('/')
-        if Path(parts[-1]).suffix.lower() not in {'.json', '.png'}:
+        extension = Path(parts[-1]).suffix.lower()
+        if extension not in {'.json', '.png'}:
             continue
         location = loose_texture_location(parts, registrations)
-        if location:
-            located.append((entry, parts, location))
-    # A Dolphin folder export can include static replacements as well as input templates.
-    input_members = [
-        (entry, parts, location) for entry, parts, location in located
-        if 'dynamicinputtextures' in (part.casefold() for part in parts[:-len(location[2])])
-    ]
-    if input_members:
-        located = input_members
-    configurations = [(root, region) for _, _, (root, region, relative) in located
-                      if len(relative) == 1 and relative[0].lower().endswith('.json')]
-    region = GAME_ID if any(region == GAME_ID for _, region in configurations) else REGION_FREE_ID
-    roots = {root for root, match in configurations if match == region}
-    if not roots:
+        if not location:
+            continue
+        root, region, relative = location
+        if extension == '.json' and len(relative) != 1:
+            continue
+        parents = tuple(part.casefold() for part in parts[:-len(relative)])
+        export = next((parents[:index] for index in range(len(parents), 0, -1)
+                       if parents[index - 1] == 'dynamicinputtextures'), ())
+        groups = exports.setdefault(export, {})
+        groups.setdefault((root, region), []).append((entry, parts, relative))
+
+    # Prefer the dynamic folders over static texture folders in a full Load export.
+    explicit = [groups for export, groups in exports.items() if export]
+    if len(explicit) > 1:
+        raise TexturePackError('The ZIP has multiple DynamicInputTextures exports. Import each export separately.')
+    groups = explicit[0] if explicit else exports.get((), {})
+    configured = {(root, region) for (root, region), members in groups.items()
+                  if any(relative[-1].lower().endswith('.json') for _, _, relative in members)}
+    if not configured:
         raise TexturePackError('Choose a ZIP with Dynamic Input Textures JSON and PNG files in '
                                'a GGSEA4, GGS or Dolphin gameids-registered folder.')
-    if len(roots) != 1:
+    if explicit:
+        # A Dolphin export can include independent registered packs and a per-region folder.
+        selected = [(root, region) for root, region in groups if (root, region) in configured
+                    and (region == GAME_ID or (root, GAME_ID) not in configured)]
+        return [groups[key] for key in selected]
+
+    region = GAME_ID if any(match == GAME_ID for _, match in configured) else REGION_FREE_ID
+    selected = [key for key in configured if key[1] == region]
+    if len(selected) != 1:
         raise TexturePackError('The ZIP has multiple Dynamic Input Textures folders for this game. '
                                'Import each folder in its own ZIP.')
-    root, = roots
-    return [(entry, parts, relative)
-            for entry, parts, (candidate, match, relative) in located
-            if (candidate, match) == (root, region)
-            and (len(relative) == 1 or relative[-1].lower().endswith('.png'))]
+    return [groups[selected[0]]]
 
 
-def png_size(root, filename):
+def read_png_header(root, filename):
     if not isinstance(filename, str) or not filename or ':' in filename or '\x00' in filename:
         raise TexturePackError('A dynamic input texture has an invalid PNG path.')
     path = (root / filename.replace('\\', '/')).resolve()
@@ -62,7 +72,7 @@ def png_size(root, filename):
     width, height = unpack('>II', header[16:])
     if not width or not height:
         raise TexturePackError(f'Invalid PNG dimensions in the dynamic input texture pack: {filename}')
-    return width, height
+    return width, height, path.relative_to(root).as_posix()
 
 
 def check_regions(controls, width, height):
@@ -81,7 +91,7 @@ def check_regions(controls, width, height):
                     raise TexturePackError('A dynamic input texture region is outside its template PNG.')
 
 
-def prepare_configuration(path, root, generated_folder, output_names):
+def prepare_configuration(path, assets, staged, generated_folder, output_names):
     try:
         spec = json.loads(path.read_text(encoding='utf-8-sig'))
     except (UnicodeError, ValueError) as exc:
@@ -94,6 +104,7 @@ def prepare_configuration(path, root, generated_folder, output_names):
     textures = spec.get('output_textures')
     if not isinstance(textures, dict) or not textures:
         raise TexturePackError(f'Missing output_textures in {path.name}.')
+    host_maps = []
     for filename, texture in textures.items():
         if not re.fullmatch(r'tex1_[A-Za-z0-9_$-]+\.png', filename):
             raise TexturePackError(f'Invalid generated texture filename in {path.name}.')
@@ -103,16 +114,49 @@ def prepare_configuration(path, root, generated_folder, output_names):
         output_names.add(key)
         if not isinstance(texture, dict):
             raise TexturePackError(f'Invalid texture definition in {path.name}.')
-        width, height = png_size(root, texture.get('image'))
+        width, height, relative = read_png_header(assets, texture.get('image'))
         check_regions(texture.get('emulated_controls'), width, height)
-        host = texture.get('host_controls', spec.get('default_host_controls'))
+        if assets != staged:
+            texture['image'] = f'{assets.name}/{relative}'
+        if 'host_controls' in texture:
+            host_maps.append(texture['host_controls'])
+    if len(host_maps) < len(textures):
+        host_maps.append(spec.get('default_host_controls'))
+    for host in host_maps:
         if not isinstance(host, dict) or not host or not all(isinstance(buttons, dict) for buttons in host.values()):
             raise TexturePackError(f'Missing or invalid host controls in {path.name}.')
         for buttons in host.values():
-            for image in buttons.values():
-                png_size(root, image)
+            for button, image in buttons.items():
+                _, _, relative = read_png_header(assets, image)
+                if assets != staged:
+                    buttons[button] = f'{assets.name}/{relative}'
     spec['generated_folder_name'] = generated_folder
     path.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+
+def stage_pack(archive, members, staged, assets, generated_folder, output_names):
+    configurations = []
+    seen = set()
+    for entry, parts, relative in members:
+        validate_member(entry, parts)
+        is_json = relative[-1].lower().endswith('.json')
+        if is_json and entry.file_size > MANIFEST_LIMIT:
+            raise TexturePackError('A dynamic input texture configuration is too large.')
+        key = tuple(part.casefold() for part in relative)
+        if key in seen:
+            raise TexturePackError('The input texture pack has duplicate files.')
+        seen.add(key)
+        file = assets.joinpath(*relative)
+        if is_json and assets != staged:
+            # Dolphin looks for JSON at the root of each registered pack.
+            file = staged / f'{assets.name}-{file.name}'
+        file.parent.mkdir(parents=True, exist_ok=True)
+        with archive.open(entry) as source, file.open('xb') as target:
+            shutil.copyfileobj(source, target)
+        if is_json:
+            configurations.append(file)
+    for path in configurations:
+        prepare_configuration(path, assets, staged, generated_folder, output_names)
 
 
 def install(archive_path, user_directory):
@@ -127,30 +171,14 @@ def install(archive_path, user_directory):
 
     try:
         with ZipFile(archive_path) as archive:
-            members = pack_members(archive)
+            packs = pack_members(archive)
             dynamic_root.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix='.dolphin-input-', dir=dynamic_root.parent) as folder:
                 staged = (Path(folder) / 'pack').resolve()
-                configurations = []
-                seen = set()
-                for entry, parts, relative in members:
-                    validate_member(entry, parts)
-                    is_json = relative[-1].lower().endswith('.json')
-                    if is_json and entry.file_size > MANIFEST_LIMIT:
-                        raise TexturePackError('A dynamic input texture configuration is too large.')
-                    key = tuple(part.casefold() for part in relative)
-                    if key in seen:
-                        raise TexturePackError('The input texture pack has duplicate files.')
-                    seen.add(key)
-                    file = staged.joinpath(*relative)
-                    file.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.open(entry) as source, file.open('xb') as target:
-                        shutil.copyfileobj(source, target)
-                    if is_json:
-                        configurations.append(file)
                 output_names = set()
-                for path in configurations:
-                    prepare_configuration(path, staged, generated_folder, output_names)
+                for index, members in enumerate(packs, start=1):
+                    assets = staged / f'pack-{index}' if len(packs) > 1 else staged
+                    stage_pack(archive, members, staged, assets, generated_folder, output_names)
                 marker = staged / 'gameids' / f'{GAME_ID}.txt'
                 marker.parent.mkdir(exist_ok=True)
                 marker.touch(exist_ok=False)

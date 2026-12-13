@@ -583,6 +583,74 @@ class DolphinInputTexturePackTests(unittest.TestCase):
             self.assertFalse((destination / 'PAL').exists())
             self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
 
+    def test_imports_independent_packs_from_one_dolphin_export(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            user = Path(folder) / 'user'
+            export = 'Dolphin/Load/DynamicInputTextures'
+            map_output = 'tex1_1x1_5678_$_9.png'
+            extra_output = 'tex1_1x1_9999_$_9.png'
+            codec = self.configuration()
+            pause_map = self.configuration()
+            texture = pause_map['output_textures'].pop(self.OUTPUT)
+            texture['host_controls'] = {'': {'Z': r'buttons\\X.png'}}
+            pause_map['output_textures'][map_output] = texture
+            pause_map['output_textures'][extra_output] = {
+                'image': 'template.png', 'emulated_controls': texture['emulated_controls'],
+            }
+            with ZipFile(source, 'w') as archive:
+                self.write_source(archive, f'{export}/GGSEA4', codec)
+                archive.writestr(f'{export}/GGS/controls.json', 'unused alternate')
+                archive.writestr(f'{export}/Pause map/gameids/GGS.txt', '')
+                self.write_source(archive, f'{export}/Pause map', pause_map)
+
+            _, destination = dolphin_input_texture_pack.install(source, user)
+            configured = {
+                output: (spec, texture)
+                for path in destination.glob('*.json')
+                for spec in [json.loads(path.read_text(encoding='utf-8'))]
+                for output, texture in spec['output_textures'].items()
+            }
+            self.assertEqual(set(configured), {self.OUTPUT, map_output, extra_output})
+            codec_spec, codec_texture = configured[self.OUTPUT]
+            map_spec, map_texture = configured[map_output]
+            self.assertNotEqual(codec_texture['image'], map_texture['image'])
+            self.assertEqual(map_texture['image'], configured[extra_output][1]['image'])
+            self.assertEqual(map_texture['host_controls']['']['Z'], map_spec['default_host_controls']['']['X'])
+            self.assertNotEqual(codec_spec['default_host_controls'], map_spec['default_host_controls'])
+            for spec, texture in configured.values():
+                self.assertEqual(spec['generated_folder_name'], '#Generated DIT - controls')
+                self.assertEqual((destination / texture['image']).read_bytes(), self.PNG)
+                controls = texture.get('host_controls', spec['default_host_controls'])
+                for image in controls[''].values():
+                    self.assertEqual((destination / image).read_bytes(), self.PNG)
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+
+    def test_rejects_conflicting_export_as_a_single_install(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            user = Path(folder) / 'user'
+            export = 'Load/DynamicInputTextures'
+            with ZipFile(source, 'w') as archive:
+                self.write_source(archive, f'{export}/GGSEA4', self.configuration())
+                archive.writestr(f'{export}/Other artwork/gameids/GGSEA4.txt', '')
+                self.write_source(archive, f'{export}/Other artwork', self.configuration())
+
+            with self.assertRaisesRegex(dolphin_input_texture_pack.TexturePackError, 'more than once'):
+                dolphin_input_texture_pack.install(source, user)
+            self.assertEqual(list((user / 'Load').iterdir()), [])
+
+    def test_rejects_multiple_unrelated_exports(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            with ZipFile(source, 'w') as archive:
+                for edition in ('A', 'B'):
+                    self.write_source(archive, f'{edition}/Load/DynamicInputTextures/GGSEA4',
+                                      self.configuration())
+
+            with self.assertRaisesRegex(dolphin_input_texture_pack.TexturePackError, 'multiple DynamicInputTextures'):
+                dolphin_input_texture_pack.install(source, Path(folder) / 'user')
+
     def test_rejects_missing_images_and_invalid_regions_without_publishing(self):
         for failure, message in (
             ('image', 'Missing or invalid PNG'),
