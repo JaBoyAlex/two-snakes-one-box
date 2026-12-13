@@ -1052,6 +1052,14 @@ A separate native replay used the OpenGL producer, all 12 logical processors, an
 
 During the 6.50-second visible window after the return to gameplay, the compositor submitted 386 original pictures and 678 supplemental renders, for 163.64 submissions per host second at 98.93% original game speed. The earlier four-second cutscene slowdown sample ran at 94.02% speed. The replay preserved all 3,031 source originals and 6,071 controller polls, and recorded zero ordinary interpreter fallback, zero Windows audio discontinuities, and zero valid timestamp gaps over 2 ms. Longer visible tests, Vulkan, and representative older hardware remain open.
 
+#### Transferring the live stream's first graphics packet
+
+The current pursuit replay uses direct live recording. At each new stream, the producer cloned the first recorded frame and graphics state into a separate file object for the writer. The private preview now transfers ownership after the writer accepts an eligible live stream. The existing copy path supplies a local recording when a completion callback needs one.
+
+An audit on two i5-11400 cores used Direct3D 11, one pose worker and hidden output at 119.88 Hz. The writer compared the six transferred bootstraps against full clones. The register state, texture memory, command bytes and ordered memory updates matched in all six. Those files contained 38.10 MiB of graphics data. Creating the reference copies took 3.02 ms at the median and reached 4.86 ms for the largest sampled copy.
+
+With the reference copies disabled, five eligible streams handed off 20.53 MiB without cloning. One stream used the file-copy path. The replay matched all 997 shared cutscene images against the earlier copy-path run and 2,916 of 2,917 original pictures overall. The single difference came during startup. The audit and the normal transfer run each preserved their original submission order, matched all 6,071 controller polls, and shut down with zero ordinary interpreter fallback and zero Windows loopback audio discontinuities. These results measure the work removed at stream startup. Steady-state performance and a visible high-refresh replay still need separate comparisons.
+
 #### Measuring pursuit graphics recording without pose rendering
 
 The two-core Direct3D 11 test kept the normal recorder, 16-slot command ring, original framebuffer capture and hidden 119.88 Hz compositor. A lightweight reader checked each packet header and retired its slot without replaying graphics commands or creating a renderer. Both capture-only runs checked all three stream lifetimes. The first restored the checkpoint as soon as the reader was ready. The repeat waited for at least 240 presents before restoring, matching the warmup condition used for the full-pipeline run. The original-frame-only reference used the same producer with publication timing disabled.
