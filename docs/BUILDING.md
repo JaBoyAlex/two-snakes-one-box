@@ -251,7 +251,7 @@ The bundled USA revision 0 game profile enables the framebuffer copies used by t
 
 ### Controls and controller icons
 
-On Windows, use **File → Controls** or **F3** in the game window. The dialog pauses an active game and resumes it when closed. It also opens without booting with **TwinSnakes.exe --settings**. Choose **Automatic device** to restore controller detection with a keyboard fallback, **Classic keyboard** for the original keyboard bindings, **WASD and mouse** for WASD movement, mouse buttons and mouse-controlled C-stick, or **Gamepad defaults** for the connected controller.
+On Windows, use **File → Controls** or **F3** in the game window. The dialog pauses an active game and resumes it when closed. It also opens without booting with **TwinSnakes.exe --settings**. Choose **Automatic device** to restore controller detection with a keyboard fallback, **Classic keyboard** for the original keyboard bindings, **WASD and mouse** for WASD movement, mouse buttons and mouse-controlled C-stick, or **Gamepad defaults** for the connected controller. Automatic selection prefers SDL gamepads and falls back to a Windows XInput gamepad or the keyboard.
 
 The device list updates while Controls is open. If a selected controller disconnects, the dialog marks it as disconnected and keeps its binding edits. Reconnect it to assign or detect inputs again.
 
@@ -259,7 +259,7 @@ Select a GameCube input and choose **Detect input**, or select a new input and c
 
 The **WASD and mouse** preset uses the arrow keys for the D-pad and F for the right trigger. Select the preset again to apply its current defaults to a saved profile.
 
-The Controls dialog uses the face button names of the selected device. **Game Settings → Controls → Controller button icons** selects the artwork used during play. Standalone players can set prompt_style to auto, xbox, playstation, nintendo or gamecube in user/config.ini.
+The Controls dialog uses the face button names of the selected device. Xbox face buttons use the same in-game icons for SDL and XInput mappings. **Game Settings → Controls → Controller button icons** selects the artwork used during play. Standalone players can set prompt_style to auto, xbox, playstation, nintendo or gamecube in user/config.ini.
 
 Built-in Xbox, PlayStation and Nintendo icons replace four standalone face-button textures when those inputs are mapped to standard gamepad face buttons. The game also contains prompts baked into larger textures. The replacements refresh when automatic controller selection switches families or you save an in-game remap.
 
