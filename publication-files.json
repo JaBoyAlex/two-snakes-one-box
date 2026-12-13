@@ -108,6 +108,7 @@
   "patches/recompcore-d3d-backbuffer-recovery.patch",
   "patches/recompcore-d3d-game-constant-recovery.patch",
   "patches/recompcore-d3d-geometry-stream-recovery.patch",
+  "patches/recompcore-d3d-input-layout-recovery.patch",
   "patches/recompcore-d3d-default-adapter.patch",
   "patches/recompcore-d3d-driver-threading-setting.patch",
   "patches/recompcore-d3d-lazy-occlusion-queries.patch",

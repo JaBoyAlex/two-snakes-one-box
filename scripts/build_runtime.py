@@ -264,6 +264,7 @@ def main():
             'recompcore-d3d-staging-subresource-rects.patch',
             'recompcore-d3d-texel-upload-compatibility.patch',
             'recompcore-d3d-geometry-stream-recovery.patch',
+            'recompcore-d3d-input-layout-recovery.patch',
             'recompcore-d3d-game-constant-recovery.patch',
             'recompcore-d3d-utility-constant-recovery.patch',
             'recompcore-efb-readback-recovery.patch',

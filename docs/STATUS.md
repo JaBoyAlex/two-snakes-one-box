@@ -2446,4 +2446,14 @@ Avoiding vertex-loader invalidation on unchanged layout writes preserved all 2,7
 
 The benchmark can now sample from the first running frame or checkpoint acknowledgement. It caught 1.25–1.27-second holds at the start of two native Tower A controls. A trial that reused the vertex loader between sizing and drawing passed both one-second checks, then failed the check on repeat. Threads started by the NVIDIA user-mode driver accounted for about 96–97% of tracked process CPU time during the two holds in the repeat. Physical older hardware and sustained unlocked output remain open.
 
+### Direct3D 11 vertex input layouts
+
+Concurrent pipeline requests now share one successful Direct3D input-layout creation for a vertex format. Later requests use the existing cached pointer. A failed call leaves the format eligible for another attempt, and the factory rejects geometry pipelines that lack a required layout. Shader-generated draws can still create pipelines with no vertex layout.
+
+A native Windows fixture ran the previous and updated methods against Direct3D feature levels 10.0 and 11.0. Eight synchronized requests for the same format called the driver eight times before the change and once afterward. An injected creation failure previously produced a pipeline with a missing layout. The updated factory rejected that pipeline, and another request for the format created and reused a valid layout. The fixture also verified the no-layout path for shader-generated vertices.
+
+Two opposite-order Tower A comparisons ran the pinned Windows build through packaged Play at 1× on the RTX 3060 Ti with two available i5-11400 cores. The longest sampled new-frame holds moved from 0.25 to 0.25 seconds and from 1.27 to 1.02 seconds. Matched steady-play CPU cost rose by 0.8% in one pair and fell by 11.4% in the other. Both pairs matched at least 14.11 seconds of aligned DSP audio byte for byte. The updated Direct3D runner also advanced through the Ocelot introduction at 88.34% of original speed on the same two cores. These Direct3D replays shut down normally at the original 486 MHz guest clock with zero ordinary interpreter fallback. The broader Direct3D stall and performance on older physical hardware remain open.
+
+The same build also replayed Tower A through packaged Play on OpenGL at 1× on the two-core profile. It sustained 88.90% of original speed over the sampled window and shut down at 486 MHz with zero ordinary interpreter fallback.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
