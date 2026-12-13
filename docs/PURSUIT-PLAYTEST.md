@@ -1186,3 +1186,19 @@ Two opposite-order pairs compared the existing **Reduced writes (experimental)**
 | Median video-thread cycles before the next lookup | 19.28 → 17.24 million | 19.56 → 18.57 million |
 
 Median idle wait changed from 4.580 to 4.096 ms in the first pair and from 4.330 to 4.492 ms in reverse order. Original counts varied elsewhere in playback. Every run delivered its selected originals in order at their source ticks, shut down normally with zero ordinary interpreter fallback and produced Windows audio without discontinuities, timestamp errors or valid gaps above 2 ms across 20,797 packets. Visible pacing and performance on physical older hardware remain open.
+
+#### Testing Tower A at original cadence
+
+The dev.510 runner replayed the Tower A alarm checkpoint using the module compiled by its bundled setup tools. Four 1× offscreen OpenGL runs used warm shader caches, one logical processor on each of two i5-11400 cores and the original 486 MHz guest clock. Over 17.935 matched guest seconds, process CPU time per guest second fell from 1,370 to 1,226 ms in the first pair and from 1,361 to 1,178 ms in reverse order. All four held 99.31–100.13% sustained game speed and drew 59.77–59.83 new framebuffers per guest second. The maximum VBlank interval moved from 50.67 to 46.99 ms in the first pair and from 40.51 to 235.41 ms in reverse order. All runs used native execution with zero ordinary interpreter fallback and shut down normally.
+
+The archived replay had a 252.6 ms status-sampling interval with stationary guest and framebuffer counts. The process accumulated 62.5 ms of CPU time during that interval and the machine averaged 90.6% CPU use. The interval log stores durations, so exact alignment between that status sample and the 235.41 ms VBlank interval is unavailable.
+
+The same dev.510 build ran four more replays with Windows thread states sampled about every 2.55 ms. In the 17.584 matched guest seconds, reduced writes lowered process CPU time by 11.8–11.9% in the two run orders. The four replays reached 97.44–100.00% sustained game speed and 56.81–92.39 ms maximum VBlank intervals. The earlier 235.41 ms interval did not recur. These results leave its cause and performance on older physical hardware open.
+
+#### Holding extra poses after a host stall
+
+The shared preview scheduler now holds extra poses for an interval when elapsed host time exceeds expected guest time by more than the presentation reserve. An isolated late original still occupies its original slot. The separate speed guard controls whether sustained pressure retires the optional capture stream. Tests cover one- and two-pose scheduling, recovery on the following original, and a lower source cadence.
+
+Compiled replays of four archived OpenGL timestamp streams preserved every original slot at 119.88 and 165.003 Hz. Across 3,738 consecutive intervals at each target, the new rule marked seven intervals and removed 12 additional optional slots.
+
+A hidden native replay used the updated OpenGL producer and Direct3D 11 compositor on two available i5-11400 cores at 119.88 Hz. A single injected host delay produced a 197.50 ms source interval over 16.68 ms of guest time. The compositor held the optional pose for that interval and submitted an extra pose with the next original. The run submitted all 3,037 originals in order at their source ticks, rendered 1,940 extras overall, and shut down normally with zero ordinary interpreter fallback. All 5,199 loopback audio packets had valid timestamps and zero reported discontinuities. Monitor delivery and behavior on older physical hardware remain open.

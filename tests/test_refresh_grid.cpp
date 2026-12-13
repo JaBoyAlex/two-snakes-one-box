@@ -196,6 +196,40 @@ constexpr bool RestoringTheGuestClearsPendingPoseReduction()
 static_assert(ReducesTwoPoseIntervalsBeforeAFullHold());
 static_assert(RestoringTheGuestClearsPendingPoseReduction());
 
+constexpr bool HoldsLatePosesWithoutMovingTheOriginal(std::uint64_t refresh_millihertz,
+                                                       bool single_pose)
+{
+  PoseFrameSchedule schedule({refresh_millihertz, 40'000, single_pose, single_pose, true});
+  PoseFrameSchedule control({refresh_millihertz, 40'000, single_pose, single_pose, false});
+  constexpr auto frame_us = 16'683;
+  constexpr auto frame_ticks = frame_us * 486;
+  schedule.Plan(0, 0, false);
+  control.Plan(0, 0, false);
+  const auto normal = schedule.Plan(frame_us, frame_ticks, false);
+  control.Plan(frame_us, frame_ticks, false);
+  const auto late = schedule.Plan(frame_us + 235'414, 2 * frame_ticks, false);
+  const auto baseline = control.Plan(frame_us + 235'414, 2 * frame_ticks, false);
+  const auto caught_up = schedule.Plan(2 * frame_us + 235'414, 3 * frame_ticks, false);
+  const auto baseline_next = control.Plan(2 * frame_us + 235'414, 3 * frame_ticks, false);
+  return !normal.Excludes(2) && !baseline.Excludes(2) && late.slot == baseline.slot &&
+         !late.Excludes(0) && late.Excludes(1) && late.Excludes(2) && !late.UnderPressure() &&
+         late.HoldsLateInterval() && !late.HoldsRepeatedOriginal() &&
+         caught_up.slot == baseline_next.slot &&
+         caught_up.flags == baseline_next.flags && !caught_up.Excludes(2);
+}
+
+constexpr bool KeepsPosesAtLowerGuestCadence()
+{
+  PoseFrameSchedule schedule({165'003, 40'000, false, false, true});
+  schedule.Plan(0, 0, false);
+  const auto long_guest_interval = schedule.Plan(83'417, 83'417 * 486, false);
+  return !long_guest_interval.Excludes(1) && !long_guest_interval.Excludes(2);
+}
+
+static_assert(HoldsLatePosesWithoutMovingTheOriginal(119'880, true));
+static_assert(HoldsLatePosesWithoutMovingTheOriginal(165'003, false));
+static_assert(KeepsPosesAtLowerGuestCadence());
+
 constexpr bool ReservesOnePoseForTwoAvailableSlots()
 {
   PoseFrameSchedule two_poses({120'000, 40'000, false, false, false});

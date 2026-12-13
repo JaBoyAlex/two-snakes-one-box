@@ -27,6 +27,7 @@ struct PoseFramePlan
   static constexpr std::uint8_t Midpoint = 1u << 4;
   static constexpr std::uint8_t RepeatedOriginal = 1u << 5;
   static constexpr std::uint8_t ReducedPoseBudget = 1u << 6;
+  static constexpr std::uint8_t LateInterval = 1u << 7;
 
   std::uint64_t slot = 0;
   std::uint8_t flags = 0;
@@ -35,6 +36,7 @@ struct PoseFramePlan
   constexpr bool UsesMidpoint() const { return (flags & Midpoint) != 0; }
   constexpr bool HoldsRepeatedOriginal() const { return (flags & RepeatedOriginal) != 0; }
   constexpr bool ShedsEarlierPose() const { return (flags & ReducedPoseBudget) != 0; }
+  constexpr bool HoldsLateInterval() const { return (flags & LateInterval) != 0; }
   constexpr bool Excludes(unsigned lane) const
   {
     return lane >= 1 && lane <= 2 && (flags & (1u << lane)) != 0;
@@ -69,6 +71,13 @@ public:
     const bool discontinuity = restored_clock || (m_started && tick < m_previous_tick);
     constexpr std::uint64_t cadence_tolerance_ticks = guest_ticks_per_us * 500;
     const auto gap = m_started && !discontinuity ? tick - m_previous_tick : 0;
+    const auto wall_gap_us = m_started && source_us > m_previous_source_us ?
+                                 source_us - m_previous_source_us : 0;
+    const auto guest_gap_us = gap / guest_ticks_per_us;
+    // An isolated host stall can consume the reserve without passing the sustained speed guard.
+    const bool late_interval = m_config.protect_guest_speed && m_config.reserve_us && !discontinuity &&
+                               wall_gap_us > guest_gap_us &&
+                               wall_gap_us - guest_gap_us > m_config.reserve_us;
     // Duplicate video fields are ordinary at lower source cadences. Hold only a
     // repeat at or beyond the next update predicted by two matching intervals.
     const bool missed_original = !discontinuity && m_expected_gap > cadence_tolerance_ticks &&
@@ -120,6 +129,9 @@ public:
     if (missed_original)
       flags = (flags & PoseFramePlan::SlowGuest) | PoseFramePlan::ExtraLanes |
               PoseFramePlan::RepeatedOriginal;
+    else if (late_interval)
+      flags = (flags & PoseFramePlan::SlowGuest) | PoseFramePlan::ExtraLanes |
+              PoseFramePlan::LateInterval;
 
     // Keep the known cadence through missed updates until two intervals establish a new one.
     const auto cadence_change = std::max(gap, m_previous_gap) - std::min(gap, m_previous_gap);
@@ -136,6 +148,7 @@ public:
     m_previous_gap = gap;
 
     m_previous_projected_us = projected_us;
+    m_previous_source_us = source_us;
     m_previous_tick = tick;
     m_previous_slot = slot;
     return {slot, flags};
@@ -146,6 +159,7 @@ private:
   GuestSpeedGuard m_guest_speed;
   std::uint64_t m_origin_us = 0;
   std::uint64_t m_previous_projected_us = 0;
+  std::uint64_t m_previous_source_us = 0;
   std::uint64_t m_previous_tick = 0;
   std::uint64_t m_previous_slot = 0;
   std::uint64_t m_previous_gap = 0;
