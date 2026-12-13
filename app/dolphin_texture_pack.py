@@ -47,7 +47,7 @@ def validate_member(entry, parts):
         raise TexturePackError('The texture pack contains a symbolic link.')
 
 
-def registered_roots(archive, *, allow_direct_markers=False):
+def registered_roots(archive, *, allow_direct_markers=False, parent=()):
     roots = {}
     for entry in archive.infolist():
         parts = entry.orig_filename.split('/')
@@ -63,10 +63,12 @@ def registered_roots(archive, *, allow_direct_markers=False):
             parents = parts[:-1]
         else:
             continue
+        root = tuple(part.casefold() for part in parents)
+        if parent and (root[:len(parent)] != parent or len(root) <= len(parent)):
+            continue
         region = REGION_FREE_ID if identifier == 'ALL' else identifier
         if region in {GAME_ID, REGION_FREE_ID}:
             validate_member(entry, parts)
-        root = tuple(part.casefold() for part in parents)
         if roots.get(root) not in {GAME_ID, REGION_FREE_ID} or region == GAME_ID:
             roots[root] = region
     return roots
@@ -80,6 +82,10 @@ def loose_texture_location(parts, registrations):
                 return None
             root = tuple(part.casefold() for part in parts[:index])
             return ('region', root), region, parts[index + 1:]
+    return registered_texture_location(parts, registrations)
+
+
+def registered_texture_location(parts, registrations):
     if not registrations:
         return None
     folded = tuple(part.casefold() for part in parts)
@@ -96,16 +102,23 @@ def loose_texture_location(parts, registrations):
 
 def texture_members(archive, *, resource_pack, compressed):
     regions = {GAME_ID: {}, REGION_FREE_ID: {}}
-    registrations = {} if resource_pack else registered_roots(archive)
+    registered = {}
+    registrations = registered_roots(archive, parent=('textures',) if resource_pack else ())
     source_root = None
     for entry in archive.infolist():
         parts = entry.orig_filename.split('/')
         if entry.is_dir() or Path(parts[-1]).suffix.lower() not in {'.png', '.dds'}:
             continue
         if resource_pack:
-            if len(parts) < 3 or parts[0] != 'textures' or parts[1] not in regions:
+            if len(parts) < 3 or parts[0] != 'textures':
                 continue
-            root, region, relative = ('region', ('textures',)), parts[1], parts[2:]
+            region = parts[1].upper()
+            if region in regions:
+                files, relative = regions[region], parts[2:]
+            elif registered_texture_location(parts, registrations):
+                files, relative = registered, parts[1:]
+            else:
+                continue
         else:
             if not parts[-1].startswith('tex1_'):
                 continue
@@ -113,26 +126,32 @@ def texture_members(archive, *, resource_pack, compressed):
             if location is None:
                 continue
             root, region, relative = location
+            if source_root is not None and root != source_root:
+                raise TexturePackError('The ZIP has multiple Twin Snakes texture folders. '
+                                       'Put the folder for the version you want in its own ZIP.')
+            source_root = root
+            files = regions[region]
 
         validate_member(entry, parts)
         if not compressed and entry.compress_type != ZIP_STORED:
             raise TexturePackError('Compressed textures require the compressed flag in manifest.json.')
 
-        if source_root is not None and root != source_root:
-            raise TexturePackError('The ZIP has multiple Twin Snakes texture folders. '
-                                   'Put the folder for the version you want in its own ZIP.')
-        source_root = root
-        files = regions[region]
         key = tuple(part.casefold() for part in relative)
         if key in files:
             raise TexturePackError('The texture pack contains duplicate texture files.')
         files[key] = (entry, relative)
 
-    members = regions[GAME_ID] or regions[REGION_FREE_ID]
-    if not members:
+    region = GAME_ID if regions[GAME_ID] else REGION_FREE_ID
+    members = regions[region]
+    if not members and not registered:
         raise TexturePackError('The ZIP needs Twin Snakes PNG or DDS textures in a GGSEA4 or GGS folder '
                                'or a folder registered by a Dolphin gameids marker.')
-    return members.values()
+    if not registered:
+        return members.values()
+    # Keep the region folder when mixing layouts so named folders stay independent.
+    combined = [(entry, (region, *relative)) for entry, relative in members.values()]
+    combined.extend(registered.values())
+    return combined
 
 
 def install(archive_path, user_directory):

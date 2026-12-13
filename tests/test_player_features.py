@@ -344,6 +344,47 @@ class DolphinTexturePackTests(unittest.TestCase):
             with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'already imported'):
                 dolphin_texture_pack.install(source, user)
 
+    def test_resource_pack_imports_named_marker_folders(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'pack.zip'
+            self.write_pack(source, {
+                'textures/Codec UI/gameids/GGSEA4.txt': b'GGSEA4',
+                'textures/Codec UI/controls/tex1_hint.png': b'USA hint',
+                'textures/Codec UI/PAL/gameids/GGSPA4.txt': b'GGSPA4',
+                'textures/Codec UI/PAL/tex1_hint.png': b'PAL hint',
+                'textures/Shared/GameIDs/all.txt': b'all',
+                'textures/Shared/tex1_panel.dds': b'shared panel',
+                'textures/Other Game/gameids/GGSPA4.txt': b'GGSPA4',
+                'textures/Other Game/tex1_panel.dds': b'PAL panel',
+                'textures/Unregistered/tex1_unused.png': b'unregistered image',
+                'Outside/gameids/GGSEA4.txt': b'GGSEA4',
+                'Outside/tex1_hint.png': b'outside textures directory',
+            }, compressed=True)
+            _, installed = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertEqual({file.relative_to(installed).as_posix(): file.read_bytes()
+                              for file in installed.rglob('*') if file.is_file()}, {
+                'Codec UI/controls/tex1_hint.png': b'USA hint',
+                'Shared/tex1_panel.dds': b'shared panel',
+                'gameids/GGSEA4.txt': b'',
+            })
+
+    def test_resource_pack_keeps_named_and_region_folders_distinct(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'pack.zip'
+            self.write_pack(source, {
+                'textures/GGSEA4/Shared/tex1_region.png': b'USA region',
+                'textures/GGS/tex1_fallback.png': b'region fallback',
+                'textures/Shared/gameids/GGS.txt': b'GGS',
+                'textures/Shared/tex1_named.dds': b'shared panel',
+            })
+            _, installed = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertEqual({file.relative_to(installed).as_posix(): file.read_bytes()
+                              for file in installed.rglob('*') if file.is_file()}, {
+                'GGSEA4/Shared/tex1_region.png': b'USA region',
+                'Shared/tex1_named.dds': b'shared panel',
+                'gameids/GGSEA4.txt': b'',
+            })
+
     def test_region_free_pack_registers_for_the_supported_disc(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'pack.zip'
