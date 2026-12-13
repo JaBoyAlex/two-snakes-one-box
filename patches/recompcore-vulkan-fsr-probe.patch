@@ -821,7 +821,7 @@ diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/EpisodeGuard.inc
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,323 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace Episode
@@ -856,6 +856,8 @@ new file mode 100644
 +  unsigned room_samples = 0;
 +  bool started = false;
 +  bool admitted = false;
++  bool saw_pause_map = false;
++  bool prev_pause_map = false;
 +  const char* first_event = nullptr;
 +};
 +Admission admission;
@@ -955,6 +957,20 @@ new file mode 100644
 +  ResetDisplayCopy();
 +}
 +
++void ObservePauseMap()
++{
++  if (admission.saw_pause_map)
++    return;
++
++  admission.saw_pause_map = true;
++  if (admission.admitted)
++  {
++    admission.admitted = false;
++    ResetHistory();
++    FsrAudit::SetJitterFrame(probe.xfb_index, false);
++  }
++}
++
 +void StartFrame()
 +{
 +  if (!Guard())
@@ -1012,7 +1028,13 @@ new file mode 100644
 +  admission.aspect_scale = aspect_scale;
 +  admission.start_tick = tick;
 +  admission.started = true;
-+  admission.admitted = SupportedRoom(room) && view.has_value() && tick >= FirstAuditTick() &&
++  admission.saw_pause_map = false;
++  if (restored || changed)
++    admission.prev_pause_map = false;
++  // The pause-map footer follows a draw that also starts the ordinary HUD in Tower A.
++  // Keep the native path until a new scene is drawn without the footer.
++  admission.admitted = !admission.prev_pause_map && SupportedRoom(room) && view.has_value() &&
++                       tick >= FirstAuditTick() &&
 +                       (FsrProbe::LivePresentation() || admission.room_samples < RoomSamples()) &&
 +                       probe.Enabled() && FsrAudit::Enabled();
 +  admission.first_event = event;
@@ -1052,11 +1074,14 @@ new file mode 100644
 +  if (forced)
 +    InvalidateAuxiliaryScene("test rejection after temporal dispatch");
 +  const auto difference = ReadCamera();
++  const bool pause_map = admission.saw_pause_map || admission.prev_pause_map;
 +  const bool finish = admission.admitted && compatible && sized && probe.boundary &&
 +                      !probe.invalidated && HudPass::frame;
-+  const bool sampled_fallback = !finish && (forced || std::getenv("TSB_PRIVATE_AUDIT_NATIVE") || admission.first_event || !compatible ||
++  const bool sampled_fallback = !finish && (pause_map || forced || std::getenv("TSB_PRIVATE_AUDIT_NATIVE") || admission.first_event || !compatible ||
 +                                 Cut(episode.previous, difference) || source % 193 == 0);
-+  const char* reason = !compatible ? "mid-frame-change" : !sized ? "unsupported-copy" :
++  const char* reason = admission.saw_pause_map ? "pause-map" :
++                       admission.prev_pause_map ? "pause-map-exit" :
++                       !compatible ? "mid-frame-change" : !sized ? "unsupported-copy" :
 +                       !SupportedRoom(admission.start_room) ? "unsupported-stage" :
 +                       !FsrAudit::Enabled() ? "temporal-disabled" :
 +                       !probe.boundary ? "no-hud-boundary" :
@@ -1095,7 +1120,12 @@ new file mode 100644
 +    }
 +  }
 +
-+  if (episode.perspective && admission.start_view)
++  if (pause_map)
++  {
++    admission.scene.reset();
++    admission.motion.reset();
++  }
++  else if (episode.perspective && admission.start_view)
 +  {
 +    CameraSample sample{*admission.start_view, admission.start_tick};
 +    if (admission.scene)
@@ -1104,6 +1134,8 @@ new file mode 100644
 +  }
 +  JitterScene::active.reset();
 +  probe.mirror_scene = false;
++  if (admission.saw_pause_map || episode.perspective)
++    admission.prev_pause_map = admission.saw_pause_map;
 +  ObserveCopy();
 +  admission.started = false;
 +  admission.admitted = false;
@@ -1736,10 +1768,10 @@ new file mode 100644
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.h b/Source/Core/VideoCommon/GpuHud.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4be8feb209cd43cc7195e5cc7a4272c3f29cdd33
+index 0000000..6578453
 --- /dev/null
 +++ b/Source/Core/VideoCommon/GpuHud.h
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,31 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#pragma once
@@ -1768,7 +1800,8 @@ index 0000000000000000000000000000000000000000..4be8feb209cd43cc7195e5cc7a4272c3
 +void BeginGxFeedbackBindings();
 +void TrackGxFeedbackBinding(unsigned slot, const TCacheEntry& bound);
 +void SetGxFeedbackBindings(bool auxiliary);
-+void InvalidateAuxiliaryScene(const char* reason);
++void InvalidateModifiedFeedback(const TCacheEntry& entry);
++void InvalidateAuxiliaryScene(const char* reason, bool require_mirroring = true);
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.inc b/Source/Core/VideoCommon/GpuHud.inc
 new file mode 100644
@@ -2170,9 +2203,10 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
    if (m_onscreen_ui)
 diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoCommon/TemporalCapture.inc
 new file mode 100644
+index 0000000..6759b98
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,513 @@
+@@ -0,0 +1,538 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2475,10 +2509,21 @@ new file mode 100644
 +  }
 +}
 +
-+void InvalidateAuxiliaryScene(const char* reason)
++void InvalidateModifiedFeedback(const TCacheEntry& entry)
++{
++  const auto* scene = JitterScene::active.get();
++  if (scene && std::ranges::any_of(scene->feedback, [&](const auto& mirrored) {
++        return mirrored.original.get() == &entry;
++      }))
++  {
++    InvalidateAuxiliaryScene("graphics mod changed mirrored feedback material");
++  }
++}
++
++void InvalidateAuxiliaryScene(const char* reason, bool require_mirroring)
 +{
 +  if (!IsolatedJitterRequested() || !Episode::Guard() || !Episode::admission.admitted ||
-+      !probe.mirror_scene || probe.invalidated)
++      (require_mirroring && !probe.mirror_scene) || probe.invalidated)
 +    return;
 +  probe.invalidated = true;
 +  std::fprintf(stderr, "[isolated scene] rejected source=%u reason=%s\n", Episode::episode.sequence,
@@ -2520,6 +2565,20 @@ new file mode 100644
 +  {
 +    Episode::StartFrame();
 +    Episode::ObserveDraw();
++    if (Episode::Guard() && count == 4 && SupportedViewport() &&
++        bpmem.scissorTL.hex == 0x156156 && bpmem.scissorBR.hex == 0x355315 &&
++        bpmem.blendmode.hex == 0x0004ad && bpmem.zmode.hex == 0x00000f &&
++        bpmem.genMode.numtexgens == 1 && bpmem.genMode.numtevstages == 0)
++    {
++      const auto& image = bpmem.tex.GetUnit(0).texImage0;
++      // CI8 footer that prompts the player to close the pause map.
++      if (image.width.Value() == 223 && image.height.Value() == 11 &&
++          image.format == TextureFormat::C8)
++      {
++        Episode::ObservePauseMap();
++        return;
++      }
++    }
 +  }
 +  if (!probe.Enabled() || !probe.extract_scene || count == 0 ||
 +      (Episode::Guard() && !Episode::admission.admitted))
@@ -2617,7 +2676,7 @@ new file mode 100644
 +      auto* scene = JitterScene::active.get();
 +      const auto format = copy.tp_realFormat();
 +      const bool feedback = scene && !probe.boundary && !copy.clear && !copy.half_scale &&
-+                            !g_ActiveConfig.bGraphicMods && bpmem.copyTexSrcXY.x == 0 &&
++                            bpmem.copyTexSrcXY.x == 0 &&
 +                            bpmem.copyTexSrcXY.y == 0 && static_cast<int>(bpmem.copyTexSrcWH.x) + 1 == native.GetWidth() &&
 +                            static_cast<int>(bpmem.copyTexSrcWH.y) + 1 == native.GetHeight() &&
 +                            (format == EFBCopyFormat::RGBA8 || format == EFBCopyFormat::RGB565);
@@ -2687,6 +2746,7 @@ new file mode 100644
 +}
 +}
 diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+index 116b9e3..4102d05 100644
 --- a/Source/Core/VideoCommon/TextureCacheBase.cpp
 +++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
 @@ -2,6 +2,12 @@
@@ -2702,7 +2762,7 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
  
  #include <algorithm>
  #include <chrono>
-@@ -1074,12 +1080,14 @@
+@@ -1101,12 +1107,14 @@ void TextureCacheBase::BindTextures(BitSet32 used_textures,
  {
    auto& system = Core::System::GetInstance();
    auto& pixel_shader_manager = system.GetPixelShaderManager();
@@ -2717,7 +2777,16 @@ diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCom
        pixel_shader_manager.SetTexDims(i, tentry->native_width, tentry->native_height);
  
        auto& state = samplers[i];
-@@ -2895,57 +2903,111 @@
+@@ -2386,6 +2394,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(
+             action->AfterEFB(&efb);
+             if (efb.material)
+             {
++              // The auxiliary copy was encoded before the graphics mod applied its material.
++              TemporalCapture::InvalidateModifiedFeedback(*entry);
+               ApplyMaterialToCacheEntry(*efb.material, entry.get());
+             }
+           }
+@@ -2925,57 +2935,111 @@ bool TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
        is_depth_copy ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
                        g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
  
@@ -3367,3 +3436,38 @@ new file mode 100644
 +  ++frame_index;
 +}
 +}
+diff --git a/Source/Core/VideoCommon/VertexShaderManager.cpp b/Source/Core/VideoCommon/VertexShaderManager.cpp
+index 6d69803..4bb96d4 100644
+--- a/Source/Core/VideoCommon/VertexShaderManager.cpp
++++ b/Source/Core/VideoCommon/VertexShaderManager.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "VideoCommon/VertexShaderManager.h"
+ 
++#include "GpuHud.h"
++
+ #include <array>
+ #include <cmath>
+ #include <cstring>
+@@ -418,6 +420,7 @@ void VertexShaderManager::SetConstants(std::span<const std::string> textures,
+     m_projection_graphics_mod_change = !projection_actions.empty();
+ 
+     auto corrected_matrix = LoadProjectionMatrix();
++    const auto guest_projection = corrected_matrix.data;
+ 
+     GraphicsModActionData::Projection projection{&corrected_matrix};
+     for (const auto& action : projection_actions)
+@@ -425,6 +428,13 @@ void VertexShaderManager::SetConstants(std::span<const std::string> textures,
+       action->OnProjection(&projection);
+     }
+ 
++    // Motion and jitter are calibrated from the guest's perspective projection.
++    if (xfmem.projection.type == ProjectionType::Perspective && !projection_actions.empty() &&
++        corrected_matrix.data != guest_projection)
++    {
++      TemporalCapture::InvalidateAuxiliaryScene("graphics mod changed perspective projection", false);
++    }
++
+     memcpy(constants.projection.data(), corrected_matrix.data.data(), 4 * sizeof(float4));
+     dirty = true;
+   }

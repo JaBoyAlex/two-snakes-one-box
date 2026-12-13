@@ -186,6 +186,7 @@
   "patches/recompcore-twin-snakes-codec-prompt.patch",
   "patches/recompcore-twin-snakes-codec-remap-prompts.patch",
   "patches/recompcore-twin-snakes-dynamic-input-refresh.patch",
+  "patches/recompcore-twin-snakes-pause-map-prompt.patch",
   "patches/recompcore-twin-snakes-movie-aspect.patch",
   "patches/recompcore-twin-snakes-skip-intro.patch",
   "patches/recompcore-twin-snakes-xfb-compatibility.patch",

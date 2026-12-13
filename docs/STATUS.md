@@ -1198,6 +1198,26 @@ The custom Start profiles displayed RB + A on Xbox and R1 + Cross on DualSense. 
 
 The default Xbox and DualSense footer assets and the Xbox A/B-remap asset matched the previous Windows build byte for byte. A compound right-click-or-X binding retained the original footer with 97.41% mask overlap against the earlier keyboard control. All ten Play runs reached 112–139 presents at the original clock and exited normally with zero ordinary interpreter fallback steps. The source suite, RecompLauncher manifest and 11,578-file private Windows package inventory passed.
 
+### Pause-map exit prompts
+
+The Disc 1 Heliport and Disc 2 Tower A texture dumps identified the same 224 × 12 indexed exit hint. Windows Play now draws the current Start and GameCube B bindings on that hint. Wider text strokes and a larger face symbol keep the prompt readable in the centered map at 1× internal resolution.
+
+The staged Windows runtime produced these exit hints on software Vulkan. Each footer crop matched its repeat capture at every RGB pixel. The runs used saved profiles and scripted guest input at the original 486 MHz clock. Each shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors.
+
+| Checkpoint and output | Saved profile | Visible exit chord | Present callbacks | Code verification mismatches |
+| --- | --- | --- | ---: | ---: |
+| Heliport, 32:9 | Xbox | Menu + B | 116 | 1 |
+| Tower A, 32:9 | DualSense | Options + Circle | 114 | 1 |
+| Heliport, 21:9 | Custom keyboard and mouse | Tab + RMB | 111 | 0 |
+
+At a matched Heliport guest tick, all 1,586 changed RGB pixels fell within the 183 × 11 pause-map exit hint. The generated Xbox Codec hint matched the earlier build byte for byte.
+
+Two Disc 2 replays loaded a three-marker Dolphin texture pack fixture from the controller folder with a palette wildcard and from the general texture folder with an exact filename. Both visible footers correlated 0.980 with the authored fixture and matched their repeat captures at every RGB pixel. The sessions reached 110 and 118 presents with zero ordinary interpreter fallback steps.
+
+A keyboard profile with a compound right-click-or-Z binding used the original pause-map hint. The full 32:9 pause image matched the original-hint control at the same guest tick. This run reached 117 presents with zero ordinary interpreter fallback steps.
+
+A 32:9 Windows Play diagnostic used SDL virtual controllers and enabled background input in the isolated desktop. Menu + B opened the map. The open footer changed from Xbox to DualSense to keyboard and back to Xbox. While it was open, F3 paused guest ticks and saved an A/B swap. The footer updated to Menu + A after resuming, and sending that chord with the virtual Xbox closed the map. The five captured footers correlated 0.836–0.851 with their generated artwork and retained both border rules. The replay completed 217 presents and 34,591,116 native dispatches with zero ordinary interpreter fallback steps, zero code-verification mismatches and zero Vulkan validation warnings or errors. Physical gamepad coverage remains open.
+
 ### Dolphin Dynamic Input Textures after an in-game remap
 
 A Windows Play replay installed a Dolphin-format Dynamic Input Textures fixture targeting the Codec footer. The previous runner generated the Classic footer at startup. After F3 saved WASD and mouse, the generated PNG and the visible footer stayed byte-identical to their earlier captures.
@@ -1431,6 +1451,46 @@ Windows Play on an RTX 3060 Ti with driver 621.47 restored the same Heliport che
 | DLAA | 1,152 × 324 | 20 | 53 | 84 |
 
 Each mode reset history on its first accepted capture after closing and again on the first composite that reached a successful present. The returning gameplay accepted steering and rendered a changed image at full width. The sessions ended normally after 327, 331 and 334 present callbacks, respectively. All three used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
+### Pause-map transitions with temporal upscaling
+
+In the Tower A control on the RTX 3060 Ti, DLSS dispatched during all 38 sampled presents while the pause map was open. Each present used the original display copy after the provisional composite was discarded. An instrumented 21:9 FSR replay identified the same 4-vertex, 8 × 8 RGBA8 draw state at the selected boundary in both gameplay and the map.
+
+The optional Vulkan renderer now recognizes the map's indexed exit footer. Once it has confirmed a pause-map frame, it skips auxiliary scene work and provider dispatch on the subsequent map frames. It also presents the first frame that confirms the map has closed through the original path. The first accepted gameplay composite resets provider and motion history.
+
+Windows Play exercised the rebuilt preview through the normal pause chord and accepted steering after resuming. The RTX 3060 Ti runs used driver 621.47. Each sampled pause-map hold recorded zero provider dispatches and zero auxiliary scene starts. At 21:9 and 32:9 the map rule centers were 345.5 and 347 pixels apart in both captures.
+
+| Scene and output | Provider and adapter | Composites shown before opening | Original pictures shown while paused | Composites shown after the close chord completed | Present callbacks |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Tower A, 32:9 | DLSS Super Resolution, RTX 3060 Ti | 27 | 47 | 87 | 285 |
+| Tower A, 21:9 | DLAA, RTX 3060 Ti | 29 | 46 | 91 | 304 |
+| Tower A, 32:9 | FSR 3.1, RTX 3060 Ti | 26 | 47 | 90 | 296 |
+| Heliport, 21:9 | FSR 3.1, RTX 3060 Ti | 23 | 37 | 85 | 275 |
+| Tower A, 32:9 | FSR 3.1, llvmpipe | 20 | 25 | 72 | 213 |
+
+The first accepted composite after each pause reset provider history and reported zero paired motion geometry. Later composites paired geometry after steering. A provisional dispatch can still occur on entry before the footer confirms the pause. All five replays used the original 486 MHz guest clock and reported zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The RTX replays reported one self-modifying-code verification mismatch each. The software replay reported zero.
+
+A separate 21:9 software Vulkan replay loaded the Tower A gameplay checkpoint while the map was still open. The first display copy after the second load was admitted to FSR with a history reset and zero paired motion geometry. It went on to show 50 gameplay composites after the load. The session completed 128 presents with zero ordinary interpreter fallback steps, zero self-modifying-code verification mismatches and zero Vulkan validation warnings or errors.
+
+### Dolphin graphics mods with temporal upscaling
+
+Enabling Dolphin graphics mods previously stopped the Vulkan preview from dispatching FSR in Tower A. On the 21:9 software Vulkan control, Windows Play presented 43 original pictures with the mod disabled in its profile and 45 with the HUD mod enabled. Both runs issued zero FSR dispatches. The rebuilt preview mirrors compatible framebuffer copies using the game's resolved graphics-mod settings. It presents the original picture if a mod changes the perspective projection, changes the material on a mirrored copy, or prevents a required copy.
+
+| Tower A profile | Preview and output | Composed pictures presented | Original pictures presented | Provider dispatches |
+| --- | --- | ---: | ---: | ---: |
+| Graphics mods enabled globally, profile mod disabled | FSR 3.1, software Vulkan, 21:9 | 42 | 0 | 43 |
+| HUD label hidden | FSR 3.1, software Vulkan, 21:9 | 42 | 0 | 43 |
+| Replacement HUD texture | FSR 3.1, software Vulkan, 21:9 | 42 | 0 | 43 |
+| HUD label hidden | DLSS Super Resolution, RTX 3060 Ti, 32:9 | 59 | 0 | 59 |
+| Graphics mods enabled globally, profile mod disabled | DLAA, RTX 3060 Ti, 21:9 | 62 | 0 | 62 |
+| Framebuffer copy scaled 2× | FSR 3.1, RTX 3060 Ti, 21:9 | 70 | 0 | 70 |
+| Perspective projection scaled | FSR 3.1, RTX 3060 Ti, 21:9 | 0 | 77 | 0 |
+| Framebuffer copy material changed | FSR 3.1, RTX 3060 Ti, 21:9 | 0 | 63 | 0 |
+| Required framebuffer copy skipped | FSR 3.1, RTX 3060 Ti, 21:9 | 0 | 59 | 0 |
+
+The table counts successful Vulkan presents and provider dispatches in the measured gameplay intervals. The software runs logged one provisional dispatch apiece beyond the sampled successful presents. At two matching guest ticks, hiding the green JAMMING label changed exactly 2,138 RGB pixels per capture. All changes fell inside its 180 × 13 pixel rectangle. A separate Dolphin-format PNG replacement put 796 magenta pixels inside that same rectangle in each capture with FSR active.
+
+All runs used the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The RTX runs used driver 621.47. Individual sessions recorded zero or one self-modifying-code verification mismatch. Coverage is limited to the tested Tower A fixtures.
 
 ### Uninterrupted Dock-to-Heliport temporal playback
 

@@ -1,0 +1,260 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+index bf9dfcd..1a20cff 100644
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -248,7 +248,8 @@ PromptBindings GetActivePromptBindings()
+     std::string expression;
+     mapping.Get(control, &expression);
+     constexpr std::string_view codec_shortcut = " | Back";
+-    if (!keyboard && expression.ends_with(codec_shortcut))
++    if (!keyboard && (control == "Buttons/A" || control == "Buttons/Start") &&
++        expression.ends_with(codec_shortcut))
+       expression.resize(expression.size() - codec_shortcut.size());
+     if (expression.size() > 2 && expression.front() == '`' && expression.back() == '`')
+       return expression.substr(1, expression.size() - 2);
+@@ -265,6 +266,7 @@ PromptBindings GetActivePromptBindings()
+         return input_device->FindInput(control) ? KeyboardPromptLabel(control) : std::string{};
+       };
+       result.codec_controls = {label(start), label(physical_control("Buttons/A"))};
++      result.pause_map_controls = {label(start), label(physical_control("Buttons/B"))};
+     }
+     return result;
+   }
+@@ -278,9 +280,15 @@ PromptBindings GetActivePromptBindings()
+     if (found != names.end())
+       result.faces[i] = static_cast<int>(found - names.begin());
+   }
+-  if (result.family != "nintendo" && (!result.codec_start_is_standard || result.faces[0] < 0))
+-    result.codec_controls = {GamepadPromptLabel(start, playstation),
+-                             GamepadPromptLabel(physical_control("Buttons/A"), playstation)};
++  if (result.family != "nintendo")
++  {
++    const auto start_label = GamepadPromptLabel(start, playstation);
++    result.pause_map_controls = {start_label,
++                                 GamepadPromptLabel(physical_control("Buttons/B"), playstation)};
++    if (!result.codec_start_is_standard || result.faces[0] < 0)
++      result.codec_controls = {start_label, GamepadPromptLabel(physical_control("Buttons/A"),
++                                                              playstation)};
++  }
+   return result;
+ }
+ 
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+index 219f695..65ebb22 100644
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -39,6 +39,7 @@ struct PromptBindings
+   std::array<int, 4> faces;
+   bool codec_start_is_standard = false;
+   std::array<std::string, 2> codec_controls{};
++  std::array<std::string, 2> pause_map_controls{};
+ 
+   bool operator==(const PromptBindings&) const = default;
+ };
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+index 62c5b9b..a6229cb 100644
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -122,7 +122,8 @@ void RegisterBuiltInCodecPrompt(const Pad::PromptBindings& bindings,
+     RegisterBuiltInPrompt(codec_id, path, prompt_ids, [&] {
+       if (face >= 0 && start != confirm)
+         return TwinSnakes::DrawCodecExitPrompt(start, glyphs[face]);
+-      return TwinSnakes::DrawCodecExitLabels(start, confirm);
++      return TwinSnakes::DrawExitLabels(start, confirm, TwinSnakes::CODEC_HINT_WIDTH,
++                                       TwinSnakes::CODEC_HINT_HEIGHT);
+     });
+   }
+   else if (bindings.codec_start_is_standard && face >= 0)
+@@ -135,6 +136,36 @@ void RegisterBuiltInCodecPrompt(const Pad::PromptBindings& bindings,
+   }
+ }
+ 
++void RegisterBuiltInPauseMapPrompt(const Pad::PromptBindings& bindings,
++                                   std::set<std::string>* prompt_ids)
++{
++  const auto& [start, cancel] = bindings.pause_map_controls;
++  if (start.empty() || cancel.empty())
++    return;
++
++  // The pause map's exit chord is baked into a CI8 texture on GGSEA4.
++  const std::string id{"tex1_224x12_4b8d940e97a841a0_41c49697294f4f53_9"};
++  if (s_texture_assets.contains("tex1_224x12_4b8d940e97a841a0_$_9") ||
++      s_texture_assets.contains("tex1_224x12_$_41c49697294f4f53_9"))
++  {
++    return;
++  }
++  const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
++  const auto path = fmt::format("{}v1-pause-map-{}-{}-{}.png", directory, bindings.family, start,
++                                cancel);
++  RegisterBuiltInPrompt(id, path, prompt_ids, [&] {
++    const int face = bindings.faces[1];
++    if (face >= 0 && start != cancel)
++    {
++      const auto& glyphs = bindings.family == "playstation" ? TwinSnakes::PLAYSTATION_GLYPHS :
++                                                            TwinSnakes::XBOX_GLYPHS;
++      return TwinSnakes::DrawPauseMapExitPrompt(start, glyphs[face]);
++    }
++    return TwinSnakes::DrawExitLabels(start, cancel, TwinSnakes::PAUSE_MAP_HINT_WIDTH,
++                                     TwinSnakes::PAUSE_MAP_HINT_HEIGHT, 6);
++  });
++}
++
+ auto FindTexture(const TextureInfo& texture_info)
+ {
+   if (s_texture_assets.empty())
+@@ -275,7 +306,10 @@ void HiresTexture::Update(bool announce)
+   }
+ 
+   if (game_id == "GGSEA4")
++  {
+     RegisterBuiltInCodecPrompt(s_prompt_bindings, &prompt_ids);
++    RegisterBuiltInPauseMapPrompt(s_prompt_bindings, &prompt_ids);
++  }
+ 
+   if (!announce || !g_ActiveConfig.bHiresTextures)
+     return;
+@@ -305,7 +339,9 @@ bool HiresTexture::IsBuiltInPromptTexture(u32 width, u32 height, TextureFormat f
+ {
+   return (width == 32 && height == 32 && format == TextureFormat::RGBA8) ||
+          (width == TwinSnakes::CODEC_HINT_WIDTH && height == TwinSnakes::CODEC_HINT_HEIGHT &&
+-          format == TextureFormat::C4);
++          format == TextureFormat::C4) ||
++         (width == TwinSnakes::PAUSE_MAP_HINT_WIDTH && height == TwinSnakes::PAUSE_MAP_HINT_HEIGHT &&
++          format == TextureFormat::C8);
+ }
+ 
+ bool HiresTexture::HasPromptTextures(const TextureInfo& texture_info)
+diff --git a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+index 0f4b60b..c6c6f29 100644
+--- a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
++++ b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+@@ -55,9 +55,11 @@ inline InputCommon::ImagePixelData DrawButtonGlyph(const Glyph& glyph)
+ 
+ inline constexpr u32 CODEC_HINT_WIDTH = 222;
+ inline constexpr u32 CODEC_HINT_HEIGHT = 14;
++inline constexpr u32 PAUSE_MAP_HINT_WIDTH = 224;
++inline constexpr u32 PAUSE_MAP_HINT_HEIGHT = 12;
+ 
+-inline void DrawCodecPromptText(InputCommon::ImagePixelData& image, std::string_view text,
+-                                u32 left, u32 dot)
++inline void DrawPromptText(InputCommon::ImagePixelData& image, std::string_view text,
++                           u32 left, u32 dot_width)
+ {
+   constexpr InputCommon::Pixel ink{255, 255, 255, 255};
+   struct Letter
+@@ -104,64 +106,91 @@ inline void DrawCodecPromptText(InputCommon::ImagePixelData& image, std::string_
+       Letter{'9', {".###.", "#...#", ".####", "....#", ".###."}},
+       Letter{'+', {"..#..", "..#..", "#####", "..#..", "..#.."}},
+   };
+-  const u32 top = (image.height - 5 * dot) / 2;
++  const u32 dot_height = std::min(4u, dot_width);
++  const u32 top = (image.height - 5 * dot_height) / 2;
+   for (char character : text)
+   {
+     const auto letter = std::ranges::find(letters, character, &Letter::character);
+     if (letter != letters.end())
+     {
+-      for (u32 y = 0; y < 5 * dot; ++y)
++      for (u32 y = 0; y < 5 * dot_height; ++y)
+       {
+-        for (u32 x = 0; x < 5 * dot; ++x)
++        for (u32 x = 0; x < 5 * dot_width; ++x)
+         {
+-          if (letter->rows[y / dot][x / dot] == '#')
++          if (letter->rows[y / dot_height][x / dot_width] == '#')
+             image.pixels[(top + y) * image.width + left + x] = ink;
+         }
+       }
+     }
+-    left += 6 * dot;
++    left += 6 * dot_width;
+   }
+ }
+ 
+-inline InputCommon::ImagePixelData DrawCodecExitLabels(std::string_view start,
+-                                                       std::string_view confirm)
++inline InputCommon::ImagePixelData DrawExitLabels(std::string_view start, std::string_view button,
++                                                u32 width, u32 height, u32 max_dot_width = 4)
+ {
+   std::string caption(start);
+-  if (start != confirm)
+-    caption.append(" + ").append(confirm);
++  if (start != button)
++    caption.append(" + ").append(button);
+   caption.append(" EXIT");
+ 
+-  InputCommon::ImagePixelData image(CODEC_HINT_WIDTH * 2, CODEC_HINT_HEIGHT * 2);
++  InputCommon::ImagePixelData image(width * 2, height * 2);
+   const u32 cells = static_cast<u32>(caption.size()) * 6 - 1;
+-  const u32 dot = std::min(4u, image.width / cells);
+-  DrawCodecPromptText(image, caption, (image.width - cells * dot) / 2, dot);
++  const u32 dot = std::min(max_dot_width, image.width / cells);
++  DrawPromptText(image, caption, (image.width - cells * dot) / 2, dot);
+   return image;
+ }
+ 
+-inline InputCommon::ImagePixelData DrawCodecExitPrompt(std::string_view start, const Glyph& face)
++inline InputCommon::ImagePixelData DrawExitPrompt(std::string_view start,
++                                                const InputCommon::ImagePixelData& icon, u32 width,
++                                                u32 height, u32 max_dot_width)
+ {
+-  constexpr u32 icon_size = 24;
+   constexpr u32 gap = 12;
+-  constexpr InputCommon::Pixel ink{255, 255, 255, 255};
+-  InputCommon::ImagePixelData image(CODEC_HINT_WIDTH * 2, CODEC_HINT_HEIGHT * 2);
++  InputCommon::ImagePixelData image(width * 2, height * 2);
+   const std::string chord = std::string(start) + " +";
+   constexpr std::string_view action = "EXIT";
+   const u32 text_cells = static_cast<u32>(chord.size() + action.size()) * 6 - 1;
+-  const u32 dot = std::min(4u, (image.width - icon_size - gap) / text_cells);
++  const u32 dot = std::min(max_dot_width, (image.width - icon.width - gap) / text_cells);
+   const u32 advance = 6 * dot;
+   const u32 chord_width = static_cast<u32>(chord.size()) * advance;
+   const u32 action_width = static_cast<u32>(action.size()) * advance - dot;
+-  const u32 total_width = chord_width + icon_size + gap + action_width;
++  const u32 total_width = chord_width + icon.width + gap + action_width;
+   const u32 left = (image.width - total_width) / 2;
+-  DrawCodecPromptText(image, chord, left, dot);
++  DrawPromptText(image, chord, left, dot);
+   const u32 icon_x = left + chord_width;
+-  const u32 icon_y = (image.height - icon_size) / 2;
++  const u32 icon_y = (image.height - icon.height) / 2;
++  InputCommon::CopyImageRegion(icon, image, {0, 0, icon.width, icon.height},
++                              {icon_x, icon_y, icon_x + icon.width, icon_y + icon.height});
++  DrawPromptText(image, action, icon_x + icon.width + gap, dot);
++  return image;
++}
++
++inline InputCommon::ImagePixelData DrawCodecExitPrompt(std::string_view start, const Glyph& face)
++{
++  constexpr u32 icon_size = 24;
++  constexpr InputCommon::Pixel ink{255, 255, 255, 255};
+   const auto icon = InputCommon::Resize(InputCommon::ResizeMode::Nearest,
+                                       DrawButtonGlyph({face.rows, ink}), icon_size, icon_size);
+-  InputCommon::CopyImageRegion(icon, image, {0, 0, icon_size, icon_size},
+-                              {icon_x, icon_y, icon_x + icon_size, icon_y + icon_size});
+-  DrawCodecPromptText(image, action, icon_x + icon_size + gap, dot);
+-  return image;
++  return DrawExitPrompt(start, icon, CODEC_HINT_WIDTH, CODEC_HINT_HEIGHT, 4);
++}
++
++inline InputCommon::ImagePixelData DrawPauseMapExitPrompt(std::string_view start, const Glyph& face)
++{
++  // The centered map occupies less of the native EFB at wider aspect ratios. Give each mark
++  // enough horizontal coverage to survive rasterization at 1x.
++  constexpr u32 dot_width = 8;
++  constexpr u32 dot_height = 3;
++  constexpr InputCommon::Pixel ink{255, 255, 255, 255};
++  InputCommon::ImagePixelData icon(5 * dot_width, 7 * dot_height);
++  for (u32 y = 0; y < icon.height; ++y)
++  {
++    for (u32 x = 0; x < icon.width; ++x)
++    {
++      if (face.rows[y / dot_height][x / dot_width] == '#')
++        icon.pixels[y * icon.width + x] = ink;
++    }
++  }
++  return DrawExitPrompt(start, icon, PAUSE_MAP_HINT_WIDTH, PAUSE_MAP_HINT_HEIGHT, 6);
+ }
+ }  // namespace TwinSnakes
+ 
