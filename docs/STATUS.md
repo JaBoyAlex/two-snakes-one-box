@@ -1619,6 +1619,8 @@ Three visible OpenGL probes traced the indexed transforms behind the same FIFO s
 
 A fourth probe sampled 3,468 texture loads. Rehashing bound textures took 0.602 ms and full lookups took 0.437 ms, compared with 0.122 ms for sampler preparation. All 284 original pictures in the measured window matched. Native microbenchmarks verified exact hash output and found mixed timing across sample counts. [Texture measurements](PURSUIT-PLAYTEST.md#separating-texture-data-checks-from-sampler-preparation)
 
+The private preview restores the cutscene capture retry delay. In two opposite-order native Windows pairs on two available CPU cores with Direct3D 11 at 119.88 Hz, the slow four-second section reached 98.82% and 95.18% of original game speed with the delay, compared with 94.12% and 89.67% in the controls. The repeated-pressure run observed both minimum waits. All 1,889 shared cutscene pictures matched. Every replay matched all 6,071 controller polls and closed with zero ordinary interpreter fallback and zero Windows loopback audio discontinuities. [Retry measurements](PURSUIT-PLAYTEST.md#restoring-the-cutscene-capture-retry-delay)
+
 ## Merged Windows runtime with Vulkan startup fixes
 
 The native build from `496fabd` combined the controller-aware Codec hints, prerecorded-movie framing, unchanged-register optimization and Vulkan startup fixes. The build verified 40 pinned checkouts and 146 patched source files. The optional FSR and Reflex overlays applied to that base and retained one Win32 instance-handle fix in the resulting swapchain source.

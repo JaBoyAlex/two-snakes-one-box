@@ -1031,6 +1031,23 @@ An opt-in build also retired the cutscene's graphics stream when the existing ga
 
 The first pause trial retired three streams inside the cutscene. One resumed at original 1,180 and fell under pressure again nine originals later. The follow-up doubles the minimum wait after a quick recurrence, from 0.8 guest seconds up to 3.2, and resets it on a stage change or restore. The two successive restarts with the longer delays waited 0.93 and 1.62 guest seconds. The native fixture covers the delay cap and the reset after an extended stable interval. The additional delay changed retry timing, and the paired replay had similar overall speed with either policy. Normal speed through the full cutscene, audible sync, and validation across more hardware remain open. The Windows release candidate keeps its original timing and renderer path.
 
+#### Restoring the cutscene capture retry delay
+
+The combined preview retired the optional capture stream when the game-speed guard reported pressure. Its restart path had dropped the existing cutscene retry delay. Across five archived OpenGL replays, three of ten observed pressure-to-rearm intervals ended earlier than the configured backoff would have allowed for those retirements. All three waited about 0.817 guest seconds, while the repeated-pressure policy required 1.6 or 3.2 seconds. The restored path records cutscene pressure in the existing transition state and checks that delay before opening a fresh capture. The sustained-speed and indexed-geometry guards still apply.
+
+Two opposite-order native Windows pairs used the same private binary, two i5-11400 cores, Direct3D 11, one pose worker and hidden output scheduled at 119.88 Hz. Each comparison covers 17 matching guest seconds after cutscene entry. The four-second sample is the slow section from seconds 10 through 14 in that interval.
+
+| Pair and policy | Game speed over 17 seconds | Game speed in slow four seconds | Submissions per host second over 17 seconds | Extra renders in slow four seconds |
+| --- | ---: | ---: | ---: | ---: |
+| First pair, retry delay off | 97.44% | 94.12% | 94.69 | 50 |
+| First pair, retry delay on | 99.30% | 98.82% | 95.74 | 33 |
+| Reverse pair, retry delay on | 98.82% | 95.18% | 97.19 | 44 |
+| Reverse pair, retry delay off | 97.03% | 89.67% | 87.73 | 40 |
+
+The delayed runs retired capture once and twice inside the cutscene. The run with two retirements waited 0.984 and 1.668 guest seconds, meeting the 0.8- and 1.6-second minimums. All 1,889 shared cutscene pictures matched across the pairs. In the full replays, 5,761 of 5,764 paired original pictures matched. Every run preserved its original submission order and all 6,071 controller polls, captured 4,400 Windows loopback audio packets with zero discontinuities and zero valid timestamp gaps over 2 ms, and shut down with zero ordinary interpreter fallback.
+
+The observed restart times in both controls also exceeded the corresponding calculated minimums. This limits attribution of the speed difference to the retry delay. Visible 165 Hz output and other graphics backends still need coverage with the restored preview.
+
 #### Measuring pursuit graphics recording without pose rendering
 
 The two-core Direct3D 11 test kept the normal recorder, 16-slot command ring, original framebuffer capture and hidden 119.88 Hz compositor. A lightweight reader checked each packet header and retired its slot without replaying graphics commands or creating a renderer. Both capture-only runs checked all three stream lifetimes. The first restored the checkpoint as soon as the reader was ready. The repeat waited for at least 240 presents before restoring, matching the warmup condition used for the full-pipeline run. The original-frame-only reference used the same producer with publication timing disabled.
