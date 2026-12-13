@@ -1768,6 +1768,22 @@ Windows Play restored the first Disc 1 Sniper Wolf fight on llvmpipe. The widesc
 
 The two matched 32:9 captures changed 11,444 and 11,449 RGB pixels. Every changed pixel fell within the two HUD regions. At Original aspect, the first capture differed by 1,747 RGB pixels from the first baseline at the same reported guest tick. A second run of the previous build reproduced exactly the same differences against that baseline and matched both corrected Original captures pixel for pixel at their paired guest ticks. The Original, 21:9 and 32:9 sessions reached 45, 43 and 44 present callbacks at the 486 MHz guest clock, respectively. All shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The Original and 21:9 runs each reported one self-modifying-code verification mismatch. The 32:9 run reported zero. Other boss encounters and physical GPUs remain unverified for this correction.
 
+### Ammunition markers on ultrawide
+
+The first Sniper Wolf fight drew the 15 M9 markers and the 12 SOCOM markers in batches of 60 and 48 vertices. Both batches exceeded the ordinary HUD batch limit and stretched beyond the weapon panel at ultrawide ratios. The renderer now recognizes the ammunition texture and anchors those batches to the weapon panel.
+
+Windows Play on llvmpipe opened the weapon selector and switched from the M9 to the SOCOM at each ratio. The table measures the visible marker strip in 324-pixel-high captures.
+
+| Output | M9 strip width | SOCOM strip width |
+| --- | ---: | ---: |
+| Original, 422 × 324 | 72 px | 57 px |
+| 21:9, 756 × 324 | 128 → 72 px | 57 px after correction |
+| 32:9, 1,152 × 324 | 196 → 71 px | 155 → 56 px |
+
+All 15 M9 and all 12 SOCOM markers remained visible in the corrected runs. The median spacing was five pixels at both ultrawide ratios, matching Original aspect. Two matched 21:9 M9 frames and one matched 32:9 M9 frame differed only within the strip area. A sampled Original frame matched its archived reference pixel for pixel. The three corrected runs reached 103–113 presents at the original 486 MHz guest clock setting. They shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors and reported one code-verification mismatch each.
+
+Windows Play also presented the corrected M9 strip in a 1,152 × 324 FSR 3.1 composite on llvmpipe. All 15 markers fit within 72 pixels. Compared with the earlier composite at XFB 15,779 and guest tick 37,004,464,624, the strip area contained 1,836 changed pixels. One pixel elsewhere differed by one green-channel level. The replay completed 17 present callbacks with zero ordinary interpreter fallback steps, code-verification mismatches or Vulkan validation warnings or errors.
+
 ### Open item and weapon selectors on ultrawide
 
 Windows Play opened both selectors from the Tower A checkpoint, moved the selection with the stick and closed each menu by releasing its trigger. The corrected renderer keeps the artwork against the corresponding screen edge and draws the dimmed 3D scene across the full width. The life bar stays on the left.

@@ -1,0 +1,47 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+index 5d9c285..3c9d36b 100644
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -217,8 +217,10 @@ std::optional<TwinSnakesHudPlacement> GetTwinSnakesGameplayHudAnchor(VertexShade
+   const bool pause_border_batch = pause_map_seen && count == 44;
+   const bool standard_batch = hud_blend && quads &&
+                               (count <= 32 || pause_border_batch || inventory_anchor);
+-  const bool boss_gauge = hud_blend && texture.format == TextureFormat::CMPR && width == 6 &&
+-                         height == 10 && (count == 2 || standard_batch);
++  const bool gauge_texture = texture.format == TextureFormat::CMPR && width == 6 && height == 10;
++  const bool boss_gauge = hud_blend && gauge_texture && (count == 2 || standard_batch);
++  // The ammunition strip batches a quad per round and can exceed the ordinary HUD batch limit.
++  const bool ammo_strip = hud_blend && gauge_texture && quads && !standard_batch;
+   const bool boss_label = hud_blend && texture.format == TextureFormat::C4 && width == 320 &&
+                          height == 42 && quads && count <= 128;
+   const bool radar_message = hud_blend && texture.format == TextureFormat::C4 && count == 4 &&
+@@ -227,7 +229,8 @@ std::optional<TwinSnakesHudPlacement> GetTwinSnakesGameplayHudAnchor(VertexShade
+                                 height == 8 &&
+                                 ((blend == 0x00310e && (count == 4 || count == 8)) ||
+                                  (blend == 0x00042d && count == 4));
+-  if (!(standard_batch || boss_gauge || boss_label || radar_message || radar_decoration))
++  if (!(standard_batch || boss_gauge || boss_label || ammo_strip || radar_message ||
++        radar_decoration))
+     return std::nullopt;
+ 
+   const auto bounds = GetTwinSnakesDrawBounds(shader, format, end, count);
+@@ -250,6 +253,10 @@ std::optional<TwinSnakesHudPlacement> GetTwinSnakesGameplayHudAnchor(VertexShade
+   if ((radar_message || radar_decoration) && inside(375.5f, 11.9f, 497.f, 43.5f))
+     return TwinSnakesHudPlacement{496.f, radar_decoration};
+ 
++  const bool weapon_panel = inside(404.f, 354.625f, 498.f, 423.5f);
++  if (ammo_strip && weapon_panel)
++    return TwinSnakesHudPlacement{512.f};
++
+   if (!standard_batch || bounds->left > bounds->right || bounds->top >= bounds->bottom)
+     return std::nullopt;
+ 
+@@ -306,7 +313,7 @@ std::optional<TwinSnakesHudPlacement> GetTwinSnakesGameplayHudAnchor(VertexShade
+   // Keep bar segments, labels and panel art together at their original distance from the edge.
+   if (inside(16.f, 32.f, 177.f, 47.5f) || inside(14.f, 354.625f, 108.f, 423.5f))
+     return TwinSnakesHudPlacement{0.f};
+-  if (inside(404.f, 354.625f, 498.f, 423.5f))
++  if (weapon_panel)
+     return TwinSnakesHudPlacement{512.f};
+ 
+   // The Heliport location card combines both lines in one centered texture.
