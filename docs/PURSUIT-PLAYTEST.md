@@ -1209,6 +1209,29 @@ The trial skipped 663 and 596 immediate-present calls during the cutscene. The p
 
 Both replays kept every original in order, matched all 6,071 controller polls, drained their final command streams and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuity flags. The second run recorded one valid timestamp gap above 2 ms.
 
+##### Timing framebuffer copies and readback in the pose worker
+
+The standard Direct3D 11 path timed EFB copies to textures, framebuffer copies, CPU readback flushes and immediate presents inside replay. Both workers read identical data on all 2,485 shared packets and matched all 2,258 common pose images. They used the same fixed midpoint and 119.88 Hz offscreen schedule.
+
+| Matched cutscene packets | Packets | Median replay time | Median framebuffer copy time | Median CPU readback flush time | Median immediate present time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One framebuffer copy | 710 | 4.23 ms | 0.34 ms | 0.86 ms | 23 µs |
+| Multiple framebuffer copies | 33 | 3.45 ms | 0.58 ms | 1.22 ms | 49 µs |
+| Slowest tenth | 75 | 7.84 ms | 0.86 ms | 1.62 ms | 28 µs |
+
+Each row reports the median of each phase across matched packet measurements. The phases leave other command processing unassigned. CPU readback took considerably more time than the worker presenter in all three groups. The replay kept all 2,982 originals in order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback.
+
+##### Batching CPU readbacks across cutscene copies
+
+The private offscreen Direct3D 11 worker tried deferring CPU readback on packets that reported multiple framebuffer copies. It flushed pending writes before applying a recorded RAM update and again before publishing the pose. Two opposite worker assignments matched all 4,829 shared command packets and all 4,499 common pose images.
+
+| Worker with batching | Matched cutscene packets that deferred a readback | Deferred readbacks | Median paired change in measured flush time | Median paired change in total replay time |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 37 | 83 | −1.40 ms | +67 µs |
+| First | 17 | 34 | −1.26 ms | −100 µs |
+
+Median paired CPU cycles fell by 0.95% and 1.77%. The second replay began capturing later and another graphics test overlapped its warmup. The collector initially selected a return marker from before the measured cutscene in that run. Selecting the return after the cut recovered the 17 matched samples from the retained logs. Both runs kept their 3,005 and 6,057 originals in source order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback. The first reported one valid audio timestamp gap over 2 ms and the second reported zero. The readback-only savings did not produce a repeatable reduction in total replay time, so the preview keeps the existing path.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
