@@ -1185,6 +1185,14 @@ The staged Windows Play launcher started the same runtime in a 1,152 × 324 clie
 
 A fresh 32:9 boot kept the opening credit at 422 × 324 and the next four sampled 3D shots at 1,152 × 324, including the submarine monitor sequence. Their normalized luma correlations with the previous build were 0.9969–0.9999. The run completed 1,667 presents with zero ordinary fallback steps. Other fullscreen recordings and discrete GPU playback of this correction remain to be sampled.
 
+### Full height and prerecorded footage
+
+With Full height enabled, Windows Play expanded Baker's real-time lead-in from rows 23–254 to all 324 rows at 21:9 and 32:9. Each software Vulkan replay matched 17 samples to the decoded movie. All showed a centered 422 × 232 picture. The two 8-bit swapchain captures at guest tick 529,362,125,364 had identical 422 × 324 center crops, including the subtitle, with black columns on both sides.
+
+Two RTX 3060 Ti replays with FSR 3.1 confirmed the same Full height behavior. At the same guest tick, both 10-bit swapchain center crops matched the archived Original framing captures pixel for pixel, including the subtitle. The sampled movie intervals presented 345 original frames at 21:9 and 354 at 32:9. FSR issued zero dispatches in the cutscene and reset history on the first gameplay dispatch after it.
+
+The software Vulkan sessions completed 533 and 534 present callbacks, and the RTX sessions completed 770 and 780. All four used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The two software sessions and the 32:9 RTX session each reported one self-modifying-code verification mismatch. The 21:9 RTX session reported zero.
+
 The private Windows Briefing QA archive passed its checksum and all 11,578 indexed file hashes. Its runner matched the tested binary. The 106 renderer patches reproduced the compiled display sources and accepted the optional FSR, DLSS and Reflex overlays. All 72 feature-branch source tests, the RecompLauncher manifest schema and the 217-file source allowlist passed. A dry-run merge with stability commit `953cdf8` had no conflicts, and its merged source passed all 73 tests and the manifest check.
 
 ## December 11 FXAA compatibility
