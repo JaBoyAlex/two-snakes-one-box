@@ -2373,6 +2373,8 @@ The 34-field room-return variation accumulated at the opening cutscene hold. The
 
 The rebuilt preview's fullscreen sample on the primary 165.003 Hz display delivered 53.82 distinct picture changes/s while its speed guard held all extra renders. With the recorder and workers disabled, fullscreen gameplay ran at 88.44% of original speed with Windows Graphics Capture and 93.84% with display capture disabled. The native source recovered after the windows hid. [Fullscreen measurements](PURSUIT-PLAYTEST.md#measuring-the-rebuilt-preview-on-the-primary-display)
 
+The original-frame fullscreen slowdown reproduced with the old diagnostic child closed. Halving the compositor backbuffer moved the measured game speed from 87.01% to 87.73% on the reserved CPU layout. Giving Windows access to all 12 logical CPUs restored 99.98% game speed at full output resolution in the original-only replay. With the pose workers active, the display capture measured 66.26 distinct picture changes/s at 99.54% original speed. The run showed 42 newly rendered poses. [Backbuffer comparison](PURSUIT-PLAYTEST.md#checking-the-cost-of-a-smaller-fullscreen-backbuffer) · [Full CPU scheduling](PURSUIT-PLAYTEST.md#running-the-fullscreen-preview-with-normal-desktop-scheduling)
+
 ### OpenGL partial staging uploads
 
 A persistent upload rectangle with a nonzero left offset could request a flush past the end of its mapping when the rectangle reached the last row. The corrected upload counts full row strides between rows and stops at the right edge of the final row. Empty rectangles return before any OpenGL call. Uploads also use the requested destination mip level. [OpenGL mapped range requirements](https://registry.khronos.org/OpenGL/specs/gl/glspec46.core.pdf#page=100)
