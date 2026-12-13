@@ -14,3 +14,9 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m pip install jsonschema==4.23.0
       - run: python scripts/check_manifest.py
+      - name: Configure native tests
+        run: cmake -S . -B .local/build/native-tests -A x64
+      - name: Build native tests with assertions enabled
+        run: cmake --build .local/build/native-tests --config Debug --target native_tests
+      - name: Run native tests
+        run: ctest --test-dir .local/build/native-tests -C Debug --output-on-failure --no-tests=error
