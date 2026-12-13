@@ -1353,6 +1353,16 @@ After the first present, the effective horizontal projection scale changed from 
 
 A separate Windows Play run restored a different fight checkpoint, accepted scripted steering and selected 35 FSR composites for successful presents. Each composite replayed 24 HUD draws. Play shut down normally after 54 present callbacks and 1,589,099 native dispatches. Both replays used the original 486 MHz guest clock and recorded zero Vulkan validation warnings or errors and zero ordinary fallback steps. [Armory renderer checks](GRAPHICS-INTEGRATION.md#ocelot-fight-coverage)
 
+## Disc 2 temporal preview
+
+The original Windows FSR preview fell back to the original framebuffer throughout the sampled Tower A and pursuit checkpoints on Disc 2. The replay observed zero radar-boundary draws in 69 copies in area17a and 64 in area27b. Diagnostic draw traces located the first HUD draw after world geometry in 18 Tower A and 15 pursuit frames. The two HUDs start with different blend states. The optional renderer now uses the measured first HUD draw for each room.
+
+Windows Play at 21:9 and 32:9 each presented 64 FSR 3.1 composites for Tower A and 63 for the pursuit. Tower A replayed 19 HUD draws per composite, and the pursuit replayed 14–15. Each restored checkpoint reset history on its first FSR dispatch. Both runs accepted scripted guest input and used llvmpipe at the original 486 MHz guest clock. They shut down normally after 151 and 153 present callbacks with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
+
+A separate audit compared three original framebuffers per room with the FSR-disabled controls at matched guest ticks. In each room the first two matched all 917,504 RGBA bytes. In the third, six Tower A RGB values and five pursuit RGB values differed by one level. The Tower A same-binary control with FSR disabled matched the older baseline byte for byte at all three ticks. The composited frames preserved the seeded alpha and depth in all six samples. Before presenting, the HUD replay changed 10,560 life-bar pixels and 16,616 status-area pixels in Tower A, and 6,244 and 17,182 in the pursuit regions sampled.
+
+The first dispatch in each room had zero valid historical motion samples. The two subsequent Tower A frames recorded 175–176 samples moving at least 0.1 input pixels. The two pursuit frames recorded 4,419–4,829 even though the sampled camera pose stayed fixed. Hardware validation for the new rooms remains open. [Disc 2 capture boundaries](GRAPHICS-INTEGRATION.md#disc-2-hud-coverage)
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
