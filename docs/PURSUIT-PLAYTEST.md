@@ -2005,3 +2005,30 @@ The rendered comparisons used the same producer binary, two Direct3D 11 feature-
 The first reference cutscene ran at 69.08% game speed. In the repeat it reached 98.98%. Command recording was retired for 7.88 seconds of the second trial's 7.94-second supplemental render gap. These variations limit attribution of the slowdowns to the texture checks. Both comparisons showed lower recorded-gameplay throughput with the per-page plans, so the preview keeps the existing texture path.
 
 The first rendered pair matched 4,183 of 4,230 original picture checksums at shared guest ticks. All 47 differences occurred in the 9.99-second CPU sample. A one-field alignment accounted for 46 of them. The two reference runs also differed at 39 shared ticks in that sample. The reverse-order pair matched all 4,229 shared original picture checksums. All four rendered runs kept their original submissions in source order, replayed all 6,071 controller polls, and shut down with zero ordinary interpreter fallback. The final run left one supplemental packet per worker pending at shutdown. Windows loopback reported one timestamp gap over 2 ms in the first reference and no gaps over 2 ms in the other three runs. All four reported zero discontinuities and invalid timestamps.
+
+#### Timing the original frames around stream restarts
+
+The native OpenGL replay extended framebuffer and FIFO timing through the recorded gameplay and neutral extension. Both runs used the same producer and the original 486 MHz guest clock. Output stayed hidden at the 165.003 Hz target. The reference disabled command recording and both pose workers. Windows thread snapshots observed the emulation and video threads about every 4.5 ms.
+
+The replay with two Direct3D 11 feature-level 10.0 workers reached 77.63 submissions/s at 99.33% original game speed during the 24.44-guest-second recorded section. The original-only reference held 100.00% game speed with a maximum original-frame gap of 21.56 ms. The largest three gameplay gaps with the workers active were 51.70, 50.61 and 43.89 ms. Each was the interval after the first packet of a new stream, and 43.05–51.01 ms elapsed before the next framebuffer lookup. The emulation thread spent 34.48–38.04 ms waiting for the graphics FIFO in those intervals. Both runs matched all 4,239 original pictures at shared guest ticks and replayed all 6,071 controller polls. Native shutdown and Windows audio continuity checks passed.
+
+Across 12 post-return restarts, the frame interval leading into the first packet took a median 28.49 ms. The following interval took 43.13 ms. Resetting the recorder's RAM shadow took a median 4.38 ms on the video thread before the first packet. This cost is distinct from the later frame's FIFO wait.
+
+The current preview relink carries forward the earlier sparse reset for the live recorder. The native command-reader audit verified that all 32 MiB were zero after each of three sparse resets. These resets cleared 16.58 MiB in total, with two other starts using full clears. Both readers drained 3,779 packets. Against the earlier full-clear command-reader replay, 2,736 of 2,737 serialized packets matched at shared post-return guest ticks. The difference occurred 0.20 guest seconds after the room return. All 2,759 shared original pictures after the return matched the original-frame reference.
+
+With two pose workers, the same binary ran once with full clears and once with sparse clears. The median RAM clear fell from 1.42 to 0.25 ms over six and five post-return restarts, respectively. The sparse replay cleared 25.00 MiB across those five starts. Two starts shared guest ticks across the runs. At those starts, the combined duration of the original intervals on both sides of the first packet moved from 56.95 to 58.31 ms and from 71.78 to 61.50 ms.
+
+| Recorded gameplay with two pose workers | Full clear | Sparse clear |
+| --- | ---: | ---: |
+| Game speed | 96.85% | 98.12% |
+| Offscreen submissions/s | 146.11 | 147.37 |
+| Original frame interval p95 | 19.84 ms | 19.37 ms |
+| Longest interval without a supplemental render | 1.60 s | 1.59 s |
+
+All 4,230 shared original picture checksums and all 6,071 controller polls matched. Both workers drained their final packets in both runs. Native shutdown reported zero ordinary interpreter fallback. Windows loopback reported zero discontinuities, invalid timestamps, and valid timestamp gaps over 2 ms. The sparse reset is available in the private preview. The pair verifies a shorter RAM clear and leaves sustained full-speed monitor output open.
+
+The recorder also used the configured Wii EXRAM size when the GameCube memory map contained no EXRAM. The RecompCore build now sizes that shadow from the active mapping and skips reads from an unmapped EXRAM bank. The patched pinned recorder compiled on Windows. A small fixture exercised the patched allocation and read logic with mapped and unmapped memory, capture restart, and ordinary main RAM reads.
+
+The corresponding OpenGL preview reported zero bytes of EXRAM shadow in all five capture starts. Compared with the earlier sparse-reset audit, it matched all 2,743 serialized packets and 4,230 original pictures at shared ticks. It replayed all 6,071 controller polls. Both readers drained 3,773 packets, and the game and audio checks passed.
+
+With both pose workers active and both shadow changes applied, the median combined shadow setup took 0.22 ms across 13 post-return restarts. The earlier sparse-clear run took 3.06 ms across five restarts. The restarts occurred at different guest ticks. In the 24.44-guest-second recorded sample, the combined preview reached 99.81% game speed and 75.06 offscreen submissions/s. Across guest seconds 1–25 after the return, recording stayed active for 4.44 guest seconds, compared with 20.76 in the earlier sparse-clear run. All 4,230 shared original pictures matched. The rendered trial still left a 3.22-second gap without an extra render.

@@ -280,6 +280,7 @@ def main():
             'recompcore-async-request-empty-check.patch',
             'recompcore-memcard-savestate-transfer.patch',
             'recompcore-deterministic-fifo-read-pointer.patch',
+            'recompcore-fifo-unmapped-exram.patch',
             'recompcore-reduced-video-polling.patch',
             'recompcore-reduced-fifo-writes.patch',
             'recompcore-bp-early-return.patch',

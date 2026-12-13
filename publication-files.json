@@ -133,6 +133,7 @@
   "patches/recompcore-f64-classification.patch",
   "patches/recompcore-fallback-fastmem.patch",
   "patches/recompcore-fallback-linking.patch",
+  "patches/recompcore-fifo-unmapped-exram.patch",
   "patches/recompcore-fifo-write-pointer.patch",
   "patches/recompcore-fixed-dispatch-bounds.patch",
   "patches/recompcore-fixed-fallback-lookup.patch",

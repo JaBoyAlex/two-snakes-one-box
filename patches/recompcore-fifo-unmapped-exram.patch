@@ -1,0 +1,29 @@
+diff --git a/Source/Core/Core/FifoPlayer/FifoRecorder.cpp b/Source/Core/Core/FifoPlayer/FifoRecorder.cpp
+--- a/Source/Core/Core/FifoPlayer/FifoRecorder.cpp
++++ b/Source/Core/Core/FifoPlayer/FifoRecorder.cpp
+@@ -232,7 +232,8 @@
+   //
+   auto& memory = m_system.GetMemory();
+   m_Ram.resize(memory.GetRamSize());
+-  m_ExRam.resize(memory.GetExRamSize());
++  // The configured Wii memory size is available even when no EXRAM is mapped.
++  m_ExRam.resize(memory.GetEXRAM() ? memory.GetExRamSize() : 0);
+
+   std::ranges::fill(m_Ram, 0);
+   std::ranges::fill(m_ExRam, 0);
+@@ -355,8 +356,13 @@
+   u8* newData;
+   if (address & 0x10000000)
+   {
+-    curData = &m_ExRam[address & memory.GetExRamMask()];
+-    newData = &memory.GetEXRAM()[address & memory.GetExRamMask()];
++    auto* exram = memory.GetEXRAM();
++    if (!exram || m_ExRam.empty())
++      return;
++
++    const u32 offset = address & memory.GetExRamMask();
++    curData = m_ExRam.data() + offset;
++    newData = exram + offset;
+   }
+   else
+   {
