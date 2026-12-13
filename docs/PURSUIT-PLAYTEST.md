@@ -2380,3 +2380,19 @@ A separate replay used the direct path with the additional audit copies disabled
 During the visible post-return interval, the speed guard retired pose capture four times. The two longest gaps in the full display capture lasted 3.52 and 2.44 wall seconds, with 3.54 and 2.44 seconds of guest clock advance and corresponding gaps in original publication. The replay preserved all 4,231 originals and matched all 6,071 input polls. It passed the sampled Windows audio checks and shut down with zero ordinary interpreter fallback. The private preview still needs consistent post-return pacing at the original game speed.
 
 In the 534 ms of guest time leading into each of the four visible post-return holds, the emulation thread spent 285–323 ms waiting on the FIFO. The video thread's decode scopes covered 260–295 ms and overlapped those waits. Across each whole window, the video thread used 422–516 ms of CPU time and 1.15–1.25 billion cycles. Seven nearby full-speed windows of the same guest duration used a median of 281 ms and 0.75 billion cycles. These counters leave the costly operations inside the decode scopes to be identified.
+
+#### Separating recording from supplemental rendering after the return
+
+Three hidden runs used one OpenGL executable with direct staging publication, the 486 MHz guest clock and the 165.003 Hz schedule. All twelve logical processors were available. The original-only run disabled the recorder and the workers. The recording run used two readers that drained the shared ring without creating renderers. The full preview used two Direct3D 11 pose workers. The comparison covers 23.99 matched guest seconds after the room return.
+
+| Measurement | Original frames | Recording and command readers | Recording and pose renderers |
+| --- | ---: | ---: | ---: |
+| Game speed | 100.00% | 100.02% | 98.59% |
+| Video-thread CPU time per guest second | 504 ms | 721 ms | 733 ms |
+| FIFO decode scope per guest second | 205 ms | 412 ms | 430 ms |
+| Longest original interval | 22.70 ms | 27.95 ms | 43.49 ms |
+| Offscreen submissions/s | 59.94 | 59.95 | 142.56 |
+
+The command readers each drained 3,796 packets over the full replay. In the measured gameplay phase, recording was active for 1,438 of 1,439 originals with the command readers, and for 1,244 with the pose renderers. The recording-versus-original comparison measures the work added before supplemental rendering. Differences in recording duration limit how much of the final column can be attributed to the pose renderers. All three replays matched all 1,017 shared cutscene images and 2,751 shared post-return images, and each preserved every original submission and all 6,071 controller polls. Native shutdown and the sampled Windows audio checks passed.
+
+A follow-up tried fixed-size byte checks for nine- and twelve-word indexed transforms. The private recorder used the existing shadow and payload path when the bytes had changed. Of 12,334,074 eligible reads, 6,943,847 matched the shadow. The same-binary rendered comparison moved from 146.74 to 142.90 offscreen submissions/s after the return, with game speed moving from 97.74% to 98.12%. Video-thread CPU time fell from 782 to 748 ms per guest second. The trial recorded 97 fewer originals in that interval and its longest original gap grew from 35.75 to 48.86 ms. All shared cutscene and post-return images matched, and both runs passed the input, native shutdown and sampled audio checks. The preview keeps the existing comparison path.

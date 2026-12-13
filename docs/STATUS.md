@@ -2488,4 +2488,16 @@ A native Windows fixture using the original loader routines reproduced an access
 
 The linked Windows runner replayed Tower A through packaged Play at 1× on an RTX 3060 Ti with two available i5-11400 cores. Direct3D 11 reached 98.98% of original game speed with the fix. The OpenGL profiles configured for deterministic video reached 96.49% before the fix and 96.35% after it. The longest sampled new-frame holds in that OpenGL pair were 0.52 and 0.51 seconds. The matched Tower A DSP samples were byte-identical over 11.04 seconds on Direct3D 11 and 10.86 seconds on OpenGL. A separate Vulkan replay of the Ocelot introduction reached 94.11% of original speed with the fix. All five runs completed native shutdown at the original 486 MHz clock with zero ordinary interpreter fallback. The checkpoint timings and physical older-hardware coverage remain open.
 
+### Post-return FIFO recording cost
+
+The hidden OpenGL original-only run used 504 ms of video-thread CPU per guest second after the room return. Recording the commands and draining the ring without pose rendering raised that to 721 ms, while both runs held original game speed. The two-renderer preview reached 142.56 offscreen submissions/s at 98.59% of original speed. All 2,751 shared post-return original images matched across the three runs. A shorter comparison for unchanged transform data had mixed pacing and stays experimental. [FIFO comparison](PURSUIT-PLAYTEST.md#separating-recording-from-supplemental-rendering-after-the-return)
+
+### FIFO recorder and player memory bounds
+
+The recorder and player now skip memory ranges that extend beyond the mapped bank. The same checks cover missing extended memory and zero-length updates. Existing mirrored addresses remain valid when the complete range fits in its bank.
+
+A Windows fixture ran the updated recording and playback routines against both bank layouts. It verified a valid update ending at the bank boundary, mirrored addresses, dynamic shadow updates and continued processing after an out-of-range record. Unavailable banks and ranges that crossed the boundary left the unaffected memory unchanged.
+
+The linked runner replayed Tower A through packaged Play at 1× on Direct3D 11 and the deterministic OpenGL profile, and replayed the Ocelot introduction on Vulkan. The two-core Windows profiles reached 99.12%, 96.22% and 94.38% of original game speed, respectively. The aligned guest DSP samples matched the preceding runner byte for byte over 11.17, 10.84 and 10.54 seconds. All three runs shut down normally at the 486 MHz guest clock with zero ordinary interpreter fallback.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
