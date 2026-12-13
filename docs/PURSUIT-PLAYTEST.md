@@ -2158,3 +2158,36 @@ All four runs preserved original submission order, matched all 6,071 controller 
 The two-core OpenGL profile at 119.880 Hz also ran a guarded fullscreen burst on the 2,560 × 1,440 primary monitor at 165.003 Hz. Windows Graphics Capture verified 610 of 613 markers across 6.145 observed seconds and measured 99.10 distinct picture changes/s at 99.09% original game speed. All 242 supplemental crops with both neighboring originals observed differed from both. The longest observed picture interval was 24.24 ms. The speed guard held output across 48 originals in the visible sample. Over the full recorded gameplay interval, the run reached 106.57 host submissions/s at 98.14% original game speed.
 
 The fullscreen replay matched all 2,757 shared gameplay pictures at their guest ticks against the hidden 119.880 Hz replay. The 1,017 cutscene pictures matched in sequence. A one-field offset accounted for all 46 differences at shared cutscene ticks. One shared picture differed before the cutscene. The game replayed all 6,071 inputs, preserved original submission order and passed native shutdown and Windows loopback checks. This verifies above-original display delivery with limited CPU resources. Continuous near-120 Hz display delivery remains open.
+
+#### Checking redundant draw flushes during transform updates
+
+A private trial checked whether the vertex manager had already flushed before calling the draw-flush routine on an XF memory change. Transform invalidation still followed the flush check. A Windows fixture ran 1,024 updates with ordinary draws and again with culled draws. In each group, both paths processed the same 32 pending draws and made the same transform invalidations. The trial called the flush routine only on those 32 updates.
+
+The two native replays used the same executable, feature-level 10.0 Direct3D 11 producer and worker, warm producer shader cache, two available CPU cores and hidden 119.880 Hz output. The trial skipped 11,460,316 calls where the draw list was already flushed. Across 17.37 guest seconds with recording active in both runs, native-process CPU use was 1.275 CPU seconds per guest second in the control and 1.277 with the shortcut.
+
+| Recorded gameplay over 24.44 guest seconds | Existing flush | Check before calling flush |
+| --- | ---: | ---: |
+| Original game speed | 96.90% | 97.24% |
+| Offscreen submissions/s | 112.20 | 103.44 |
+| Longest original frame interval | 26.15 ms | 49.11 ms |
+| Longest interval without a supplemental render | 0.83 s | 3.49 s |
+
+Both runs matched all shared cutscene and gameplay pictures, and one shared earlier picture differed. Both preserved original submission order, replayed all 6,071 inputs and passed native shutdown and Windows loopback checks. The trial retired recording twice during gameplay while the control kept the stream active. The runtime keeps the existing flush path.
+
+#### Reducing diagnostic overhead on the two-core Direct3D preview
+
+Another native replay used the same executable, existing flush path, warm Direct3D feature-level 10.0 cache, two available CPU cores and 119.880 Hz target. It disabled detailed FIFO timing, thread-state sampling, actor tracing and raw audio dumps, and reduced per-packet worker logging. The run retained original picture checksums, controller replay verification, presentation markers and Windows loopback capture.
+
+| Recorded gameplay over 24.44 guest seconds | Full diagnostics | Lighter diagnostics |
+| --- | ---: | ---: |
+| Original game speed | 96.90% | 98.75% |
+| Offscreen submissions/s | 112.20 | 117.53 |
+| Longest interval without a supplemental render | 825.93 ms | 58.17 ms |
+
+The lighter run kept recording through the measured gameplay interval and showed no sustained speed holds there. Across 23.49 guest seconds while both runs were recording, native-process CPU use moved from 1.278 to 1.260 CPU seconds per guest second. A separate native process overlapped part of the lighter run, and several diagnostics changed together. This pair measures the observed profile behavior. It leaves the cost of each individual diagnostic open.
+
+The lighter run matched all shared cutscene and gameplay pictures. One shared startup picture differed. It preserved original submission order, replayed all 6,071 inputs and passed native shutdown and Windows audio checks.
+
+The lighter profile also ran a 6.51-second guarded fullscreen burst on the 2,560 × 1,440 primary display at 165.003 Hz. Windows Graphics Capture verified 598 of 604 markers across 6.10 observed seconds. It measured 97.92 distinct picture changes/s at 96.05% original game speed. All 244 supplemental crops with both neighboring originals available differed from both. The 95th-percentile picture interval was 18.18 ms and the longest was 24.24 ms. The speed guard held output across 96 originals in the visible sample. Capture stayed active through recorded gameplay, and the full recorded interval reached 111.87 host submissions/s at 96.95% game speed.
+
+A separate native process ran on a different CPU core during part of the fullscreen replay. The replay matched all 4,232 original pictures shared with the hidden lighter run, verified all 6,071 controller polls and passed native shutdown and Windows loopback checks. This establishes above-original display delivery for the constrained Direct3D profile. Stable delivery near the 119.880 Hz target at original game speed remains open.
