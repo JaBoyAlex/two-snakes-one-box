@@ -1,5 +1,5 @@
 diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
-index 1a20cff..4014bc0 100644
+index 1a20cff..48fd069 100644
 --- a/Source/Core/Core/HW/GCPad.cpp
 +++ b/Source/Core/Core/HW/GCPad.cpp
 @@ -49,6 +49,13 @@ bool IsAutomaticPortOne(const Common::IniFile& config)
@@ -16,7 +16,49 @@ index 1a20cff..4014bc0 100644
  static void UpdateDefaultGamepad(bool reloaded)
  {
    if (!s_auto_gamepad_enabled)
-@@ -326,9 +333,13 @@ void Initialize()
+@@ -135,18 +142,8 @@ Common::IniFile::Section MakeSDLProfile(const ciface::Core::Device& device, bool
+   return mapping;
+ }
+ 
+-std::string GetPromptFamily(const ciface::Core::DeviceQualifier& device)
++std::string GetControllerFamily(const ciface::Core::DeviceQualifier& device)
+ {
+-  if (const char* style = std::getenv("TWIN_SNAKES_PROMPT_STYLE"))
+-  {
+-    const std::string_view value{style};
+-    for (const std::string_view allowed : {"xbox", "playstation", "nintendo", "gamecube"})
+-    {
+-      if (value == allowed)
+-        return std::string{allowed};
+-    }
+-  }
+-
+   std::string name = device.name;
+   Common::ToLower(&name);
+   if (device.source == "DInput" && name == "keyboard mouse")
+@@ -164,6 +161,21 @@ std::string GetPromptFamily(const ciface::Core::DeviceQualifier& device)
+   return "gamecube";
+ }
+ 
++static std::string GetPromptFamily(const ciface::Core::DeviceQualifier& device)
++{
++  if (const char* style = std::getenv("TWIN_SNAKES_PROMPT_STYLE"))
++  {
++    const std::string_view value{style};
++    for (const std::string_view allowed : {"xbox", "playstation", "nintendo", "gamecube"})
++    {
++      if (value == allowed)
++        return std::string{allowed};
++    }
++  }
++
++  return GetControllerFamily(device);
++}
++
+ u32 GetPromptBindingRevision()
+ {
+   return s_prompt_binding_revision.load(std::memory_order_acquire);
+@@ -326,9 +338,13 @@ void Initialize()
  void LoadConfig()
  {
    const auto lock = ControllerEmu::EmulatedController::GetStateLock();
@@ -33,19 +75,22 @@ index 1a20cff..4014bc0 100644
                             game_config.LoadGameIni().Exists("Controls", "PadProfile1");
    UpdateDefaultGamepad(reloaded);
 diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
-index 65ebb22..0144e52 100644
+index 65ebb22..73204a2 100644
 --- a/Source/Core/Core/HW/GCPad.h
 +++ b/Source/Core/Core/HW/GCPad.h
-@@ -31,6 +31,7 @@ bool IsInitialized();
+@@ -31,8 +31,9 @@ bool IsInitialized();
  
  std::string PortOneConfigPath();
  bool IsAutomaticPortOne(const Common::IniFile& config);
 +bool PrefersLocalPortOne(const Common::IniFile& config);
  Common::IniFile::Section MakeSDLProfile(const ciface::Core::Device& device, bool codec_shortcut);
- std::string GetPromptFamily(const ciface::Core::DeviceQualifier& device);
+-std::string GetPromptFamily(const ciface::Core::DeviceQualifier& device);
++std::string GetControllerFamily(const ciface::Core::DeviceQualifier& device);
  struct PromptBindings
+ {
+   std::string family;
 diff --git a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
-index 9084423..390f1f8 100644
+index 9084423..afd70bb 100644
 --- a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
 +++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
 @@ -11,6 +11,7 @@
@@ -118,6 +163,15 @@ index 9084423..390f1f8 100644
    static std::wstring DisplayInput(const std::string& input, const std::string& family)
    {
      static constexpr std::array<std::string_view, 4> names{"Button S", "Button E", "Button W",
+@@ -166,7 +188,7 @@ private:
+     ciface::Core::DeviceQualifier qualifier;
+     qualifier.FromString(SelectedDevice());
+     const auto device = g_controller_interface.FindDevice(qualifier);
+-    const auto family = Pad::GetPromptFamily(qualifier);
++    const auto family = Pad::GetControllerFamily(qualifier);
+     if (control >= 0 && device)
+     {
+       if (std::string_view(BINDINGS[control].key) == "Rumble/Motor")
 @@ -188,6 +210,7 @@ private:
          Option(INPUT, DisplayInput(input, family).c_str());
      }

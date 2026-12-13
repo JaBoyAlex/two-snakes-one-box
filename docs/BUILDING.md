@@ -249,7 +249,7 @@ Select a GameCube input and choose **Detect input**, or select a new input and c
 
 The **WASD and mouse** preset uses the arrow keys for the D-pad and F for the right trigger. Select the preset again to apply its current defaults to a saved profile.
 
-The controls menu labels face buttons using the detected controller family. **Game Settings → Controls → Controller button icons** lets you override it. Standalone players can set prompt_style to auto, xbox, playstation, nintendo or gamecube in user/config.ini.
+The Controls dialog uses the face button names of the selected device. **Game Settings → Controls → Controller button icons** selects the artwork used during play. Standalone players can set prompt_style to auto, xbox, playstation, nintendo or gamecube in user/config.ini.
 
 Built-in Xbox, PlayStation and Nintendo icons replace four standalone face-button textures when those inputs are mapped to standard gamepad face buttons. The game also contains prompts baked into larger textures. The replacements refresh when automatic controller selection switches families or you save an in-game remap.
 
