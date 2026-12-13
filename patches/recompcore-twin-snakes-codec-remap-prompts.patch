@@ -1,0 +1,410 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -169,9 +169,66 @@
+   return s_prompt_binding_revision.load(std::memory_order_acquire);
+ }
+
++static std::string KeyboardPromptLabel(std::string_view control)
++{
++  constexpr std::array<std::string_view, 8> mouse_labels{
++      "LMB", "RMB", "MMB", "M4", "M5", "M6", "M7", "M8"};
++  if (control.starts_with("Click ") && control.size() == 7 &&
++      control.back() >= '0' && control.back() <= '7')
++  {
++    return std::string{mouse_labels[control.back() - '0']};
++  }
++
++  using Alias = std::pair<std::string_view, std::string_view>;
++  constexpr std::array aliases{
++      Alias{"BACK", "BACKSPACE"}, Alias{"CAPITAL", "CAPS LOCK"}, Alias{"ESCAPE", "ESC"},
++      Alias{"LCONTROL", "LCTRL"}, Alias{"LMENU", "LALT"}, Alias{"NEXT", "PG DOWN"},
++      Alias{"NUMPADENTER", "NUM ENTER"}, Alias{"PRIOR", "PG UP"}, Alias{"RCONTROL", "RCTRL"},
++      Alias{"RETURN", "ENTER"}, Alias{"RMENU", "RALT"},
++  };
++  if (const auto match = std::ranges::find(aliases, control, &Alias::first); match != aliases.end())
++    return std::string{match->second};
++
++  // DirectInput's key names are uppercase ASCII. Leave axes and other controls alone.
++  if (!std::ranges::all_of(control, [](char character) {
++        return (character >= 'A' && character <= 'Z') ||
++               (character >= '0' && character <= '9') || character == '_';
++      }))
++  {
++    return {};
++  }
++  std::string label(control);
++  std::ranges::replace(label, '_', ' ');
++  return label;
++}
++
++static std::string GamepadPromptLabel(std::string_view control, bool playstation)
++{
++  struct Button
++  {
++    std::string_view name;
++    std::string_view xbox;
++    std::string_view playstation;
++  };
++  constexpr std::array buttons{
++      Button{"Button S", "A", "CROSS"}, Button{"Button E", "B", "CIRCLE"},
++      Button{"Button W", "X", "SQUARE"}, Button{"Button N", "Y", "TRIANGLE"},
++      Button{"Start", "MENU", "OPTIONS"}, Button{"Shoulder L", "LB", "L1"},
++      Button{"Shoulder R", "RB", "R1"}, Button{"Thumb L", "LS", "L3"},
++      Button{"Thumb R", "RS", "R3"}, Button{"Pad N", "D PAD UP", "D PAD UP"},
++      Button{"Pad S", "D PAD DOWN", "D PAD DOWN"}, Button{"Pad W", "D PAD LEFT", "D PAD LEFT"},
++      Button{"Pad E", "D PAD RIGHT", "D PAD RIGHT"}, Button{"Touchpad", "", "TOUCHPAD"},
++      Button{"Back", "VIEW", ""}, Button{"Trigger L", "LT", "L2"}, Button{"Trigger R", "RT", "R2"},
++  };
++  const auto match = std::ranges::find(buttons, control, &Button::name);
++  return match == buttons.end() ? std::string{} :
++                                 std::string{playstation ? match->playstation : match->xbox};
++}
++
+ PromptBindings GetActivePromptBindings()
+ {
+-  PromptBindings result{"gamecube", {}};
++  PromptBindings result;
++  result.family = "gamecube";
+   result.faces.fill(-1);
+   if (!IsInitialized())
+     return result;
+@@ -180,22 +237,39 @@
+   auto* pad = s_config.GetController(0);
+   const auto& device = pad->GetDefaultDevice();
+   result.family = GetPromptFamily(device);
+-  if (result.family != "xbox" && result.family != "playstation" && result.family != "nintendo")
++  const bool keyboard = result.family == "keyboard";
++  const bool playstation = result.family == "playstation";
++  if (!keyboard && !playstation && result.family != "xbox" && result.family != "nintendo")
+     return result;
+
+   Common::IniFile::Section mapping;
+   pad->SaveConfig(&mapping);
+-  const auto physical_control = [&mapping](std::string_view control) {
++  const auto physical_control = [&mapping, keyboard](std::string_view control) {
+     std::string expression;
+     mapping.Get(control, &expression);
+     constexpr std::string_view codec_shortcut = " | Back";
+-    if (expression.ends_with(codec_shortcut))
++    if (!keyboard && expression.ends_with(codec_shortcut))
+       expression.resize(expression.size() - codec_shortcut.size());
+     if (expression.size() > 2 && expression.front() == '`' && expression.back() == '`')
+       return expression.substr(1, expression.size() - 2);
+     return expression;
+   };
+-  result.codec_start_is_standard = physical_control("Buttons/Start") == "Start";
++
++  const std::string start = physical_control("Buttons/Start");
++  if (keyboard)
++  {
++    const auto input_device = g_controller_interface.FindDevice(device);
++    if (input_device)
++    {
++      const auto label = [&input_device](std::string_view control) {
++        return input_device->FindInput(control) ? KeyboardPromptLabel(control) : std::string{};
++      };
++      result.codec_controls = {label(start), label(physical_control("Buttons/A"))};
++    }
++    return result;
++  }
++
++  result.codec_start_is_standard = start == "Start";
+   constexpr std::array<std::string_view, 4> controls{"Buttons/A", "Buttons/B", "Buttons/X", "Buttons/Y"};
+   constexpr std::array<std::string_view, 4> names{"Button S", "Button E", "Button W", "Button N"};
+   for (size_t i = 0; i != controls.size(); ++i)
+@@ -204,6 +278,9 @@
+     if (found != names.end())
+       result.faces[i] = static_cast<int>(found - names.begin());
+   }
++  if (result.family != "nintendo" && (!result.codec_start_is_standard || result.faces[0] < 0))
++    result.codec_controls = {GamepadPromptLabel(start, playstation),
++                             GamepadPromptLabel(physical_control("Buttons/A"), playstation)};
+   return result;
+ }
+
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -36,6 +36,7 @@
+   std::string family;
+   std::array<int, 4> faces;
+   bool codec_start_is_standard = false;
++  std::array<std::string, 2> codec_controls{};
+
+   bool operator==(const PromptBindings&) const = default;
+ };
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -52,9 +52,27 @@
+   return "hires-texture:" + path;
+ }
+
++template <typename Draw>
++void RegisterBuiltInPrompt(const std::string& id, const std::string& path,
++                           std::set<std::string>* prompt_ids, const Draw& draw)
++{
++  if (s_texture_assets.contains(id) ||
++      (!File::Exists(path) &&
++       (!File::CreateFullPath(path) || !InputCommon::WriteImage(path, draw()))))
++  {
++    return;
++  }
++  const auto asset_id = MakeTextureAssetId(path);
++  s_texture_assets.try_emplace(id, TextureAsset{false, asset_id});
++  s_file_library->SetAssetIDMapData(asset_id, {{"texture", StringToPath(path)}});
++  prompt_ids->insert(id);
++  s_prompt_textures_loaded = true;
++}
++
+ void RegisterBuiltInPrompts(const Pad::PromptBindings& bindings, std::set<std::string>* prompt_ids)
+ {
+-  if (bindings.family != "xbox" && bindings.family != "playstation" && bindings.family != "nintendo")
++  if (bindings.family != "xbox" && bindings.family != "playstation" &&
++      bindings.family != "nintendo")
+     return;
+
+   // Hashes of the four standalone 32x32 RGBA8 prompt textures in GGSEA4.
+@@ -65,20 +83,6 @@
+   const auto& glyphs = bindings.family == "playstation" ? TwinSnakes::PLAYSTATION_GLYPHS :
+                                                         TwinSnakes::XBOX_GLYPHS;
+   const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
+-  const auto register_prompt = [prompt_ids](const std::string& id, const std::string& path,
+-                                           const auto& draw) {
+-    if (s_texture_assets.contains(id) ||
+-        (!File::Exists(path) &&
+-         (!File::CreateFullPath(path) || !InputCommon::WriteImage(path, draw()))))
+-    {
+-      return;
+-    }
+-    const auto asset_id = MakeTextureAssetId(path);
+-    s_texture_assets.try_emplace(id, TextureAsset{false, asset_id});
+-    s_file_library->SetAssetIDMapData(asset_id, {{"texture", StringToPath(path)}});
+-    prompt_ids->insert(id);
+-    s_prompt_textures_loaded = true;
+-  };
+   for (size_t i = 0; i != ids.size(); ++i)
+   {
+     int face = bindings.faces[i];
+@@ -88,10 +92,15 @@
+       face = nintendo_faces[face];
+
+     const auto path = fmt::format("{}v1-{}-{}.png", directory, bindings.family, face);
+-    register_prompt(std::string{ids[i]}, path, [&] { return TwinSnakes::DrawButtonGlyph(glyphs[face]); });
+-  }
+-
+-  if (bindings.family == "nintendo" || !bindings.codec_start_is_standard || bindings.faces[0] < 0)
++    RegisterBuiltInPrompt(std::string{ids[i]}, path, prompt_ids,
++                          [&] { return TwinSnakes::DrawButtonGlyph(glyphs[face]); });
++  }
++}
++
++void RegisterBuiltInCodecPrompt(const Pad::PromptBindings& bindings,
++                                std::set<std::string>* prompt_ids)
++{
++  if (bindings.family == "nintendo")
+     return;
+
+   // The idle Codec exit hint is its own color-indexed texture in GGSEA4.
+@@ -101,11 +110,29 @@
+   {
+     return;
+   }
++  const auto& [start, confirm] = bindings.codec_controls;
++  const auto& glyphs = bindings.family == "playstation" ? TwinSnakes::PLAYSTATION_GLYPHS :
++                                                        TwinSnakes::XBOX_GLYPHS;
++  const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
+   const int face = bindings.faces[0];
+-  const auto path = fmt::format("{}v1-codec-{}-{}.png", directory, bindings.family, face);
+-  register_prompt(codec_id, path, [&] {
+-    return TwinSnakes::DrawCodecExitPrompt(bindings.family == "playstation", glyphs[face]);
+-  });
++  if (!start.empty() && !confirm.empty())
++  {
++    const auto path =
++        fmt::format("{}v1-codec-{}-{}-{}.png", directory, bindings.family, start, confirm);
++    RegisterBuiltInPrompt(codec_id, path, prompt_ids, [&] {
++      if (face >= 0 && start != confirm)
++        return TwinSnakes::DrawCodecExitPrompt(start, glyphs[face]);
++      return TwinSnakes::DrawCodecExitLabels(start, confirm);
++    });
++  }
++  else if (bindings.codec_start_is_standard && face >= 0)
++  {
++    const auto path = fmt::format("{}v1-codec-{}-{}.png", directory, bindings.family, face);
++    RegisterBuiltInPrompt(codec_id, path, prompt_ids, [&] {
++      return TwinSnakes::DrawCodecExitPrompt(bindings.family == "playstation" ? "OPTIONS" : "MENU",
++                                            glyphs[face]);
++    });
++  }
+ }
+
+ auto FindTexture(const TextureInfo& texture_info)
+@@ -233,16 +260,19 @@
+     RegisterBuiltInPrompts(s_prompt_bindings, &prompt_ids);
+   }
+
+-  if (!g_ActiveConfig.bHiresTextures)
+-    return;
+-
+-  for (const auto& directory :
+-       GetTextureDirectoriesWithGameId(File::GetUserPath(D_HIRESTEXTURES_IDX), game_id))
+-  {
+-    load_directory(directory, false);
+-  }
+-
+-  if (!announce)
++  if (g_ActiveConfig.bHiresTextures)
++  {
++    for (const auto& directory :
++         GetTextureDirectoriesWithGameId(File::GetUserPath(D_HIRESTEXTURES_IDX), game_id))
++    {
++      load_directory(directory, false);
++    }
++  }
++
++  if (game_id == "GGSEA4")
++    RegisterBuiltInCodecPrompt(s_prompt_bindings, &prompt_ids);
++
++  if (!announce || !g_ActiveConfig.bHiresTextures)
+     return;
+
+   if (g_ActiveConfig.bCacheHiresTextures)
+diff --git a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+--- a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
++++ b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+@@ -56,12 +56,9 @@
+ inline constexpr u32 CODEC_HINT_WIDTH = 222;
+ inline constexpr u32 CODEC_HINT_HEIGHT = 14;
+
+-inline InputCommon::ImagePixelData DrawCodecExitPrompt(bool playstation, const Glyph& face)
++inline void DrawCodecPromptText(InputCommon::ImagePixelData& image, std::string_view text,
++                                u32 left, u32 dot)
+ {
+-  constexpr u32 dot = 4;
+-  constexpr u32 advance = 6 * dot;
+-  constexpr u32 icon_size = 24;
+-  constexpr u32 gap = 12;
+   constexpr InputCommon::Pixel ink{255, 255, 255, 255};
+   struct Letter
+   {
+@@ -69,53 +66,101 @@
+     std::array<std::string_view, 5> rows;
+   };
+   constexpr std::array letters{
++      Letter{'A', {".###.", "#...#", "#####", "#...#", "#...#"}},
++      Letter{'B', {"####.", "#...#", "####.", "#...#", "####."}},
++      Letter{'C', {".####", "#....", "#....", "#....", ".####"}},
++      Letter{'D', {"####.", "#...#", "#...#", "#...#", "####."}},
+       Letter{'E', {"#####", "#....", "####.", "#....", "#####"}},
++      Letter{'F', {"#####", "#....", "####.", "#....", "#...."}},
++      Letter{'G', {".####", "#....", "#..##", "#...#", ".###."}},
++      Letter{'H', {"#...#", "#...#", "#####", "#...#", "#...#"}},
+       Letter{'I', {"#####", "..#..", "..#..", "..#..", "#####"}},
++      Letter{'J', {"..###", "...#.", "...#.", "#..#.", ".##.."}},
++      Letter{'K', {"#...#", "#..#.", "###..", "#..#.", "#...#"}},
++      Letter{'L', {"#....", "#....", "#....", "#....", "#####"}},
+       Letter{'M', {"#...#", "##.##", "#.#.#", "#...#", "#...#"}},
+       Letter{'N', {"#...#", "##..#", "#.#.#", "#..##", "#...#"}},
+       Letter{'O', {".###.", "#...#", "#...#", "#...#", ".###."}},
+       Letter{'P', {"####.", "#...#", "####.", "#....", "#...."}},
++      Letter{'Q', {".###.", "#...#", "#...#", "#..#.", ".##.#"}},
++      Letter{'R', {"####.", "#...#", "####.", "#..#.", "#...#"}},
+       Letter{'S', {".####", "#....", ".###.", "....#", "####."}},
+       Letter{'T', {"#####", "..#..", "..#..", "..#..", "..#.."}},
+       Letter{'U', {"#...#", "#...#", "#...#", "#...#", ".###."}},
++      Letter{'V', {"#...#", "#...#", "#...#", ".#.#.", "..#.."}},
++      Letter{'W', {"#...#", "#...#", "#.#.#", "##.##", "#...#"}},
+       Letter{'X', {"#...#", ".#.#.", "..#..", ".#.#.", "#...#"}},
++      Letter{'Y', {"#...#", ".#.#.", "..#..", "..#..", "..#.."}},
++      Letter{'Z', {"#####", "...#.", "..#..", ".#...", "#####"}},
++      Letter{'0', {".###.", "#..##", "#.#.#", "##..#", ".###."}},
++      Letter{'1', {"..#..", ".##..", "..#..", "..#..", ".###."}},
++      Letter{'2', {".###.", "#...#", "...#.", ".##..", "#####"}},
++      Letter{'3', {"####.", "....#", ".###.", "....#", "####."}},
++      Letter{'4', {"#..#.", "#..#.", "#####", "...#.", "...#."}},
++      Letter{'5', {"#####", "#....", "####.", "....#", "####."}},
++      Letter{'6', {".###.", "#....", "####.", "#...#", ".###."}},
++      Letter{'7', {"#####", "...#.", "..#..", ".#...", ".#..."}},
++      Letter{'8', {".###.", "#...#", ".###.", "#...#", ".###."}},
++      Letter{'9', {".###.", "#...#", ".####", "....#", ".###."}},
+       Letter{'+', {"..#..", "..#..", "#####", "..#..", "..#.."}},
+   };
+-  InputCommon::ImagePixelData image(CODEC_HINT_WIDTH * 2, CODEC_HINT_HEIGHT * 2);
+-  const auto draw_text = [&](std::string_view text, u32 left) {
+-    for (char character : text)
++  const u32 top = (image.height - 5 * dot) / 2;
++  for (char character : text)
++  {
++    const auto letter = std::ranges::find(letters, character, &Letter::character);
++    if (letter != letters.end())
+     {
+-      const auto letter = std::ranges::find(letters, character, &Letter::character);
+-      if (letter != letters.end())
++      for (u32 y = 0; y < 5 * dot; ++y)
+       {
+-        constexpr u32 top = (CODEC_HINT_HEIGHT * 2 - 5 * dot) / 2;
+-        for (u32 y = 0; y < 5 * dot; ++y)
++        for (u32 x = 0; x < 5 * dot; ++x)
+         {
+-          for (u32 x = 0; x < 5 * dot; ++x)
+-          {
+-            if (letter->rows[y / dot][x / dot] == '#')
+-              image.pixels[(top + y) * image.width + left + x] = ink;
+-          }
++          if (letter->rows[y / dot][x / dot] == '#')
++            image.pixels[(top + y) * image.width + left + x] = ink;
+         }
+       }
+-      left += advance;
+     }
+-  };
++    left += 6 * dot;
++  }
++}
+
+-  const std::string_view chord = playstation ? "OPTIONS +" : "MENU +";
++inline InputCommon::ImagePixelData DrawCodecExitLabels(std::string_view start,
++                                                       std::string_view confirm)
++{
++  std::string caption(start);
++  if (start != confirm)
++    caption.append(" + ").append(confirm);
++  caption.append(" EXIT");
++
++  InputCommon::ImagePixelData image(CODEC_HINT_WIDTH * 2, CODEC_HINT_HEIGHT * 2);
++  const u32 cells = static_cast<u32>(caption.size()) * 6 - 1;
++  const u32 dot = std::min(4u, image.width / cells);
++  DrawCodecPromptText(image, caption, (image.width - cells * dot) / 2, dot);
++  return image;
++}
++
++inline InputCommon::ImagePixelData DrawCodecExitPrompt(std::string_view start, const Glyph& face)
++{
++  constexpr u32 icon_size = 24;
++  constexpr u32 gap = 12;
++  constexpr InputCommon::Pixel ink{255, 255, 255, 255};
++  InputCommon::ImagePixelData image(CODEC_HINT_WIDTH * 2, CODEC_HINT_HEIGHT * 2);
++  const std::string chord = std::string(start) + " +";
+   constexpr std::string_view action = "EXIT";
++  const u32 text_cells = static_cast<u32>(chord.size() + action.size()) * 6 - 1;
++  const u32 dot = std::min(4u, (image.width - icon_size - gap) / text_cells);
++  const u32 advance = 6 * dot;
+   const u32 chord_width = static_cast<u32>(chord.size()) * advance;
+   const u32 action_width = static_cast<u32>(action.size()) * advance - dot;
+   const u32 total_width = chord_width + icon_size + gap + action_width;
+   const u32 left = (image.width - total_width) / 2;
+-  draw_text(chord, left);
++  DrawCodecPromptText(image, chord, left, dot);
+   const u32 icon_x = left + chord_width;
+   const u32 icon_y = (image.height - icon_size) / 2;
+   const auto icon = InputCommon::Resize(InputCommon::ResizeMode::Nearest,
+                                       DrawButtonGlyph({face.rows, ink}), icon_size, icon_size);
+   InputCommon::CopyImageRegion(icon, image, {0, 0, icon_size, icon_size},
+                               {icon_x, icon_y, icon_x + icon_size, icon_y + icon_size});
+-  draw_text(action, icon_x + icon_size + gap);
++  DrawCodecPromptText(image, action, icon_x + icon_size + gap, dot);
+   return image;
+ }
+ }  // namespace TwinSnakes

@@ -1113,6 +1113,12 @@ A private Heliport replay selected both layouts through F3 and sampled the GameC
 
 The game reached 73 presents at the original 486 MHz clock and shut down with 2,712,849 native dispatches and zero ordinary fallback steps. The fixture injected DirectInput state before the normal binding code and enabled background input in the isolated test desktop. Physical device and window-focus behavior still need coverage.
 
+### Codec hints for keyboard and remapped buttons
+
+Windows Play opened the Heliport Codec with the Classic keyboard layout and rendered Enter + X. Saving WASD and mouse through F3 paused guest ticks and changed the still-open footer to Enter + LMB after resuming. The saved profile assigned the left mouse button to GameCube A. A fresh Play process loaded a saved Tab and right-click remap and showed Tab + RMB. The 583 × 448 captures before the live switch and in the remapped profile each matched a second capture byte for byte. The Classic, WASD and saved remap footer masks correlated 0.872, 0.860 and 0.864 with their generated art. The runs reached 139 and 123 presents at the original 486 MHz guest clock on software Vulkan, with native dispatch and zero ordinary interpreter fallback steps.
+
+The custom Start profiles displayed RB + A on Xbox and R1 + Cross on DualSense. Both 583 × 448 screenshots matched their repeat captures, and their footer masks correlated 0.792 and 0.778 with the generated art. A general Dolphin texture pack overrode the keyboard footer with a three-bar test image. Its mask matched 968 of the 969 marked pixels in the earlier controller-pack capture. The Xbox controller pack's palette wildcard matched all 969 marked pixels. These runs used saved controller profiles and scripted guest input. Physical controller input remains unverified for the new chords.
+
 ## December 12 opening and Briefing framing
 
 Fresh Disc 1 boots played the opening through its natural return to the title. The 16:9 and 21:9 replays used RTX 3060 Ti Vulkan and captured 49 distinct opening pictures per run. The 32:9 replay used llvmpipe and captured 58. The first two credit samples and the returned title measured 422 × 324 in all three runs. The other samples filled their respective 576 × 324, 756 × 324 and 1,152 × 324 windows. The sampled opening-to-title intervals spanned 242.58–242.89 guest seconds. All three runs used native dispatch and recorded zero ordinary fallback steps.
