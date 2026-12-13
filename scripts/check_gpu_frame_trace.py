@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 import re
 from statistics import median
+from typing import NamedTuple
 
 from check_reflex_trace import HOST
 
@@ -15,14 +16,30 @@ BATCH = re.compile(
     r"uploads=([01]) frame_end=([01]) present=([01])"
 )
 
+POST_PROCESS = re.compile(
+    r"\[gpu post-process\] fence=(\d+) shader=(native|fxaa) size=(\d+)x(\d+) begin=(\d+) end=(\d+)"
+)
 
-def frame_spans(trace):
+
+class PostProcessSpan(NamedTuple):
+    duration: float
+    shader: str
+    width: int
+    height: int
+
+
+def timestamp_clock(trace):
     clocks = CLOCK.findall(trace)
     if len(clocks) != 1:
         raise ValueError("Expected one Vulkan timestamp clock in the trace")
     bits, period_ns = int(clocks[0][0]), float(clocks[0][1])
     if not 36 <= bits <= 64 or not (math.isfinite(period_ns) and period_ns > 0):
         raise ValueError("Invalid Vulkan timestamp clock")
+    return (1 << bits) - 1, period_ns
+
+
+def frame_spans(trace):
+    mask, period_ns = timestamp_clock(trace)
     if "[gpu batches] unavailable fence=" in trace:
         raise ValueError("One or more submitted batches had unavailable timestamp results")
 
@@ -30,7 +47,6 @@ def frame_spans(trace):
     if not rows:
         raise ValueError("The trace has no timestamp batches")
 
-    mask = (1 << bits) - 1
     preceding_end = absolute_end = 0
     frame_intervals = []
     durations = {}
@@ -54,6 +70,25 @@ def frame_spans(trace):
     return len(rows), durations
 
 
+def post_process_spans(trace):
+    mask, period_ns = timestamp_clock(trace)
+    bounds = {int(row[0]): (int(row[1]), int(row[2])) for row in BATCH.findall(trace)}
+    spans = {}
+    for fence, shader, width, height, begin, end in POST_PROCESS.findall(trace):
+        fence, width, height, begin, end = map(int, (fence, width, height, begin, end))
+        if fence in spans or fence not in bounds or min(width, height) < 1 or max(begin, end) > mask:
+            raise ValueError(f"Invalid post-process timestamp at fence {fence}")
+        batch_start, batch_end = bounds[fence]
+        span = (end - begin) & mask
+        batch_span = (batch_end - batch_start) & mask
+        if ((begin - batch_start) & mask) + span > batch_span:
+            raise ValueError(f"Post-process draw falls outside its GPU batch at fence {fence}")
+        spans[fence] = PostProcessSpan(span * period_ns / 1e6, shader, width, height)
+    if not spans:
+        raise ValueError("The trace has no final post-process draw timings")
+    return spans
+
+
 def union_duration(intervals):
     """Count overlapping submission spans once within a frame."""
     ordered = sorted(intervals)
@@ -67,7 +102,7 @@ def union_duration(intervals):
     return ticks + end - start
 
 
-def guest_tick_spans(trace, durations, first, last):
+def guest_tick_spans(trace, durations, first, last, *, allow_missing=False):
     samples = {}
     duplicate_ticks = set()
     for row in HOST.finditer(trace):
@@ -77,12 +112,12 @@ def guest_tick_spans(trace, durations, first, last):
         fence, tick = int(row[3]), int(row[4])
         if not first <= tick <= last:
             continue
-        if fence not in durations:
+        if fence not in durations and not allow_missing:
             raise ValueError(f"Successful present at fence {fence} has no GPU frame span")
         if tick in samples:
             duplicate_ticks.add(tick)
-        samples[tick] = durations[fence]
-    return {tick: span for tick, span in samples.items() if tick not in duplicate_ticks}
+        samples[tick] = durations.get(fence)
+    return {tick: span for tick, span in samples.items() if span is not None and tick not in duplicate_ticks}
 
 
 def describe_span(values):
@@ -100,11 +135,15 @@ def main(argv=None):
                         help="match successful presents across traces by exact guest tick")
     parser.add_argument("--paired-deltas", action="store_true",
                         help="show each trial's per-frame difference from the first trace")
+    parser.add_argument("--post-process", action="store_true",
+                        help="compare final native or FXAA draws at matched guest ticks")
     args = parser.parse_args(argv)
     if args.guest_ticks is None and len(args.trace) != 1:
         parser.error("Comparing multiple traces requires --guest-ticks")
     if args.guest_ticks is not None and (args.first_frame != 1 or args.last_frame is not None):
         parser.error("Select either a guest tick range or a frame number range")
+    if args.post_process and args.guest_ticks is None:
+        parser.error("--post-process requires --guest-ticks")
     if args.paired_deltas and (args.guest_ticks is None or len(args.trace) < 2):
         parser.error("--paired-deltas requires --guest-ticks and at least two traces")
 
@@ -126,19 +165,36 @@ def main(argv=None):
         for path in args.trace:
             trace = path.read_text(encoding="utf-8", errors="replace")
             _, frames = frame_spans(trace)
-            results.append(guest_tick_spans(trace, frames, first, last))
+            durations = post_process_spans(trace) if args.post_process else frames
+            results.append(guest_tick_spans(trace, durations, first, last,
+                                            allow_missing=args.post_process))
         common = set.intersection(*(set(samples) for samples in results))
         if not common:
             raise ValueError("The traces share no unique successful present ticks in the requested range")
         print(f"{len(common):,} matched successful present ticks within {first:,} to {last:,}")
+        label = "GPU post-process draw" if args.post_process else "GPU batch span"
+        measurements = []
+        extent = None
         for path, samples in zip(args.trace, results):
-            print(f"{path} ({len(samples):,} eligible ticks) "
-                  f"GPU batch span {describe_span([samples[tick] for tick in common])}")
+            selected = [samples[tick] for tick in sorted(common)]
+            detail = ""
+            if args.post_process:
+                modes = {(row.shader, row.width, row.height) for row in selected}
+                if len(modes) != 1:
+                    raise ValueError(f"Select a fixed shader and destination extent in {path}")
+                shader, width, height = modes.pop()
+                if extent is not None and extent != (width, height):
+                    raise ValueError("Compare post-process draws at the same destination extent")
+                extent = (width, height)
+                detail = f" {shader} {width}x{height}"
+                selected = [row.duration for row in selected]
+            measurements.append(selected)
+            print(f"{path} ({len(samples):,} eligible ticks) {label}{detail} {describe_span(selected)}")
         if args.paired_deltas:
-            baseline = results[0]
-            for path, samples in zip(args.trace[1:], results[1:]):
-                deltas = [samples[tick] - baseline[tick] for tick in common]
-                print(f"{path} paired GPU batch span delta {describe_span(deltas)}")
+            baseline = measurements[0]
+            for path, samples in zip(args.trace[1:], measurements[1:]):
+                deltas = [sample - control for sample, control in zip(samples, baseline)]
+                print(f"{path} paired {label} delta {describe_span(deltas)}")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 

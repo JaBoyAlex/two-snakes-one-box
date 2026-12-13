@@ -1541,6 +1541,17 @@ Windows Play restored the same Disc 2 Tower A checkpoint in two opposite-order F
 
 All eight runs showed the expected FXAA choice in the View menu and closed normally after 81–87 present callbacks. Each used native dispatch with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Seven runs recorded one self-modifying-code verification mismatch each. The submission spans include the whole frame and waits. The mixed direction of the 21:9 results and the spread across repeats leave the cost of the FXAA pass itself unresolved. Performance on physical older GPUs remains open. [Matched trace command](BUILDING.md#optional-vulkan-gpu-timestamps)
 
+#### Timing the final FXAA draw
+
+The optional Vulkan trace now brackets the final SDR blit and matches it to a successful present by fence and guest tick. Four Windows Play runs restored the same Tower A checkpoint at 1× on llvmpipe (LLVM 22.1.8) with one raster worker. FXAA followed native scaling at 21:9 and ran first at 32:9. All comparisons use the same 36 present ticks within each pair.
+
+| Output | Native draw median | FXAA draw median | Paired increase median | Paired increase p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 756 × 324 (21:9) | 1.604 ms | 7.441 ms | 5.793 ms | 6.278 ms |
+| 1,152 × 324 (32:9) | 2.396 ms | 11.071 ms | 8.631 ms | 9.719 ms |
+
+All four sessions used the original 486 MHz guest clock, closed normally after 83–86 present callbacks and reported zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The 21:9 native and 32:9 FXAA runs each reported one self-modifying-code verification mismatch. The other two reported zero. These draw intervals include Vulkan pipeline waits. Costs on physical older GPUs remain open. [Matched draw timing procedure](BUILDING.md#optional-vulkan-gpu-timestamps)
+
 ### Post-processed Vulkan backbuffer capture
 
 The experimental Vulkan probe can capture the final swapchain image at an exact guest tick. It records the copy before presenting and saves the PNG after the submission fence completes. The original screenshot command continues to sample the guest framebuffer. [Capture instructions](BUILDING.md#optional-vulkan-backbuffer-capture)
