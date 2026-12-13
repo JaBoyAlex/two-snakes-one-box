@@ -5,11 +5,11 @@ import re
 import shutil
 from struct import unpack
 import tempfile
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 
 from dolphin_texture_pack import (
     GAME_ID, MANIFEST_LIMIT, REGION_FREE_ID, TexturePackError, loose_texture_location,
-    registered_roots, validate_member,
+    open_pack, pack_name, registered_roots, validate_member,
 )
 
 
@@ -38,12 +38,13 @@ def pack_members(archive):
     # Prefer the dynamic folders over static texture folders in a full Load export.
     explicit = [groups for export, groups in exports.items() if export]
     if len(explicit) > 1:
-        raise TexturePackError('The ZIP has multiple DynamicInputTextures exports. Import each export separately.')
+        raise TexturePackError('The selected pack has multiple DynamicInputTextures exports. '
+                               'Import each export separately.')
     groups = explicit[0] if explicit else exports.get((), {})
     configured = {(root, region) for (root, region), members in groups.items()
                   if any(relative[-1].lower().endswith('.json') for _, _, relative in members)}
     if not configured:
-        raise TexturePackError('Choose a ZIP with Dynamic Input Textures JSON and PNG files in '
+        raise TexturePackError('Choose a folder or ZIP with Dynamic Input Textures JSON and PNG files in '
                                'a GGSEA4, GGS or Dolphin gameids-registered folder.')
     if explicit:
         # A Dolphin export can include independent registered packs and a per-region folder.
@@ -54,8 +55,8 @@ def pack_members(archive):
     region = GAME_ID if any(match == GAME_ID for _, match in configured) else REGION_FREE_ID
     selected = [key for key in configured if key[1] == region]
     if len(selected) != 1:
-        raise TexturePackError('The ZIP has multiple Dynamic Input Textures folders for this game. '
-                               'Import each folder in its own ZIP.')
+        raise TexturePackError('The selected pack has multiple Dynamic Input Textures folders for this game. '
+                               'Import each folder separately.')
     return [groups[selected[0]]]
 
 
@@ -159,8 +160,8 @@ def stage_pack(archive, members, staged, assets, generated_folder, output_names)
         prepare_configuration(path, assets, staged, generated_folder, output_names)
 
 
-def install(archive_path, user_directory):
-    name = archive_path.stem.strip(' .') or 'Input texture pack'
+def install(pack_path, user_directory):
+    name = pack_name(pack_path, 'Input texture pack')
     identifier = re.sub(r'[<>:"\\|?*\x00-\x1f]', '-', name).lower()
     dynamic_root = user_directory / 'Load/DynamicInputTextures'
     destination = dynamic_root / f'Dolphin - {identifier}'
@@ -170,7 +171,7 @@ def install(archive_path, user_directory):
         raise TexturePackError(f'This input texture pack or its generated textures are already installed: {name}.')
 
     try:
-        with ZipFile(archive_path) as archive:
+        with open_pack(pack_path) as archive:
             packs = pack_members(archive)
             dynamic_root.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix='.dolphin-input-', dir=dynamic_root.parent) as folder:

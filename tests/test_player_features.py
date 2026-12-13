@@ -239,6 +239,25 @@ class DolphinGraphicsModTests(unittest.TestCase):
     def install(self, source, user):
         return dolphin_graphics_mod.install(source, user, twin_snakes.atomic_json)
 
+    def test_imports_an_extracted_graphics_mod_with_its_assets(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Extracted MoD 1.2'
+            (source / 'shaders').mkdir(parents=True)
+            (source / 'metadata.json').write_text(
+                json.dumps(self.metadata(asset='shaders/effect.glsl')), encoding='utf-8')
+            (source / 'shaders/effect.glsl').write_bytes(b'custom shader')
+            user = root / 'user'
+
+            name, destination = self.install(source, user)
+
+            self.assertEqual(name, source.name)
+            self.assertEqual((destination / 'shaders/effect.glsl').read_bytes(), b'custom shader')
+            profile = json.loads((user / 'Config/GraphicMods/GGSEA4.json').read_text(encoding='utf-8'))
+            mod, = profile['mods']
+            self.assertTrue(mod['enabled'])
+            self.assertEqual(mod['path'], f'GGSEA4/{destination.name}/metadata.json')
+
     def test_import_keeps_profile_and_registers_every_mod_in_the_selected_edition(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -551,6 +570,35 @@ class DolphinTexturePackTests(unittest.TestCase):
                 'gameids/GGSEA4.txt': b'',
             })
 
+    def test_imports_the_textures_directory_and_its_explorer_zip(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Textures'
+            entries = {
+                'GGSEA4/UI/Textures/tex1_panel.png': b'USA panel',
+                'GGS/UI/Textures/tex1_panel.png': b'region-free panel',
+                'HUD/gameids/GGS.txt': b'',
+                'HUD/tex1_border.dds': b'border',
+                'Unregistered/tex1_panel.png': b'unregistered panel',
+            }
+            exported = root / 'Textures.zip'
+            with ZipFile(exported, 'w') as archive:
+                for member, contents in entries.items():
+                    path = source / member
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(contents)
+                    archive.writestr(f'Textures/{member}', contents)
+
+            for index, pack in enumerate((source, exported)):
+                with self.subTest(pack=pack):
+                    _, destination = dolphin_texture_pack.install(pack, root / f'user{index}')
+                    self.assertEqual({path.relative_to(destination).as_posix(): path.read_bytes()
+                                      for path in destination.rglob('*') if path.is_file()}, {
+                        'GGSEA4/UI/Textures/tex1_panel.png': b'USA panel',
+                        'HUD/tex1_border.dds': b'border',
+                        'gameids/GGSEA4.txt': b'',
+                    })
+
     def test_imports_flat_archive_of_dolphin_named_textures(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'Flat pack.zip'
@@ -693,6 +741,22 @@ class DolphinInputTexturePackTests(unittest.TestCase):
         archive.writestr(f'{prefix}/controls.json', json.dumps(config))
         archive.writestr(f'{prefix}/template.png', self.PNG)
         archive.writestr(f'{prefix}/buttons/X.png', self.PNG)
+
+    def test_imports_an_extracted_game_input_texture_folder(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'GGSEA4'
+            (source / 'buttons').mkdir(parents=True)
+            (source / 'controls.json').write_text(json.dumps(self.configuration()), encoding='utf-8')
+            (source / 'template.png').write_bytes(self.PNG)
+            (source / 'buttons/X.png').write_bytes(self.PNG)
+
+            _, destination = dolphin_input_texture_pack.install(source, root / 'user')
+
+            settings = json.loads((destination / 'controls.json').read_text(encoding='utf-8'))
+            self.assertEqual(settings['generated_folder_name'], '#Generated DIT - ggsea4')
+            self.assertEqual((destination / 'buttons/X.png').read_bytes(), self.PNG)
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
 
     def test_usa_configuration_and_images_are_staged_for_the_dynamic_loader(self):
         with TemporaryDirectory() as folder:

@@ -787,12 +787,12 @@ def main():
                         help='Open the Windows controller remapping menu')
     action.add_argument('--user-content', action='store_true',
                         help='Open the Windows folder for local textures, mods and game settings')
-    action.add_argument('--import-texture-pack', nargs='?', const='', metavar='ZIP',
-                        help='Import a Dolphin texture ZIP for the selected installation')
-    action.add_argument('--import-input-texture-pack', nargs='?', const='', metavar='ZIP',
-                        help='Import a Dolphin Dynamic Input Textures ZIP for the selected installation')
-    action.add_argument('--import-graphics-mod', nargs='?', const='', metavar='ZIP',
-                        help='Import a Dolphin graphics mod ZIP for the selected installation')
+    action.add_argument('--import-texture-pack', nargs='?', const='', metavar='PATH',
+                        help='Import a Dolphin texture folder or ZIP for the selected installation')
+    action.add_argument('--import-input-texture-pack', nargs='?', const='', metavar='PATH',
+                        help='Import a Dolphin Dynamic Input Textures folder or ZIP for the selected installation')
+    action.add_argument('--import-graphics-mod', nargs='?', const='', metavar='PATH',
+                        help='Import a Dolphin graphics mod folder or ZIP for the selected installation')
     parser.add_argument('--discord-application-id', metavar='ID')
     parser.add_argument('--discord-presence', choices=['on', 'off'])
     parser.add_argument('--disc1', type=Path)
@@ -837,11 +837,11 @@ def main():
                 return 0
             if content is not None:
                 if content:
-                    pack = Path(content)
+                    pack = Path(content).resolve()
                 elif os.name == 'nt':
                     pack = pick_file(f'Select a Dolphin {kind}', f'Dolphin {kind} ZIPs\0*.zip\0\0')
                 else:
-                    raise SetupError(f"Pass a ZIP path to --import-{kind.replace(' ', '-')}.")
+                    raise SetupError(f"Pass a folder or ZIP path to --import-{kind.replace(' ', '-')}.")
                 try:
                     name, destination = install_content(pack, data / 'user')
                 except (OSError, dolphin_graphics_mod.GraphicsModError,

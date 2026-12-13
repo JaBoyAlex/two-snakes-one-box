@@ -8,11 +8,11 @@ import posixpath
 import re
 import shutil
 import tempfile
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 
 from dolphin_texture_pack import (
     GAME_ID, MANIFEST_LIMIT, REGION_FREE_ID, TexturePackError, loose_texture_location,
-    registered_roots, validate_member,
+    open_pack, pack_name, registered_roots, validate_member,
 )
 
 
@@ -63,7 +63,7 @@ def graphics_members(archive):
             prefix = parts[:-1]
             return ([(entry, path, path[len(prefix):]) for entry, path in entries
                      if path[:len(prefix)] == prefix], [])
-    raise GraphicsModError('Choose a ZIP with Dolphin graphics mod metadata.json for GGSEA4 or GGS.')
+    raise GraphicsModError('Choose a folder or ZIP with Dolphin graphics mod metadata.json for GGSEA4 or GGS.')
 
 
 def check_metadata(path, root):
@@ -176,9 +176,9 @@ def install_staged(staged, destination, backup, metadata, pack_roots, mod_root, 
         backup.rename(staged.with_name('previous'))
 
 
-def install(archive_path, user_directory, save_profile):
+def install(pack_path, user_directory, save_profile):
     """Install compatible mods and enable their entries without resetting the profile."""
-    name = archive_path.stem.strip(' .') or 'Graphics mod'
+    name = pack_name(pack_path, 'Graphics mod')
     identifier = re.sub(r'[<>:"\\|?*\x00-\x1f]', '-', name)
     mod_root = user_directory / 'Load/GraphicMods'
     destination = mod_root / GAME_ID / f'Dolphin - {identifier.lower()}'
@@ -186,7 +186,7 @@ def install(archive_path, user_directory, save_profile):
     profile_path = user_directory / 'Config/GraphicMods' / f'{GAME_ID}.json'
 
     try:
-        with ZipFile(archive_path) as archive:
+        with open_pack(pack_path) as archive:
             members, pack_roots = graphics_members(archive)
             user_directory.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix='.graphics-mod-', dir=user_directory) as folder:
@@ -200,7 +200,7 @@ def install(archive_path, user_directory, save_profile):
                         raise GraphicsModError('Graphics mod metadata is too large.')
                     key = tuple(part.casefold() for part in relative)
                     if key in seen:
-                        raise GraphicsModError('The ZIP has duplicate graphics mod files.')
+                        raise GraphicsModError('The selected pack has duplicate graphics mod files.')
                     seen.add(key)
                     output = staged.joinpath(*relative)
                     output.parent.mkdir(parents=True, exist_ok=True)

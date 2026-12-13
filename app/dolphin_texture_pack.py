@@ -1,12 +1,14 @@
-"""Import Dolphin texture ZIPs into the profile's existing texture loader."""
+"""Import Dolphin texture packs into the profile's existing texture loader."""
+from contextlib import contextmanager
 import json
 import ntpath
+import os
 from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import stat
 import tempfile
-from zipfile import BadZipFile, ZIP_STORED, ZipFile
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 
 GAME_ID = 'GGSEA4'
@@ -20,6 +22,60 @@ TEXTURE_NAME = re.compile(
 
 class TexturePackError(ValueError):
     pass
+
+
+class FolderPack:
+    """Read a loose pack through the same member interface as a ZIP."""
+
+    def __init__(self, path):
+        self.root = path.resolve(strict=True)
+        self.files = {}
+        recognized_folder = (path.name.casefold() in {'textures', 'graphicmods', 'dynamicinputtextures'}
+                             or re.fullmatch(r'GGS(?:[A-Z0-9]{3})?', path.name.upper()))
+        prefix = (path.name,) if recognized_folder and not (self.root / 'manifest.json').is_file() else ()
+
+        def raise_access_error(error):
+            raise error
+
+        for directory, subfolders, files in os.walk(self.root, onerror=raise_access_error):
+            subfolders.sort(key=str.casefold)
+            parent = Path(directory)
+            relative = parent.relative_to(self.root).parts
+            for name in subfolders + sorted(files, key=str.casefold):
+                item = parent / name
+                info = item.lstat()
+                junction = getattr(info, 'st_reparse_tag', None) == getattr(stat, 'IO_REPARSE_TAG_MOUNT_POINT', -1)
+                if stat.S_ISLNK(info.st_mode) or junction:
+                    raise TexturePackError('The Dolphin pack folder contains a symbolic link or junction.')
+                if stat.S_ISDIR(info.st_mode):
+                    continue
+                if not stat.S_ISREG(info.st_mode):
+                    raise TexturePackError('The Dolphin pack folder contains a non-regular file.')
+                entry = ZipInfo('/'.join((*prefix, *relative, name)))
+                entry.file_size = info.st_size
+                self.files[entry] = item
+
+    def infolist(self):
+        return list(self.files)
+
+    def open(self, entry):
+        path = self.files[entry].resolve(strict=True)
+        if not path.is_relative_to(self.root):
+            raise TexturePackError('A file in the Dolphin pack folder resolves outside the folder.')
+        return path.open('rb')
+
+
+@contextmanager
+def open_pack(path):
+    if path.is_dir():
+        yield FolderPack(path)
+    else:
+        with ZipFile(path) as archive:
+            yield archive
+
+
+def pack_name(path, default):
+    return (path.name if path.is_dir() else path.stem).strip(' .') or default
 
 
 def read_manifest(archive):
@@ -109,17 +165,22 @@ def loose_export_root(texture_entries, registrations):
     compatible = set()
     for _, parts in texture_entries:
         parents = tuple(part.casefold() for part in parts[:-1])
-        for index in range(len(parents) - 2, -1, -1):
-            if parents[index:index + 2] == ('load', 'textures'):
-                root = parents[:index + 2]
-                roots.add(root)
-                if root not in compatible and loose_texture_location(parts, registrations):
-                    compatible.add(root)
-                break
+        location = loose_texture_location(parts, registrations)
+        # A subdirectory named Textures inside a game or registered pack is its artwork.
+        scope = parents[:len(location[0][1])] if location else parents
+        index = next((index + 1 for index in range(len(scope) - 1, 0, -1)
+                      if scope[index - 1:index + 1] == ('load', 'textures')), None)
+        if index is None and 'textures' in scope:
+            index = scope.index('textures') + 1
+        if index is not None:
+            root = scope[:index]
+            roots.add(root)
+            if location:
+                compatible.add(root)
     roots = compatible or roots
     if len(roots) > 1:
-        raise TexturePackError('The ZIP contains several Dolphin Load/Textures exports. '
-                               'Import each export in its own ZIP.')
+        raise TexturePackError('The selected pack contains several Dolphin Textures exports. '
+                               'Import each export separately.')
     return next(iter(roots), ())
 
 
@@ -168,8 +229,8 @@ def texture_members(archive, *, resource_pack, compressed):
                     export_registrations.add(root[1])
                 else:
                     if source_root is not None and root != source_root:
-                        raise TexturePackError('The ZIP has multiple Twin Snakes texture folders. '
-                                               'Put the folder for the version you want in its own ZIP.')
+                        raise TexturePackError('The selected pack has multiple Twin Snakes texture folders. '
+                                               'Import the folder for the version you want separately.')
                     source_root = root
                     files = regions[region]
 
@@ -185,7 +246,7 @@ def texture_members(archive, *, resource_pack, compressed):
     region = GAME_ID if regions[GAME_ID] else REGION_FREE_ID
     members = regions[region]
     if not members and not registered:
-        raise TexturePackError('Choose a ZIP with Dolphin-named PNG or DDS textures at its root, '
+        raise TexturePackError('Choose a folder or ZIP with Dolphin-named PNG or DDS textures at its root, '
                                'in a GGSEA4 or GGS folder, or in a folder registered by a gameids marker.')
     if not registered:
         return members.values()
@@ -198,16 +259,16 @@ def texture_members(archive, *, resource_pack, compressed):
     return combined
 
 
-def install(archive_path, user_directory):
+def install(pack_path, user_directory):
     try:
-        with ZipFile(archive_path) as archive:
+        with open_pack(pack_path) as archive:
             resource_pack = any(entry.orig_filename == 'manifest.json' for entry in archive.infolist())
             if resource_pack:
                 manifest = read_manifest(archive)
                 name, identifier = manifest['name'], manifest['id']
                 compressed = manifest.get('compressed', False)
             else:
-                name = archive_path.stem.strip(' .') or 'Texture pack'
+                name = pack_name(pack_path, 'Texture pack')
                 identifier = re.sub(r'[<>:"\\|?*\x00-\x1f]', '-', name)
                 compressed = True
             members = texture_members(archive, resource_pack=resource_pack, compressed=compressed)
