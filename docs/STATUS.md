@@ -2041,4 +2041,14 @@ A second replay began from the final pursuit checkpoint. Controller input cleare
 
 The replay's summary step looked for the restart reference under the output directory after moving the test to D:. The helper now uses the fixture directory. An independent audit verified the archive and runner hashes, the retained score and restart captures, both card files and both native shutdown logs. Clean-account RecompLauncher setup, update and repair, physical controller reconnect and older-hardware coverage remain open. [Release gates](ROADMAP.md)
 
+### Dev.514 Windows installation and cache repair
+
+The private dev.514 Windows archive matches source `29071e7` and the native runtime linked from `d3209c1`. RecompLauncher beta 68's installer component downloaded and verified the archive, installed 10,394 indexed files and found Easy Setup in 65.94 seconds. An update from dev.77 verified every installed file in 122.19 seconds. The existing setup record, player settings and two memory-card saves stayed byte-identical.
+
+The packaged Easy Setup command used the bundled tools with only Windows system directories on `PATH`. It extracted both discs and built their shared native module in 203.09 seconds with the test limited to two logical processors. Repeat setup reused that module in 3.51 seconds. Putting the discs in the wrong order returned the slot-order error without writing a setup record.
+
+After a deliberate byte change to the disposable Disc 2 cache, the packaged Play command detected the damaged executable in 0.27 seconds and set the repair marker. Easy Setup restored the verified executable in 7.53 seconds. The native module stayed in place, and the setup record, player settings and memory-card save stayed byte-identical.
+
+After repair, the same package booted Disc 1 on Direct3D 11 and Disc 2 on OpenGL. The two offscreen Play checks produced 131 and 127 new framebuffers, respectively. Both ran at the original 486 MHz guest clock and shut down with native dispatch and zero ordinary interpreter fallback. These checks used isolated profile directories on the existing Windows account. The clean-account launcher UI, current-build Big Picture flow, physical controller reconnect and older-hardware checks remain open. [Release gates](ROADMAP.md)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
