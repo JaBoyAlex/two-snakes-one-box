@@ -1414,6 +1414,20 @@ After the first present, the effective horizontal projection scale changed from 
 
 A separate Windows Play run restored a different fight checkpoint, accepted scripted steering and selected 35 FSR composites for successful presents. Each composite replayed 24 HUD draws. Play shut down normally after 54 present callbacks and 1,589,099 native dispatches. Both replays used the original 486 MHz guest clock and recorded zero Vulkan validation warnings or errors and zero ordinary fallback steps. [Armory renderer checks](GRAPHICS-INTEGRATION.md#ocelot-fight-coverage)
 
+### Ocelot fight on RTX Vulkan
+
+Windows Play restored the same fight checkpoint and accepted 18 steering fields in each mode. The three runs captured the final 10-bit SDR swapchain image from XFB 181039 at guest tick 213,948,183,440 and matched that XFB to a successful Vulkan present in each trace. Each shown composite replayed 24 HUD draws. The gameplay captures changed after steering.
+
+| Mode | Swapchain | Successful Armory composites | Total present callbacks |
+| --- | ---: | ---: | ---: |
+| FSR 3.1 | 1,152 × 324 | 51 | 113 |
+| DLSS Super Resolution | 756 × 324 | 48 | 90 |
+| DLAA | 1,152 × 324 | 51 | 100 |
+
+Three separate 32:9 readback runs used an earlier fight checkpoint. The 512 × 448 scene color, depth, per-pixel motion and original display copy matched byte for byte across all three modes at each of three shared guest ticks. All modes reset history on load and again when the effective projection changed. Both reset frames had zero valid historical vectors. The following frame contained 1,442 valid samples moving at least 0.1 input pixels while the camera pose stayed fixed.
+
+The three readback runs presented all nine sampled composites. They preserved the captured depth and alpha when seeding the HUD replay. Each composite replayed 25 HUD draws, including the life and equipped-item regions. The composed RGB matched the image selected by the presenter at every pixel. These six RTX 3060 Ti runs reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch per run. The Play replays used the original 486 MHz guest clock.
+
 ## Disc 2 temporal preview
 
 The original Windows FSR preview fell back to the original framebuffer throughout the sampled Tower A and pursuit checkpoints on Disc 2. The replay observed zero radar-boundary draws in 69 copies in area17a and 64 in area27b. Diagnostic draw traces located the first HUD draw after world geometry in 18 Tower A and 15 pursuit frames. The two HUDs start with different blend states. The optional renderer now uses the measured first HUD draw for each room.
