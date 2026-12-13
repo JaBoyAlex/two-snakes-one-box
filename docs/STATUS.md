@@ -2035,6 +2035,8 @@ Ten windowed runs used dev.513 relinks that differed in the transform-state func
 
 All ten runs shut down normally with zero ordinary interpreter fallback. Across all five pairs, the DSP streams matched throughout at least 14.42 aligned seconds. Windows loopback reported no discontinuity flags and nine valid timestamp gaps over 2 ms, all in control runs. The pinned runtime patch stack reproduced the exact compiled transform-state source.
 
+A private follow-up specialized the nine- and twelve-word indexed copies. The fixed-length loop matched 2,097,152 reference copies, and its isolated median fell from 50.98 to 30.01 ms per 8,388,608 transfers. Both offscreen 119.88 Hz worker assignments matched all 3,808 common pose images and preserved every original at its source tick. Matched-packet elapsed time and thread cycles moved in different directions between the two assignments. Original-cadence Direct3D 11 and OpenGL replays preserved aligned DSP bytes, with variable frame pacing under concurrent graphics load. The copy change stays private. [Indexed transform copy measurements](PURSUIT-PLAYTEST.md#copying-indexed-transforms-of-known-sizes)
+
 ### Framebuffer readback recovery
 
 The runtime retries a failed guest framebuffer readback once using the same staging texture. It returns a staging texture to the reuse pool after a successful copy. If both attempts fail, the renderer leaves the guest bytes intact, discards the staging texture and skips the cache updates that depend on the RAM write. A valid VRAM copy remains available for rendering.

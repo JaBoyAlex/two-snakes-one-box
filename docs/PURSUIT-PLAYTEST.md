@@ -1568,3 +1568,22 @@ The follow-up 165.003 Hz OpenGL replay sampled 3,468 texture loads across the sa
 All 284 original images in the measured window matched the earlier replay. Outside it, one of the 3,028 shared original picture checksums differed during startup. The run preserved all 4,535 source originals in order and matched all 6,071 controller polls. It shut down normally with zero ordinary interpreter fallback, zero Windows audio discontinuities and zero valid timestamp gaps over 2 ms.
 
 Two alternate sample-stride calculations and an indexed CRC loop matched 156,842 hash outputs each in native Windows comparisons. The two stride changes increased median CRC time with the default 128 samples. The indexed loop took about the same time at 128 samples and increased the cost of full CRC hashing. These trials establish the cost of checking unchanged texture data and the limits of arithmetic changes. The private timings include diagnostic overhead.
+
+#### Copying indexed transforms of known sizes
+
+A private build gives the compiler fixed-length copies for the nine- and twelve-word transfers seen in the pursuit trace. It keeps the first-difference check, flushes pending draws and invalidates the same range before copying from guest memory. Other transfer sizes still use the runtime-length loop.
+
+The compiled Windows fixture checked 2,097,152 copies per implementation with transfer sizes from one to sixteen words, varied source and destination alignment, and guard words around the destination. The fixed-length and explicit SSE2 trial both matched the previous result in every case. Each timed batch copied 8,388,608 matrices. The fixed-length version took a median of 30.01 ms against 50.98 ms at the normal compiler dispatch tier. With the fixture's compiler dispatch limited to SSE2, it took 57.53 ms against 75.17 ms. The runtime disassembly showed the compiler selecting a guarded byte shuffle for twelve words and retaining the scalar instructions on the lower tier.
+
+Two opposite-order pairs each replayed the Ocelot introduction at 1× Direct3D 11 and the Tower A alarm at 3× OpenGL with two physical i5-11400 cores available. Ocelot process CPU time per common guest second fell by 4.59% and 2.47%. The longest vertical blank interval grew in both orders, and the guest ran slower with the trial in the reverse order. Tower A CPU cost changed by +0.98% and −20.95%. The trial reached 99.80–101.27% original speed in the common Tower A interval. Concurrent graphics QA limits attribution of the pacing changes.
+
+All eight runs used the 486 MHz guest clock, selected approximately 59.8 new framebuffers per guest second and shut down with zero ordinary interpreter fallback. The aligned guest audio matched byte for byte in both Ocelot pairs over 9.14–11.10 seconds and both Tower A pairs over 11.53–14.05 seconds. Windows loopback reported zero discontinuity flags or invalid timestamps. It recorded 21 valid gaps over 2 ms across the OpenGL runs and zero in the Direct3D 11 runs.
+
+Two 2× pursuit replays sent identical command packets and the same midpoint to two Direct3D 11 feature-level 10.0 workers. The OpenGL producer and hidden 119.88 Hz schedule stayed the same. The trial changed only the copy loop in one worker, with the assignment reversed between replays.
+
+| Trial worker | Matching command packets | Matching common pose images | Median replay time change on matched pictures | Median replay thread cycle change on matched pictures |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 2,457 | 2,049 | −430 µs | +1.12% |
+| First | 2,502 | 1,759 | +75 µs | −0.71% |
+
+Both replays preserved every original image's source tick and submission order, matched all 6,071 input polls, drained both final command streams and shut down with zero ordinary interpreter fallback. They submitted 1,876 and 1,219 extra scene renders overall. Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms across 8,798 packets. Whole-packet replay time and cycles varied by worker assignment. The fixed-length path remains private pending a repeatable pacing gain. Physical older hardware and visible display delivery remain open.
