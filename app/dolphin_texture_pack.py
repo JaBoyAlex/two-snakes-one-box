@@ -10,6 +10,7 @@ from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 
 GAME_ID = 'GGSEA4'
+REGION_FREE_ID = GAME_ID[:3]
 MANIFEST_LIMIT = 1024 * 1024
 
 
@@ -37,9 +38,58 @@ def read_manifest(archive):
     return manifest
 
 
-def texture_members(archive, *, resource_pack, compressed):
-    regions = {GAME_ID: {}, GAME_ID[:3]: {}}
+def validate_member(entry, parts):
     is_reserved = getattr(ntpath, 'isreserved', lambda name: PureWindowsPath(name).is_reserved())
+    if any(not part or part in {'.', '..'} or part.endswith(('.', ' ')) or
+           re.search(r'[<>:"\\|?*\x00-\x1f]', part) or is_reserved(part) for part in parts):
+        raise TexturePackError('A file in the texture pack has an invalid file path.')
+    if stat.S_ISLNK(entry.external_attr >> 16):
+        raise TexturePackError('The texture pack contains a symbolic link.')
+
+
+def registered_roots(archive):
+    roots = {}
+    for entry in archive.infolist():
+        parts = entry.orig_filename.split('/')
+        if entry.is_dir() or len(parts) < 2 or parts[-2].casefold() != 'gameids':
+            continue
+        marker = re.fullmatch(r'([A-Z0-9]{3}|[A-Z0-9]{6})\.TXT', parts[-1].upper())
+        if marker is None:
+            continue
+        region = marker[1]
+        if region in {GAME_ID, REGION_FREE_ID}:
+            validate_member(entry, parts)
+        root = tuple(part.casefold() for part in parts[:-2])
+        if roots.get(root) not in {GAME_ID, REGION_FREE_ID} or region == GAME_ID:
+            roots[root] = region
+    return roots
+
+
+def loose_texture_location(parts, registrations):
+    for index in range(len(parts) - 2, -1, -1):
+        region = parts[index].upper()
+        if re.fullmatch(r'GGS(?:[A-Z0-9]{3})?', region):
+            if region not in {GAME_ID, REGION_FREE_ID}:
+                return None
+            root = tuple(part.casefold() for part in parts[:index])
+            return ('region', root), region, parts[index + 1:]
+    if not registrations:
+        return None
+    folded = tuple(part.casefold() for part in parts)
+    for length in range(len(parts) - 1, -1, -1):
+        root = folded[:length]
+        if root in registrations:
+            # A separately registered child pack owns its own files.
+            region = registrations[root]
+            if region in {GAME_ID, REGION_FREE_ID} and folded[length] != 'gameids':
+                return ('registration', root), region, parts[length:]
+            return None
+    return None
+
+
+def texture_members(archive, *, resource_pack, compressed):
+    regions = {GAME_ID: {}, REGION_FREE_ID: {}}
+    registrations = {} if resource_pack else registered_roots(archive)
     source_root = None
     for entry in archive.infolist():
         parts = entry.orig_filename.split('/')
@@ -48,38 +98,33 @@ def texture_members(archive, *, resource_pack, compressed):
         if resource_pack:
             if len(parts) < 3 or parts[0] != 'textures' or parts[1] not in regions:
                 continue
-            region_index = 1
+            root, region, relative = ('region', ('textures',)), parts[1], parts[2:]
         else:
             if not parts[-1].startswith('tex1_'):
                 continue
-            region_index = next((index for index in range(len(parts) - 2, -1, -1)
-                                 if re.fullmatch(r'GGS(?:[A-Z0-9]{3})?', parts[index].upper())), None)
-            if region_index is None or parts[region_index].upper() not in regions:
+            location = loose_texture_location(parts, registrations)
+            if location is None:
                 continue
+            root, region, relative = location
 
-        if any(not part or part in {'.', '..'} or part.endswith(('.', ' ')) or
-               re.search(r'[<>:"\\|?*\x00-\x1f]', part) or is_reserved(part) for part in parts):
-            raise TexturePackError('A texture in the pack has an invalid file path.')
-        if stat.S_ISLNK(entry.external_attr >> 16):
-            raise TexturePackError('The texture pack contains a symbolic link.')
+        validate_member(entry, parts)
         if not compressed and entry.compress_type != ZIP_STORED:
             raise TexturePackError('Compressed textures require the compressed flag in manifest.json.')
 
-        root = tuple(part.casefold() for part in parts[:region_index])
         if source_root is not None and root != source_root:
             raise TexturePackError('The ZIP has multiple Twin Snakes texture folders. '
                                    'Put the folder for the version you want in its own ZIP.')
         source_root = root
-        relative = parts[region_index + 1:]
-        region = regions[parts[region_index].upper()]
+        files = regions[region]
         key = tuple(part.casefold() for part in relative)
-        if key in region:
+        if key in files:
             raise TexturePackError('The texture pack contains duplicate texture files.')
-        region[key] = (entry, relative)
+        files[key] = (entry, relative)
 
-    members = regions[GAME_ID] or regions[GAME_ID[:3]]
+    members = regions[GAME_ID] or regions[REGION_FREE_ID]
     if not members:
-        raise TexturePackError('The ZIP needs Twin Snakes PNG or DDS textures in a GGSEA4 or GGS folder.')
+        raise TexturePackError('The ZIP needs Twin Snakes PNG or DDS textures in a GGSEA4 or GGS folder '
+                               'or a folder registered by a Dolphin gameids marker.')
     return members.values()
 
 

@@ -1076,6 +1076,12 @@ The imported HD page reached a 260-character path. A Win32 file-open test using 
 
 The rebuilt runner also displayed the imported 3,072 × 2,048 artwork on the first Previous Operations page. Windows Play used a fresh profile with the imported files at the same path length. The page body reproduced all its pixels after moving away and back. Compared with the previous runner at the same path depth, the replacement changed 105,016 RGB pixels in the sampled page body. The llvmpipe replay reached 1,433 present callbacks and 87,342,931 native dispatches at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps. An earlier replay in a reused profile stalled before the first frame.
 
+### Dolphin texture ZIPs with gameids markers
+
+The bundled launcher imported a loose ZIP whose named pack folder used a Dolphin `gameids/GGSEA4.txt` marker. The previous importer returned code 21 for the same ZIP and wrote no texture files. The new import preserved all 289 replacement bytes, skipped the separate PAL registration and ignored a texture outside the registered pack. A second bundled import accepted a region-free `gameids/GGS.txt` marker at the ZIP root.
+
+Windows Play rendered 968 of the 969 expected Codec footer mask pixels with the pack enabled. With it disabled, the 583 × 448 image matched the earlier pack-disabled control byte for byte. Both replays repeated their own captures byte for byte. They completed 117 and 109 presents, respectively, using llvmpipe at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps.
+
 ### Dolphin Gecko and Action Replay codes
 
 The Windows QA launcher booted Disc 1 with an isolated profile using the packaged **Dolphin Gecko and Action Replay codes** setting. At the same gameplay checkpoint, the two sample codes left health at 100/100 with the setting off. With both codes individually enabled and the setting on, Gecko set current health to 53 and Action Replay set maximum health to 96. With the setting still on and both codes disabled in the game's INI, health stayed at 100/100. All three runs completed 63–67 presents on Vulkan llvmpipe at the original 486 MHz guest clock and shut down with zero ordinary fallback steps.

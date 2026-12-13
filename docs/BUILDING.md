@@ -252,6 +252,8 @@ Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnake
 
 Run **TwinSnakes.exe --import-texture-pack** to open the file picker, or pass the ZIP path after the option. Include **--data PATH** for a RecompLauncher installation. The importer accepts Dolphin Resource Pack ZIPs and loose texture ZIPs containing a **GGSEA4** or **GGS** folder, including folders under an outer ZIP directory or **Load/Textures**. If a ZIP contains several editions of the same pack, put the edition you want in its own ZIP. The importer registers a named folder under **user/Load/Textures** and selects the USA textures when available, then falls back to the region-free set. Enable **Dolphin texture packs** in the profile to use the import. Move the imported folder out of **user/Load/Textures** to remove it. [Dolphin Resource Pack format](https://github.com/dolphin-emu/dolphin/blob/master/docs/ResourcePacks.md) · [Example loose pack](https://github.com/Solid-Snake-Plissken/mgstts-gchd-1#installing)
 
+A loose ZIP can also use a named Dolphin pack folder with a **gameids/GGSEA4.txt** or **gameids/GGS.txt** marker. Keep the marker next to the pack's texture directories inside the ZIP.
+
 For block-compressed DDS replacements, the top mip level needs a width and height that are multiples of four.
 
 Put Gecko definitions under `[Gecko]` and Action Replay definitions under `[ActionReplay]`. List the exact dollar-prefixed names of the codes you want in `[Gecko_Enabled]` or `[ActionReplay_Enabled]`. Then turn on **Dolphin Gecko and Action Replay codes** in the profile. Both USA revision 0 discs use the same game ID and read the same game settings file.

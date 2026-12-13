@@ -270,10 +270,43 @@ class DolphinTexturePackTests(unittest.TestCase):
 
             self.assertEqual((destination / 'tex1_panel.png').read_bytes(), b'common')
 
+    def test_loose_zip_uses_a_dolphin_gameids_registration(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'UI replacement.zip'
+            prefix = 'Bundle/Load/Textures/Custom pack/'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                archive.writestr(prefix + 'UI/tex1_panel.dds', b'registered panel')
+                archive.writestr(prefix + 'PAL/gameids/GGSPA4.txt', b'')
+                archive.writestr(prefix + 'PAL/tex1_panel.png', b'PAL-only replacement')
+                archive.writestr('Bundle/Unregistered/tex1_unrelated.png', b'unrelated replacement')
+                archive.writestr(prefix + 'GameIDs/ggs.TXT', b'')
+
+            _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+
+            self.assertEqual((destination / 'UI/tex1_panel.dds').read_bytes(), b'registered panel')
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+            self.assertEqual({item.name for item in destination.rglob('*') if item.is_file()},
+                             {'tex1_panel.dds', 'GGSEA4.txt'})
+
+    def test_loose_zip_uses_a_gameids_registration_at_the_archive_root(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Root registration.zip'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('gameids/GGSEA4.txt', '')
+                archive.writestr('tex1_panel.png', b'registered replacement')
+                archive.writestr('GGSPA4/tex1_panel.png', b'PAL-only replacement')
+
+            _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertEqual((destination / 'tex1_panel.png').read_bytes(), b'registered replacement')
+            self.assertFalse((destination / 'GGSPA4').exists())
+
     def test_loose_zip_requires_one_safe_texture_root(self):
         for paths, message in (
             (('High/GGSEA4/tex1_panel.png', 'Low/GGSEA4/tex1_panel.png'), 'multiple Twin Snakes'),
+            (('High/gameids/GGSEA4.txt', 'High/tex1_panel.png',
+              'Low/gameids/GGS.txt', 'Low/tex1_panel.png'), 'multiple Twin Snakes'),
             (('GGSEA4/../tex1_panel.png',), 'invalid file path'),
+            (('Pack/gameids/GGSEA4.txt', 'Pack/../tex1_panel.png'), 'invalid file path'),
         ):
             with self.subTest(paths=paths), TemporaryDirectory() as folder:
                 source = Path(folder) / 'Pack.zip'
