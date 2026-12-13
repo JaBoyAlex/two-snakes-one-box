@@ -1653,13 +1653,14 @@ Windows Play repeated the fight on the RTX 3060 Ti using saved launcher settings
 
 | Saved mode | Swapchain | Composites presented | Total present callbacks |
 | --- | --- | ---: | ---: |
+| FSR 3.1 | 756 × 324 | 24 | 99 |
 | FSR 3.1 | 1,152 × 324 | 34 | 97 |
 | DLSS Super Resolution (Performance K) | 756 × 324 | 22 | 83 |
 | DLSS Super Resolution (Performance K) | 1,152 × 324 | 23 | 77 |
 | DLAA | 756 × 324 | 22 | 75 |
 | DLAA | 1,152 × 324 | 23 | 85 |
 
-The 21:9 DLSS and 32:9 DLAA replays captured the final 10-bit SDR backbuffer at XFB 44,966 and guest tick 61,526,365,552. The lower-right equipment panel border measured 77 pixels wide with a 12-pixel edge inset in both captures. The upper-left life-bar border measured 132 pixels at 21:9 and 130 pixels at 32:9. The 21:9 DLAA blackout screenshot matched the original-rendering control byte for byte at the same guest tick. At 32:9, F2 moved the primary mapping to port 4 and back while FSR was active. The game sampled two distinct digital input transitions on port 4. All five sessions used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The 32:9 DLAA replay reported zero self-modifying-code verification mismatches. Each other replay reported one.
+The 21:9 DLSS and 32:9 DLAA replays captured the final 10-bit SDR backbuffer at XFB 44,966 and guest tick 61,526,365,552. The lower-right equipment panel border measured 77 pixels wide with a 12-pixel edge inset in both captures. The upper-left life-bar border measured 132 pixels at 21:9 and 130 pixels at 32:9. The 21:9 DLAA blackout screenshot matched the original-rendering control byte for byte at the same guest tick. At 32:9, F2 moved the primary mapping to port 4 and back while FSR was active. The game sampled two distinct digital input transitions on port 4. All six sessions used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The 32:9 DLAA replay reported zero self-modifying-code verification mismatches. Each other replay reported one.
 
 ## Disc 2 temporal preview
 
