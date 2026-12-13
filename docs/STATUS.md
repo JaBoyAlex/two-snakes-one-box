@@ -1402,6 +1402,20 @@ A 32:9 DLSS Windows Play replay on the same RTX presented 43 Heliport composites
 
 The completed movie replay reached 682 presents with zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps, and zero code-verification mismatches. Reflex Off matched 114 driver reports to 678 successfully marked presents. Four contained GPU render timestamps. Reflex On, On + Boost, and physical input-to-display latency remain open.
 
+### Life bar and equipped-item framing on ultrawide
+
+The widescreen renderer now draws the recognized life-bar and equipped-item panels at their original proportions, anchored to the corresponding screen edge. Windows Play restored Tower A and the pursuit with standard Vulkan presentation on llvmpipe. The table measures the horizontal borders in 324-pixel-high captures.
+
+| Output | Life bar before and after | Each equipped-item panel before and after |
+| --- | ---: | ---: |
+| Original aspect | 131 → 131 px | 77 → 77 px |
+| 21:9 | 237 → 131–132 px | 138 → 76 px |
+| 32:9 | 360 → 130–131 px | 209 → 77 px |
+
+The corrected native runs completed 97, 57 and 52 presents, respectively. They ran at the original 486 MHz guest clock and shut down normally with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
+At 32:9, FSR 3.1 retained the 130–131 px life bar and the 77 px equipment borders in the sampled composites. Windows Play successfully presented 64 Tower A composites and 63 pursuit composites. Both rooms reset history on their first accepted composite. One dispatch was discarded before the pursuit reset and never reached the swapchain. The run ended normally after 156 present callbacks with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. Physical GPU coverage of the corrected HUD remains open.
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.

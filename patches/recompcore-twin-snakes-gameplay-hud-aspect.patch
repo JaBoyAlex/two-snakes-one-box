@@ -1,0 +1,71 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -191,6 +191,35 @@
+          bounds->left < bounds->right && bounds->right <= 300.f;
+ }
+ 
++std::optional<float> GetTwinSnakesGameplayHudAnchor(VertexShaderManager& shader,
++                                                   const PortableVertexDeclaration& format,
++                                                   const u8* end, u32 count)
++{
++  if (VertexLoaderManager::SawTwinSnakesCutsceneMask() || count < 4 || count > 32 || count % 4 != 0 ||
++      bpmem.blendmode.hex != 0x0004ad || bpmem.zmode.hex != 0x00000f ||
++      bpmem.scissorTL.hex != 0x156156 || bpmem.scissorBR.hex != 0x355315 ||
++      bpmem.genMode.numtexgens != 1 || bpmem.genMode.numtevstages != 0)
++    return std::nullopt;
++
++  const auto bounds = GetTwinSnakesDrawBounds(shader, format, end, count);
++  if (!bounds || bounds->left > bounds->right || bounds->top >= bounds->bottom)
++    return std::nullopt;
++
++  const auto inside = [&](float left, float top, float right, float bottom) {
++    constexpr float tolerance = .25f;
++    return bounds->left >= left - tolerance && bounds->top >= top - tolerance &&
++           bounds->right <= right + tolerance && bounds->bottom <= bottom + tolerance;
++  };
++
++  // Keep bar segments, labels and panel art together at their original distance from the edge.
++  if (inside(16.f, 32.f, 177.f, 47.5f) || inside(14.f, 354.625f, 108.f, 423.5f))
++    return 0.f;
++  if (inside(404.f, 354.625f, 498.f, 423.5f))
++    return 512.f;
++
++  return std::nullopt;
++}
++
+ enum class OverlayScissor
+ {
+   Unchanged,
+@@ -875,6 +904,12 @@
+             can_adjust_overlay &&
+             IsTwinSnakesBriefingOverlay(vertex_shader_manager, declaration, m_cur_buffer_pointer,
+                                         vertices);
++        const auto gameplay_hud_anchor =
++            can_adjust_overlay && !radar_contents && !radar_border && !cutscene_overlay &&
++                    !briefing_overlay ?
++                GetTwinSnakesGameplayHudAnchor(vertex_shader_manager, declaration,
++                                               m_cur_buffer_pointer, vertices) :
++                std::nullopt;
+         if (radar_contents || radar_border)
+         {
+           SetTwinSnakesOverlayViewport(496.f, radar_contents ? OverlayScissor::Radar :
+@@ -889,11 +924,17 @@
+         {
+           SetTwinSnakesOverlayViewport(0.f, OverlayScissor::Unchanged, overlay_scale);
+         }
++        else if (gameplay_hud_anchor)
++        {
++          SetTwinSnakesOverlayViewport(*gameplay_hud_anchor, OverlayScissor::Unchanged,
++                                      overlay_scale);
++        }
+ 
+         RenderDrawCall(pixel_shader_manager, geometry_shader_manager, custom_pixel_shader_contents,
+                        custom_pixel_shader_uniforms, m_current_primitive_type, pipeline_object);
+ 
+-        if (radar_contents || radar_border || cutscene_overlay || briefing_overlay)
++        if (radar_contents || radar_border || cutscene_overlay || briefing_overlay ||
++            gameplay_hud_anchor)
+         {
+           BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), bpmem.scissorTL,
+                                             bpmem.scissorBR, bpmem.scissorOffset, xfmem.viewport);
