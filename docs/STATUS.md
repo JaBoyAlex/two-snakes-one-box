@@ -1398,9 +1398,20 @@ The 1,152 × 324 DLAA run presented 371 native-resolution composites in the Dock
 
 The optional Windows Vulkan probe now records device timestamps for graphics submission batches and reads them after the command buffer fences already used by the renderer. The summary groups batches by windowed frame submission and counts overlapping spans once. The trace identifies batches that include the upload command buffer and retains the last submitted batches through shutdown. [Build and capture instructions](BUILDING.md#optional-vulkan-gpu-timestamps)
 
-Windows Play restored the same Heliport checkpoint at 756 × 324 with 1× internal resolution on llvmpipe. The native FXAA run returned 269 timed batches for 200 windowed frame submissions, including 40 batches with uploads. The FSR 3.1 run returned 371 timed batches for 256 windowed frame submissions, including 47 batches with uploads, and selected 39 temporal composites. Both traces had complete fence sequences, no unavailable timestamp results and no Vulkan validation warnings or errors. Both runs shut down normally with zero ordinary interpreter fallback steps. A matched comparison on the RTX remains open.
+Windows Play restored the same Heliport checkpoint at 756 × 324 with 1× internal resolution on llvmpipe. The native FXAA run returned 269 timed batches for 200 windowed frame submissions, including 40 batches with uploads. The FSR 3.1 run returned 371 timed batches for 256 windowed frame submissions, including 47 batches with uploads, and selected 39 temporal composites. Both traces had complete fence sequences, no unavailable timestamp results and no Vulkan validation warnings or errors. Both runs shut down normally with zero ordinary interpreter fallback steps.
 
 The FXAA startup control with tracing disabled completed 77 present callbacks and logged no timestamp records. Vulkan validation again reported zero warnings or errors.
+
+On the RTX 3060 Ti, four Windows Play runs restored the same Heliport checkpoint at 756 × 324 and 1× internal resolution. The GPU batch trace and successful Vulkan present records matched 64 unique guest ticks across all four modes at the original 486 MHz guest clock. Every matched temporal frame selected a composite with its HUD. FSR and DLSS selected 1,024 × 896 composites, and DLAA selected 512 × 448 composites.
+
+| Mode | Median GPU batch span | 95th percentile | Maximum |
+| --- | ---: | ---: | ---: |
+| FXAA | 0.411 ms | 0.474 ms | 0.489 ms |
+| FSR 3.1 | 8.215 ms | 9.043 ms | 9.362 ms |
+| DLSS Super Resolution, Performance K | 8.812 ms | 9.506 ms | 10.031 ms |
+| DLAA | 8.565 ms | 9.467 ms | 9.903 ms |
+
+The spans include scene and HUD work, presentation draws and waits within the graphics submissions. Vulkan validation was enabled and reported no warnings or errors. All four runs shut down normally with zero ordinary interpreter fallback steps. These measurements cover one fixed Heliport view with the probe enabled.
 
 ## December 12 Ocelot temporal preview
 

@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 from statistics import median
 
+from check_reflex_trace import HOST
+
 
 CLOCK = re.compile(r"\[gpu batches\] timestamp_bits=(\d+) period_ns=(\S+)")
 BATCH = re.compile(
@@ -31,7 +33,7 @@ def frame_spans(trace):
     mask = (1 << bits) - 1
     preceding_end = absolute_end = 0
     frame_intervals = []
-    durations = []
+    durations = {}
     for expected_fence, row in enumerate(rows, 1):
         fence, begin, end = map(int, row[:3])
         if fence != expected_fence or begin > mask or end > mask:
@@ -45,7 +47,7 @@ def frame_spans(trace):
         frame_intervals.append((absolute_end - span, absolute_end))
         if frame_end:
             if present:
-                durations.append(union_duration(frame_intervals) * period_ns / 1e6)
+                durations[fence] = union_duration(frame_intervals) * period_ns / 1e6
             frame_intervals.clear()
     if not durations:
         raise ValueError("The trace has no windowed frame submissions")
@@ -65,24 +67,71 @@ def union_duration(intervals):
     return ticks + end - start
 
 
+def guest_tick_spans(trace, durations, first, last):
+    samples = {}
+    duplicate_ticks = set()
+    for row in HOST.finditer(trace):
+        submitted, present_begin, present_result = int(row[12]), int(row[13]), int(row[15])
+        if submitted != 0 or present_begin == 0 or present_result not in {0, 1000001003}:
+            continue
+        fence, tick = int(row[3]), int(row[4])
+        if not first <= tick <= last:
+            continue
+        if fence not in durations:
+            raise ValueError(f"Successful present at fence {fence} has no GPU frame span")
+        if tick in samples:
+            duplicate_ticks.add(tick)
+        samples[tick] = durations[fence]
+    return {tick: span for tick, span in samples.items() if tick not in duplicate_ticks}
+
+
+def describe_span(values):
+    ordered = sorted(values)
+    p95 = ordered[math.ceil(len(ordered) * 0.95) - 1]
+    return f"median {median(ordered):.3f} ms, p95 {p95:.3f} ms, max {ordered[-1]:.3f} ms"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("trace", type=Path)
+    parser.add_argument("trace", type=Path, nargs="+")
     parser.add_argument("--first-frame", type=int, default=1, help="first windowed frame to include")
     parser.add_argument("--last-frame", type=int, help="last windowed frame to include")
+    parser.add_argument("--guest-ticks", nargs=2, type=int, metavar=("FIRST", "LAST"),
+                        help="match successful presents across traces by exact guest tick")
     args = parser.parse_args()
+    if args.guest_ticks is None and len(args.trace) != 1:
+        parser.error("Comparing multiple traces requires --guest-ticks")
+    if args.guest_ticks is not None and (args.first_frame != 1 or args.last_frame is not None):
+        parser.error("Select either a guest tick range or a frame number range")
+
     try:
-        batches, frames = frame_spans(args.trace.read_text(encoding="utf-8", errors="replace"))
-        last = len(frames) if args.last_frame is None else args.last_frame
-        if not 1 <= args.first_frame <= last <= len(frames):
-            raise ValueError(f"Frame range must lie within 1 to {len(frames)}")
-        values = sorted(frames[args.first_frame - 1:last])
-        p95 = values[math.ceil(len(values) * 0.95) - 1]
+        if args.guest_ticks is None:
+            batches, frames = frame_spans(args.trace[0].read_text(encoding="utf-8", errors="replace"))
+            last = len(frames) if args.last_frame is None else args.last_frame
+            if not 1 <= args.first_frame <= last <= len(frames):
+                raise ValueError(f"Frame range must lie within 1 to {len(frames)}")
+            values = list(frames.values())[args.first_frame - 1:last]
+            print(f"{batches:,} GPU batches, {len(frames):,} windowed frame submissions")
+            print(f"Frames {args.first_frame} to {last} GPU batch span {describe_span(values)}")
+            return
+
+        first, last = args.guest_ticks
+        if not 0 <= first <= last:
+            raise ValueError("Guest ticks must form a nonnegative range")
+        results = []
+        for path in args.trace:
+            trace = path.read_text(encoding="utf-8", errors="replace")
+            _, frames = frame_spans(trace)
+            results.append(guest_tick_spans(trace, frames, first, last))
+        common = set.intersection(*(set(samples) for samples in results))
+        if not common:
+            raise ValueError("The traces share no unique successful present ticks in the requested range")
+        print(f"{len(common):,} matched successful present ticks within {first:,} to {last:,}")
+        for path, samples in zip(args.trace, results):
+            print(f"{path} ({len(samples):,} eligible ticks) "
+                  f"GPU batch span {describe_span([samples[tick] for tick in common])}")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    print(f"{batches:,} GPU batches, {len(frames):,} windowed frame submissions")
-    print(f"Frames {args.first_frame} to {last} GPU batch span "
-          f"median {median(values):.3f} ms, p95 {p95:.3f} ms, max {values[-1]:.3f} ms")
 
 
 if __name__ == "__main__":

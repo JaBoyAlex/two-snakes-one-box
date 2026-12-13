@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_gpu_frame_trace import frame_spans
+from check_gpu_frame_trace import frame_spans, guest_tick_spans
 
 
 class GpuFrameTraceTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class GpuFrameTraceTests(unittest.TestCase):
         ))
         batches, frames = frame_spans(trace)
         self.assertEqual(batches, 5)
-        self.assertEqual(frames, [0.000173, 0.000030])
+        self.assertEqual(frames, {2: 0.000173, 5: 0.000030})
 
     def test_missing_timing_data_cannot_produce_a_partial_frame_span(self):
         clock = "[gpu batches] timestamp_bits=64 period_ns=3"
@@ -30,6 +30,20 @@ class GpuFrameTraceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fence sequence"):
             frame_spans(clock + "\n[gpu batch] fence=2 begin=3 end=7 ns=12.000 "
                         "uploads=0 frame_end=1 present=1")
+
+    def test_guest_ticks_join_successful_fences_and_exclude_ambiguous_ticks(self):
+        def host(fence, tick, present_start=13, result=0):
+            return (f"[reflex host] id={fence} xfb={fence} fence={fence} guest_tick={tick} "
+                    "poll=1 poll_tick=9 poll_us=4 copy_us=6 queue_us=8 submit=9/10 result=0 "
+                    f"present={present_start}/14 result={result}")
+
+        trace = "\n".join((host(1, 10), host(2, 11), host(3, 12, result=1000001003),
+                           host(4, 13), host(5, 13), host(6, 14, result=-1000001004),
+                           host(7, 15, present_start=0), host(8, 16)))
+        spans = {2: 0.7, 3: 0.8, 4: 0.9, 5: 0.91}
+        self.assertEqual(guest_tick_spans(trace, spans, 11, 15), {11: 0.7, 12: 0.8})
+        with self.assertRaisesRegex(ValueError, "fence 8"):
+            guest_tick_spans(trace, spans, 11, 16)
 
 
 if __name__ == "__main__":
