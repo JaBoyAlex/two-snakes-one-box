@@ -88,6 +88,7 @@ PATCH_PREREQUISITES = {
         'recompcore-vulkan-swapchain-recovery.patch', 'recompcore-vulkan-present-semaphore-lifetime.patch'),
     'recompcore-twin-snakes-fxaa-menu.patch': ('recompcore-twin-snakes-player-features.patch',),
     'recompcore-twin-snakes-codec-prompt.patch': ('recompcore-twin-snakes-live-prompts.patch',),
+    'recompcore-twin-snakes-movie-aspect.patch': ('recompcore-twin-snakes-briefing-aspect.patch',),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
 }
 
@@ -284,6 +285,7 @@ def main():
             'recompcore-twin-snakes-briefing-aspect.patch',
             'recompcore-twin-snakes-live-prompts.patch',
             'recompcore-twin-snakes-codec-prompt.patch',
+            'recompcore-twin-snakes-movie-aspect.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
             'dolrecomp-win64-llvm-returns.patch',
