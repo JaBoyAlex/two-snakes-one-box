@@ -1,0 +1,81 @@
+#include "../src/vertex_index_bounds.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <vector>
+#include <windows.h>
+
+using CapturedVertexIndices::Bounds;
+
+void Check(bool condition, const char* description)
+{
+  if (!condition)
+  {
+    std::fprintf(stderr, "Failed: %s\n", description);
+    std::abort();
+  }
+}
+
+std::uint64_t Compare(const std::uint8_t* data, unsigned stride, unsigned offset,
+                      unsigned count, unsigned lanes)
+{
+  std::array<Bounds, 8> result{};
+  CapturedVertexIndices::ScanGroup(data, stride, offset, count, lanes, result.data());
+  for (unsigned lane = 0; lane < lanes; ++lane)
+  {
+    std::uint16_t minimum = 65535;
+    std::uint16_t maximum = 0;
+    for (unsigned vertex = 0; vertex < count; ++vertex)
+    {
+      const auto* bytes = data + vertex * stride + offset + lane * 2;
+      const auto index = static_cast<std::uint16_t>((unsigned(bytes[0]) << 8) | bytes[1]);
+      if (index != 65535)
+      {
+        minimum = std::min(minimum, index);
+        maximum = std::max(maximum, index);
+      }
+    }
+    Check(result[lane].minimum == minimum && result[lane].maximum == maximum, "scalar bounds");
+  }
+  return lanes;
+}
+
+int main()
+{
+  SYSTEM_INFO info{};
+  GetSystemInfo(&info);
+  const auto page_size = info.dwPageSize;
+  auto* guarded = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, page_size * 2,
+      MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+  Check(guarded != nullptr, "allocate guard page");
+  DWORD old{};
+  Check(VirtualProtect(guarded + page_size, page_size, PAGE_NOACCESS, &old) != 0, "arm guard page");
+  std::mt19937 rng(27);
+  std::uint64_t compared = 0;
+  for (unsigned pass = 0; pass < 25000; ++pass)
+  {
+    const unsigned lanes = 2 + rng() % 7;
+    const unsigned offset = rng() % 7;
+    const unsigned available = lanes <= 4 ? lanes * 2 : 16;
+    const unsigned stride = offset + available + rng() % 11;
+    const unsigned count = rng() % 81;
+    auto* start = guarded + page_size - (count ? count : 1) * stride;
+    for (unsigned i = 0; i < count * stride; ++i)
+      start[i] = pass % 7 == 0 ? 255 : static_cast<std::uint8_t>(rng());
+    if (count && pass % 3 == 0)
+      for (unsigned v = 0; v < count; v += 3)
+        start[v * stride + offset] = start[v * stride + offset + 1] = 255;
+    compared += Compare(start, stride, offset, count, lanes);
+  }
+  std::vector<std::uint8_t> long_range(65535 * 17, 0xff);
+  long_range[1] = 0;
+  long_range[2] = 0;
+  long_range[long_range.size() - 1] = 0xfe;
+  compared += Compare(long_range.data(), 17, 1, 65535, 8);
+  Check(VirtualFree(guarded, 0, MEM_RELEASE) != 0, "free guard pages");
+  std::printf("Matched %llu indexed ranges, including guard-page edges and an all-sentinel lane.\n",
+              static_cast<unsigned long long>(compared));
+}

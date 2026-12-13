@@ -23,6 +23,8 @@ cmake --build .local/build/launcher --target test_camera_cut_history test_refres
 .local/build/launcher/test_preview_producer_exit.exe
 ```
 
+The SSE2 vertex-index bounds fixture runs from the Windows x64 developer shell. Build it with `cmake --build .local/build/launcher --target test_vertex_index_bounds` and run `.local/build/launcher/test_vertex_index_bounds.exe` to check the grouped scan against a scalar reference.
+
 The builder writes private disc-derived files under the chosen data directory. For a development checkout, use `--data .local/player`. Use `--runtime PATH` to select a staged open-source runtime; the default development location is `.local/runtime`.
 
 Setup can reuse extracted disc directories across runner updates when the normalized disc hashes and extractor hash match. It checks each cached boot executable and gameplay module before reuse. When the SDK, recompiler, and other build inputs match, a runner update can also reuse the existing native module. Setup verifies its SHA-256 against the link completion record. Changes to the SDK or other build inputs still trigger compilation. Running setup again re-extracts a missing or damaged disc cache from the verified image. An older install with an empty completion record rebuilds once when setup is run again. Save files and settings live under the separate `user` directory.

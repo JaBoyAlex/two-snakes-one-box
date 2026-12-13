@@ -25,6 +25,9 @@ add_executable(test_guest_speed_guard EXCLUDE_FROM_ALL tests/test_guest_speed_gu
 target_compile_features(test_guest_speed_guard PRIVATE cxx_std_17)
 add_executable(test_preview_producer_exit EXCLUDE_FROM_ALL tests/test_preview_producer_exit.cpp)
 target_compile_features(test_preview_producer_exit PRIVATE cxx_std_17)
+add_executable(test_vertex_index_bounds EXCLUDE_FROM_ALL tests/test_vertex_index_bounds.cpp)
+target_compile_features(test_vertex_index_bounds PRIVATE cxx_std_17)
+target_compile_definitions(test_vertex_index_bounds PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 if(MSVC)
   target_link_options(TwinSnakes PRIVATE /MANIFEST:NO)

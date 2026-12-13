@@ -1961,3 +1961,23 @@ The fastest adaptive restart submitted an extra render 0.834 guest seconds after
 One additional native replay kept the existing retry policy and used a single Direct3D 11 feature-level 10.0 pose worker. Windows confined the game, worker, compositor and audio collector to one logical processor on each of two physical i5-11400 cores. The same OpenGL producer reached 68.01 hidden submissions/s at 100.01% original game speed during the recorded gameplay sample. It reached 69.00 submissions/s at 98.83% game speed during the neutral extension. Both intervals had gaps of about 3.22 seconds without extra renders.
 
 The constrained replay submitted all 4,236 originals in order, matched all recorded inputs and shut down with zero ordinary interpreter fallback or Windows loopback discontinuities. Against the full-CPU replay with the existing policy, all 2,754 common post-return pictures matched at their guest ticks. The cutscene matched all 1,017 pictures in sequence. A stretch of 47 cutscene pictures arrived one guest video field later on the two-core allocation, producing 46 differences when compared by guest tick. This run verifies the profile on the local PC under a two-core limit. Older physical CPUs and GPUs still need direct validation.
+
+#### Scanning adjacent vertex indices together
+
+The private OpenGL producer now has a trial that scans groups of consecutive big-endian 16-bit fields in one pass over a primitive. SSE2 integer operations compute each field's minimum and maximum. The skip index is excluded from each maximum and retains the original all-skip result. Loads stay within the vertex stride, and the recorder applies the resulting guest-memory reads in the same component order. Other layouts and the existing display-list bounds path use their regular scans.
+
+The compiled fixture matched 124,884 index ranges against a scalar reference, including narrow and unaligned strides, input against a protected page boundary, mixed skip indices and the 65,535-vertex limit. The native command-reader audit compared 91,730,572 grouped ranges out of 92,412,661 eligible cached-layout components. All bounds matched the original scan across 515,160,322 indices. Both readers drained 3,749 packets and the game submitted all 4,234 original images in order.
+
+In a same-binary capture-only comparison with command hashing active, the 24.44-guest-second recorded gameplay sample rose from 95.13% to 100.10% game speed. Game-process CPU time in the matched 9.99-guest-second window fell from 1.570 to 1.434 CPU seconds per guest second. The original-frame gap at p95 in the longer sample fell from 21.60 to 18.03 ms. The separate neutral interval ran at 98.93% speed in the reference and 97.14% in the trial. All 2,455 shared packet hashes from half a second after the return through the controlled neutral interval matched. One packet differed close to the staggered stream openings, and 126 differed after the controlled interval before exit.
+
+| Two active pose workers | Scalar scan | Grouped scan |
+| --- | ---: | ---: |
+| Recorded gameplay speed | 97.28% | 97.94% |
+| Recorded gameplay offscreen submissions/s | 130.87 | 131.68 |
+| Neutral interval speed | 98.50% | 97.90% |
+| Neutral interval offscreen submissions/s | 72.58 | 162.97 |
+| Longest interval without an extra render during neutral input | 3.25 s | 48.30 ms |
+
+The first 9.99 guest seconds of sampled gameplay had fewer submissions with the grouped scan, falling from 155.03 to 141.82 per second. Eleven original images in that window matched by sequence with a one-field timing shift. Both runs replayed all 6,071 recorded controller polls, submitted every original in order and shut down with zero ordinary interpreter fallback. Windows loopback reported no discontinuities, invalid timestamps or valid gaps over 2 ms. The trial stays opt-in pending repeatable gains during active gameplay and a visible check.
+
+The checked-in scanner and its CMake fixture reproduce the 124,884 scalar comparisons. The preview relink using that header reproduced all 743 machine-code sections of the recorder object used in the timing runs. [SSE2 bounds scan](../src/vertex_index_bounds.h)
