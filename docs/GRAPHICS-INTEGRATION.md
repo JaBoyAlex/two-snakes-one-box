@@ -267,6 +267,8 @@ The temporal guard also tracks the effective horizontal and vertical widescreen 
 
 Tower A and the tested pursuit section draw the HUD across the full viewport during alert. Both follow the last perspective draw with the same orthographic viewport and depth state already observed in the Ocelot arena. Tower A starts with the standard HUD blend. The pursuit starts with a different blend for its first status overlay. The runtime uses the observed blend for each room before capturing the scene. It continues to reject a capture when perspective draws resume or the room or camera changes within the frame. [Disc 2 renderer measurements](STATUS.md#disc-2-temporal-preview)
 
+In 30 sampled Hind fight frames, the last perspective draw was followed by the standard full-viewport HUD blend at the same boundary. The optional preview uses that boundary and replays the two health bars and equipped item after upscaling. [Hind measurements](STATUS.md#hind-fight-temporal-preview)
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
