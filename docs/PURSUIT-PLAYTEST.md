@@ -1120,6 +1120,16 @@ An offscreen Direct3D 11 feature-level 10.0 WARP fixture published synthetic ori
 
 Six more 119.88 Hz pairs repeated the three restore directions. Three used the RTX 3060 Ti at feature level 10.0 with the high-resolution timer. Three used WARP with the Windows one-millisecond timer fallback. Each retry run recovered one midpoint and matched all twenty original checksums, guest ticks and refresh slots with its control. These checks exercised the native compositor on synthetic inputs. A live 119.88 Hz gameplay replay, monitor delivery at that rate and older physical hardware remain open.
 
+##### Replaying gameplay with one worker at 119.88 Hz
+
+A native Windows pursuit pair used the 119.88 Hz offscreen timer, an OpenGL producer and one Direct3D 11 pose worker. The lab i5-11400 was limited to two logical processors on separate physical cores. The enabled run recovered two of six attempted midpoints during the cutscene. The recovered frames began 8.00 and 8.27 ms before the scheduled originals. Their next originals began 104 and 49 µs after their targets. The same-binary control submitted no supplemental frames in those two three-field intervals, and both original pictures bracketing each interval matched.
+
+Over 6.97 guest seconds of the cutscene, the retry run submitted 328 originals and 223 supplemental frames at 96.39% original game speed. The control submitted 327 originals and 147 supplemental frames at 84.77%. Only 125 of 317 originals matched at aligned ticks across that wider window, so the speed difference cannot be attributed to the retry. In the six-second sample after returning to gameplay, the two runs submitted 111.22 and 108.56 frames/s at roughly 100% game speed. These are offscreen submissions.
+
+Three other attempts missed the final slot because the worker published the pose 1.61–5.65 ms late. The worker withheld the remaining pose under the published refresh budget after a 93.28 ms source interval spanning 50.05 ms of guest time. The compositor still attempted that pose. It now honors the published late-interval hold before waiting for the worker. In offscreen fixture pairs at 119.88 and 165.003 Hz, the control drew one and two deliberately supplied poses during an interval the producer had marked to hold. The updated compositor withheld them, resumed optional output on the next original, and matched all twenty original hashes, ticks and slots in each pair.
+
+The Windows game replays preserved all 2,993 and 2,995 selected originals in source order, held optional draws at flagged camera cuts, room changes and the state restore, and matched all 6,071 recorded controller polls. Each worker drained its final command stream. Windows loopback showed zero discontinuities and zero valid timestamp gaps over 2 ms. Both runtimes shut down with zero ordinary interpreter fallback. Visible delivery at 119.88 Hz and testing on representative older hardware remain open.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
