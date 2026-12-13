@@ -821,7 +821,7 @@ diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/EpisodeGuard.inc
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,323 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace Episode
@@ -856,6 +856,8 @@ new file mode 100644
 +  unsigned room_samples = 0;
 +  bool started = false;
 +  bool admitted = false;
++  bool saw_pause_map = false;
++  bool prev_pause_map = false;
 +  const char* first_event = nullptr;
 +};
 +Admission admission;
@@ -955,6 +957,20 @@ new file mode 100644
 +  ResetDisplayCopy();
 +}
 +
++void ObservePauseMap()
++{
++  if (admission.saw_pause_map)
++    return;
++
++  admission.saw_pause_map = true;
++  if (admission.admitted)
++  {
++    admission.admitted = false;
++    ResetHistory();
++    FsrAudit::SetJitterFrame(probe.xfb_index, false);
++  }
++}
++
 +void StartFrame()
 +{
 +  if (!Guard())
@@ -1012,7 +1028,13 @@ new file mode 100644
 +  admission.aspect_scale = aspect_scale;
 +  admission.start_tick = tick;
 +  admission.started = true;
-+  admission.admitted = SupportedRoom(room) && view.has_value() && tick >= FirstAuditTick() &&
++  admission.saw_pause_map = false;
++  if (restored || changed)
++    admission.prev_pause_map = false;
++  // The pause-map footer follows a draw that also starts the ordinary HUD in Tower A.
++  // Keep the native path until a new scene is drawn without the footer.
++  admission.admitted = !admission.prev_pause_map && SupportedRoom(room) && view.has_value() &&
++                       tick >= FirstAuditTick() &&
 +                       (FsrProbe::LivePresentation() || admission.room_samples < RoomSamples()) &&
 +                       probe.Enabled() && FsrAudit::Enabled();
 +  admission.first_event = event;
@@ -1052,11 +1074,14 @@ new file mode 100644
 +  if (forced)
 +    InvalidateAuxiliaryScene("test rejection after temporal dispatch");
 +  const auto difference = ReadCamera();
++  const bool pause_map = admission.saw_pause_map || admission.prev_pause_map;
 +  const bool finish = admission.admitted && compatible && sized && probe.boundary &&
 +                      !probe.invalidated && HudPass::frame;
-+  const bool sampled_fallback = !finish && (forced || std::getenv("TSB_PRIVATE_AUDIT_NATIVE") || admission.first_event || !compatible ||
++  const bool sampled_fallback = !finish && (pause_map || forced || std::getenv("TSB_PRIVATE_AUDIT_NATIVE") || admission.first_event || !compatible ||
 +                                 Cut(episode.previous, difference) || source % 193 == 0);
-+  const char* reason = !compatible ? "mid-frame-change" : !sized ? "unsupported-copy" :
++  const char* reason = admission.saw_pause_map ? "pause-map" :
++                       admission.prev_pause_map ? "pause-map-exit" :
++                       !compatible ? "mid-frame-change" : !sized ? "unsupported-copy" :
 +                       !SupportedRoom(admission.start_room) ? "unsupported-stage" :
 +                       !FsrAudit::Enabled() ? "temporal-disabled" :
 +                       !probe.boundary ? "no-hud-boundary" :
@@ -1095,7 +1120,12 @@ new file mode 100644
 +    }
 +  }
 +
-+  if (episode.perspective && admission.start_view)
++  if (pause_map)
++  {
++    admission.scene.reset();
++    admission.motion.reset();
++  }
++  else if (episode.perspective && admission.start_view)
 +  {
 +    CameraSample sample{*admission.start_view, admission.start_tick};
 +    if (admission.scene)
@@ -1104,6 +1134,8 @@ new file mode 100644
 +  }
 +  JitterScene::active.reset();
 +  probe.mirror_scene = false;
++  if (admission.saw_pause_map || episode.perspective)
++    admission.prev_pause_map = admission.saw_pause_map;
 +  ObserveCopy();
 +  admission.started = false;
 +  admission.admitted = false;
@@ -2172,7 +2204,7 @@ diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoComm
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,513 @@
+@@ -0,0 +1,527 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2520,6 +2552,20 @@ new file mode 100644
 +  {
 +    Episode::StartFrame();
 +    Episode::ObserveDraw();
++    if (Episode::Guard() && count == 4 && SupportedViewport() &&
++        bpmem.scissorTL.hex == 0x156156 && bpmem.scissorBR.hex == 0x355315 &&
++        bpmem.blendmode.hex == 0x0004ad && bpmem.zmode.hex == 0x00000f &&
++        bpmem.genMode.numtexgens == 1 && bpmem.genMode.numtevstages == 0)
++    {
++      const auto& image = bpmem.tex.GetUnit(0).texImage0;
++      // CI8 footer that prompts the player to close the pause map.
++      if (image.width.Value() == 223 && image.height.Value() == 11 &&
++          image.format == TextureFormat::C8)
++      {
++        Episode::ObservePauseMap();
++        return;
++      }
++    }
 +  }
 +  if (!probe.Enabled() || !probe.extract_scene || count == 0 ||
 +      (Episode::Guard() && !Episode::admission.admitted))

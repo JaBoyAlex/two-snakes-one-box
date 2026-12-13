@@ -1433,6 +1433,26 @@ Windows Play on an RTX 3060 Ti with driver 621.47 restored the same Heliport che
 
 Each mode reset history on its first accepted capture after closing and again on the first composite that reached a successful present. The returning gameplay accepted steering and rendered a changed image at full width. The sessions ended normally after 327, 331 and 334 present callbacks, respectively. All three used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
 
+### Pause-map transitions with temporal upscaling
+
+In the Tower A control on the RTX 3060 Ti, DLSS dispatched during all 38 sampled presents while the pause map was open. Each present used the original display copy after the provisional composite was discarded. An instrumented 21:9 FSR replay identified the same 4-vertex, 8 × 8 RGBA8 draw state at the selected boundary in both gameplay and the map.
+
+The optional Vulkan renderer now recognizes the map's indexed exit footer. Once it has confirmed a pause-map frame, it skips auxiliary scene work and provider dispatch on the subsequent map frames. It also presents the first frame that confirms the map has closed through the original path. The first accepted gameplay composite resets provider and motion history.
+
+Windows Play exercised the rebuilt preview through the normal pause chord and accepted steering after resuming. The RTX 3060 Ti runs used driver 621.47. Each sampled pause-map hold recorded zero provider dispatches and zero auxiliary scene starts. At 21:9 and 32:9 the map rule centers were 345.5 and 347 pixels apart in both captures.
+
+| Scene and output | Provider and adapter | Composites shown before opening | Original pictures shown while paused | Composites shown after the close chord completed | Present callbacks |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Tower A, 32:9 | DLSS Super Resolution, RTX 3060 Ti | 27 | 47 | 87 | 285 |
+| Tower A, 21:9 | DLAA, RTX 3060 Ti | 29 | 46 | 91 | 304 |
+| Tower A, 32:9 | FSR 3.1, RTX 3060 Ti | 26 | 47 | 90 | 296 |
+| Heliport, 21:9 | FSR 3.1, RTX 3060 Ti | 23 | 37 | 85 | 275 |
+| Tower A, 32:9 | FSR 3.1, llvmpipe | 20 | 25 | 72 | 213 |
+
+The first accepted composite after each pause reset provider history and reported zero paired motion geometry. Later composites paired geometry after steering. A provisional dispatch can still occur on entry before the footer confirms the pause. All five replays used the original 486 MHz guest clock and reported zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The RTX replays reported one self-modifying-code verification mismatch each. The software replay reported zero.
+
+A separate 21:9 software Vulkan replay loaded the Tower A gameplay checkpoint while the map was still open. The first display copy after the second load was admitted to FSR with a history reset and zero paired motion geometry. It went on to show 50 gameplay composites after the load. The session completed 128 presents with zero ordinary interpreter fallback steps, zero self-modifying-code verification mismatches and zero Vulkan validation warnings or errors.
+
 ### Uninterrupted Dock-to-Heliport temporal playback
 
 Windows Play restored one Dock checkpoint per mode on the RTX 3060 Ti, then replayed 4,049 controller fields at the original 486 MHz guest clock. FSR and DLSS reached the elevator cinematic, Heliport and the later cinematic at identical guest ticks. Each of those stage changes occurred about three guest fields later in the DLAA run.
