@@ -1,0 +1,224 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/BackbufferCapture.h b/Source/Core/VideoBackends/Vulkan/BackbufferCapture.h
+new file mode 100644
+index 0000000..f12aa7e
+--- /dev/null
++++ b/Source/Core/VideoBackends/Vulkan/BackbufferCapture.h
+@@ -0,0 +1,48 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <charconv>
++#include <cstdio>
++#include <cstdlib>
++#include <string_view>
++
++#include "Common/CommonTypes.h"
++#include "VideoBackends/Vulkan/VulkanLoader.h"
++#include "frame_latency_trace.h"
++
++namespace Vulkan::BackbufferCapture
++{
++struct Request
++{
++  const char* file = nullptr;
++  u64 tick = 0;
++};
++
++inline const Request& GetRequest()
++{
++  static const Request request = [] {
++    const char* file = std::getenv("TWIN_SNAKES_VK_CAPTURE_PNG");
++    const char* tick = std::getenv("TWIN_SNAKES_VK_CAPTURE_TICK");
++    if (!file && !tick)
++      return Request{};
++
++    u64 wanted = 0;
++    if (file && *file && tick && FrameLatency::Enabled())
++    {
++      const std::string_view text(tick);
++      const auto* end = text.data() + text.size();
++      const auto [next, error] = std::from_chars(text.data(), end, wanted);
++      if (next == end && error == std::errc{} && wanted > 0)
++        return Request{file, wanted};
++    }
++
++    std::fprintf(stderr, "[backbuffer capture] Set a PNG path, a positive guest tick "
++                         "and TWIN_SNAKES_REFLEX_TRACE=1 to enable capture.\n");
++    return Request{};
++  }();
++  return request;
++}
++
++inline VkSwapchainKHR readable_swapchain = VK_NULL_HANDLE;
++}  // namespace Vulkan::BackbufferCapture
+diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+index fe29397..f8568ae 100644
+--- a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+@@ -2,6 +2,12 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/VKGfx.h"
++
++#include "BackbufferCapture.h"
++#include "Common/Image.h"
++#include "VideoCommon/AbstractStagingTexture.h"
++
++#include <cstring>
+ #include "GpuHud.h"
+ 
+ #include <algorithm>
+@@ -371,6 +377,90 @@ bool VKGfx::BindBackbuffer(const ClearColor& clear_color)
+   return true;
+ }
+ 
++namespace
++{
++struct PendingBackbufferCapture
++{
++  std::unique_ptr<AbstractStagingTexture> staging;
++  FrameLatency::Original frame;
++};
++
++PendingBackbufferCapture CopyBackbuffer(VKGfx& gfx, const SwapChain& chain)
++{
++  static bool captured = false;
++  const auto& request = BackbufferCapture::GetRequest();
++  const auto& original = FrameLatency::active_present;
++  if (!request.file || captured || !original.xfb || original.guest_tick != request.tick ||
++      chain.GetSwapChain() != BackbufferCapture::readable_swapchain)
++    return {};
++
++  const auto* texture = chain.GetCurrentTexture();
++  const auto format = texture->GetFormat();
++  if (texture->GetLayers() != 1 ||
++      (format != AbstractTextureFormat::RGBA8 && format != AbstractTextureFormat::BGRA8 &&
++       format != AbstractTextureFormat::RGB10_A2))
++  {
++    std::fprintf(stderr, "[backbuffer capture] Expected a single-layer SDR image, got format=%d layers=%u.\n",
++                 static_cast<int>(format), texture->GetLayers());
++    return {};
++  }
++
++  auto staging = gfx.CreateStagingTexture(StagingTextureType::Readback, texture->GetConfig());
++  if (!staging)
++  {
++    std::fprintf(stderr, "[backbuffer capture] Could not allocate the readback buffer.\n");
++    return {};
++  }
++  staging->CopyFromTexture(texture);
++  captured = true;
++  return {std::move(staging), original};
++}
++
++void SaveBackbuffer(PendingBackbufferCapture& capture)
++{
++  if (!capture.staging)
++    return;
++
++  // The present submission already owns this copy. Flush waits for its existing fence.
++  const auto width = capture.staging->GetWidth();
++  const auto height = capture.staging->GetHeight();
++  const u32 stride = width * 4;
++  std::vector<u8> pixels(static_cast<size_t>(stride) * height);
++  capture.staging->ReadTexels(capture.staging->GetRect(), pixels.data(), stride);
++  const auto format = capture.staging->GetFormat();
++  if (format == AbstractTextureFormat::BGRA8)
++  {
++    for (size_t offset = 0; offset < pixels.size(); offset += 4)
++      std::swap(pixels[offset], pixels[offset + 2]);
++  }
++  else if (format == AbstractTextureFormat::RGB10_A2)
++  {
++    // A2B10G10R10 packs red into the low ten bits. Scale each UNORM channel for the PNG encoder.
++    const auto to_byte = [](u32 value) { return static_cast<u8>(((value & 1023) * 255 + 511) / 1023); };
++    for (size_t offset = 0; offset < pixels.size(); offset += 4)
++    {
++      u32 packed;
++      std::memcpy(&packed, pixels.data() + offset, sizeof(packed));
++      pixels[offset] = to_byte(packed);
++      pixels[offset + 1] = to_byte(packed >> 10);
++      pixels[offset + 2] = to_byte(packed >> 20);
++      pixels[offset + 3] = 255;
++    }
++  }
++
++  const auto& request = BackbufferCapture::GetRequest();
++  if (!Common::ConvertRGBAToRGBAndSavePNG(request.file, pixels.data(), width, height, stride, 3))
++  {
++    std::fprintf(stderr, "[backbuffer capture] Could not save the PNG.\n");
++    return;
++  }
++  std::fprintf(stderr, "[backbuffer capture] xfb=%llu tick=%llu size=%ux%u source_bits=%u\n",
++               static_cast<unsigned long long>(capture.frame.xfb),
++               static_cast<unsigned long long>(capture.frame.guest_tick), width, height,
++               format == AbstractTextureFormat::RGB10_A2 ? 10u : 8u);
++}
++}  // namespace
++
+ void VKGfx::PresentBackbuffer()
+ {
+   // End drawing to backbuffer
+@@ -378,6 +468,7 @@ void VKGfx::PresentBackbuffer()
+ 
+   if (m_swap_chain && m_swap_chain->IsCurrentImageValid())
+   {
++    auto capture = CopyBackbuffer(*this, *m_swap_chain);
+     // Transition the backbuffer to PRESENT_SRC to ensure all commands drawing
+     // to it have finished before present.
+     m_swap_chain->GetCurrentTexture()->TransitionToLayout(
+@@ -389,6 +480,7 @@ void VKGfx::PresentBackbuffer()
+     // can happen off-thread in the background while we're preparing the next frame.
+     g_command_buffer_mgr->SubmitCommandBuffer(true, false, true, m_swap_chain->GetSwapChain(),
+                                               m_swap_chain->GetCurrentImageIndex());
++    SaveBackbuffer(capture);
+   }
+   else
+   {
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+index 00d9e69..6a2e123 100644
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -2,6 +2,8 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/VKSwapChain.h"
++
++#include "BackbufferCapture.h"
+ #include "reflex_vulkan_trace.h"
+ 
+ #include <algorithm>
+@@ -400,6 +402,14 @@ bool SwapChain::CreateSwapChain()
+     return false;
+   }
+ 
++  const bool capture_requested = BackbufferCapture::GetRequest().file != nullptr;
++  const bool capture_supported =
++      capture_requested && (surface_capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
++  if (capture_supported)
++    image_usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++  else if (capture_requested)
++    std::fprintf(stderr, "[backbuffer capture] The surface does not support swapchain readback.\n");
++
+   // Select the number of image layers for Quad-Buffered stereoscopy
+   uint32_t image_layers = g_ActiveConfig.stereo_mode == StereoMode::QuadBuffer ? 2 : 1;
+ 
+@@ -429,7 +439,7 @@ bool SwapChain::CreateSwapChain()
+                                               transform,
+                                               VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+                                               m_present_mode,
+-                                              VK_TRUE,
++                                              capture_supported ? VK_FALSE : VK_TRUE,
+                                               old_swap_chain};
+   std::array<uint32_t, 2> indices = {{
+       g_vulkan_context->GetGraphicsQueueFamilyIndex(),
+@@ -457,6 +467,8 @@ bool SwapChain::CreateSwapChain()
+     if (result == VK_SUCCESS)
+     {
+       m_swap_chain = new_swap_chain;
++      if (capture_requested)
++        BackbufferCapture::readable_swapchain = capture_supported ? new_swap_chain : VK_NULL_HANDLE;
+       ReflexTrace::ConfigureSwapchain(m_swap_chain);
+     }
+     return result;

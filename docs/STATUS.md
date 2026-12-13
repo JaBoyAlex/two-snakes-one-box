@@ -1383,16 +1383,15 @@ Each mode reset history on its first accepted capture after closing and again on
 
 ### Uninterrupted Dock-to-Heliport temporal playback
 
-Windows Play restored one Dock checkpoint per mode on the RTX 3060 Ti, then replayed 4,049 controller fields at the original 486 MHz guest clock. The elevator cinematic, the entry into Heliport and the later cinematic began at identical guest ticks across the completed runs.
+Windows Play restored one Dock checkpoint per mode on the RTX 3060 Ti, then replayed 4,049 controller fields at the original 486 MHz guest clock. FSR and DLSS reached the elevator cinematic, Heliport and the later cinematic at identical guest ticks. Each of those stage changes occurred about three guest fields later in the DLAA run.
 
 | Mode | Swapchain | Dock composites | Original framebuffers presented during the elevator cinematic | Heliport composites | Present callbacks |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | FSR 3.1 | 1,152 × 324 | 368 | 1,016 | 82 | 3,141 |
 | DLSS Super Resolution, Performance K | 756 × 324 | 368 | 1,016 | 82 | 3,146 |
+| DLAA | 1,152 × 324 | 371 | 1,017 | 82 | 3,149 |
 
-The elevator interval lasted 29.76 guest seconds. Each mode issued zero temporal dispatches through that interval and the sampled portion of the later cinematic. The first accepted Heliport capture reset history and reached a successful present. Both gameplay composites that coincided with detected camera cuts reset history in each mode. Windows Play shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors in both replays.
-
-The 1,152 × 324 DLAA run presented 371 native-resolution composites in the Dock and kept the original framebuffer through the elevator cinematic. The run reached the Heliport stage before yielding the RTX to stability testing. DLAA still needs to complete the return to composited gameplay on this route.
+The elevator interval lasted 29.76 guest seconds. Each mode issued zero temporal dispatches through that interval and the sampled portion of the later cinematic. The first accepted Heliport capture reset history and reached a successful present. Both gameplay composites that coincided with detected camera cuts reset history in each mode. Windows Play shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors in all three replays.
 
 ### Vulkan GPU frame trace
 
@@ -1413,6 +1412,16 @@ On the RTX 3060 Ti, four Windows Play runs restored the same Heliport checkpoint
 
 The spans include scene and HUD work, presentation draws and waits within the graphics submissions. Vulkan validation was enabled and reported no warnings or errors. All four runs shut down normally with zero ordinary interpreter fallback steps. These measurements cover one fixed Heliport view with the probe enabled.
 
+### Post-processed Vulkan backbuffer capture
+
+The experimental Vulkan probe can capture the final swapchain image at an exact guest tick. It records the copy before presenting and saves the PNG after the submission fence completes. The original screenshot command continues to sample the guest framebuffer. [Capture instructions](BUILDING.md#optional-vulkan-backbuffer-capture)
+
+Native output, FXAA and FSR 3.1 captured the same Heliport frame at guest tick 148,605,477,184 through Windows Play on llvmpipe. All three produced a 756 × 324 RGB PNG and matched the captured XFB to a successful Vulkan present. The FXAA output changed 167,431 of 244,944 pixels relative to native output. Across the 7,369 horizontal and vertical neighbors with a native luma difference of at least 32 levels, the mean difference fell from 47.50 to 36.41 levels with FXAA. FSR selected a 1,024 × 896 HUD composite for its captured frame. All three runs reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
+After adding packed 10-bit capture, an 8-bit llvmpipe FSR repeat at the same tick matched 244,937 of the 244,944 pixels from the earlier capture. The seven differing pixels changed by at most one level per RGB channel.
+
+The RTX 3060 Ti selected a packed 10-bit SDR swapchain. Windows Play captured the same Heliport XFB at guest tick 148,605,477,184 with FXAA, FSR 3.1, DLSS Super Resolution and DLAA. All four 1,152 × 324 captures contained nonblack pixels along the full height of both outer columns. Each temporal mode presented its HUD composite on the captured frame. The four runs shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
+
 ## December 12 Ocelot temporal preview
 
 The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.
@@ -1422,6 +1431,20 @@ The 32:9 FSR 3.1 audit presented three 1,024 × 896 composites through a 1,152 �
 After the first present, the effective horizontal projection scale changed from 0.375 to 0.366262 while the guest camera stayed stationary. Before the history correction, the next capture contained 194,209 motion samples of at least 0.1 input pixels. With the correction, the same frame reset FSR history and carried zero valid historical vectors. The following frame recorded 1,441 motion samples at or above that threshold.
 
 A separate Windows Play run restored a different fight checkpoint, accepted scripted steering and selected 35 FSR composites for successful presents. Each composite replayed 24 HUD draws. Play shut down normally after 54 present callbacks and 1,589,099 native dispatches. Both replays used the original 486 MHz guest clock and recorded zero Vulkan validation warnings or errors and zero ordinary fallback steps. [Armory renderer checks](GRAPHICS-INTEGRATION.md#ocelot-fight-coverage)
+
+### Ocelot fight on RTX Vulkan
+
+Windows Play restored the same fight checkpoint and accepted 18 steering fields in each mode. The three runs captured the final 10-bit SDR swapchain image from XFB 181039 at guest tick 213,948,183,440 and matched that XFB to a successful Vulkan present in each trace. Each shown composite replayed 24 HUD draws. The gameplay captures changed after steering.
+
+| Mode | Swapchain | Successful Armory composites | Total present callbacks |
+| --- | ---: | ---: | ---: |
+| FSR 3.1 | 1,152 × 324 | 51 | 113 |
+| DLSS Super Resolution | 756 × 324 | 48 | 90 |
+| DLAA | 1,152 × 324 | 51 | 100 |
+
+Three separate 32:9 readback runs used an earlier fight checkpoint. The 512 × 448 scene color, depth, per-pixel motion and original display copy matched byte for byte across all three modes at each of three shared guest ticks. All modes reset history on load and again when the effective projection changed. Both reset frames had zero valid historical vectors. The following frame contained 1,442 valid samples moving at least 0.1 input pixels while the camera pose stayed fixed.
+
+The three readback runs presented all nine sampled composites. They preserved the captured depth and alpha when seeding the HUD replay. Each composite replayed 25 HUD draws, including the life and equipped-item regions. The composed RGB matched the image selected by the presenter at every pixel. These six RTX 3060 Ti runs reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch per run. The Play replays used the original 486 MHz guest clock.
 
 ## Disc 2 temporal preview
 
@@ -1457,6 +1480,25 @@ The optional Reflex Off probe now queries the driver after every 16 successful m
 A 32:9 DLSS Windows Play replay on the same RTX presented 43 Heliport composites before Baker's recorded footage and 23 after returning to gameplay. The cutscene phase logged three detected camera cuts and zero temporal dispatches. The sampled movie interval presented 269 original framebuffers. All 17 matched movie samples kept the 422 × 232 picture, and the five paired subtitle masks agreed by at least 98.43%. Returning to gameplay reset history on the first dispatch. The replay used a warm shader cache and two logical processors. The one-processor cold attempt reached the Vulkan swapchain and timed out before the first present.
 
 The completed movie replay reached 682 presents with zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps, and zero code-verification mismatches. Reflex Off matched 114 driver reports to 678 successfully marked presents. Four contained GPU render timestamps. Reflex On, On + Boost, and physical input-to-display latency remain open.
+
+### Prerecorded movies with FSR, DLSS and DLAA
+
+Windows Play tested FSR 3.1 upscaling, DLSS Super Resolution and DLAA on the RTX 3060 Ti at the original 486 MHz guest clock. Each replay steered in the Heliport, restored a checkpoint before Baker's prerecorded footage, and returned to the Heliport. All six replays used original rendering throughout the sampled cutscene with zero temporal dispatches. The first gameplay dispatch after returning reset history.
+
+The Vulkan swapchains measured 756 × 324 at 21:9 and 1,152 × 324 at 32:9.
+
+| Mode | Aspect ratio | Upscaled or DLAA presents before and after | Original presents during the sampled movie | Total present callbacks |
+| --- | ---: | ---: | ---: | ---: |
+| FSR 3.1 | 21:9 | 45 / 22 | 408 | 826 |
+| FSR 3.1 | 32:9 | 44 / 21 | 408 | 828 |
+| DLSS Super Resolution | 21:9 | 45 / 24 | 377 | 814 |
+| DLSS Super Resolution | 32:9 | 46 / 22 | 395 | 852 |
+| DLAA | 21:9 | 47 / 23 | 422 | 871 |
+| DLAA | 32:9 | 51 / 22 | 396 | 834 |
+
+Each replay recorded 16–18 distinct movie samples with a 422 × 232 picture. Across the six replays, 27 samples shared decoded frame IDs with reference captures that showed the movie at Original aspect. Their luma correlations were at least 0.99964, and all 26 paired subtitle masks overlapped by at least 98.43%. The successfully presented 10-bit Vulkan backbuffers at the same guest tick showed the same centered picture and black side bars in all six runs. The full 422 × 324 center crops matched byte for byte, and the film picture's luma correlation with the decoded reference was 0.99568. The backbuffer comparison used private profiles with runtime notifications disabled to keep the save-state messages out of the captures.
+
+All six runs shut down normally after 34,914,089–37,512,506 native dispatches. Vulkan validation reported zero warnings or errors. The shutdown counters reported zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch per run.
 
 ### Reflex Off driver timing coverage
 
