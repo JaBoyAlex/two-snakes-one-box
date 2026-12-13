@@ -1505,14 +1505,27 @@ The FXAA startup control with tracing disabled completed 77 present callbacks an
 
 On the RTX 3060 Ti, four Windows Play runs restored the same Heliport checkpoint at 756 × 324 and 1× internal resolution. The GPU batch trace and successful Vulkan present records matched 64 unique guest ticks across all four modes at the original 486 MHz guest clock. Every matched temporal frame selected a composite with its HUD. FSR and DLSS selected 1,024 × 896 composites, and DLAA selected 512 × 448 composites.
 
-| Mode | Median GPU batch span | 95th percentile | Maximum |
-| --- | ---: | ---: | ---: |
-| FXAA | 0.411 ms | 0.474 ms | 0.489 ms |
-| FSR 3.1 | 8.215 ms | 9.043 ms | 9.362 ms |
-| DLSS Super Resolution, Performance K | 8.812 ms | 9.506 ms | 10.031 ms |
-| DLAA | 8.565 ms | 9.467 ms | 9.903 ms |
+| Mode | Median GPU batch span | 95th percentile | Maximum | Median difference from FXAA at the same guest tick |
+| --- | ---: | ---: | ---: | ---: |
+| FXAA | 0.411 ms | 0.474 ms | 0.489 ms | — |
+| FSR 3.1 | 8.215 ms | 9.043 ms | 9.362 ms | +7.804 ms |
+| DLSS Super Resolution, Performance K | 8.812 ms | 9.506 ms | 10.031 ms | +8.385 ms |
+| DLAA | 8.565 ms | 9.467 ms | 9.903 ms | +8.159 ms |
 
 The spans include scene and HUD work, presentation draws and waits within the graphics submissions. Vulkan validation was enabled and reported no warnings or errors. All four runs shut down normally with zero ordinary interpreter fallback steps. These measurements cover one fixed Heliport view with the probe enabled.
+
+### FXAA cost on software Vulkan
+
+Windows Play restored the same Disc 2 Tower A checkpoint in two opposite-order FXAA comparisons at each ultrawide ratio. The 1× diagnostic runner used llvmpipe with one software renderer thread, two available i5-11400 logical processors, below-normal priority and Vulkan validation enabled. The trace checker matched successful native-scaling and FXAA presents by guest tick from 38,550,000,000 through 38,840,000,000. The original 486 MHz guest clock remained selected.
+
+| Output | Run order | Matched ticks | Native median span | FXAA median span | Median FXAA change per matched frame | 95th percentile change |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 756 × 324 | Native, FXAA | 36 | 127.310 ms | 124.596 ms | −3.058 ms | +6.310 ms |
+| 756 × 324 | FXAA, Native | 36 | 126.660 ms | 132.803 ms | +5.607 ms | +26.593 ms |
+| 1,152 × 324 | FXAA, Native | 36 | 133.512 ms | 134.047 ms | +0.017 ms | +24.683 ms |
+| 1,152 × 324 | Native, FXAA | 36 | 134.594 ms | 138.106 ms | +3.007 ms | +9.161 ms |
+
+All eight runs showed the expected FXAA choice in the View menu and closed normally after 81–87 present callbacks. Each used native dispatch with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Seven runs recorded one self-modifying-code verification mismatch each. The submission spans include the whole frame and waits. The mixed direction of the 21:9 results and the spread across repeats leave the cost of the FXAA pass itself unresolved. Performance on physical older GPUs remains open. [Matched trace command](BUILDING.md#optional-vulkan-gpu-timestamps)
 
 ### Post-processed Vulkan backbuffer capture
 

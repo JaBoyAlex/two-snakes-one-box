@@ -103,6 +103,8 @@ Run `python scripts/check_gpu_frame_trace.py PATH` on the private session log. U
 
 For a matched gameplay comparison, also set `TWIN_SNAKES_REFLEX_TRACE=1` in each run. Run `python scripts/check_gpu_frame_trace.py CONTROL_LOG TRIAL_LOG --guest-ticks FIRST LAST` with the desired guest tick range. The summary joins successful Vulkan presents to the timestamp batches by fence and reports the GPU spans at unique guest ticks shared by all supplied logs.
 
+Add `--paired-deltas` to measure the change per matched frame. The checker subtracts the first trace's span from each trial at every shared guest tick, then reports the median, 95th percentile and maximum of those differences.
+
 #### Optional Reflex trace
 
 Use the experimental Vulkan executable with `TWIN_SNAKES_REFLEX_TRACE=1` and the shared CPU and video thread profile used by the temporal probe. Leave `TWIN_SNAKES_FSR_PROBE_DIR` unset for an original-rendering timing sample. Save the process output in ignored storage. Run `python scripts/check_reflex_trace.py PATH` for an offscreen sample. Add `--windowed` to require successful Vulkan presents or `--require-driver` to also require NVIDIA timing reports matched to successful Vulkan presents. Add `--timings` for the sample count, median, 95th percentile and maximum duration of each observed phase. Host present times describe Vulkan calls. The driver section reports coverage for input, simulation, driver processing, OS queue and GPU render intervals. It counts matched successful presents with both endpoints in order and lists reversed optional intervals separately.

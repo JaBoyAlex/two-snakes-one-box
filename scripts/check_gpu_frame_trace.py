@@ -91,18 +91,22 @@ def describe_span(values):
     return f"median {median(ordered):.3f} ms, p95 {p95:.3f} ms, max {ordered[-1]:.3f} ms"
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path, nargs="+")
     parser.add_argument("--first-frame", type=int, default=1, help="first windowed frame to include")
     parser.add_argument("--last-frame", type=int, help="last windowed frame to include")
     parser.add_argument("--guest-ticks", nargs=2, type=int, metavar=("FIRST", "LAST"),
                         help="match successful presents across traces by exact guest tick")
-    args = parser.parse_args()
+    parser.add_argument("--paired-deltas", action="store_true",
+                        help="show each trial's per-frame difference from the first trace")
+    args = parser.parse_args(argv)
     if args.guest_ticks is None and len(args.trace) != 1:
         parser.error("Comparing multiple traces requires --guest-ticks")
     if args.guest_ticks is not None and (args.first_frame != 1 or args.last_frame is not None):
         parser.error("Select either a guest tick range or a frame number range")
+    if args.paired_deltas and (args.guest_ticks is None or len(args.trace) < 2):
+        parser.error("--paired-deltas requires --guest-ticks and at least two traces")
 
     try:
         if args.guest_ticks is None:
@@ -130,6 +134,11 @@ def main():
         for path, samples in zip(args.trace, results):
             print(f"{path} ({len(samples):,} eligible ticks) "
                   f"GPU batch span {describe_span([samples[tick] for tick in common])}")
+        if args.paired_deltas:
+            baseline = results[0]
+            for path, samples in zip(args.trace[1:], results[1:]):
+                deltas = [samples[tick] - baseline[tick] for tick in common]
+                print(f"{path} paired GPU batch span delta {describe_span(deltas)}")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 
