@@ -203,6 +203,8 @@ The runtime’s debug automation reports `load_state` as processed after the CPU
 
 `state_load_generation` in local automation status identifies a continuous stretch of game time. When it changes, start a new measurement window even if `guest_ticks` moved forward or stayed the same. The optional player performance report applies this automatically.
 
+For a private high-refresh replay with the compositor's `display.log`, the Windows Graphics Capture sampler's `monitor.csv` and the producer's `source-frames.csv`, run `python scripts/check_display_capture.py DISPLAY_LOG CAPTURE_CSV SOURCE_CSV`. The checker matches captured crops to submissions, reports picture changes over independent capture timestamps and compares supplemental crops with their neighboring originals where both were observed. Keep the input traces in ignored storage.
+
 Reopen and close `status.txt` on each poll. A Windows reader that holds the file open can delay publication of the next complete snapshot.
 
 For `command=screenshot`, the processed command acknowledges the request. The video thread takes it on the next presentation. Wait for the PNG before requesting another screenshot. A request made during a pause can complete after resuming.

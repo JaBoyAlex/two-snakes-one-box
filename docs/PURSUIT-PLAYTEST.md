@@ -1922,3 +1922,20 @@ Another pair kept producer ownership transfer on and enabled the existing option
 During sampled gameplay, the move reached 99.65% game speed and 81.17 offscreen submissions/s. The copy reached 96.59% and 104.77 submissions/s. Recording stayed active for 2.62 and 5.16 guest seconds, respectively, out of the same 9.99-second interval. Both ownership options remain available in the private preview. The comparisons establish lower first-packet costs and leave a repeatable increase in sustained output unverified.
 
 One OpenGL producer replay with both moves enabled reached 125.99 offscreen submissions/s at 98.29% game speed after the cutscene, with 682 additional scene renders in the 9.99-guest-second sample. The largest original-frame gap in that interval was 38.44 ms. This checks the OpenGL producer with the same Direct3D 11 workers on the local RTX 3060 Ti. All replays preserved the original submission order and all 6,071 controller inputs. Native shutdown reported zero ordinary interpreter fallback. Windows audio reported no discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+#### Checking the longer OpenGL replay on the primary display
+
+The same OpenGL producer and two Direct3D 11 workers ran for 45.93 guest seconds after the return. Both first-packet moves were enabled. After the recorded input ended, the private replay submitted neutral input to port 1 and continued running. An initial attempt ended before the guarded fullscreen window because its 12-second wait expired during slow gameplay. The successful test harness waits longer for the required guest tick and keeps the desktop activity guard in place.
+
+Windows Graphics Capture recovered 677 of 686 submission markers during 6.21 sampled seconds on the 2,560 × 1,440 primary display at 165.003 Hz. Two pairs shared a capture timestamp. The checker counted one observation for each tied timestamp and measured 108.60 distinct picture changes/s at 95.43% game speed. It independently observed 324 supplemental markers. All 305 supplemental crops with both neighboring originals sampled differed from both. The p95 and longest observed picture intervals were 18.18 and 24.24 ms. [Capture checker](../scripts/check_display_capture.py)
+
+| Source interval | Guest seconds | Game speed | Compositor submissions/s | Longest interval without a supplemental submission |
+| --- | ---: | ---: | ---: | ---: |
+| Recorded gameplay after the return | 24.44 | 97.42% | 118.62 | 3.20 s |
+| Neutral input after the recorded route | 14.98 | 97.58% | 149.61 | 1.60 s |
+| Recorded gameplay with originals only and hidden output | 24.44 | 100.00% | 59.94 | — |
+| Neutral input with originals only and hidden output | 14.98 | 100.00% | 59.94 | — |
+
+Both runs kept every original submission in order and matched all 6,071 recorded inputs. The 3,766 common original checksums from cutscene entry through the extended replay matched. One common earlier image differed. Both completed native shutdown with zero ordinary interpreter fallback. Windows loopback recorded no discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+A separate hidden pair combined the vertex-page trial with both first-packet moves. It used the same OpenGL producer binary, both Direct3D 11 workers and the same extended route. During the 24.44-guest-second recorded section, page reuse raised game speed from 97.86% to 98.53% while offscreen submissions moved from 148.10 to 147.30 per second. During the neutral section, game speed rose from 97.72% to 98.74% and submissions rose from 143.44 to 150.53 per second. The longest original-frame gap in the recorded section shortened from 39.21 to 37.12 ms. Both runs went about 1.6 seconds without a supplemental draw. All 4,237 shared original picture checksums and all 6,071 recorded input polls matched. Native shutdown and Windows loopback checks passed. The combined configuration remains experimental pending repeatable visible results.
