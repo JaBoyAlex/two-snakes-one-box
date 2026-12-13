@@ -192,6 +192,7 @@
   "patches/recompcore-twin-snakes-2d-aspect.patch",
   "patches/recompcore-twin-snakes-radar-aspect.patch",
   "patches/recompcore-twin-snakes-title-aspect.patch",
+  "patches/recompcore-twin-snakes-title-start-prompt.patch",
   "patches/recompcore-twin-snakes-cutscene-overlay-aspect.patch",
   "patches/recompcore-twin-snakes-subtitle-aspect.patch",
   "patches/recompcore-twin-snakes-briefing-aspect.patch",
