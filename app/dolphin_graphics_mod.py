@@ -41,27 +41,28 @@ def graphics_members(archive):
                 editions[root] = region
     if editions:
         selected = []
-        roots = set()
+        roots = {}
         for entry, parts in entries:
             location = loose_texture_location(parts, registrations)
             if location is None:
                 continue
             root, region, relative = location
-            if (editions.get(root) != region or relative[0].casefold() == 'gameids'
-                    or re.fullmatch(r'(?:all|GGS(?:[A-Z0-9]{3})?)\.txt', parts[-1], re.IGNORECASE)):
+            if editions.get(root) != region or relative[0].casefold() == 'gameids':
                 continue
             selected.append((entry, parts))
-            roots.add(tuple(part.casefold() for part in parts[:-len(relative)]))
+            parent = parts[:-len(relative)]
+            roots.setdefault(tuple(part.casefold() for part in parent), parent)
         # Preserve the separation between mod folders and their relative asset paths.
         depth = sum(1 for _ in takewhile(lambda parts: len(set(parts)) == 1, zip(*roots)))
-        return [(entry, parts, parts[depth:]) for entry, parts in selected]
+        return ([(entry, parts, parts[depth:]) for entry, parts in selected],
+                [Path(*parent[depth:]) for parent in roots.values()])
     if len(metadata) == 1 and not registrations:
         _, parts = metadata[0]
         if len(parts) == 1 or (len(parts) == 2 and not re.fullmatch(
                 r'GGS(?:[A-Z0-9]{3})?', parts[0].upper())):
             prefix = parts[:-1]
-            return [(entry, path, path[len(prefix):]) for entry, path in entries
-                    if path[:len(prefix)] == prefix]
+            return ([(entry, path, path[len(prefix):]) for entry, path in entries
+                     if path[:len(prefix)] == prefix], [])
     raise GraphicsModError('Choose a ZIP with Dolphin graphics mod metadata.json for GGSEA4 or GGS.')
 
 
@@ -89,7 +90,7 @@ def check_metadata(path, root):
                 raise GraphicsModError(f'A graphics mod asset is missing from its pack: {source}')
 
 
-def update_profile(profile_path, paths):
+def update_profile(profile_path, paths, moved):
     try:
         profile = json.loads(profile_path.read_text(encoding='utf-8'))
     except FileNotFoundError:
@@ -102,12 +103,18 @@ def update_profile(profile_path, paths):
     mods = profile.setdefault('mods', [])
     known = set()
     last_weight = -1
+    changed = False
     for mod in mods:
         if not isinstance(mod, dict):
             continue
         path, weight = mod.get('path'), mod.get('weight')
         if mod.get('source') == 'user' and isinstance(path, str):
-            known.add(posixpath.normpath(path.replace('\\', '/')).casefold())
+            key = posixpath.normpath(path.replace('\\', '/')).casefold()
+            if key in moved:
+                mod['path'] = moved[key]
+                key = moved[key].casefold()
+                changed = True
+            known.add(key)
         if isinstance(weight, (int, float)) and 0 <= weight <= 65535:
             last_weight = max(last_weight, int(weight))
     added = [path for path in paths if path.casefold() not in known]
@@ -115,7 +122,7 @@ def update_profile(profile_path, paths):
         raise GraphicsModError('The existing graphics mod profile has no room in its load order.')
     mods.extend({'source': 'user', 'path': path, 'enabled': True, 'weight': weight}
                 for weight, path in enumerate(added, start=last_weight + 1))
-    return profile, added
+    return profile, changed or bool(added)
 
 
 def same_content(staged, destination):
@@ -129,17 +136,58 @@ def same_content(staged, destination):
                     for path in staged_files))
 
 
+def install_staged(staged, destination, backup, metadata, pack_roots, mod_root, profile_path,
+                   save_profile):
+    installed = destination.relative_to(mod_root)
+    paths = sorted((installed / path).as_posix() for path in metadata)
+    exists = destination.exists() or destination.is_symlink()
+    current = exists and same_content(staged, destination)
+    pending = backup.exists() or backup.is_symlink()
+    if pending and exists and not current:
+        raise GraphicsModError(f'An unfinished graphics mod import has saved files at {backup}.')
+
+    moved = {}
+    if pending or (exists and not current):
+        # An older import extracted just one pack directly into the destination.
+        original = backup if pending else destination
+        matches = [root for root in pack_roots if root.parts and same_content(staged / root, original)]
+        if len(matches) != 1:
+            raise GraphicsModError(f'A different graphics mod is already installed at {original}.')
+        old_root, = matches
+        moved = {(installed / path.relative_to(old_root)).as_posix().casefold():
+                 (installed / path).as_posix() for path in metadata if path.is_relative_to(old_root)}
+
+    profile, changed = update_profile(profile_path, paths, moved)
+    try:
+        if exists and not current:
+            destination.rename(backup)
+        if not current:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            staged.rename(destination)
+        if changed:
+            save_profile(profile_path, profile)
+    except OSError:
+        if not current and not staged.exists():
+            destination.rename(staged)
+        if backup.exists() and not destination.exists():
+            backup.rename(destination)
+        raise
+    if backup.exists():
+        backup.rename(staged.with_name('previous'))
+
+
 def install(archive_path, user_directory, save_profile):
     """Install compatible mods and enable their entries without resetting the profile."""
     name = archive_path.stem.strip(' .') or 'Graphics mod'
     identifier = re.sub(r'[<>:"\\|?*\x00-\x1f]', '-', name)
     mod_root = user_directory / 'Load/GraphicMods'
     destination = mod_root / GAME_ID / f'Dolphin - {identifier.lower()}'
+    backup = user_directory / f'.graphics-mod-previous-{identifier.lower()}'
     profile_path = user_directory / 'Config/GraphicMods' / f'{GAME_ID}.json'
 
     try:
         with ZipFile(archive_path) as archive:
-            members = graphics_members(archive)
+            members, pack_roots = graphics_members(archive)
             user_directory.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix='.graphics-mod-', dir=user_directory) as folder:
                 staged = (Path(folder) / 'content').resolve()
@@ -165,23 +213,9 @@ def install(archive_path, user_directory, save_profile):
                     raise GraphicsModError('The selected graphics mod folder has no metadata.json.')
                 for path in metadata:
                     check_metadata(path, staged)
-                paths = sorted((destination / path.relative_to(staged)).relative_to(mod_root).as_posix()
-                               for path in metadata)
-                profile, added = update_profile(profile_path, paths)
-                already_installed = destination.exists() or destination.is_symlink()
-                if already_installed:
-                    if not same_content(staged, destination):
-                        raise GraphicsModError(f'A different graphics mod is already installed at {destination}.')
-                else:
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    staged.rename(destination)
-                try:
-                    if added:
-                        save_profile(profile_path, profile)
-                except OSError:
-                    if not already_installed:
-                        destination.rename(staged)
-                    raise
+                metadata = [path.relative_to(staged) for path in metadata]
+                install_staged(staged, destination, backup, metadata, pack_roots, mod_root,
+                               profile_path, save_profile)
     except (BadZipFile, RuntimeError, EOFError) as exc:
         raise GraphicsModError('The graphics mod ZIP could not be read.') from exc
     except TexturePackError as exc:

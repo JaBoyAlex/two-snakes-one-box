@@ -321,7 +321,7 @@ class DolphinGraphicsModTests(unittest.TestCase):
             self.assertEqual(
                 {path.relative_to(destination).as_posix() for path in destination.rglob('*')
                  if path.is_file()},
-                {'GGSEA4/metadata.json', 'Global/content/metadata.json',
+                {'GGSEA4/metadata.json', 'Global/all.txt', 'Global/content/metadata.json',
                  'Global/content/shader.glsl', 'Local/metadata.json'},
             )
             self.assertEqual((destination / 'Global/content/shader.glsl').read_bytes(), b'synthetic shader')
@@ -346,6 +346,45 @@ class DolphinGraphicsModTests(unittest.TestCase):
             self.assertFalse(list((user / 'Load/GraphicMods/GGSEA4').iterdir()))
             self.assertFalse((user / 'Config/GraphicMods/GGSEA4.json').exists())
             self.assertTrue(self.install(source, user)[1].is_dir())
+
+    def test_reimport_expands_an_earlier_single_edition_without_resetting_it(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            source = root / 'Visuals.zip'
+            primary = self.metadata('USA')
+            self.write_graphics_zip(source, {'GGSEA4/metadata.json': primary})
+            _, destination = self.install(source, user)
+            profile = user / 'Config/GraphicMods/GGSEA4.json'
+            old = json.loads(profile.read_text(encoding='utf-8'))
+            old['mods'][0].update(enabled=False, weight=7, extra='keep')
+            twin_snakes.atomic_json(profile, old)
+            previous = profile.read_bytes()
+
+            self.write_graphics_zip(source, {
+                'Load/GraphicMods/GGSEA4/metadata.json': primary,
+                'Load/GraphicMods/Extra/all.txt': '',
+                'Load/GraphicMods/Extra/metadata.json': self.metadata('Extra'),
+            })
+            with self.assertRaisesRegex(OSError, 'profile locked'):
+                dolphin_graphics_mod.install(source, user, MagicMock(side_effect=OSError('profile locked')))
+            self.assertEqual(profile.read_bytes(), previous)
+            self.assertEqual([path.name for path in destination.iterdir()], ['metadata.json'])
+
+            interrupted = user / '.graphics-mod-previous-visuals'
+            self.assertFalse(interrupted.exists())
+            destination.rename(interrupted)
+            self.install(source, user)
+            self.assertFalse(interrupted.exists())
+            updated = json.loads(profile.read_text(encoding='utf-8'))['mods']
+            base = f'GGSEA4/{destination.name}'
+            self.assertEqual(updated[0], {**old['mods'][0], 'path': f'{base}/GGSEA4/metadata.json'})
+            self.assertEqual(updated[1], {'source': 'user', 'path': f'{base}/Extra/metadata.json',
+                                         'enabled': True, 'weight': 8})
+            self.assertFalse((destination / 'metadata.json').exists())
+            previous = profile.read_bytes()
+            self.install(source, user)
+            self.assertEqual(profile.read_bytes(), previous)
 
     def test_refuses_invalid_imports_without_registering_them(self):
         for entries, message in (
