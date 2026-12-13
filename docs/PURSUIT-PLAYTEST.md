@@ -2087,3 +2087,32 @@ The first retirement under pressure followed the room return by 2.94 and 2.67 gu
 The two new replays matched all 4,230 and 4,233 original pictures shared with the earlier hidden replay, respectively. Cutscene pictures were compared in sequence, and gameplay pictures were compared at shared guest ticks. Both new runs replayed all 6,071 input polls in order and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities, invalid timestamps or valid timestamp gaps over 2 ms. Over the full 24.44 guest seconds of recorded gameplay, the hidden repeat reached 132.67 submissions/s at 98.05% original game speed. Its longest interval without a supplemental render was 3.19 seconds.
 
 One hidden trial assigned three physical cores to the game and one core to each worker, with the compositor and audio collector sharing the sixth core. Each assigned core kept both hardware threads. The trial reached 81.65 submissions/s at 98.21% original game speed across recorded gameplay. In the matched 6.373 guest seconds it recorded for only 1.835 guest seconds. It matched all 4,228 original pictures shared with the earlier hidden replay, replayed all 6,071 controller polls, and passed the native shutdown and Windows loopback checks. Source tests ran during part of this trial, so it leaves the isolated effect of the CPU assignments open. The preview uses ordinary Windows scheduling.
+
+#### Skipping repeated protection checks for writable vertex pages
+
+The private OpenGL recorder now has an option to remember which pages failed its protection check in the current frame. If a later vertex read spans a failed page, it takes the existing live byte comparison path without locking the page tracker again. The check applies to requests spanning up to four pages. The next frame and capture restart expire these hints. The existing proof for protected pages still controls when the recorder can omit a byte comparison.
+
+In a replay with two command readers, the new path avoided 6,223,782 lock acquisitions across 6,410,817 eligible lookups. Both readers drained 3,785 packets. The trial matched all 2,719 shared packet hashes from half a guest second after gameplay resumed through the end of the overlap. The replays matched all shared cutscene and gameplay pictures. One shared picture differed before the cutscene. They preserved original submission order, replayed all 6,071 inputs, and passed native shutdown and Windows audio checks.
+
+Across 9.99 matched guest seconds, native-process CPU use moved from 1.423 to 1.384 CPU seconds per guest second, and both runs held about 100% original game speed. The trial slowed later in the route and reached 96.89% game speed over the full 24.44-guest-second recorded section, compared with 100.00% in the earlier reference. The command-only comparison used different builds, with command batching on in both.
+
+The rendered comparison used the same Windows executable, original 486 MHz clock, and two Direct3D 11 feature-level 10.0 workers with hidden output at a 165.003 Hz target.
+
+| Recorded gameplay over 24.44 guest seconds | Existing check | Writable page hints |
+| --- | ---: | ---: |
+| Original game speed | 100.00% | 100.04% |
+| Offscreen submissions/s | 163.41 | 156.80 |
+| Original frame interval p95 | 18.60 ms | 18.81 ms |
+| Longest interval without a supplemental render | 48.61 ms | 1,617.97 ms |
+
+The hints avoided 5,467,804 lock acquisitions in the rendered run. Native-process CPU use rose from 1.436 to 1.460 CPU seconds per guest second across 21.94 guest seconds when both runs were actively recording. The hints replay had a late pressure retirement. All 4,236 shared original pictures matched, and both runs preserved all inputs and passed native shutdown and Windows audio checks. The private preview keeps the existing check while the effect on rendered pacing remains unresolved.
+
+#### Keeping recorded memory updates consistent with the shadow
+
+The RecompCore recorder now fills each changed-memory payload from the bytes it just copied into its shadow. The earlier path read live memory again when constructing the payload. A write between those copies could leave the replay with bytes that differed from the shadow used to decide whether the next read needed an update.
+
+The patched pinned recorder compiled on Windows. A fixture using the original and patched copy blocks changed live memory immediately after the shadow copy at four payload widths. The reference wrote different bytes to its shadow and payload in every case. The patched payload matched its shadow in all four and passed checks for an intervening write that reverted before the next observation, a write observed on the next read, and a dynamic update.
+
+The equivalent private OpenGL producer replayed the pursuit with the original 486 MHz clock and two command readers. It matched all 2,719 shared packet hashes after the first half guest second of gameplay and all 4,226 original picture checksums shared with the reference. Two of 17 shared packet hashes differed during the first half second. The recording streams opened four original frames apart after the return. Both readers drained 3,785 packets. The patched run held 99.99% original game speed across 24.44 guest seconds of recorded gameplay, replayed all 6,071 controller polls, and passed native shutdown and Windows loopback checks.
+
+With both Direct3D 11 feature-level 10.0 render workers active, the patched preview matched all 4,236 shared original pictures against the preceding rendered reference. It submitted every original in order and replayed all 6,071 controller polls. Windows loopback reported zero discontinuities, invalid timestamps or valid gaps over 2 ms. Native shutdown reported zero ordinary interpreter fallback and both workers drained their terminal packets. The run averaged 141.40 offscreen submissions/s at 99.92% game speed across recorded gameplay. Recording retired under pressure and left a 3.21-second gap without a supplemental render. The fixture verifies the consistency fix. Rendered pacing near monitor refresh remains open.
