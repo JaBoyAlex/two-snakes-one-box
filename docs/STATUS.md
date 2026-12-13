@@ -1691,6 +1691,22 @@ Each preview presented one original framebuffer after the weapon selector closed
 
 Two additional 32:9 FSR runs captured the swapchain output after confirming each sampled composite reached a successful present. The item box measured 263 pixels and the weapon box measured 263–264 pixels. The bright glyph masks overlapped 70% and 71% with the Original aspect reference at the same alignment tolerance.
 
+### Selector text at 1× internal resolution
+
+At 32:9 the item and weapon selectors compress the description texture across fewer internal pixels. Windows Play in Tower A tested a shader that samples the texture across the horizontal pixel footprint when it exceeds two texels. The renderer requests that shader only for a recognized selector description under the default texture filtering settings. The tested choice leaves the internal framebuffer at 640 × 528.
+
+| 32:9 mode | Item glyph-mask overlap with Original | Weapon glyph-mask overlap with Original |
+| --- | ---: | ---: |
+| Previous 1× | 45.4% | 47.3% |
+| Filtered 1× | 50.1% | 54.5% |
+| 2× control, 1,280 × 1,056 internal | 69.5% | 72.2% |
+
+Global linear filtering produced the same glyph masks as the previous 1× profile. The 4× anisotropic trial measured 36.9% and 41.5%. In the final 1× captures, all 4,413 changed item pixels and 6,858 changed weapon pixels were within the description text. At 32:9 the description boxes measured 262–263 pixels. The final 21:9 and 32:9 sessions each reached 227 present callbacks at the original 486 MHz guest clock. Both shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Each recorded one self-modifying-code verification mismatch.
+
+The 21:9 item and weapon glyph masks matched the previous build pixel for pixel. A separate FSR run presented the 32:9 item selector at the same guest tick as the earlier backbuffer capture. The description remained 263 pixels wide, and its glyph mask matched pixel for pixel.
+
+The same 1× build opened, scrolled and closed both 32:9 selectors through Direct3D 11 on the RTX 3060 Ti with driver 621.47. It reproduced the 50.1% item and 54.5% weapon glyph-mask overlap to one decimal place. The boxes measured 263 and 262 pixels. Windows Play reached 822 present callbacks at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
+
 ### Early resize on Windows Vulkan
 
 One Windows Play startup on the RTX 3060 Ti reported a 1,152 × 324 client while Vulkan still reported a fixed 1,536 × 871 surface and created that larger swapchain. The runtime now checks the client extent after swapchain creation. When the sizes differ, it waits for the Vulkan surface to accept the client extent before requesting the standard resize. A focused test reproduced the lagging capabilities, checked the retry interval and covered the minimized and exclusive-fullscreen cases. [Vulkan surface capabilities](https://docs.vulkan.org/refpages/latest/refpages/source/VkSurfaceCapabilitiesKHR.html)
