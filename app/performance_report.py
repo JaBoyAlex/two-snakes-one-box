@@ -4,6 +4,7 @@ from collections import deque
 from configparser import ConfigParser, Error as ConfigError
 import json
 import math
+from operator import attrgetter
 import os
 import platform
 import re
@@ -25,6 +26,7 @@ class Sample(NamedTuple):
     efb_resolution: str | None = None
     runner_cpu_time_100ns: int | None = None
     state_load_generation: int | None = None
+    new_xfb_count: int | None = None
 
 
 PAUSED = object()
@@ -155,8 +157,12 @@ def read_sample(status_path):
         cpu_time = int(cpu_time) if re.fullmatch(r'[0-9]{1,20}', cpu_time) else None
         generation = values.get('state_load_generation', '')
         generation = int(generation) if re.fullmatch(r'[0-9]{1,20}', generation) else None
+        new_xfbs = values.get('new_xfb_count', '')
+        new_xfbs = int(new_xfbs) if re.fullmatch(r'[0-9]{1,20}', new_xfbs) else None
+        if new_xfbs is not None and new_xfbs > presents:
+            new_xfbs = None
         return Sample(time.monotonic(), ticks, frames, presents, clock, speed, fps, backend, resolution,
-                      cpu_time, generation)
+                      cpu_time, generation, new_xfbs)
     except (OSError, UnicodeError, ValueError, KeyError):
         return None
 
@@ -172,11 +178,14 @@ def collect(status_path, samples, stop):
             continue
         if samples:
             last = samples[-1]
+            xfb_reset = (sample.new_xfb_count is not None and last.new_xfb_count is not None
+                         and sample.new_xfb_count < last.new_xfb_count)
             # Keep measurements within one continuous stretch of game time.
             if (paused or sample.host_time - last.host_time > 1.5 or sample.throttle != last.throttle
                     or sample.active_backend != last.active_backend
                     or sample.efb_resolution != last.efb_resolution
                     or sample.state_load_generation != last.state_load_generation
+                    or xfb_reset
                     or any(current < previous for current, previous in zip(sample[1:4], last[1:4]))):
                 samples.clear()
         paused = False
@@ -207,9 +216,12 @@ def summarize(samples):
     seconds = last.host_time - first.host_time
     guest_ticks = last.guest_ticks - first.guest_ticks
     speeds = [sample.speed for sample in samples]
+    exact_render_count = all(sample.new_xfb_count is not None for sample in samples)
+    render_count = attrgetter('new_xfb_count' if exact_render_count else 'frames')
     result.update({
         'sample_seconds': round(seconds, 2),
-        'rendered_frames_per_second': round((last.frames - first.frames) / seconds, 2),
+        'render_counter': 'new_xfb_count' if exact_render_count else 'frame_count',
+        'rendered_frames_per_second': round((render_count(last) - render_count(first)) / seconds, 2),
         'presents_per_second': round((last.presents - first.presents) / seconds, 2),
         'median_reported_render_fps': round(statistics.median(sample.fps for sample in samples), 2),
         'samples_below_95_percent': sum(speed < 0.95 for speed in speeds),
@@ -218,7 +230,7 @@ def summarize(samples):
         'guest_clock_hz': round(guest_ticks / seconds),
         'throttle_clock_hz': last.throttle,
         'longest_guest_pause_seconds': longest_sampled_pause(samples, lambda sample: sample.guest_ticks),
-        'longest_render_pause_seconds': longest_sampled_pause(samples, lambda sample: sample.frames),
+        'longest_render_pause_seconds': longest_sampled_pause(samples, render_count),
         'longest_present_pause_seconds': longest_sampled_pause(samples, lambda sample: sample.presents),
     })
     start_cpu, end_cpu = first.runner_cpu_time_100ns, last.runner_cpu_time_100ns

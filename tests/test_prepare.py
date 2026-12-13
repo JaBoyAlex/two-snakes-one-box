@@ -608,6 +608,36 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(summary['longest_guest_pause_seconds'], 0)
         self.assertEqual(summary['longest_present_pause_seconds'], 0)
 
+    def test_performance_report_uses_new_framebuffer_counts(self):
+        report = twin_snakes.performance_report
+        status = self.root / 'status.txt'
+        base = 'state=running\nbooted=1\nthrottle_clock_hz=486000000\nspeed=1\nfps=60\n'
+
+        def sample(seconds, new_xfb):
+            frames = 60 * seconds
+            status.write_text(base + f'guest_ticks={486_000_000 * seconds}\n'
+                              f'frame_count={frames}\npresent_count={frames}\n'
+                              + new_xfb, encoding='utf-8')
+            with patch.object(report.time, 'monotonic', return_value=seconds):
+                return report.read_sample(status)
+
+        first = sample(1, 'new_xfb_count=0\n')
+        paused = sample(2, 'new_xfb_count=0\n')
+        last = sample(3, 'new_xfb_count=40\n')
+        summary = report.summarize([first, paused, last])
+        self.assertEqual(summary['render_counter'], 'new_xfb_count')
+        self.assertEqual(summary['rendered_frames_per_second'], 20)
+        self.assertEqual(summary['presents_per_second'], 60)
+        self.assertEqual(summary['longest_render_pause_seconds'], 1)
+        self.assertEqual(summary['longest_present_pause_seconds'], 0)
+        self.assertNotIn('new_xfb_count', summary)
+
+        for unavailable in ('', 'new_xfb_count=bad\n', 'new_xfb_count=181\n'):
+            with self.subTest(unavailable=unavailable):
+                summary = report.summarize([first, paused, sample(3, unavailable)])
+                self.assertEqual(summary['render_counter'], 'frame_count')
+                self.assertEqual(summary['rendered_frames_per_second'], 60)
+
     def test_performance_report_measures_runner_cpu_without_exporting_counters(self):
         report = twin_snakes.performance_report
         status = self.root / 'status.txt'
