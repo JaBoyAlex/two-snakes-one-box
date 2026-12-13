@@ -1335,6 +1335,16 @@ The corrected 21:9 FSR preview repeated the Windows Play sequence with the Vulka
 
 The regular Windows Play runner repeated the movie at 16:9 with the Vulkan validation layer enabled. The 3D lead-in filled the 576 × 324 client. All 15 decoded movie matches used the 422 × 232 picture, and the seven paired subtitle masks matched exactly. This run reported zero Vulkan validation warnings or errors and ended normally after 508 present callbacks and 23,550,324 native dispatches with zero ordinary fallback steps. The 21:9 and 16:9 runs used software Vulkan at 1× and the original 486 MHz guest clock.
 
+## December 12 Ocelot temporal preview
+
+The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.
+
+The 32:9 FSR 3.1 audit presented three 1,024 × 896 composites through a 1,152 × 324 Vulkan swapchain on llvmpipe. The original display copy matched all 917,504 RGBA bytes at each paired guest tick. The compositor preserved seeded alpha and depth. The replayed HUD changed 21,108 color pixels in the health region and 25,943–25,944 in the equipped-item region. The composited RGB matched the alternate display copy byte for byte.
+
+After the first present, the effective horizontal projection scale changed from 0.375 to 0.366262 while the guest camera stayed stationary. Before the history correction, the next capture contained 194,209 motion samples of at least 0.1 input pixels. With the correction, the same frame reset FSR history and carried zero valid historical vectors. The following frame recorded 1,441 motion samples at or above that threshold.
+
+A separate Windows Play run restored a different fight checkpoint, accepted scripted steering and selected 35 FSR composites for successful presents. Each composite replayed 24 HUD draws. Play shut down normally after 54 present callbacks and 1,589,099 native dispatches. Both replays used the original 486 MHz guest clock and recorded zero Vulkan validation warnings or errors and zero ordinary fallback steps. [Armory renderer checks](GRAPHICS-INTEGRATION.md#ocelot-fight-coverage)
+
 ## Dev.501 Tower A with CPU contention
 
 The exact packaged runner restored the Disc 2 Tower A alarm checkpoint in eight 15-second offscreen runs. The runner used separate CPU and video threads, two logical processors on distinct i5-11400 cores, below-normal process priority and warm shader caches. Audio output was disabled. Each backend ran 1×, 4×, 4× and 1× in order. The host had concurrent desktop workloads, with total CPU utilization sampled at 89–96%. All runs used the original guest clock and shut down normally with zero interpreter fallback steps.
