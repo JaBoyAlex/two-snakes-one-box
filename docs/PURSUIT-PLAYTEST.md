@@ -1773,3 +1773,22 @@ The trial supervisor publishes the ready marker after reserving the new stream, 
 Over about 5.8 sampled wall seconds within the deliberate wait, the reference workers used 0.484 combined CPU seconds and the trial used 0.281. Neither recorded any 3D engine time during that interval. The delay occurred at different post-cutscene stream boundaries in the two runs. All runs used the 486 MHz guest clock, replayed all 6,071 input polls and shut down with native dispatch and zero ordinary interpreter fallback.
 
 The Windows readiness fixture checked that the replacement event wakes both readers, stays scoped to its stream, and yields to shutdown when both events are signaled. A worker rebuilt against that checked-in helper recovered a second delayed replacement after 10.268 seconds and submitted 161 more poses after the stream opened. It preserved all 3,038 originals in order, matched all 3,032 original picture checksums shared with the reference, and replayed all 6,071 input polls. It reached 85.15% original game speed in the post-cutscene sample. Sustained post-cutscene pacing remains open.
+
+#### Checking why pursuit capture retires under pressure
+
+Replaying the original frame timestamps from four hidden 165.003 Hz OpenGL pursuit runs reproduced all 67 logged speed-guard transitions. Each of the 33 pressure retirements followed two slow windows. Removing the excess time from the largest interval that exceeded the 40 ms presentation reserve still left all 66 triggering windows below 93% original speed. The guard stays in place for these sustained slowdowns.
+
+#### Scanning indexed vertex bounds without a per-index sentinel check
+
+A private recorder trial found the minimum and maximum in one scan for primitives of at least eight vertices. It returned the existing empty bounds for all-sentinel inputs and used the existing scan when valid indices and skip sentinels occurred together. A compiled fixture matched the existing bounds for 20,000 layouts with 8-bit and big-endian 16-bit indices, including unaligned data, zero vertices, mixed and all-sentinel inputs, and 65,535-vertex draws. A live audit compared at least 2,097,152 16-bit ranges against the existing implementation without a mismatch.
+
+The Windows trial used the same OpenGL producer executable, reserved cores, two Direct3D 11 feature-level 10.0 workers, and hidden 165.003 Hz compositor. The comparison spans 16.97 guest seconds in the cutscene and 9.99 guest seconds after the return.
+
+| Scan mode | Cutscene game speed | Cutscene submissions per wall second | Post-return game speed | Post-return extra renders |
+| --- | ---: | ---: | ---: | ---: |
+| Existing scan | 93.27% | 99.06 | 93.00% | 88 |
+| Trial scan | 89.88% | 99.43 | 90.08% | 0 |
+| Trial with bounds audit | 91.71% | 101.34 | 100.33% | 69 |
+| Existing scan repeat | 84.52% | 46.13 | 89.20% | 0 |
+
+The repeat missed the harness's cutscene extra-render target because its first capture opened after the return. All four runs retained their original frames at source ticks, completed all 6,071 input polls, and shut down with zero ordinary interpreter fallback. Windows loopback had no discontinuities, invalid timestamps or valid gaps over 2 ms. All 1,017 shared cutscene original picture checksums matched. The first control diverged later in gameplay. The candidate, audit and repeat control matched at all 600 sampled gameplay ticks and 773 later ticks. The two controls varied in performance and image checksums. The scan stays private while a repeatable pacing improvement remains unverified.

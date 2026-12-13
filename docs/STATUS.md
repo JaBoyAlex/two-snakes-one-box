@@ -2358,4 +2358,8 @@ After recording retired in the follow-up 165.003 Hz replay, both pose workers to
 
 The preview readiness helper now supports a signal that wakes both pose workers when the supervisor prepares a replacement stream. In a private delay test, the old timeout caused both workers to exit before the replacement became ready. The event-based trial resumed both workers after 10.285 seconds and submitted 157 additional scene renders from that point forward. The original gameplay clock and input replay held through both runs. Sustained high refresh and physical older hardware still need broader validation. [Delayed-stream measurements](PURSUIT-PLAYTEST.md#resuming-poses-after-a-delayed-stream-replacement)
 
+Four hidden OpenGL replays reproduced 67 speed-guard decisions from original frame timestamps. All 66 timing windows that triggered a pressure retirement stayed below 93% game speed even after removing their largest qualifying stall. The existing guard stays active. [Pressure measurements](PURSUIT-PLAYTEST.md#checking-why-pursuit-capture-retires-under-pressure)
+
+A private indexed-vertex scan matched an independent fixture and at least 2.09 million live bounds checks. The normal trial reached 90.08% original game speed with zero extra renders in the post-cutscene sample. The two controls reached 89.20–93.00% and submitted 0–88 extras in that sample. The scan stays private. Sustained post-cutscene pacing and physical older hardware remain open. [Scan measurements](PURSUIT-PLAYTEST.md#scanning-indexed-vertex-bounds-without-a-per-index-sentinel-check)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
