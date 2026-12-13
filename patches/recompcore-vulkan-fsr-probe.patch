@@ -821,7 +821,7 @@ diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/EpisodeGuard.inc
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,325 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace Episode
@@ -887,8 +887,10 @@ new file mode 100644
 +{
 +  const std::string_view name(room.data(), room.size());
 +  // The first Sniper Wolf fight starts with the jammed radar's standard overlay blend.
-+  if (name == "area06b" || name == "area08a" || name == "area12b" || name == "area15a" ||
-+      name == "area17a" || name == "area19a" || name == "area23a" || name == "area25a")
++  // Mantis's blackout uses a different blend and stays on the original path.
++  if (name == "area06b" || name == "area08a" || name == "area12b" || name == "area13a" ||
++      name == "area15a" || name == "area17a" || name == "area19a" || name == "area23a" ||
++      name == "area25a")
 +    return 0x0004ad;
 +  if (name == "area26a" || name == "area27b")
 +    return 0x00310e;
@@ -2336,7 +2338,7 @@ new file mode 100644
 index 0000000..6759b98
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,538 @@
+@@ -0,0 +1,548 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2804,6 +2806,16 @@ index 0000000..6759b98
 +    if (probe.mirror_scene && !probe.invalidated)
 +    {
 +      auto* scene = JitterScene::active.get();
++      const auto& room = Episode::admission.start_room;
++      // Mantis builds textures in an unjittered orthographic region beside the scene.
++      if (scene && scene->feedback.empty() && !probe.boundary && !copy.clear && !copy.half_scale &&
++          std::string_view(room.data(), room.size()) == "area13a" &&
++          xfmem.projection.type == ProjectionType::Orthographic &&
++          bpmem.scissorTL.hex == 0x356156 && bpmem.scissorBR.hex == 0x395195 &&
++          static_cast<int>(bpmem.copyTexSrcXY.x) == native.right &&
++          static_cast<int>(bpmem.copyTexSrcXY.y) == native.top &&
++          bpmem.copyTexSrcWH.x == 63 && bpmem.copyTexSrcWH.y == 63)
++        return;
 +      const auto format = copy.tp_realFormat();
 +      const bool feedback = scene && !probe.boundary && !copy.clear && !copy.half_scale &&
 +                            bpmem.copyTexSrcXY.x == 0 &&

@@ -1635,6 +1635,22 @@ Packaged Windows Play used the saved preview choices on an RTX 3060 Ti with driv
 
 The two Tank runs captured the final 10-bit SDR swapchain from the same successfully presented XFB 16,036 at guest tick 36,899,781,745. The Ninja hardware runs were verified through the frames selected for successful Vulkan presents and the gameplay captures. All four used the original 486 MHz guest clock setting and shut down after 65–76 present callbacks. Each reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
 
+### Psycho Mantis temporal preview
+
+A 32:9 software Vulkan draw trace sampled 44 frames after restoring the Disc 1 Psycho Mantis checkpoint in `area13a`. The first 12 used the encounter's blackout overlay. Each original display copy had 561 nonblack pixels in the label near the upper-right corner. The remaining 32 frames used the standard full-viewport HUD boundary. A separate Commander Room checkpoint used that standard boundary in all 44 sampled frames. The preview recognizes the standard HUD in this room and leaves the blackout on the original rendering path.
+
+The room also makes non-clearing 64 × 64 texture copies from an orthographic workspace beside the displayed image. The original auxiliary-scene guard rejected these copies. The preview now keeps the measured workspace copy on the guest's texture path while retaining the isolated scene. The exception checks the room, projection, scissor, copy rectangle, and presence of prior mirrored feedback.
+
+In the 32:9 llvmpipe audit, all 12 blackout frames reached successful Vulkan presents and matched their original 512 × 448 display copies byte for byte at the same guest ticks. The next three frames presented FSR 3.1 composites at 1,024 × 896. Their original display copies also matched all 917,504 RGBA bytes. The HUD pass preserved the seeded alpha and depth, and its final RGB matched the selected display copy. The first composite reset history and had zero valid historical vectors. The following two stationary frames had 229,226 and 229,124 valid vectors.
+
+A separate 1,152 × 324 steering replay presented three composites. The first reset history. In the next two frames, 229,180 and 229,185 valid vectors moved by at least 0.1 input pixel. The motion samples were finite. The replay reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
+
+Windows Play with FSR 3.1 saved in the launcher profile presented 34 composites at 756 × 324 on llvmpipe, with 21 mirrored HUD draws each. F2 moved the primary mapping to port 4 and back to port 1. The guest sampled two distinct digital input transitions on port 4 while FSR composites were reaching presentation. The replay completed 65 present callbacks at the original 486 MHz guest clock. The audit and Play reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The audit reported zero self-modifying-code verification mismatches and Play reported one.
+
+A second saved-profile Windows Play replay used the Commander Room checkpoint at 1,152 × 324. It presented 29 FSR 3.1 composites with 15 mirrored HUD draws each and completed 41 present callbacks at 486 MHz. It reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
+
+The Mantis RTX replay yielded to the stability worker's presentation test. DLSS Super Resolution and DLAA still need hardware replay coverage in this encounter.
+
 ## Disc 2 temporal preview
 
 The original Windows FSR preview fell back to the original framebuffer throughout the sampled Tower A and pursuit checkpoints on Disc 2. The replay observed zero radar-boundary draws in 69 copies in area17a and 64 in area27b. Diagnostic draw traces located the first HUD draw after world geometry in 18 Tower A and 15 pursuit frames. The two HUDs start with different blend states. The optional renderer now uses the measured first HUD draw for each room.
