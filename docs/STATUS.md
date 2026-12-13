@@ -1227,6 +1227,12 @@ The rebuilt runner regenerated the PNG and changed 787 pixels in the visible foo
 
 With texture preloading enabled, the same fixture reproduced all three transitions and the same footer mask counts. That run reached 203 presents and 23,133,006 native dispatches at the original clock with zero ordinary interpreter fallback steps.
 
+### Dolphin Dynamic Input Textures ZIP import
+
+The previous Windows pack importer rejected a ZIP containing a wrapped Dolphin Dynamic Input Textures pack with exit code 21. The new **--import-input-texture-pack** option installed the same synthetic pack through both the ZIP picker and an explicit command line. The picker accepted the accented filename and returned 26 when cancelled without installing a pack. Import preserved the source PNGs byte for byte, registered the pack for GGSEA4, and left texture generation to the game. Each ZIP gets a separate generated texture folder so an import can coexist with existing packs. [Texture pack installation](BUILDING.md#local-mods-and-texture-packs)
+
+Packaged Windows Play loaded the import with texture preloading enabled. F3 changed 819 RGB pixels in the Codec footer after switching to WASD and mouse. Assigning Q to GameCube B changed another 603 pixels confined to that button's region. Restoring Classic reproduced the initial generated PNG byte for byte. Every screen pixel returned to within one RGB level per channel of its initial value. The llvmpipe Vulkan run reached 187 presents and 22,121,522 native dispatches at the original 486 MHz clock. It shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. This replay used synthetic Dolphin-format textures and a keyboard profile.
+
 ## December 12 opening and Briefing framing
 
 Fresh Disc 1 boots played the opening through its natural return to the title. The 16:9 and 21:9 replays used RTX 3060 Ti Vulkan and captured 49 distinct opening pictures per run. The 32:9 replay used llvmpipe and captured 58. The first two credit samples and the returned title measured 422 × 324 in all three runs. The other samples filled their respective 576 × 324, 756 × 324 and 1,152 × 324 windows. The sampled opening-to-title intervals spanned 242.58–242.89 guest seconds. All three runs used native dispatch and recorded zero ordinary fallback steps.

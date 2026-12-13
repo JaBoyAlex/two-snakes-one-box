@@ -47,19 +47,26 @@ def validate_member(entry, parts):
         raise TexturePackError('The texture pack contains a symbolic link.')
 
 
-def registered_roots(archive):
+def registered_roots(archive, *, allow_direct_markers=False):
     roots = {}
     for entry in archive.infolist():
         parts = entry.orig_filename.split('/')
-        if entry.is_dir() or len(parts) < 2 or parts[-2].casefold() != 'gameids':
+        if entry.is_dir():
             continue
         marker = re.fullmatch(r'([A-Z0-9]{3}|[A-Z0-9]{6})\.TXT', parts[-1].upper())
         if marker is None:
             continue
-        region = REGION_FREE_ID if marker[1] == 'ALL' else marker[1]
+        identifier = marker[1]
+        if len(parts) >= 2 and parts[-2].casefold() == 'gameids':
+            parents = parts[:-2]
+        elif allow_direct_markers and (identifier == 'ALL' or identifier.startswith(REGION_FREE_ID)):
+            parents = parts[:-1]
+        else:
+            continue
+        region = REGION_FREE_ID if identifier == 'ALL' else identifier
         if region in {GAME_ID, REGION_FREE_ID}:
             validate_member(entry, parts)
-        root = tuple(part.casefold() for part in parts[:-2])
+        root = tuple(part.casefold() for part in parents)
         if roots.get(root) not in {GAME_ID, REGION_FREE_ID} or region == GAME_ID:
             roots[root] = region
     return roots

@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from discs import DiscError, inspect_iso, validate_pair
 import discord_presence
 import dolphin_graphics_mod
+import dolphin_input_texture_pack
 import dolphin_texture_pack
 import performance_report
 from rel_image import link_rel_image
@@ -696,6 +697,8 @@ def main():
                         help='Open the Windows folder for local textures, mods and game settings')
     action.add_argument('--import-texture-pack', nargs='?', const='', metavar='ZIP',
                         help='Import a Dolphin texture ZIP for the selected installation')
+    action.add_argument('--import-input-texture-pack', nargs='?', const='', metavar='ZIP',
+                        help='Import a Dolphin Dynamic Input Textures ZIP for the selected installation')
     action.add_argument('--import-graphics-mod', nargs='?', const='', metavar='ZIP',
                         help='Import a Dolphin graphics mod ZIP for the selected installation')
     parser.add_argument('--discord-application-id', metavar='ID')
@@ -713,8 +716,15 @@ def main():
     parser.add_argument('--gui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     configuring_presence = args.discord_application_id is not None or args.discord_presence is not None
-    graphics_mod = args.import_graphics_mod is not None
-    content = args.import_graphics_mod if graphics_mod else args.import_texture_pack
+    import_options = (
+        (args.import_graphics_mod, 'graphics mod', 'Dolphin graphics mods',
+         lambda pack, user: dolphin_graphics_mod.install(pack, user, atomic_json)),
+        (args.import_input_texture_pack, 'input texture pack', 'Dolphin texture packs',
+         dolphin_input_texture_pack.install),
+        (args.import_texture_pack, 'texture pack', 'Dolphin texture packs', dolphin_texture_pack.install),
+    )
+    content, kind, setting, install_content = next(
+        (option for option in import_options if option[0] is not None), import_options[-1])
     player_action = args.settings or args.user_content or content is not None
     if (configuring_presence or player_action) and (args.prepare or args.inspect):
         parser.error('Use player settings separately from disc setup and inspection')
@@ -734,19 +744,14 @@ def main():
                                    enabled=None if args.discord_presence is None else args.discord_presence == 'on')
                 return 0
             if content is not None:
-                kind = 'graphics mod' if graphics_mod else 'texture pack'
                 if content:
                     pack = Path(content)
                 elif os.name == 'nt':
                     pack = pick_file(f'Select a Dolphin {kind}', f'Dolphin {kind} ZIPs\0*.zip\0\0')
                 else:
-                    option = '--import-graphics-mod' if graphics_mod else '--import-texture-pack'
-                    raise SetupError(f'Pass a ZIP path to {option}.')
+                    raise SetupError(f"Pass a ZIP path to --import-{kind.replace(' ', '-')}.")
                 try:
-                    if graphics_mod:
-                        name, destination = dolphin_graphics_mod.install(pack, data / 'user', atomic_json)
-                    else:
-                        name, destination = dolphin_texture_pack.install(pack, data / 'user')
+                    name, destination = install_content(pack, data / 'user')
                 except (OSError, dolphin_graphics_mod.GraphicsModError,
                         dolphin_texture_pack.TexturePackError) as exc:
                     raise SetupError(str(exc)) from exc
@@ -754,7 +759,6 @@ def main():
                 print(message, flush=True)
                 if not content:
                     import ctypes
-                    setting = 'Dolphin graphics mods' if graphics_mod else 'Dolphin texture packs'
                     message += f'\n\nEnable {setting} in the profile to use it.'
                     ctypes.windll.user32.MessageBoxW(None, message, 'Twin Snakes Recomp', 0x40)
                 return 0

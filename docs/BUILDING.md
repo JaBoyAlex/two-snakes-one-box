@@ -252,6 +252,7 @@ Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnake
 | Format | Location | RecompLauncher setting |
 | --- | --- | --- |
 | Dolphin replacement PNG or DDS textures | Load/Textures/GGSEA4 | **Dolphin texture packs** |
+| Dolphin Dynamic Input Textures | Load/DynamicInputTextures/GGSEA4 | **Dolphin texture packs** |
 | Dolphin graphics mods | Load/GraphicMods/GGSEA4. Copy the enabled profile to Config/GraphicMods/GGSEA4.json | **Dolphin graphics mods** |
 | Dolphin Gecko and Action Replay codes | GameSettings/GGSEA4.ini with the corresponding enabled sections | **Dolphin Gecko and Action Replay codes** |
 | ModernGekko native code mods | Mods. Use ModernGekko packages with the .mgm extension | **ModernGekko code mods** |
@@ -261,6 +262,8 @@ Run **TwinSnakes.exe --import-texture-pack** to open the file picker, or pass th
 A loose ZIP can also use a named Dolphin pack folder with a **gameids/GGSEA4.txt**, **gameids/GGS.txt**, or **gameids/all.txt** marker. Keep the marker next to the pack's texture directories inside the ZIP. The importer registers matching shared textures for the supported USA game profile. [Dolphin marker discovery](https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/VideoCommon/HiresTextures.cpp)
 
 For block-compressed DDS replacements, the top mip level needs a width and height that are multiples of four.
+
+Run **TwinSnakes.exe --import-input-texture-pack** to pick a Dolphin Dynamic Input Textures ZIP, or pass the ZIP path after the option. Use **--data PATH** to select a RecompLauncher installation. The ZIP can contain a **GGSEA4**, **GGS**, or marker-registered pack folder, including one under **Load/DynamicInputTextures**. Enable **Dolphin texture packs** in the profile. The game generates textures for the current bindings and refreshes them when you save changes through **F3**. To remove the pack, close the game, then move `Dolphin - <pack name>` out of **user/Load/DynamicInputTextures** and `#Generated DIT - <pack name>` out of **user/Load/Textures**. [Dolphin Dynamic Input Textures format](https://github.com/dolphin-emu/dolphin/blob/master/docs/DynamicInputTextures.md)
 
 Run **TwinSnakes.exe --import-graphics-mod** to open the ZIP picker, or pass the ZIP path after the option. Include **--data PATH** to target a RecompLauncher installation. The ZIP can contain a standalone **metadata.json**, a **GGSEA4** or **GGS** folder under **Load/GraphicMods**, or a named pack with a matching **gameids** marker. The importer keeps the pack's asset paths and adds enabled entries to **Config/GraphicMods/GGSEA4.json** after the existing entries. Importing the same ZIP again keeps those entries and their settings. Turn on **Dolphin graphics mods** in the profile to load the pack during Play.
 

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import discord_presence
 import dolphin_graphics_mod
+import dolphin_input_texture_pack
 import dolphin_texture_pack
 import twin_snakes
 
@@ -462,6 +464,112 @@ class DolphinTexturePackTests(unittest.TestCase):
             self.assertEqual(list((user / 'Load').iterdir()), [user / 'Load/Textures'])
             self.assertFalse(list((user / 'Load/Textures').iterdir()))
             self.assertTrue(dolphin_texture_pack.install(source, user)[1].is_dir())
+
+
+class DolphinInputTexturePackTests(unittest.TestCase):
+    PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a57sAAAAASUVORK5CYII=')
+    OUTPUT = 'tex1_1x1_1234_$_8.png'
+
+    def configuration(self):
+        return {
+            'specification': 1,
+            'generated_folder_name': 'GGSEA4_Generated',
+            'default_host_controls': {'': {'X': 'buttons/X.png'}},
+            'output_textures': {
+                self.OUTPUT: {
+                    'image': 'template.png',
+                    'emulated_controls': {'GCPad1': {'Buttons/A': [[0, 0, 1, 1]]}},
+                },
+            },
+        }
+
+    def write_source(self, archive, prefix, config):
+        archive.writestr(f'{prefix}/controls.json', json.dumps(config))
+        archive.writestr(f'{prefix}/template.png', self.PNG)
+        archive.writestr(f'{prefix}/buttons/X.png', self.PNG)
+
+    def test_usa_configuration_and_images_are_staged_for_the_dynamic_loader(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Repères dynamiques.zip'
+            user = Path(folder) / 'user'
+            config = self.configuration()
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                self.write_source(archive, 'Load/DynamicInputTextures/GGSEA4', config)
+                archive.writestr('Load/DynamicInputTextures/GGSPA4/controls.json', 'PAL only')
+                archive.writestr('Load/DynamicInputTextures/GGS/controls.json', 'region free fallback')
+                archive.writestr('Load/Textures/GGSEA4/metadata.json', '{}')
+                archive.writestr('Load/Textures/GGSEA4/unrelated.png', self.PNG)
+
+            name, destination = dolphin_input_texture_pack.install(source, user)
+
+            self.assertEqual(name, 'Repères dynamiques')
+            self.assertEqual(destination, user / 'Load/DynamicInputTextures/Dolphin - repères dynamiques')
+            self.assertEqual((destination / 'buttons/X.png').read_bytes(), self.PNG)
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+            config['generated_folder_name'] = '#Generated DIT - repères dynamiques'
+            self.assertEqual(json.loads((destination / 'controls.json').read_text(encoding='utf-8')), config)
+            self.assertFalse((user / 'Load/Textures').exists())
+
+    def test_accepts_a_direct_region_free_marker_and_excludes_another_games_pack(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('Controller artwork/GGS.txt', '')
+                self.write_source(archive, 'Controller artwork', self.configuration())
+                archive.writestr('Controller artwork/PAL/gameids/GGSPA4.txt', '')
+                archive.writestr('Controller artwork/PAL/template.png', b'other region')
+
+            _, destination = dolphin_input_texture_pack.install(source, Path(folder) / 'user')
+
+            self.assertFalse((destination / 'PAL').exists())
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+
+    def test_rejects_missing_images_and_invalid_regions_without_publishing(self):
+        for failure, message in (
+            ('image', 'Missing or invalid PNG'),
+            ('region', 'outside its template PNG'),
+            ('output', 'Invalid generated texture filename'),
+        ):
+            with self.subTest(failure=failure), TemporaryDirectory() as folder:
+                source = Path(folder) / 'Controls.zip'
+                user = Path(folder) / 'user'
+                config = self.configuration()
+                texture = config['output_textures'][self.OUTPUT]
+                if failure == 'image':
+                    texture['image'] = 'missing.png'
+                elif failure == 'region':
+                    texture['emulated_controls']['GCPad1']['Buttons/A'] = [[0, 0, 2, 1]]
+                else:
+                    del config['output_textures'][self.OUTPUT]
+                    config['output_textures']['subfolder/texture.png'] = texture
+                with ZipFile(source, 'w') as archive:
+                    self.write_source(archive, 'GGSEA4', config)
+
+                with self.assertRaisesRegex(dolphin_input_texture_pack.TexturePackError, message):
+                    dolphin_input_texture_pack.install(source, user)
+
+                load = user / 'Load'
+                self.assertFalse((load / 'DynamicInputTextures').exists())
+                self.assertFalse((load / 'Textures').exists())
+                self.assertEqual(list(load.iterdir()), [])
+
+    def test_reimport_preserves_an_existing_pack_and_its_generated_textures(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            user = Path(folder) / 'user'
+            with ZipFile(source, 'w') as archive:
+                self.write_source(archive, 'GGSEA4', self.configuration())
+            _, destination = dolphin_input_texture_pack.install(source, user)
+            original_json = (destination / 'controls.json').read_bytes()
+            generated = user / 'Load/Textures/#Generated DIT - controls' / self.OUTPUT
+            generated.parent.mkdir(parents=True)
+            generated.write_bytes(self.PNG)
+
+            with self.assertRaisesRegex(dolphin_input_texture_pack.TexturePackError, 'already installed'):
+                dolphin_input_texture_pack.install(source, user)
+
+            self.assertEqual(generated.read_bytes(), self.PNG)
+            self.assertEqual((destination / 'controls.json').read_bytes(), original_json)
 
 
 if __name__ == '__main__':
