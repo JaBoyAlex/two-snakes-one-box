@@ -296,6 +296,26 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
             with self.subTest(limit=limit):
                 self.check_ending_draw_pause(limit, expected_success)
 
+    def test_longest_draw_pause_keeps_guest_and_cpu_progress_from_the_same_samples(self):
+        samples = [
+            {'seconds_since_boot': 3.0, 'new_xfb_count': 10, 'guest_ticks': 120,
+             'host_clock_us': 3_000_000, 'process_cpu_seconds': 2.0},
+            {'seconds_since_boot': 4.25, 'new_xfb_count': 10, 'guest_ticks': 120,
+             'host_clock_us': 4_250_000, 'process_cpu_seconds': 2.046875},
+            {'seconds_since_boot': 4.5, 'new_xfb_count': 11, 'guest_ticks': 130,
+             'host_clock_us': 4_500_000, 'process_cpu_seconds': 2.12},
+            {'seconds_since_boot': 5.0, 'new_xfb_count': 11, 'guest_ticks': 150,
+             'host_clock_us': 5_000_000, 'process_cpu_seconds': 2.35},
+        ]
+        self.assertEqual(benchmark_boot.summarize_counter_pauses(samples, 'new_xfb_count'), {
+            'longest_seconds': 1.25, 'ending_seconds': 0.5,
+            'longest_span': {
+                'guest_ticks_advanced': 0,
+                'process_cpu_seconds': 0.046875,
+                'host_clock_us': {'start': 3_000_000, 'end': 4_250_000},
+            },
+        })
+
     def check_ending_draw_pause(self, limit, expected_success):
         with TemporaryDirectory() as directory:
             work = Path(directory)

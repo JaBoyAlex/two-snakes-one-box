@@ -2051,4 +2051,21 @@ After a deliberate byte change to the disposable Disc 2 cache, the packaged Play
 
 After repair, the same package booted Disc 1 on Direct3D 11 and Disc 2 on OpenGL. The two offscreen Play checks produced 131 and 127 new framebuffers, respectively. Both ran at the original 486 MHz guest clock and shut down with native dispatch and zero ordinary interpreter fallback. These checks used isolated profile directories on the existing Windows account. The clean-account launcher UI, current-build Big Picture flow, physical controller reconnect and older-hardware checks remain open. [Release gates](ROADMAP.md)
 
+### Dev.514 timing under a two-core limit
+
+Eight windowed replays compared the exact dev.514 runner with a private relink that skips the already-empty vertex flush call during transform transfers. The trial kept the existing flush for pending draws. Both builds used the native module built by Easy Setup, Cubeb audio and one logical processor on each of two i5-11400 cores. Other Windows graphics QA overlapped the runs.
+
+| Checkpoint | Common guest interval | Original speed, control | Original speed, trial | CPU time change in the two run orders |
+| --- | ---: | ---: | ---: | ---: |
+| Ocelot introduction, 1× Direct3D 11 | 10.29 s | 69.73–73.45% | 70.66–93.11% | +5.08%, −1.78% |
+| Tower A alarm, 3× OpenGL | 10.78 s | 73.20–96.27% | 87.25–98.77% | +2.51%, −7.85% |
+
+The four pairs matched between 9.69 and 13.27 seconds of aligned DSP audio byte for byte. All replays shut down at the original 486 MHz guest clock with native dispatch and zero ordinary interpreter fallback. The CPU change reversed by run order in both scenes, so the flush change stays private.
+
+The slow OpenGL control recorded a 2,014.80 ms render interval and a 1,636.05 ms vertical blank interval. Across the 1.364-second sampled span with no new framebuffer, the guest advanced one video field and the process used 46.875 ms of CPU time. The benchmark now includes guest progress, process CPU time and the associated host timestamps for its longest sampled counter pauses. These counters leave precise attribution to a renderer wait or host scheduling open.
+
+A direct Ocelot comparison used the verified dev.513 and dev.514 archive executables in opposite orders. Across 9.48 common guest seconds, dev.513 sustained 72.56–93.20% of original speed and dev.514 sustained 64.72–72.78%. Both delivered about 59.9 new framebuffers per guest second. The two pairs matched at least 8.65 aligned seconds of DSP audio byte for byte. Windows reported about 52–70% total CPU use across the runs, and both builds lost speed under the imposed limit. A comparison without concurrent graphics QA is needed to measure the effect of the version change.
+
+One further pair let Windows use its normal processor allocation. Over 14.43 common guest seconds, dev.514 held 100.20% of original speed and dev.513 held 95.82%. The maximum vertical blank intervals were 29.13 and 44.73 ms, respectively. The aligned DSP audio matched byte for byte for 13.67 seconds, and both runs shut down normally with zero ordinary interpreter fallback. This pair verifies original speed for dev.514 in this checkpoint on the local PC. The relative performance of the two builds still needs an opposite-order repeat under comparable host load.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

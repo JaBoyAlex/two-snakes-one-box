@@ -78,12 +78,32 @@ def summarize_counter_pauses(samples, counter):
     last_change = samples[0]
     longest = 0
     tail = 0
+    longest_span = None
     for sample in samples[1:]:
         if sample[counter] != last_change[counter]:
             last_change = sample
         tail = sample['seconds_since_boot'] - last_change['seconds_since_boot']
-        longest = max(longest, tail)
-    return {'longest_seconds': round(longest, 2), 'ending_seconds': round(tail, 2)}
+        if tail > longest:
+            longest = tail
+            longest_span = last_change, sample
+
+    summary = {'longest_seconds': round(longest, 2), 'ending_seconds': round(tail, 2)}
+    if longest_span is None:
+        return summary
+
+    start, end = longest_span
+    progress = {}
+    start_ticks, end_ticks = start.get('guest_ticks'), end.get('guest_ticks')
+    if start_ticks is not None and end_ticks is not None and end_ticks >= start_ticks:
+        progress['guest_ticks_advanced'] = end_ticks - start_ticks
+    start_cpu, end_cpu = start.get('process_cpu_seconds'), end.get('process_cpu_seconds')
+    if start_cpu is not None and end_cpu is not None and end_cpu >= start_cpu:
+        progress['process_cpu_seconds'] = round(end_cpu - start_cpu, 6)
+    if progress:
+        if 'host_clock_us' in start and 'host_clock_us' in end:
+            progress['host_clock_us'] = {'start': start['host_clock_us'], 'end': end['host_clock_us']}
+        summary['longest_span'] = progress
+    return summary
 
 
 def filetime_ticks(value):
