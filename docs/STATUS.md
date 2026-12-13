@@ -2082,4 +2082,20 @@ A direct Ocelot comparison used the verified dev.513 and dev.514 archive executa
 
 One further pair let Windows use its normal processor allocation. Over 14.43 common guest seconds, dev.514 held 100.20% of original speed and dev.513 held 95.82%. The maximum vertical blank intervals were 29.13 and 44.73 ms, respectively. The aligned DSP audio matched byte for byte for 13.67 seconds, and both runs shut down normally with zero ordinary interpreter fallback. This pair verifies original speed for dev.514 in this checkpoint on the local PC. The relative performance of the two builds still needs an opposite-order repeat under comparable host load.
 
+### Combined Windows pause map verification
+
+The Windows runtime built from merge `0ebde35` verified 40 pinned checkouts and 155 patched files. The pause-map framing fix is included alongside the framebuffer readback recovery and indexed transform changes. The tests used the verified dev.514 launcher with a private runtime override and the existing native module from Easy Setup.
+
+| Checkpoint and backend | Display aspect | Pause map border | Exit footer | Visible map marker |
+| --- | --- | ---: | ---: | ---: |
+| Heliport, Vulkan | Original / 21:9 | 346 / 347 px | 179 / 179 px | 73 / 72 px |
+| Tower A, Direct3D 11 | Original / 32:9 | 346 / 350 px | 177 / 178 px | 45 / 45 px |
+| Tower A, OpenGL | 32:9 | 350 px | 178 px | 45 px |
+
+In the dev.514 Direct3D 11 control at 32:9, the Tower A border was 946 pixels wide and the footer was 486. All six windowed replays used Start + B to open and close the map. At 1× internal resolution, the measured border lines covered all 257 sampled rows, and their masks cleared after resuming. The marker width was measured while the marker was visible in its blink cycle. All six replays shut down normally at the original 486 MHz guest clock with native dispatch, zero ordinary interpreter fallback and zero self-modifying-code verification mismatches.
+
+Eight further windowed replays compared the combined runner and the dev.514 archive in opposite orders with Cubeb and the normal Windows processor allocation. The combined runner sustained 88.62–100.49% of original speed at 1× Direct3D 11 in the Ocelot introduction and 98.14–99.58% at 3× OpenGL in Tower A. Dev.514 sustained 92.92–101.16% and 100.33–100.36%, respectively. The longest vertical blank intervals with the combined runner were 42.01 ms in Ocelot and 49.55 ms in Tower A. Host CPU use varied between runs, and the OpenGL CPU cost moved in opposite directions between the two orders.
+
+All four timing pairs matched between 9.78 and 11.25 seconds of aligned guest DSP audio byte for byte. The Windows loopback samples recorded zero discontinuities or invalid timestamps. All eight replays shut down normally at the original 486 MHz guest clock with native dispatch and zero ordinary interpreter fallback.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
