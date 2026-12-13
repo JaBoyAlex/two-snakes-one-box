@@ -2268,6 +2268,27 @@ The early return is included in the source. Six Play replays compared it with th
 
 The pairs held 56.06–59.94 new framebuffers per guest second and matched 7.73–10.13 seconds of aligned DSP audio byte for byte. All six exited normally with native dispatch and zero ordinary interpreter fallback. Ocelot's longest measured VBlank intervals varied from 45.73 to 828.30 ms across both builds, and host CPU use differed between runs. The early return reduced measured CPU cost in each pair. Full-speed Ocelot under the two-core limit remains unresolved.
 
+### NVIDIA driver work during the two-core Ocelot freeze
+
+The latest transform build replayed the same Disc 1 checkpoint at 1× with a warm shader cache and one logical processor on each of two i5-11400 cores. An external sampler read Windows thread CPU counters without suspending the game. All three replays kept the 486 MHz guest clock, dispatched native code and shut down with zero ordinary interpreter fallback.
+
+| Backend and Windows priority | Original game speed | Longest sampled hold without a new framebuffer |
+| --- | ---: | ---: |
+| Direct3D 11, normal | 81.02% | Advanced at every quarter-second sample |
+| Direct3D 11, below normal | 62.07% | 3.78 s |
+| Vulkan, below normal | 100.90% | Advanced at every quarter-second sample |
+
+During 3.72 overlapping seconds of the Direct3D freeze, threads whose entry points were in the NVIDIA user-mode driver accounted for about 7.06 CPU seconds. The sampler attributed 7.24 CPU seconds across all tracked threads. The emulation thread used 0.02 CPU seconds, and the guest clock stayed at one tick. A separate stack capture located the video thread in the NVIDIA driver during an embedded framebuffer copy and usually found the emulation thread waiting for the graphics FIFO in `CoreTimingManager::Idle`. Some stack acquisitions took seconds, so the thread-counter replay supplies the duration and CPU measurements. The Vulkan and Direct3D below-normal runs matched 6.71 aligned seconds of DSP output byte for byte. The result applies to the local RTX 3060 Ti and leaves the specific driver operation and behavior on older hardware open.
+
+A diagnostic runner tested Direct3D 11 exclusive ubershaders against the default hybrid mode in both orders. The replays used the same two cores, below-normal priority, shader-cache seed and checkpoint. The saved graphics settings confirmed which mode was active in each run.
+
+| Order | Hybrid game speed / longest hold | Exclusive game speed / longest hold |
+| --- | ---: | ---: |
+| Hybrid first | 76.79% / 3.28 s | 70.67% / 1.76 s |
+| Exclusive first | 73.80% / 3.78 s | 54.99% / 4.03 s |
+
+Threads started by the NVIDIA driver dominated CPU use during the holds in both shader modes. Both pairs matched their aligned DSP audio byte for byte over 9.89 and 7.49 seconds respectively, and all four exited normally with zero ordinary interpreter fallback. Hybrid remains the Direct3D default. The Vulkan run establishes a full-speed reference for the same constrained checkpoint on this adapter.
+
 ### CPU scheduling and the 165 Hz pursuit preview
 
 In the private high-refresh preview, reserving three physical cores for the game advanced cutscene throughput in both test orders, while post-cutscene delivery varied. Two runs that kept recording during sustained pressure slowed to 71.72–89.27% of original speed after the cutscene. The existing retirement policy held 99.81% in the intervening control. A guarded run with that policy and reserved cores reached 67.93 distinct picture changes per second on the physical 165 Hz display at 92.92% original game speed. The monitor captured all 76 supplemental renders, each distinct from both neighboring originals. The largest sampled source delay remained upstream of the framebuffer fetch. [Pursuit pacing measurements](PURSUIT-PLAYTEST.md#reserving-cpu-cores-for-the-game-at-165-hz)
