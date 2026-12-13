@@ -1365,16 +1365,15 @@ Each mode reset history on its first accepted capture after closing and again on
 
 ### Uninterrupted Dock-to-Heliport temporal playback
 
-Windows Play restored one Dock checkpoint per mode on the RTX 3060 Ti, then replayed 4,049 controller fields at the original 486 MHz guest clock. The elevator cinematic, the entry into Heliport and the later cinematic began at identical guest ticks across the completed runs.
+Windows Play restored one Dock checkpoint per mode on the RTX 3060 Ti, then replayed 4,049 controller fields at the original 486 MHz guest clock. FSR and DLSS reached the elevator cinematic, Heliport and the later cinematic at identical guest ticks. Each of those stage changes occurred about three guest fields later in the DLAA run.
 
 | Mode | Swapchain | Dock composites | Original framebuffers presented during the elevator cinematic | Heliport composites | Present callbacks |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | FSR 3.1 | 1,152 × 324 | 368 | 1,016 | 82 | 3,141 |
 | DLSS Super Resolution, Performance K | 756 × 324 | 368 | 1,016 | 82 | 3,146 |
+| DLAA | 1,152 × 324 | 371 | 1,017 | 82 | 3,149 |
 
-The elevator interval lasted 29.76 guest seconds. Each mode issued zero temporal dispatches through that interval and the sampled portion of the later cinematic. The first accepted Heliport capture reset history and reached a successful present. Both gameplay composites that coincided with detected camera cuts reset history in each mode. Windows Play shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors in both replays.
-
-The 1,152 × 324 DLAA run presented 371 native-resolution composites in the Dock and kept the original framebuffer through the elevator cinematic. The run reached the Heliport stage before yielding the RTX to stability testing. DLAA still needs to complete the return to composited gameplay on this route.
+The elevator interval lasted 29.76 guest seconds. Each mode issued zero temporal dispatches through that interval and the sampled portion of the later cinematic. The first accepted Heliport capture reset history and reached a successful present. Both gameplay composites that coincided with detected camera cuts reset history in each mode. Windows Play shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors in all three replays.
 
 ### Vulkan GPU frame trace
 
@@ -1400,6 +1399,10 @@ The spans include scene and HUD work, presentation draws and waits within the gr
 The experimental Vulkan probe can capture the final swapchain image at an exact guest tick. It records the copy before presenting and saves the PNG after the submission fence completes. The original screenshot command continues to sample the guest framebuffer. [Capture instructions](BUILDING.md#optional-vulkan-backbuffer-capture)
 
 Native output, FXAA and FSR 3.1 captured the same Heliport frame at guest tick 148,605,477,184 through Windows Play on llvmpipe. All three produced a 756 × 324 RGB PNG and matched the captured XFB to a successful Vulkan present. The FXAA output changed 167,431 of 244,944 pixels relative to native output. Across the 7,369 horizontal and vertical neighbors with a native luma difference of at least 32 levels, the mean difference fell from 47.50 to 36.41 levels with FXAA. FSR selected a 1,024 × 896 HUD composite for its captured frame. All three runs reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+
+After adding packed 10-bit capture, an 8-bit llvmpipe FSR repeat at the same tick matched 244,937 of the 244,944 pixels from the earlier capture. The seven differing pixels changed by at most one level per RGB channel.
+
+The RTX 3060 Ti selected a packed 10-bit SDR swapchain. Windows Play captured the same Heliport XFB at guest tick 148,605,477,184 with FXAA, FSR 3.1, DLSS Super Resolution and DLAA. All four 1,152 × 324 captures contained nonblack pixels along the full height of both outer columns. Each temporal mode presented its HUD composite on the captured frame. The four runs shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
 
 ## December 12 Ocelot temporal preview
 

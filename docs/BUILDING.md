@@ -91,7 +91,7 @@ Here `$package` is the package directory and `$qaData` is your prepared test pro
 
 #### Optional Vulkan backbuffer capture
 
-Set `TWIN_SNAKES_REFLEX_TRACE=1`, `TWIN_SNAKES_VK_CAPTURE_PNG` to a file in ignored storage, and `TWIN_SNAKES_VK_CAPTURE_TICK` to an exact guest tick from a successful original-frame trace. The experimental Vulkan executable captures one post-processed backbuffer at that tick when the surface supports reading its swapchain images. It writes an RGB PNG at the swapchain dimensions and logs the XFB ID and guest tick. Use the matching successful present in the session log to verify which image reached the presentation queue. [Vulkan swapchain image usage](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainCreateInfoKHR.html)
+Set `TWIN_SNAKES_REFLEX_TRACE=1`, `TWIN_SNAKES_VK_CAPTURE_PNG` to a file in ignored storage, and `TWIN_SNAKES_VK_CAPTURE_TICK` to an exact guest tick from a successful original-frame trace. The experimental Vulkan executable captures one post-processed backbuffer at that tick when the surface supports reading its swapchain images. It writes an 8-bit RGB PNG at the swapchain dimensions from a single-layer SDR swapchain and scales packed 10-bit channels as needed. The log includes the XFB ID, guest tick and source channel depth. Use the matching successful present to verify which image reached the presentation queue. [Vulkan swapchain image usage](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainCreateInfoKHR.html) · [Vulkan formats](https://docs.vulkan.org/refpages/latest/refpages/source/VkFormat.html)
 
 Collect performance timings in a separate run. The image capture waits for readback and encodes the PNG on the captured frame.
 
