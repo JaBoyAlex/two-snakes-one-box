@@ -1046,7 +1046,11 @@ Two opposite-order native Windows pairs used the same private binary, two i5-114
 
 The delayed runs retired capture once and twice inside the cutscene. The run with two retirements waited 0.984 and 1.668 guest seconds, meeting the 0.8- and 1.6-second minimums. All 1,889 shared cutscene pictures matched across the pairs. In the full replays, 5,761 of 5,764 paired original pictures matched. Every run preserved its original submission order and all 6,071 controller polls, captured 4,400 Windows loopback audio packets with zero discontinuities and zero valid timestamp gaps over 2 ms, and shut down with zero ordinary interpreter fallback.
 
-The observed restart times in both controls also exceeded the corresponding calculated minimums. This limits attribution of the speed difference to the retry delay. Visible 165 Hz output and other graphics backends still need coverage with the restored preview.
+The observed restart times in both controls also exceeded the corresponding calculated minimums. This limits attribution of the speed difference to the retry delay.
+
+A separate native replay used the OpenGL producer, all 12 logical processors, and two pose workers at 165.003 Hz. The second cutscene restart waited 1.618 guest seconds after pressure at original 1,221. The earlier OpenGL draw probe had recorded 0.817 seconds after the same retirement. All 3,029 shared original pictures, including the 1,018 cutscene pictures, matched the previous OpenGL replay.
+
+During the 6.50-second visible window after the return to gameplay, the compositor submitted 386 original pictures and 678 supplemental renders, for 163.64 submissions per host second at 98.93% original game speed. The earlier four-second cutscene slowdown sample ran at 94.02% speed. The replay preserved all 3,031 source originals and 6,071 controller polls, and recorded zero ordinary interpreter fallback, zero Windows audio discontinuities, and zero valid timestamp gaps over 2 ms. Longer visible tests, Vulkan, and representative older hardware remain open.
 
 #### Measuring pursuit graphics recording without pose rendering
 
