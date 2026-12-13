@@ -2365,6 +2365,8 @@ A private indexed-vertex scan matched an independent fixture and at least 2.09 m
 
 With OpenGL recording and pose workers disabled, the two hidden pursuit replays reached 99.74–100.00% original speed in the post-cutscene sample. The cutscene itself ran at 95.69–97.44% and still showed original-frame gaps of up to 110.17 ms. Windows confirmed the runner already had both relevant power throttles disabled. [Original-only timing measurements](PURSUIT-PLAYTEST.md#measuring-original-only-pacing-with-the-native-windows-power-policy)
 
+With extra rendering disabled, both OpenGL and Direct3D 11 showed recurring pre-fetch FIFO waits during the pursuit cutscene's 50.05 ms guest intervals. The median wall intervals were 55.54 and 60.92 ms. The Direct3D 11 preview reached 151.29 hidden submissions/s at 97.92% original speed over the first 7.82 guest seconds of the matched sample. Pacing fell after two separate game processes started. The three replays preserved all original timestamps and input polls. [Cutscene FIFO measurements](PURSUIT-PLAYTEST.md#tracing-the-slow-cutscene-intervals-on-both-backends)
+
 ### OpenGL partial staging uploads
 
 A persistent upload rectangle with a nonzero left offset could request a flush past the end of its mapping when the rectangle reached the last row. The corrected upload counts full row strides between rows and stops at the right edge of the final row. Empty rectangles return before any OpenGL call. Uploads also use the requested destination mip level. [OpenGL mapped range requirements](https://registry.khronos.org/OpenGL/specs/gl/glspec46.core.pdf#page=100)

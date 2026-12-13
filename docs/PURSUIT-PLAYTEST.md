@@ -1798,3 +1798,19 @@ The repeat missed the harness's cutscene extra-render target because its first c
 Two hidden OpenGL pursuit replays delivered only original frames to the 165.003 Hz compositor. Command recording and pose workers were disabled. Windows reported that the runner had already opted out of execution-speed throttling and timer-resolution throttling. Reasserting the execution-speed policy in the second replay left both reported settings unchanged. The pinned runtime requests both opt-outs when it increases timer resolution. [Windows process power policy](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation)
 
 The replays held 95.69% and 97.44% original game speed during the matched 16.97-guest-second cutscene, with longest source gaps of 110.17 and 84.83 ms. After the return, they held 99.74% and 100.00% over 9.99 guest seconds, with longest source gaps of 24.54 and 20.68 ms. Both preserved their original submissions in order, matched all 6,071 input polls, and shut down with native dispatch and zero ordinary interpreter fallback. Windows audio reported no discontinuities, invalid timestamps or valid gaps above 2 ms. All 1,017 shared cutscene images and all 600 images in the measured gameplay interval matched. The cutscene tail gaps still occur with the recorder off. Repeatable high-refresh gameplay after the return remains a separate measurement.
+
+#### Tracing the slow cutscene intervals on both backends
+
+The private 165.003 Hz pursuit runner moved the framebuffer and FIFO timing scopes to the cutscene. Each hidden run measured 927 consecutive intervals at shared guest ticks. The game used three reserved i5-11400 cores and the original 486 MHz clock. The first two runs delivered originals only. The third used the same Direct3D 11 producer with recording and two pose workers.
+
+| Mode | Cutscene game speed | Longest source interval | Framebuffer fetch through publication at p95 | Median FIFO wait over 41 three-field intervals |
+| --- | ---: | ---: | ---: | ---: |
+| OpenGL, originals only | 98.39% | 75.00 ms | 1.49 ms | 13.99 ms |
+| Direct3D 11, originals only | 97.05% | 77.44 ms | 0.67 ms | 16.66 ms |
+| Direct3D 11, two pose workers | 83.23% | 248.98 ms | 0.67 ms | 19.53 ms |
+
+Both original-only runs had 41 source intervals spanning three NTSC fields, or 50.05 ms in guest time. Their median wall intervals were 55.54 ms on OpenGL and 60.92 ms on Direct3D 11. Most elapsed time was before the next framebuffer fetch. The longest OpenGL interval spanned four fields in guest time and added 8.27 ms of host time. The longest Direct3D 11 original-only interval spanned three fields and added 27.39 ms. The FIFO processing and emulation-thread wait measurements overlap.
+
+The Direct3D 11 pose run submitted 151.29 images per wall second at 97.92% original speed over the first 7.82 guest seconds of the matched cutscene sample. Two other game processes started before its later sample. The later interval fell to 74.50% original speed, and the longest source gap included 161.19 ms of emulation-thread FIFO wait overlapping 159.59 ms of video-thread FIFO processing. It submitted 120 extra renders at 94.89% game speed in the 9.99-guest-second post-return sample. Separate host activity limits how much of that slowdown can be attributed to the preview workload. Both original-only runs reached at least 99.81% after the return.
+
+Across all three runs, original frames arrived in order at their selected guest ticks, all 6,071 input polls matched, and native shutdown reported zero ordinary interpreter fallback. The Direct3D 11 runs matched all 3,031 common original picture checksums. Windows loopback recorded no discontinuities, invalid timestamps or valid timestamp gaps above 2 ms. These runs measured hidden submissions. The recurring cutscene waits precede the framebuffer readback on both backends, and sustained visible delivery remains unverified for this test.
