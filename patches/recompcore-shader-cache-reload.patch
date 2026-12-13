@@ -1,0 +1,29 @@
+diff --git a/Source/Core/VideoCommon/ShaderCache.cpp b/Source/Core/VideoCommon/ShaderCache.cpp
+--- a/Source/Core/VideoCommon/ShaderCache.cpp
++++ b/Source/Core/VideoCommon/ShaderCache.cpp
+@@ -86,9 +86,13 @@ void ShaderCache::Reload()
+   if (!CompileSharedPipelines())
+     PanicAlertFmt("Failed to compile shared pipelines after reload.");
+ 
+-  if (g_ActiveConfig.bShaderCache)
++  if (g_ActiveConfig.bShaderCache && m_api_type != APIType::Nothing)
++  {
+     LoadCaches();
++    // Keep saving newly encountered pipeline UIDs after a renderer configuration change.
++    LoadPipelineUIDCache();
++  }
+ 
+   // Switch to the precompiling shader configuration while we rebuild.
+   m_async_shader_compiler->ResizeWorkerThreads(g_ActiveConfig.GetShaderPrecompilerThreads());
+ 
+@@ -325,7 +329,8 @@ void ShaderCache::LoadPipelineCache(T& cache, Common::LinearDiskCache<DiskKeyType,
+       UnserializePipelineUid(key, real_uid);
+ 
+-      // Skip those which are already compiled.
+-      if (failed || cache.contains(real_uid))
++      // Reload retains pipeline keys with empty values. Only skip live pipelines.
++      const auto existing = cache.find(real_uid);
++      if (failed || (existing != cache.end() && existing->second.first))
+         return;
+ 
+       auto config = this_ptr->GetGXPipelineConfig(real_uid);

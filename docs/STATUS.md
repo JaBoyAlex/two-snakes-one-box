@@ -2426,4 +2426,12 @@ A hidden native WGL fixture compiled the original and patched upload methods. On
 
 The rebuilt Windows runner advanced Disc 1 from boot and ran the Disc 2 Tower A alarm checkpoint offscreen on OpenGL at 1×. Both used two physical i5-11400 cores, preserved the 486 MHz guest clock, and exited normally with zero ordinary interpreter fallback steps. The 10-second Tower A sample reached 99.29% original speed and 59.42 new framebuffers/s, with a 22.06 ms p95 and 66.65 ms longest VBlank interval. Disc 1 reached 100.46% original speed and included a 2.51-second gap in new images while guest ticks advanced. These runs check the patched backend at original cadence. Physical older graphics hardware and sustained high-refresh pacing remain open.
 
+### Shader caches after a renderer change
+
+A shader-affecting renderer change clears live pipelines and retains their keys. The OpenGL cache loader now restores binaries for those empty entries. The runtime also reopens the current game's pipeline UID cache after the change so newly encountered pipelines can be prepared on the next start.
+
+A private Windows probe changed multisampling from 1× to 2× and back on the RTX 3060 Ti. Across two opposite-order OpenGL comparisons, the warm return to 1× took 28.34–31.70 seconds before the fix and 0.98–1.04 seconds after it. Each updated run restored 89 cached pipelines and saved exactly 18 new, distinct pipeline UIDs after the reloads. The first switch to the cold 2× configuration still took 31.17–33.19 seconds. All four runs advanced through the Tower A alarm checkpoint at the 486 MHz guest clock with zero ordinary interpreter fallback. The uninstrumented Windows build also advanced Disc 1 on Vulkan and Disc 2 on OpenGL through Play.
+
+The same Direct3D 11 probe saved 18 new pipeline UIDs after two reloads and advanced 420 new framebuffers in Tower A at the 486 MHz guest clock with zero ordinary interpreter fallback. This verifies cache persistence on Direct3D 11. The OpenGL reload timing applies to the tested graphics driver.
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

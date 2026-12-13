@@ -248,6 +248,7 @@ def main():
             'recompcore-x64-condition-register.patch',
             'recompcore-headless-shader-progress.patch',
             'recompcore-pipeline-uid-cache-tail-recovery.patch',
+            'recompcore-shader-cache-reload.patch',
             'recompcore-unused-tev-constants.patch',
             'recompcore-headless-frame-timing.patch',
             'recompcore-windows-headless-opengl.patch',
