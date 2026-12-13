@@ -785,7 +785,7 @@ diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/EpisodeGuard.inc
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,290 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace Episode
@@ -845,15 +845,23 @@ new file mode 100644
 +  return {g_ActiveConfig.fAspectRatioHackW, g_ActiveConfig.fAspectRatioHackH};
 +}
 +
-+bool IsOcelotArena(const StageName& room)
++std::optional<u32> FullViewportHudBlend(const StageName& room)
 +{
-+  return std::string_view(room.data(), room.size()) == "area06b";
++  const std::string_view name(room.data(), room.size());
++  // Ocelot and Tower A start with the standard overlay blend. The pursuit
++  // uses a different blend for its first status overlay.
++  if (name == "area06b" || name == "area17a")
++    return 0x0004ad;
++  if (name == "area27b")
++    return 0x00310e;
++  return std::nullopt;
 +}
 +
 +bool SupportedRoom(const StageName& room)
 +{
 +  const std::string_view name(room.data(), room.size());
-+  return name == "area01a" || name == "area02a" || name == "area04a" || IsOcelotArena(room);
++  return name == "area01a" || name == "area02a" || name == "area04a" ||
++         FullViewportHudBlend(room).has_value();
 +}
 +
 +bool Cut(const std::optional<View>& previous, const std::optional<View>& current)
@@ -1762,7 +1770,7 @@ new file mode 100644
 +  const std::string_view boundary = probe.boundary ? probe.boundary : "";
 +  if (frame || !result.output || native_color->GetWidth() != 512 || native_color->GetHeight() != 448 ||
 +      FramebufferManager::GetEFBDepthFormat() != AbstractTextureFormat::D32F ||
-+      (boundary != "radar" && boundary != "ocelot-hud"))
++      (boundary != "radar" && boundary != "full-viewport-hud"))
 +    throw std::runtime_error("Same-frame HUD composition requires a recognized 1x scene boundary");
 +
 +  auto curr = std::make_unique<Frame>();
@@ -2124,7 +2132,7 @@ diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoComm
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,514 @@
+@@ -0,0 +1,513 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2501,11 +2509,10 @@ new file mode 100644
 +  const bool late = bpmem.scissorTL.hex == 0x156156 && bpmem.scissorBR.hex == 0x355315 &&
 +                    !bpmem.zmode.update_enable && bpmem.blendmode.color_update &&
 +                    (!bpmem.zmode.test_enable || bpmem.zmode.func == CompareMode::Always);
-+  // The Ocelot fight draws the equipped item and health bars without a radar pass.
-+  const bool ocelot_hud = late && Episode::IsOcelotArena(Episode::admission.start_room) &&
-+                        bpmem.blendmode.hex == 0x0004ad && bpmem.genMode.numtexgens == 1 &&
-+                        bpmem.genMode.numtevstages == 0;
-+  if (radar || ocelot_hud || (late && !Episode::Guard()))
++  const bool full_viewport_hud =
++      late && Episode::FullViewportHudBlend(Episode::admission.start_room) == bpmem.blendmode.hex &&
++      bpmem.genMode.numtexgens == 1 && bpmem.genMode.numtevstages == 0;
++  if (radar || full_viewport_hud || (late && !Episode::Guard()))
 +  {
 +    if (Episode::Guard() && !Episode::FrameCompatible())
 +    {
@@ -2521,7 +2528,7 @@ new file mode 100644
 +      if (probe.invalidated)
 +        return;
 +    }
-+    probe.boundary = radar ? "radar" : ocelot_hud ? "ocelot-hud" : "late";
++    probe.boundary = radar ? "radar" : full_viewport_hud ? "full-viewport-hud" : "late";
 +    try
 +    {
 +      if (!ExportScene("before"))

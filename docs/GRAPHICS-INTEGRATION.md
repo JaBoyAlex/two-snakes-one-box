@@ -261,6 +261,10 @@ The sampled Ocelot fight draws the equipped-item graphic and health bars in an o
 
 The temporal guard also tracks the effective horizontal and vertical widescreen projection scales. A scale change between frames restarts the provider and motion history, even when the guest camera is stationary. A change within a frame leaves the original display path in use. [Armory measurements](STATUS.md#december-12-ocelot-temporal-preview)
 
+#### Disc 2 HUD coverage
+
+Tower A and the tested pursuit section draw the HUD across the full viewport during alert. Both follow the last perspective draw with the same orthographic viewport and depth state already observed in the Ocelot arena. Tower A starts with the standard HUD blend. The pursuit starts with a different blend for its first status overlay. The runtime uses the observed blend for each room before capturing the scene. It continues to reject a capture when perspective draws resume or the room or camera changes within the frame. [Disc 2 renderer measurements](STATUS.md#disc-2-temporal-preview)
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |
