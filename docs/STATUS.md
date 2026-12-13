@@ -1376,6 +1376,14 @@ The elevator interval lasted 29.76 guest seconds. Each mode issued zero temporal
 
 The 1,152 × 324 DLAA run presented 371 native-resolution composites in the Dock and kept the original framebuffer through the elevator cinematic. The run reached the Heliport stage before yielding the RTX to stability testing. DLAA still needs to complete the return to composited gameplay on this route.
 
+### Vulkan GPU frame trace
+
+The optional Windows Vulkan probe now records device timestamps for graphics submission batches and reads them after the command buffer fences already used by the renderer. The summary groups batches by windowed frame submission and counts overlapping spans once. The trace identifies batches that include the upload command buffer and retains the last submitted batches through shutdown. [Build and capture instructions](BUILDING.md#optional-vulkan-gpu-timestamps)
+
+Windows Play restored the same Heliport checkpoint at 756 × 324 with 1× internal resolution on llvmpipe. The native FXAA run returned 269 timed batches for 200 windowed frame submissions, including 40 batches with uploads. The FSR 3.1 run returned 371 timed batches for 256 windowed frame submissions, including 47 batches with uploads, and selected 39 temporal composites. Both traces had complete fence sequences, no unavailable timestamp results and no Vulkan validation warnings or errors. Both runs shut down normally with zero ordinary interpreter fallback steps. A matched comparison on the RTX remains open.
+
+The FXAA startup control with tracing disabled completed 77 present callbacks and logged no timestamp records. Vulkan validation again reported zero warnings or errors.
+
 ## December 12 Ocelot temporal preview
 
 The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.

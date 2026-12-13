@@ -12,6 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "patches/recompcore-vulkan-fsr-probe.patch"
 REFLEX_PATCH = ROOT / "patches/recompcore-vulkan-reflex-trace.patch"
+GPU_TIMING_PATCH = ROOT / "patches/recompcore-vulkan-gpu-frame-timestamps.patch"
 SDK_PATCH = ROOT / "patches/fidelityfx-vulkan-probe.patch"
 HOOK = Path(__file__).with_name("fsr_probe.cmake")
 
@@ -60,7 +61,8 @@ def build_provider(cmake, dolphin, sdk, build, vulkan_library, jobs, pin):
 
 
 def prepare_overlay(dolphin, destination):
-    patches = [path.read_bytes().replace(b"\r\n", b"\n") for path in (PATCH, REFLEX_PATCH)]
+    patches = [path.read_bytes().replace(b"\r\n", b"\n")
+               for path in (PATCH, REFLEX_PATCH, GPU_TIMING_PATCH)]
     subprocess.run(["git", "init", "--quiet"], cwd=destination, check=True)
     for patch in patches:
         records = subprocess.check_output(

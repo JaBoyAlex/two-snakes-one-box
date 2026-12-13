@@ -89,6 +89,12 @@ $probe = (Resolve-Path .local/runtime-fsr-probe).Path
 
 Here `$package` is the package directory and `$qaData` is your prepared test profile. Use the NVIDIA runtime directory and select `dlss` or `dlaa` to preview those modes. The launcher selects Vulkan for that run and keeps preview diagnostics in the profile's `logs/temporal-preview` directory. The standard Windows package uses the normal runner by default. The preview has limited scene coverage and uses the game's original output when a frame or adapter cannot use the requested filter.
 
+#### Optional Vulkan GPU timestamps
+
+Set `TWIN_SNAKES_GPU_FRAME_TRACE=1` for a run with the experimental Vulkan executable. For a native FXAA control, leave `TWIN_SNAKES_FSR_PROBE_DIR` unset and select FXAA in the View menu. The probe records the first and last device timestamp for each submitted group of command buffers. It reads the results after the existing Vulkan fences retire and writes them to the session log. Queue families without timestamp support continue without the trace. [Vulkan timestamps](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp.html)
+
+Run `python scripts/check_gpu_frame_trace.py PATH` on the private session log. Use `--first-frame` and `--last-frame` to select a one-based window of present requests. The summary counts overlapping GPU submission spans once per frame. Spans include waits within each submission. Use the same checkpoint, output size, internal resolution and gameplay interval when comparing modes.
+
 #### Optional Reflex trace
 
 Use the experimental Vulkan executable with `TWIN_SNAKES_REFLEX_TRACE=1` and the shared CPU and video thread profile used by the temporal probe. Leave `TWIN_SNAKES_FSR_PROBE_DIR` unset for an original-rendering timing sample. Save the process output in ignored storage. Run `python scripts/check_reflex_trace.py PATH` for an offscreen sample. Add `--windowed` to require successful Vulkan presents or `--require-driver` to also require NVIDIA timing reports matched to successful Vulkan presents. Add `--timings` for the sample count, median, 95th percentile and maximum duration of each observed phase. Host present times describe Vulkan calls. The driver section reports coverage for input, simulation, driver processing, OS queue and GPU render intervals. It counts matched successful presents with both endpoints in order and lists reversed optional intervals separately.
