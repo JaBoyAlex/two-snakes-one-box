@@ -1680,7 +1680,17 @@ A separate ordinary Windows Play process reused the Heliport profile's saved thr
 
 A local Windows stage with the FSR and NVIDIA providers displayed **Native**, **FSR 3.1**, **DLSS Super Resolution**, and **DLAA** in RecompLauncher 0.90 Beta 68 under **Game Settings → Video**. Selecting each option saved the corresponding value in the profile. The stage-only packager lists the options supported by the supplied local files. The standard Windows package keeps the existing manifest and contains none of the preview binaries.
 
-The staged Windows Play command opened the saved Heliport profile at 21:9 with the regular Play arguments. On llvmpipe, FSR 3.1 accepted steering and produced 29 successful upscaled presents in a 45-present sample. DLSS and DLAA detected the unsupported adapter and used original rendering for all 41 and 43 sampled presents, respectively. The Native selection used the standard runner for 42 presents. A standard package with a saved DLSS setting logged that its provider was unavailable and used the standard runner for 43 presents. All five sessions accepted steering, retained the FXAA choice, used the original 486 MHz guest clock, and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. RTX rendering through the saved-choice entry point still needs a separate hardware run. [Windows Play settings](BUILDING.md#starting-a-temporal-preview-from-windows-play)
+The staged Windows Play command opened the saved Heliport profile at 21:9 with the regular Play arguments. On llvmpipe, FSR 3.1 accepted steering and produced 29 successful upscaled presents in a 45-present sample. DLSS and DLAA detected the unsupported adapter and used original rendering for all 41 and 43 sampled presents, respectively. The Native selection used the standard runner for 42 presents. A standard package with a saved DLSS setting logged that its provider was unavailable and used the standard runner for 43 presents. All five sessions accepted steering, retained the FXAA choice, used the original 486 MHz guest clock, and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. [Windows Play settings](BUILDING.md#starting-a-temporal-preview-from-windows-play)
+
+Six Windows Play replays then read the saved choices from the staged manifest and restored the first Sniper Wolf fight on an RTX 3060 Ti with driver 621.47. The playback harness used the manifest's Play arguments and added the automation directory for steering, camera input and capture. Each run reset history on its first composite and on all 16 detected camera cuts. Each successfully presented composite replayed 21 or 22 HUD draws.
+
+| Saved mode | 21:9 successful composites | 32:9 successful composites |
+| --- | ---: | ---: |
+| FSR 3.1 | 101 | 102 |
+| DLSS Super Resolution | 102 | 93 |
+| DLAA | 99 | 98 |
+
+All six final 10-bit SDR captures matched successful presents of XFB 15,779 at guest tick 37,004,464,624. In the 756 × 324 output, the boss gauge measured 151–152 pixels wide and the jammed radar 108–109 pixels. In the 1,152 × 324 output, the gauge measured 147–148 pixels and the radar 101 pixels. All replays retained the saved separate CPU and video thread preference, used the original 486 MHz guest clock, and exited after 133–159 present callbacks with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Four runs each reported one self-modifying-code verification mismatch.
 
 ### Temporal fallback on software Vulkan
 
