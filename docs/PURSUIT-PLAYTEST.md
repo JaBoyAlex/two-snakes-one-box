@@ -2444,3 +2444,20 @@ All 1,017 shared cutscene pictures matched at their guest ticks. Of the 2,749 sh
 Two more 44-second fullscreen replays used the same compositor binary, two feature-level 10.0 workers and a 165.003 Hz schedule. Both used Windows Graphics Capture and traced their submissions. The second replay skipped the compositor's DXGI frame-statistics queries. In the matched cutscene interval, visible picture changes moved from 88.06 to 88.31 per second and game speed moved from 98.19% to 98.98%. Across 16.27 guest seconds after the return, picture changes moved from 71.29 to 70.58 per second and game speed moved from 96.96% to 96.62%. Both runs retired capture five times during that gameplay interval. The DXGI queries collected 1,192 timing samples in the first run and were disabled in the second. The extended fullscreen slowdown persisted.
 
 All 976 shared post-return originals and all 1,017 shared cutscene originals matched at the same guest ticks. Both replays presented every original in order, matched all 6,071 controller polls and completed native shutdown with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities, invalid timestamps or gaps over 2 ms with valid timestamps.
+
+#### Separating graphics recording from supplemental rendering in fullscreen
+
+Two controls used the same OpenGL game executable, the 165.003 Hz schedule, and a 44-second fullscreen window observed with Windows Graphics Capture. The originals-only control disabled recording. The recording control kept the contiguous capture buffer and replaced both pose renderers with command readers. Each reader drained the same 1,762 packets across 13 streams. The comparison also includes the earlier replay with DXGI queries and both pose renderers active.
+
+| Measurement over matched guest time | Originals only | Recording and command readers | Recording and pose renderers |
+| --- | ---: | ---: | ---: |
+| Cutscene game speed | 98.76% | 96.03% | 98.19% |
+| Cutscene picture changes/s | 47.79 | 46.50 | 88.06 |
+| Post-return game speed | 99.19% | 98.66% | 96.94% |
+| Post-return picture changes/s | 59.44 | 59.16 | 71.35 |
+| Post-return submission gap at p95 | 18.43 ms | 24.07 ms | 18.40 ms |
+| Post-return capture retirements under pressure | Recording disabled | 5 | 5 |
+
+The cutscene window spans 20.97 guest seconds and the post-return window spans 16.18. When recording was active with command readers, 155 matched post-return intervals covered 2.59 guest seconds at 89.33% game speed, compared with 97.48% in the originals-only control at those ticks. The video thread used 743 ms of CPU time per guest second, compared with 622 ms in the originals-only control. When recording was inactive in all three runs, the same video thread used 580–611 ms per guest second over 10.04 matched guest seconds. The command-reader run still hit the speed guard without any supplemental draws. This identifies capture work as a contributor to the recurring interruptions during fullscreen gameplay.
+
+All 1,017 cutscene and 971 post-return original pictures at shared ticks in the measured windows matched. All three replays kept every original submission in order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities, invalid timestamps or gaps over 2 ms with valid timestamps.
