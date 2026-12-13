@@ -1152,6 +1152,14 @@ The next private worker build looks up the texture only when it processes the pa
 
 The follow-up replay shared all six same-target packets and used CPU fallback for all 36 mixed-target packets. Two of the six GPU poses met their offscreen deadlines. The earlier control had CPU publications and matching original pictures at two of those six intervals. Each run drew one pose over those two intervals. Median publication time across the two fell from 30.30 to 26.46 ms in the follow-up. The six-second post-cutscene sample reached 116.06 offscreen submissions/s at 100.00% original game speed. The replay preserved all 3,003 originals, drained the final 1,514 packets and matched all 6,071 input polls. It recorded zero ordinary interpreter fallback, audio discontinuities or valid loopback timestamp gaps above 2 ms. The sample of two matched intervals and the different capture restarts leave the deadline benefit unverified.
 
+##### Measuring command replay before the final copy
+
+The private worker records when it starts the packet, reaches each copy, completes the texture lookup and offers the texture. It emits the report after handing off the display marker. The 119.88 Hz offscreen pursuit replay reached 47 multi-copy packets. All four packets with matching targets shared textures, and three met their pose deadlines. The remaining 43 took the CPU path.
+
+The four shared packets spent a median 13.73 ms replaying commands before reaching the final copy, with a range of 12.68–14.35 ms. The median final texture lookup took 19 µs, the remaining commands took 745 µs and the shared texture offer took 316 µs. The worker had published the one omitted texture 16.59 ms before its original. That interval had no late-slot retry. In the earlier replay, three omitted poses in eligible intervals registered their images 1.10–6.03 ms after their final slot, and each registered before its original. These measurements place most of the work before the final texture lookup and show that the slot rules also affect delivery.
+
+The instrumented replay preserved all 2,936 originals and 6,071 controller polls, drained all 1,451 packets in its final stream and used zero ordinary interpreter fallback. Windows audio recorded no discontinuity flags and one valid timestamp gap above 2 ms. The six-second post-cutscene sample submitted 100.95 offscreen frames/s at 100.21% original game speed. This diagnostic run started different capture segments than the earlier replay and does not establish a throughput change.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
