@@ -1466,7 +1466,17 @@ At 32:9, three FSR 3.1 composites reached successful presents on llvmpipe. Their
 
 During a separate 32:9 steering audit, the first of three presented composites reset history. The next two had 90,100 and 90,264 valid historical vectors. Of those, 6 and 455 moved at least 0.1 input pixel, respectively. All three motion buffers contained finite values.
 
-Windows Play at 21:9 accepted steering and presented 29 FSR composites with 15 HUD draws each. The 756 × 324 session reached 46 present callbacks at the original 486 MHz guest clock and shut down with native dispatch, zero ordinary interpreter fallback steps, zero Vulkan validation errors or warnings, and one self-modifying-code verification mismatch. RTX replay coverage for this fight is pending.
+Windows Play at 21:9 accepted steering and presented 29 FSR composites with 15 HUD draws each. The 756 × 324 session reached 46 present callbacks at the original 486 MHz guest clock and shut down with native dispatch, zero ordinary interpreter fallback steps, zero Vulkan validation errors or warnings, and one self-modifying-code verification mismatch.
+
+Windows Play on the RTX 3060 Ti accepted steering in all six configurations. Each provider reset history on its first dispatch and replayed 15 HUD draws per presented composite.
+
+| Mode | Successful composites at 21:9 | Successful composites at 32:9 |
+| --- | ---: | ---: |
+| FSR 3.1 | 51 | 50 |
+| DLSS Super Resolution | 46 | 43 |
+| DLAA | 47 | 45 |
+
+All six 10-bit SDR swapchain captures matched guest tick 36,833,896,515 and the same successfully presented XFB. The 756 × 324 and 1,152 × 324 images kept the player life-bar border 14 pixels from the left edge and 131–132 pixels wide. The equipped-item panel border began 12 pixels from the left edge and was 76–77 pixels wide. All six runs reached 86–102 present callbacks at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps or Vulkan validation errors or warnings, and one self-modifying-code verification mismatch each.
 
 ### Temporal previews on default Windows profiles
 
