@@ -1232,6 +1232,31 @@ The private offscreen Direct3D 11 worker tried deferring CPU readback on packets
 
 Median paired CPU cycles fell by 0.95% and 1.77%. The second replay began capturing later and another graphics test overlapped its warmup. The collector initially selected a return marker from before the measured cutscene in that run. Selecting the return after the cut recovered the 17 matched samples from the retained logs. Both runs kept their 3,005 and 6,057 originals in source order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback. The first reported one valid audio timestamp gap over 2 ms and the second reported zero. The readback-only savings did not produce a repeatable reduction in total replay time, so the preview keeps the existing path.
 
+##### Timing draw and state commands in matched packets
+
+A private 119.88 Hz offscreen replay timed draws, indexed transforms, framebuffer-copy commands and other raster-register writes in one of every eight packets. Both Direct3D 11 workers used a fixed half-frame pose and received the same data in all 2,497 shared command packets. All 2,307 common pose images matched.
+
+| Sample | Packets | Median replay | Draws | Indexed transforms | Framebuffer-copy commands | Other raster-register writes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cutscene | 98 | 4.81 ms | 0.39 ms | 0.90 ms | 1.53 ms | 0.78 ms |
+| Slowest cutscene tenth | 10 | 8.43 ms | 0.71 ms | 2.17 ms | 2.80 ms | 1.29 ms |
+| Outside the cutscene | 190 | 6.05 ms | 0.61 ms | 1.25 ms | 1.47 ms | 1.08 ms |
+
+Each column reports its own median. The framebuffer-copy interval includes the CPU readbacks measured above, and the indexed transform interval includes any draw flushes it triggers. The timers add overhead to this single replay and leave part of the command processing unassigned. Both worker streams drained, all 6,071 controller polls matched, and the game shut down with zero ordinary interpreter fallback.
+
+##### Clearing cached poses on first use
+
+The private worker tried invalidating all cached poses at a display copy with a generation change. A joint initializes its cached pose and normals on its next use. A compiled Windows fixture passed the dense and generation-based paths, including same-fraction reuse, conflicting input, a new pose fraction, a copy boundary and generation rollover.
+
+Two 119.88 Hz offscreen replays assigned the trial to opposite Direct3D 11 workers. Both workers received the same input in all 4,941 shared packets and matched all 4,558 common pose images. The workers used the same half-frame pose and CPU readback. This test disabled the command timers from the preceding section.
+
+| Trial worker | Matched cutscene packets with a rendered result | Joint slots invalidated at copy boundaries | Median paired change in CPU cycles | Median paired change in replay time |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 675 | 750,280 | −1.02% | +57 µs |
+| First | 753 | 852,595 | −0.24% | +453 µs |
+
+The trial replaced the corresponding full resets of those slots. In the slowest tenth, selected by the sum of the two workers' replay times, the median paired elapsed change was −777 µs and +1,993 µs, respectively. The preview keeps its existing reset path because the trial increased median elapsed replay in both comparisons. Both replays preserved their 3,000 and 3,003 original submissions in order, matched all 6,071 controller polls, drained both command streams and shut down with zero ordinary interpreter fallback. Windows loopback flagged zero discontinuities and recorded one valid timestamp gap over 2 ms across the two replays.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.

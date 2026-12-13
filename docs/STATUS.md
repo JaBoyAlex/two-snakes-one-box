@@ -1908,6 +1908,10 @@ The offscreen Direct3D 11 worker also tried skipping its own immediate presents 
 
 In a paired framebuffer trace, CPU readback flushes took a median 1.62 ms in the slowest tenth of matched cutscene packets. Batching those flushes across multiple copies reduced their measured time by 1.26–1.40 ms in two follow-up comparisons. Total replay time changed by −100 and +67 µs. Both workers still matched all 4,499 common pose images. The batching trial stays private. [Readback measurements](PURSUIT-PLAYTEST.md#batching-cpu-readbacks-across-cutscene-copies)
 
+A sampled trace matched all 2,497 shared command packets and 2,307 common pose images. In the slowest tenth of the cutscene sample, framebuffer-copy commands took a median 2.80 ms and indexed transforms took 2.17 ms. The copy interval includes readback, and the transform interval includes draw flushes. The timings come from one instrumented replay. [Command timings](PURSUIT-PLAYTEST.md#timing-draw-and-state-commands-in-matched-packets)
+
+A generation-based pose cache reset replaced 1.60 million full joint-slot resets in matched cutscene packets. Two opposite worker assignments matched all 4,558 common pose images and all scripted controller polls. Median paired CPU cycles fell by 0.24–1.02%, and median elapsed replay increased by 57 and 453 µs. The preview keeps the existing path. [Pose cache reset measurements](PURSUIT-PLAYTEST.md#clearing-cached-poses-on-first-use)
+
 The private direct recorder clears only written shadow pages at an eligible stream restart. Three restarts in each two-core Direct3D 11 replay cleared 16.58 MiB, an 82.7% reduction in bytes cleared. The audit verified all three complete shadows were zero before capture resumed. The repeat checked 2,823 matching original pictures at shared ticks, including 930 cutscene pictures. Both matched all 6,071 controller polls, drained the final command stream and recorded no ordinary interpreter fallback or Windows audio discontinuities. [Shadow reset measurements](PURSUIT-PLAYTEST.md#clearing-only-the-written-pages-of-the-recorder-shadow)
 
 Two opposite-order Direct3D 11 pairs reproduced a reduction in recorder payload allocations of 60.14–61.89%. Reuse improved original game speed in the shared four-second slowdown from 93.71% to 97.50% and from 92.92% to 94.57%. Results over the full 17-second interval were mixed. All 5,699 shared original pictures matched within the pairs. Every run preserved 6,071 controller polls, drained its command stream and recorded zero ordinary interpreter fallback and no Windows loopback audio discontinuities. [Buffer reuse measurements](PURSUIT-PLAYTEST.md#reusing-buffers-for-changed-graphics-memory)
@@ -1955,6 +1959,17 @@ The managed installation's Easy Setup command received both verified ISO files a
 Play from the managed installation reached the story door at 1× offscreen Vulkan, mounted Disc 2 and kept the 29,340-byte file-table capacity. It reached Tower A at story progress 209 and drew another 2,418 new framebuffers after the swap check. Mei Ling wrote a new 24,640-byte save. A fresh process loaded it from Disc 2 and accepted steering at the same story progress. Both card files retained their bytes across the restart. Both runs used a verified native module at the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback.
 
 The handoff harness printed the completed checks before its summary writer failed on a missing metadata variable. The wrapper now passes that metadata to the writer. A separate audit of the retained evidence confirmed the runtime path, disc mounts, file-table size, story progress, steering commands, card file sizes and native shutdowns. Clean-account RecompLauncher setup, update and repair, the remaining release-profile gameplay checks, physical controller reconnect and representative older hardware remain release gates. [Release gates](ROADMAP.md)
+
+### Dev.513 timing with Windows audio
+
+Eight windowed replays used the managed archive's executable and the module compiled by cold Easy Setup. They ran on a private Windows desktop with Cubeb, separate CPU and video threads, and an RTX 3060 Ti with Windows driver 32.0.16.2147. The i5-11400 process affinity allowed one logical processor on each of two physical cores. Both backend comparisons repeated in opposite order using the same shader cache seed. All runs used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback.
+
+| Checkpoint | Graphics | Common guest interval | Sustained game speed | Process CPU time per guest second | Longest video field interval per run |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ocelot introduction | 1× Direct3D 11 and Vulkan | 14.45 s | 96.96–101.29% | 1,509–1,662 ms | 42.92–54.35 ms |
+| Tower A alarm | 3× Direct3D 11 and OpenGL | 15.00 s | 99.62–99.90% | 1,535–1,602 ms | 27.48–45.79 ms |
+
+Windows process loopback recorded 11,900 nonzero packets across the sampled intervals, with no discontinuity flags or invalid timestamps. The Tower A runs recorded eight valid timestamp gaps over 2 ms across three replays. The guest DSP data matched byte for byte across each backend pair after alignment, covering 13.54–13.97 seconds per pair. The first audio summary needed a correction for an incomplete trailing CSV row. The corrected parser used the original capture. These results cover the tested checkpoints and restricted affinity on the current PC. Physically older CPUs and GPUs remain unverified.
 
 ### Dev.513 post-Raven story call
 
