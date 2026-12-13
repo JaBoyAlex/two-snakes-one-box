@@ -1689,3 +1689,22 @@ Two opposite-order pairs used the same OpenGL executable, clocks and reserved CP
 A compiled fixture ran the recorder's trial loop against an independent scalar range generator. All 451,070 emitted ranges matched across 100,064 layouts, including both index widths, empty and all-sentinel inputs, unaligned buffers, and 65,535-vertex primitives. The live comparisons matched all 2,034 cutscene and 3,100 post-cutscene original picture checksums at shared ticks. One earlier picture differed in the first pair. The hashed pair matched 1,534 of 1,536 shared post-cutscene packets after excluding packet timestamps and the stream bootstrap. Both differences fell within 0.41 guest seconds of gameplay resuming. The streams reopened seven fields apart, so the replay leaves the cause of these differences unresolved.
 
 The cutscene sample lasted 16.97 guest seconds, and the gameplay sample lasted 9.99 guest seconds. The trial improved cutscene speed and shortened the worst cutscene frame gap in both orders. Gameplay speed changed in opposite directions, and the longest gameplay gap increased in both. The four replays each matched all 6,071 controller polls, submitted their originals in source order and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The private preview keeps per-component recording for immediate reads while the frame-gap regressions remain open.
+
+#### Checking protected vertex ranges before recording
+
+A private build moved the existing protected-page check ahead of the larger memory-recording routine. This reused the same page tracker for eligible live main-memory vertex ranges. After a failed check, the recorder continued with the existing exact comparison and update logic. Deferred reads, snapshots, dynamic updates and alternate range checks used the existing path.
+
+Two opposite-order pairs ran the same OpenGL executable with reserved cores, a hidden 165.003 Hz Direct3D 11 compositor, and two command readers. The second pair hashed the serialized packets in one reader. A separate native game process overlapped both pairs and limits attribution of timing differences.
+
+| Run order | Cutscene game speed | Cutscene source gap at p95 | Post-cutscene game speed | Post-cutscene source gap at p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Standard check, first | 93.72% | 42.91 ms | 75.93% | 26.50 ms |
+| Early check, second | 93.45% | 32.54 ms | 75.22% | 26.26 ms |
+| Early check with packet hashing, first | 97.31% | 33.11 ms | 76.10% | 26.05 ms |
+| Standard check with packet hashing, second | 93.46% | 38.94 ms | 80.02% | 25.03 ms |
+
+The sample covers 16.97 cutscene guest seconds and 9.99 guest seconds after gameplay resumed. The early check shortened the p95 cutscene source gap in both orders and lowered post-cutscene game speed by 0.72 and 3.92 percentage points. Both pairs matched all 3,085 shared gameplay pictures after the return and 1,968 of 2,032 shared cutscene pictures. The hashed pair matched 1,528 of 1,530 shared post-cutscene command packets, excluding stream bootstraps and packet host timestamps. The two differences occurred within 0.41 guest seconds of the return. The effect of the staggered stream restarts on those packets remains unresolved.
+
+A fifth replay used the unmodified archived recorder executable. It reached 83.13% of original speed after the return under overlapping host load. It matched all 1,017 shared cutscene pictures against the hashed early-check run and matched 970 of 1,016 against the hashed standard-check run. The cutscene picture differences also occurred between the controls.
+
+All five replays used the original 486 MHz guest clock, preserved submission order, replayed all 6,071 controller polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The preview keeps the existing vertex check. The recorder's synchronization and shared-memory publication costs still need separate measurements.
