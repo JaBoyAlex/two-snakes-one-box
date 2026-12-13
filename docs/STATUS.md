@@ -2210,9 +2210,24 @@ The corrected runner presented the original 512 × 448 framebuffer through the 1
 | Failed alternate filter | 58 | 39 | 1,836,848 |
 | Rebuilt preview with no injected fault | 54 | 38 | 1,749,311 |
 
-All three corrected Windows Play sessions used llvmpipe at the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The two fault-injection builds reported one code-verification mismatch each. The rebuilt preview reported zero. Live fault testing covered FSR 3.1 on software Vulkan. DLSS and DLAA use the same display copy and still need this fault replay on NVIDIA hardware.
+All three corrected Windows Play sessions used llvmpipe at the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The two fault-injection builds reported one code-verification mismatch each. The rebuilt preview reported zero. The initial fault replays used FSR 3.1 on software Vulkan.
 
 All 140 source tests, the manifest schema and the 260-file publication allowlist passed. The ordinary and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `c060e91` passed 141 tests and applied 132 pinned renderer patches plus all four Vulkan overlays. The three temporal fallback source files matched the built runner's inputs.
+
+#### NVIDIA recovery and presented fallback pixels
+
+On the RTX 3060 Ti with driver 621.47, packaged Windows Play restored the same Heliport checkpoint. Each NGX mode recovered from both injected failures. The original 512 × 448 framebuffer reached a successful Vulkan present at guest tick 148,289,150,128. The 10-bit swapchain capture matched the framebuffer ID in the present record. The next NGX composite reset its history and paired zero motion geometries. The following dispatch retained history and paired 382 geometries. The two failure captures matched every RGB pixel within each mode. The no-fault package selected the upscaled or DLAA composite at the same tick. Compared with the no-fault composites, the fallback images differed at 232,987 pixels in DLSS Super Resolution and 354,852 pixels in DLAA.
+
+| Mode | Window output | Injected failure | Native dispatches |
+| --- | ---: | --- | ---: |
+| DLSS Super Resolution | 756 × 324 | Unavailable target | 2,388,318 |
+| DLSS Super Resolution | 756 × 324 | Failed filter | 1,620,579 |
+| DLAA | 1,152 × 324 | Unavailable target | 1,625,142 |
+| DLAA | 1,152 × 324 | Failed filter | 1,645,776 |
+
+At 32:9 on software Vulkan, the FSR target and filter failures each matched all 373,248 RGB pixels in the ordinary FXAA-on backbuffer at the same tick. Turning FXAA off in the native control changed 243,660 pixels. The native controls used the capture-enabled renderer with temporal processing disabled. The replays kept the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each replay recorded one code-verification mismatch. Validation with Reflex On and On + Boost still depends on the presentation-pacing gate.
+
+All 142 source tests, the RecompLauncher manifest and the 260-file publication allowlist passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `6ce64b1` passed 144 tests and applied 134 pinned renderer patches and four Vulkan overlays.
 
 ## Dev.501 Tower A with CPU contention
 
