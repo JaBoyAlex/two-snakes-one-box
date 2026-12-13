@@ -23,6 +23,13 @@ static std::wstring Quote(const std::wstring& argument) {
     return result + L'"';
 }
 
+static std::wstring ExecutablePath(const std::filesystem::path& path) {
+    const auto& name = path.native();
+    if (name.compare(0, 4, LR"(\\?\)") == 0 || name.compare(0, 4, LR"(\\.\)") == 0) return name;
+    if (name.compare(0, 2, LR"(\\)") == 0) return LR"(\\?\UNC\)" + name.substr(2);
+    return LR"(\\?\)" + name;
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     wchar_t filename[32768];
     const DWORD length = GetModuleFileNameW(nullptr, filename, 32768);
@@ -37,6 +44,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     int count = 0;
     auto arguments = CommandLineToArgvW(GetCommandLineW(), &count);
     if (!arguments) return 21;
+    // The loader also opens DLLs in Python's directory. Use the extended path explicitly.
+    const auto application = ExecutablePath(python);
     std::wstring command = Quote(python.wstring()) + L" -B " + Quote(script.wstring());
     for (int index = 1; index < count; ++index) command += L" " + Quote(arguments[index]);
     if (count == 1) command += L" --gui";
@@ -72,7 +81,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 extended.lpAttributeList = attributes;
                 // Attach at creation so a cancelled launcher also stops work started by Python.
                 auto job_command = command;
-                started = CreateProcessW(python.c_str(), job_command.data(), nullptr, nullptr, TRUE,
+                started = CreateProcessW(application.c_str(), job_command.data(), nullptr, nullptr, TRUE,
                                          CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
                                          root.c_str(), &extended.StartupInfo, &process) != 0;
             }
@@ -80,7 +89,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
     // Preserve startup in environments that refuse an additional job object.
-    if (!started && !CreateProcessW(python.c_str(), command.data(), nullptr, nullptr, TRUE,
+    if (!started && !CreateProcessW(application.c_str(), command.data(), nullptr, nullptr, TRUE,
                                    CREATE_NO_WINDOW, nullptr, root.c_str(), &startup, &process)) return 21;
     WaitForSingleObject(process.hProcess, INFINITE);
     DWORD code = 21;

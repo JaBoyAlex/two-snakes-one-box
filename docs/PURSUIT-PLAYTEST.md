@@ -1295,6 +1295,33 @@ Among matched packets with a discarded readback, median replay time fell by 358 
 
 A third 2× replay used one midpoint worker on the same three available CPU cores. The post-return window sustained 92.18% of original speed and submitted 104 extra poses, equivalent to 69.88 submissions per source wall second. The full replay skipped 236 staging maps, submitted all 2,998 originals and 1,303 extra poses, and drained its final 1,505 command packets. It matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The one-worker result is a single hidden replay and still falls short of original speed at 2×.
 
+##### Skipping the staging copy for an expired pose
+
+The next private worker checks the same release cursor after looking up the rendered framebuffer and before allocating or copying into the CPU staging texture. It keeps the game-visible framebuffer writes and the texture-cache lookup. If the slot expires after the copy has queued, the existing map check still handles it. The trial only runs for offscreen Direct3D 11 pose output.
+
+Two 2× runs on the RTX 3060 Ti kept the hidden 119.88 Hz schedule, OpenGL game producer and two Direct3D 11 workers using the same midpoint. Both workers kept the staging-map guard. The staging-copy guard switched workers between runs.
+
+| Trial worker | Matching command packets | Matching common pose images | Staging copies skipped | Matching images immediately after a skip |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 2,307 | 1,847 | 65 | 31 |
+| First | 2,322 | 1,959 | 79 | 32 |
+
+The guard skipped 504 MiB of staging copies across both runs. The compositor submitted none of the expired images. All 5,931 originals kept their source guest ticks and order, and each replay matched all 6,071 controller polls. Both workers drained their command packets, and Windows loopback reported zero discontinuities, invalid timestamps or valid gaps over 2 ms.
+
+For matched packets in which the trial skipped a copy, median replay time fell by 235 µs with the guard on the second worker and rose by 922 µs with the guard on the first. In the six-second window starting three guest seconds after the cutscene, the two runs reached 98.76% and 96.79% of original speed with 87.06 and 99.83 offscreen submissions per source wall second.
+
+Three further replays used one Direct3D 11 feature-level 10.0 worker and the same schedule. Each preserved its source originals and all 6,071 input polls, drained the command stream and shut down without ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms in all three.
+
+| One-worker run | Late original speed | Late submissions per source wall second | Staging copies skipped |
+| --- | ---: | ---: | ---: |
+| Map guard control | 100.00% | 103.35 | 0 |
+| Map and copy guards | 98.14% | 90.78 | 37 |
+| Map guard control repeat | 96.81% | 102.64 | 0 |
+
+The trial skipped 129.5 MiB in the one-worker run. The two separate control replays produced different source image hashes at all 1,415 common post-return guest ticks. The paired workers within each run provide the picture comparison. The recorded throughput gives no basis for enabling the copy guard by default.
+
+An initial one-worker run stalled after the cutscene when a restart marker reached a 261-character path. Moving this test to a shorter private directory let all three repetitions finish. This failure can block measurement independently of rendering performance.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.

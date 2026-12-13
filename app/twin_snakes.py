@@ -180,10 +180,22 @@ def runtime_failure_reason(log, start):
 def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=False,
         presence_id=None):
     # Always an argument vector. Disc paths never become shell expressions.
-    log.write('\n' + json.dumps([str(p) for p in command]) + '\n')
+    arguments = [str(p) for p in command]
+    log.write('\n' + json.dumps(arguments) + '\n')
     log.flush()
     output_start = log.tell() if runtime_diagnostics else None
-    process = subprocess.Popen([str(p) for p in command], stdout=subprocess.PIPE if on_line else log,
+    application = None
+    if os.name == 'nt':
+        executable = Path(arguments[0])
+        # CreateProcessW limits the executable in the command line to MAX_PATH.
+        windows_path = str(executable)
+        if executable.is_absolute() and len(windows_path.encode('utf-16-le', 'surrogatepass')) // 2 >= 260:
+            # Pass the application separately so CreateProcessW can use its full path.
+            application = windows_path
+            if not application.startswith(('\\\\?\\', '\\\\.\\')):
+                application = ('\\\\?\\UNC\\' + application[2:] if application.startswith('\\\\')
+                               else '\\\\?\\' + application)
+    process = subprocess.Popen(arguments, executable=application, stdout=subprocess.PIPE if on_line else log,
                                stderr=subprocess.STDOUT, env=env,
                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     try:

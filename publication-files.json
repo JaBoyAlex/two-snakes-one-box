@@ -20,6 +20,8 @@
   "src/camera_cut_history.h",
   "src/guest_speed_guard.h",
   "src/launcher.cpp",
+  "src/launcher.manifest",
+  "src/launcher.rc",
   "src/pose_capture_transition.h",
   "src/pose_copy_boundary.h",
   "src/pose_frame_schedule.h",
