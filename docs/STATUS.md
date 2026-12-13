@@ -1685,6 +1685,23 @@ Across 1,377 horizontal and vertical world-picture edges with a native luma diff
 
 The RTX 3060 Ti controls matched the same guest tick and XFB on the 10-bit SDR swapchain. With the same 32-level cutoff, FXAA reduced mean luma difference from 42.17 to 31.19 across 1,596 world-picture edges and changed 94,969 of 373,248 captured RGB pixels. The native and FXAA runs shut down normally after 107 and 88 present callbacks at the original 486 MHz guest clock, respectively, with zero ordinary interpreter fallback steps. The native control reported one self-modifying-code verification mismatch and the FXAA run reported zero.
 
+### REX and Liquid temporal previews
+
+With FSR 3.1 selected, the previous Windows package used original output in the REX fight in `area25a` and the Liquid fight in `area26a`. The RTX replays reached 82 and 88 present callbacks, respectively, with zero temporal composites. Software Vulkan draw traces sampled 45 frames in each fight. In all 90 frames, the first full-viewport textured overlay after the perspective draws used the standard HUD blend in REX or the pursuit overlay blend in Liquid, with depth writes disabled. The preview now uses the measured boundary for each fight to capture the scene and render the HUD afterward.
+
+At 32:9 on llvmpipe, three FSR 3.1 composites in each fight reached successful Vulkan presents. All six original 512 × 448 display copies matched their previous-runtime controls byte for byte at the same guest ticks. The HUD pass preserved seeded alpha and depth. Its final RGB matched the framebuffer selected for presentation in every sample. A REX frame with history recorded 215,421 valid motion vectors, including 7,043 moving at least 0.1 input pixel. The stationary Liquid sample with history recorded 194,176 valid vectors. In a separate Liquid steering replay, the first composite reset history and the next two presented frames contained 173,655 and 180,582 valid vectors above the same motion threshold.
+
+Packaged Windows Play used the saved preview choices on an RTX 3060 Ti with driver 621.47. Each run accepted steering and reset history on its first presented composite.
+
+| Fight | Saved mode | Output | Successful composites | HUD draws per composite |
+| --- | --- | ---: | ---: | ---: |
+| REX | FSR 3.1 | 1,152 × 324 | 42 | 11 |
+| REX | DLSS Super Resolution | 756 × 324 | 40 | 11 |
+| Liquid | FSR 3.1 | 756 × 324 | 40 | 16 |
+| Liquid | DLAA | 1,152 × 324 | 36 | 16 |
+
+Both REX modes captured the final 10-bit SDR swapchain at XFB 16,712 and guest tick 36,948,350,363. Both Liquid modes captured XFB 17,040 at guest tick 36,890,408,585. The four replays used the original 486 MHz guest clock and shut down after 82–103 present callbacks with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Both Liquid runs reported one self-modifying-code verification mismatch. The REX runs reported zero.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.
