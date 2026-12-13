@@ -1583,6 +1583,26 @@ The timing replays stayed at the original 486 MHz guest clock with Reflex Off an
 
 A separate pair captured the final 21:9 image from the 10-bit SDR swapchain at XFB 16,441 and guest tick 38,837,447,848. FXAA changed 314,452 RGB pixels. In the central 75% of the picture in each dimension, 525 neighboring pairs had a native luma difference of at least eight levels. Their mean difference fell from 10.47 to 5.04 levels with FXAA.
 
+### Temporal modes at larger ultrawide outputs
+
+The packaged Windows Play entry point restored the same Tower A checkpoint in FSR 3.1, DLSS Super Resolution and DLAA on the RTX 3060 Ti with driver 621.47. Original scaling and FXAA used the same instrumented renderer with temporal processing disabled. All ten windowed runs used 1× internal resolution, Vulkan validation and Reflex Off at the original 486 MHz guest clock.
+
+At each output size, the five modes shared 33 exact guest ticks and framebuffer IDs. Each matched temporal frame displayed its HUD composite with 19 indexed HUD draws. The GPU spans cover the graphics submissions and their waits. The timed window ended before the backbuffer readback. [GPU submission trace](BUILDING.md#optional-vulkan-gpu-timestamps)
+
+| Mode | 2,520 × 1,080 median | 21:9 p95 | 2,304 × 648 median | 32:9 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Original scaling | 0.331 ms | 0.372 ms | 0.330 ms | 0.372 ms |
+| FXAA | 0.413 ms | 0.454 ms | 0.363 ms | 0.458 ms |
+| FSR 3.1 | 5.694 ms | 6.601 ms | 5.404 ms | 6.262 ms |
+| DLSS Super Resolution, Performance K | 6.074 ms | 6.712 ms | 5.750 ms | 6.724 ms |
+| DLAA | 5.823 ms | 6.755 ms | 5.811 ms | 6.428 ms |
+
+All ten 10-bit SDR captures matched successful presentation of XFB 16,441 at guest tick 38,837,447,848. FSR and DLSS selected 1,024 × 896 composites, and DLAA selected 512 × 448. Template matches placed both equipment panels at the same pixel offsets as original scaling at both output sizes.
+
+The initial 32:9 controls included host save-state notices over the life fill. Repeats with host notices disabled measured the original and FXAA life fills within two pixels of the FSR, DLSS and DLAA captures. The two repeats reached 95 and 101 present callbacks.
+
+The ten timed sessions reached 101–138 present callbacks and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one code-verification mismatch. The 121 source tests and 130 dry-run merge tests against the stability branch at `f6764ac` passed.
+
 ### Post-processed Vulkan backbuffer capture
 
 The experimental Vulkan probe can capture the final swapchain image at an exact guest tick. It records the copy before presenting and saves the PNG after the submission fence completes. The original screenshot command continues to sample the guest framebuffer. [Capture instructions](BUILDING.md#optional-vulkan-backbuffer-capture)
