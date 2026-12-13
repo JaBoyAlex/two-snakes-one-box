@@ -1847,4 +1847,8 @@ Play from the managed installation reached the story door at 1× offscreen Vulka
 
 The handoff harness printed the completed checks before its summary writer failed on a missing metadata variable. The wrapper now passes that metadata to the writer. A separate audit of the retained evidence confirmed the runtime path, disc mounts, file-table size, story progress, steering commands, card file sizes and native shutdowns. Clean-account RecompLauncher setup, update and repair, the remaining release-profile gameplay checks, physical controller reconnect and representative older hardware remain release gates. [Release gates](ROADMAP.md)
 
+### Dev.513 cleared-game save and restart
+
+Play from the managed installation restored the verified dev.510 score-screen checkpoint on Disc 2. The resumed score screen matched the reference, and the game wrote a new 24,640-byte cleared-game entry alongside the original card file. A fresh process selected the new entry and reached the cleared-game difficulty menu. Its title mask overlapped the reference by 92.4%, and both card files retained their exact bytes across the restart. Both 1× Vulkan runs used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback. The full final encounter and credits still need to run on dev.513. [Release gates](ROADMAP.md)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

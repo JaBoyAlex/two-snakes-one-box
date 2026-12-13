@@ -1160,6 +1160,8 @@ For the four shared packets, a median 13.73 ms elapsed between starting command 
 
 The instrumented replay preserved all 2,936 originals and 6,071 controller polls, drained all 1,451 packets in its final stream and used zero ordinary interpreter fallback. Windows audio recorded no discontinuity flags and one valid timestamp gap above 2 ms. The six-second post-cutscene sample submitted 100.95 offscreen frames/s at 100.21% original game speed. This diagnostic run started different capture segments than the earlier replay and does not establish a throughput change.
 
+Across four archived 119.88 Hz traces, all 30 packets that reached a final texture lookup began replay at least 4.81 ms before the refresh preceding their original's target. Thirteen had prepared their texture or CPU fallback after that refresh time. This uses the scheduled original target and one refresh interval as a common reference. It places those misses after replay begins, where a guard that checks only for expiry when the worker starts the packet would leave the late work in place.
+
 ##### Reusing rotation and scale for matching joint bases
 
 The private pose worker can retain two matrix decompositions per joint. The key matches all nine rotation and scale words bit for bit. The worker reads each transform's translation from its current matrix and keeps the existing finite-value, history-age and discontinuity checks. Changing a model's asset or joint count or clearing its pose history also clears the cached decompositions.
