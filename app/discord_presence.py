@@ -55,13 +55,8 @@ def read_frames(buffer):
         yield opcode, payload
 
 
-def open_pipe():
-    for index in range(10):
-        try:
-            return open(fr'\\.\pipe\discord-ipc-{index}', 'r+b', buffering=0)
-        except OSError:
-            continue
-    return None
+def open_pipe(index):
+    return open(fr'\\.\pipe\discord-ipc-{index}', 'r+b', buffering=0)
 
 
 def read_available(pipe):
@@ -94,13 +89,13 @@ def publish(pipe, client_id, pid, activity, stop):
             pending.extend(read_available(pipe))
             for opcode, payload in read_frames(pending):
                 if opcode == 2:
-                    return
+                    return published
                 if opcode == 3:
                     write_frame(pipe, struct.pack('<II', 4, len(payload)) + payload)
                 if opcode == 1:
                     message = json.loads(payload)
                     if isinstance(message, dict) and message.get('evt') == 'ERROR':
-                        return
+                        return False
                     if (not published and isinstance(message, dict)
                             and message.get('evt') == 'READY'):
                         write_frame(pipe, activity_packet(pid, activity))
@@ -109,6 +104,7 @@ def publish(pipe, client_id, pid, activity, stop):
     finally:
         if published and stop.is_set():
             write_frame(pipe, activity_packet(pid, None))
+    return published
 
 
 def worker(stop, client_id, pid):
@@ -116,13 +112,15 @@ def worker(stop, client_id, pid):
                 'timestamps': {'start': int(time.time())},
                 'instance': False}
     while not stop.is_set():
-        try:
-            pipe = open_pipe()
-            if pipe is not None:
-                with pipe:
-                    publish(pipe, client_id, pid, activity, stop)
-        except (OSError, ValueError):
-            pass
+        for index in range(10):
+            if stop.is_set():
+                return
+            try:
+                with open_pipe(index) as pipe:
+                    if publish(pipe, client_id, pid, activity, stop):
+                        break
+            except (OSError, ValueError):
+                continue
         stop.wait(5)
 
 
