@@ -135,6 +135,8 @@ To compare two or more windowed logs, run `python scripts/check_reflex_trace.py 
 
 Both comparison tools show the driver-confirmed Reflex mode for each measured interval. Add one `--expect-mode` per input, in input order, to require `Off`, `On` or `"On + Boost"`. The check requires successful mode configuration on the swapchain used throughout the matched interval. A window spanning swapchain recreation needs a narrower guest tick range. Capture On and On + Boost after the presentation-pacing gate passes. [Vulkan swapchain latency mode](https://docs.vulkan.org/refpages/latest/refpages/source/vkSetLatencySleepModeNV.html)
 
+Choose a continuous gameplay interval after the checkpoint load. Both Reflex comparison tools reject a range that spans a recorded save-state load or a backward guest clock jump. Earlier traces have no save-state generation and can detect only the backward jump. Single-trace timing summaries omit present spacing across these boundaries.
+
 Use the normal staged runtime for launcher compatibility and packaging checks. Keep the probe captures under `.local`. [Probe measurements](GRAPHICS-INTEGRATION.md#keeping-projection-jitter-out-of-the-original-framebuffer)
 
 The regular build uses the C backend. For a separate LLVM experiment, build the patched DolRecomp source with `DOLRECOMP_ENABLE_LLVM=ON` and point `LLVM_DIR` at LLVM's CMake package. In the Windows test, DolRecomp built against LLVM 19 emitted objects with `DOLRECOMP_LLVM_TARGET=x86_64-w64-windows-gnu`, `--backend=llvm` and `--runtime=recompcore` for linking with llvm-mingw. Use the patched staged SDK and keep the generated module in a private test directory.

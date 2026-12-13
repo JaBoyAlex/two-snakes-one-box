@@ -12,15 +12,16 @@ from check_reflex_trace import (
 )
 
 
-def host_row(frame, present, result=0, *, guest_tick=None, poll_tick=None):
+def host_row(frame, present, result=0, *, guest_tick=None, poll_tick=None, generation=None):
     stamp = frame * 100
     guest_tick = stamp if guest_tick is None else guest_tick
     poll_tick = guest_tick if poll_tick is None else poll_tick
     begin, end = present
+    playback = f" generation={generation}" if generation is not None else ""
     return (
         f"[reflex host] id={frame} xfb={frame} fence={frame} guest_tick={guest_tick} "
         f"poll={frame} poll_tick={poll_tick} poll_us={stamp} copy_us={stamp + 10} queue_us={stamp + 15} "
-        f"submit={stamp + 20}/{stamp + 25} result=0 present={begin}/{end} result={result}"
+        f"submit={stamp + 20}/{stamp + 25} result=0 present={begin}/{end} result={result}{playback}"
     )
 
 
@@ -240,6 +241,26 @@ class ReflexTraceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "measured interval crosses a swapchain change"):
             self.compare(off, recreated, expected_modes=["Off", "Off"])
         self.assertIn("Reflex mode unconfirmed", self.compare(off, recreated))
+
+    def test_comparison_rejects_a_forward_save_state_load_between_shared_ticks(self):
+        control = [host_row(1, (130, 132), guest_tick=100),
+                   host_row(2, (230, 232), guest_tick=500)]
+        trial = [host_row(1, (130, 132), guest_tick=100, generation=0),
+                 host_row(2, (230, 232), guest_tick=200, generation=1),
+                 host_row(3, (330, 332), guest_tick=500, generation=1)]
+        with self.assertRaisesRegex(ValueError, "crosses a save-state load"):
+            self.compare(control, trial)
+        _, samples = self.assert_trace(trial, windowed=True, require_driver=False)
+        self.assertEqual(samples["Host successful original present spacing"], [100])
+
+    def test_comparison_rejects_a_clock_reset_from_a_legacy_trace(self):
+        control = [host_row(1, (130, 132), guest_tick=100),
+                   host_row(2, (230, 232), guest_tick=500)]
+        trial = [host_row(1, (130, 132), guest_tick=100),
+                 host_row(2, (230, 232), guest_tick=800),
+                 host_row(3, (330, 332), guest_tick=500)]
+        with self.assertRaisesRegex(ValueError, "guest clock reset"):
+            self.compare(control, trial)
 
     def test_comparison_matches_present_and_interval_anchors(self):
         output = self.compare([

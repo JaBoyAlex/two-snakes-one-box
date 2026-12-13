@@ -14,17 +14,18 @@ from reflex_gpu_telemetry import (
 
 
 class ReflexGpuTelemetryTests(unittest.TestCase):
-    def create_run(self, root, name, offset, ticks, uuid="GPU-A", mode_lines=()):
+    def create_run(self, root, name, offset, ticks, uuid="GPU-A", mode_lines=(), generations=None):
         trace = root / f"{name}.log"
         telemetry = root / f"{name}.csv"
         lines = ["[reflex probe] Vulkan low latency revision=3, scheduling mode=Off"]
         lines.extend(mode_lines)
         for frame, tick in enumerate(ticks, 1):
             stamp = offset + frame * 100
+            playback = f" generation={generations[frame - 1]}" if generations else ""
             lines.append(
                 f"[reflex host] id={frame} xfb={frame} fence={frame} guest_tick={tick} "
                 f"poll={frame} poll_tick={tick} poll_us={stamp} copy_us={stamp + 10} queue_us={stamp + 15} "
-                f"submit={stamp + 20}/{stamp + 25} result=0 present={stamp + 30}/{stamp + 32} result=0"
+                f"submit={stamp + 20}/{stamp + 25} result=0 present={stamp + 30}/{stamp + 32} result=0{playback}"
             )
         trace.write_text("\n".join(lines), encoding="utf-8")
         with telemetry.open("w", encoding="ascii", newline="") as stream:
@@ -133,6 +134,15 @@ class ReflexGpuTelemetryTests(unittest.TestCase):
                     self.create_run(root, "trial", 1000, [100, 400, 200, 300])]
             with self.assertRaisesRegex(ValueError, "guest clock reset"):
                 align(runs, 100, 300)
+
+    def test_rejects_a_forward_reload_within_the_gpu_query_window(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            runs = [self.create_run(root, "control", 0, [100, 200, 300]),
+                    self.create_run(root, "trial", 1000, [100, 200, 300], generations=[0, 1, 1])]
+            with self.assertRaisesRegex(ValueError, "crosses a save-state load"):
+                align(runs, 100, 300)
+            self.assertEqual(align(runs, 200, 300)[:3], (200, 300, 2))
 
     def test_rejects_readings_from_different_adapters(self):
         with TemporaryDirectory() as work:

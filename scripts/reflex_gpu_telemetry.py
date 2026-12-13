@@ -14,7 +14,8 @@ import subprocess
 import time
 
 from check_reflex_trace import (
-    REFLEX_MODES, describe, describe_mode, mode_expectations, unique_present_ticks, validate,
+    REFLEX_MODES, describe, describe_mode, mode_expectations, require_continuous_playback,
+    unique_present_ticks, validate,
 )
 
 QUERY_FIELDS = ("uuid", "clocks.gr", "clocks.mem", "power.draw", "utilization.gpu")
@@ -226,10 +227,10 @@ def align(runs, first, last, *, expected_modes=None, mode_labels=None):
         samples = {}
         validate(trace, windowed=True, require_driver=False, present_samples=samples)
         eligible = unique_present_ticks(samples, first, last)
-        captured.append((eligible, samples.values(), read_samples(Path(telemetry))))
-    if len({recording[0].uuid for _, _, recording in captured}) != 1:
+        captured.append((eligible, read_samples(Path(telemetry))))
+    if len({recording[0].uuid for _, recording in captured}) != 1:
         raise ValueError("Use the same NVIDIA adapter for all runs")
-    common = set.intersection(*(set(trace) for trace, _, _ in captured))
+    common = set.intersection(*(set(trace) for trace, _ in captured))
     if len(common) < 2:
         raise ValueError("The traces need at least two shared unique successful present ticks")
 
@@ -237,13 +238,11 @@ def align(runs, first, last, *, expected_modes=None, mode_labels=None):
     first, last = min(common), max(common)
     aligned = []
     modes = []
-    for (path, _), (trace, presents, recording), wanted in zip(runs, captured, expected):
+    for (path, _), (trace, recording), wanted in zip(runs, captured, expected):
+        require_continuous_playback(path, trace[first], trace[last])
         begin, end = trace[first].present_begin_us, trace[last].present_end_us
         if begin >= end:
             raise ValueError("The matched endpoints do not form a forward playback interval")
-        window = [sample.tick for sample in presents if begin <= sample.present_begin_us < end]
-        if any(after < before for before, after in zip(window, window[1:])):
-            raise ValueError("The matched playback interval crosses a guest clock reset")
         inside = [sample for sample in recording if begin <= sample.start <= sample.end <= end]
         if not inside:
             raise ValueError("One run has no complete GPU queries inside the matched playback interval")

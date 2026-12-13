@@ -56,6 +56,7 @@ struct Original
   Poll input{};
   Poll button_change{};
   StickChange stick_change{};
+  Counter state_generation{};
 };
 
 struct Submission
@@ -77,6 +78,7 @@ inline std::array<int, 2> latest_stick_direction{};
 inline std::optional<std::uint16_t> latest_buttons;
 inline Counter next_poll = 1;
 inline Counter next_submission = 1;
+inline Counter state_generation{};
 inline std::array<Original, capacity> originals;
 inline std::array<Submission, capacity> submissions;
 inline thread_local Original active_present;
@@ -131,6 +133,7 @@ inline void ResetGuest()
   latest_poll = {};
   ResetPad();
   originals.fill({});
+  ++state_generation;
 }
 
 inline void RecordOriginal(Counter xfb, Counter guest_tick)
@@ -140,7 +143,7 @@ inline void RecordOriginal(Counter xfb, Counter guest_tick)
   const auto input = latest_poll.guest_tick <= guest_tick ? latest_poll : Poll{};
   const auto change = latest_button_change.guest_tick <= guest_tick ? latest_button_change : Poll{};
   const auto stick = latest_stick_change.poll.guest_tick <= guest_tick ? latest_stick_change : StickChange{};
-  originals[xfb % capacity] = {xfb, guest_tick, now, input, change, stick};
+  originals[xfb % capacity] = {xfb, guest_tick, now, input, change, stick, state_generation};
 }
 
 class PresentScope

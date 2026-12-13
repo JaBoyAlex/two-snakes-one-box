@@ -11,7 +11,7 @@ from statistics import median
 HOST = re.compile(
     r"\[reflex host\] id=(\d+) xfb=(\d+) fence=(\d+) guest_tick=(\d+) poll=(\d+) poll_tick=(\d+) "
     r"poll_us=(\d+) copy_us=(\d+) queue_us=(\d+) submit=(\d+)/(\d+) result=(-?\d+) "
-    r"present=(\d+)/(\d+) result=(-?\d+)"
+    r"present=(\d+)/(\d+) result=(-?\d+)(?: generation=(?P<generation>\d+))?"
 )
 DRIVER = re.compile(
     r"\[reflex driver( snapshot)?\] id=(\d+) submit=(\d+)/(\d+) present=(\d+)/(\d+) gpu=(\d+)/(\d+)"
@@ -43,6 +43,7 @@ class PresentSample:
     previous_tick: int | None
     present_begin_us: int
     present_end_us: int
+    playback_segment: int
     durations: dict[str, int] = field(default_factory=dict)
     button_change_tick: int | None = None
     stick_change: tuple[int, int, int] | None = None
@@ -69,6 +70,8 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     successful_presents = set()
     previous_present = 0
     previous_tick = None
+    previous_generation = None
+    playback_segment = 0
     swapchain = 0
     reflex_scope = None
     for number, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
@@ -117,7 +120,7 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
             raise ValueError(f"Invalid host timing on line {number}")
         (frame, xfb, fence, guest_tick, poll, poll_tick, poll_time, copy_time, queue_time,
          submit_begin, submit_end, submitted, present_begin, present_end, presented_result) = map(
-             int, row.groups()
+             int, row.groups()[:-1]
          )
         if not (frame > previous_id and fence > previous_fence and xfb > 0):
             raise ValueError(f"Frame or GPU submission ordering is invalid on line {number}")
@@ -144,16 +147,24 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
         present_sample = None
         if successful_present:
             successful_presents.add(frame)
+            generation = row["generation"]
+            prior_tick = previous_tick
             if previous_present:
                 if present_begin < previous_present:
                     raise ValueError(f"Host present starts are out of order for frame {frame}")
-                present_spacing = present_begin - previous_present
+                if generation != previous_generation or guest_tick < previous_tick:
+                    playback_segment += 1
+                    prior_tick = None
+                else:
+                    present_spacing = present_begin - previous_present
             if present_samples is not None:
-                present_sample = PresentSample(guest_tick, poll_tick if poll else None, previous_tick,
-                                               present_begin, present_end, reflex_scope=reflex_scope)
+                present_sample = PresentSample(guest_tick, poll_tick if poll else None, prior_tick,
+                                               present_begin, present_end, playback_segment,
+                                               reflex_scope=reflex_scope)
                 present_samples[frame] = present_sample
             previous_present = present_begin
             previous_tick = guest_tick
+            previous_generation = generation
         if samples is None and present_sample is None:
             continue
 
@@ -294,6 +305,11 @@ def mode_expectations(count, expected_modes):
     return expected_modes
 
 
+def require_continuous_playback(path, first_sample, last_sample):
+    if first_sample.playback_segment != last_sample.playback_segment:
+        raise ValueError(f"{path}: the matched playback interval crosses a save-state load or guest clock reset")
+
+
 def describe_mode(path, first_sample, last_sample, expected):
     if first_sample.reflex_scope != last_sample.reflex_scope:
         observed = "the measured interval crosses a swapchain change"
@@ -321,10 +337,12 @@ def compare_windowed(logs, first, last, require_driver=False, *, expected_modes=
     common = set.intersection(*(set(trace) for trace in traces))
     if not common:
         raise ValueError("The traces share no unique successful present ticks in the requested range")
+    begin, end = min(common), max(common)
+    for path, trace in zip(logs, traces):
+        require_continuous_playback(path, trace[begin], trace[end])
     intervals = matched_intervals(traces, common)
     if require_driver and not intervals[DRIVER_MARKERS[0]]:
         raise ValueError("The traces share no driver timing reports on matched guest ticks")
-    begin, end = min(common), max(common)
     modes = [describe_mode(path, trace[begin], trace[end], wanted)
              for path, trace, wanted in zip(logs, traces, expected)]
     print(f"{len(common):,} matched successful present ticks within {first:,} to {last:,}")

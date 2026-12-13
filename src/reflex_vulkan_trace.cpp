@@ -171,10 +171,12 @@ void Write(const FrameLatency::Submission& frame, Counter submit_begin, Counter 
   const auto& poll = original.input;
   std::fprintf(stderr,
                "[reflex host] id=%llu xfb=%llu fence=%llu guest_tick=%llu poll=%llu poll_tick=%llu "
-               "poll_us=%llu copy_us=%llu queue_us=%llu submit=%llu/%llu result=%d present=%llu/%llu result=%d\n",
+               "poll_us=%llu copy_us=%llu queue_us=%llu submit=%llu/%llu result=%d present=%llu/%llu result=%d "
+               "generation=%llu\n",
                Log(frame.id), Log(original.xfb), Log(frame.fence), Log(original.guest_tick), Log(poll.sequence),
                Log(poll.guest_tick), Log(poll.time_us), Log(original.copy_us), Log(frame.queued_us),
-               Log(submit_begin), Log(submit_end), submit_result, Log(present_begin), Log(present_end), present_result);
+               Log(submit_begin), Log(submit_end), submit_result, Log(present_begin), Log(present_end),
+               present_result, Log(original.state_generation));
   const auto& change = original.button_change;
   if (change.sequence)
   {
