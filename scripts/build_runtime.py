@@ -92,6 +92,7 @@ PATCH_PREREQUISITES = {
     'recompcore-twin-snakes-codec-remap-prompts.patch': ('recompcore-twin-snakes-codec-prompt.patch',),
     'recompcore-twin-snakes-dynamic-input-refresh.patch': ('recompcore-twin-snakes-codec-remap-prompts.patch',),
     'recompcore-twin-snakes-pause-map-prompt.patch': ('recompcore-twin-snakes-dynamic-input-refresh.patch',),
+    'recompcore-twin-snakes-local-control-profile.patch': ('recompcore-twin-snakes-live-prompts.patch',),
     'recompcore-twin-snakes-movie-aspect.patch': ('recompcore-twin-snakes-briefing-aspect.patch',),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
 }
@@ -293,6 +294,7 @@ def main():
             'recompcore-twin-snakes-codec-remap-prompts.patch',
             'recompcore-twin-snakes-dynamic-input-refresh.patch',
             'recompcore-twin-snakes-pause-map-prompt.patch',
+            'recompcore-twin-snakes-local-control-profile.patch',
             'recompcore-twin-snakes-movie-aspect.patch',
             'recompcore-twin-snakes-gameplay-hud-aspect.patch',
             'recompcore-vulkan-win32-deferred-resize.patch',

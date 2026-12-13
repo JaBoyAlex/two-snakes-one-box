@@ -1183,6 +1183,14 @@ A private Heliport replay selected both layouts through F3 and sampled the GameC
 
 The game reached 73 presents at the original 486 MHz clock and shut down with 2,712,849 native dispatches and zero ordinary fallback steps. The fixture injected DirectInput state before the normal binding code and enabled background input in the isolated test desktop. Physical device and window-focus behavior still need coverage.
 
+### Remapping an imported Dolphin controller profile
+
+The previous Windows runner opened Controls with GameCube A mapped to J by a Dolphin per-game profile. Saving Q wrote the local controller INI. Reopening Controls still showed J after Play resumed. The replay reached 33 presents on software Vulkan at the original guest clock.
+
+The rebuilt runner applied Q after F3 saved the local mapping. The open Heliport Codec updated its exit hint, changing 27 pixels in the footer mask. Windows Play retained Q after a restart. Choosing **Dolphin game profile** in F3 restored J during the same game session. The restart and restore footer masks each differed by two pixels from their corresponding earlier capture. Each F3 save paused guest ticks. The test compared the imported profile and game settings byte for byte and verified the saved port 2 bindings after each change.
+
+Standalone **Controls** showed the imported J binding and saved **Automatic device** as the local choice. A regular Play launch then selected the keyboard fallback and showed X for GameCube A. The tested Windows sessions ran on llvmpipe at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. The first rebuilt Codec session reached 130 presents with zero self-modifying-code verification mismatches. The restart and ordinary Play sessions recorded one mismatch each.
+
 ### Codec hints for keyboard and remapped buttons
 
 Windows Play opened the Heliport Codec with the Classic keyboard layout and rendered Enter + X. Saving WASD and mouse through F3 paused guest ticks and changed the still-open footer to Enter + LMB after resuming. The saved profile assigned the left mouse button to GameCube A. A fresh Play process loaded a saved Tab and right-click remap and showed Tab + RMB. The 583 × 448 captures before the live switch and in the remapped profile each matched a second capture byte for byte. The Classic, WASD and saved remap footer masks correlated 0.872, 0.860 and 0.864 with their generated art. The runs reached 139 and 123 presents at the original 486 MHz guest clock on software Vulkan, with native dispatch and zero ordinary interpreter fallback steps.

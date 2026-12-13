@@ -1,0 +1,257 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+index 1a20cff..4014bc0 100644
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -49,6 +49,13 @@ bool IsAutomaticPortOne(const Common::IniFile& config)
+          (primary->Get("TwinSnakesAuto", &automatic) && automatic);
+ }
+ 
++bool PrefersLocalPortOne(const Common::IniFile& config)
++{
++  const auto* primary = config.GetSection("GCPad1");
++  bool prefer_local = false;
++  return primary && primary->Get("TwinSnakesOverridePadProfile", &prefer_local) && prefer_local;
++}
++
+ static void UpdateDefaultGamepad(bool reloaded)
+ {
+   if (!s_auto_gamepad_enabled)
+@@ -326,9 +333,13 @@ void Initialize()
+ void LoadConfig()
+ {
+   const auto lock = ControllerEmu::EmulatedController::GetStateLock();
+-  const bool reloaded = s_config.LoadConfig();
+   const auto& game_config = SConfig::GetInstance();
+-  s_primary_game_profile = s_auto_gamepad_enabled && reloaded &&
++  Common::IniFile local_controls;
++  const bool prefer_local = game_config.GetGameID() == "GGSEA4" &&
++                            local_controls.Load(PortOneConfigPath()) &&
++                            PrefersLocalPortOne(local_controls);
++  const bool reloaded = s_config.LoadConfig(prefer_local);
++  s_primary_game_profile = s_auto_gamepad_enabled && reloaded && !prefer_local &&
+                            game_config.GetGameID() != "00000000" &&
+                            game_config.LoadGameIni().Exists("Controls", "PadProfile1");
+   UpdateDefaultGamepad(reloaded);
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+index 65ebb22..0144e52 100644
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -31,6 +31,7 @@ bool IsInitialized();
+ 
+ std::string PortOneConfigPath();
+ bool IsAutomaticPortOne(const Common::IniFile& config);
++bool PrefersLocalPortOne(const Common::IniFile& config);
+ Common::IniFile::Section MakeSDLProfile(const ciface::Core::Device& device, bool codec_shortcut);
+ std::string GetPromptFamily(const ciface::Core::DeviceQualifier& device);
+ struct PromptBindings
+diff --git a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+index 9084423..179a4ff 100644
+--- a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
++++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+@@ -19,6 +19,7 @@
+ #include "InputCommon/ControllerInterface/ControllerInterface.h"
+ #include "InputCommon/ControllerInterface/MappingCommon.h"
+ #include "InputCommon/InputConfig.h"
++#include "InputCommon/InputProfile.h"
+ #include "UICommon/UICommon.h"
+ 
+ namespace TwinSnakes
+@@ -59,7 +60,7 @@ private:
+   };
+   enum Layout : int
+   {
+-    CURRENT, AUTOMATIC, CLASSIC, MOUSE, GAMEPAD
++    CURRENT, AUTOMATIC, CLASSIC, MOUSE, GAMEPAD, DOLPHIN
+   };
+   struct Binding
+   {
+@@ -208,12 +209,38 @@ private:
+     Pad::GetConfig()->GetController(0)->SaveConfig(&m_mapping);
+   }
+ 
++  void LoadDolphinProfile()
++  {
++    const auto& game = SConfig::GetInstance();
++    if (!m_standalone && game.GetGameID() != "GGSEA4")
++      return;
++
++    const auto game_ini = m_standalone ? SConfig::LoadGameIni("GGSEA4", 0) : game.LoadGameIni();
++    const auto* controls = game_ini.GetSection("Controls");
++    std::string setting;
++    if (!controls || !controls->Get("PadProfile1", &setting))
++      return;
++
++    const auto profiles =
++        InputProfile::GetProfilesFromSetting(setting, Pad::GetConfig()->GetUserProfileDirectoryPath());
++    Common::IniFile profile;
++    if (!profiles.empty() && profile.Load(profiles.front()))
++    {
++      if (const auto* mappings = profile.GetSection("Profile"))
++        m_dolphin_mapping = *mappings;
++    }
++  }
++
+   void SetLayout(Layout layout, const std::string& preferred = {})
+   {
+     if (layout == AUTOMATIC)
+     {
+       LoadSnapshot();
+     }
++    else if (layout == DOLPHIN && m_dolphin_mapping)
++    {
++      m_mapping = *m_dolphin_mapping;
++    }
+     else if (layout == CLASSIC || layout == MOUSE)
+     {
+       constexpr const char* keyboard = "DInput/0/Keyboard Mouse";
+@@ -285,20 +312,33 @@ private:
+                   L"Controls", MB_OK | MB_ICONERROR);
+       return false;
+     }
+-    config.DeleteSection("GCPad1");
+-    auto* section = config.GetOrCreateSection("GCPad1");
+-    if (m_layout == AUTOMATIC)
+-      section->Set("TwinSnakesAuto", true);
++    if (m_layout == DOLPHIN)
++    {
++      auto* section = config.GetOrCreateSection("GCPad1");
++      section->Delete("TwinSnakesOverridePadProfile");
++      if (section->GetValues().empty())
++        section->Set("TwinSnakesAuto", true);
++    }
+     else
+     {
+-      if (SelectedDevice().empty())
++      if (m_layout != AUTOMATIC && SelectedDevice().empty())
+       {
+         MessageBoxW(m_window, L"Select an input device before saving.", L"Controls",
+                     MB_OK | MB_ICONINFORMATION);
+         return false;
+       }
+-      for (const auto& [key, value] : m_mapping.GetValues())
+-        section->Set(key, value);
++      config.DeleteSection("GCPad1");
++      auto* section = config.GetOrCreateSection("GCPad1");
++      if (m_layout == AUTOMATIC)
++      {
++        section->Set("TwinSnakesAuto", true);
++      }
++      else
++      {
++        for (const auto& [key, value] : m_mapping.GetValues())
++          section->Set(key, value);
++      }
++      section->Set("TwinSnakesOverridePadProfile", true);
+     }
+ 
+     if (!config.Save(path))
+@@ -353,14 +393,27 @@ private:
+       Option(CONTROL, binding.label);
+     Common::IniFile saved;
+     saved.Load(Pad::PortOneConfigPath());
+-    const auto& game = SConfig::GetInstance();
+-    if (game.GetGameID() == "GGSEA4" && game.LoadGameIni().Exists("Controls", "PadProfile1"))
+-      SetWindowTextW(Field(NOTICE), L"A per-game PadProfile1 overrides these bindings.");
+-    LoadSnapshot();
+-    m_layout = Pad::IsAutomaticPortOne(saved) ? AUTOMATIC : CURRENT;
+-    Select(LAYOUT, m_layout);
++    LoadDolphinProfile();
++    if (m_dolphin_mapping)
++    {
++      Option(LAYOUT, L"Dolphin game profile");
++      SetWindowTextW(Field(NOTICE),
++                     L"Save applies your layout to this game. Choose Dolphin game profile to restore it.");
++    }
+     Select(CONTROL, 0);
+-    RefreshDevices();
++    if (m_dolphin_mapping && !Pad::PrefersLocalPortOne(saved))
++    {
++      SetLayout(DOLPHIN);
++    }
++    else if (Pad::IsAutomaticPortOne(saved))
++    {
++      SetLayout(AUTOMATIC);
++    }
++    else
++    {
++      LoadSnapshot();
++      SetLayout(CURRENT);
++    }
+     return TRUE;
+   }
+ 
+@@ -525,6 +578,7 @@ private:
+   std::optional<ciface::Core::InputDetector> m_detector;
+   Layout m_layout = CURRENT;
+   Common::IniFile::Section m_mapping;
++  std::optional<Common::IniFile::Section> m_dolphin_mapping;
+   std::vector<std::string> m_devices;
+   std::vector<std::string> m_inputs;
+ };
+diff --git a/Source/Core/InputCommon/InputConfig.cpp b/Source/Core/InputCommon/InputConfig.cpp
+index efa3527..719f08c 100644
+--- a/Source/Core/InputCommon/InputConfig.cpp
++++ b/Source/Core/InputCommon/InputConfig.cpp
+@@ -28,7 +28,7 @@ InputConfig::InputConfig(std::string ini_name, std::string gui_name,
+ 
+ InputConfig::~InputConfig() = default;
+ 
+-bool InputConfig::LoadConfig()
++bool InputConfig::LoadConfig(bool skip_primary_profile)
+ {
+   Common::IniFile inifile;
+   bool useProfile[MAX_BBMOTES] = {false, false, false, false, false};
+@@ -44,6 +44,9 @@ bool InputConfig::LoadConfig()
+ 
+     for (int i = 0; i < 4; i++)
+     {
++      if (i == 0 && skip_primary_profile)
++        continue;
++
+       const auto profile_name = fmt::format("{}Profile{}", GetProfileKey(), num[i]);
+ 
+       if (control_section->Exists(profile_name))
+@@ -75,7 +78,8 @@ bool InputConfig::LoadConfig()
+ 
+     for (auto& controller : m_controllers)
+     {
+-      Common::IniFile::Section config;
++      auto* settings = inifile.GetOrCreateSection(controller->GetName());
++      Common::IniFile profile_ini;
+       // Load settings from ini
+       if (useProfile[n])
+       {
+@@ -85,14 +89,13 @@ bool InputConfig::LoadConfig()
+                                  controller->GetName() + "'",
+                              6000);
+ 
+-        inifile.Load(profile[n]);
+-        config = *inifile.GetOrCreateSection("Profile");
+-      }
+-      else
+-      {
+-        config = *inifile.GetOrCreateSection(controller->GetName());
++        if (profile_ini.Load(profile[n]))
++        {
++          if (auto* profile_settings = profile_ini.GetSection("Profile"))
++            settings = profile_settings;
++        }
+       }
+-      controller->LoadConfig(&config);
++      controller->LoadConfig(settings);
+       controller->UpdateReferences(g_controller_interface);
+ 
+       // Next profile
+diff --git a/Source/Core/InputCommon/InputConfig.h b/Source/Core/InputCommon/InputConfig.h
+index 71cf170..10ef5af 100644
+--- a/Source/Core/InputCommon/InputConfig.h
++++ b/Source/Core/InputCommon/InputConfig.h
+@@ -28,7 +28,7 @@ public:
+ 
+   ~InputConfig();
+ 
+-  bool LoadConfig();
++  bool LoadConfig(bool skip_primary_profile = false);
+   void SaveConfig();
+ 
+   template <typename T, typename... Args>
