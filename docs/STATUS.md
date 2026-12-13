@@ -2466,4 +2466,8 @@ A separate probe counted 28 pipeline jobs that ran before their shader dependenc
 
 The linked Windows runner replayed Tower A through packaged Play at 1× on an RTX 3060 Ti with two available i5-11400 cores. The Direct3D 11 comparison matched 10.14 seconds of aligned DSP audio byte for byte. Guest speed was 90.40% before the change and 99.12% after it, with host CPU occupancy of 53.3% and 22.4% respectively. A Vulkan replay of the updated runner reached 99.12% of original speed. Separate profiles using two shader precompiler workers followed by synchronous compilation reached 74.44% in the Direct3D 11 Ocelot introduction and 97.60% in OpenGL Tower A. All five replays shut down normally at the 486 MHz guest clock with zero ordinary interpreter fallback. The two-core Ocelot slowdown remains open.
 
+### Full pursuit transition at a 165 Hz target
+
+The long transition test ran hidden while the desktop was active. The OpenGL original-only control and the two-worker preview reached 81.34% and 81.12% game speed over the same 13.20 guest seconds after the room return. The preview recorded 55.26 offscreen submissions/s in that interval. Both preserved their original sequence, matched all 6,071 controller polls, and passed the sampled Windows audio checks. The capture checker now reports individual intervals by original-frame range. The full transition still needs validation at original game speed and on the monitor. [Pursuit transition measurements](PURSUIT-PLAYTEST.md#measuring-the-full-pursuit-transition)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.

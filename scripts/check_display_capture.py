@@ -70,7 +70,13 @@ def verify_capture(stream, submissions):
     return captures, frequency
 
 
-def analyze(submissions, captures, frequency, source_ticks):
+def analyze(submissions, captures, frequency, source_ticks, original_range=None):
+    if original_range is not None:
+        first, end = original_range
+        if not 0 <= first < end <= len(source_ticks):
+            raise ValueError("original range must be within the source frame sequence")
+        captures = [capture for capture in captures
+                    if first <= submissions[capture.marker - 1].original < end]
     samples = independent_samples(captures)
     if len(samples) < 3:
         raise ValueError("fewer than three independent capture timestamps")
@@ -124,6 +130,8 @@ def main():
     parser.add_argument("display_log", type=Path)
     parser.add_argument("capture_csv", type=Path)
     parser.add_argument("source_csv", type=Path)
+    parser.add_argument("--original-range", nargs=2, type=int, metavar=("FIRST", "END"),
+                        help="Measure a range of original-frame indices, including FIRST and excluding END")
     args = parser.parse_args()
     try:
         with args.display_log.open(newline="", encoding="utf-8") as stream:
@@ -137,7 +145,7 @@ def main():
             raise ValueError("original submissions do not match the source frame sequence")
         with args.capture_csv.open(newline="", encoding="utf-8") as stream:
             captures, frequency = verify_capture(stream, submissions)
-        result = analyze(submissions, captures, frequency, source_ticks)
+        result = analyze(submissions, captures, frequency, source_ticks, args.original_range)
     except (IndexError, KeyError, OSError, ValueError) as error:
         parser.error(str(error))
 

@@ -53,6 +53,29 @@ class DisplayCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "moved backward"):
             analyze(submissions, captures, 1000, [0, 486_000, 972_000])
 
+    def test_measures_one_phase_without_adjacent_frames(self):
+        submissions = [
+            Submission(0, 0, 0),
+            Submission(0, 1, 100_000),
+            Submission(1, 1, 105_000),
+            Submission(0, 2, 110_000),
+            Submission(0, 3, 120_000),
+            Submission(1, 3, 125_000),
+            Submission(0, 4, 240_000),
+        ]
+        captures = [Capture(marker, submission.host_us // 1000, f"picture-{marker}")
+                    for marker, submission in enumerate(submissions, 1)]
+        ticks = [frame * 4_860_000 for frame in range(5)]
+        result = analyze(submissions, captures, 1000, ticks, original_range=(1, 4))
+        self.assertEqual(result["verified_markers"], 5)
+        self.assertEqual(result["seconds"], 0.025)
+        self.assertAlmostEqual(result["guest_speed_percent"], 100)
+        self.assertEqual(result["supplemental_compared"], 1)
+        self.assertEqual(result["supplemental_different"], 1)
+
+        with self.assertRaisesRegex(ValueError, "within the source frame sequence"):
+            analyze(submissions, captures, 1000, ticks, original_range=(1, 6))
+
 
 if __name__ == "__main__":
     unittest.main()
