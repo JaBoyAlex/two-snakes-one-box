@@ -2419,3 +2419,28 @@ Over 18.85 matched post-return guest seconds with both recorders active, video-t
 In the buffered replay on the 2,560 × 1,440 primary display, Windows Graphics Capture verified 3,030 of 3,035 submission markers over 43.59 seconds. The observed gameplay after the room return averaged 62.90 picture changes/s at 93.72% original game speed over 15.02 seconds. All 101 supplemental pictures with both neighboring originals visible in that interval differed from both. The guarded replay preserved all 4,230 original submissions and matched all 6,071 controller polls. Native shutdown and the sampled Windows audio checks passed.
 
 A second fullscreen replay used the same executable and display mode with Windows Graphics Capture disabled. Across 14.08 shared post-return guest seconds, compositor submissions rose from 62.85 to 67.49 per second and game speed moved from 93.64% to 94.66%. The 95th-percentile submission gap fell from 24.24 to 18.46 ms. All 845 original pictures at shared ticks matched. The second replay preserved all 4,238 original submissions, matched all 6,071 controller polls and passed the same shutdown and audio checks. Its submission rate remained well below the hidden run. The second replay measured compositor submissions only.
+
+#### Comparing one pose worker with two during extended fullscreen playback
+
+The same OpenGL producer and contiguous recorder ran a 119.880 Hz schedule with one Direct3D 11 feature-level 10.0 pose worker. The desktop stayed at 2,560 × 1,440 and 165.003 Hz. The compositor stayed visible for 44.01 seconds, and Windows Graphics Capture verified all 2,854 markers in the observed span.
+
+| Matched fullscreen interval | Two workers, 165.003 Hz schedule | One worker, 119.880 Hz schedule |
+| --- | ---: | ---: |
+| Cutscene game speed | 93.09% | 95.38% |
+| Cutscene submissions/s | 83.18 | 68.09 |
+| Cutscene picture changes/s | 75.44 | 66.82 |
+| Post-return game speed | 93.64% | 99.48% |
+| Post-return submissions/s | 62.85 | 71.50 |
+| Post-return picture changes/s | 62.91 | 71.50 |
+| Post-return submission gap at p95 | 24.24 ms | 16.89 ms |
+| Post-return capture retirements under pressure | 4 | 4 |
+
+The matched windows span 20.97 guest seconds of cutscene and 14.08 after the return. The single-worker capture showed 118.87 picture changes/s over the 1.84 seconds before the cut and 70.01 changes/s over 16.21 seconds after the return. All 169 comparable supplemental pictures after the return differed from both neighboring originals. Four capture retirements in the matched post-return interval still interrupted the additional rendering.
+
+All 1,017 shared cutscene pictures matched at their guest ticks. Of the 2,749 shared original ticks after the return, 697 matched at the same tick. Every other picture matched one video field later in the single-worker run. The single-worker replay preserved all 4,233 originals, matched all 6,071 controller polls, and passed native shutdown and Windows loopback checks.
+
+#### Isolating the DXGI timing queries
+
+Two more 44-second fullscreen replays used the same compositor binary, two feature-level 10.0 workers and a 165.003 Hz schedule. Both used Windows Graphics Capture and traced their submissions. The second replay skipped the compositor's DXGI frame-statistics queries. In the matched cutscene interval, visible picture changes moved from 88.06 to 88.31 per second and game speed moved from 98.19% to 98.98%. Across 16.27 guest seconds after the return, picture changes moved from 71.29 to 70.58 per second and game speed moved from 96.96% to 96.62%. Both runs retired capture five times during that gameplay interval. The DXGI queries collected 1,192 timing samples in the first run and were disabled in the second. The extended fullscreen slowdown persisted.
+
+All 976 shared post-return originals and all 1,017 shared cutscene originals matched at the same guest ticks. Both replays presented every original in order, matched all 6,071 controller polls and completed native shutdown with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities, invalid timestamps or gaps over 2 ms with valid timestamps.
