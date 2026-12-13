@@ -99,19 +99,7 @@ index ed175ae9366f8e2f43598533f05dd30b78a768b2..23382d95d7b425428aee2a1bcb71eb0f
  
  #include <algorithm>
  #include <cstdio>
-@@ -51,8 +52,9 @@ VkSurfaceKHR SwapChain::CreateVulkanSurface(VkInstance instance, const WindowSys
-         VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR,  // VkStructureType               sType
-         nullptr,                                          // const void*                   pNext
-         0,                                                // VkWin32SurfaceCreateFlagsKHR  flags
--        nullptr,                                          // HINSTANCE                     hinstance
--        static_cast<HWND>(wsi.render_surface)             // HWND                          hwnd
-+        reinterpret_cast<HINSTANCE>(
-+            GetWindowLongPtrW(static_cast<HWND>(wsi.render_surface), GWLP_HINSTANCE)),
-+        static_cast<HWND>(wsi.render_surface)
-     };
- 
-     VkSurfaceKHR surface;
-@@ -431,10 +433,19 @@ bool SwapChain::CreateSwapChain()
+@@ -432,10 +433,19 @@ bool SwapChain::CreateSwapChain()
    const VkDevice device = g_vulkan_context->GetDevice();
    const auto create_swap_chain = [&] {
      VkSwapchainKHR new_swap_chain = VK_NULL_HANDLE;

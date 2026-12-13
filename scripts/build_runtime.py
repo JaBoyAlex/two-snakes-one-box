@@ -259,6 +259,8 @@ def main():
             'recompcore-headless-vulkan-frame-resources.patch',
             'recompcore-vulkan-resource-submit-wait.patch',
             'recompcore-vulkan-surface-loss.patch',
+            'recompcore-vulkan-empty-viewport.patch',
+            'recompcore-vulkan-win32-surface-instance.patch',
             'recompcore-disc-mount-log.patch',
             'recompcore-disc-fst-capacity.patch',
             'recompcore-savestate-disc-check.patch',
