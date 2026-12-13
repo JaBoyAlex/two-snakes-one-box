@@ -1361,6 +1361,14 @@ Windows Play on an RTX 3060 Ti with driver 621.47 restored the same Heliport che
 
 Each mode reset history on its first accepted capture after closing and again on the first composite that reached a successful present. The returning gameplay accepted steering and rendered a changed image at full width. The sessions ended normally after 327, 331 and 334 present callbacks, respectively. All three used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
 
+### Uninterrupted Dock-to-Heliport temporal playback
+
+Windows Play with FSR 3.1 used a 1,152 × 324 Vulkan swapchain on the RTX 3060 Ti. It restored one Dock checkpoint, then replayed 4,049 controller fields through the elevator cinematic into Heliport at the original 486 MHz guest clock. The renderer presented 368 FSR and HUD composites in the Dock and 82 in Heliport. During the 29.76 guest seconds between the elevator and Heliport stage changes, 1,016 distinct original framebuffers reached successful Vulkan presents. The provider issued zero dispatches during that cinematic and during the later cinematic sampled before shutdown.
+
+The first Heliport capture both reset FSR history and reached a successful present. The two gameplay composites that coincided with detected camera cuts each reset history. The last capture used the full 1,152 × 324 dimensions. Play shut down after 3,141 present callbacks and 353,668,401 native dispatches with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
+
+A 756 × 324 DLSS Super Resolution run presented 369 Dock composites and used the original framebuffer throughout the elevator cinematic. It reached the Heliport stage before yielding the RTX to stability testing, so the return to composited gameplay on this route remains open for DLSS Super Resolution and DLAA.
+
 ## December 12 Ocelot temporal preview
 
 The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.
