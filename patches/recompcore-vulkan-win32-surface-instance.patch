@@ -1,0 +1,15 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -51,8 +51,9 @@
+         VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR,  // VkStructureType               sType
+         nullptr,                                          // const void*                   pNext
+         0,                                                // VkWin32SurfaceCreateFlagsKHR  flags
+-        nullptr,                                          // HINSTANCE                     hinstance
+-        static_cast<HWND>(wsi.render_surface)             // HWND                          hwnd
++        reinterpret_cast<HINSTANCE>(
++            GetWindowLongPtrW(static_cast<HWND>(wsi.render_surface), GWLP_HINSTANCE)),
++        static_cast<HWND>(wsi.render_surface)
+     };
+
+     VkSurfaceKHR surface;

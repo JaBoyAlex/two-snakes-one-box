@@ -1,0 +1,35 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/StateTracker.cpp b/Source/Core/VideoBackends/Vulkan/StateTracker.cpp
+--- a/Source/Core/VideoBackends/Vulkan/StateTracker.cpp
++++ b/Source/Core/VideoBackends/Vulkan/StateTracker.cpp
+@@ -356,6 +356,9 @@
+   if (memcmp(&m_viewport, &viewport, sizeof(viewport)) == 0)
+     return;
+
++  if ((m_viewport.width <= 0.0f) != (viewport.width <= 0.0f))
++    m_dirty_flags |= DIRTY_FLAG_SCISSOR;
++
+   m_viewport = viewport;
+   m_dirty_flags |= DIRTY_FLAG_VIEWPORT;
+ }
+@@ -402,11 +405,19 @@
+   if (m_dirty_flags & DIRTY_FLAG_PIPELINE)
+     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline->GetVkPipeline());
+
++  // Keep an empty viewport from covering pixels while supplying a positive Vulkan width.
++  const bool empty_viewport = m_viewport.width <= 0.0f;
+   if (m_dirty_flags & DIRTY_FLAG_VIEWPORT)
+-    vkCmdSetViewport(command_buffer, 0, 1, &m_viewport);
++  {
++    static constexpr VkViewport fallback_viewport{0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
++    vkCmdSetViewport(command_buffer, 0, 1, empty_viewport ? &fallback_viewport : &m_viewport);
++  }
+
+   if (m_dirty_flags & DIRTY_FLAG_SCISSOR)
+-    vkCmdSetScissor(command_buffer, 0, 1, &m_scissor);
++  {
++    static constexpr VkRect2D empty_scissor{};
++    vkCmdSetScissor(command_buffer, 0, 1, empty_viewport ? &empty_scissor : &m_scissor);
++  }
+
+   m_dirty_flags &=
+       ~(DIRTY_FLAG_INDEX_BUFFER | DIRTY_FLAG_PIPELINE | DIRTY_FLAG_VIEWPORT | DIRTY_FLAG_SCISSOR);

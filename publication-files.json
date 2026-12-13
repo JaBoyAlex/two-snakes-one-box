@@ -187,6 +187,8 @@
   "patches/recompcore-vulkan-swapchain-recovery.patch",
   "patches/recompcore-vulkan-present-semaphore-lifetime.patch",
   "patches/recompcore-vulkan-surface-loss.patch",
+  "patches/recompcore-vulkan-empty-viewport.patch",
+  "patches/recompcore-vulkan-win32-surface-instance.patch",
   "patches/recompcore-win32-focus-speed.patch",
   "patches/recompcore-win32-fullscreen.patch",
   "patches/recompcore-win32-fullscreen-recovery.patch",
