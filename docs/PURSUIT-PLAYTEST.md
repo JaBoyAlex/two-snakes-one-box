@@ -2396,3 +2396,26 @@ Three hidden runs used one OpenGL executable with direct staging publication, th
 The command readers each drained 3,796 packets over the full replay. In the measured gameplay phase, recording was active for 1,438 of 1,439 originals with the command readers, and for 1,244 with the pose renderers. The recording-versus-original comparison measures the work added before supplemental rendering. Differences in recording duration limit how much of the final column can be attributed to the pose renderers. All three replays matched all 1,017 shared cutscene images and 2,751 shared post-return images, and each preserved every original submission and all 6,071 controller polls. Native shutdown and the sampled Windows audio checks passed.
 
 A follow-up tried fixed-size byte checks for nine- and twelve-word indexed transforms. The private recorder used the existing shadow and payload path when the bytes had changed. Of 12,334,074 eligible reads, 6,943,847 matched the shadow. The same-binary rendered comparison moved from 146.74 to 142.90 offscreen submissions/s after the return, with game speed moving from 97.74% to 98.12%. Video-thread CPU time fell from 782 to 748 ms per guest second. The trial recorded 97 fewer originals in that interval and its longest original gap grew from 35.75 to 48.86 ms. All shared cutscene and post-return images matched, and both runs passed the input, native shutdown and sampled audio checks. The preview keeps the existing comparison path.
+
+#### Reusing frame buffers for immediate memory updates
+
+After the first packet of each live stream, the private recorder can append the changed shadow bytes to a single buffer and retain an ordered list of offsets and guest addresses. It hands both buffers to the existing shared-ring writer. The video thread reuses them only after publication. The bootstrap packet and file recording retain their existing representation.
+
+Two command-reader replays matched 1,641 of 1,829 serialized packets at shared guest ticks after the cutscene. The run with contiguous updates opened ten streams. The reference opened five. A separate same-frame audit retained the existing update objects for sampled packets and compared the published header, commands, ordered updates and payload bytes against that reference. All 59 sampled packets matched. The arena handled at least 5,352,051 updates across 3,431 reported packets and reused its storage for 3,425 of those packets. Both readers drained all 3,598 packets in the audited replay. All 4,232 originals stayed in order at their original ticks. The input, shutdown and sampled audio checks passed. A separate fixture verified update order after buffer growth and movement, recycling, and handling of the packet capacity limits.
+
+The same Windows executable ran both modes with two Direct3D 11 pose workers and a hidden 165.003 Hz schedule. The reference ran first. The buffered trial reused storage for 2,882 of 2,892 reported packets. Those packets carried 4,589,679 updates.
+
+| Matched replay interval | Separate payloads | Contiguous payload buffer |
+| --- | ---: | ---: |
+| Cutscene game speed | 95.71% | 98.34% |
+| Cutscene offscreen submissions/s | 122.69 | 131.27 |
+| Post-return game speed | 97.45% | 98.82% |
+| Post-return offscreen submissions/s | 143.83 | 154.22 |
+| Post-return longest original interval | 51.18 ms | 40.58 ms |
+| Post-return submission interval at p95 | 12.37 ms | 6.59 ms |
+
+Over 18.85 matched post-return guest seconds with both recorders active, video-thread cycles moved from 2.02 to 1.98 billion per guest second. Measured CPU time moved from 775 to 783 ms per guest second. All 2,760 shared post-return original pictures matched at their guest ticks. All 1,017 cutscene pictures matched in sequence, and the 18 differences at shared cutscene ticks matched within two video fields. Each replay preserved every original submission, matched the 6,071 controller polls, passed the sampled Windows audio checks and shut down with zero ordinary interpreter fallback.
+
+In the buffered replay on the 2,560 × 1,440 primary display, Windows Graphics Capture verified 3,030 of 3,035 submission markers over 43.59 seconds. The observed gameplay after the room return averaged 62.90 picture changes/s at 93.72% original game speed over 15.02 seconds. All 101 supplemental pictures with both neighboring originals visible in that interval differed from both. The guarded replay preserved all 4,230 original submissions and matched all 6,071 controller polls. Native shutdown and the sampled Windows audio checks passed.
+
+A second fullscreen replay used the same executable and display mode with Windows Graphics Capture disabled. Across 14.08 shared post-return guest seconds, compositor submissions rose from 62.85 to 67.49 per second and game speed moved from 93.64% to 94.66%. The 95th-percentile submission gap fell from 24.24 to 18.46 ms. All 845 original pictures at shared ticks matched. The second replay preserved all 4,238 original submissions, matched all 6,071 controller polls and passed the same shutdown and audio checks. Its submission rate remained well below the hidden run. The second replay measured compositor submissions only.
