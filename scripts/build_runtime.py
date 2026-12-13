@@ -89,6 +89,7 @@ PATCH_PREREQUISITES = {
     'recompcore-twin-snakes-fxaa-menu.patch': ('recompcore-twin-snakes-player-features.patch',),
     'recompcore-twin-snakes-codec-prompt.patch': ('recompcore-twin-snakes-live-prompts.patch',),
     'recompcore-twin-snakes-codec-remap-prompts.patch': ('recompcore-twin-snakes-codec-prompt.patch',),
+    'recompcore-twin-snakes-dynamic-input-refresh.patch': ('recompcore-twin-snakes-codec-remap-prompts.patch',),
     'recompcore-twin-snakes-movie-aspect.patch': ('recompcore-twin-snakes-briefing-aspect.patch',),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
 }
@@ -287,6 +288,7 @@ def main():
             'recompcore-twin-snakes-live-prompts.patch',
             'recompcore-twin-snakes-codec-prompt.patch',
             'recompcore-twin-snakes-codec-remap-prompts.patch',
+            'recompcore-twin-snakes-dynamic-input-refresh.patch',
             'recompcore-twin-snakes-movie-aspect.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
