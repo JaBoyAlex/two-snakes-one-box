@@ -80,14 +80,14 @@ Run `.local/runtime-dlss-probe/moderngekko-fsr-probe.exe` with the same game, ch
 
 #### Starting a temporal preview from Windows Play
 
-Use an already prepared private test profile with the Vulkan settings described above. Run the Windows launcher from a package containing the updated launcher scripts. Point it to the dedicated runtime built by the probe command.
+Use an already prepared private test profile at 1× internal resolution with one sample. Run the Windows launcher from a package containing the updated launcher scripts. Point it to the dedicated runtime built by the probe command.
 
 ```powershell
 $probe = (Resolve-Path .local/runtime-fsr-probe).Path
 & "$package\TwinSnakes.exe" --data $qaData --runtime $probe --temporal-preview fsr
 ```
 
-Here `$package` is the package directory and `$qaData` is your prepared test profile. Use the NVIDIA runtime directory and select `dlss` or `dlaa` to preview those modes. The launcher selects Vulkan for that run and keeps preview diagnostics in the profile's `logs/temporal-preview` directory. The standard Windows package uses the normal runner by default. The preview has limited scene coverage and uses the game's original output when a frame or adapter cannot use the requested filter.
+Here `$package` is the package directory and `$qaData` is your prepared test profile. Use the NVIDIA runtime directory and select `dlss` or `dlaa` to preview those modes. The launcher selects Vulkan and keeps preview diagnostics in the profile's `logs/temporal-preview` directory. A supported local game shares the CPU and video thread for the preview session. The choice applies to that process, so the next ordinary Play session reads the saved threading setting. The preview has limited scene coverage and uses the game's original output when a frame or adapter cannot use the requested filter.
 
 #### Optional Vulkan backbuffer capture
 

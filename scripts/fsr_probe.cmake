@@ -24,6 +24,7 @@ function(tsb_configure_fsr_probe)
 
   tsb_replace_sources(videocommon "${common}"
     OpcodeDecoding.cpp Present.cpp TextureCacheBase.cpp VideoBackendBase.cpp VertexManagerBase.cpp)
+  tsb_replace_sources(core "Source/Core/Core/Boot" BootManager.cpp)
   tsb_replace_sources(core "Source/Core/Core/HW/SI" SI_DeviceGCController.cpp)
   tsb_replace_sources(videovulkan "${vulkan}"
     CommandBufferManager.cpp VKGfx.cpp VKMain.cpp VKSwapChain.cpp VKVertexManager.cpp VulkanContext.cpp)

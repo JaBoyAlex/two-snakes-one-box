@@ -1,3 +1,39 @@
+diff --git a/Source/Core/Core/Boot/BootManager.cpp b/Source/Core/Core/Boot/BootManager.cpp
+--- a/Source/Core/Core/Boot/BootManager.cpp
++++ b/Source/Core/Core/Boot/BootManager.cpp
+@@ -16,6 +16,8 @@
+ //                                      CBoot::EmulatedBS2_Wii() / GC() or Load_BS2()
+ 
+ #include "Core/Boot/BootManager.h"
++
++#include <cstdio>
+ 
+ #include <fmt/format.h>
+ 
+@@ -42,6 +44,8 @@
+ 
+ #include "DiscIO/Enums.h"
+ 
++#include "FsrProbeConfig.h"
++
+ namespace BootManager
+ {
+ // Boot the ISO or file
+@@ -156,6 +160,14 @@
+     }
+   }
+ 
++  if (FsrProbe::LivePresentation() && FsrProbe::SupportsDisc() &&
++      Config::Get(Config::MAIN_GFX_BACKEND) == "Vulkan" && Config::Get(Config::MAIN_CPU_THREAD) &&
++      !NetPlay::IsNetPlayRunning() && !movie.IsPlayingInput() && !movie.IsRecordingInput())
++  {
++    Config::SetCurrent(Config::MAIN_CPU_THREAD, false);
++    std::fputs("[temporal preview] CPU and video share one thread for this session\n", stderr);
++  }
++
+   system.Initialize();
+ 
+   Core::UpdateWantDeterminism(system, /*initial*/ true);
 diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
 --- a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
 +++ b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
@@ -1659,7 +1695,7 @@ diff --git a/Source/Core/VideoCommon/FsrProbeConfig.h b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/FsrProbeConfig.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,38 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#pragma once
@@ -1687,12 +1723,15 @@ new file mode 100644
 +  return live;
 +}
 +
-+inline bool SupportsGuest()
++inline bool SupportsDisc()
 +{
-+  if (Core::System::GetInstance().IsDualCoreMode())
-+    return false;
 +  const auto& config = SConfig::GetInstance();
 +  return config.GetGameID() == "GGSEA4" && config.GetRevision() == 0;
++}
++
++inline bool SupportsGuest()
++{
++  return !Core::System::GetInstance().IsDualCoreMode() && SupportsDisc();
 +}
 +}
 diff --git a/Source/Core/VideoCommon/GpuHud.h b/Source/Core/VideoCommon/GpuHud.h

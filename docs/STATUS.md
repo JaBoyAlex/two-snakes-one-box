@@ -1469,7 +1469,17 @@ The Disc 2 Raven fight in `area23a` previously selected the original framebuffer
 
 At 32:9, the llvmpipe audit successfully presented three 1,024 × 896 FSR 3.1 composites. Each paired original display copy matched all 917,504 RGBA bytes against the original-rendering control at the same guest tick. HUD compositing preserved the seeded alpha and depth, and the final composited RGB matched the selected display copy. The first dispatch reset history and produced zero valid historical vectors. The next frame had 757 valid samples moving at least 0.1 input pixels. The third frame reset again after the projection changed.
 
-Windows Play at 21:9 accepted scripted steering and successfully presented 29 FSR 3.1 composites with 21 HUD draws each. Play completed 44 present callbacks in a 756 × 324 Vulkan window on llvmpipe at the original 486 MHz guest clock. The audit and Play recorded zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one self-modifying-code verification mismatch each. Physical GPU validation of this room remains open.
+Windows Play at 21:9 accepted scripted steering and successfully presented 29 FSR 3.1 composites with 21 HUD draws each. Play completed 44 present callbacks in a 756 × 324 Vulkan window on llvmpipe at the original 486 MHz guest clock. The audit and Play recorded zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one self-modifying-code verification mismatch each.
+
+A 32:9 Windows Play run on the RTX 3060 Ti accepted steering and successfully presented 47 FSR 3.1 composites with 21 HUD draws each. It used a 1,152 × 324 Vulkan swapchain at the original 486 MHz guest clock and completed 62 present callbacks. It recorded zero ordinary interpreter fallback steps, Vulkan validation warnings or errors, and self-modifying-code verification mismatches. DLSS Super Resolution and DLAA remain unverified in this room.
+
+### Temporal previews on default Windows profiles
+
+An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.
+
+The 32:9 Raven replay on the RTX 3060 Ti began with no saved `CPUThread` value. Its boot log confirmed that the preview used a shared CPU and video thread. The profile recorded the normal separate-threading default on exit.
+
+A separate ordinary Windows Play process reused the Heliport profile's saved threading setting. Its boot log confirmed separate threads, and it accepted steering and completed 44 present callbacks on llvmpipe. The three llvmpipe runs reported zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch each.
 
 ### Temporal fallback on software Vulkan
 
