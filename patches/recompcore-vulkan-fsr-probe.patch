@@ -479,7 +479,7 @@ diff --git a/Source/Core/VideoCommon/DisplayCopy.h b/Source/Core/VideoCommon/Dis
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/DisplayCopy.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#pragma once
@@ -510,6 +510,7 @@ new file mode 100644
 +void CaptureDisplayBlit(const AbstractTexture& source, AbstractTexture& rendered);
 +void ResetDisplayCopy();
 +std::optional<DisplayCopy> TakeDisplayCopy(const TCacheEntry& entry);
++void RejectDisplayCopy(unsigned frame, const char* reason);
 +void PublishDisplayCopy(const std::shared_ptr<TCacheEntry>& entry, DisplayCopy&& key,
 +                        std::unique_ptr<AbstractTexture> alternate);
 +const AbstractTexture* SelectDisplayCopy(const TCacheEntry* entry, u32 address, u32 width, u32 stride,
@@ -519,7 +520,7 @@ diff --git a/Source/Core/VideoCommon/DisplayFunctions.inc b/Source/Core/VideoCom
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/DisplayFunctions.inc
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,134 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +bool DisplayCopyRequested()
@@ -582,6 +583,13 @@ new file mode 100644
 +    return {};
 +  }
 +  return pending;
++}
++
++void RejectDisplayCopy(unsigned frame, const char* reason)
++{
++  std::fprintf(stderr, "[GPU XFB] using original frame=%u: %s\n", frame, reason);
++  VulkanMotion::Discard();
++  FsrAudit::Invalidate();
 +}
 +
 +void PublishDisplayCopy(const std::shared_ptr<TCacheEntry>& entry, DisplayCopy&& key,
@@ -2908,7 +2916,7 @@ index 0000000..6759b98
 +}
 +}
 diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
-index 116b9e3..4102d05 100644
+index 116b9e3..2621e1f 100644
 --- a/Source/Core/VideoCommon/TextureCacheBase.cpp
 +++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
 @@ -2,6 +2,12 @@
@@ -2948,7 +2956,7 @@ index 116b9e3..4102d05 100644
                ApplyMaterialToCacheEntry(*efb.material, entry.get());
              }
            }
-@@ -2925,57 +2935,111 @@ bool TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
+@@ -2925,57 +2935,119 @@ bool TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
        is_depth_copy ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
                        g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
  
@@ -3088,20 +3096,28 @@ index 116b9e3..4102d05 100644
 +                               AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray);
 +    alternate = g_gfx->CreateTexture(config, "Private filtered FSR display copy");
 +    auto framebuffer = alternate ? g_gfx->CreateFramebuffer(alternate.get(), nullptr) : nullptr;
-+    if (!framebuffer)
-+      throw std::runtime_error("Could not allocate the upscaled display copy");
 +    // The alternate source contains only the guest copy rectangle.
 +    const u32 filter_height = g_ActiveConfig.bCopyEFBScaled ? height : alternate_copy->height;
 +    const float line_step = 1.0f / filter_height;
 +    const bool scale_filter =
 +        linear_filter || width != alternate_copy->width || height != alternate_copy->height;
-+    if (!record_copy(*composed, *framebuffer, composed->GetRect(), width, height, line_step,
-+                     scale_filter))
-+      throw std::runtime_error("Could not filter the upscaled display copy");
-+    alternate->FinishedRendering();
-+    std::fprintf(stderr, "[GPU XFB] filter frame=%u coeff=%u/%u/%u gamma=%g clamp=%d/%d row=%g\n",
-+                 alternate_copy->frame, filter_coefficients[0], filter_coefficients[1],
-+                 filter_coefficients[2], gamma, clamp_top, clamp_bottom, line_step);
++    if (!framebuffer || !record_copy(*composed, *framebuffer, composed->GetRect(), width, height,
++                                     line_step, scale_filter))
++    {
++      // The original XFB was already copied. Keep it and reset the temporal inputs.
++      TemporalCapture::RejectDisplayCopy(alternate_copy->frame,
++                                         framebuffer ? "upscaled display filter unavailable" :
++                                                       "upscaled display target unavailable");
++      framebuffer.reset();
++      alternate.reset();
++    }
++    else
++    {
++      alternate->FinishedRendering();
++      std::fprintf(stderr, "[GPU XFB] filter frame=%u coeff=%u/%u/%u gamma=%g clamp=%d/%d row=%g\n",
++                   alternate_copy->frame, filter_coefficients[0], filter_coefficients[1],
++                   filter_coefficients[2], gamma, clamp_top, clamp_bottom, line_step);
++    }
 +  }
 +  TemporalCapture::PublishDisplayCopy(entry, std::move(*alternate_copy), std::move(alternate));
    return true;
