@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from threading import Event, Thread
 import unittest
 import uuid
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import discord_presence
@@ -103,6 +103,44 @@ class DiscordPresenceTests(unittest.TestCase):
         self.assertEqual(frames[2][1], b'ping')
         self.assertEqual(json.loads(frames[3][1])['args'], {'pid': 42, 'activity': None})
 
+
+    def test_rejected_activity_tries_the_next_pipe_in_the_same_scan(self):
+        class OneScan(Event):
+            def wait(self, timeout=None):
+                if timeout == 5:
+                    self.set()
+                return self.is_set()
+
+        stop = OneScan()
+        rejected, ready = MagicMock(), MagicMock()
+        for pipe in (rejected, ready):
+            pipe.__enter__.return_value = pipe
+            pipe.write.side_effect = len
+
+        def read(pipe):
+            if pipe.write.call_count == 1:
+                return discord_presence.packet(1, {'evt': 'READY'})
+            if pipe is rejected:
+                return discord_presence.packet(1, {'evt': 'ERROR'})
+            stop.set()
+            return b''
+
+        with (patch.object(discord_presence, 'open', create=True,
+                           side_effect=[rejected, ready]) as open_endpoint,
+              patch.object(discord_presence, 'read_available', side_effect=read)):
+            discord_presence.worker(stop, '123456789012345678', 42)
+
+        attempted = [call.args[0].rsplit('-', 1)[-1] for call in open_endpoint.call_args_list]
+        self.assertEqual(attempted, ['0', '1'])
+        for pipe in (rejected, ready):
+            pipe.__exit__.assert_called_once()
+        packets = [call.args[0] for call in ready.write.call_args_list]
+        frames = list(discord_presence.read_frames(bytearray(b''.join(packets))))
+        self.assertEqual([opcode for opcode, _ in frames], [0, 1, 1])
+        activity, clear = [json.loads(payload)['args'] for _, payload in frames[1:]]
+        self.assertEqual(activity['pid'], 42)
+        self.assertIsInstance(activity['activity']['timestamps']['start'], int)
+        self.assertEqual(clear, {'pid': 42, 'activity': None})
 
     @unittest.skipUnless(os.name == 'nt', 'requires Windows named pipes')
     def test_windows_named_pipe_handshake_and_activity(self):
