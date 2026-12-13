@@ -1478,6 +1478,12 @@ Windows Play on the RTX 3060 Ti accepted steering in all six configurations. Eac
 
 All six 10-bit SDR swapchain captures matched guest tick 36,833,896,515 and the same successfully presented XFB. The 756 × 324 and 1,152 × 324 images kept the player life-bar border 14 pixels from the left edge and 131–132 pixels wide. The equipped-item panel border began 12 pixels from the left edge and was 76–77 pixels wide. All six runs reached 86–102 present callbacks at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps or Vulkan validation errors or warnings, and one self-modifying-code verification mismatch each.
 
+#### Matched native, FXAA and FSR output
+
+Windows Play on llvmpipe displayed the same Hind fight XFB at guest tick 36,833,896,515 with native scaling, FXAA and FSR 3.1. All three captures came from the final 8-bit 1,152 × 324 swapchain and matched a successful present. The in-game View menu showed the expected Off and On selections for the native and FXAA controls. The FSR run selected the 1,024 × 896 composite for the captured frame.
+
+Across 1,377 horizontal and vertical world-picture edges with a native luma difference of at least 32 levels, FXAA reduced the mean difference from 40.72 to 28.04 levels. FXAA changed 119,139 of the 373,248 RGB pixels and raised the median luma of the sampled dark life-bar border from 0 to 3.22 levels. These measurements cover one frame on software Vulkan. All three sessions used the original 486 MHz guest clock and shut down normally after 62–68 present callbacks with zero ordinary interpreter fallback steps. The native control reported zero self-modifying-code verification mismatches. The FXAA and FSR sessions reported one each.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.
