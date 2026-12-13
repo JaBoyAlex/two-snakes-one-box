@@ -1546,4 +1546,6 @@ The staged package ran its Easy Setup manifest command on Windows with only syst
 
 The manifest's Play command then booted Disc 1 on Direct3D 11 and Disc 2 on OpenGL at 1× offscreen. The runs drew 127 and 121 new framebuffers respectively at the original 486 MHz guest clock. Both shut down normally with native execution and zero ordinary interpreter fallback. These checks used an isolated profile on the existing Windows account. The RecompLauncher component extraction, clean-account setup and physical-hardware checks remain open.
 
+The dev.510 runner and the module built by Easy Setup completed two opposite-order Tower A pairs at 1× offscreen OpenGL. On two available CPU cores, reduced FIFO writes lowered matched process CPU cost by 10.5% and 13.5%. All four ran at 99.31–100.13% of original game speed and closed normally with zero ordinary interpreter fallback. One reduced-write run recorded a 235.41 ms VBlank interval. Reduced writes remain experimental. [Tower A measurements](PERFORMANCE.md#fifo-watermark-writes-with-the-current-threading-default)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
