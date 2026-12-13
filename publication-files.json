@@ -154,6 +154,7 @@
   "patches/recompcore-presented-xfb-view.patch",
   "patches/recompcore-reduced-fifo-writes.patch",
   "patches/recompcore-bp-early-return.patch",
+  "patches/recompcore-xf-dirty-matrix-checks.patch",
   "patches/recompcore-reduced-video-polling.patch",
   "patches/recompcore-register-sync.patch",
   "patches/recompcore-savestate-disc-check.patch",

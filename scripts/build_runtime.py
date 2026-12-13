@@ -277,6 +277,7 @@ def main():
             'recompcore-reduced-video-polling.patch',
             'recompcore-reduced-fifo-writes.patch',
             'recompcore-bp-early-return.patch',
+            'recompcore-xf-dirty-matrix-checks.patch',
             'recompcore-fifo-write-pointer.patch',
             'recompcore-cpu-resume-address.patch',
             'recompcore-windows-fst-rename-retry.patch',
