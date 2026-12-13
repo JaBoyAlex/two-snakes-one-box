@@ -2119,7 +2119,99 @@ diff --git a/Source/Core/VideoCommon/OpcodeDecoding.cpp b/Source/Core/VideoCommo
      // load vertices
      const u32 size = vertex_size * num_vertices;
  
+diff --git a/Source/Core/VideoCommon/PostProcessing.cpp b/Source/Core/VideoCommon/PostProcessing.cpp
+index 2547956..b3177cb 100644
+--- a/Source/Core/VideoCommon/PostProcessing.cpp
++++ b/Source/Core/VideoCommon/PostProcessing.cpp
+@@ -422,9 +422,10 @@ std::vector<std::string> PostProcessing::GetPassiveShaderList()
+   return GetShaders(PASSIVE_DIR DIR_SEP);
+ }
+ 
+-bool PostProcessing::Initialize(AbstractTextureFormat format)
++bool PostProcessing::Initialize(AbstractTextureFormat format, bool use_profile_shader)
+ {
+   m_framebuffer_format = format;
++  m_use_profile_shader = use_profile_shader;
+   // CompilePixelShader() must be run first if configuration options are used.
+   // Otherwise the UBO has a different member list between vertex and pixel
+   // shaders, which is a link error on some backends.
+@@ -458,6 +459,8 @@ void PostProcessing::RecompilePipeline()
+   m_default_pipeline.reset();
+   m_pipeline.reset();
+   CompilePipeline();
++  if (m_plain_blit && m_plain_blit->m_pipeline)
++    m_plain_blit->RecompilePipeline();
+ }
+ 
+ bool PostProcessing::IsColorCorrectionActive() const
+@@ -478,8 +481,24 @@ bool PostProcessing::NeedsIntermediaryBuffer() const
+ 
+ void PostProcessing::BlitFromTexture(const MathUtil::Rectangle<int>& dst,
+                                      const MathUtil::Rectangle<int>& src,
+-                                     const AbstractTexture* src_tex, int src_layer)
++                                     const AbstractTexture* src_tex, int src_layer,
++                                     bool use_profile_shader)
+ {
++  if (!use_profile_shader)
++  {
++    // Keep the default output color and scaling path for already filtered frames.
++    if (!m_plain_blit)
++    {
++      m_plain_blit = std::make_unique<PostProcessing>();
++      m_plain_blit->Initialize(g_gfx->GetCurrentFramebuffer()->GetColorFormat(), false);
++    }
++    if (m_plain_blit->m_pipeline)
++    {
++      m_plain_blit->BlitFromTexture(dst, src, src_tex, src_layer);
++      return;
++    }
++  }
++
+   if (g_gfx->GetCurrentFramebuffer()->GetColorFormat() != m_framebuffer_format)
+   {
+     m_framebuffer_format = g_gfx->GetCurrentFramebuffer()->GetColorFormat();
+@@ -1009,7 +1028,7 @@ bool PostProcessing::CompilePixelShader()
+     m_default_uniform_staging_buffer.resize(0);
+   }
+ 
+-  m_config.LoadShader(g_ActiveConfig.sPostProcessingShader);
++  m_config.LoadShader(m_use_profile_shader ? g_ActiveConfig.sPostProcessingShader : std::string{});
+   m_pixel_shader = g_gfx->CreateShaderFromSource(
+       ShaderStage::Pixel, GetHeader(true) + m_config.GetShaderCode() + GetFooter(),
+       m_config.GetShaderIncluder(),
+diff --git a/Source/Core/VideoCommon/PostProcessing.h b/Source/Core/VideoCommon/PostProcessing.h
+index 30a0cac..074f9cd 100644
+--- a/Source/Core/VideoCommon/PostProcessing.h
++++ b/Source/Core/VideoCommon/PostProcessing.h
+@@ -105,13 +105,14 @@ public:
+ 
+   PostProcessingConfiguration* GetConfig() { return &m_config; }
+ 
+-  bool Initialize(AbstractTextureFormat format);
++  bool Initialize(AbstractTextureFormat format, bool use_profile_shader = true);
+ 
+   void RecompileShader();
+   void RecompilePipeline();
+ 
+   void BlitFromTexture(const MathUtil::Rectangle<int>& dst, const MathUtil::Rectangle<int>& src,
+-                       const AbstractTexture* src_tex, int src_layer = -1);
++                       const AbstractTexture* src_tex, int src_layer = -1,
++                       bool use_profile_shader = true);
+ 
+   bool IsColorCorrectionActive() const;
+   bool NeedsIntermediaryBuffer() const;
+@@ -149,6 +150,9 @@ protected:
+   std::unique_ptr<AbstractPipeline> m_pipeline;
+   std::vector<u8> m_uniform_staging_buffer;
+ 
++  bool m_use_profile_shader = true;
++  std::unique_ptr<PostProcessing> m_plain_blit;
++
+   AbstractTextureFormat m_framebuffer_format = AbstractTextureFormat::Undefined;
+ };
+ }  // namespace VideoCommon
 diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+index eabd720..289745a 100644
 --- a/Source/Core/VideoCommon/Present.cpp
 +++ b/Source/Core/VideoCommon/Present.cpp
 @@ -2,6 +2,9 @@
@@ -2140,20 +2232,58 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
  #include "VideoCommon/AbstractGfx.h"
  #include "VideoCommon/FrameDumper.h"
  #include "VideoCommon/FramebufferManager.h"
-@@ -131,6 +133,12 @@
-     // Draw a blank frame (and complete OnScreenUI initialization)
+@@ -133,6 +135,12 @@ bool Presenter::Initialize()
      g_gfx->BindBackbuffer({{0.0f, 0.0f, 0.0f, 1.0f}});
      g_gfx->PresentBackbuffer();
-+  }
+   }
 +  else if (TemporalCapture::DisplayBlitRequested())
 +  {
 +    m_post_processor = std::make_unique<VideoCommon::PostProcessing>();
 +    if (!m_post_processor->Initialize(AbstractTextureFormat::RGBA8))
 +      return false;
-   }
++  }
  
    return true;
-@@ -917,9 +925,26 @@
+ }
+@@ -907,15 +915,18 @@ void Presenter::RenderXFBToScreen(const MathUtil::Rectangle<int>& target_rc,
+                                   const AbstractTexture* source_texture,
+                                   const MathUtil::Rectangle<int>& source_rc)
+ {
++  // The original XFB is still the fallback for frames without a temporal composite.
++  const bool use_profile_shader = !m_xfb_entry || source_texture == m_xfb_entry->texture.get() ||
++                                  m_post_processor->GetConfig()->GetShader() != "FXAA";
+   if (g_ActiveConfig.stereo_mode == StereoMode::QuadBuffer &&
+       g_backend_info.bUsesExplictQuadBuffering)
+   {
+     // Quad-buffered stereo is annoying on GL.
+     g_gfx->SelectLeftBuffer();
+-    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 0);
++    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 0, use_profile_shader);
+ 
+     g_gfx->SelectRightBuffer();
+-    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 1);
++    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 1, use_profile_shader);
+ 
+     g_gfx->SelectMainBuffer();
+   }
+@@ -924,23 +935,40 @@ void Presenter::RenderXFBToScreen(const MathUtil::Rectangle<int>& target_rc,
+   {
+     const auto [left_rc, right_rc] = ConvertStereoRectangle(target_rc);
+ 
+-    m_post_processor->BlitFromTexture(left_rc, source_rc, source_texture, 0);
+-    m_post_processor->BlitFromTexture(right_rc, source_rc, source_texture, 1);
++    m_post_processor->BlitFromTexture(left_rc, source_rc, source_texture, 0, use_profile_shader);
++    m_post_processor->BlitFromTexture(right_rc, source_rc, source_texture, 1, use_profile_shader);
+   }
+   // Every other case will be treated the same (stereo or not).
+   // If there's multiple source layers, they should all be copied.
+   else
+   {
+-    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture);
++    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, -1, use_profile_shader);
+   }
+ }
+ 
  void Presenter::Present(PresentInfo* present_info)
  {
    m_present_count++;
@@ -2180,7 +2310,7 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
      // Vulkan can finish a frame without a swap chain. Advance its frame resources
      // here to keep descriptor pools reusable during offscreen rendering.
      if (g_backend_info.api_type == APIType::Vulkan && m_xfb_entry && present_info &&
-@@ -967,7 +992,19 @@
+@@ -988,7 +1016,19 @@ void Presenter::Present(PresentInfo* present_info)
      MathUtil::Rectangle<int> render_source_rc = AdjustForCustomCrop(m_xfb_rect);
      AdjustRectanglesToFitBounds(&render_target_rc, &render_source_rc, m_backbuffer_width,
                                  m_backbuffer_height);

@@ -1627,6 +1627,16 @@ Windows Play requested DLSS at 21:9 on llvmpipe. The previous runtime started on
 
 The rebuilt DLAA request repeated the original-path fallback at 32:9 with zero auxiliary scenes. The in-game View menu enabled FXAA after present 96. Play advanced to 110 presents and saved the FXAA choice. On the same rebuild, FSR at 32:9 presented 41 Tower A and 37 pursuit composites and reset history on each checkpoint load. Both runs shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
 
+### FXAA on temporal fallback frames
+
+The previous Vulkan preview also applied FXAA to completed temporal images when the profile enabled it. On llvmpipe, two Windows Play runs captured the same 756 × 324 Tower A frame at guest tick 38,626,638,606. The FSR 3.1 composite reached a successful present in both runs. Enabling FXAA changed 22,111 RGB pixels in the presented image.
+
+The rebuilt preview routes a completed composite through the default output shader when FXAA is selected. Matching the same XFB and guest tick across FXAA settings left 28 of 244,944 RGB pixels differing by one channel level at most. Both replays confirmed the expected View menu selection and preserved the saved FXAA preference.
+
+Two additional FSR replays forced a rejection after dispatch. Each original framebuffer reached a successful present at its own guest tick, followed by three composited presents. Both replays reported zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors.
+
+The matched fallback comparison requested DLSS on llvmpipe. Both sessions reported the unsupported Vulkan adapter and presented the original framebuffer at the same guest tick and XFB as the FSR comparison. FXAA changed 45,118 RGB pixels. The two runs reached 53 and 67 present callbacks, preserved their saved FXAA choices and reported zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. This checkpoint covers the revised FSR composite and the original-frame fallback path on software Vulkan. The revised DLSS and DLAA composites still need a hardware replay.
+
 ### NVIDIA Windows Play and Reflex Off timing reports
 
 Windows Play used NGX 310.9.16 on the RTX 3060 Ti with driver 621.47. The two Disc 2 replays loaded Tower A and the pursuit, accepted steering input, and reset the provider's history on the first composite in each room. Tower A replayed 18–19 HUD draws per shown composite, and the pursuit replayed 14–15.
