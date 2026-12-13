@@ -1935,6 +1935,14 @@ The Windows sampler now reads through the installed NVML library with one driver
 
 Two native Heliport checkpoint replays through the launcher's Play action confirmed that both samplers align with the Vulkan Reflex Off trace at 21:9. The RTX 3060 Ti recorded 156 shared successful present ticks, with all six GPU queries from each replay inside the shared playback interval. All four telemetry fields were present in every query. Median query time during playback was 0.036 ms with NVML and 64.715 ms with the subprocess sampler. Both replays passed the Reflex host trace check with Vulkan validation enabled and reported zero ordinary interpreter fallback. These measurements time the telemetry queries.
 
+### Late Vulkan Reflex timing snapshots
+
+A simulated driver returned submit and present markers during playback and added queue and GPU timestamps for the same frame when its swapchain retired. The previous trace lost both late intervals. The updated trace retained a 5 µs OS queue interval and an 8 µs GPU interval while counting that successful present once. A separate fixture confirmed that an unchanged retirement report produced no extra snapshot.
+
+Two Windows Play replays on the RTX 3060 Ti with driver 621.47 switched from 756 × 324 to 1,152 × 324 and selected Reflex Off on both swapchains. The first replay matched 33 driver reports to 634 successful marked Vulkan presents. The repeat matched 54 reports to 657 presents. In each run, a later snapshot revised the GPU and OS queue timestamps for one frame. The checker excluded the disputed intervals while retaining the frame's submit and present markers. The repeat supplied one consistent OS queue interval and one consistent GPU render interval.
+
+The llvmpipe control traced 80 successful Vulkan presents with host timestamps. All three sessions used the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The first RTX replay recorded one code-verification mismatch. The repeat and software control recorded zero. Windows denied the PresentMon 2.6.0 trace preflight on this account, so the measurements cover the application and driver timing records. [Trace instructions](BUILDING.md#optional-reflex-trace)
+
 ### Digital button changes in the Reflex trace
 
 The optional Vulkan runner now follows the most recent sampled digital button change from the port-one guest pad read to the original XFB and its first successful present. Held buttons retain the same change ID. A disconnect or state load clears the previous button state, and the first connected poll establishes a new baseline. The trace records the change's poll ID and timestamps. The report compares samples at the same guest frame and button-change ticks.

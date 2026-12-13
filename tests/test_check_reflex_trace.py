@@ -36,12 +36,14 @@ class ReflexTraceTests(unittest.TestCase):
                 compare_windowed([control, trial], 100, 700, require_driver)
             return output.getvalue()
 
-    def assert_trace(self, rows, windowed, require_driver, reversed_intervals=None):
+    def assert_trace(self, rows, windowed, require_driver, reversed_intervals=None, *,
+                     conflicting_snapshots=None):
         samples = defaultdict(list)
         with TemporaryDirectory() as directory:
             trace = Path(directory) / "trace.log"
             trace.write_text("\n".join(rows), encoding="utf-8")
-            counts = validate(trace, windowed, require_driver, samples, reversed_intervals)
+            counts = validate(trace, windowed, require_driver, samples, reversed_intervals,
+                              conflicting_snapshots=conflicting_snapshots)
             self.assertEqual(counts, validate(trace, windowed, require_driver))
         return counts, samples
 
@@ -91,13 +93,27 @@ class ReflexTraceTests(unittest.TestCase):
         self.assertEqual(samples["OS render queue"], [5])
         self.assertEqual(samples["Driver GPU render"], [8, 9])
 
-    def test_driver_snapshots_reject_conflicting_timestamps(self):
-        with self.assertRaisesRegex(ValueError, "Driver snapshots disagree for frame 1"):
-            self.assert_trace([
-                host_row(1, (130, 132)), host_row(2, (230, 232)),
-                "[reflex driver snapshot] id=1 submit=110/111 present=112/114 gpu=119/127",
-                "[reflex driver snapshot] id=1 submit=110/111 present=112/114 gpu=120/128",
-            ], windowed=True, require_driver=False)
+    def test_driver_snapshots_exclude_only_intervals_with_conflicting_timestamps(self):
+        conflicting = set()
+        counts, samples = self.assert_trace([
+            host_row(1, (130, 132)), host_row(2, (230, 232)),
+            host_row(3, (330, 332), -1000001004),
+            "[reflex driver snapshot] id=1 submit=110/111 present=112/114 gpu=119/127",
+            "[reflex driver snapshot] id=1 submit=110/111 present=112/114 gpu=120/128 "
+            "input=101 simulation=0/0 driver=0/0 os_queue=113/119",
+            "[reflex driver snapshot] id=1 submit=110/111 present=112/114 gpu=119/127",
+            "[reflex driver snapshot] id=2 submit=210/211 present=212/214 gpu=219/227",
+            "[reflex driver snapshot] id=2 submit=210/211 present=212/215 gpu=219/227",
+            "[reflex driver snapshot] id=3 submit=310/311 present=312/314 gpu=319/327",
+            "[reflex driver snapshot] id=3 submit=310/311 present=312/314 gpu=320/328",
+        ], windowed=True, require_driver=True, conflicting_snapshots=conflicting)
+
+        self.assertEqual(counts, (3, 3, 2, 1))
+        self.assertEqual(conflicting, {1, 2})
+        self.assertEqual(samples["Driver present markers"], [2])
+        self.assertEqual(samples["Driver input sample to render submit"], [9])
+        self.assertEqual(samples["OS render queue"], [6])
+        self.assertNotIn("Driver GPU render", samples)
 
     def test_counts_reversed_driver_queue_interval_and_keeps_other_timings(self):
         reversed_intervals = Counter()

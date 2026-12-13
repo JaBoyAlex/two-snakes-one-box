@@ -53,11 +53,13 @@ def record_duration(samples, present_sample, phase, duration):
         present_sample.durations[phase] = duration
 
 
-def validate(path, windowed, require_driver, samples=None, reversed_intervals=None, *, present_samples=None):
+def validate(path, windowed, require_driver, samples=None, reversed_intervals=None, *,
+             present_samples=None, conflicting_snapshots=None):
     host_frames = {}
     polls = {}
     driver_rows = {}
     snapshots = set()
+    driver_conflicts = {}
     input_rows = {}
     stick_rows = {}
     previous_id = previous_fence = 0
@@ -78,9 +80,11 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
                 if not snapshot or frame not in snapshots:
                     raise ValueError(f"Driver frame {frame} has no unique host match")
                 previous = driver_rows[frame]
-                if any(old and new and old != new for old, new in zip(previous, timestamps)):
-                    raise ValueError(f"Driver snapshots disagree for frame {frame}")
-                timestamps = tuple(new or old for old, new in zip(previous, timestamps))
+                conflicts = {index for index, (old, new) in enumerate(zip(previous, timestamps))
+                             if old and new and old != new}
+                if conflicts:
+                    driver_conflicts.setdefault(frame, set()).update(conflicts)
+                timestamps = tuple(old or new for old, new in zip(previous, timestamps))
             driver_rows[frame] = timestamps
             if snapshot:
                 snapshots.add(frame)
@@ -198,6 +202,11 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     for frame, timestamps in driver_rows.items():
         if frame not in host_frames:
             raise ValueError(f"Driver frame {frame} has no unique host match")
+        if conflicts := driver_conflicts.get(frame):
+            if conflicting_snapshots is not None and frame in successful_presents:
+                conflicting_snapshots.add(frame)
+            timestamps = tuple(0 if index in conflicts else stamp
+                               for index, stamp in enumerate(timestamps))
         (submit_begin, submit_end, present_begin, present_end, gpu_begin, gpu_end,
          input_time, sim_begin, sim_end, driver_begin, driver_end, queue_begin, queue_end) = timestamps
         if frame in snapshots and not all((submit_begin, submit_end, present_begin, present_end)):
@@ -317,14 +326,20 @@ def main():
         parser.error("Comparing multiple logs requires --guest-ticks")
     samples = defaultdict(list) if args.timings else None
     reversed_intervals = Counter()
+    conflicting_snapshots = set()
     try:
         submissions, polls, presents, driver = validate(
-            args.log[0], args.windowed or args.require_driver, args.require_driver, samples, reversed_intervals
+            args.log[0], args.windowed or args.require_driver, args.require_driver, samples, reversed_intervals,
+            conflicting_snapshots=conflicting_snapshots,
         )
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(f"{submissions} original submissions, {polls} candidate input polls, "
           f"{presents} successful Vulkan presents, {driver} matched driver reports")
+    if conflicting_snapshots:
+        count = len(conflicting_snapshots)
+        noun = "present" if count == 1 else "presents"
+        print(f"Excluded conflicting driver timestamps from {count:,} successful {noun}")
     if samples is not None:
         for phase, values in samples.items():
             print(f"{phase} ({len(values)} samples, microseconds)  {describe(values)}")
