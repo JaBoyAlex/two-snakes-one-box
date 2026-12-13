@@ -441,6 +441,43 @@ class DolphinTexturePackTests(unittest.TestCase):
 
             self.assertEqual((destination / 'tex1_panel.png').read_bytes(), b'common')
 
+    def test_imports_flat_archive_of_dolphin_named_textures(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Flat pack.zip'
+            plain = 'tex1_64x32_0123456789abcdef_14.png'
+            mip = 'tex1_64x32_m_0123456789abcdef_$_9_arb_mip1.dds'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                archive.writestr(plain, b'PNG texture')
+                archive.writestr(mip, b'DDS texture')
+                archive.writestr('preview.png', b'preview')
+                archive.writestr('README.txt', 'Copy textures into the game folder.')
+
+            _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertEqual({file.relative_to(destination).as_posix(): file.read_bytes()
+                              for file in destination.rglob('*') if file.is_file()}, {
+                plain: b'PNG texture',
+                mip: b'DDS texture',
+                'gameids/GGSEA4.txt': b'',
+            })
+
+    def test_flat_archive_does_not_infer_a_region_for_other_layouts(self):
+        flat = 'tex1_64x32_0123456789abcdef_14.png'
+        for files in (
+            ('tex1_preview.png',),
+            (flat, 'GGSPA4/tex1_64x32_0123456789abcdef_14.png'),
+            (flat, 'Another game/gameids/GGSPA4.txt'),
+        ):
+            with self.subTest(files=files), TemporaryDirectory() as folder:
+                source = Path(folder) / 'Mixed pack.zip'
+                user = Path(folder) / 'user'
+                with ZipFile(source, 'w') as archive:
+                    for filename in files:
+                        archive.writestr(filename, b'replacement')
+
+                with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'Dolphin-named'):
+                    dolphin_texture_pack.install(source, user)
+                self.assertFalse((user / 'Load').exists())
+
     def test_loose_zip_uses_a_dolphin_gameids_registration(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'UI replacement.zip'

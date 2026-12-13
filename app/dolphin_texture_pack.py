@@ -12,6 +12,10 @@ from zipfile import BadZipFile, ZIP_STORED, ZipFile
 GAME_ID = 'GGSEA4'
 REGION_FREE_ID = GAME_ID[:3]
 MANIFEST_LIMIT = 1024 * 1024
+TEXTURE_NAME = re.compile(
+    r'tex1_[1-9][0-9]*x[1-9][0-9]*(?:_m)?_(?:[a-f0-9]{16}|\$)'
+    r'(?:_(?:[a-f0-9]{16}|\$))?_[0-9]+(?:_arb)?(?:_mip[0-9]+)?'
+)
 
 
 class TexturePackError(ValueError):
@@ -104,11 +108,15 @@ def texture_members(archive, *, resource_pack, compressed):
     regions = {GAME_ID: {}, REGION_FREE_ID: {}}
     registered = {}
     registrations = registered_roots(archive, parent=('textures',) if resource_pack else ())
+    texture_entries = [(entry, entry.orig_filename.split('/')) for entry in archive.infolist()
+                       if not entry.is_dir() and Path(entry.orig_filename).suffix.lower() in {'.png', '.dds'}]
+    # Loose releases can ship just the files that Dolphin users place inside their game folder.
+    flat = not resource_pack and not registrations and all(
+        len(parts) == 1 and TEXTURE_NAME.fullmatch(Path(parts[0]).stem)
+        for _, parts in texture_entries if parts[-1].startswith('tex1_')
+    )
     source_root = None
-    for entry in archive.infolist():
-        parts = entry.orig_filename.split('/')
-        if entry.is_dir() or Path(parts[-1]).suffix.lower() not in {'.png', '.dds'}:
-            continue
+    for entry, parts in texture_entries:
         if resource_pack:
             if len(parts) < 3 or parts[0] != 'textures':
                 continue
@@ -122,15 +130,18 @@ def texture_members(archive, *, resource_pack, compressed):
         else:
             if not parts[-1].startswith('tex1_'):
                 continue
-            location = loose_texture_location(parts, registrations)
-            if location is None:
-                continue
-            root, region, relative = location
-            if source_root is not None and root != source_root:
-                raise TexturePackError('The ZIP has multiple Twin Snakes texture folders. '
-                                       'Put the folder for the version you want in its own ZIP.')
-            source_root = root
-            files = regions[region]
+            if flat:
+                files, relative = regions[GAME_ID], parts
+            else:
+                location = loose_texture_location(parts, registrations)
+                if location is None:
+                    continue
+                root, region, relative = location
+                if source_root is not None and root != source_root:
+                    raise TexturePackError('The ZIP has multiple Twin Snakes texture folders. '
+                                           'Put the folder for the version you want in its own ZIP.')
+                source_root = root
+                files = regions[region]
 
         validate_member(entry, parts)
         if not compressed and entry.compress_type != ZIP_STORED:
@@ -144,8 +155,8 @@ def texture_members(archive, *, resource_pack, compressed):
     region = GAME_ID if regions[GAME_ID] else REGION_FREE_ID
     members = regions[region]
     if not members and not registered:
-        raise TexturePackError('The ZIP needs Twin Snakes PNG or DDS textures in a GGSEA4 or GGS folder '
-                               'or a folder registered by a Dolphin gameids marker.')
+        raise TexturePackError('Choose a ZIP with Dolphin-named PNG or DDS textures at its root, '
+                               'in a GGSEA4 or GGS folder, or in a folder registered by a gameids marker.')
     if not registered:
         return members.values()
     # Keep the region folder when mixing layouts so named folders stay independent.
