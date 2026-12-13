@@ -1151,6 +1151,20 @@ The three replays used the original 486 MHz guest clock and shut down normally w
 
 All 142 source tests, the RecompLauncher manifest schema and the 260-file publication allowlist passed. The standard and optional Windows packages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `f3e250a` passed 143 tests and applied 134 pinned renderer patches plus four Vulkan overlays.
 
+### Importing extracted Dolphin packs
+
+The previous Windows package rejected both an extracted Dolphin **Textures** folder and the ZIP created by compressing that folder in File Explorer. The updated package accepted both through **--import-texture-pack**. Each install retained three matching texture paths and their source bytes, including the USA Codec and independently registered pause map artwork. The importer rejected a Windows junction before copying any textures.
+
+| Extracted input | Packaged Windows Play result | Present callbacks |
+| --- | --- | ---: |
+| Replacement textures | At 32:9, both Codec captures matched the fixture with 0.979 correlation and both pause map captures matched at 0.978. | 148 |
+| Dynamic Input Textures | The extracted export generated both textures at the authored sizes. Its 458-pixel Codec marker and 698-pixel pause map marker matched the ZIP reference pixel for pixel. | 507 |
+| Graphics mods | The extracted export enabled three matching mods and preserved the prior disabled entry. At 21:9 in Tower A, the HUD mask fell from 621–622 green pixels in the control to 35. Two captures matched the expected 0.8 scene projection with at least 0.846 correlation. | 369 |
+
+Reimporting the graphics folder preserved the full profile and mod load order byte for byte. All three replays used software Vulkan at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each reported one code-verification mismatch. The packs used synthetic textures and shaders. [Windows import commands](BUILDING.md#local-mods-and-texture-packs)
+
+All 150 source tests, the RecompLauncher manifest schema and the 262-file publication check passed. The standard and optional Windows packages verified 10,387 and 10,393 indexed files. The merge dry-run against stability commit `900368c` passed 152 tests and applied 137 pinned renderer patches plus four optional Vulkan overlays.
+
 ### Dolphin Gecko and Action Replay codes
 
 The Windows QA launcher booted Disc 1 with an isolated profile using the packaged **Dolphin Gecko and Action Replay codes** setting. At the same gameplay checkpoint, the two sample codes left health at 100/100 with the setting off. With both codes individually enabled and the setting on, Gecko set current health to 53 and Action Replay set maximum health to 96. With the setting still on and both codes disabled in the game's INI, health stayed at 100/100. All three runs completed 63–67 presents on Vulkan llvmpipe at the original 486 MHz guest clock and shut down with zero ordinary fallback steps.
