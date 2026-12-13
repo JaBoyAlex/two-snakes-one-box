@@ -290,6 +290,7 @@ def main():
             'recompcore-twin-snakes-codec-remap-prompts.patch',
             'recompcore-twin-snakes-dynamic-input-refresh.patch',
             'recompcore-twin-snakes-movie-aspect.patch',
+            'recompcore-twin-snakes-gameplay-hud-aspect.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
             'dolrecomp-win64-llvm-returns.patch',
