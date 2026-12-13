@@ -15,6 +15,7 @@ import time
 
 
 HOST_CPU_FIELDS = ('host_cpu_idle_ticks', 'host_cpu_total_ticks')
+DEFAULT_WARMUP_SECONDS = 3
 
 
 def log_size(path):
@@ -307,7 +308,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
               min_new_frame_rate=None, max_vblank_interval_ms=None, vulkan_present_gap_ms=None, pad_sequence=None,
               reduced_video_polling=None, cache_batching=None, reduced_fifo_writes=None, cpu_affinity=None,
-              process_priority=None):
+              process_priority=None, warmup_seconds=DEFAULT_WARMUP_SECONDS):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -400,7 +401,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                 process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env, **launch_options)
             if os.name == 'nt' and (sample_cpu or process_priority is not None):
                 active_priority = windows_process_priority(process.pid)
-            while process.poll() is None and time.monotonic() - start < seconds + 90:
+            while process.poll() is None and time.monotonic() - start < seconds + warmup_seconds + 90:
                 time.sleep(0.25)
                 try:
                     state = dict(line.split('=', 1) for line in (control / 'status.txt').read_text().splitlines() if '=' in line)
@@ -440,7 +441,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     if load_state and state.get('last_command') != checkpoint_command:
                         continue
                     began_sampling = now
-                if now - began_sampling >= 3:
+                if now - began_sampling >= warmup_seconds:
                     if not samples:
                         sample_start = now
                         interval_start = {name: log_size(path) for name, path in interval_logs.items()}
@@ -466,7 +467,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     if windowed:
                         sample.update({'vps': vps, 'fps': fps})
                     samples.append(sample)
-                if now - began_sampling >= seconds + 3:
+                if now - began_sampling >= seconds + warmup_seconds:
                     interval_end = {name: log_size(path) for name, path in interval_logs.items()}
                     completed = True
                     break
@@ -497,7 +498,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                'forced_stop': forced_stop,
                'presentation_advanced': presentation_advanced, 'drawn_frames_advanced': drawn_frames_advanced,
                'startup_seconds': round(booted_at - start, 2) if booted_at is not None else None,
-               'sample_count': len(samples), 'samples': samples,
+               'warmup_seconds': warmup_seconds, 'sample_count': len(samples), 'samples': samples,
                'internal_scale_requested': internal_scale, 'fullscreen_requested': fullscreen}
     if cpu_affinity is not None:
         summary['cpu_affinity_mask'] = hex(cpu_affinity)
@@ -650,6 +651,8 @@ def main():
     parser.add_argument('--output', type=Path,
                         help='Directory for isolated profiles and logs (default: system temporary directory)')
     parser.add_argument('--seconds', type=int, default=20)
+    parser.add_argument('--warmup-seconds', type=float, metavar='SECONDS', default=DEFAULT_WARMUP_SECONDS,
+                        help='Delay sampling after boot or checkpoint acknowledgement (default: %(default)s)')
     parser.add_argument('--max-video-pause', type=float, metavar='SECONDS',
                         help='Fail if new draws or presents stop advancing for this long during sampling')
     parser.add_argument('--min-guest-speed', type=float, metavar='RATIO',
@@ -689,6 +692,8 @@ def main():
     args = parser.parse_args()
     if not 5 <= args.seconds <= 300:
         parser.error('--seconds must be between 5 and 300')
+    if not math.isfinite(args.warmup_seconds) or args.warmup_seconds < 0:
+        parser.error('--warmup-seconds must be finite and non-negative')
     if args.max_video_pause is not None and not 0.5 <= args.max_video_pause <= args.seconds:
         parser.error('--max-video-pause must be between 0.5 and --seconds')
     if args.min_guest_speed is not None and not 0 < args.min_guest_speed <= 1:
@@ -841,7 +846,8 @@ def main():
                                   reduced_video_polling=polling_by_case.get(label),
                                   cache_batching=batching_by_case.get(label),
                                   reduced_fifo_writes=fifo_writes_by_case.get(label),
-                                  cpu_affinity=args.cpu_affinity, process_priority=args.process_priority))
+                                  cpu_affinity=args.cpu_affinity, process_priority=args.process_priority,
+                                  warmup_seconds=args.warmup_seconds))
     if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
                 for case in cases}

@@ -169,6 +169,8 @@ On Windows systems with one processor group, add `--cpu-affinity 0x5` to start e
 
 Use `--max-vblank-interval-ms MS` to fail a replay when its longest measured interval between emulated video fields exceeds the chosen limit. The option enables interval logging and checks the measurement after startup or checkpoint warmup. Render gaps are reported separately so a scene that holds an image can still pass the video-field check. Missing VBlank measurements fail the check.
 
+Use `--warmup-seconds 0` with `--max-video-pause` to start watching for stalls at the first running frame or checkpoint acknowledgement. The default waits three seconds before sampling. The time from launch to checkpoint acknowledgement is reported in `checkpoint_ready_seconds`.
+
 On Windows, the source-built runner supports offscreen timing with Vulkan, Direct3D 11, and OpenGL. The `--offscreen OGL` option uses a hidden WGL window for driver rendering. Use `--windowed OGL` when testing desktop presentation, fullscreen, or monitor refresh.
 
 For hybrid runs, `summary.json` includes the runtime's shutdown counts for native dispatches, interpreter fallback steps and instruction fallback calls when the runner reports them. These are session totals that include startup. A missing shutdown report leaves the counters unavailable.

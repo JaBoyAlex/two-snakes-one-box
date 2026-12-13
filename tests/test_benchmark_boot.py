@@ -136,7 +136,7 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
             sequence.write_text(sequence_text, encoding='utf-8-sig')
             argv = ['benchmark_boot', '--data', directory, '--runner', str(runner), '--output', directory,
                     '--windowed', 'Vulkan', '--internal-scale', '1', '--compare-scale', '4', '--shared-thread',
-                    '--pad-sequence', str(sequence)]
+                    '--pad-sequence', str(sequence), '--warmup-seconds', '0']
             with (patch.object(sys, 'argv', argv), patch.object(benchmark_boot, 'benchmark', return_value=True) as run,
                   patch('builtins.print')):
                 self.assertEqual(benchmark_boot.main(), 0)
@@ -144,6 +144,7 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                              ['1x-first', '4x-second', '4x-first', '1x-second'])
             self.assertEqual([call.kwargs['internal_scale'] for call in run.call_args_list], [1, 4, 4, 1])
             self.assertTrue(all(call.kwargs['dual_core'] is False for call in run.call_args_list))
+            self.assertTrue(all(call.kwargs['warmup_seconds'] == 0 for call in run.call_args_list))
             self.assertTrue(all(call.kwargs['pad_sequence'] == sequence_text for call in run.call_args_list))
             self.assertTrue(all(call.args[6] == 'Vulkan' and call.args[0] == 'aot' for call in run.call_args_list))
 
@@ -316,6 +317,38 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
         for limit, expected_success in ((None, True), (1.5, True), (1.0, False)):
             with self.subTest(limit=limit):
                 self.check_ending_draw_pause(limit, expected_success)
+
+    def test_zero_warmup_checks_for_a_draw_pause_as_soon_as_checkpoint_loads(self):
+        for warmup, expected_pause in ((3, 0.0), (0, 1.5)):
+            with self.subTest(warmup=warmup), TemporaryDirectory() as directory:
+                work = Path(directory)
+                elapsed = 0.0
+
+                def poll_status(interval):
+                    nonlocal elapsed
+                    elapsed += interval
+                    checkpoint = 'load-checkpoint.txt' if elapsed >= 0.75 else ''
+                    frame = 1 + max(0, int((elapsed - 2.25) * 4))
+                    (work / 'control/status.txt').write_text(
+                        f'booted=1\nstate=running\nspeed=1\nlast_command={checkpoint}\n'
+                        f'frame_count={frame}\npresent_count={int(elapsed * 60)}\n')
+
+                with (patch.object(benchmark_boot.subprocess, 'Popen') as launch,
+                      patch.object(benchmark_boot.time, 'monotonic', side_effect=lambda: elapsed),
+                      patch.object(benchmark_boot.time, 'sleep', side_effect=poll_status),
+                      patch('builtins.print')):
+                    launch.return_value.poll.return_value = None
+                    launch.return_value.returncode = 0
+                    succeeded = benchmark_boot.benchmark(
+                        'jit', 'runner', 'disc', 'module', work, False, 'D3D', 5, 'checkpoint', False,
+                        max_video_pause=1.0, warmup_seconds=warmup)
+
+                summary = json.loads((work / 'summary.json').read_text())
+                self.assertEqual(summary['warmup_seconds'], warmup)
+                self.assertEqual(summary['samples'][0]['seconds_since_boot'], 0.5 + warmup)
+                self.assertEqual(summary['checkpoint_ready_seconds'], 0.75)
+                self.assertEqual(summary['counter_pauses']['drawn_frames']['longest_seconds'], expected_pause)
+                self.assertEqual(succeeded, expected_pause < 1.0)
 
     def test_longest_draw_pause_keeps_guest_and_cpu_progress_from_the_same_samples(self):
         samples = [
