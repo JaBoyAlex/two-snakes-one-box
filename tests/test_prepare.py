@@ -349,6 +349,40 @@ class PrepareTests(unittest.TestCase):
         self.assertNotIn('previous command', str(failed.exception))
         self.assertIn(path.name, str(failed.exception))
 
+    def test_runner_classifies_graphics_startup_by_exit_status(self):
+        path = self.root / 'session-test.log'
+        for exit_code, error_type in ((3, twin_snakes.GraphicsStartupError), (1, twin_snakes.SetupError)):
+            with self.subTest(exit_code=exit_code):
+                command = [sys.executable, '-c',
+                           f'import sys; print("runtime failed: graphics startup"); sys.exit({exit_code})']
+                with path.open('w', encoding='utf-8') as log:
+                    with self.assertRaisesRegex(error_type, 'graphics startup') as failed:
+                        twin_snakes.run(command, log, code=25, runtime_diagnostics=True)
+                self.assertIs(type(failed.exception), error_type)
+                self.assertEqual(failed.exception.code, 25)
+
+    def test_automatic_graphics_retries_only_backend_startup_failures(self):
+        command = ['moderngekko-run', '--game', 'example']
+        graphics_failure = twin_snakes.GraphicsStartupError('graphics startup', 25)
+        non_graphics_failure = twin_snakes.SetupError('game startup', 25)
+        for automatic, outcomes, backends, failure in (
+            (True, [None], ['Vulkan'], None),
+            (True, [graphics_failure, None], ['Vulkan', 'D3D'], None),
+            (True, [graphics_failure, graphics_failure, None], ['Vulkan', 'D3D', 'OGL'], None),
+            (True, [graphics_failure] * 3, ['Vulkan', 'D3D', 'OGL'], 'Automatic graphics could not start'),
+            (True, [non_graphics_failure], ['Vulkan'], 'game startup'),
+            (False, [graphics_failure], [], 'graphics startup'),
+        ):
+            with self.subTest(automatic=automatic, backends=backends, failure=failure):
+                with patch.object(twin_snakes, 'run', side_effect=outcomes) as run:
+                    if failure:
+                        with self.assertRaisesRegex(twin_snakes.SetupError, failure):
+                            twin_snakes.run_player(command, None, automatic_graphics=automatic)
+                    else:
+                        twin_snakes.run_player(command, None, automatic_graphics=automatic)
+                expected = [command + ['--graphics', backend] for backend in backends] if automatic else [command]
+                self.assertEqual([call.args[0] for call in run.call_args_list], expected)
+
     def test_play_uses_opted_in_ranges_only_for_the_verified_boot_module(self):
         self.write_extraction(self.root / 'disc1')
         (self.root / 'disc1.dll').write_bytes(b'linked output')

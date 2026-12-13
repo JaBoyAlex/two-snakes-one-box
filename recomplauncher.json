@@ -290,11 +290,17 @@
       "id": "backend",
       "label": "Graphics backend",
       "group": "Video",
-      "help": "Try Direct3D 11 at the same internal resolution if Vulkan runs slowly or has fullscreen problems. Restart after changing the backend.",
+      "help": "Automatic tries Vulkan, Direct3D 11 and OpenGL in that order if graphics cannot start. Choose a specific backend to compare performance or troubleshoot fullscreen. Restart after changing the backend.",
       "defaults": {
         "backend": "Vulkan"
       },
       "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "backend": "Auto"
+          }
+        },
         {
           "label": "Vulkan",
           "set": {

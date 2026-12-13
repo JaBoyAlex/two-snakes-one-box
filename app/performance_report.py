@@ -57,7 +57,7 @@ def report_settings(config):
     resolution = settings.get('resolution', '')
     return {
         'enabled': settings.get('performance_report') == 'true',
-        'requested_backend': BACKENDS.get(backend),
+        'requested_backend': 'Automatic' if backend == 'auto' else BACKENDS.get(backend),
         'requested_display_mode': DISPLAY_MODES.get(settings.get('fullscreen', 'auto')),
         'requested_resolution': (resolution
                                  if re.fullmatch(r'auto|[0-9]{1,5}x[0-9]{1,5}', resolution) else None),

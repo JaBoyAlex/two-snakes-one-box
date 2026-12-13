@@ -1,0 +1,174 @@
+diff --git a/Source/Core/Common/MsgHandler.cpp b/Source/Core/Common/MsgHandler.cpp
+--- a/Source/Core/Common/MsgHandler.cpp
++++ b/Source/Core/Common/MsgHandler.cpp
+@@ -3,13 +3,15 @@
+ 
+ #include "Common/MsgHandler.h"
+ 
++#include "Common/ScopedLogOnlyAlerts.h"
++
+ #include <cstdlib>
+ #include <string>
+ 
++#include <fmt/format.h>
++
+ #ifdef _WIN32
+ #include <windows.h>
+-#else
+-#include <fmt/format.h>
+ #endif
+ 
+ #include "Common/Logging/Log.h"
+@@ -51,6 +53,7 @@
+ StringTranslator s_str_translator = DefaultStringTranslator;
+ bool s_alert_enabled = true;
+ bool s_abort_on_panic_alert = false;
++thread_local bool s_log_only_alerts = false;
+ 
+ const char* GetCaption(MsgType style)
+ {
+@@ -87,6 +90,16 @@
+   }
+ }
+ }  // Anonymous namespace
++
++ScopedLogOnlyAlerts::ScopedLogOnlyAlerts() : m_previous(s_log_only_alerts)
++{
++  s_log_only_alerts = true;
++}
++
++ScopedLogOnlyAlerts::~ScopedLogOnlyAlerts()
++{
++  s_log_only_alerts = m_previous;
++}
+ 
+ // Select which of these functions that are used for message boxes. If
+ // Qt is enabled we will use QtMsgAlertHandler() that is defined in Main.cpp
+@@ -132,6 +145,12 @@
+     std::abort();
+   }
+ 
++  if (s_log_only_alerts && !yes_no && style != MsgType::Critical)
++  {
++    fmt::print(stderr, "graphics startup: {}\n", text);
++    return true;
++  }
++
+   // Don't ignore questions, especially AskYesNo, PanicYesNo could be ignored
+   if (s_msg_handler != nullptr &&
+       (s_alert_enabled || style == MsgType::Question || style == MsgType::Critical))
+diff --git a/Source/Core/Core/Core.cpp b/Source/Core/Core/Core.cpp
+--- a/Source/Core/Core/Core.cpp
++++ b/Source/Core/Core/Core.cpp
+@@ -32,6 +32,7 @@
+ #include "Common/MsgHandler.h"
+ #include "Common/OneShotEvent.h"
+ #include "Common/ScopeGuard.h"
++#include "Common/ScopedLogOnlyAlerts.h"
+ #include "Common/StringUtil.h"
+ #include "Common/Thread.h"
+ #include "Common/TimeUtil.h"
+@@ -72,6 +73,7 @@
+ #include "Core/PowerPC/PowerPC.h"
+ #include "Core/State.h"
+ #include "Core/System.h"
++#include "Core/VideoBackendStartup.h"
+ #include "Core/Wii/WiiRoot.h"
+ 
+ #ifdef USE_MEMORYWATCHER
+@@ -103,6 +105,7 @@
+ static bool s_is_throttler_temp_disabled = false;
+ static bool s_frame_step = false;
+ static std::atomic<bool> s_stop_frame_step;
++static std::atomic<bool> s_video_backend_startup_failed{false};
+ 
+ // Threads other than the CPU thread must hold this when taking on the role of the CPU thread.
+ // The CPU thread is not required to hold this when doing normal work, but must hold it if writing
+@@ -219,17 +222,25 @@
+   INFO_LOG_FMT(BOOT, "Starting core = {} mode", system.IsWii() ? "Wii" : "GameCube");
+   INFO_LOG_FMT(BOOT, "CPU Thread separate = {}", system.IsDualCoreMode() ? "Yes" : "No");
+ 
+-  // Manually reactivate the video backend in case a GameINI overrides the video backend setting.
+-  VideoBackendBase::PopulateBackendInfo(wsi);
+-
+-  // Issue any API calls which must occur on the main thread for the graphics backend.
++  s_video_backend_startup_failed.store(false);
+   WindowSystemInfo prepared_wsi(wsi);
+-  g_video_backend->PrepareWindow(prepared_wsi);
++  {
++    const Common::ScopedLogOnlyAlerts log_startup_alerts;
++    // Reactivate the backend in case a GameINI overrides the video settings.
++    VideoBackendBase::PopulateBackendInfo(wsi);
++    // Some backends need to prepare the window on the main thread.
++    g_video_backend->PrepareWindow(prepared_wsi);
++  }
+ 
+   // Start the emu thread
+   s_state.store(State::Starting);
+   s_emu_thread = std::thread(EmuThread, std::ref(system), std::move(boot), prepared_wsi);
+   return true;
++}
++
++bool VideoBackendStartupFailed()
++{
++  return s_video_backend_startup_failed.load();
+ }
+ 
+ static void ResetRumble()
+@@ -418,6 +429,7 @@
+     AsyncRequests::GetInstance()->SetPassthrough(!system.IsDualCoreMode());
+ 
+     // Must happen on the proper thread for some video backends, e.g. OpenGL.
++    const Common::ScopedLogOnlyAlerts log_startup_alerts;
+     return g_video_backend->Initialize(wsi);
+   };
+ 
+@@ -568,7 +580,9 @@
+   const auto video_guard = GetInitializedVideoGuard(system, wsi);
+   if (!video_guard)
+   {
+-    PanicAlertFmt("Failed to initialize video backend!");
++    s_video_backend_startup_failed.store(true);
++    ERROR_LOG_FMT(VIDEO, "Could not initialize the {} graphics backend.",
++                  g_video_backend->GetDisplayName());
+     return;
+   }
+ 
+diff --git a/Source/Core/Common/ScopedLogOnlyAlerts.h b/Source/Core/Common/ScopedLogOnlyAlerts.h
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/Common/ScopedLogOnlyAlerts.h
+@@ -0,0 +1,19 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++namespace Common
++{
++// Keep non-interactive alerts in the log for the lifetime of this scope on this thread.
++class ScopedLogOnlyAlerts final
++{
++public:
++  ScopedLogOnlyAlerts();
++  ~ScopedLogOnlyAlerts();
++  ScopedLogOnlyAlerts(const ScopedLogOnlyAlerts&) = delete;
++  ScopedLogOnlyAlerts& operator=(const ScopedLogOnlyAlerts&) = delete;
++
++private:
++  const bool m_previous;
++};
++}  // namespace Common
+diff --git a/Source/Core/Core/VideoBackendStartup.h b/Source/Core/Core/VideoBackendStartup.h
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/Core/VideoBackendStartup.h
+@@ -0,0 +1,9 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++namespace Core
++{
++// Read after shutdown joins the emulation thread. The next Init clears the result.
++bool VideoBackendStartupFailed();
++}  // namespace Core

@@ -23,6 +23,7 @@ from rel_image import link_rel_image
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_FORMAT = 3
+GRAPHICS_STARTUP_EXIT = 3
 DEFAULT_PLAYER_CONFIG = ('resolution=640x528\nbackend=Vulkan\nshow_fps_in_title=true\n'
                          'fullscreen=auto\n')
 
@@ -31,6 +32,10 @@ class SetupError(Exception):
     def __init__(self, message, code=21):
         super().__init__(message)
         self.code = code
+
+
+class GraphicsStartupError(SetupError):
+    pass
 
 
 def digest(path):
@@ -221,7 +226,24 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
             message += f' See {Path(log.name).name} in the local logs folder.'
         else:
             message += ' See the local log.'
-        raise SetupError(message, code)
+        error = GraphicsStartupError if runtime_diagnostics and result == GRAPHICS_STARTUP_EXIT else SetupError
+        raise error(message, code)
+
+
+def run_player(command, log, *, automatic_graphics, **options):
+    if not automatic_graphics:
+        run(command, log, **options)
+        return
+
+    # Each attempt owns a fresh native process and the same prepared game data.
+    for backend in ('Vulkan', 'D3D', 'OGL'):
+        try:
+            run([*command, '--graphics', backend], log, **options)
+            return
+        except GraphicsStartupError as exc:
+            if backend == 'OGL':
+                raise SetupError(f'Automatic graphics could not start Vulkan, Direct3D 11 or OpenGL. {exc}',
+                                 exc.code) from exc
 
 
 def tool(runtime, name):
@@ -539,7 +561,8 @@ def read_player_settings(text):
     for line in text.splitlines():
         key, separator, value = line.partition('=')
         if separator and not key.lstrip().startswith(('#', ';')):
-            settings[key.strip().lower()] = value.strip()
+            name = key.strip().lower()
+            settings['backend' if name == 'graphics_backend' else name] = value.strip()
     return settings
 
 
@@ -601,6 +624,8 @@ def play(args, runtime, data, log):
     config_text = config.read_text(encoding='utf-8-sig', errors='replace')
     player_settings = read_player_settings(config_text)
     preview = getattr(args, 'temporal_preview', None)
+    automatic_graphics = (os.name == 'nt' and not preview
+                          and player_settings.get('backend', '').lower() == 'auto')
     runner = tool(runtime, 'moderngekko-fsr-probe' if preview else 'moderngekko-run')
     command = [runner, '--game', data / entry['root'],
                '--module', data / entry['module'], '--user-dir', user,
@@ -645,13 +670,15 @@ def play(args, runtime, data, log):
         user_data_directory() / 'player.lock', 'Twin Snakes is already running.')
     with player_lock:
         if args.automation_dir or args.headless:
-            run(command, log, code=25, env=env, runtime_diagnostics=True)
+            run_player(command, log, code=25, env=env, runtime_diagnostics=True,
+                       automatic_graphics=automatic_graphics)
             return
 
         presence_id = discord_presence.application_id(player_settings)
         settings = performance_report.report_settings(config_text)
         if not settings.pop('enabled'):
-            run(command, log, code=25, env=env, runtime_diagnostics=True, presence_id=presence_id)
+            run_player(command, log, code=25, env=env, runtime_diagnostics=True,
+                       presence_id=presence_id, automatic_graphics=automatic_graphics)
             return
         if preview:
             settings.update(requested_backend='Vulkan', requested_temporal_preview=preview)
@@ -669,8 +696,9 @@ def play(args, runtime, data, log):
             collector.start()
             completed = False
             try:
-                run([*command, '--status-dir', directory], log, code=25, env=env,
-                    runtime_diagnostics=True, presence_id=presence_id)
+                run_player([*command, '--status-dir', directory], log, code=25, env=env,
+                           runtime_diagnostics=True, presence_id=presence_id,
+                           automatic_graphics=automatic_graphics)
                 completed = True
             finally:
                 stop.set()
