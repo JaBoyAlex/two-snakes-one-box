@@ -110,6 +110,19 @@ class DiscordPresenceTests(unittest.TestCase):
         self.assertEqual(json.loads(frames[3][1])['args'], {'pid': 42, 'activity': None})
 
 
+    def test_invalid_application_close_reports_only_the_rpc_code(self):
+        notes = {}
+        pipe = MagicMock()
+        pipe.write.side_effect = len
+        reply = discord_presence.packet(2, {'code': 4000, 'message': 'fixture client response'})
+        with patch.object(discord_presence, 'read_available', return_value=reply):
+            self.assertFalse(discord_presence.publish(
+                pipe, '111111111111111111', 42, {}, Event(), notes))
+        pipe.write.assert_called_once()
+        self.assertEqual(list(notes.values()), [
+            'Desktop client closed the connection before confirming activity (RPC code 4000).',
+        ])
+
     def test_failed_activity_tries_the_next_pipe_in_the_same_scan(self):
         class OneScan(Event):
             elapsed = 0
@@ -168,11 +181,12 @@ class DiscordPresenceTests(unittest.TestCase):
         path = fr'\\.\pipe\two-snakes-test-{uuid.uuid4().hex}'
         received = []
         published = []
+        notes = {}
 
         def messages(pipe):
             with open(path, 'r+b', buffering=0) as connection:
                 published.append(discord_presence.publish(connection, '123456789012345678', 42,
-                                                           {'details': 'Fixture session'}, pipe))
+                                                           {'details': 'Fixture session'}, pipe, notes))
 
         stop = Event()
         with Listener(path, family='AF_PIPE') as listener:
@@ -196,6 +210,10 @@ class DiscordPresenceTests(unittest.TestCase):
             client.join(timeout=1)
         self.assertFalse(client.is_alive())
         self.assertEqual(published, [True])
+        self.assertEqual(list(notes.values()), [
+            'Desktop client confirmed Rich Presence.',
+            'Sent the Rich Presence cleanup request.',
+        ])
         self.assertEqual([opcode for opcode, _ in received], [0, 1, 1])
         self.assertEqual(json.loads(received[1][1])['args']['activity'], {'details': 'Fixture session'})
         self.assertIsNone(json.loads(received[2][1])['args']['activity'])

@@ -28,10 +28,12 @@ def configured_application_id(settings):
     return value if valid_application_id(value) else None
 
 
+def enabled(settings):
+    return settings.get('discord_presence', '').strip().lower() in {'true', '1', 'on'}
+
+
 def application_id(settings):
-    if settings.get('discord_presence', '').strip().lower() not in {'true', '1', 'on'}:
-        return None
-    return configured_application_id(settings)
+    return configured_application_id(settings) if enabled(settings) else None
 
 
 def packet(opcode, body):
@@ -82,7 +84,9 @@ def send_activity(pipe, pid, activity):
     return nonce
 
 
-def publish(pipe, client_id, pid, activity, stop):
+def publish(pipe, client_id, pid, activity, stop, notes=None):
+    if notes is None:
+        notes = {}
     write_frame(pipe, packet(0, {'v': 1, 'client_id': client_id}))
     pending = bytearray()
     activity_nonce = None
@@ -93,6 +97,14 @@ def publish(pipe, client_id, pid, activity, stop):
             pending.extend(read_available(pipe))
             for opcode, payload in read_frames(pending):
                 if opcode == 2:
+                    try:
+                        close = json.loads(payload)
+                    except ValueError:
+                        close = None
+                    code = close.get('code') if isinstance(close, dict) else None
+                    suffix = f' (RPC code {code})' if type(code) is int and 0 <= code <= 65535 else ''
+                    when = 'after accepting activity' if published else 'before confirming activity'
+                    notes.setdefault('closed', f'Desktop client closed the connection {when}{suffix}.')
                     return published
                 if opcode == 3:
                     write_frame(pipe, struct.pack('<II', 4, len(payload)) + payload)
@@ -104,6 +116,7 @@ def publish(pipe, client_id, pid, activity, stop):
                 event = message.get('evt')
                 reply_nonce = message.get('nonce')
                 if event == 'ERROR' and (reply_nonce is None or reply_nonce == activity_nonce):
+                    notes.setdefault('rejected', 'Desktop client rejected the Rich Presence request.')
                     return False
                 if activity_nonce is None and event == 'READY':
                     activity_nonce = send_activity(pipe, pid, activity)
@@ -111,41 +124,52 @@ def publish(pipe, client_id, pid, activity, stop):
                 elif (activity_nonce is not None and reply_nonce == activity_nonce
                       and message.get('cmd') == 'SET_ACTIVITY' and event is None):
                     published = True
+                    notes.setdefault('confirmed', 'Desktop client confirmed Rich Presence.')
             stop.wait(0.1 if not published else 0.5)
+        if not stop.is_set():
+            notes.setdefault('timeout', 'Desktop client timed out before confirming Rich Presence.')
     finally:
         if activity_nonce is not None and stop.is_set():
             send_activity(pipe, pid, None)
+            notes.setdefault('clear', 'Sent the Rich Presence cleanup request.')
     return published
 
 
-def worker(stop, client_id, pid):
+def worker(stop, client_id, pid, notes=None):
+    if notes is None:
+        notes = {}
     activity = {'details': 'Playing The Twin Snakes',
                 'timestamps': {'start': int(time.time())},
                 'instance': False}
     while not stop.is_set():
+        opened = False
         for index in range(10):
             if stop.is_set():
                 return
             try:
                 with open_pipe(index) as pipe:
-                    if publish(pipe, client_id, pid, activity, stop):
+                    opened = True
+                    if publish(pipe, client_id, pid, activity, stop, notes):
                         break
             except (OSError, ValueError):
                 continue
+        if not opened:
+            notes.setdefault('unavailable', 'No Discord desktop IPC endpoint was available.')
         stop.wait(5)
 
 
 @contextmanager
 def session(client_id, pid):
+    notes = {}
     if os.name != 'nt' or not client_id:
-        yield
+        yield notes
         return
 
     stop = Event()
-    publisher = Thread(target=worker, args=(stop, client_id, pid), daemon=True)
+    publisher = Thread(target=worker, args=(stop, client_id, pid, notes), daemon=True)
     publisher.start()
     try:
-        yield
+        yield notes
     finally:
         stop.set()
         publisher.join(timeout=0.25)

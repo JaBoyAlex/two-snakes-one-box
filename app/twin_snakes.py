@@ -189,7 +189,7 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
                                stderr=subprocess.STDOUT, env=env,
                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     try:
-        with discord_presence.session(presence_id, process.pid):
+        with discord_presence.session(presence_id, process.pid) as presence_notes:
             if on_line:
                 with process.stdout:
                     for raw_line in process.stdout:
@@ -202,6 +202,9 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
         process.terminate()
         process.wait()
         raise
+    if presence_notes:
+        log.writelines(f'[discord] {note}\n' for note in tuple(presence_notes.values()))
+        log.flush()
     if result:
         message = f'{Path(command[0]).name} stopped with code {result}.'
         if output_start is not None:
@@ -649,6 +652,10 @@ def play(args, runtime, data, log):
             return
 
         presence_id = discord_presence.application_id(player_settings)
+        if presence_id is None and discord_presence.enabled(player_settings):
+            log.write('[discord] Rich Presence needs a registered Discord Application ID. '
+                      'Set it with --discord-application-id.\n')
+            log.flush()
         settings = performance_report.report_settings(config_text)
         if not settings.pop('enabled'):
             run(command, log, code=25, env=env, runtime_diagnostics=True, presence_id=presence_id)
