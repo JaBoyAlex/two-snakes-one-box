@@ -7,7 +7,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_reflex_trace import HOST_BUTTON_CHANGE, HOST_BUTTON_COPY, compare_windowed, validate
+from check_reflex_trace import (
+    HOST_BUTTON_CHANGE, HOST_BUTTON_COPY, HOST_STICK_CHANGE, HOST_STICK_COPY, compare_windowed, validate,
+)
 
 
 def host_row(frame, present, result=0, *, guest_tick=None, poll_tick=None):
@@ -123,6 +125,45 @@ class ReflexTraceTests(unittest.TestCase):
         self.assertEqual(counts, (5, 5, 4, 0))
         self.assertEqual(samples[HOST_BUTTON_COPY], [108, 8])
         self.assertEqual(samples[HOST_BUTTON_CHANGE], [128, 28])
+
+    def test_stick_changes_are_independent_of_buttons_and_count_once(self):
+        counts, samples = self.assert_trace([
+            host_row(1, (130, 132)),
+            host_row(2, (230, 232), -1000001004),
+            "[reflex stick] id=2 poll=2 tick=200 sampled_us=202 x=-1 y=0",
+            host_row(3, (330, 332)),
+            "[reflex stick] id=3 poll=2 tick=200 sampled_us=202 x=-1 y=0",
+            "[reflex input] id=3 poll=2 tick=200 sampled_us=202",
+            host_row(4, (430, 432)),
+            "[reflex stick] id=4 poll=2 tick=200 sampled_us=202 x=-1 y=0",
+            host_row(5, (530, 532)),
+            "[reflex stick] id=5 poll=5 tick=500 sampled_us=502 x=0 y=0",
+        ], windowed=True, require_driver=False)
+        self.assertEqual(counts, (5, 5, 4, 0))
+        self.assertEqual(samples[HOST_STICK_COPY], [108, 8])
+        self.assertEqual(samples[HOST_STICK_CHANGE], [128, 28])
+        self.assertEqual(samples[HOST_BUTTON_CHANGE], [128])
+
+    def test_compare_requires_matching_stick_direction_and_poll_tick(self):
+        control = [host_row(1, (130, 132)), host_row(2, (230, 232)),
+                   "[reflex stick] id=2 poll=2 tick=200 sampled_us=202 x=-1 y=0"]
+        trial = [host_row(1, (130, 132)), host_row(2, (234, 237)),
+                 "[reflex stick] id=2 poll=2 tick=200 sampled_us=202 x=-1 y=0"]
+        self.assertIn(f"{HOST_STICK_CHANGE} (1 of 2 matched ticks", self.compare(control, trial))
+        trial[-1] = "[reflex stick] id=2 poll=2 tick=200 sampled_us=202 x=1 y=0"
+        self.assertIn(f"{HOST_STICK_CHANGE} (0 of 2 matched ticks", self.compare(control, trial))
+        trial[1] = host_row(2, (234, 237), poll_tick=195)
+        trial[-1] = "[reflex stick] id=2 poll=2 tick=195 sampled_us=202 x=-1 y=0"
+        self.assertIn(f"{HOST_STICK_CHANGE} (0 of 2 matched ticks", self.compare(control, trial))
+
+    def test_rejects_inconsistent_stick_direction_for_the_same_poll(self):
+        with self.assertRaisesRegex(ValueError, "Input change poll 1 has inconsistent data"):
+            self.assert_trace([
+                host_row(1, (130, 132)),
+                "[reflex stick] id=1 poll=1 tick=100 sampled_us=102 x=-1 y=0",
+                host_row(2, (230, 232)),
+                "[reflex stick] id=2 poll=1 tick=100 sampled_us=102 x=1 y=0",
+            ], windowed=True, require_driver=False)
 
     def test_compare_requires_matching_button_change_ticks(self):
         control = [host_row(1, (130, 132)), host_row(2, (230, 232)),

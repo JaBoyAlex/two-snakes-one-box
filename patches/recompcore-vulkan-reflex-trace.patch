@@ -10,7 +10,7 @@ index 7d809bb04a149ef8e491992f643ef134ac590eca..b60d0905063316eb4c0f9e46884d9b3a
  
  #include <cstring>
  
-@@ -158,6 +159,18 @@ GCPadStatus CSIDevice_GCController::GetPadStatus()
+@@ -158,6 +159,19 @@ GCPadStatus CSIDevice_GCController::GetPadStatus()
    if (!NetPlay::IsNetPlayRunning())
    {
      const int input = m_system.GetSerialInterface().GetControllerInputIndex(m_device_number);
@@ -22,10 +22,11 @@ index 7d809bb04a149ef8e491992f643ef134ac590eca..b60d0905063316eb4c0f9e46884d9b3a
 +      constexpr u16 digital = PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_UP | PAD_BUTTON_DOWN |
 +                              PAD_TRIGGER_Z | PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_A |
 +                              PAD_BUTTON_B | PAD_BUTTON_X | PAD_BUTTON_Y | PAD_BUTTON_START;
-+      const auto buttons = pad_status.isConnected ? std::optional<u16>(pad_status.button & digital) :
-+                                                    std::nullopt;
-+      FrameLatency::RecordPoll(m_system.GetCoreTiming().GetTicks(), started_us, FrameLatency::NowUs(),
-+                               buttons);
++      std::optional<FrameLatency::PadState> pad;
++      if (pad_status.isConnected)
++        pad = FrameLatency::PadState{static_cast<u16>(pad_status.button & digital), pad_status.stickX,
++                                     pad_status.stickY};
++      FrameLatency::RecordPoll(m_system.GetCoreTiming().GetTicks(), started_us, FrameLatency::NowUs(), pad);
 +    }
    }
  

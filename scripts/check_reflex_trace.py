@@ -18,6 +18,9 @@ DRIVER = re.compile(
     r"(?: input=(\d+) simulation=(\d+)/(\d+) driver=(\d+)/(\d+) os_queue=(\d+)/(\d+))?"
 )
 INPUT = re.compile(r"\[reflex input\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+)")
+STICK = re.compile(
+    r"\[reflex stick\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+) x=(-1|0|1) y=(-1|0|1)"
+)
 DRIVER_INTERVALS = (
     "Driver input sample to render submit", "Driver simulation markers",
     "Driver submission processing", "OS render queue", "Driver GPU render",
@@ -27,6 +30,8 @@ HOST_POLL_INTERVALS = ("Host guest poll to XFB copy", "Host guest poll to presen
 HOST_SPACING = "Host successful original present spacing"
 HOST_BUTTON_COPY = "Host sampled button change to first presented XFB copy"
 HOST_BUTTON_CHANGE = "Host sampled button change to first present start"
+HOST_STICK_COPY = "Host sampled stick change to first presented XFB copy"
+HOST_STICK_CHANGE = "Host sampled stick change to first present start"
 
 
 @dataclass
@@ -38,6 +43,7 @@ class PresentSample:
     present_end_us: int
     durations: dict[str, int] = field(default_factory=dict)
     button_change_tick: int | None = None
+    stick_change: tuple[int, int, int] | None = None
 
 
 def record_duration(samples, present_sample, phase, duration):
@@ -52,6 +58,7 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     polls = {}
     driver_rows = []
     input_rows = {}
+    stick_rows = {}
     previous_id = previous_fence = 0
     successful_presents = set()
     previous_present = 0
@@ -65,14 +72,15 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
                 raise ValueError(f"Invalid driver timing on line {number}")
             driver_rows.append(tuple(int(field or 0) for field in row.groups()))
             continue
-        if raw.startswith("[reflex input]"):
-            row = INPUT.fullmatch(raw)
+        if raw.startswith(("[reflex input]", "[reflex stick]")):
+            pattern, rows = (STICK, stick_rows) if raw.startswith("[reflex stick]") else (INPUT, input_rows)
+            row = pattern.fullmatch(raw)
             if not row:
                 raise ValueError(f"Invalid input change on line {number}")
-            frame, poll, tick, sampled = map(int, row.groups())
-            if frame in input_rows:
+            frame, poll, tick, sampled, *direction = map(int, row.groups())
+            if frame in rows:
                 raise ValueError(f"Duplicate input change for frame {frame}")
-            input_rows[frame] = (poll, tick, sampled)
+            rows[frame] = (poll, tick, sampled, tuple(direction))
             continue
         if not raw.startswith("[reflex host]"):
             continue
@@ -144,27 +152,34 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     if not windowed and (successful_presents or driver_rows):
         raise ValueError("A headless trace should have no swapchain presents or driver timing reports")
 
-    changes = {}
-    presented_changes = set()
-    for frame, (poll, tick, sampled) in sorted(input_rows.items()):
-        if frame not in host_frames:
-            raise ValueError(f"Input change for frame {frame} has no host match")
-        latest_poll, latest_tick, copy_time, present_begin = host_frames[frame]
-        if not (0 < poll <= latest_poll and tick <= latest_tick and 0 < sampled <= copy_time):
-            raise ValueError(f"Input change follows its original XFB for frame {frame}")
-        if poll in polls:
-            poll_tick, started = polls[poll]
-            if tick != poll_tick or sampled < started:
-                raise ValueError(f"Input change does not match its recorded poll {poll}")
-        if changes.setdefault(poll, (tick, sampled)) != (tick, sampled):
-            raise ValueError(f"Input change poll {poll} has inconsistent timestamps")
-        if frame in successful_presents and poll not in presented_changes:
-            presented_changes.add(poll)
-            present_sample = None if present_samples is None else present_samples[frame]
-            if present_sample is not None:
-                present_sample.button_change_tick = tick
-            record_duration(samples, present_sample, HOST_BUTTON_COPY, copy_time - sampled)
-            record_duration(samples, present_sample, HOST_BUTTON_CHANGE, present_begin - sampled)
+    for rows, copy_phase, present_phase in (
+        (input_rows, HOST_BUTTON_COPY, HOST_BUTTON_CHANGE),
+        (stick_rows, HOST_STICK_COPY, HOST_STICK_CHANGE),
+    ):
+        changes = {}
+        presented_changes = set()
+        for frame, (poll, tick, sampled, direction) in sorted(rows.items()):
+            if frame not in host_frames:
+                raise ValueError(f"Input change for frame {frame} has no host match")
+            latest_poll, latest_tick, copy_time, present_begin = host_frames[frame]
+            if not (0 < poll <= latest_poll and tick <= latest_tick and 0 < sampled <= copy_time):
+                raise ValueError(f"Input change follows its original XFB for frame {frame}")
+            if poll in polls:
+                poll_tick, started = polls[poll]
+                if tick != poll_tick or sampled < started:
+                    raise ValueError(f"Input change does not match its recorded poll {poll}")
+            if changes.setdefault(poll, (tick, sampled, direction)) != (tick, sampled, direction):
+                raise ValueError(f"Input change poll {poll} has inconsistent data")
+            if frame in successful_presents and poll not in presented_changes:
+                presented_changes.add(poll)
+                present_sample = None if present_samples is None else present_samples[frame]
+                if present_sample is not None:
+                    if direction:
+                        present_sample.stick_change = (tick, *direction)
+                    else:
+                        present_sample.button_change_tick = tick
+                record_duration(samples, present_sample, copy_phase, copy_time - sampled)
+                record_duration(samples, present_sample, present_phase, present_begin - sampled)
 
     driver_ids = set()
     for (frame, submit_begin, submit_end, present_begin, present_end, gpu_begin, gpu_end,
@@ -211,6 +226,7 @@ def matched_intervals(traces, common_ticks):
         samples = [trace[tick] for trace in traces]
         same_poll = len({sample.poll_tick for sample in samples}) == 1
         same_button_change = len({sample.button_change_tick for sample in samples}) == 1
+        same_stick_change = len({sample.stick_change for sample in samples}) == 1
         preceding = samples[0].previous_tick
         same_preceding_frame = (preceding in common_ticks and preceding < tick and
                                 all(sample.previous_tick == preceding for sample in samples))
@@ -218,6 +234,8 @@ def matched_intervals(traces, common_ticks):
             if phase in HOST_POLL_INTERVALS and not same_poll:
                 continue
             if phase in (HOST_BUTTON_COPY, HOST_BUTTON_CHANGE) and not same_button_change:
+                continue
+            if phase in (HOST_STICK_COPY, HOST_STICK_CHANGE) and not same_stick_change:
                 continue
             if phase == HOST_SPACING and not same_preceding_frame:
                 continue

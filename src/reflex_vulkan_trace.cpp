@@ -165,6 +165,13 @@ void Write(const FrameLatency::Submission& frame, Counter submit_begin, Counter 
     std::fprintf(stderr, "[reflex input] id=%llu poll=%llu tick=%llu sampled_us=%llu\n",
                  Log(frame.id), Log(change.sequence), Log(change.guest_tick), Log(change.time_us));
   }
+  const auto& stick = original.stick_change;
+  if (stick.poll.sequence)
+  {
+    std::fprintf(stderr, "[reflex stick] id=%llu poll=%llu tick=%llu sampled_us=%llu x=%d y=%d\n",
+                 Log(frame.id), Log(stick.poll.sequence), Log(stick.poll.guest_tick),
+                 Log(stick.poll.time_us), stick.direction[0], stick.direction[1]);
+  }
   if (CanMark(swapchain) && present_begin &&
       (present_result == VK_SUCCESS || present_result == VK_SUBOPTIMAL_KHR) &&
       ++driver.marked_presents % 16 == 0)
