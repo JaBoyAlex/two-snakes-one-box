@@ -1094,6 +1094,16 @@ A compressed Resource Pack with a root manifest and named texture folders previo
 
 Two Windows Play runs opened the Heliport Codec with that import installed. At the same captured guest tick, the enabled pack matched all 969 expected footer marker pixels. With the texture setting off, the footer matched 454 of 458 pixels in the earlier pack-disabled control's mask. Both 583 × 448 captures reproduced byte for byte within their own sessions. The two llvmpipe Vulkan runs reached 118 and 113 presents at the original 486 MHz guest clock. They exited with native dispatch, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each reported one self-modifying-code verification mismatch. [Texture pack setup](BUILDING.md#local-mods-and-texture-packs)
 
+### Flat Dolphin texture ZIPs
+
+The packaged importer previously returned exit code 21 for the published **Snake MGS2.zip** from the community HD pack at revision `82efc9c`. Its three PNGs use Dolphin texture hashes and sit at the ZIP root. The updated command line and Windows file picker each imported the original archive and installed 5,936,176 PNG bytes that matched the source byte for byte. ZIPs with game folders or `gameids` registrations continue to use their declared layout. [Original archive](https://github.com/Solid-Snake-Plissken/mgstts-gchd-1/blob/82efc9c543e32d06e9c7df4adc241344b84e7be3/Snake%20MGS2.zip)
+
+Windows Play loaded the Disc 2 Tower A checkpoint at 32:9 with the pack enabled and disabled, opened the pause map and returned to gameplay. Both llvmpipe Vulkan replays used the original 486 MHz guest clock. The enabled run completed 182 presents and 49,564,735 native dispatches. The disabled run completed 236 presents and 51,090,542 native dispatches. Each reported one code-verification mismatch, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors.
+
+A repeat with texture preloading enabled captured the pause map at the same guest tick as the disabled run. The replacement changed 7,406 pixels by more than one RGB level, all inside x548–691 and y43–283. The default enabled run agreed with the preloaded capture within three RGB levels at all but three pixels. The preloaded run completed 186 presents and 49,765,986 native dispatches without interpreter fallback or Vulkan validation warnings or errors. It reported one code-verification mismatch.
+
+The 140 source tests, RecompLauncher manifest schema and 259-file publication allowlist passed. The staged Windows package with optional upscaling providers passed all 10,393 file hash checks. The dry-run merge against stability commit `77c6f50` passed all 140 source tests, the manifest schema and application of 131 pinned renderer patches and both Vulkan overlays.
+
 ### Dolphin texture ZIPs with gameids markers
 
 The bundled launcher imported a loose ZIP whose named pack folder used a Dolphin `gameids/GGSEA4.txt` marker. The previous importer returned code 21 for the same ZIP and wrote no texture files. The new import preserved all 289 replacement bytes, skipped the separate PAL registration and ignored a texture outside the registered pack. A second bundled import accepted a region-free `gameids/GGS.txt` marker at the ZIP root.
