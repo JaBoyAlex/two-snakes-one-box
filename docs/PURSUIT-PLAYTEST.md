@@ -1140,6 +1140,14 @@ In the retained-texture replay, all eight same-target three-copy packets publish
 
 The six-second post-cutscene sample submitted 89.80 frames/s at 98.42% original game speed with retained textures. The earlier diagnostic submitted 109.93 at 99.88%. These runs had different capture restarts and original frame counts. The test demonstrates a GPU path for the matching copies. Its whole-route performance and image parity still need a controlled comparison before adopting the transfer policy.
 
+##### Limiting deferred copies to matching multi-copy packets
+
+The private Windows preview records the number of XFB copy commands for each stream packet. It defers offers only for packets with more than one copy and matching stream sequence metadata. Single-copy packets continue through the existing Direct3D 11 handoff. A same-binary control records the same counts and uses the previous transfer path. Both runs used the 119.88 Hz offscreen schedule, an OpenGL producer and one Direct3D 11 worker, with two logical processors on separate i5-11400 cores and an RTX 3060 Ti.
+
+The selective run shared a GPU texture for all seven same-target triple copies and used CPU readback for all ten mixed-target packets. The control published through CPU readback at the seven matched cutscene intervals and had the same original picture at each. Five control poses and two selective poses reached the offscreen compositor before their deadlines. Median time from original submission to worker publication at those seven intervals was 25.47 ms for the control and 28.70 ms for the selective run.
+
+The six-second post-cutscene sample delivered 109.39 offscreen submissions/s in the control and 112.04 in the selective run, both at about 100% original game speed. The wider cutscene comparison matched 851 of 1,007 original picture checksums. Capture restarts differed between the runs. Both preserved their originals in order, matched all 6,071 controller polls, drained their worker command streams and shut down with zero ordinary interpreter fallback or Windows audio discontinuity flags. Windows loopback reported one timestamp gap above 2 ms in the control and two in the selective run. The selective path remains experimental because fewer matching cutscene poses met their deadlines.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
