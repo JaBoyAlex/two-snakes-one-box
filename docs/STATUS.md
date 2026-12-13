@@ -1069,6 +1069,8 @@ The Windows importer also accepts loose Dolphin texture ZIPs containing a **GGSE
 
 Windows Play loaded a separate loose ZIP with the synthetic Codec texture from a nested **Load/Textures/GGSEA4** folder. The rendered footer matched all 969 pixels in the reference marker mask. With texture packs disabled, the footer matched 455 of 459 pixels in the prior disabled-pack control. Both 583 × 448 replays reproduced their own repeated captures byte for byte and completed 111 and 118 llvmpipe Vulkan presents at the original 486 MHz guest clock with zero ordinary interpreter fallback steps.
 
+The bundled importer preserved all 24,992 bytes of an 888 × 56 BC1 DDS replacement from a loose Dolphin ZIP. Windows Play rendered its transparent Codec footer and the equivalent PNG from separate fresh profiles on llvmpipe. Both produced the same 970-pixel marker mask, and RGB values in the sampled footer differed by at most two levels. Disabling texture packs restored the original keyboard hint, matching 454 of 458 pixels in the prior disabled-pack reference. All three replays reproduced their own 583 × 448 captures byte for byte, completed 113–120 presents at the original 486 MHz guest clock, and shut down normally with zero ordinary interpreter fallback steps.
+
 The imported HD page reached a 260-character path. A Win32 file-open test using the previous manifest could read the same PNG at 247 characters. Adding the runner's long-path opt-in let the test read the PNG at its full installed path on this Windows system, where long paths were already enabled. The rebuilt runner's executable code matched the previous build byte for byte. A fresh Windows Play smoke test on llvmpipe reached 48 presents and 690,120 native dispatches with zero ordinary interpreter fallback steps. [Windows long-path requirements](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation#enable-long-paths-in-windows-10-version-1607-and-later)
 
 The rebuilt runner also displayed the imported 3,072 × 2,048 artwork on the first Previous Operations page. Windows Play used a fresh profile with the imported files at the same path length. The page body reproduced all its pixels after moving away and back. Compared with the previous runner at the same path depth, the replacement changed 105,016 RGB pixels in the sampled page body. The llvmpipe replay reached 1,433 present callbacks and 87,342,931 native dispatches at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps. An earlier replay in a reused profile stalled before the first frame.
@@ -1381,11 +1383,16 @@ Each mode reset history on its first accepted capture after closing and again on
 
 ### Uninterrupted Dock-to-Heliport temporal playback
 
-Windows Play with FSR 3.1 used a 1,152 × 324 Vulkan swapchain on the RTX 3060 Ti. It restored one Dock checkpoint, then replayed 4,049 controller fields through the elevator cinematic into Heliport at the original 486 MHz guest clock. The renderer presented 368 FSR and HUD composites in the Dock and 82 in Heliport. During the 29.76 guest seconds between the elevator and Heliport stage changes, 1,016 distinct original framebuffers reached successful Vulkan presents. The provider issued zero dispatches during that cinematic and during the later cinematic sampled before shutdown.
+Windows Play restored one Dock checkpoint per mode on the RTX 3060 Ti, then replayed 4,049 controller fields at the original 486 MHz guest clock. The elevator cinematic, the entry into Heliport and the later cinematic began at identical guest ticks across the completed runs.
 
-The first Heliport capture both reset FSR history and reached a successful present. The two gameplay composites that coincided with detected camera cuts each reset history. The last capture used the full 1,152 × 324 dimensions. Play shut down after 3,141 present callbacks and 353,668,401 native dispatches with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors.
+| Mode | Swapchain | Dock composites | Original framebuffers presented during the elevator cinematic | Heliport composites | Present callbacks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FSR 3.1 | 1,152 × 324 | 368 | 1,016 | 82 | 3,141 |
+| DLSS Super Resolution, Performance K | 756 × 324 | 368 | 1,016 | 82 | 3,146 |
 
-A 756 × 324 DLSS Super Resolution run presented 369 Dock composites and used the original framebuffer throughout the elevator cinematic. It reached the Heliport stage before yielding the RTX to stability testing, so the return to composited gameplay on this route remains open for DLSS Super Resolution and DLAA.
+The elevator interval lasted 29.76 guest seconds. Each mode issued zero temporal dispatches through that interval and the sampled portion of the later cinematic. The first accepted Heliport capture reset history and reached a successful present. Both gameplay composites that coincided with detected camera cuts reset history in each mode. Windows Play shut down normally with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors in both replays.
+
+The 1,152 × 324 DLAA run presented 371 native-resolution composites in the Dock and kept the original framebuffer through the elevator cinematic. The run reached the Heliport stage before yielding the RTX to stability testing. DLAA still needs to complete the return to composited gameplay on this route.
 
 ## December 12 Ocelot temporal preview
 
