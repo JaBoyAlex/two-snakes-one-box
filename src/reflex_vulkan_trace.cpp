@@ -46,10 +46,13 @@ void ReadDriverReports(VkSwapchainKHR swapchain)
       continue;
     driver.last_report = report.presentID;
     ++driver.new_reports;
-    std::fprintf(stderr, "[reflex driver] id=%llu submit=%llu/%llu present=%llu/%llu gpu=%llu/%llu\n",
+    std::fprintf(stderr, "[reflex driver] id=%llu submit=%llu/%llu present=%llu/%llu gpu=%llu/%llu "
+                         "input=%llu simulation=%llu/%llu driver=%llu/%llu os_queue=%llu/%llu\n",
                  Log(report.presentID), Log(report.renderSubmitStartTimeUs), Log(report.renderSubmitEndTimeUs),
                  Log(report.presentStartTimeUs), Log(report.presentEndTimeUs), Log(report.gpuRenderStartTimeUs),
-                 Log(report.gpuRenderEndTimeUs));
+                 Log(report.gpuRenderEndTimeUs), Log(report.inputSampleTimeUs), Log(report.simStartTimeUs),
+                 Log(report.simEndTimeUs), Log(report.driverStartTimeUs), Log(report.driverEndTimeUs),
+                 Log(report.osRenderQueueStartTimeUs), Log(report.osRenderQueueEndTimeUs));
   }
 }
 }
