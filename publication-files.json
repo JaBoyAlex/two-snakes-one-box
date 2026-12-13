@@ -120,6 +120,7 @@
   "patches/recompcore-twin-snakes-player-features.patch",
   "patches/recompcore-twin-snakes-fxaa-menu.patch",
   "patches/recompcore-twin-snakes-gameplay-hud-aspect.patch",
+  "patches/recompcore-twin-snakes-boss-hud-aspect.patch",
   "patches/recompcore-xfb-allocation-recovery.patch",
   "patches/recompcore-xfb-overlapping-copy-hashes.patch",
   "patches/recompcore-empty-gamepad-config.patch",

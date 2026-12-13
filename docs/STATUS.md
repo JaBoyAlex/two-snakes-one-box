@@ -1713,6 +1713,18 @@ At 32:9 on llvmpipe, FSR 3.1 retained the 130–131 px life bar and the 77 px eq
 
 At 21:9 on the RTX 3060 Ti, the corrected FSR 3.1 runtime kept the life bar at 131–132 px and both Tower A equipment borders at 76 px during steering. The 756 × 324 Vulkan swapchain successfully presented 185 Tower A composites and 96 pursuit composites, with history reset on the first accepted capture in each room. Windows Play reached 319 present callbacks with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
 
+### Sniper Wolf health bar and jammed radar on ultrawide
+
+Windows Play restored the first Disc 1 Sniper Wolf fight on llvmpipe. The widescreen renderer now anchors the boss gauge and name on the left and keeps the jamming message and outline at the normal radar's right edge. The 1× internal framebuffer measured 640 × 528. These visible widths come from 324-pixel-high captures at each output ratio.
+
+| Output | Boss gauge before and after | Boss name before and after | Jammed radar panel before and after |
+| --- | ---: | ---: | ---: |
+| Original, 422 × 324 | 149 → 149 px | 83 → 83 px | 103 → 103 px |
+| 21:9, 756 × 324 | 267 → 152 px | 149 → 83 px | 182 → 108 px |
+| 32:9, 1,152 × 324 | 408 → 147 px | 226 → 83 px | 275 → 101 px |
+
+The two matched 32:9 captures changed 11,444 and 11,449 RGB pixels. Every changed pixel fell within the two HUD regions. At Original aspect, the first capture differed by 1,747 RGB pixels from the first baseline at the same reported guest tick. A second run of the previous build reproduced exactly the same differences against that baseline and matched both corrected Original captures pixel for pixel at their paired guest ticks. The Original, 21:9 and 32:9 sessions reached 45, 43 and 44 present callbacks at the 486 MHz guest clock, respectively. All shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The Original and 21:9 runs each reported one self-modifying-code verification mismatch. The 32:9 run reported zero. Other boss encounters and physical GPUs remain unverified for this correction.
+
 ### Open item and weapon selectors on ultrawide
 
 Windows Play opened both selectors from the Tower A checkpoint, moved the selection with the stick and closed each menu by releasing its trigger. The corrected renderer keeps the artwork against the corresponding screen edge and draws the dimmed 3D scene across the full width. The life bar stays on the left.
