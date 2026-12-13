@@ -1112,6 +1112,14 @@ Two Windows replays used the same compositor binary and renderer setup with the 
 
 The next original submission began 49–341 µs after its scheduled target in the twelve successful timer retries. The monitor capture saw the next original one refresh later ten times and two refreshes later twice. Over the full matched cutscene window, the pair agreed on 133 of 273 original picture checksums and all three shared camera cuts. The timer window averaged 77.43 crop changes/s at 98.71% original speed. The frame-event control averaged 70.60 at 93.58%. An earlier instrumented frame-event run reached 82.50 at 99.59%. These differences leave the whole-cutscene speed and smoothness gain unverified. Both paired runs submitted their originals in order, matched all 6,071 controller polls, drained both workers and shut down with zero ordinary interpreter fallback or Windows audio discontinuities.
 
+##### Testing the single-worker retry and transition guards
+
+The private compositor now gives the last supplemental lane the retry opportunity. On the single-worker path, that lane holds the midpoint pose. The compositor checks once more for the pose at its assigned slot before scheduling a retry. The native refresh-grid fixture verifies the extra opportunity in a three-field interval at 119.88 Hz and the lack of a spare slot after the midpoint in a two-refresh interval.
+
+An offscreen Direct3D 11 feature-level 10.0 WARP fixture published synthetic originals and withheld one supplemental pose until the compositor scheduled its retry. With the retry enabled, 119.88 Hz recovered the midpoint, and 143.856 and 165.003 Hz recovered the later pose. At 59.94 Hz the assigned pose already occupied the final available slot, so the retry stayed idle. Each rate was paired with its control for backward, equal-tick and forward state restores. All 240 paired original images, guest ticks and refresh slots matched. Camera cuts, room changes, explicit restores and four-field gaps suppressed the extra renders.
+
+Six more 119.88 Hz pairs repeated the three restore directions. Three used the RTX 3060 Ti at feature level 10.0 with the high-resolution timer. Three used WARP with the Windows one-millisecond timer fallback. Each retry run recovered one midpoint and matched all twenty original checksums, guest ticks and refresh slots with its control. These checks exercised the native compositor on synthetic inputs. A live 119.88 Hz gameplay replay, monitor delivery at that rate and older physical hardware remain open.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.

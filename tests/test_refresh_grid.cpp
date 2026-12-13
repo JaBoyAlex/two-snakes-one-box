@@ -92,6 +92,14 @@ static_assert(!LatePoseRetryDeadline(0, 165'003, 26, 29, 150'000, 6'061));
 static_assert(!LatePoseRetryDeadline(0, 165'003, 0, 0, 0, 0));
 static_assert(!LatePoseRetryDeadline(0, 0, 26, 29, 150'000, 0));
 
+// At 119.88 Hz a three-field interval allows a retry after the midpoint.
+static_assert(LatePoseRetryDeadline(0, 119'880, 3, 6, 25'026, 4'171) == 41'708);
+static_assert(!LatePoseRetryDeadline(0, 119'880, 3, 6, 41'708, 4'171));
+// The midpoint in a two-refresh interval already occupies the final free slot.
+static_assert(!LatePoseRetryDeadline(0, 119'880, 1, 2, 8'342, 4'171));
+static_assert(LatePoseRetryDeadline(0, 143'856, 5, 7, 34'759, 3'475) ==
+              RefreshSlotDeadline(0, 143'856, 6));
+
 // Publication jitter can move a pair of nominal intervals to three slots and one slot.
 static_assert(NextDoubledOriginalSlot(23'500, 24'000, 8'000, 0, 120'000, 0, 16'683) == 2);
 static_assert(NextDoubledOriginalSlot(17'000, 23'000, 8'000, 0, 119'880, 1, 16'683) == 3);
