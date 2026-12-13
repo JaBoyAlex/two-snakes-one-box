@@ -2343,3 +2343,38 @@ A separate hidden replay enabled two pose workers on the 165.003 Hz schedule. It
 The audited run averaged 80.74 offscreen submissions/s at 89.30% original game speed over 16.97 guest seconds of cutscene. In 23.99 guest seconds after the return, it reached 68.87 offscreen submissions/s at 96.57% original speed, with a longest original interval of 53.78 ms. Reuse stays in the private preview while sustained game speed and monitor presentation are verified.
 
 Repeating the original-only control with the same executable and per-frame allocation matched all 1,017 shared cutscene checksums and 2,122 of 2,751 shared checksums over the full post-return phase. The first control-to-control difference occurred 35.4 guest seconds after the return. The first difference between the reuse run and either control occurred 29.4 seconds after the return. All three matched the 6,071 input polls, passed the sampled Windows audio checks and shut down with zero ordinary interpreter fallback. The repeated control reached 100.14% game speed with a longest original interval of 20.92 ms in the same 13.20-second window where the first control recorded 28.73 ms. The shorter worst interval is therefore within the observed control variation. The copy audit verifies the sampled same-frame readbacks, and the cross-run image differences still need attribution.
+
+#### Moving OpenGL readback waits to a shared-context worker
+
+A private OpenGL preview queued the copy on the video thread, took the room and camera metadata at the original guest tick, and waited for the completed copy on a worker with a shared OpenGL context. The worker published the copied image in original order. The queue accepted at most two outstanding images. The control reused the same staging texture synchronously. The worker assigned the frame timing stamp when it queued the copy, while the control assigned it after copying the mapped pixels. Publication intervals were timed independently.
+
+| Matched replay interval | Synchronous readback | Shared-context readback |
+| --- | ---: | ---: |
+| Cutscene game speed | 95.47% | 98.13% |
+| Cutscene offscreen submissions/s | 125.25 | 130.24 |
+| Longest cutscene original publication interval | 98.77 ms | 78.89 ms |
+| Post-return game speed | 99.55% | 97.42% |
+| Post-return offscreen submissions/s | 149.13 | 130.97 |
+| Longest post-return original publication interval | 34.30 ms | 42.05 ms |
+
+Both runs used the same executable, two pose workers and the 165.003 Hz schedule. They matched all 1,017 shared cutscene images and 2,750 shared images after the return. The worker published all 4,230 originals in order with one staging allocation and no queue backpressure. A follow-up compared 44 worker readbacks byte for byte against fresh copies of their source framebuffers and matched all 44. That run published all 4,446 originals in order. All three replays matched 6,071 recorded controller polls, passed the sampled Windows audio checks and shut down with zero ordinary interpreter fallback. The preview retains synchronous staging reuse while the worker's mixed pacing is investigated.
+
+#### Publishing directly from mapped OpenGL staging pixels
+
+The private synchronous path can copy a tightly packed staging image straight into the shared frame slot and then unmap it. Images with a wider row pitch use the existing row-copy path. Both runs used the same executable, one reusable staging texture, two pose workers and the 165.003 Hz schedule. The direct path handled all 4,233 originals. Each run matched 44 sampled frames byte for byte against fresh readbacks of the same framebuffer.
+
+Across 1,407 matched post-return frames that skipped the additional audit copy, median time from mapping the image to completing the transfer step fell from 95 to 1 µs. Median fetch-to-publication time fell from 630 to 511 µs, and the 95th percentile fell from 985 to 764 µs. That second measurement includes copying into the shared frame slot. The cutscene's median fetch-to-publication time fell from 735 to 587 µs across 907 aligned frames.
+
+| Matched replay interval | Intermediate copy | Direct staging publication |
+| --- | ---: | ---: |
+| Cutscene game speed | 95.13% | 89.96% |
+| Cutscene offscreen submissions/s | 117.40 | 113.84 |
+| Post-return game speed | 97.94% | 100.00% |
+| Post-return offscreen submissions/s | 70.79 | 159.93 |
+| Post-return submission interval at p95 | 18.43 ms | 6.26 ms |
+
+The earlier synchronous run without the image audit reached 149.13 offscreen submissions/s after the return. These runs show substantial variation in how long the speed guard holds extra renders. The transfer measurements establish the local copy saving independently of the larger pacing difference. Both replays preserved every original in order, matched all 1,017 shared cutscene images and 2,754 shared post-return images, and matched the 6,071 controller polls. The sampled Windows audio checks passed and both runs shut down with zero ordinary interpreter fallback.
+
+A separate replay used the direct path with the additional audit copies disabled. The desktop activity guard allowed a 44.00-second fullscreen window at 2,560 × 1,440 on the 165.003 Hz primary display. Windows Graphics Capture verified all 4,304 submission markers in the 43.68-second observed span. It recorded 163.96 picture changes/s at 100.50% game speed across 1.92 seconds before the cut. Over 21.10 seconds of cutscene it recorded 98.85 picture changes/s at 99.37% game speed. In 17.12 seconds after the room return it recorded 93.28 picture changes/s at 95.92% game speed. All 612 supplemental pictures with both neighboring originals visible in that last interval differed from both originals.
+
+During the visible post-return interval, the speed guard retired pose capture four times. The two longest gaps in the full display capture lasted 3.52 and 2.44 wall seconds, with 3.54 and 2.44 seconds of guest clock advance and corresponding gaps in original publication. The replay preserved all 4,231 originals and matched all 6,071 input polls. It passed the sampled Windows audio checks and shut down with zero ordinary interpreter fallback. The private preview still needs consistent post-return pacing at the original game speed.
