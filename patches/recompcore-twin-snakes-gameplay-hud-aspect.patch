@@ -1,7 +1,7 @@
 diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
 --- a/Source/Core/VideoCommon/VertexManagerBase.cpp
 +++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
-@@ -191,6 +191,35 @@
+@@ -191,6 +191,43 @@
           bounds->left < bounds->right && bounds->right <= 300.f;
  }
  
@@ -31,13 +31,21 @@ diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCo
 +  if (inside(404.f, 354.625f, 498.f, 423.5f))
 +    return 512.f;
 +
++  // The Heliport location card combines both lines in one centered texture.
++  const auto& texture = bpmem.tex.GetUnit(0).texImage0;
++  if (count == 4 && texture.format == TextureFormat::C8 && texture.width.Value() + 1 == 264 &&
++      texture.height.Value() + 1 == 80 &&
++      std::abs(bounds->left - 124.f) <= .125f && std::abs(bounds->right - 388.f) <= .125f &&
++      std::abs(bounds->top - 164.5f) <= .125f && std::abs(bounds->bottom - 257.833f) <= .125f)
++    return 256.f;
++
 +  return std::nullopt;
 +}
 +
  enum class OverlayScissor
  {
    Unchanged,
-@@ -875,6 +904,12 @@
+@@ -875,6 +912,12 @@
              can_adjust_overlay &&
              IsTwinSnakesBriefingOverlay(vertex_shader_manager, declaration, m_cur_buffer_pointer,
                                          vertices);
@@ -50,7 +58,7 @@ diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCo
          if (radar_contents || radar_border)
          {
            SetTwinSnakesOverlayViewport(496.f, radar_contents ? OverlayScissor::Radar :
-@@ -889,11 +924,17 @@
+@@ -889,11 +932,17 @@
          {
            SetTwinSnakesOverlayViewport(0.f, OverlayScissor::Unchanged, overlay_scale);
          }
