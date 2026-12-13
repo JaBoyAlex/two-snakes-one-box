@@ -255,6 +255,12 @@ The RTX 3060 Ti replay confirmed continuous FSR 3.1, DLSS Super Resolution and D
 
 The balcony and ground-floor checkpoints use the same guest stage tag and recognized radar boundary. The optional preview admits this stage through the existing checks. On the balcony, the three original display copies matched the paired original-rendering samples at the same guest ticks, and the live HUD preserved seeded alpha and depth in every FSR composite. At 32:9, the ground-floor replay selected 69 FSR composites on llvmpipe and 72 on the RTX 3060 Ti. [Tank Hangar measurements](STATUS.md#december-12-tank-hangar-temporal-preview)
 
+#### Ocelot fight coverage
+
+The sampled Ocelot fight draws the equipped-item graphic and health bars in an orthographic block immediately after the final perspective draw. The preview uses that boundary in the Armory arena. It checks the full-screen scissor, alpha blend, depth-write state and texture stage before starting HUD composition. A subsequent perspective draw still invalidates the composite.
+
+The temporal guard also tracks the effective horizontal and vertical widescreen projection scales. A scale change between frames restarts the provider and motion history, even when the guest camera is stationary. A change within a frame leaves the original display path in use. [Armory measurements](STATUS.md#december-12-ocelot-temporal-preview)
+
 ## Reflex and input latency
 
 | Hidden-window Disc 2 trace | Original submissions | Supplemental submissions | Original sequence numbers shared across submissions |

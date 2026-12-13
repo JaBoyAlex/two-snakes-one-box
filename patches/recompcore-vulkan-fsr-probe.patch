@@ -785,7 +785,7 @@ diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/EpisodeGuard.inc
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,282 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace Episode
@@ -815,6 +815,7 @@ new file mode 100644
 +  std::optional<View> start_view;
 +  std::optional<CameraSample> scene;
 +  std::optional<CameraStep> motion;
++  std::array<float, 2> aspect_scale{};
 +  u64 start_tick = 0;
 +  unsigned room_samples = 0;
 +  bool started = false;
@@ -839,10 +840,20 @@ new file mode 100644
 +  return value;
 +}
 +
++std::array<float, 2> ReadAspectScale()
++{
++  return {g_ActiveConfig.fAspectRatioHackW, g_ActiveConfig.fAspectRatioHackH};
++}
++
++bool IsOcelotArena(const StageName& room)
++{
++  return std::string_view(room.data(), room.size()) == "area06b";
++}
++
 +bool SupportedRoom(const StageName& room)
 +{
 +  const std::string_view name(room.data(), room.size());
-+  return name == "area01a" || name == "area02a" || name == "area04a";
++  return name == "area01a" || name == "area02a" || name == "area04a" || IsOcelotArena(room);
 +}
 +
 +bool Cut(const std::optional<View>& previous, const std::optional<View>& current)
@@ -912,8 +923,10 @@ new file mode 100644
 +  const auto room = ReadStageName();
 +  const auto view = ReadCamera();
 +  const bool changed = room != admission.room;
++  const auto aspect_scale = ReadAspectScale();
++  const bool projection_changed = admission.scene && aspect_scale != admission.aspect_scale;
 +  const u64 tick = Core::System::GetInstance().GetCoreTiming().GetTicks();
-+  const bool previous_scene = !restored && !changed && view && admission.scene;
++  const bool previous_scene = !restored && !changed && !projection_changed && view && admission.scene;
 +  std::optional<CameraStep> step;
 +  if (previous_scene)
 +    step = MotionBetween(*admission.scene, {*view, tick});
@@ -921,19 +934,21 @@ new file mode 100644
 +                      twin_snakes::ContinuesTemporalCameraPan(
 +                          {admission.motion->delta, admission.motion->basis, admission.motion->period},
 +                          {step->delta, step->basis, step->period});
-+  const bool cut = !restored && !changed && !easing && Cut(episode.previous, view);
++  const bool cut = !restored && !changed && !projection_changed && !easing &&
++                   Cut(episode.previous, view);
 +  if (step && (cut || easing || step->squared_distance > 128.0 * 128.0))
 +    std::fprintf(stderr, "[camera continuity] source=%u period=%llu previous_period=%llu basis=%g distance=%g xyz=%g/%g/%g cut=%d pan=%d\n",
 +                 episode.sequence, static_cast<unsigned long long>(step->period),
 +                 static_cast<unsigned long long>(admission.motion ? admission.motion->period : 0),
 +                 step->basis, std::sqrt(step->squared_distance), step->delta[0],
 +                 step->delta[1], step->delta[2], cut, easing);
-+  if (restored || changed || !view)
++  if (restored || changed || projection_changed || !view)
 +  {
 +    admission.scene.reset();
 +    admission.motion.reset();
 +  }
 +  const char* event = restored ? "state-load" : changed ? "room-change" :
++                      projection_changed ? "projection-change" :
 +                      cut ? "camera-cut" : !view ? "camera-unavailable" : nullptr;
 +
 +  if (event)
@@ -943,13 +958,14 @@ new file mode 100644
 +    probe.found_perspective = false;
 +    probe.invalidated = false;
 +    probe.boundary = nullptr;
-+    if (restored)
++    if (restored || projection_changed)
 +      episode.previous.reset();
 +  }
 +  admission.observed_generation = generation;
 +  admission.room = room;
 +  admission.start_room = room;
 +  admission.start_view = view;
++  admission.aspect_scale = aspect_scale;
 +  admission.start_tick = tick;
 +  admission.started = true;
 +  admission.admitted = SupportedRoom(room) && view.has_value() && tick >= FirstAuditTick() &&
@@ -969,7 +985,7 @@ new file mode 100644
 +{
 +  const auto current = ReadCamera();
 +  return current && admission.start_view && ReadStageName() == admission.start_room &&
-+         !Cut(admission.start_view, current);
++         ReadAspectScale() == admission.aspect_scale && !Cut(admission.start_view, current);
 +}
 +
 +void ObserveXfb(const UPE_Copy& copy)
@@ -1710,7 +1726,7 @@ diff --git a/Source/Core/VideoCommon/GpuHud.inc b/Source/Core/VideoCommon/GpuHud
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/GpuHud.inc
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,154 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace HudPass
@@ -1743,10 +1759,11 @@ new file mode 100644
 +           std::unique_ptr<AbstractTexture> native_depth,
 +           std::unique_ptr<AbstractTexture> motion)
 +{
++  const std::string_view boundary = probe.boundary ? probe.boundary : "";
 +  if (frame || !result.output || native_color->GetWidth() != 512 || native_color->GetHeight() != 448 ||
 +      FramebufferManager::GetEFBDepthFormat() != AbstractTextureFormat::D32F ||
-+      !probe.boundary || std::string_view(probe.boundary) != "radar")
-+    throw std::runtime_error("Same-frame HUD fixture requires the calibrated 1x Dock radar boundary");
++      (boundary != "radar" && boundary != "ocelot-hud"))
++    throw std::runtime_error("Same-frame HUD composition requires a recognized 1x scene boundary");
 +
 +  auto curr = std::make_unique<Frame>();
 +  curr->result = std::move(result);
@@ -2107,7 +2124,7 @@ diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoComm
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,510 @@
+@@ -0,0 +1,514 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2484,7 +2501,11 @@ new file mode 100644
 +  const bool late = bpmem.scissorTL.hex == 0x156156 && bpmem.scissorBR.hex == 0x355315 &&
 +                    !bpmem.zmode.update_enable && bpmem.blendmode.color_update &&
 +                    (!bpmem.zmode.test_enable || bpmem.zmode.func == CompareMode::Always);
-+  if (radar || (late && !Episode::Guard()))
++  // The Ocelot fight draws the equipped item and health bars without a radar pass.
++  const bool ocelot_hud = late && Episode::IsOcelotArena(Episode::admission.start_room) &&
++                        bpmem.blendmode.hex == 0x0004ad && bpmem.genMode.numtexgens == 1 &&
++                        bpmem.genMode.numtevstages == 0;
++  if (radar || ocelot_hud || (late && !Episode::Guard()))
 +  {
 +    if (Episode::Guard() && !Episode::FrameCompatible())
 +    {
@@ -2500,7 +2521,7 @@ new file mode 100644
 +      if (probe.invalidated)
 +        return;
 +    }
-+    probe.boundary = radar ? "radar" : "late";
++    probe.boundary = radar ? "radar" : ocelot_hud ? "ocelot-hud" : "late";
 +    try
 +    {
 +      if (!ExportScene("before"))

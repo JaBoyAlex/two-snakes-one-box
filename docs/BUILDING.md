@@ -54,7 +54,7 @@ git clone --depth 1 --branch v1.1.4 https://github.com/GPUOpen-LibrariesAndSDKs/
 python scripts/build_fsr_probe.py --build .local/build/runtime --sdk .local/fsr-sdk
 ```
 
-The provider build uses the x64 Vulkan loader import library. Set `VULKAN_SDK` or supply that library with `--vulkan-lib`. The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and source-built FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 Dock, Heliport or Tank Hangar gameplay checkpoint. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
+The provider build uses the x64 Vulkan loader import library. Set `VULKAN_SDK` or supply that library with `--vulkan-lib`. The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and source-built FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 gameplay checkpoint from the Dock, Heliport, Tank Hangar or Ocelot fight. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
 
 In the example, `$preparedDisc`, `$nativeModule`, and `$checkpoint` point to your private extracted disc, compiled native module, and gameplay save.
 
@@ -70,7 +70,7 @@ try {
 }
 ```
 
-Set `TWIN_SNAKES_FSR_PROBE_LIVE=1` before that launch to preview consecutive eligible frames without exporting the per-frame images. Keep the capture directory configured for diagnostics and NVIDIA provider logs. The Dock, Heliport and Tank Hangar use temporal output when their scene and HUD checks pass. The original display path covers camera cuts and frames outside those checks. Unset `TWIN_SNAKES_FSR_PROBE_LIVE` to capture the three-frame audit again.
+Set `TWIN_SNAKES_FSR_PROBE_LIVE=1` before that launch to preview consecutive eligible frames without exporting the per-frame images. Keep the capture directory configured for diagnostics and NVIDIA provider logs. The Dock, Heliport, Tank Hangar and Ocelot fight use temporal output when their scene and HUD checks pass. The original display path covers camera cuts and frames outside those checks. Unset `TWIN_SNAKES_FSR_PROBE_LIVE` to capture the three-frame audit again.
 
 #### Optional NVIDIA provider
 
