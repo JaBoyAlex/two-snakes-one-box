@@ -1257,6 +1257,25 @@ Two 119.88 Hz offscreen replays assigned the trial to opposite Direct3D 11 worke
 
 The trial replaced the corresponding full resets of those slots. In the slowest tenth, selected by the sum of the two workers' replay times, the median paired elapsed change was −777 µs and +1,993 µs, respectively. The preview keeps its existing reset path because the trial increased median elapsed replay in both comparisons. Both replays preserved their 3,000 and 3,003 original submissions in order, matched all 6,071 controller polls, drained both command streams and shut down with zero ordinary interpreter fallback. Windows loopback flagged zero discontinuities and recorded one valid timestamp gap over 2 ms across the two replays.
 
+##### Dropping the payload after its display slot closes
+
+The shared display mapping records the last slot the compositor released for each pose worker. A compiled Windows fixture opened the mapping through separate producer and consumer handles. It verified that the release includes the named slot, leaves the next slot eligible, never goes backward and applies only to the requested lane.
+
+An initial worker trial used that cursor before command replay to omit the pose solve for a retired slot. Both Direct3D 11 workers consumed identical input in all 4,553 shared command packets across two offscreen pursuit runs. The trial suppressed 73 retired poses, and 73 other shared pose images differed after the change. Both runs kept their originals in source order, matched all 6,071 controller polls and shut down normally with zero ordinary interpreter fallback. The preview keeps solving poses while replaying graphics commands so later images retain the original replay state.
+
+The follow-up finishes the regular graphics replay, copy resolution and readback. It checks the same cursor immediately before copying the resulting CPU image into the display mapping. If that slot has already been released, it clears its local capture record and leaves the shared payload unpublished.
+
+Two native 119.88 Hz offscreen pursuit runs switched the trial between the two Direct3D 11 workers. The workers used identical command packets, the same half-frame pose and CPU transfer. The OpenGL producer and both workers shared three physical i5-11400 cores.
+
+| Trial worker | Matched packets | Matching pose pictures | Skipped payloads | Skipped CPU copies | Median paired change in replay cycles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Second | 2,439 | 2,188 | 55 | 24.1 MiB | −0.29% |
+| First | 2,455 | 2,153 | 116 | 50.8 MiB | +0.71% |
+
+Every picture published by both workers matched. That includes 96 matching pictures immediately after a skipped payload. The compositor selected none of the 171 skipped images. Thirty-three skips occurred in the cutscene. Median paired elapsed replay changed by −395 µs and +774 µs, respectively, for packets whose trial payload was skipped and whose control payload was published. A repeatable throughput gain remains unverified.
+
+The full replays kept all 2,984 and 2,999 original submissions in order, preserved all 6,071 scripted controller polls per run and drained both command rings. Native shutdown reported zero ordinary interpreter fallback. Both Windows loopback captures recorded zero discontinuities, invalid timestamps or gaps over 2 ms. Visible delivery and a single-worker run remain open for this change.
+
 #### Clearing only the written pages of the recorder shadow
 
 The direct live recorder reset its retained 32 MiB RAM shadow at each stream start. The private preview now tracks which shadow pages its two write paths modify. It clears those pages when the next eligible stream reuses the buffer. The first capture, a changed allocation, and a local recording callback still use the full clear.
