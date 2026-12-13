@@ -1799,6 +1799,14 @@ The next package must include the merged Vulkan resize recovery, ultrawide HUD f
 
 The refreshed Windows runner from `f3846ed` linked after verification of 40 pinned checkouts and 150 patched files. Its embedded manifest includes the Windows long-path opt-in. The private staging folder includes the merged launcher and runtime changes, nine Direct3D 11 shader seed files, and all 72 license and notice entries from dev.512 with their hashes preserved. All 10,394 indexed staging files matched their digests.
 
-The staged Play manifest ran with a system-only `PATH` and isolated profiles. At 1× offscreen, Disc 1 drew 122 new framebuffers on Direct3D 11 and 121 on Vulkan. Disc 2 drew 120 on OpenGL. All three runs held the original 486 MHz guest clock, used a previously verified native module, preserved the fixture save and shut down normally with zero ordinary interpreter fallback. The Windows ZIP and corresponding source companion remain pending. The lab volume had about 100 MiB free after validation, and the preceding Windows ZIP alone took 149.95 MiB. The final archive and release gates still need verification. [Release gates](ROADMAP.md)
+The staged Play manifest ran with a system-only `PATH` and isolated profiles. At 1× offscreen, Disc 1 drew 122 new framebuffers on Direct3D 11 and 121 on Vulkan. Disc 2 drew 120 on OpenGL. All three runs held the original 486 MHz guest clock, used a previously verified native module, preserved the fixture save and shut down normally with zero ordinary interpreter fallback.
+
+### Dev.513 archive and Easy Setup
+
+The private 149.97 MiB Windows ZIP contains the verified staging index, and all 10,394 indexed files matched their SHA-256 digests when read back from the archive. The source companion contains the publication allowlist from `f3846ed` and the Windows ZIP checksum. Both archives have their own checksum files.
+
+The exact archived Easy Setup command ran from the matching staged files with an isolated profile and a system-only `PATH`. It verified both discs, reused their private extracted data and built a new shared native module in 46.11 seconds. Play detected a deliberately damaged setup record and requested repair. The prepare command repaired it in 2.61 seconds and preserved the module, settings and fixture save byte for byte. At 1× offscreen, Disc 1 drew 120 new framebuffers on Direct3D 11 and Disc 2 drew 125 on OpenGL using the new module. Both held the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback.
+
+The checks ran on the existing Windows account. The lab volumes still lack room for the managed install and update fixture, which keeps a download and a separate extracted installation. Clean-account RecompLauncher validation, the final gameplay checkpoints, physical controller reconnect and representative older hardware remain release gates. [Release gates](ROADMAP.md)
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
