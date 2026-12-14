@@ -17,6 +17,22 @@ from package_windows import check_package_tree, copy_game_runtime, copy_setup_to
 
 
 class PackageWindowsTests(unittest.TestCase):
+    def test_standard_runtime_skips_leftover_temporal_provider_libraries(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            binaries, runtime = root / 'binaries', root / 'runtime'
+            binaries.mkdir()
+            runtime.mkdir()
+            names = ('SDL3.dll', 'amd_fidelityfx_vk.dll', 'nvngx_dlss.dll', 'TSB-DLSS-PROBE.dll')
+            for name in names:
+                (binaries / name).write_bytes(name.encode('ascii'))
+
+            build_runtime.stage_runtime_dependencies(binaries, runtime)
+
+            self.assertEqual({path.name for path in runtime.iterdir()}, {'SDL3.dll'})
+            self.assertEqual((runtime / 'SDL3.dll').read_bytes(), b'SDL3.dll')
+            self.assertEqual({path.name for path in binaries.iterdir()}, set(names))
+
     def test_long_windows_smoke_test_names_the_application(self):
         short = PureWindowsPath('C:/package/TwinSnakes.exe')
         folders = ('a' * 110, 'b' * 110 + '🎮' * 10, 'TwinSnakes.exe')

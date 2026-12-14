@@ -8,6 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
+PREVIEW_RUNTIME_DLLS = {'amd_fidelityfx_vk.dll', 'nvngx_dlss.dll', 'tsb-dlss-probe.dll'}
 WINDOWS_EXTERNAL_NOTICES = (
     'bzip2/bzip2/LICENSE',
     'cpp-optparse/cpp-optparse/LICENSE',
@@ -164,6 +165,12 @@ def stage_windows_external_notices(externals, output):
         notice.parent.mkdir(parents=True, exist_ok=True)
         text = (externals / name).read_text(encoding='utf-8').split('#include', 1)[0]
         notice.write_text(text.rstrip() + '\n', encoding='utf-8')
+
+
+def stage_runtime_dependencies(binary_directory, output):
+    for dependency in binary_directory.glob('*.dll'):
+        if dependency.name.casefold() not in PREVIEW_RUNTIME_DLLS:
+            shutil.copy2(dependency, output / dependency.name)
 
 
 def main():
@@ -356,8 +363,7 @@ def main():
         if len(matches) != 1:
             raise SystemExit(f'Expected exactly one built {target}, found {len(matches)}')
         shutil.copy2(matches[0], output / (target + extension))
-        for dependency in matches[0].parent.glob('*.dll'):
-            shutil.copy2(dependency, output / dependency.name)
+        stage_runtime_dependencies(matches[0].parent, output)
     dolphin = source / 'vendor/dolphin'
     shutil.copytree(dolphin / 'Data/Sys', output / 'Sys', dirs_exist_ok=True)
     # Only these source directories participate in per-game module compilation.
