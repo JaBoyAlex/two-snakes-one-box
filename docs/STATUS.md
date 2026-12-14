@@ -1209,6 +1209,14 @@ All 163 source tests, the RecompLauncher manifest schema and the 265-file public
 
 The guarded standard-package replay on llvmpipe restored Heliport and accepted the scripted Codec command at 486 MHz. The private guard's process-list helper stalled on the game's assigned logical processor. The replay was stopped roughly 17 seconds after the next stability replay started, before the Codec capture. This run supplies no texture comparison. The replacement guard checks processes directly, keeps the software test controller schedulable on a second logical processor, and requires eight quiet seconds before Play. It detected the active stability run in 20 of 20 consecutive checks.
 
+### Windows player tools in deep installations
+
+The previous packaging check hit Windows error 206 when starting an executable from a path over 260 UTF-16 units. Supplying the executable separately reached the launcher, which then failed because Windows rejected the same deep directory as Python's working directory. The rebuilt launcher selects a short working directory when needed, and the packager supplies a separate executable path for the staged startup checks. [Windows process creation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
+
+The launcher and package scripts came from the dry-run merge with stability commit `0a806de`. The two stages used the previously built player-feature runtimes and verified all 10,388 standard and 10,394 preview file hashes. With a system-only `PATH`, the launchers ran from 313- and 312-unit paths with spaces and non-ASCII names. Both imported synthetic textures into the general, Xbox and PlayStation folders, imported Dynamic Input Textures, registered a graphics mod and saved Discord Rich Presence On and Off while preserving existing settings.
+
+Play through the staged manifest with a fixture process checked the combined launcher routing. The standard package tried Vulkan, then Direct3D 11. The preview tried the saved FSR request, then original rendering on Vulkan and Direct3D 11 after the fixture reported startup failures. An explicit FSR request reported the failure directly. All six launches used the temporary short runtime path, and the launcher removed those paths on exit. These checks exercised startup and settings without running the game, drawing frames or contacting Discord.
+
 ### Local content folders on setup and Play
 
 The Windows launcher ran the manifest's Easy Setup command from a fresh profile and created all ten content folders in 185.0 seconds, including local module compilation. The cached repeat took 2.9 seconds. It restored a missing PlayStation prompt folder and preserved the installed game settings file byte for byte.
