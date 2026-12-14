@@ -1179,6 +1179,8 @@ All 142 source tests, the RecompLauncher manifest schema and the 260-file public
 
 ### Importing extracted Dolphin packs
 
+The standard and optional Windows launchers returned setup error 21 for both a ZIP and an extracted download containing one standalone graphics mod under three enclosing folders. The importer now locates that mod's `metadata.json` and preserves its relative assets. Source checks verified that both inputs register one enabled entry, and that incompatible game folders and unregistered mods inside Dolphin exports are rejected. The fixture uses synthetic graphics metadata and a shader file. [Graphics mod import](BUILDING.md#local-mods-and-texture-packs)
+
 The previous Windows package rejected both an extracted Dolphin **Textures** folder and the ZIP created by compressing that folder in File Explorer. The updated package accepted both through **--import-texture-pack**. Each install retained three matching texture paths and their source bytes, including the USA Codec and independently registered pause map artwork. The importer rejected a Windows junction before copying any textures.
 
 | Extracted input | Packaged Windows Play result | Present callbacks |

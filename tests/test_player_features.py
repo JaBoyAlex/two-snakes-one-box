@@ -259,6 +259,33 @@ class DolphinGraphicsModTests(unittest.TestCase):
             self.assertTrue(mod['enabled'])
             self.assertEqual(mod['path'], f'GGSEA4/{destination.name}/metadata.json')
 
+    def test_imports_one_standalone_graphics_mod_inside_enclosing_folders(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            prefix = 'Download extras/Pkg 1.2/Visual pack'
+            metadata = self.metadata(asset='assets/control.glsl')
+            members = {f'{prefix}/metadata.json': metadata,
+                       f'{prefix}/assets/control.glsl': b'synthetic shader',
+                       'Download extras/readme.txt': b'download instructions'}
+            zipped = root / 'Wrapped HUD.zip'
+            self.write_graphics_zip(zipped, members)
+            extracted = root / 'Wrapped HUD'
+            with ZipFile(zipped) as archive:
+                archive.extractall(extracted)
+
+            for index, source in enumerate((zipped, extracted)):
+                with self.subTest(source=source):
+                    user = root / f'user{index}'
+                    _, destination = self.install(source, user)
+                    self.assertEqual((destination / 'assets/control.glsl').read_bytes(), b'synthetic shader')
+                    self.assertEqual(json.loads((destination / 'metadata.json').read_bytes()), metadata)
+                    self.assertFalse((destination / 'readme.txt').exists())
+                    profile = json.loads((user / 'Config/GraphicMods/GGSEA4.json').read_bytes())
+                    self.assertEqual(profile['mods'], [
+                        {'source': 'user', 'path': f'GGSEA4/{destination.name}/metadata.json',
+                         'enabled': True, 'weight': 0},
+                    ])
+
     def test_import_keeps_profile_and_registers_every_mod_in_the_selected_edition(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
@@ -409,6 +436,9 @@ class DolphinGraphicsModTests(unittest.TestCase):
     def test_refuses_invalid_imports_without_registering_them(self):
         for entries, message in (
                 ({'Load/GraphicMods/GGSPA4/metadata.json': self.metadata()}, 'GGSEA4 or GGS'),
+                ({'Download/Wrapper/GGSPA4/metadata.json': self.metadata()}, 'GGSEA4 or GGS'),
+                ({'Download/Load/GraphicMods/GZLE01/metadata.json': self.metadata()}, 'GGSEA4 or GGS'),
+                ({'Download/Load/Textures/Unknown/metadata.json': self.metadata()}, 'GGSEA4 or GGS'),
                 ({'Other Region/metadata.json': self.metadata(),
                   'Other Region/GGSPA4.txt': b''}, 'GGSEA4 or GGS'),
                 ({'metadata.json': self.metadata(asset='../missing.glsl')}, 'missing from its pack'),
