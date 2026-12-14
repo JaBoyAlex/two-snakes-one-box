@@ -2709,3 +2709,36 @@ An optional pose-worker path reads each four-field memory update header in one c
 Two paired native replays sent identical command packets to both workers at the same pose fraction, with the new path assigned to opposite workers. The first replay opened its stream after the cutscene and matched all 1,118 shared gameplay packets and 571 common full-pixel image hashes. It missed the harness's cutscene coverage check. A second correctness replay started capture in the cutscene with the startup speed gate disabled. It matched all 1,724 shared packets and all 829 common full-pixel image hashes, including 476 cutscene pictures and 337 after the return. Both replays checked the fixed-point result against integer division in the live worker. Each preserved all originals and all 6,071 controller polls at the 486 MHz guest clock and passed native shutdown and Windows loopback checks.
 
 Two further comparisons swapped the candidate between the workers with the live reference divisions disabled. Across 5,216 shared packets, all 3,214 common full-pixel pose hashes matched. The paired median cycle changes in the cutscene and after the return were −1.66% and −1.48% with the candidate on the first worker, and +1.34% and +0.14% with it on the second. Both native replays preserved original submissions, the input sequence and clean shutdown. Both passed Windows loopback. The host was also running the Windows ending validation. The isolated calculation ran faster, while the worker comparisons varied by lane assignment. The preview keeps its existing packet path as the default. Sustained fullscreen pacing remains open.
+
+#### Giving Vulkan capture and presentation separate CPU cores
+
+Two opposite-order pairs ran the same Vulkan producer, Direct3D 11 feature-level 10.0 pose worker and hidden 119.880 Hz compositor on four physical i5-11400 cores, with one logical processor per core. The shared layout gave every process access to all four. The split layout gave the game two cores and the pose worker, compositor and audio collector the other two. This isolates process placement on the same host and renderer.
+
+| Post-return measurement | Shared first | Split second | Split first | Shared second |
+| --- | ---: | ---: | ---: | ---: |
+| Offscreen submissions/s | 111.21 | 93.76 | 82.45 | 116.10 |
+| Original game speed | 98.67% | 93.41% | 98.16% | 99.62% |
+| Longest original-frame interval | 36.11 ms | 255.64 ms | 41.53 ms | 34.09 ms |
+| Capture retirements under pressure | 1 | 4 | 4 | 0 |
+
+Each gameplay comparison covered 23.99 guest seconds. The split layout retired capture more often and delivered fewer supplemental frames in both comparisons. The first shared run started recording only after the room return, so it missed the cutscene target. The three runs with cutscene capture delivered 95.98–97.66 offscreen submissions/s at 98.57–98.95% original game speed. All four replayed 6,071 input polls, kept all selected originals in order at their source ticks and shut down normally with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities and invalid timestamps, with one valid gap over 2 ms in each shared run and none in the split runs. Pixel equivalence and physical-monitor delivery were outside these timing samples.
+
+#### Starting the first capture during a cutscene
+
+The pursuit preview could miss every supplemental cutscene render if the first capture started too late for gameplay and the restart path had no previous stream to replace. The private trial lets the first worker take a fresh graphics snapshot during an eligible cutscene after two stable originals and guest-speed recovery. The room and camera checks still gate capture, and the gameplay return starts from a fresh snapshot. Both runs used the same Vulkan executable, four shared cores and a hidden 119.880 Hz compositor. A test flag withheld the initial capture until the cutscene in both runs.
+
+| Measurement | Existing startup | Trial startup |
+| --- | ---: | ---: |
+| First recorded original | 1,533 | 601 |
+| Supplemental cutscene renders | 0 | 677 |
+| Cutscene offscreen submissions/s | 54.58 | 93.30 |
+| Cutscene game speed | 100.00% | 98.76% |
+| Post-return offscreen submissions/s | 119.01 | 78.93 |
+| Post-return game speed | 100.07% | 97.15% |
+| Post-return capture retirements | 0 | 6 |
+
+The timing windows covered 16.97 cutscene and 23.99 post-return guest seconds. The first control ran without a stream replacement and triggered the harness's old assertion that expected one. The trace audit confirmed the expected first start after the return and matched the two transition ticks.
+
+The reverse-order repeat used the corrected harness. The control again started after the room return. The trial opened at original 605 and submitted 631 supplemental cutscene renders. Cutscene delivery reached 88.95 offscreen submissions/s at 97.72% game speed in the trial and 49.44 submissions/s at 90.58% in the control. After the return, the trial reached 75.74 submissions/s at 97.74% game speed with six retirements. The control reached 64.01 submissions/s at 95.91% speed with seven retirements. The reverse repeat's cut and return occurred 0.40 and 0.75 guest seconds later in the trial, respectively, so its phase timings are descriptive.
+
+All four runs kept their selected originals and source ticks in order, held supplemental renders at the cut and return, replayed all 6,071 input polls, and exited with zero ordinary interpreter fallback. Windows loopback had zero discontinuities and invalid timestamps, with one valid gap over 2 ms in the second control. Post-return pacing varied with run order and the trial remains opt-in. These hidden-window timings cover submission and source clocks. Pixel equivalence and monitor delivery remain open.
