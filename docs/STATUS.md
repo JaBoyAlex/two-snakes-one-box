@@ -1252,6 +1252,22 @@ The combined Vulkan preview then loaded Tower A and the Disc 2 pursuit and appli
 
 The runs logged matched draws for the live 512 × 448 motion input and captured backbuffers at each listed swapchain extent. The NVIDIA driver accepted Reflex Off. All runs shut down normally with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each reported one self-modifying-code verification mismatch.
 
+### Combined preview movie and Windows setup checks
+
+The packaged Play command used the saved FSR 3.1 setting on the RTX 3060 Ti at 21:9. Steering in the Heliport produced 38 successful composites, and the sampled Baker footage produced 232 original presents and zero FSR dispatches. The return to gameplay produced 15 composites and reset history on the first dispatch. The 10-bit swapchain capture showed a centered 422 × 232 picture in the 756 × 324 output, with black side bars. Seventeen samples matched decoded footage. Eight samples paired with the archived Original aspect captures had at least 0.99991 luma correlation, and five subtitle masks overlapped by at least 98.43%. The run shut down with 26,975,401 native dispatches, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors.
+
+The updated package repeated the prerecorded scene with the saved DLSS Super Resolution setting at 32:9. It reached 38 gameplay composites before the footage, 238 original presents and zero DLSS dispatches during the sampled interval, and 16 gameplay composites after returning. The first post-return dispatch reset history. Both providers captured the same guest tick at 10-bit output. The 422 × 324 center crops, including the subtitles, matched pixel for pixel, with black side bars. The DLSS run shut down with 27,280,340 native dispatches, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Both movie runs recorded one code-verification mismatch each. The combined-build DLAA movie replay yielded to the active stability test.
+
+At 32:9, the updated package replayed the real-time Ocelot introduction with Original and Full height framing. All 27 guest-tick pairs came from successful 10-bit Vulkan presents. In the six measured pairs, Original kept the picture on rows 23–254 of 324 and Full height filled rows 0–323. The bright subtitle band measured 287 pixels in each Original sample and 287–289 pixels with Full height. The runs reached 109 and 108 present callbacks, respectively, on the RTX 3060 Ti. Both retained the original guest clock and exited with zero ordinary interpreter fallback steps, code verification mismatches or Vulkan validation warnings or errors.
+
+The dry-run merge with stability commit `06e5a68` passed 172 tests and applied 143 pinned base patches and four optional overlays. The Windows staging checks matched all 10,388 standard and 10,394 preview files and validated both packaged manifests. The standard ZIP passed its SHA-256 check and every indexed file matched after extraction. The dry-run merge used the already verified combined native binaries because the later changes were confined to the Python launcher, its tests and documentation.
+
+RecompLauncher beta 68's installer component verified the standard ZIP from a loopback catalog, installed it and discovered Easy Setup in 125.38 seconds. A separate hash check matched all 10,388 installed files to the archive. This used an isolated profile on the existing Windows account.
+
+On the same archive, Easy Setup with a 114-UTF-16-unit data path and a 199-unit launcher TEMP built the shared native module for both discs in 287.52 seconds on one logical processor. The compiler used the short per-user temp directory and removed its scratch files. A repeat returned **Already built** and kept the prepared record and module hash unchanged.
+
+Easy Setup with 193- and 157-UTF-16-unit data paths stopped during Disc 1 extraction, before starting native compilation. DolRecomp returned code 1 while creating directories at 254 and 248 UTF-16 units, respectively. These runs reproduce a deeper installation-path limit distinct from the compiler's temporary workspace.
+
 ### Local content folders on setup and Play
 
 The Windows launcher ran the manifest's Easy Setup command from a fresh profile and created all ten content folders in 185.0 seconds, including local module compilation. The cached repeat took 2.9 seconds. It restored a missing PlayStation prompt folder and preserved the installed game settings file byte for byte.
