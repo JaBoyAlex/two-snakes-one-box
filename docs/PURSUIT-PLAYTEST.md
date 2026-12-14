@@ -2781,3 +2781,21 @@ The private Direct3D 11 workers can skip routine transform restoration and pose 
 The two quiet runs each held the original game speed across 23.99 guest seconds after the return. All four replays preserved every original submission in order at its source tick, matched both transition ticks and all 6,071 controller polls, and shut down normally with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or gaps over 2 ms. Both profiles kept capture active through the entire post-return sample. The quiet profile improved post-return throughput and the longest submission interval in both orders. Monitor delivery and representative older hardware remain open.
 
 A separate visual audit fed the two workers the same replay stream at the same pose fraction, with routine diagnostics enabled on one lane. All 1,439 shared full-pixel worker hashes matched, including 478 cutscene and 961 post-return pictures. All 1,390 matched composited pose hashes agreed as well. The audit submitted all 4,231 originals in order, matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded no discontinuities, invalid timestamps or gaps over 2 ms. The audit used pixel readback for comparison. The throughput measurements above used the GPU transfer path.
+
+#### Comparing 90 Hz and 120 Hz on two cores
+
+With one worker at 119.880 Hz and two shared physical cores, disabling routine worker diagnostics changed post-return delivery from 89.50 to 80.95 submissions/s in a single pair. The traced and quiet runs held 98.36% and 98.68% game speed, respectively. The worker logging result from four cores did not carry over to throughput in this pair.
+
+The next comparison used the quiet worker, same Vulkan producer and two-core affinity in opposite run orders. The single-worker schedule changed between 89.910 Hz and 119.880 Hz. Both schedules kept the original 486 MHz guest clock, and all four replays reached the cut and return at matching guest ticks.
+
+| Measurement | 90 Hz first | 120 Hz second | 120 Hz first | 90 Hz second |
+| --- | ---: | ---: | ---: | ---: |
+| Cutscene game speed | 98.28% | 94.00% | 96.39% | 97.19% |
+| Supplemental cutscene renders | 349 | 600 | 643 | 302 |
+| Post-return offscreen submissions/s | 88.76 | 107.06 | 82.39 | 87.45 |
+| Post-return game speed | 99.09% | 96.38% | 97.32% | 99.15% |
+| Post-return submission interval, p95 | 11.34 ms | 16.71 ms | 16.86 ms | 11.35 ms |
+| Longest post-return submission interval | 22.45 ms | 41.33 ms | 49.98 ms | 22.53 ms |
+| Post-return capture retirements | 0 | 2 | 5 | 1 |
+
+The post-return windows covered 23.99 guest seconds. The 90 Hz schedule held closer to original game speed, retired capture fewer times and had shorter submission gaps in both orders. The 120 Hz schedule delivered more cutscene poses and peaked higher in one gameplay replay. All four preserved original order and all 6,071 input polls, and shut down normally with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities and invalid timestamps, with one valid gap over 2 ms in the first 120 Hz run. These are hidden submissions on an i5-11400 with restricted affinity. Display delivery and performance on older physical CPUs still need testing.
