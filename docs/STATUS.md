@@ -1201,6 +1201,12 @@ The previous Windows importer installed wrapped and unwrapped copies of the same
 
 Windows Play rendered the intended Codec artwork with a saved Xbox profile in the standard package and a saved DualSense profile in the FSR 3.1 preview. The footer masks overlapped the expected artwork by 94.59% and 97.35%, respectively. Both sessions reproduced their 583 × 448 captures byte for byte. The software Vulkan replays reached 123 and 92 presents at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Each reported one code-verification mismatch.
 
+### Loose texture ZIPs inside enclosing folders
+
+The previous Windows launcher rejected a ZIP with Dolphin-named textures together inside an enclosing folder. The standard and Vulkan preview packages now import that layout through `TwinSnakes.exe --import-texture-pack`. Six imports copied the synthetic Codec texture byte for byte across the general, Xbox and PlayStation folders. Each wrote the USA game registration, and reimporting into the same folder was rejected. Source checks also verified that mixed loose folders, another game region and Dynamic Input Textures still require their corresponding layouts.
+
+All 163 source tests, the RecompLauncher manifest schema and the 265-file publication check passed. The standard and preview Windows stages verified 10,388 and 10,394 indexed files. A dry-run merge against stability commit `687cde1` passed 168 tests and applied 143 pinned renderer patches plus four optional Vulkan overlays. A fresh in-game texture check is pending an opening between the stability worker's replays.
+
 ### Local content folders on setup and Play
 
 The Windows launcher ran the manifest's Easy Setup command from a fresh profile and created all ten content folders in 185.0 seconds, including local module compilation. The cached repeat took 2.9 seconds. It restored a missing PlayStation prompt folder and preserved the installed game settings file byte for byte.
