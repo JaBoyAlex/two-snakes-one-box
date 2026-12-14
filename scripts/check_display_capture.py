@@ -8,6 +8,9 @@ from pathlib import Path
 from statistics import quantiles
 
 
+MARKER_PERIOD = 1 << 16
+
+
 @dataclass(frozen=True)
 class Submission:
     lane: int
@@ -48,13 +51,22 @@ def verify_capture(stream, submissions, *, marker_covered_at_start=False):
             raise ValueError("capture clock frequency changed")
         frequency = current_frequency
         token = int(row["rgb_hash"], 16)
-        marker = (token >> 8) | ((token & 255) << 8)
-        if not 0 <= token <= 65535 or not 1 <= marker <= len(submissions):
+        if not 0 <= token < MARKER_PERIOD:
+            raise ValueError("capture marker does not identify a submitted image")
+        marker_low = (token >> 8) | ((token & 255) << 8)
+        candidates = range(marker_low or MARKER_PERIOD, len(submissions) + 1, MARKER_PERIOD)
+        if not candidates:
             raise ValueError("capture marker does not identify a submitted image")
         timestamp = int(row["qpc"])
-        lag_us = timestamp * 1_000_000 / frequency - submissions[marker - 1].host_us
-        if not -20_000 < lag_us < 1_000_000:
+        captured_us = timestamp * 1_000_000 / frequency
+        # The two color bytes wrap. Use the capture clock to recover the submission index.
+        matches = [index for index in candidates
+                   if -20_000 < captured_us - submissions[index - 1].host_us < 1_000_000]
+        if not matches:
             raise ValueError("capture and submission timestamps do not align")
+        if len(matches) != 1:
+            raise ValueError("capture marker matches multiple submissions at this timestamp")
+        marker, = matches
         if previous_timestamp is not None and timestamp < previous_timestamp:
             raise ValueError("capture timestamps moved backward")
         previous_timestamp = timestamp

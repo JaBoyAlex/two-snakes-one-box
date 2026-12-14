@@ -58,6 +58,26 @@ class DisplayCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "moved backward"):
             analyze(submissions, captures, 1000, [0, 486_000, 972_000])
 
+    def test_resolves_wrapped_markers_when_capture_starts_late(self):
+        period = 1 << 16
+        submissions = [Submission(0, i, i * 6000) for i in range(period + 2)]
+        for first in (period - 1, period):
+            with self.subTest(first=first):
+                markers = range(first, first + 3)
+                rows = ["qpc,qpc_hz,visible,rgb_hash,image_hash\n"]
+                for marker in markers:
+                    low = marker % period
+                    token = ((low & 255) << 8) | (low >> 8)
+                    rows.append(f"{(marker - 1) * 6},1000,1,{token:04x},image-{marker}\n")
+                captures, _ = verify_capture(io.StringIO("".join(rows)), submissions)
+                self.assertEqual([capture.marker for capture in captures], list(markers))
+
+    def test_rejects_ambiguous_wrapped_marker(self):
+        submissions = [Submission(0, i, i) for i in range((1 << 16) + 1)]
+        capture = io.StringIO("qpc,qpc_hz,visible,rgb_hash,image_hash\n100,1000,1,0100,a\n")
+        with self.assertRaisesRegex(ValueError, "matches multiple submissions"):
+            verify_capture(capture, submissions)
+
     def test_measures_one_phase_without_adjacent_frames(self):
         submissions = [
             Submission(0, 0, 0),
