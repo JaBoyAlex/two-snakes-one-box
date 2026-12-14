@@ -3534,6 +3534,10 @@ On a four-core Vulkan preview, sharing the four cores kept capture active longer
 
 When the first pursuit capture misses gameplay, the private preview can now start in the cutscene after the camera and guest speed stabilize. The two trials submitted 631–677 supplemental cutscene renders at 97.72–98.76% game speed on four shared cores. The controls first submitted supplemental renders after the return. All four kept every selected original at its source tick and passed input, native shutdown and Windows audio checks. The trials retired capture six times each after the return. The offscreen delivery comparison reversed with run order, and one replay reached the transitions at different guest ticks. Initial cutscene capture remains opt-in. [Initial capture comparison](PURSUIT-PLAYTEST.md#starting-the-first-capture-during-a-cutscene)
 
+Two lighter-tracing repeats on the four-core private Vulkan preview delivered 114.71–118.71 offscreen submissions/s at 100.00% original game speed over 23.99 guest seconds after the pursuit room return. The traced controls delivered 117.30–119.26 submissions/s at 98.50–100.04%. All four matched the transition ticks and preserved original order, controller replay and Windows loopback continuity. The cutscene carried 690–721 supplemental renders across the four runs. These results verify hidden delivery and leave monitor-native high refresh and testing on older graphics hardware open. [Vulkan trace comparison](PURSUIT-PLAYTEST.md#reducing-trace-overhead-in-the-vulkan-preview)
+
+With two pose workers scheduled at 165.003 Hz on four shared physical cores, removing routine transform diagnostics raised post-return delivery from 158.33–160.19 to 163.28–164.57 offscreen submissions/s. Both quiet replays held 100.00% game speed over 23.99 guest seconds and reduced the longest submission interval to 18.25 ms. They preserved the original frame sequence, all 6,071 controller polls and Windows audio continuity. The desktop activity guard kept a separate fullscreen attempt hidden. Display delivery is still unverified for this profile. [165 Hz worker comparison](PURSUIT-PLAYTEST.md#removing-per-frame-transform-diagnostics-from-the-pose-workers)
+
 ## Windows package rebuild after the deep-path fixes
 
 The staged Windows package at `4e3ec23` rebuilt the launcher, ModernGekko runner, DolRecomp and disc tool. The build verified 40 pinned checkouts and 167 patched files. All 10,394 staged files matched their recorded SHA-256 hashes. The 9,938 bundled CMake, Ninja and LLVM-MinGW files and 34 bundled Python files matched dev.516 byte for byte. The runner generated nine Direct3D 11 shader seed caches on the RTX 3060 Ti, including caches for feature levels 10.0 and 10.1.
@@ -3615,6 +3619,46 @@ Six cold-profile runs tested both checkpoints on the same i5-11400 and RTX 3060 
 | Tower A at 3× | OpenGL | 91.62% | 54.77 | 135.50 ms |
 
 Game speed in the table is the elapsed guest tick rate over the host sampling interval. All six runs had nonzero Windows loopback audio with zero discontinuities and invalid timestamps. The Tower A OpenGL run had two valid gaps over 2 ms. These tests compare the three renderer paths on the current driver with restricted CPU access. Testing on a physical older system remains open.
+
+### Speed readings after a save-state load
+
+Restoring a state now clears the runtime's speed sample history when it resets the guest throttle timeline. This keeps the next displayed speed calculation within one timeline and leaves the frame counters and gameplay clock intact. The rebuilt Windows runtime at `56dc851` replayed both a forward checkpoint load from boot and a rewind of about two guest seconds in each checkpoint.
+
+| Checkpoint | Peak reading after forward load, previous → fixed | Lowest reading after rewind, previous → fixed |
+| --- | ---: | ---: |
+| Disc 1 Ocelot, 1× Direct3D 11 | 508.35× → 1.05× | −1.21× → 0× while the new sample window fills |
+| Disc 2 Tower A, 3× OpenGL | 480.01× → 1.01× | −1.25× → 0× while the new sample window fills |
+
+The corrected medians were 1.013× and 1.000×. All four runs continued drawing after both restores and exited normally at the original 486 MHz guest clock with zero ordinary interpreter fallback.
+
+The private Windows ZIP for `56dc851` matched all 10,397 indexed files and its source companion matched all 275 allowlisted project files. Using a copied profile and previously prepared disc cache, the staged Play command drew 125 new framebuffers in the centered Vulkan window and 129 in monitor-sized borderless fullscreen. Both used the original guest clock and exited normally with zero ordinary interpreter fallback. The managed install, update and repair results above cover `5404ad4`.
+
+### OpenGL Tower A startup and process priority
+
+Seven 12-second windowed replays used the `56dc851` packaged runtime and the same Tower A alarm checkpoint, starting at load acknowledgement. The i5-11400 ran one logical processor on each of two physical cores with the RTX 3060 Ti. Each cold run started with an empty game profile. The warm run used shader cache files generated by the first 3× normal-priority replay.
+
+| OpenGL configuration | Replays | Game speed in first 3 seconds | Full-window game speed | Longest VBlank interval |
+| --- | ---: | ---: | ---: | ---: |
+| 3× cold, below normal | 2 | 94.26–95.41% | 99.60–100.46% | 116.32–139.15 ms |
+| 3× cold, normal | 2 | 102.66–103.54% | 100.56–100.74% | 86.84–97.58 ms |
+| 1× cold, normal | 2 | 100.36–100.87% | 99.59–99.61% | 122.07–139.95 ms |
+| 3× warm, normal | 1 | 103.16% | 100.32% | 98.70 ms |
+
+The earlier 91.62% full-window slowdown did not recur. Both 3× below-normal runs lost time in the initial interval, then ran at 101.38–102.14% over the remaining nine wall seconds. The 1× and warm-cache replays showed no consistent advantage over 3× cold at normal priority. All seven used the original 486 MHz guest clock, exited normally with zero ordinary interpreter fallback, and reported no Windows loopback discontinuities, invalid timestamps or gaps over 2 ms. The measurements cover scheduling and cache choices on this PC. Physical older-hardware performance remains open.
+
+Four additional 4× OpenGL replays compared Hybrid and Exclusive ubershaders in opposite orders at normal priority. All four sampled one save-state generation. Hybrid sustained 99.49–99.77% game speed, with longest VBlank intervals of 114.80 and 124.12 ms. Exclusive sustained 99.22–99.66%, with longest intervals of 119.86 and 152.06 ms. Each pair matched its full aligned guest DSP overlap byte for byte, for 11.14 and 11.23 seconds. All four passed native shutdown and Windows loopback continuity checks. This checkpoint showed no repeatable pacing gain from Exclusive ubershaders, so Hybrid remains the default.
+
+### Benchmark validation across a save-state load
+
+A 1× Direct3D 11 replay on the packaged `56dc851` runtime deliberately loaded the Disc 1 Ocelot checkpoint during sampling. The load moved guest time forward 262.47 seconds. The previous benchmark counted the jump and passed a minimum-speed check at a reported 44.58× game speed. The updated benchmark detected the change from state-load generation 0 to 2, withheld the sustained rate and failed the benchmark. A separate run loaded the same checkpoint before sampling and passed at 1.022× across a single generation. The Windows runs exited normally at the original 486 MHz guest clock with zero ordinary interpreter fallback. The aligned CPU comparison also rejects samples spanning different generations in the same replay.
+
+### Integrated Windows archive with the texture and timing fixes
+
+The private archive at `f30b951` retained the audited `56dc851` Windows executables and included the updated texture importer. The Windows ZIP matched all 10,397 indexed files and the source companion matched the 275-file allowlist. RecompLauncher beta 68's installer component verified and installed the archive in 47.31 seconds. A managed update from dev.77 verified all package files in 92.14 seconds and kept the prepared record, settings and two saves byte for byte.
+
+With a system-only Windows `PATH`, the installed Easy Setup verified both discs and built their shared native module in 141.61 seconds. Repeat setup took 2.75 seconds. A deliberately damaged Disc 2 executable triggered repair in Play, and setup repaired the cache in 7.02 seconds with the module, settings and fixture save preserved. Post-repair native boot produced 123 new framebuffers on Disc 1 with Direct3D 11, 124 on Disc 1 with Vulkan and 125 on Disc 2 with OpenGL. A separate private-desktop check verified both the centered 1,536 × 871 Vulkan window and a 2,560 × 1,440 Vulkan swapchain that covered the primary monitor at 1× internal resolution. All five runs shut down normally at the original 486 MHz guest clock with zero ordinary interpreter fallback.
+
+The installed launcher imported a ZIP and an extracted folder with metadata next to a USA registration marker. It also imported a directly selected `GGSEA4` folder containing mod-manager metadata. Each import preserved the synthetic USA PNG and registration marker. The registered archive and folder excluded the PAL variant. The managed installer used isolated profiles on the existing Windows account. This candidate still needs clean-account and physical hardware validation before a stable release.
 
 ### Direct3D 11 rasterizer state comparison
 

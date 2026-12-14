@@ -15,6 +15,7 @@ import time
 
 
 HOST_CPU_FIELDS = ('host_cpu_idle_ticks', 'host_cpu_total_ticks')
+STATE_GENERATION_FIELD = 'state_load_generation'
 DEFAULT_WARMUP_SECONDS = 3
 
 
@@ -237,6 +238,8 @@ def compare_aligned_cpu(runs):
     clocks = set()
     for name, run in runs.items():
         samples = run['samples']
+        if len({sample.get(STATE_GENERATION_FIELD) for sample in samples}) > 1:
+            return None
         clocks.update(sample.get('throttle_clock_hz') for sample in samples)
         points = [sample for sample in samples if all(field in sample for field in fields)]
         if len(points) < 2 or any(right[field] < left[field]
@@ -411,6 +414,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     new_xfb_count = int(state['new_xfb_count']) if 'new_xfb_count' in state else None
                     guest_ticks = int(state['guest_ticks']) if 'guest_ticks' in state else None
                     throttle_clock = int(state['throttle_clock_hz']) if 'throttle_clock_hz' in state else None
+                    generation = int(state[STATE_GENERATION_FIELD]) if STATE_GENERATION_FIELD in state else None
                     if windowed:
                         vps = float(state['vps'])
                         fps = float(state['fps'])
@@ -459,6 +463,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                         sample['guest_ticks'] = guest_ticks
                     if throttle_clock is not None:
                         sample['throttle_clock_hz'] = throttle_clock
+                    if generation is not None:
+                        sample[STATE_GENERATION_FIELD] = generation
                     if sample_cpu:
                         cpu_time = process_cpu_seconds(process.pid)
                         if cpu_time is not None:
@@ -494,12 +500,17 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     } if samples else {}
     video_pause_exceeded = max_video_pause is not None and any(
         pause['longest_seconds'] >= max_video_pause for pause in counter_pauses.values())
+    generations = {sample.get(STATE_GENERATION_FIELD) for sample in samples}
+    crossed_state_load = len(generations) > 1
     summary = {'cpu': mode, 'graphics': backend, 'headless': not windowed, 'exit_code': process.returncode,
                'forced_stop': forced_stop,
                'presentation_advanced': presentation_advanced, 'drawn_frames_advanced': drawn_frames_advanced,
                'startup_seconds': round(booted_at - start, 2) if booted_at is not None else None,
                'warmup_seconds': warmup_seconds, 'sample_count': len(samples), 'samples': samples,
                'internal_scale_requested': internal_scale, 'fullscreen_requested': fullscreen}
+    if generations - {None}:
+        summary['state_load_generations'] = sorted(generations - {None})
+        summary['state_load_generation_changed'] = crossed_state_load
     if cpu_affinity is not None:
         summary['cpu_affinity_mask'] = hex(cpu_affinity)
     if process_priority is not None:
@@ -522,8 +533,9 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
             }
             elapsed = sample_end - sample_start
             ticks = [sample.get('guest_ticks') for sample in samples]
-            if elapsed > 0 and all(previous is not None and current is not None and previous <= current
-                                   for previous, current in zip(ticks, ticks[1:])):
+            if elapsed > 0 and not crossed_state_load and all(
+                    previous is not None and current is not None and previous <= current
+                    for previous, current in zip(ticks, ticks[1:])):
                 summary['guest_ticks_per_host_second'] = round((ticks[-1] - ticks[0]) / elapsed)
         throttle_clocks = {sample['throttle_clock_hz'] for sample in samples if 'throttle_clock_hz' in sample}
         if throttle_clocks:
@@ -555,7 +567,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
             summary['presents_per_second'] = round(presents / elapsed, 3)
             if presents >= new_frames:
                 summary['estimated_repeat_presents'] = presents - new_frames
-            if min_new_frame_rate is not None:
+            if min_new_frame_rate is not None and not crossed_state_load:
                 summary['new_frame_rate_check'] = 'passed' if new_frames / elapsed >= min_new_frame_rate else 'failed'
     if min_new_frame_rate is not None:
         summary['min_new_frame_rate'] = min_new_frame_rate
@@ -575,7 +587,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['vblank_interval_check'] = 'unavailable'
         if vblank is not None:
             summary['vblank_interval_check'] = 'passed' if vblank['maximum'] <= max_vblank_interval_ms else 'failed'
-    completed = (completed and process.returncode == 0 and not forced_stop and
+    completed = (completed and process.returncode == 0 and not forced_stop and not crossed_state_load and
                  replay_advanced and not video_pause_exceeded and
                  (pad_sequence is None or sequence_completed) and
                  (not check_guest_speed or summary['guest_speed_check'] == 'passed') and
