@@ -108,8 +108,6 @@ def resource_pack_root(archive):
     # A loose pack can carry its own metadata beside an explicit Dolphin
     # registration, including at the root of an archive or folder.
     registrations = registered_roots(archive, allow_direct_markers=True)
-    if () in manifests and registrations.get(()) not in {GAME_ID, REGION_FREE_ID}:
-        return ()
     candidates = set()
     for root in manifests:
         folded = tuple(part.casefold() for part in root)
@@ -127,9 +125,17 @@ def resource_pack_root(archive):
         raise TexturePackError('The selected files contain several Dolphin Resource Packs. '
                                'Import each pack separately.')
     root = next(iter(roots), None)
-    if root and any(parts[:len(root)] != root and parts[-1].startswith('tex1_') for parts in textures):
-        raise TexturePackError('The selected files contain a Dolphin Resource Pack and separate textures. '
-                               'Import them separately.')
+    if root is None and () in candidates:
+        # Diagnose an incomplete root pack when no texture layout identifies a pack.
+        return ()
+    if root is not None:
+        prefix = (*root, 'textures')
+        for parts in textures:
+            if not parts[-1].startswith('tex1_') or parts[:len(prefix)] == prefix:
+                continue
+            if parts[:len(root)] != root or loose_texture_location(parts, {}) is not None:
+                raise TexturePackError('The selected files contain a Dolphin Resource Pack and separate textures. '
+                                       'Import them separately.')
     return root
 
 

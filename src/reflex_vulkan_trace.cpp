@@ -197,10 +197,13 @@ void Write(const FrameLatency::Submission& frame, Counter submit_begin, Counter 
                Log(submit_begin), Log(submit_end), submit_result, Log(present_begin), Log(present_end),
                present_result, Log(original.state_generation));
   const auto& change = original.button_change;
-  if (change.sequence)
+  if (change.poll.sequence)
   {
-    std::fprintf(stderr, "[reflex input] id=%llu poll=%llu tick=%llu sampled_us=%llu\n",
-                 Log(frame.id), Log(change.sequence), Log(change.guest_tick), Log(change.time_us));
+    std::fprintf(stderr,
+                 "[reflex input] id=%llu poll=%llu tick=%llu sampled_us=%llu before=%u after=%u\n",
+                 Log(frame.id), Log(change.poll.sequence), Log(change.poll.guest_tick),
+                 Log(change.poll.time_us), static_cast<unsigned>(change.before),
+                 static_cast<unsigned>(change.after));
   }
   const auto& stick = original.stick_change;
   if (stick.poll.sequence)

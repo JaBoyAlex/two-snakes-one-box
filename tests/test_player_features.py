@@ -485,6 +485,60 @@ class DolphinTexturePackTests(unittest.TestCase):
                     with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'already imported'):
                         dolphin_texture_pack.install(bare, user, prompt_family='xbox')
 
+    def test_wrapped_resource_pack_ignores_download_metadata(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Download.zip'
+            unpacked = root / 'Download'
+            manifest = {'name': 'Texture pack', 'id': 'Texture-Pack', 'version': '2'}
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('manifest.json', '{"tool": "mod manager"}')
+                archive.writestr('Artwork/manifest.json', json.dumps(manifest))
+                archive.writestr('Artwork/textures/GGSEA4/tex1_hint.png', b'USA hint')
+                archive.writestr('Artwork/textures/GGSPA4/tex1_hint.png', b'PAL hint')
+            with ZipFile(source) as archive:
+                archive.extractall(unpacked)
+            for index, pack in enumerate((source, unpacked)):
+                with self.subTest(pack=pack):
+                    name, destination = dolphin_texture_pack.install(pack, root / f'user{index}')
+                    self.assertEqual(name, 'Texture pack')
+                    self.assertEqual(destination.name, 'Dolphin - texture-pack')
+                    self.assertEqual((destination / 'tex1_hint.png').read_bytes(), b'USA hint')
+                    self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+
+    def test_rejects_root_and_wrapped_resource_packs_in_one_archive(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Mixed resource packs.zip'
+            with ZipFile(source, 'w') as archive:
+                for prefix, identifier in (('', 'High'), ('Artwork/', 'Low')):
+                    manifest = {'name': identifier, 'id': identifier, 'version': '1'}
+                    archive.writestr(f'{prefix}manifest.json', json.dumps(manifest))
+                    archive.writestr(f'{prefix}textures/GGSEA4/tex1_hint.png', b'artwork')
+            with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'several Dolphin Resource Packs'):
+                dolphin_texture_pack.install(source, root / 'user')
+            self.assertFalse((root / 'user' / 'Load').exists())
+
+    def test_rejects_loose_textures_outside_the_resource_pack_texture_folder(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            relative = 'GGSEA4/tex1_64x32_0123456789abcdef_14.png'
+            for index, prefix in enumerate(('', 'Artwork/')):
+                source = root / f'mixed{index}.zip'
+                unpacked = root / f'mixed{index}'
+                self.write_pack(source, {
+                    f'textures/{relative}': b'Resource Pack texture',
+                    relative: b'Separate loose texture',
+                }, prefix=prefix)
+                with ZipFile(source) as archive:
+                    archive.extractall(unpacked)
+                for pack in (source, unpacked):
+                    with self.subTest(pack=pack):
+                        user = root / 'user'
+                        with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'separate textures'):
+                            dolphin_texture_pack.install(pack, user)
+                        self.assertFalse((user / 'Load').exists())
+
     def test_rejects_several_wrapped_resource_packs_in_one_archive(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'Mixed resource packs.zip'
