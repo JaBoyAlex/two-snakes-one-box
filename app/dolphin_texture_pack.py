@@ -128,9 +128,14 @@ def resource_pack_root(archive):
     if root is None and () in candidates:
         # Diagnose an incomplete root pack when no texture layout identifies a pack.
         return ()
-    if root and any(parts[:len(root)] != root and parts[-1].startswith('tex1_') for parts in textures):
-        raise TexturePackError('The selected files contain a Dolphin Resource Pack and separate textures. '
-                               'Import them separately.')
+    if root is not None:
+        prefix = (*root, 'textures')
+        for parts in textures:
+            if not parts[-1].startswith('tex1_') or parts[:len(prefix)] == prefix:
+                continue
+            if parts[:len(root)] != root or loose_texture_location(parts, {}) is not None:
+                raise TexturePackError('The selected files contain a Dolphin Resource Pack and separate textures. '
+                                       'Import them separately.')
     return root
 
 

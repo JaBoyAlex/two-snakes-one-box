@@ -519,6 +519,26 @@ class DolphinTexturePackTests(unittest.TestCase):
                 dolphin_texture_pack.install(source, root / 'user')
             self.assertFalse((root / 'user' / 'Load').exists())
 
+    def test_rejects_loose_textures_outside_the_resource_pack_texture_folder(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            relative = 'GGSEA4/tex1_64x32_0123456789abcdef_14.png'
+            for index, prefix in enumerate(('', 'Artwork/')):
+                source = root / f'mixed{index}.zip'
+                unpacked = root / f'mixed{index}'
+                self.write_pack(source, {
+                    f'textures/{relative}': b'Resource Pack texture',
+                    relative: b'Separate loose texture',
+                }, prefix=prefix)
+                with ZipFile(source) as archive:
+                    archive.extractall(unpacked)
+                for pack in (source, unpacked):
+                    with self.subTest(pack=pack):
+                        user = root / 'user'
+                        with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'separate textures'):
+                            dolphin_texture_pack.install(pack, user)
+                        self.assertFalse((user / 'Load').exists())
+
     def test_rejects_several_wrapped_resource_packs_in_one_archive(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'Mixed resource packs.zip'
