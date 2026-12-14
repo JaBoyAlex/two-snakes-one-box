@@ -2865,6 +2865,10 @@ The five largest source intervals in each trace happened during an active captur
 
 A link map generated from the same object files identifies `CoreTimingManager::Idle` as the caller that requested the FIFO flush in both stalls. The executable sections of the relink matched those of the instrumented runner byte for byte.
 
+Four later hidden Vulkan replays compared matching guest fields while the recorder was active in some runs and inactive in others. They used the same four-core layout, excluding the intervals touching a stream start or retirement. Across 1,223 matched fields, the median active-minus-inactive difference was 3.98 ms for decode, 3.90 ms for the overlapping CPU flush and 1.10 ms for the original-frame interval. The two settings for detailed callback tracing did not produce callback records in this series. The existing FIFO spans were available in all four runs.
+
+There were 31 intervals of at least 35 ms while capture was active and 47 while it was inactive. The longest original-frame gaps on either side were 176.85 ms and 154.28 ms. This comparison uses the recorder state observed during playback, which depends on game-speed protection and host load. It identifies both an active-capture decode cost and long gaps that can persist after recorder work stops.
+
 #### Skipping incomplete FIFO commands during capture
 
 The private Vulkan producer can defer another call to the decoder until the FIFO has enough bytes for the pending command. It clears the pending length after an asynchronous video request. Two opposite-order pairs compared that option with the existing path using the same binary and CPU placement as the active-capture traces. The two trials skipped 13.60–13.61% of decoder calls triggered by gathers across the replay.
