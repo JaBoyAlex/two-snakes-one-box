@@ -2862,3 +2862,20 @@ Two native Windows replays enabled original-frame and FIFO timing on the same cu
 In the 23.99-guest-second window after the cutscene, the two runs reached 163.65 and 158.12 offscreen submissions/s at 100.00% and 99.83% game speed. Capture remained active throughout both measured windows. The longest source-frame intervals were 39.67 and 29.81 ms. Each spanned a single 16.68 ms guest field. The 39.67 ms interval contained 18.71 ms of emulation-thread FIFO wait and 18.68 ms of video-thread decode work. The 29.81 ms interval contained 14.81 ms of FIFO wait and 13.83 ms of decode work. These scopes overlap. The time from framebuffer fetch to source publication was under 0.04 ms in both cases.
 
 The five largest source intervals in each trace happened during an active capture stream. Both replays preserved all originals and 6,071 input polls and shut down at the original 486 MHz clock with zero ordinary interpreter fallback. The Windows audio audits found zero discontinuities, invalid timestamps or valid gaps over 2 ms. The 215 ms stalls from the earlier four-logical-processor run did not recur. The measured intervals place the delay before original publication and motivate reducing the decode work that the emulation thread waits for.
+
+A link map generated from the same object files identifies `CoreTimingManager::Idle` as the caller that requested the FIFO flush in both stalls. The executable sections of the relink matched those of the instrumented runner byte for byte.
+
+#### Skipping incomplete FIFO commands during capture
+
+The private Vulkan producer can defer another call to the decoder until the FIFO has enough bytes for the pending command. It clears the pending length after an asynchronous video request. Two opposite-order pairs compared that option with the existing path using the same binary and CPU placement as the active-capture traces. The two trials skipped 13.60–13.61% of decoder calls triggered by gathers across the replay.
+
+| Replay order | Game speed | Offscreen submissions/s | Longest original gap | Capture retirements |
+| --- | ---: | ---: | ---: | ---: |
+| Existing, first | 100.00% | 164.56 | 22.22 ms | 0 |
+| Deferred, second | 98.62% | 141.90 | 52.00 ms | 2 |
+| Deferred, first | 98.57% | 121.25 | 57.84 ms | 3 |
+| Existing, second | 95.46% | 146.63 | 170.41 ms | 1 |
+
+The table covers 23.99 guest seconds after the return. Restricting each comparison to matching guest fields where capture was active for both runs covered 20.70 and 13.96 guest seconds. On those fields, deferring the calls changed video decode wall time from 455.18 to 468.30 ms per guest second in the first pair and from 464.65 to 456.59 ms per guest second in the reverse pair. Emulation-thread FIFO flush time changed from 464.72 to 491.09 and from 491.24 to 481.39 ms per guest second. The flush and decode scopes overlap and include time spent waiting to run.
+
+All four replays preserved the original presentation order and all 6,071 input polls, matched the cut and return guest ticks, and exited at the original 486 MHz clock with zero ordinary interpreter fallback. Windows audio loopback recorded zero discontinuities, invalid timestamps or valid gaps over 2 ms. The trial delivered fewer submissions and retired capture more often in both orders. The preview retains the existing command path.
