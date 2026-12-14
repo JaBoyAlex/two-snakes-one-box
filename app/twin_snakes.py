@@ -26,10 +26,11 @@ from rel_image import link_rel_image
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_FORMAT = 3
 GRAPHICS_STARTUP_EXIT = 3
-WINDOWS_IMAGE_LOAD_ERRORS = {126, 127, 193, 216}  # GetLastError codes from CreateProcessW.
-WINDOWS_IMAGE_LOAD_EXITS = {0xC000007B, 0xC0000135, 0xC0000138, 0xC0000139}  # NTSTATUS codes.
 DEFAULT_PLAYER_CONFIG = ('resolution=640x528\nbackend=Vulkan\nshow_fps_in_title=true\n'
                          'fullscreen=auto\n')
+
+WINDOWS_IMAGE_LOAD_ERRORS = {126, 127, 193, 216}  # GetLastError codes from CreateProcessW.
+WINDOWS_IMAGE_LOAD_EXITS = {0xC000007B, 0xC0000135, 0xC0000138, 0xC0000139}  # NTSTATUS codes.
 
 
 class SetupError(Exception):

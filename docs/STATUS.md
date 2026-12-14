@@ -1195,6 +1195,8 @@ The feature branch passed all 72 source tests. The existing Windows QA archive m
 
 ### Local content folders on setup and Play
 
+The Windows launcher ran the manifest's Easy Setup command from a fresh profile and created all ten content folders in 185.0 seconds, including local module compilation. The cached repeat took 2.9 seconds. It restored a missing PlayStation prompt folder and preserved the installed game settings file byte for byte.
+
 Windows Play opened previously prepared Disc 1 data with six content paths missing. The launcher created the ModernGekko mod folder, the three Dolphin pack folders for GGSEA4, and the Xbox and PlayStation prompt folders. The existing `GameSettings/GGSEA4.ini` remained byte-identical. The profile reached 41 software Vulkan presents and 595,116 native dispatches with zero ordinary interpreter fallback steps.
 
 ### Packaged ModernGekko code mods
