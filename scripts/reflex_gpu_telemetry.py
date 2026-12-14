@@ -239,7 +239,7 @@ def check_render_adapter(trace, recorded_uuid, required):
 
 
 def align(runs, first, last, *, expected_modes=None, mode_labels=None,
-          require_render_adapter=False, adapter_labels=None):
+          require_render_adapter=False, adapter_labels=None, min_metric_samples=0):
     if not 0 <= first < last:
         raise ValueError("The guest tick range must be increasing")
     expected = mode_expectations(len(runs), expected_modes)
@@ -271,6 +271,12 @@ def align(runs, first, last, *, expected_modes=None, mode_labels=None,
         inside = [sample for sample in recording if begin <= sample.start <= sample.end <= end]
         if not inside:
             raise ValueError("One run has no complete GPU queries inside the matched playback interval")
+        if min_metric_samples:
+            counts = [sum(value is not None for value in values) for values in zip(*(s.values for s in inside))]
+            missing = [f"{key}: {count:,}" for key, count in zip(METRICS, counts) if count < min_metric_samples]
+            if missing:
+                raise ValueError(f"{path}: expected at least {min_metric_samples:,} readings per GPU metric "
+                                 f"inside the matched playback interval. Insufficient coverage: {', '.join(missing)}")
         modes.append(describe_mode(path, trace[first], trace[last], wanted))
         aligned.append(inside)
     if mode_labels is not None:
@@ -280,11 +286,12 @@ def align(runs, first, last, *, expected_modes=None, mode_labels=None,
     return first, last, len(common), aligned
 
 
-def compare(runs, first, last, *, expected_modes=None, require_render_adapter=False):
+def compare(runs, first, last, *, expected_modes=None, require_render_adapter=False, min_metric_samples=0):
     modes = []
     adapters = []
     first, last, ticks, aligned = align(runs, first, last, expected_modes=expected_modes, mode_labels=modes,
-                                        require_render_adapter=require_render_adapter, adapter_labels=adapters)
+                                        require_render_adapter=require_render_adapter, adapter_labels=adapters,
+                                        min_metric_samples=min_metric_samples)
     print(f"Device-wide telemetry for {ticks:,} matched presents from guest tick {first:,} to {last:,}")
     for index, ((trace, _), samples, mode, adapter) in enumerate(zip(runs, aligned, modes, adapters), 1):
         print(f"Run {index}: {trace} ({len(samples):,} complete GPU queries, {mode}, {adapter})")
@@ -309,6 +316,8 @@ def main():
                          help="require an accepted Reflex mode for each input run")
     summary.add_argument("--require-render-adapter", action="store_true",
                          help="require a verified Vulkan GPU UUID in each trace")
+    summary.add_argument("--min-metric-samples", type=int, metavar="COUNT",
+                         help="require this many readings per GPU metric per run inside the matched playback interval")
     args = parser.parse_args()
     try:
         if args.command == "record":
@@ -316,8 +325,11 @@ def main():
         else:
             if len(args.run) < 2:
                 parser.error("Use --run at least twice to compare runs")
+            if args.min_metric_samples is not None and args.min_metric_samples < 1:
+                parser.error("--min-metric-samples must be positive")
             compare(args.run, *args.guest_ticks, expected_modes=args.expect_mode,
-                    require_render_adapter=args.require_render_adapter)
+                    require_render_adapter=args.require_render_adapter,
+                    min_metric_samples=args.min_metric_samples or 0)
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"NVIDIA GPU query failed: {error.stderr.strip()}\n")
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:

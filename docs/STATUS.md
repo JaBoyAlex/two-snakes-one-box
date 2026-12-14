@@ -2522,6 +2522,8 @@ The staged diagnostic runner logged one adapter UUID through the Windows Play en
 
 Median host guest-poll-to-present-start time was 25.662 and 26.666 ms across the shared ticks. Median NVML query time was 30.5 and 35.0 µs. The traces had zero NVIDIA timing reports matched to those presents, so the timings measure host calls. Both replays reported one code-verification mismatch and shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. On and On + Boost still depend on the presentation-pacing gate.
 
+The telemetry comparison now accepts `--min-metric-samples` for benchmarks that require a minimum number of readings for each GPU metric. Rechecking the 138 shared Reflex Off presents from the two archived RTX 3060 Ti runs confirmed six readings each for graphics clock, memory clock, power and utilization. Median board power was 44.097 and 44.247 W over those samples. A minimum of seven rejected the pair. A private copy of the second recording with only its power readings marked unavailable also failed with a minimum of one. The test fixture confirms that queries outside the matched playback interval cannot satisfy the minimum. [Trace instructions](BUILDING.md#optional-reflex-trace)
+
 ### Present spacing across Vulkan swapchain changes
 
 The Reflex checker now starts a new spacing interval after a recorded swapchain change. It recognizes the Reflex mode and retirement records as well as the Windows Vulkan extent record used by adapters without Reflex. The first successful present after a change establishes the new spacing baseline.

@@ -14,7 +14,8 @@ from reflex_gpu_telemetry import (
 
 
 class ReflexGpuTelemetryTests(unittest.TestCase):
-    def create_run(self, root, name, offset, ticks, uuid="GPU-A", mode_lines=(), generations=None):
+    def create_run(self, root, name, offset, ticks, uuid="GPU-A", mode_lines=(), generations=None,
+                   power=("[N/A]",) * 4):
         trace = root / f"{name}.log"
         telemetry = root / f"{name}.csv"
         lines = ["[reflex probe] Vulkan low latency revision=3, scheduling mode=Off"]
@@ -31,8 +32,8 @@ class ReflexGpuTelemetryTests(unittest.TestCase):
         with telemetry.open("w", encoding="ascii", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(CSV_FIELDS)
-            for start, end in ((120, 131), (131, 150), (230, 280), (310, 340)):
-                writer.writerow((offset + start, offset + end, uuid, 1695, 7001, "[N/A]", 25))
+            for (start, end), watts in zip(((120, 131), (131, 150), (230, 280), (310, 340)), power):
+                writer.writerow((offset + start, offset + end, uuid, 1695, 7001, watts, 25))
         return trace, telemetry
 
     def mock_nvml(self, *, count=1, power_status=0):
@@ -126,6 +127,19 @@ class ReflexGpuTelemetryTests(unittest.TestCase):
         self.assertEqual((first, last, present_count), (100, 300, 2))
         self.assertEqual([[sample.start for sample in run] for run in rows], [[131, 230], [1131, 1230]])
         self.assertEqual(rows[0][0].values, (1695, 7001, None, 25))
+
+    def test_minimum_metric_coverage_requires_readings_inside_each_runs_window(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            control = self.create_run(root, "control", 0, [100, 200, 300], power=(20, 30, 31, 20))
+            complete = self.create_run(root, "complete", 1000, [100, 220, 300], power=(20, 32, 33, 20))
+            unavailable = self.create_run(root, "unavailable", 1000, [100, 220, 300],
+                                          power=(24, 32, "[N/A]", 25))
+
+            self.assertEqual(align([control, complete], 90, 310, min_metric_samples=2)[:3], (100, 300, 2))
+            self.assertEqual(align([control, unavailable], 90, 310, min_metric_samples=1)[:3], (100, 300, 2))
+            with self.assertRaisesRegex(ValueError, r"unavailable\.log.*power_watts: 1"):
+                align([control, unavailable], 90, 310, min_metric_samples=2)
 
     def test_rejects_a_reload_between_matched_endpoints(self):
         with TemporaryDirectory() as work:
