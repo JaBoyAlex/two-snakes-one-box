@@ -503,6 +503,20 @@ def prepared_build_ready(data, record, identity, discs, rel_layout):
     return all(native_module_ready(module) for module in modules)
 
 
+def create_content_folders(user, *, log=None):
+    directories = ('Load/Textures/GGSEA4', 'Load/DynamicInputTextures/GGSEA4',
+                   'Load/GraphicMods/GGSEA4', 'GameSettings', 'Mods',
+                   *(f'Load/ControllerPrompts/{family}/GGSEA4'
+                     for family in dolphin_texture_pack.PROMPT_FAMILIES))
+    for directory in directories:
+        try:
+            (user / directory).mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            if log is None:
+                raise
+            log.write(f'Could not create local content folder {directory}. {exc}\n')
+
+
 def prepare(args, runtime, data, log):
     if not args.disc1 or not args.disc2:
         raise DiscError('Both --disc1 and --disc2 are required for setup.')
@@ -527,6 +541,7 @@ def prepare(args, runtime, data, log):
         raise DiscError('The executable differs from the supported USA revision 0 build.')
     if disc_hashes != [entry['sha256'] for entry in profile['discs']]:
         raise DiscError('A disc differs from the supported reference dump. See supported-builds.json.')
+    create_content_folders(data / 'user', log=log)
     rel_layout = profile['rel']
     codegen = {'DOLRECOMP_C_CHUNK_INSTRUCTIONS': '4096' if args.experimental_rel else '1024',
                'DOLRECOMP_DISPATCH_LOOKUP': 'linear'}
@@ -639,6 +654,7 @@ def play(args, runtime, data, log):
         mark_setup_for_repair(prepared)
     user = data / 'user'
     user.mkdir(exist_ok=True)
+    create_content_folders(user, log=log)
     config = user / 'config.ini'
     if not config.exists():
         config.write_text(DEFAULT_PLAYER_CONFIG, encoding='utf-8')
@@ -863,11 +879,7 @@ def main():
                 if os.name != 'nt':
                     raise SetupError('Open the user directory in your file manager.')
                 user = data / 'user'
-                for directory in ('Load/Textures/GGSEA4', 'Load/DynamicInputTextures/GGSEA4',
-                                  'Load/GraphicMods/GGSEA4', 'GameSettings', 'Mods'):
-                    (user / directory).mkdir(parents=True, exist_ok=True)
-                for family in dolphin_texture_pack.PROMPT_FAMILIES:
-                    (user / 'Load/ControllerPrompts' / family / 'GGSEA4').mkdir(parents=True, exist_ok=True)
+                create_content_folders(user)
                 os.startfile(user)
                 return 0
             logs = data / 'logs'

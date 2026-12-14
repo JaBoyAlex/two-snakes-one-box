@@ -1193,6 +1193,10 @@ On Disc 2, Action Replay set maximum health to 96 at the pursuit checkpoint. The
 
 The feature branch passed all 72 source tests. The existing Windows QA archive matched all 11,578 indexed file hashes. A dry-run merge with the stability branch at `4e5ba39` was clean. The merged source archive matched the publication allowlist, passed all 73 tests, and passed manifest validation.
 
+### Local content folders on setup and Play
+
+Windows Play opened previously prepared Disc 1 data with six content paths missing. The launcher created the ModernGekko mod folder, the three Dolphin pack folders for GGSEA4, and the Xbox and PlayStation prompt folders. The existing `GameSettings/GGSEA4.ini` remained byte-identical. The profile reached 41 software Vulkan presents and 595,116 native dispatches with zero ordinary interpreter fallback steps.
+
 ### Packaged ModernGekko code mods
 
 Windows Play booted Disc 1 with the same local test DLL at `Mods/diagnostic.mgm/mod.dll` in three isolated profiles. The standard package loaded the mod by default. The optional graphics package loaded it with **ModernGekko code mods** enabled. Both runs confirmed the host ABI, executed a read-only guest entry hook, and called the mod's unload callback on exit. Disabling the setting in the standard package left the DLL in place and skipped every callback.
@@ -1354,6 +1358,12 @@ On the 32:9 standard package, saving Q and R from F3 changed the hints while the
 The Xbox and DualSense runs used saved controller profiles. The general Dolphin texture pack used a palette wildcard to replace the OK prefix. Its pattern correlated 0.988 on both screens and the Exit hint still showed Z. Both button-label regions on each screen matched their repeat captures pixel for pixel. Physical controller coverage remains open.
 
 The Windows Play replays ran at the original 486 MHz guest clock and completed with native dispatch, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Five reported one code-verification mismatch each. All 146 source tests, the RecompLauncher schema and the 262-file publication check passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `900368c` passed 148 tests and applied 137 pinned renderer patches plus four optional Vulkan overlays.
+
+### Options menu at ultrawide aspect ratios
+
+Windows Play entered Options from the title menu with the Classic keyboard profile at 32:9 and an Xbox profile at 21:9. Both captured the original-proportion 422 × 324 menu area in their 1,152 × 324 and 756 × 324 clients. The USA menu uses the same directional arrows for Scroll and Setting with either profile. The first footer masks overlapped by 99.63%, and all four samples overlapped by at least 98.52% against the same keyboard reference while the background animated.
+
+The two software Vulkan replays reached 430 and 434 presents at the original 486 MHz guest clock. They shut down normally with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. The keyboard run recorded one code-verification mismatch. The Xbox run used a saved profile and scripted inputs.
 
 ### Remapping an imported Dolphin controller profile
 

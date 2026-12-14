@@ -167,6 +167,52 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(builds[0][1], builds[1][1])
         self.assertNotEqual(builds[0][1], builds[2][1])
 
+    def test_cached_setup_creates_content_folders_without_overwriting_settings(self):
+        user = self.root / 'user'
+        settings = user / 'GameSettings/GGSEA4.ini'
+        settings.parent.mkdir(parents=True)
+        settings.write_bytes(b'[Core]\nEnableCheats = True\n')
+        prepared = self.root / 'prepared.json'
+        cached_disc = {'root': 'disc', 'dol': 'disc/sys/main.dol', 'module': 'native.dll',
+                       'metadata': {'dol_sha256': self.disc.dol_sha256}}
+        cached_record = {'identity': {}, 'discs': [cached_disc, cached_disc]}
+        twin_snakes.atomic_json(prepared, cached_record)
+        self.disc.revision = 0
+        profile = {'dol_sha256': self.disc.dol_sha256, 'rel': {},
+                   'discs': [{'sha256': 'disc1'}, {'sha256': 'disc2'}]}
+        args = SimpleNamespace(disc1='disc1', disc2='disc2', inspect=False, experimental_rel=False)
+        with (patch.object(twin_snakes, 'normalize_disc', side_effect=['disc1', 'disc2']),
+              patch.object(twin_snakes, 'inspect_iso', return_value=self.disc),
+              patch.object(twin_snakes, 'validate_pair'),
+              patch.object(twin_snakes, 'progress'),
+              patch.object(twin_snakes, 'compiler_environment', return_value=({}, 'cmake', 'clang')),
+              patch.object(twin_snakes, 'digest', side_effect=lambda path: str(path)),
+              patch.object(twin_snakes, 'sdk_digest', return_value='SDK'),
+              patch.object(twin_snakes, 'supported_profile', return_value=profile),
+              patch.object(twin_snakes, 'prepared_build_ready',
+                           side_effect=lambda _data, candidate, *_args: bool(candidate)),
+              patch.object(twin_snakes, 'build_disc') as build):
+            twin_snakes.prepare(args, self.root, self.root, io.StringIO())
+            build.assert_not_called()
+
+        for directory in ('Mods', 'Load/Textures/GGSEA4', 'Load/DynamicInputTextures/GGSEA4',
+                          'Load/GraphicMods/GGSEA4', 'Load/ControllerPrompts/xbox/GGSEA4',
+                          'Load/ControllerPrompts/playstation/GGSEA4'):
+            self.assertTrue((user / directory).is_dir(), directory)
+        self.assertEqual(settings.read_bytes(), b'[Core]\nEnableCheats = True\n')
+        self.assertEqual(twin_snakes.read_prepared_record(prepared), cached_record)
+
+    def test_content_folder_conflict_leaves_other_folders_available(self):
+        user = self.root / 'user'
+        user.mkdir()
+        conflict = user / 'Mods'
+        conflict.write_bytes(b'Existing local file')
+        log = io.StringIO()
+        twin_snakes.create_content_folders(user, log=log)
+        self.assertEqual(conflict.read_bytes(), b'Existing local file')
+        self.assertTrue((user / 'Load/ControllerPrompts/playstation/GGSEA4').is_dir())
+        self.assertIn('Could not create local content folder Mods.', log.getvalue())
+
     def test_reuses_legacy_native_module_only_with_matching_inputs_and_valid_files(self):
         build = self.root / 'cache/builds/legacy'
         module = build / 'modules/native.dll'

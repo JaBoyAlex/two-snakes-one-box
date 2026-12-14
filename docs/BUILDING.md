@@ -283,7 +283,7 @@ To import a replacement texture pack for a controller family, run `TwinSnakes.ex
 
 ### Local mods and texture packs
 
-Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnakes.exe --user-content** to create and open the local content folders. Add **--data PATH** for another installation, including one managed by RecompLauncher. All paths in the table start at the installation's user directory.
+Easy Setup and Play create missing local mod and texture folders. Use **Open local mods and textures folder** in RecompLauncher to open the profile. For a standalone installation, **TwinSnakes.exe --user-content** creates missing content folders and opens the profile. Add **--data PATH** to choose another installation. All paths in the table start at the installation's user directory.
 
 | Format | Location | RecompLauncher setting |
 | --- | --- | --- |
