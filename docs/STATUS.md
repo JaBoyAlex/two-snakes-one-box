@@ -1195,6 +1195,12 @@ On Disc 2, Action Replay set maximum health to 96 at the pursuit checkpoint. The
 
 The feature branch passed all 72 source tests. The existing Windows QA archive matched all 11,578 indexed file hashes. A dry-run merge with the stability branch at `4e5ba39` was clean. The merged source archive matched the publication allowlist, passed all 73 tests, and passed manifest validation.
 
+### Resource Packs inside enclosing folders
+
+The previous Windows importer installed wrapped and unwrapped copies of the same Dolphin Resource Pack under two names. The rebuilt importer used the nested manifest's name and ID, copied the USA artwork byte for byte, and rejected the unwrapped duplicate in the same controller folder. The Xbox, PlayStation and general folders could each hold their own variant under that ID.
+
+Windows Play rendered the intended Codec artwork with a saved Xbox profile in the standard package and a saved DualSense profile in the FSR 3.1 preview. The footer masks overlapped the expected artwork by 94.59% and 97.35%, respectively. Both sessions reproduced their 583 × 448 captures byte for byte. The software Vulkan replays reached 123 and 92 presents at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Each reported one code-verification mismatch.
+
 ### Local content folders on setup and Play
 
 The Windows launcher ran the manifest's Easy Setup command from a fresh profile and created all ten content folders in 185.0 seconds, including local module compilation. The cached repeat took 2.9 seconds. It restored a missing PlayStation prompt folder and preserved the installed game settings file byte for byte.
