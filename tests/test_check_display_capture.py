@@ -47,6 +47,11 @@ class DisplayCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "moved backward"):
             verify_capture(capture, submissions)
 
+    def test_reports_a_covered_marker_when_capture_has_no_observations(self):
+        capture = io.StringIO("qpc,qpc_hz,visible,rgb_hash,image_hash\n")
+        with self.assertRaisesRegex(ValueError, "covered the marker at fullscreen startup"):
+            verify_capture(capture, [], marker_covered_at_start=True)
+
     def test_rejects_a_backward_timestamp(self):
         submissions = [Submission(0, i, i * 1000) for i in range(3)]
         captures = [Capture(1, 10, "a"), Capture(2, 9, "b"), Capture(3, 12, "c")]

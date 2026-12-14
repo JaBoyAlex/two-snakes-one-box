@@ -36,7 +36,7 @@ def independent_samples(captures):
     return samples
 
 
-def verify_capture(stream, submissions):
+def verify_capture(stream, submissions, *, marker_covered_at_start=False):
     frequency = None
     previous_timestamp = None
     captures = []
@@ -66,6 +66,9 @@ def verify_capture(stream, submissions):
             raise ValueError("capture is missing a picture hash")
         captures.append(Capture(marker, timestamp, row["image_hash"]))
     if len(captures) < 3:
+        if marker_covered_at_start:
+            raise ValueError("fewer than three compositor markers were visible. "
+                             "Another window covered the marker at fullscreen startup.")
         raise ValueError("fewer than three compositor markers were visible in the capture")
     return captures, frequency
 
@@ -134,9 +137,14 @@ def main():
                         help="Measure a range of original-frame indices, including FIRST and excluding END")
     args = parser.parse_args()
     try:
+        submissions = []
+        marker_visibility = set()
         with args.display_log.open(newline="", encoding="utf-8") as stream:
-            submissions = [Submission(int(row[1]), int(row[2]), int(row[4]))
-                           for row in csv.reader(stream) if row[:1] == ["submit"]]
+            for row in csv.reader(stream):
+                if row[:1] == ["submit"]:
+                    submissions.append(Submission(int(row[1]), int(row[2]), int(row[4])))
+                elif row[:1] == ["marker_window"] and len(row) == 6:
+                    marker_visibility.add(row[4])
         with args.source_csv.open(newline="", encoding="utf-8") as stream:
             source_ticks = [int(row[0]) for row in csv.reader(stream)
                             if len(row) == 2 and row[0].isdigit()]
@@ -144,7 +152,8 @@ def main():
         if originals != list(range(len(source_ticks))):
             raise ValueError("original submissions do not match the source frame sequence")
         with args.capture_csv.open(newline="", encoding="utf-8") as stream:
-            captures, frequency = verify_capture(stream, submissions)
+            captures, frequency = verify_capture(stream, submissions,
+                                                 marker_covered_at_start=marker_visibility == {"0"})
         result = analyze(submissions, captures, frequency, source_ticks, args.original_range)
     except (IndexError, KeyError, OSError, ValueError) as error:
         parser.error(str(error))

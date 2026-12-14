@@ -205,7 +205,7 @@ The runtime’s debug automation reports `load_state` as processed after the CPU
 
 `state_load_generation` in local automation status identifies a continuous stretch of game time. When it changes, start a new measurement window even if `guest_ticks` moved forward or stayed the same. The optional player performance report applies this automatically.
 
-For a private high-refresh replay with the compositor's `display.log`, the Windows Graphics Capture sampler's `monitor.csv` and the producer's `source-frames.csv`, run `python scripts/check_display_capture.py DISPLAY_LOG CAPTURE_CSV SOURCE_CSV`. The checker matches captured crops to submissions, reports picture changes over independent capture timestamps and compares supplemental crops with their neighboring originals where both were observed. Keep the input traces in ignored storage.
+For a private high-refresh replay with the compositor's `display.log`, the Windows Graphics Capture sampler's `monitor.csv` and the producer's `source-frames.csv`, run `python scripts/check_display_capture.py DISPLAY_LOG CAPTURE_CSV SOURCE_CSV`. The checker matches captured crops to submissions, reports picture changes over independent capture timestamps and compares supplemental crops with their neighboring originals where both were observed. If the capture has too few markers and the startup trace shows another window over the marker, the checker reports the obstruction. Keep the input traces in ignored storage.
 
 Use `--original-range FIRST END` to measure a cutscene or gameplay interval from the same capture. The zero-based range includes `FIRST` and excludes `END`. The checker verifies the full capture before measuring the selected interval.
 
