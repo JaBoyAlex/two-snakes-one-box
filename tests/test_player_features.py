@@ -523,6 +523,56 @@ class DolphinTexturePackTests(unittest.TestCase):
             self.assertEqual(name, 'Registered export')
             self.assertEqual((destination / 'textures/UI/tex1_hint.png').read_bytes(), b'artwork')
 
+    def test_root_registration_takes_precedence_over_pack_metadata(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            archive_path = root / 'Registered artwork.zip'
+            unpacked = root / 'Registered artwork'
+            with ZipFile(archive_path, 'w', compression=ZIP_DEFLATED) as archive:
+                archive.writestr('manifest.json', '{"tool": "mod manager"}')
+                archive.writestr('gameids/GGSEA4.txt', '')
+                archive.writestr('textures/UI/tex1_hint.png', b'USA hint')
+                archive.writestr('textures/PAL/gameids/GGSPA4.txt', '')
+                archive.writestr('textures/PAL/tex1_hint.png', b'PAL hint')
+            with ZipFile(archive_path) as archive:
+                archive.extractall(unpacked)
+            for index, pack in enumerate((archive_path, unpacked)):
+                with self.subTest(pack=pack):
+                    user = root / f'user{index}'
+                    name, destination = dolphin_texture_pack.install(pack, user, prompt_family='xbox')
+                    self.assertEqual(name, 'Registered artwork')
+                    self.assertEqual({path.relative_to(destination).as_posix(): path.read_bytes()
+                                      for path in destination.rglob('*') if path.is_file()}, {
+                        'textures/UI/tex1_hint.png': b'USA hint',
+                        'gameids/GGSEA4.txt': b'',
+                    })
+
+    def test_loose_game_folder_accepts_mod_manager_metadata(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'GGSEA4'
+            relative = 'UI/tex1_64x32_0123456789abcdef_14.png'
+            (source / 'UI').mkdir(parents=True)
+            (source / 'manifest.json').write_text('{"tool": "mod manager"}', encoding='utf-8')
+            (source / relative).write_bytes(b'USA texture')
+            name, installed = dolphin_texture_pack.install(source, root / 'user')
+            self.assertEqual(name, 'GGSEA4')
+            self.assertEqual((installed / relative).read_bytes(), b'USA texture')
+            self.assertTrue((installed / 'gameids/GGSEA4.txt').is_file())
+
+    def test_resource_pack_in_game_named_folder_keeps_manifest_identity(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'GGSEA4'
+            archive_path = root / 'resource.zip'
+            self.write_pack(archive_path, {'textures/GGSEA4/tex1_hint.png': b'resource texture'})
+            with ZipFile(archive_path) as archive:
+                archive.extractall(source)
+            name, installed = dolphin_texture_pack.install(source, root / 'user')
+            self.assertEqual(name, 'Texture pack')
+            self.assertEqual(installed.name, 'Dolphin - texture-pack')
+            self.assertEqual((installed / 'tex1_hint.png').read_bytes(), b'resource texture')
+
     def test_matches_region_and_leaves_loose_textures_unchanged(self):
         with TemporaryDirectory() as folder:
             user = Path(folder) / 'user'

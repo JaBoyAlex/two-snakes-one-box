@@ -7,7 +7,7 @@ import re
 from statistics import median
 from typing import NamedTuple
 
-from check_reflex_trace import HOST
+from check_reflex_trace import HOST, require_continuous_playback
 
 
 CLOCK = re.compile(r"\[gpu batches\] timestamp_bits=(\d+) period_ns=(\S+)")
@@ -26,6 +26,11 @@ class PostProcessSpan(NamedTuple):
     shader: str
     width: int
     height: int
+
+
+class PresentSpan(NamedTuple):
+    span: float | PostProcessSpan
+    playback_segment: int
 
 
 def timestamp_clock(trace):
@@ -102,22 +107,36 @@ def union_duration(intervals):
     return ticks + end - start
 
 
-def guest_tick_spans(trace, durations, first, last, *, allow_missing=False):
+def present_spans(trace, durations, first, last, *, allow_missing=False):
     samples = {}
     duplicate_ticks = set()
+    previous_tick = previous_generation = None
+    segment = 0
     for row in HOST.finditer(trace):
         submitted, present_begin, present_result = int(row[12]), int(row[13]), int(row[15])
         if submitted != 0 or present_begin == 0 or present_result not in {0, 1000001003}:
             continue
         fence, tick = int(row[3]), int(row[4])
+        generation = row["generation"]
+        if previous_tick is not None and (generation != previous_generation or tick < previous_tick):
+            segment += 1
+        previous_tick, previous_generation = tick, generation
         if not first <= tick <= last:
             continue
-        if fence not in durations and not allow_missing:
-            raise ValueError(f"Successful present at fence {fence} has no GPU frame span")
         if tick in samples:
             duplicate_ticks.add(tick)
-        samples[tick] = durations.get(fence)
-    return {tick: span for tick, span in samples.items() if span is not None and tick not in duplicate_ticks}
+        if fence in durations:
+            samples[tick] = PresentSpan(durations[fence], segment)
+        elif allow_missing:
+            samples[tick] = None
+        else:
+            raise ValueError(f"Successful present at fence {fence} has no GPU frame span")
+    return {tick: sample for tick, sample in samples.items() if sample is not None and tick not in duplicate_ticks}
+
+
+def guest_tick_spans(trace, durations, first, last, *, allow_missing=False):
+    samples = present_spans(trace, durations, first, last, allow_missing=allow_missing)
+    return {tick: sample.span for tick, sample in samples.items()}
 
 
 def describe_span(values):
@@ -166,17 +185,19 @@ def main(argv=None):
             trace = path.read_text(encoding="utf-8", errors="replace")
             _, frames = frame_spans(trace)
             durations = post_process_spans(trace) if args.post_process else frames
-            results.append(guest_tick_spans(trace, durations, first, last,
-                                            allow_missing=args.post_process))
+            results.append(present_spans(trace, durations, first, last, allow_missing=args.post_process))
         common = set.intersection(*(set(samples) for samples in results))
         if not common:
             raise ValueError("The traces share no unique successful present ticks in the requested range")
+        matched = sorted(common)
+        for path, samples in zip(args.trace, results):
+            require_continuous_playback(path, samples[matched[0]], samples[matched[-1]])
         print(f"{len(common):,} matched successful present ticks within {first:,} to {last:,}")
         label = "GPU post-process draw" if args.post_process else "GPU batch span"
         measurements = []
         extent = None
         for path, samples in zip(args.trace, results):
-            selected = [samples[tick] for tick in sorted(common)]
+            selected = [samples[tick].span for tick in matched]
             detail = ""
             if args.post_process:
                 modes = {(row.shader, row.width, row.height) for row in selected}

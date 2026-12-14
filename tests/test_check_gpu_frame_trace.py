@@ -1,4 +1,4 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import sys
@@ -63,7 +63,7 @@ class GpuFrameTraceTests(unittest.TestCase):
             post_process_spans(trace.replace("end=5", "end=25"))
 
     def test_paired_deltas_subtract_spans_at_the_same_ticks(self):
-        def write_trace(path, samples, shader):
+        def write_trace(path, samples, shader, *, generations=None):
             trace = ["[gpu batches] timestamp_bits=64 period_ns=1000000"]
             for fence, (tick, ms) in enumerate(samples, 1):
                 begin = 20 * fence
@@ -71,9 +71,10 @@ class GpuFrameTraceTests(unittest.TestCase):
                              "uploads=0 frame_end=1 present=1")
                 trace.append(f"[gpu post-process] fence={fence} shader={shader} size=756x324 "
                              f"begin={begin} end={begin + 1}")
+                generation = f" generation={generations[fence - 1]}" if generations is not None else ""
                 trace.append(f"[reflex host] id={fence} xfb={fence} fence={fence} guest_tick={tick} "
                              "poll=1 poll_tick=9 poll_us=4 copy_us=6 queue_us=8 submit=9/10 result=0 "
-                             "present=13/14 result=0")
+                             f"present=13/14 result=0{generation}")
             path.write_text("\n".join(trace), encoding="utf-8")
 
         with TemporaryDirectory() as work, redirect_stdout(StringIO()) as output:
@@ -88,6 +89,24 @@ class GpuFrameTraceTests(unittest.TestCase):
                   "--paired-deltas"])
             self.assertIn("GPU post-process draw fxaa 756x324 median 1.000 ms", output.getvalue())
             self.assertIn("paired GPU post-process draw delta median 0.000 ms", output.getvalue())
+
+            # The present after the load has no matching tick, but the final sample
+            # also belongs to that new playback segment.
+            write_trace(trial, [(10, 4), (20, 10), (25, 2), (30, 18)], "fxaa", generations=[0, 0, 1, 1])
+            for flags in ([], ["--post-process"]):
+                with self.subTest(flags=flags):
+                    with self.assertRaises(SystemExit) as failure, redirect_stderr(StringIO()) as error:
+                        main([str(control), str(trial), "--guest-ticks", "10", "30", "--paired-deltas", *flags])
+                    self.assertEqual(failure.exception.code, 2)
+                    self.assertIn("crosses a save-state load or guest clock reset", error.getvalue())
+            with redirect_stdout(StringIO()) as after_filter:
+                main([str(control), str(trial), "--guest-ticks", "10", "20", "--paired-deltas"])
+            self.assertIn("2 matched successful present ticks", after_filter.getvalue())
+
+            write_trace(trial, [(10, 4), (25, 10), (20, 2), (30, 18)], "fxaa")
+            with self.assertRaises(SystemExit), redirect_stderr(StringIO()) as error:
+                main([str(control), str(trial), "--guest-ticks", "10", "30"])
+            self.assertIn("crosses a save-state load or guest clock reset", error.getvalue())
 
 
 if __name__ == "__main__":

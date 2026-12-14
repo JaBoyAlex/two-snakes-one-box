@@ -3594,6 +3594,19 @@ Six cold-profile runs tested both checkpoints on the same i5-11400 and RTX 3060 
 
 Game speed in the table is the elapsed guest tick rate over the host sampling interval. All six runs had nonzero Windows loopback audio with zero discontinuities and invalid timestamps. The Tower A OpenGL run had two valid gaps over 2 ms. These tests compare the three renderer paths on the current driver with restricted CPU access. Testing on a physical older system remains open.
 
+### Speed readings after a save-state load
+
+Restoring a state now clears the runtime's speed sample history when it resets the guest throttle timeline. This keeps the next displayed speed calculation within one timeline and leaves the frame counters and gameplay clock intact. The rebuilt Windows runtime at `56dc851` replayed both a forward checkpoint load from boot and a rewind of about two guest seconds in each checkpoint.
+
+| Checkpoint | Peak reading after forward load, previous → fixed | Lowest reading after rewind, previous → fixed |
+| --- | ---: | ---: |
+| Disc 1 Ocelot, 1× Direct3D 11 | 508.35× → 1.05× | −1.21× → 0× while the new sample window fills |
+| Disc 2 Tower A, 3× OpenGL | 480.01× → 1.01× | −1.25× → 0× while the new sample window fills |
+
+The corrected medians were 1.013× and 1.000×. All four runs continued drawing after both restores and exited normally at the original 486 MHz guest clock with zero ordinary interpreter fallback.
+
+The private Windows ZIP for `56dc851` matched all 10,397 indexed files and its source companion matched all 275 allowlisted project files. Using a copied profile and previously prepared disc cache, the staged Play command drew 125 new framebuffers in the centered Vulkan window and 129 in monitor-sized borderless fullscreen. Both used the original guest clock and exited normally with zero ordinary interpreter fallback. The managed install, update and repair results above cover `5404ad4`.
+
 ### Direct3D 11 rasterizer state comparison
 
 A private trial skipped duplicate viewport and scissor calls. A Windows fixture compared the cached calls with direct driver calls at feature levels 10.0 and 11.0 and matched the resulting rasterizer state through repeated binds, state changes and a fresh device context state. Instrumented Ocelot replays skipped roughly 32,000–35,000 calls. The relative timing result changed direction when the run order reversed. In both uninstrumented pairs on two available i5-11400 cores, the trial sustained 94.90–95.39% of original game speed over the matched Ocelot interval, versus 98.55–100.29% for the shipped runner. Both pairs matched over 14 seconds of aligned DSP audio byte for byte. All replays used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback. The runtime retains the existing rasterizer state path.
