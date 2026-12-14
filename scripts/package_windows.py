@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+ENTRY_POINT_TIMEOUT_SECONDS = 60
 VC_FILES = ['msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll']
 PRIVATE_DIRECTORIES = {'.local', 'recompdata', 'statesaves'}
 PRIVATE_RUNTIME_DIRECTORIES = PRIVATE_DIRECTORIES | {'cache', 'dump', 'generated', 'logs', 'saves', 'user'}
@@ -163,18 +164,19 @@ def generate_d3d_shader_seed(runtime):
 
 def check_entry_point(executable):
     path = str(executable)
-    command = [path, '--help']
-    if os.name != 'nt' or len(path.encode('utf-16-le', 'surrogatepass')) // 2 < 260:
-        subprocess.run(command, check=True)
-        return
-    if path.startswith(('\\\\?\\', '\\\\.\\')):
-        application = path
-    elif path.startswith('\\\\'):
-        application = '\\\\?\\UNC\\' + path[2:]
-    else:
-        application = '\\\\?\\' + path
-    # CreateProcessW needs a separate application name for an overlong argv[0].
-    subprocess.run(command, executable=application, check=True)
+    options = {}
+    if os.name == 'nt' and len(path.encode('utf-16-le', 'surrogatepass')) // 2 >= 260:
+        # CreateProcessW needs a separate application name for an overlong argv[0].
+        if path.startswith(('\\\\?\\', '\\\\.\\')):
+            options['executable'] = path
+        elif path.startswith('\\\\'):
+            options['executable'] = '\\\\?\\UNC\\' + path[2:]
+        else:
+            options['executable'] = '\\\\?\\' + path
+    try:
+        subprocess.run([path, '--help'], check=True, timeout=ENTRY_POINT_TIMEOUT_SECONDS, **options)
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit(f'Package entry point {path} --help timed out after {error.timeout} seconds.') from error
 
 
 def main():

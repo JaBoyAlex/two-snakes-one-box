@@ -41,12 +41,19 @@ class PackageWindowsTests(unittest.TestCase):
         device = '\\\\?\\' + local
         with patch.object(package_windows.os, 'name', 'nt'), patch('package_windows.subprocess.run') as run:
             package_windows.check_entry_point(short)
-            run.assert_called_once_with([str(short), '--help'], check=True)
+            run.assert_called_once_with([str(short), '--help'], check=True, timeout=60)
             for path, application in ((local, device), (network, '\\\\?\\UNC\\' + network[2:]), (device, device)):
                 with self.subTest(path=path):
                     run.reset_mock()
                     package_windows.check_entry_point(path)
-                    run.assert_called_once_with([path, '--help'], executable=application, check=True)
+                    run.assert_called_once_with([path, '--help'], executable=application, check=True, timeout=60)
+
+    def test_entry_point_timeout_identifies_the_stalled_executable(self):
+        runner = Path('runtime/moderngekko-run.exe')
+        command = [str(runner), '--help']
+        with patch('package_windows.subprocess.run', side_effect=subprocess.TimeoutExpired(command, 60)):
+            with self.assertRaisesRegex(SystemExit, r'moderngekko-run\.exe --help timed out after 60 seconds'):
+                package_windows.check_entry_point(runner)
 
     def test_setup_tools_keep_windows_compiler_and_notices(self):
         keep = {
