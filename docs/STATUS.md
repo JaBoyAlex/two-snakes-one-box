@@ -2094,6 +2094,17 @@ A repeat through the integrated Windows Play path at 21:9 captured all 16 matchi
 
 The 2× native and FXAA controls captured the same 16 framebuffer IDs and guest ticks at 21:9. They reached 54 and 53 present callbacks, respectively, with no ordinary interpreter fallback or Vulkan validation warnings or errors. The 2× native run recorded one code-verification mismatch and FXAA recorded zero. The five sequences covered 0.2522 guest seconds. Across the 14 post-cut intervals, 4,513 samples in the vehicle crop met the moving threshold and 855,511 met the stationary threshold.
 
+The 16 matched 10-bit presents at each ratio also verify pursuit HUD placement through the cut. The table gives the minimum intersection over union against the corresponding 2× native backbuffer across the 16 frames. The life mask requires green and blue each to exceed red by more than 15 levels. The alert mask requires red of at least 70 and red minus green and blue of at least 25 and 20, respectively. The masks use 8-bit RGB values from the captured images.
+
+| Mode | Life fill at 21:9 | Life fill at 32:9 | Alert at 21:9 | Alert at 32:9 |
+| --- | ---: | ---: | ---: | ---: |
+| FXAA | 91.40% | 89.44% | 90.51% | 89.70% |
+| FSR 3.1 | 100.00% | 99.22% | 98.98% | 99.92% |
+| DLSS Super Resolution | 100.00% | 99.22% | 98.98% | 99.92% |
+| DLAA | 98.10% | 96.23% | 95.11% | 95.25% |
+
+The temporal alert masks kept the 2× native bounds at each ratio throughout the sequence. The life masks stayed within one pixel of the reference bounds. FXAA expanded the sampled life-fill edge by up to three pixels. This check covers the cyan fill and red alert artwork in the archived RTX 3060 Ti pursuit captures.
+
 | 21:9 mode | Mean absolute difference from 2× native in 8-bit RGB levels | Moving samples closer to preceding 2× native frame | Stationary samples that changed by six RGB levels or more |
 | --- | ---: | ---: | ---: |
 | FXAA | 0.734 | 10.64% | 0.889% |
