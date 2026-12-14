@@ -270,6 +270,7 @@ def main():
             'recompcore-d3d-pipeline-binding.patch',
             'recompcore-d3d-game-constant-recovery.patch',
             'recompcore-d3d-utility-constant-recovery.patch',
+            'recompcore-d3d-constant-buffer-resize.patch',
             'recompcore-efb-readback-recovery.patch',
             'recompcore-xfb-overlapping-copy-hashes.patch',
             'recompcore-vulkan-device-api-version.patch',

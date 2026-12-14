@@ -2524,6 +2524,18 @@ The before-and-after table covers 13.29 matched guest seconds across all six sep
 
 In an opposite-order OpenGL repeat over 16.99 matched guest seconds, the reference and updated runners reached 99.54% and 99.43% of original speed, using 1,684 and 1,687 ms of process CPU per guest second, respectively. The DSP recordings matched throughout the 16.99-second aligned overlap. The first OpenGL timing gain varied with run order. The frame-end refresh corrects the verified shader selection issue.
 
+### Direct3D 11 constant-buffer resize recovery
+
+When a utility pass or custom shader needs a larger constant buffer, the renderer keeps the previous allocation and its recorded capacity until the replacement has accepted the new uniforms. A failed allocation or map leaves the old binding valid and lets the next upload retry. The existing small utility uploads still share the game vertex buffer.
+
+A compiled Windows fixture exercised the pinned upload methods with injected allocation and map failures on both paths. The preceding implementation replaced the buffer held by pending state when the new allocation succeeded and the map failed. The updated implementation preserved the buffer and its capacity, then bound the replacement after a successful retry.
+
+Packaged Play replays at 1× Direct3D 11 on the two-core profile matched aligned guest DSP byte for byte for 13.07 seconds in Ocelot and 17.03 seconds in Tower A. All four runs completed native shutdown at 486 MHz with zero ordinary interpreter fallback. Matched game speed moved from 76.00% to 82.22% in Ocelot and from 99.86% to 99.71% in Tower A. Sustained Ocelot speed and validation on physical older hardware remain open.
+
+Two private trials changed the normal upload path on two available i5-11400 cores with an RTX 3060 Ti. Separating the small utility buffer from the game vertex buffer reduced matched Ocelot game speed from 100.39% to 91.06%. In an opposite-order run with upload counters, it fell from 99.95% to 80.56%. A smaller trial kept the shared buffer and only refreshed the game vertex constants. Its two Ocelot pairs moved from 92.50% to 82.97% and from 92.29% to 99.03%. The trials stayed private.
+
+Across the same 13.07 guest seconds in four warmed Ocelot runs of the identical reference executable, game speed ranged from 76.00% to 100.73%. NVIDIA driver threads used 379–617 ms of CPU time per guest second. This run-to-run variation limits what a single comparison can establish about Direct3D 11 performance.
+
 ### Contiguous FIFO memory updates in the private preview
 
 A recorder trial stores each frame's immediate memory updates in reusable buffers and preserves the current packet format. It matched all 59 same-frame packet audits and all 2,760 shared post-return original pictures in the two-renderer comparison. In 23.99 matched guest seconds after the return, offscreen submissions rose from 143.83 to 154.22 per second and original game speed moved from 97.45% to 98.82%. The primary-display capture measured 62.90 picture changes/s at 93.72% game speed after the return. In a second fullscreen replay with capture disabled, the compositor submitted 67.49 pictures/s at 94.66% game speed over 14.08 guest seconds. Sustained monitor-native output and testing on physical older graphics hardware remain open. [Contiguous recorder measurements](PURSUIT-PLAYTEST.md#reusing-frame-buffers-for-immediate-memory-updates)
