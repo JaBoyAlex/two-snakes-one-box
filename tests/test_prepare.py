@@ -452,6 +452,9 @@ class PrepareTests(unittest.TestCase):
         ]})
         args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
                                automation_dir=None, temporal_preview=None)
+        config = data / 'user/config.ini'
+        config.parent.mkdir()
+        config.write_text('backend=OpenGL\n', encoding='ascii')
         with patch.object(twin_snakes, 'run') as run:
             twin_snakes.play(args, data, data, io.StringIO())
             self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-run')

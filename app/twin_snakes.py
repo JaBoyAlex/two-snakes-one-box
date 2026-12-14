@@ -24,7 +24,7 @@ from rel_image import link_rel_image
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_FORMAT = 3
 GRAPHICS_STARTUP_EXIT = 3
-DEFAULT_PLAYER_CONFIG = ('resolution=640x528\nbackend=Vulkan\nshow_fps_in_title=true\n'
+DEFAULT_PLAYER_CONFIG = ('resolution=640x528\nbackend=Auto\nshow_fps_in_title=true\n'
                          'fullscreen=auto\n')
 
 

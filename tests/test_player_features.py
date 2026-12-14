@@ -48,7 +48,7 @@ class DiscordPresenceTests(unittest.TestCase):
             twin_snakes.configure_presence(config, client_id='123456789012345678', enabled=True)
             settings = twin_snakes.read_player_settings(config.read_text(encoding='utf-8'))
             self.assertEqual(settings['resolution'], '640x528')
-            self.assertEqual(settings['backend'], 'Vulkan')
+            self.assertEqual(settings['backend'], 'Auto')
             self.assertEqual(discord_presence.application_id(settings), '123456789012345678')
 
     def test_package_id_supports_opt_in_and_profile_override(self):
