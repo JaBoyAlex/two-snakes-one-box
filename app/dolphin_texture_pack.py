@@ -85,14 +85,14 @@ def resource_pack_root(archive):
     entries = archive.infolist()
     manifests = {tuple(entry.orig_filename.split('/')[:-1]) for entry in entries
                  if entry.orig_filename.rsplit('/', 1)[-1] == 'manifest.json'}
-    if () in manifests:
-        return ()
     if not manifests:
         return None
 
     # A loose pack can carry its own metadata beside an explicit Dolphin
-    # registration. Preserve that layout when scanning for wrapped manifests.
+    # registration, including at the root of an archive or folder.
     registrations = registered_roots(archive, allow_direct_markers=True)
+    if () in manifests and registrations.get(()) not in {GAME_ID, REGION_FREE_ID}:
+        return ()
     candidates = set()
     for root in manifests:
         folded = tuple(part.casefold() for part in root)
