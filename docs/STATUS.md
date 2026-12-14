@@ -2629,4 +2629,6 @@ After repair, the manifest's Play command separately booted Disc 1 on Direct3D 1
 
 The clean Windows account, physical controller reconnect and representative older hardware remain release gates. [Release gates](ROADMAP.md)
 
+GitHub published the same verified Windows ZIP as release candidate `v0.1.0-rc.1`. The release tag identifies the setup fix at `06e5a68`. The matching source companion contains all 262 allowlisted project source files and the pinned build provenance. GitHub's SHA-256 digests matched both archives and both checksum files, and the Windows download returned HTTP 200. RecompLauncher's public catalog still advertised dev.77 when checked after publication. [Windows release candidate](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-rc.1)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
