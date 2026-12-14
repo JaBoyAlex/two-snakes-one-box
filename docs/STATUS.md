@@ -3730,6 +3730,32 @@ Play from the same managed installation triggered the in-story Disc 2 mount from
 
 GitHub lists `v0.1.0-rc.1` publicly as a prerelease with its Windows archive, source companion, and checksums. RecompLauncher beta 68 prefers the most recent regular release for fresh installs and updates from regular releases. GitHub still reports dev.77 as the latest regular release. [GitHub release candidate](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-rc.1)
 
+The RecompLauncher release feed now includes RC 1 and its Windows ZIP. Its beta 68 Updates tab offers explicit version selection after installation. The GitHub README describes how to select RC 1 there and links to the standalone archive. [RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box)
+
+### Integrated Windows candidate after the player-feature merge
+
+The private `f39b40a` archive matched 10,397 Windows file hashes. Its source companion matched all 275 allowlisted files and records 40 pinned checkout revisions. RecompLauncher beta 68 installed the archive in 53.34 seconds and updated a dev.77 installation in 103.61 seconds. The update kept the prepared record, settings and two card saves. With a system-only `PATH`, Easy Setup built the shared native module from both discs in 199.50 seconds. Repeat setup took 3.00 seconds. Setup repaired a deliberately damaged Disc 2 cache in 7.53 seconds with the module, settings, and fixture save preserved. The generated module's executable section matched the `f30b951` module byte for byte.
+
+After repair, Play drew 130 new framebuffers on Disc 1 with Direct3D 11, 125 on Disc 1 with Vulkan, and 130 on Disc 2 with OpenGL. All three used the original 486 MHz clock and shut down normally with zero ordinary interpreter fallback. The installed Play command also mounted Disc 2 from the story door, drew 2,420 new framebuffers after the handoff and reached story progress 209. The restarted game loaded the new save on Disc 2 and resumed steering at the same checkpoint. Both card files retained their bytes across the restart.
+
+The installed launcher imported an enclosed Dolphin Resource Pack from both ZIP and folder inputs. It kept the USA texture and excluded the PAL texture. It rejected inputs containing two Resource Packs or a Resource Pack with a separate loose texture folder before writing artwork. The merged source passed 184 tests, the official manifest schema and the publication allowlist.
+
+The installed build also opened and completed the post-Raven Codec conversation on Disc 2 at 3× Direct3D 11, returned to the Warehouse, and accepted steering. It matched the opening, late-dialogue and Warehouse reference samples, preserved the fixture save, and shut down at the original 486 MHz guest clock with zero ordinary interpreter fallback. The active guest DSP capture contained signal in 266 one-second chunks of 269.36 captured seconds. The replay used silent host audio output.
+
+The private-desktop Vulkan tests matched the swapchain to the centered 1,536 × 871 window and to the full 2,560 × 1,440 primary monitor in Borderless fullscreen at 1× internal resolution. Both launches used the installed Play command, preserved settings and the fixture save, and shut down normally at 486 MHz with zero ordinary interpreter fallback. The reported TV configuration remains unverified.
+
+Five 12-second timing samples used the exact managed archive's runner and its locally built module on the i5-11400 with an RTX 3060 Ti. The restricted runs used one logical processor on each of two physical cores. Each replay used separate CPU and video threads and a single loaded checkpoint generation at the original 486 MHz clock.
+
+| Checkpoint and renderer | CPU access and process priority | Game speed | New framebuffers/s | Longest VBlank interval |
+| --- | --- | ---: | ---: | ---: |
+| Ocelot, 1× Direct3D 11 | Two cores, below normal | 95.14% | 57.03 | 66.91 ms |
+| Ocelot, 1× Direct3D 11 | Two cores, normal | 85.86% | 51.38 | 52.10 ms |
+| Ocelot, 1× Vulkan | Two cores, normal | 89.76% | 53.80 | 75.55 ms |
+| Ocelot, 1× Direct3D 11 | All logical processors, normal | 100.12% | 60.02 | 44.30 ms |
+| Tower A, 3× OpenGL | Two cores, below normal | 99.02% | 59.27 | 74.05 ms |
+
+All five runs shut down normally with zero ordinary interpreter fallback. Windows loopback captured nonzero audio with zero discontinuities or invalid timestamps. The unrestricted run recorded one gap over 2 ms. Both backends still slowed below the 97% benchmark threshold in Ocelot with the two-core limit at normal priority. These samples leave slower hardware performance, clean-account RecompLauncher testing and physical controller reconnect on this package open. [Release gates](ROADMAP.md)
+
 ### Direct3D 11 rasterizer state comparison
 
 A private trial skipped duplicate viewport and scissor calls. A Windows fixture compared the cached calls with direct driver calls at feature levels 10.0 and 11.0 and matched the resulting rasterizer state through repeated binds, state changes and a fresh device context state. Instrumented Ocelot replays skipped roughly 32,000–35,000 calls. The relative timing result changed direction when the run order reversed. In both uninstrumented pairs on two available i5-11400 cores, the trial sustained 94.90–95.39% of original game speed over the matched Ocelot interval, versus 98.55–100.29% for the shipped runner. Both pairs matched over 14 seconds of aligned DSP audio byte for byte. All replays used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback. The runtime retains the existing rasterizer state path.
