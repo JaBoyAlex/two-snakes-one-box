@@ -54,12 +54,12 @@ int main()
   DWORD old{};
   Check(VirtualProtect(guarded + page_size, page_size, PAGE_NOACCESS, &old) != 0, "arm guard page");
   std::mt19937 rng(27);
-  std::uint64_t compared = 0;
+  std::uint64_t compared = Compare(nullptr, 14, 1, 0, 6);
   for (unsigned pass = 0; pass < 25000; ++pass)
   {
     const unsigned lanes = 2 + rng() % 7;
     const unsigned offset = rng() % 7;
-    const unsigned available = lanes <= 4 ? lanes * 2 : 16;
+    const unsigned available = lanes * 2;
     const unsigned stride = offset + available + rng() % 11;
     const unsigned count = rng() % 81;
     auto* start = guarded + page_size - (count ? count : 1) * stride;
