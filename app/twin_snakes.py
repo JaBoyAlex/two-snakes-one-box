@@ -789,6 +789,8 @@ def main():
                         help='Open the Windows folder for local textures, mods and game settings')
     action.add_argument('--import-texture-pack', nargs='?', const='', metavar='PATH',
                         help='Import a Dolphin texture folder or ZIP for the selected installation')
+    parser.add_argument('--prompt-family', choices=dolphin_texture_pack.PROMPT_FAMILIES,
+                        help='Install the imported texture pack for one controller prompt family')
     action.add_argument('--import-input-texture-pack', nargs='?', const='', metavar='PATH',
                         help='Import a Dolphin Dynamic Input Textures folder or ZIP for the selected installation')
     action.add_argument('--import-graphics-mod', nargs='?', const='', metavar='PATH',
@@ -807,13 +809,16 @@ def main():
     parser.add_argument('--automation-dir', type=Path)
     parser.add_argument('--gui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.prompt_family and args.import_texture_pack is None:
+        parser.error('--prompt-family requires --import-texture-pack')
     configuring_presence = args.discord_application_id is not None or args.discord_presence is not None
     import_options = (
         (args.import_graphics_mod, 'graphics mod', 'Dolphin graphics mods',
          lambda pack, user: dolphin_graphics_mod.install(pack, user, atomic_json)),
         (args.import_input_texture_pack, 'input texture pack', 'Dolphin texture packs',
          dolphin_input_texture_pack.install),
-        (args.import_texture_pack, 'texture pack', 'Dolphin texture packs', dolphin_texture_pack.install),
+        (args.import_texture_pack, 'texture pack', 'Dolphin texture packs',
+         lambda pack, user: dolphin_texture_pack.install(pack, user, prompt_family=args.prompt_family)),
     )
     content, kind, setting, install_content = next(
         (option for option in import_options if option[0] is not None), import_options[-1])
@@ -861,7 +866,7 @@ def main():
                 for directory in ('Load/Textures/GGSEA4', 'Load/DynamicInputTextures/GGSEA4',
                                   'Load/GraphicMods/GGSEA4', 'GameSettings', 'Mods'):
                     (user / directory).mkdir(parents=True, exist_ok=True)
-                for family in ('xbox', 'playstation', 'nintendo', 'gamecube', 'keyboard'):
+                for family in dolphin_texture_pack.PROMPT_FAMILIES:
                     (user / 'Load/ControllerPrompts' / family / 'GGSEA4').mkdir(parents=True, exist_ok=True)
                 os.startfile(user)
                 return 0

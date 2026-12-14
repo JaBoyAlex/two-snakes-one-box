@@ -13,6 +13,7 @@ from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 GAME_ID = 'GGSEA4'
 REGION_FREE_ID = GAME_ID[:3]
+PROMPT_FAMILIES = ('xbox', 'playstation', 'nintendo', 'gamecube', 'keyboard')
 MANIFEST_LIMIT = 1024 * 1024
 TEXTURE_NAME = re.compile(
     r'tex1_[1-9][0-9]*x[1-9][0-9]*(?:_m)?_(?:[a-f0-9]{16}|\$)'
@@ -259,7 +260,13 @@ def texture_members(archive, *, resource_pack, compressed):
     return combined
 
 
-def install(pack_path, user_directory):
+def install(pack_path, user_directory, *, prompt_family=None):
+    if prompt_family is None:
+        texture_root = user_directory / 'Load/Textures'
+    elif prompt_family in PROMPT_FAMILIES:
+        texture_root = user_directory / 'Load/ControllerPrompts' / prompt_family
+    else:
+        raise TexturePackError(f'Unknown controller prompt family: {prompt_family}')
     try:
         with open_pack(pack_path) as archive:
             resource_pack = any(entry.orig_filename == 'manifest.json' for entry in archive.infolist())
@@ -272,7 +279,6 @@ def install(pack_path, user_directory):
                 identifier = re.sub(r'[<>:"\\|?*\x00-\x1f]', '-', name)
                 compressed = True
             members = texture_members(archive, resource_pack=resource_pack, compressed=compressed)
-            texture_root = user_directory / 'Load/Textures'
             destination = texture_root / f'Dolphin - {identifier.lower()}'
             if destination.exists() or destination.is_symlink():
                 raise TexturePackError(f'This texture pack is already imported at {destination}.')

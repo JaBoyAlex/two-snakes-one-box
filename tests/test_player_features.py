@@ -426,6 +426,23 @@ class DolphinGraphicsModTests(unittest.TestCase):
 
 
 class DolphinTexturePackTests(unittest.TestCase):
+    def test_imports_same_pack_separately_for_each_prompt_family(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder) / 'user'
+            source = Path(folder) / 'pack.zip'
+            entries = {'textures/GGSEA4/tex1_hint.png': b'Artwork'}
+            self.write_pack(source, entries)
+            _, general = dolphin_texture_pack.install(source, user)
+            for family in ('xbox', 'playstation'):
+                with self.subTest(family=family):
+                    _, imported = dolphin_texture_pack.install(source, user, prompt_family=family)
+                    self.assertEqual(imported.parent, user / 'Load/ControllerPrompts' / family)
+                    self.assertEqual((imported / 'tex1_hint.png').read_bytes(), b'Artwork')
+                    self.assertTrue((imported / 'gameids/GGSEA4.txt').is_file())
+            self.assertEqual((general / 'tex1_hint.png').read_bytes(), b'Artwork')
+            with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'Unknown controller'):
+                dolphin_texture_pack.install(source, user, prompt_family='..')
+
     def write_pack(self, path, entries, compressed=False):
         manifest = {'name': 'Texture pack', 'id': 'Texture-Pack', 'version': '2'}
         if compressed:

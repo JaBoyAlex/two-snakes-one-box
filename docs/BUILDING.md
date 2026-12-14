@@ -279,6 +279,8 @@ The USA memory card screens show the active GameCube A binding for **OK** and th
 
 For additional in-game art, place a matching Dolphin-format prompt texture pack in user/Load/ControllerPrompts/playstation/GGSEA4 or the equivalent xbox, nintendo, gamecube or keyboard folder. Enable **Game Settings → Mods → Dolphin texture packs** and restart with the controller connected. The selected pack takes priority over general textures with the same filenames. Use a pack whose labels match your bindings. Existing Dolphin Dynamic Input Textures packs go in user/Load/DynamicInputTextures/GGSEA4. Saving an in-game remap through **F3** refreshes the generated textures while the game is open. [Independently distributed PS5 Controller Prompts pack](https://www.moddb.com/games/metal-gear-solid-the-twin-snakes/addons/ggsea4-ps5)
 
+To import a replacement texture pack for a controller family, run `TwinSnakes.exe --import-texture-pack "C:\Mods\Controller Prompts.zip" --prompt-family playstation`. The same command accepts an extracted folder. Omit the path to pick a ZIP on Windows, and add `--data PATH` to import into a different installation. Enable **Dolphin texture packs** to load the imported artwork when its family is active.
+
 ### Local mods and texture packs
 
 Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnakes.exe --user-content** to create and open the local content folders. Add **--data PATH** for another installation, including one managed by RecompLauncher. All paths in the table start at the installation's user directory.
