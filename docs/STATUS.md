@@ -1229,6 +1229,10 @@ A later import check put a Dolphin Resource Pack inside a download with its own 
 
 The dry-run merge at `34da4ce5` against `84628c8` matched the 275-file publication allowlist. The branch passed 177 tests and the official manifest schema. The two Windows stages reused the rebuilt native binaries and passed the launcher and runner entry-point checks and the packaged manifest schema. They matched all 10,388 standard and 10,394 preview file hashes.
 
+A mixed download containing a Resource Pack and a separate loose `GGSEA4` folder used to import the Resource Pack and silently skip the loose artwork. The previous packaged app reproduced this for four inputs, testing both layouts as ZIPs and extracted folders. The standard and preview `TwinSnakes.exe --import-texture-pack` commands now reject all four before installing any textures. Both also imported the existing community pack with all 5,936,176 bytes of its three PNGs unchanged and a USA registration marker.
+
+The branch passed 183 tests, the RecompLauncher manifest schema and the 275-file publication check. The checked Windows stages matched 10,388 standard and 10,394 preview file hashes. The native binaries and packaged manifests matched the preceding stages.
+
 ### Windows player tools in deep installations
 
 The previous packaging check hit Windows error 206 when starting an executable from a path over 260 UTF-16 units. Supplying the executable separately reached the launcher, which then failed because Windows rejected the same deep directory as Python's working directory. The rebuilt launcher selects a short working directory when needed, and the packager supplies a separate executable path for the staged startup checks. [Windows process creation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
