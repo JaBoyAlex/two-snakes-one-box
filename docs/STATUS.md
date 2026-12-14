@@ -1221,6 +1221,10 @@ A directly selected `GGSEA4` folder with `manifest.json` and nested `UI` texture
 
 The feature branch passed 170 tests, the official manifest check and its 265-file source allowlist. The dry-run merge against `56dc851` passed 175 tests, the official manifest check and a 275-file allowlist. Its pinned renderer accepted 145 base patches and four optional Vulkan overlays. The Windows packages for this checkpoint used the earlier stability revision.
 
+A later import check put a Dolphin Resource Pack inside a download with its own root `manifest.json`. The previous packaged app rejected the ZIP and extracted folder. It also silently imported the root pack from a separate fixture containing both a root pack and an enclosed pack. The updated standard and preview launchers imported the wrapped ZIP and folder through `TwinSnakes.exe --import-texture-pack --prompt-family playstation`, preserving the enclosed manifest ID, original PNG bytes and USA registration. They excluded the PAL texture and rejected the two-pack archive before writing textures.
+
+The dry-run merge at `34da4ce5` against `84628c8` matched the 275-file publication allowlist. The branch passed 177 tests and the official manifest schema. The two Windows stages reused the rebuilt native binaries and passed the launcher and runner entry-point checks and the packaged manifest schema. They matched all 10,388 standard and 10,394 preview file hashes.
+
 ### Windows player tools in deep installations
 
 The previous packaging check hit Windows error 206 when starting an executable from a path over 260 UTF-16 units. Supplying the executable separately reached the launcher, which then failed because Windows rejected the same deep directory as Python's working directory. The rebuilt launcher selects a short working directory when needed, and the packager supplies a separate executable path for the staged startup checks. [Windows process creation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
