@@ -46,14 +46,14 @@ VULKAN_EVENT = re.compile(
 )
 
 
-def report_settings(config):
+def report_settings(config, *, default_backend='vulkan'):
     settings = {}
     for line in config.splitlines():
         key, separator, value = line.partition('=')
         if separator:
             name = key.strip().lower()
             settings['backend' if name == 'graphics_backend' else name] = value.strip().lower()
-    backend = settings.get('backend', 'vulkan')
+    backend = settings.get('backend', default_backend)
     resolution = settings.get('resolution', '')
     return {
         'enabled': settings.get('performance_report') == 'true',

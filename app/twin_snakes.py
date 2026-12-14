@@ -663,7 +663,8 @@ def play(args, runtime, data, log):
     player_settings = read_player_settings(config_text)
     explicit_preview = getattr(args, 'temporal_preview', None)
     preview = explicit_preview
-    backend = player_settings.get('backend', 'Vulkan').lower()
+    default_backend = read_player_settings(DEFAULT_PLAYER_CONFIG)['backend'].lower()
+    backend = player_settings.get('backend', default_backend).lower()
     automatic_graphics = sys.platform == 'win32' and backend == 'auto'
     if preview is None and sys.platform == 'win32':
         requested = player_settings.get('temporal_mode', '').lower()
@@ -744,7 +745,7 @@ def play(args, runtime, data, log):
             log.write('[discord] Rich Presence needs a registered Discord Application ID. '
                       'Set it with --discord-application-id.\n')
             log.flush()
-        settings = performance_report.report_settings(config_text)
+        settings = performance_report.report_settings(config_text, default_backend=default_backend)
         if not settings.pop('enabled'):
             launch(presence_id=presence_id)
             return

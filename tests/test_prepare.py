@@ -846,7 +846,8 @@ class PrepareTests(unittest.TestCase):
         args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
                                automation_dir=None, temporal_preview=None)
         with (patch.object(twin_snakes, 'run') as run,
-              patch.object(twin_snakes.sys, 'platform', 'win32')):
+              patch.object(twin_snakes.sys, 'platform', 'win32'),
+              patch.object(twin_snakes, 'DEFAULT_PLAYER_CONFIG', 'backend=Auto\n')):
             config = data / 'user/config.ini'
             config.parent.mkdir()
             config.write_text('backend=Vulkan\ntemporal_mode=dlss\n', encoding='ascii')
@@ -885,14 +886,17 @@ class PrepareTests(unittest.TestCase):
             native_failure = twin_snakes.SetupError('native execution failed', 25)
             for backend, preview_failure, native_attempts, explicit in (
                 ('Auto', graphics_failure, ['Vulkan', 'D3D'], False),
+                (None, graphics_failure, ['Vulkan', 'D3D'], False),
                 ('Auto', loader_failure, ['Vulkan'], False),
                 ('Vulkan', graphics_failure, [None], False),
                 ('Auto', native_failure, [], False),
                 ('Auto', graphics_failure, [], True),
             ):
                 with self.subTest(backend=backend, failure=preview_failure, explicit=explicit):
-                    config.write_text(f'backend={backend}\ntemporal_mode=fsr\nprompt_style=playstation\n',
-                                      encoding='ascii')
+                    settings = 'temporal_mode=fsr\nprompt_style=playstation\n'
+                    if backend is not None:
+                        settings = f'backend={backend}\n' + settings
+                    config.write_text(settings, encoding='ascii')
                     args.temporal_preview = 'fsr' if explicit else None
                     run.reset_mock()
                     run.side_effect = [preview_failure] + [graphics_failure] * (len(native_attempts) - 1) + [None]
@@ -907,6 +911,7 @@ class PrepareTests(unittest.TestCase):
                     preview_call, *native_calls = run.call_args_list
                     self.assertEqual(preview_call.args[0][0].name, 'moderngekko-fsr-probe')
                     self.assertEqual(len(native_calls), len(native_attempts))
+                    self.assertEqual(config.read_text(encoding='ascii'), settings)
                     for attempt, call in zip(native_attempts, native_calls, strict=True):
                         command = call.args[0]
                         expected = [self.root / 'moderngekko-run', *preview_call.args[0][1:-2]]
