@@ -1116,6 +1116,10 @@ A repeat with texture preloading enabled captured the pause map at the same gues
 
 The 140 source tests, RecompLauncher manifest schema and 259-file publication allowlist passed. The staged Windows package with optional upscaling providers passed all 10,393 file hash checks. The dry-run merge against stability commit `77c6f50` passed all 140 source tests, the manifest schema and application of 131 pinned renderer patches and both Vulkan overlays.
 
+The integrated Windows preview imported the same community ZIP through `TwinSnakes.exe --import-texture-pack` before four RTX 3060 Ti replays. Each used the saved FSR 3.1 setting and captured successfully presented XFB 16,441 at guest tick 38,837,447,848 in the 1,152 × 324, 10-bit Vulkan swapchain. FSR continued to compose the scene with 19 HUD draws. Both runs with replacement textures and preloading enabled matched each other pixel for pixel, as did both texture-disabled controls.
+
+The enabled and disabled pictures differed at 4,428 RGB pixels. The 634 pixels with a difference greater than one level lay within columns 550–608 and rows 96–246, and the largest difference in any channel was nine 8-bit levels. The runs used the original guest clock and finished after 88–97 presents with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Three runs recorded one code-verification mismatch each. The comparison covers one captured gameplay frame with the pack imported in all four profiles.
+
 ### Dolphin texture ZIPs with gameids markers
 
 The bundled launcher imported a loose ZIP whose named pack folder used a Dolphin `gameids/GGSEA4.txt` marker. The previous importer returned code 21 for the same ZIP and wrote no texture files. The new import preserved all 289 replacement bytes, skipped the separate PAL registration and ignored a texture outside the registered pack. A second bundled import accepted a region-free `gameids/GGS.txt` marker at the ZIP root.
