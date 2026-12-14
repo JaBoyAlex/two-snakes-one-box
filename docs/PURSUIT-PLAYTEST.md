@@ -2811,3 +2811,31 @@ The full visible interval averaged 145.40 distinct picture changes/s. Its longes
 The replay submitted all 4,235 originals at their source ticks in order, replayed all 6,071 controller polls and shut down at the original 486 MHz guest clock with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or gaps over 2 ms. The desktop activity guard kept the repeat hidden. While hidden, the repeat retired capture six times and reached 74.85 submissions/s at 98.66% game speed in the same post-return window. This verifies one monitor sample and shows that the throughput is sensitive to run conditions. Repeatable display delivery, full cutscene coverage, variable refresh and representative older hardware remain open.
 
 The full hidden trace recorded 11 pressure retirements after the return. In nine, the speed guard held extra output 31 originals after capture opened. The stream then retired 16 originals later. Measured source speed was 78.37–90.15% through those first 31 originals and 77.84–97.86% during the next 16. The guest regained time after capture stopped. The visible replay and both quiet offscreen comparisons recorded zero pressure retirements. The hidden comparison confirms that a slowdown persisted through the probe. The capture and replay costs during the restart still need to be isolated.
+
+#### Comparing logical CPU access at 165 Hz
+
+Four hidden Vulkan replays used the updated guest speed guard, two quiet Direct3D 11 pose workers, the same 165.003 Hz schedule, and the original 486 MHz clock. The game, workers, compositor and audio collector shared the first four physical i5-11400 cores. The two profiles allowed either one or both logical processors per core. Windows confirmed each process mask. The comparison repeated in the opposite order.
+
+| Replay order | Game speed | Offscreen submissions/s | Longest submission gap | Capture retirements |
+| --- | ---: | ---: | ---: | ---: |
+| Four logical processors, first | 92.06% | 115.42 | 218.31 ms | 3 |
+| Eight logical processors, second | 98.98% | 150.35 | 19.17 ms | 1 |
+| Eight logical processors, first | 98.32% | 141.31 | 30.50 ms | 2 |
+| Four logical processors, second | 100.34% | 159.10 | 24.53 ms | 0 |
+
+Each sample covered the same 23.99 guest seconds after the cutscene. Across the whole replays, each compositor kept every original at its source tick and both workers drained their final packets. Every replay matched all 6,071 controller polls and shut down normally with zero ordinary interpreter fallback. Windows loopback recorded one valid timestamp gap over 2 ms in the reverse eight-processor run, with zero packet discontinuities and invalid timestamps across all four runs. The steady-state winner changed with run order. These measurements cover the local i5-11400 and leave legacy hardware and on-screen delivery open.
+
+The five longest source intervals in the first four-processor run each covered one NTSC field in guest time, with 110.19–215.53 ms elapsed on the host. Capture was active during all five. The long gaps occurred inside an active stream, away from the first packet. The largest source interval across the other three runs was 38.97 ms. The recorded timestamps localize the stalls without attributing them to a particular thread or driver call.
+
+#### Reducing producer trace volume at 165 Hz
+
+The same private Vulkan producer binary ran two opposite-order comparisons with two pose workers and eight logical processors across four shared physical cores. Quiet mode suppressed per-original pose plans, combat eligibility, field selection and transform details. Source timestamps, room and speed-guard transitions, compositor submissions, controller checks and Windows audio capture remained available.
+
+| Replay order | Original game speed | Offscreen submissions/s | Longest submission gap | Capture retirements |
+| --- | ---: | ---: | ---: | ---: |
+| Traced, first | 99.60% | 158.30 | 30.36 ms | 0 |
+| Quiet, second | 99.25% | 137.34 | 30.40 ms | 2 |
+| Quiet, first | 99.84% | 163.14 | 18.48 ms | 0 |
+| Traced, second | 100.00% | 164.56 | 18.40 ms | 0 |
+
+The table covers 23.99 guest seconds after the return. The producer logs fell from 945–952 kB to 7–13 kB. Every run preserved all originals and 6,071 controller polls, matched the cut and return guest ticks, and shut down with zero ordinary interpreter fallback. Windows process loopback reported zero discontinuities, invalid timestamps or valid gaps over 2 ms in all four samples. Both quiet runs had lower submission rates than their paired controls. The quiet profile remains available for private measurement.
