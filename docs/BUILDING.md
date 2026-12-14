@@ -135,7 +135,7 @@ To compare two or more windowed logs, run `python scripts/check_reflex_trace.py 
 
 Both comparison tools show the driver-confirmed Reflex mode for each measured interval. Add one `--expect-mode` per input, in input order, to require `Off`, `On` or `"On + Boost"`. The check requires successful mode configuration on the swapchain used throughout the matched interval. A window spanning swapchain recreation needs a narrower guest tick range. Capture On and On + Boost after the presentation-pacing gate passes. [Vulkan swapchain latency mode](https://docs.vulkan.org/refpages/latest/refpages/source/vkSetLatencySleepModeNV.html)
 
-Choose a continuous gameplay interval after the checkpoint load. Both Reflex comparison tools reject a range that spans a recorded save-state load or a backward guest clock jump. Earlier traces have no save-state generation and can detect only the backward jump. Single-trace timing summaries omit present spacing across these boundaries.
+Choose a continuous gameplay interval after the checkpoint load. Both Reflex comparison tools reject a range that spans a recorded save-state load or a backward guest clock jump. Earlier traces have no save-state generation and can detect only the backward jump. Present-spacing summaries and comparisons omit intervals across these boundaries and recorded Vulkan swapchain changes.
 
 Use the normal staged runtime for launcher compatibility and packaging checks. Keep the probe captures under `.local`. [Probe measurements](GRAPHICS-INTEGRATION.md#keeping-projection-jitter-out-of-the-original-framebuffer)
 

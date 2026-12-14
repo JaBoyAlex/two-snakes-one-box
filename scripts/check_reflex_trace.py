@@ -74,6 +74,7 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     playback_segment = 0
     swapchain = 0
     reflex_scope = None
+    swapchain_changed = False
     for number, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         if "Validation Error:" in raw or "Validation Warning:" in raw:
             raise ValueError(f"Vulkan validation message on line {number}")
@@ -81,8 +82,12 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
             swapchain += 1
             mode = MODE_RESULT.fullmatch(raw)
             reflex_scope = (swapchain, mode[1]) if mode and int(mode[2]) == 0 else None
+            swapchain_changed = True
         elif raw.startswith("[reflex swapchain]"):
             reflex_scope = None
+            swapchain_changed = True
+        elif raw.startswith("[display] Vulkan client=") and " swapchain=" in raw:
+            swapchain_changed = True
         if raw.startswith(("[reflex driver]", "[reflex driver snapshot]")):
             row = DRIVER.fullmatch(raw)
             if not row:
@@ -152,8 +157,10 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
             if previous_present:
                 if present_begin < previous_present:
                     raise ValueError(f"Host present starts are out of order for frame {frame}")
-                if generation != previous_generation or guest_tick < previous_tick:
+                playback_changed = generation != previous_generation or guest_tick < previous_tick
+                if playback_changed:
                     playback_segment += 1
+                if playback_changed or swapchain_changed:
                     prior_tick = None
                 else:
                     present_spacing = present_begin - previous_present
@@ -165,6 +172,7 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
             previous_present = present_begin
             previous_tick = guest_tick
             previous_generation = generation
+            swapchain_changed = False
         if samples is None and present_sample is None:
             continue
 

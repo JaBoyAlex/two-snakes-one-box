@@ -8,7 +8,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from check_reflex_trace import (
-    HOST_BUTTON_CHANGE, HOST_BUTTON_COPY, HOST_STICK_CHANGE, HOST_STICK_COPY, compare_windowed, validate,
+    HOST_BUTTON_CHANGE, HOST_BUTTON_COPY, HOST_SPACING, HOST_STICK_CHANGE, HOST_STICK_COPY,
+    compare_windowed, validate,
 )
 
 
@@ -240,7 +241,20 @@ class ReflexTraceTests(unittest.TestCase):
                      "[reflex probe] set Off result=0", second]
         with self.assertRaisesRegex(ValueError, "measured interval crosses a swapchain change"):
             self.compare(off, recreated, expected_modes=["Off", "Off"])
-        self.assertIn("Reflex mode unconfirmed", self.compare(off, recreated))
+        output = self.compare(off, recreated)
+        self.assertIn("Reflex mode unconfirmed", output)
+        self.assertIn(f"{HOST_SPACING} (0 of 2 matched ticks", output)
+
+    def test_spacing_starts_again_after_a_swapchain_change_without_driver_markers(self):
+        _, samples = self.assert_trace([
+            host_row(1, (130, 132)),
+            host_row(2, (230, 232)),
+            "[display] Vulkan client=1152x324 surface=1152x324 min=1x1 max=16384x16384 swapchain=1152x324 dpi=96",
+            host_row(3, (830, 835), -1000001004),
+            host_row(4, (900, 906)),
+            host_row(5, (1001, 1006)),
+        ], windowed=True, require_driver=False)
+        self.assertEqual(samples[HOST_SPACING], [100, 101])
 
     def test_comparison_rejects_a_forward_save_state_load_between_shared_ticks(self):
         control = [host_row(1, (130, 132), guest_tick=100),

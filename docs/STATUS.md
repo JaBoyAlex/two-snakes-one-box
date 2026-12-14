@@ -2312,6 +2312,12 @@ All 162 source tests, the RecompLauncher manifest schema and the 265-file public
 
 The staged diagnostic runner logged one adapter UUID through the Windows Play entry point on the RTX 3060 Ti. It matched a direct NVML lookup and the Vulkan driver accepted Off on the swapchain. The replay guard stopped it during startup. It shut down with zero ordinary interpreter fallback steps or Vulkan validation messages, with zero traced presents and zero telemetry samples. The matched Reflex Off gameplay capture still needs an idle hardware window. On and On + Boost still depend on the presentation-pacing gate.
 
+### Present spacing across Vulkan swapchain changes
+
+The Reflex checker now starts a new spacing interval after a recorded swapchain change. It recognizes the Reflex mode and retirement records as well as the Windows Vulkan extent record used by adapters without Reflex. The first successful present after a change establishes the new spacing baseline.
+
+The checker reprocessed two archived RTX 3060 Ti Play captures with 634 and 657 successful presents. It removed one resize interval in each run, measuring 56.238 ms and 48.027 ms. The spacing sample counts changed from 632 to 631 and from 655 to 654. Every other timing phase matched the previous report. A continuous Heliport Reflex Off pair produced an identical report with 155 spacing samples across 156 matched presents. These checks used existing hardware captures. [Reflex trace instructions](BUILDING.md#optional-reflex-trace)
+
 ### Digital button changes in the Reflex trace
 
 The optional Vulkan runner now follows the most recent sampled digital button change from the port-one guest pad read to the original XFB and its first successful present. Held buttons retain the same change ID. A disconnect or state load clears the previous button state, and the first connected poll establishes a new baseline. The trace records the change's poll ID and timestamps. The report compares samples at the same guest frame and button-change ticks.
