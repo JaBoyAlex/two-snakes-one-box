@@ -83,7 +83,7 @@
       ],
       "new": {
         "resolution": "640x528",
-        "backend": "Vulkan",
+        "backend": "Auto",
         "show_fps_in_title": "true",
         "fullscreen": "auto"
       }
@@ -292,7 +292,7 @@
       "group": "Video",
       "help": "Automatic tries Vulkan, Direct3D 11 and OpenGL in that order if graphics cannot start. Choose a specific backend to compare performance or troubleshoot fullscreen. Restart after changing the backend.",
       "defaults": {
-        "backend": "Vulkan"
+        "backend": "Auto"
       },
       "choices": [
         {

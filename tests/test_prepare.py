@@ -282,25 +282,33 @@ class PrepareTests(unittest.TestCase):
         build = self.root / ('nested' * 18) / 'build'
         self.write_extraction(build / 'disc1')
         module_build = build / 'modules' / self.disc.dol_sha256[:16]
+        launcher_temp = build / '.recomplauncher-tmp'
+        launcher_temp.mkdir()
+        local_data = self.root / 'local'
+        user_temp = local_data / 'Temp'
+        user_temp.mkdir(parents=True)
+        launch_env = dict.fromkeys(('TMPDIR', 'TEMP', 'TMP'), str(launcher_temp))
         scratch_builds = []
 
-        def compile_module(command, *_args, **_kwargs):
+        def compile_module(command, *_args, env, **_kwargs):
+            self.assertTrue(all(Path(env[key]).parent == user_temp for key in launch_env))
             if command[1] == '--gamecube':
                 self.assertEqual(command[2], build / 'disc1/sys/main.dol')
-                self.assertFalse(command[-1].is_relative_to(build))
+                self.assertEqual(command[-1].parent, Path(env['TEMP']))
                 (command[-1] / 'generated').mkdir(parents=True)
             elif command[1] == '--build':
                 scratch = command[2]
-                self.assertFalse(scratch.is_relative_to(build))
-                self.assertLess(len(str(scratch)), len(str(module_build)))
+                self.assertEqual(scratch.parent, Path(env['TEMP']))
                 scratch_builds.append(scratch)
                 scratch.mkdir()
                 (scratch / 'gGGSEA4_recomp.dll').write_bytes(b'native module')
                 if len(scratch_builds) == 1:
                     raise twin_snakes.SetupError('Interrupted link', 22)
 
-        args = (None, self.disc, build, self.root, {}, 'cmake', 'cc', None)
-        with patch.object(twin_snakes, 'run', side_effect=compile_module):
+        args = (None, self.disc, build, self.root, launch_env, 'cmake', 'cc', None)
+        with (patch.object(twin_snakes, 'run', side_effect=compile_module),
+              patch.object(tempfile, 'gettempdir', return_value=str(launcher_temp)),
+              patch.dict(os.environ, {'LOCALAPPDATA': str(local_data)})):
             with self.assertRaises(twin_snakes.SetupError):
                 twin_snakes.build_disc(*args)
             self.assertFalse(module_build.exists())
@@ -311,6 +319,8 @@ class PrepareTests(unittest.TestCase):
             self.assertFalse(scratch_builds[1].exists())
             self.assertEqual(twin_snakes.build_disc(*args)[1], module)
             self.assertEqual(len(scratch_builds), 2)
+        self.assertEqual(list(user_temp.iterdir()), [])
+        self.assertEqual(launch_env, dict.fromkeys(('TMPDIR', 'TEMP', 'TMP'), str(launcher_temp)))
 
     def test_rebuild_replaces_empty_module_with_stale_completion_record(self):
         self.write_extraction(self.build / 'disc1')
@@ -446,6 +456,51 @@ class PrepareTests(unittest.TestCase):
                 expected = [command + ['--graphics', backend] for backend in backends] if automatic else [command]
                 self.assertEqual([call.args[0] for call in run.call_args_list], expected)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows runtime paths')
+    def test_play_shortens_deep_runtime_path_for_all_graphics_attempts(self):
+        runtime = self.root / ('installed-' * 14) / ('runtime-' * 14)
+        runtime.mkdir(parents=True)
+        executable = runtime / 'moderngekko-run.exe'
+        executable.write_bytes(b'installed runner')
+        resource = runtime / 'resource.bin'
+        resource.write_bytes(b'adjacent runtime data')
+        self.assertTrue(twin_snakes.windows_long_executable(executable))
+
+        command = [executable, '--game', self.root / 'fixture', '--user-dir', self.root / 'user']
+        attempts = []
+
+        def launch(arguments, _log, **options):
+            path = arguments[0]
+            self.assertNotEqual(path, executable)
+            self.assertFalse(twin_snakes.windows_long_executable(path))
+            self.assertTrue(path.samefile(executable))
+            self.assertTrue((path.parent / resource.name).samefile(resource))
+            self.assertEqual(arguments[1:-2], command[1:])
+            attempts.append((path, arguments[-1]))
+            if len(attempts) == 1:
+                raise twin_snakes.GraphicsStartupError('graphics startup', 25)
+
+        with patch.object(twin_snakes, 'run', side_effect=launch):
+            twin_snakes.run_player(command, io.StringIO(), automatic_graphics=True)
+        self.assertEqual([backend for _, backend in attempts], ['Vulkan', 'D3D'])
+        alias = attempts[0][0]
+        self.assertEqual(attempts[1][0], alias)
+        self.assertFalse(alias.parent.exists())
+        self.assertEqual(executable.read_bytes(), b'installed runner')
+        self.assertEqual(resource.read_bytes(), b'adjacent runtime data')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows runtime paths')
+    def test_play_uses_installed_runner_when_runtime_junction_fails(self):
+        executable = self.root / ('installed-' * 14) / ('runtime-' * 14) / 'moderngekko-run.exe'
+        self.assertTrue(twin_snakes.windows_long_executable(executable))
+        command = [executable, '--game', self.root / 'fixture']
+        log = io.StringIO()
+        with (patch('_winapi.CreateJunction', side_effect=OSError('junction unavailable')),
+              patch.object(twin_snakes, 'run') as run):
+            twin_snakes.run_player(command, log, automatic_graphics=False)
+        run.assert_called_once_with(command, log)
+        self.assertIn('junction unavailable', log.getvalue())
+
     def test_play_uses_opted_in_ranges_only_for_the_verified_boot_module(self):
         self.write_extraction(self.root / 'disc1')
         (self.root / 'disc1.dll').write_bytes(b'linked output')
@@ -515,6 +570,9 @@ class PrepareTests(unittest.TestCase):
         ]})
         args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
                                automation_dir=None, temporal_preview=None)
+        config = data / 'user/config.ini'
+        config.parent.mkdir()
+        config.write_text('backend=OpenGL\n', encoding='ascii')
         with patch.object(twin_snakes, 'run') as run:
             twin_snakes.play(args, data, data, io.StringIO())
             self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-run')

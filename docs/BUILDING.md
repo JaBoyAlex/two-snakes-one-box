@@ -13,19 +13,19 @@ python app/twin_snakes.py --prepare --disc1 'D:\Games\Twin Snakes Disc 1.rvz' --
 python app/twin_snakes.py
 ```
 
-The experimental camera-cut history, refresh grid, game-speed guard and preview shutdown paths have standalone native regression tests. Build and run them from the same Windows developer shell.
+Windows CI runs the native regression tests for camera history, timing, room transitions, preview shutdown and SSE2 vertex-index bounds. Reproduce the suite from the same Windows developer shell with a Debug build so the runtime assertions are active. The tests use synthetic data.
 
 ```powershell
-cmake --build .local/build/launcher --target test_camera_cut_history test_refresh_grid test_guest_speed_guard test_preview_producer_exit
-.local/build/launcher/test_camera_cut_history.exe
-.local/build/launcher/test_refresh_grid.exe
-.local/build/launcher/test_guest_speed_guard.exe
-.local/build/launcher/test_preview_producer_exit.exe
+cmake -S . -B .local/build/native-tests -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build .local/build/native-tests --target native_tests
+ctest --test-dir .local/build/native-tests --output-on-failure
 ```
 
-The SSE2 vertex-index bounds fixture runs from the Windows x64 developer shell. Build it with `cmake --build .local/build/launcher --target test_vertex_index_bounds` and run `.local/build/launcher/test_vertex_index_bounds.exe` to check the grouped scan against a scalar reference.
-
 The builder writes private disc-derived files under the chosen data directory. For a development checkout, use `--data .local/player`. Use `--runtime PATH` to select a staged open-source runtime; the default development location is `.local/runtime`.
+
+On Windows, Easy Setup uses a short temporary workspace when the native build path is too deep for the bundled tools. If RecompLauncher's temporary folder is also too deep, setup compiles in the user's Windows temp folder and copies the verified module into the selected game's data directory.
+
+The packaged disc converter and extractor opt into Windows long-path support for libraries whose cache paths exceed the legacy limit. Those paths require Windows long paths to be enabled. [Windows path requirements](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)
 
 Setup can reuse extracted disc directories across runner updates when the normalized disc hashes and extractor hash match. It checks each cached boot executable and gameplay module before reuse. When the SDK, recompiler, and other build inputs match, a runner update can also reuse the existing native module. Setup verifies its SHA-256 against the link completion record. Changes to the SDK or other build inputs still trigger compilation. Running setup again re-extracts a missing or damaged disc cache from the verified image. An older install with an empty completion record rebuilds once when setup is run again. Save files and settings live under the separate `user` directory.
 
@@ -165,7 +165,9 @@ The two `role: disc` inputs each declare `check.ids` for `GGSEA4`. RecompLaunche
 
 The Windows runtime reads the Direct3D 11 choice from RecompLauncher’s Game Settings. In a standalone development build, `backend = D3D`, `backend = D3D11` and `backend = Direct3D 11` all select the same backend in `user/config.ini`. The first run with a new backend builds its shader cache.
 
-In the Windows package, **Game Settings → Video → Graphics backend → Automatic** starts with Vulkan. If graphics initialization fails before gameplay starts, Play tries Direct3D 11 and then OpenGL in fresh processes. Vulkan is the default, and choosing a specific backend starts only that backend. Standalone package users can set `backend=Auto` in `user/config.ini` and start the game through `TwinSnakes.exe`. The session log records the backend attempts and renderer errors.
+New Windows profiles default to **Automatic** under **Game Settings → Video → Graphics backend**. Play starts with Vulkan. If graphics initialization fails before gameplay starts, Play tries Direct3D 11 and then OpenGL in fresh processes. A saved backend selection is honored, and choosing a specific backend starts only that backend. Standalone package users can select Automatic with `backend=Auto` in `user/config.ini` and start the game through `TwinSnakes.exe`. The session log records the backend attempts and renderer errors.
+
+For deeply nested Windows installations, Play can launch the installed runner through a temporary directory junction. The runtime and its resources stay in the installation folder. Play removes the junction after the runner exits. [Windows directory junctions](https://learn.microsoft.com/en-us/windows/win32/fileio/hard-links-and-junctions)
 
 The Windows package includes generic Direct3D 11 shader seeds. The runtime can use a compatible seed when a local generic cache is absent, empty, or belongs to an incompatible runtime revision. Compatible caches with shader entries are kept.
 
@@ -194,6 +196,8 @@ Use `--windowed Vulkan --compare-backend OGL` to compare Vulkan and OpenGL in bo
 On Windows systems with one processor group, add `--cpu-affinity 0x5` to start each benchmark runner on logical processors 0 and 2, if both are available to the benchmark. Choose the bits for your processor topology. The summary records the mask, and the benchmark restores its own affinity immediately after launching each runner. Use this to compare CPU contention and backend pacing on one machine. Performance on older processors and graphics cards still requires tests on that hardware. [Windows process affinity](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setprocessaffinitymask)
 
 Use `--max-vblank-interval-ms MS` to fail a replay when its longest measured interval between emulated video fields exceeds the chosen limit. The option enables interval logging and checks the measurement after startup or checkpoint warmup. Render gaps are reported separately so a scene that holds an image can still pass the video-field check. Missing VBlank measurements fail the check.
+
+Use `--warmup-seconds 0` with `--max-video-pause` to start watching for stalls at the first running frame or checkpoint acknowledgement. The default waits three seconds before sampling. The time from launch to checkpoint acknowledgement is reported in `checkpoint_ready_seconds`.
 
 On Windows, the source-built runner supports offscreen timing with Vulkan, Direct3D 11, and OpenGL. The `--offscreen OGL` option uses a hidden WGL window for driver rendering. Use `--windowed OGL` when testing desktop presentation, fullscreen, or monitor refresh.
 
@@ -229,7 +233,9 @@ The runtime’s debug automation reports `load_state` as processed after the CPU
 
 `state_load_generation` in local automation status identifies a continuous stretch of game time. When it changes, start a new measurement window even if `guest_ticks` moved forward or stayed the same. The optional player performance report applies this automatically.
 
-For a private high-refresh replay with the compositor's `display.log`, the Windows Graphics Capture sampler's `monitor.csv` and the producer's `source-frames.csv`, run `python scripts/check_display_capture.py DISPLAY_LOG CAPTURE_CSV SOURCE_CSV`. The checker matches captured crops to submissions, reports picture changes over independent capture timestamps and compares supplemental crops with their neighboring originals where both were observed. Keep the input traces in ignored storage.
+For a private high-refresh replay with the compositor's `display.log`, the Windows Graphics Capture sampler's `monitor.csv` and the producer's `source-frames.csv`, run `python scripts/check_display_capture.py DISPLAY_LOG CAPTURE_CSV SOURCE_CSV`. The checker matches captured crops to submissions, reports picture changes over independent capture timestamps and compares supplemental crops with their neighboring originals where both were observed. If the capture has too few markers and the startup trace shows another window over the marker, the checker reports the obstruction. Keep the input traces in ignored storage.
+
+Use `--original-range FIRST END` to measure a cutscene or gameplay interval from the same capture. The zero-based range includes `FIRST` and excludes `END`. The checker verifies the full capture before measuring the selected interval.
 
 Reopen and close `status.txt` on each poll. A Windows reader that holds the file open can delay publication of the next complete snapshot.
 

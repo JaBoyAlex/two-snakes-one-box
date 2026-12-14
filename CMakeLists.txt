@@ -11,22 +11,22 @@ target_compile_features(TwinSnakes PRIVATE cxx_std_17)
 target_compile_definitions(TwinSnakes PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(TwinSnakes PRIVATE shell32)
 
-add_executable(test_camera_cut_history EXCLUDE_FROM_ALL tests/test_camera_cut_history.cpp)
-target_compile_features(test_camera_cut_history PRIVATE cxx_std_17)
-
-add_executable(test_temporal_camera EXCLUDE_FROM_ALL tests/test_temporal_camera.cpp)
-target_compile_features(test_temporal_camera PRIVATE cxx_std_17)
-
-add_executable(test_room_transition EXCLUDE_FROM_ALL tests/test_room_transition.cpp)
-target_compile_features(test_room_transition PRIVATE cxx_std_17)
-add_executable(test_refresh_grid EXCLUDE_FROM_ALL tests/test_refresh_grid.cpp)
-target_compile_features(test_refresh_grid PRIVATE cxx_std_17)
-add_executable(test_guest_speed_guard EXCLUDE_FROM_ALL tests/test_guest_speed_guard.cpp)
-target_compile_features(test_guest_speed_guard PRIVATE cxx_std_17)
-add_executable(test_preview_producer_exit EXCLUDE_FROM_ALL tests/test_preview_producer_exit.cpp)
-target_compile_features(test_preview_producer_exit PRIVATE cxx_std_17)
-add_executable(test_vertex_index_bounds EXCLUDE_FROM_ALL tests/test_vertex_index_bounds.cpp)
-target_compile_features(test_vertex_index_bounds PRIVATE cxx_std_17)
+enable_testing()
+set(native_test_targets
+  test_camera_cut_history
+  test_temporal_camera
+  test_room_transition
+  test_refresh_grid
+  test_guest_speed_guard
+  test_preview_producer_exit
+  test_vertex_index_bounds)
+foreach(test_target IN LISTS native_test_targets)
+  add_executable(${test_target} EXCLUDE_FROM_ALL tests/${test_target}.cpp)
+  target_compile_features(${test_target} PRIVATE cxx_std_17)
+  add_test(NAME ${test_target} COMMAND ${test_target})
+  set_tests_properties(${test_target} PROPERTIES TIMEOUT 60)
+endforeach()
+add_custom_target(native_tests DEPENDS ${native_test_targets})
 target_compile_definitions(test_vertex_index_bounds PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 if(MSVC)

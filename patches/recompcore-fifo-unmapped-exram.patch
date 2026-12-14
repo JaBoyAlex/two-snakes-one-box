@@ -8,22 +8,69 @@ diff --git a/Source/Core/Core/FifoPlayer/FifoRecorder.cpp b/Source/Core/Core/Fif
 -  m_ExRam.resize(memory.GetExRamSize());
 +  // The configured Wii memory size is available even when no EXRAM is mapped.
 +  m_ExRam.resize(memory.GetEXRAM() ? memory.GetExRamSize() : 0);
-
+ 
    std::ranges::fill(m_Ram, 0);
    std::ranges::fill(m_ExRam, 0);
-@@ -355,8 +356,13 @@
-   u8* newData;
-   if (address & 0x10000000)
-   {
+@@ -349,20 +350,19 @@
+ 
+ void FifoRecorder::UseMemory(u32 address, u32 size, MemoryUpdate::Type type, bool dynamicUpdate)
+ {
++  if (size == 0)
++    return;
++
+   auto& memory = m_system.GetMemory();
+-
+-  u8* curData;
+-  u8* newData;
+-  if (address & 0x10000000)
+-  {
 -    curData = &m_ExRam[address & memory.GetExRamMask()];
 -    newData = &memory.GetEXRAM()[address & memory.GetExRamMask()];
-+    auto* exram = memory.GetEXRAM();
-+    if (!exram || m_ExRam.empty())
-+      return;
+-  }
+-  else
+-  {
+-    curData = &m_Ram[address & memory.GetRamMask()];
+-    newData = &memory.GetRAM()[address & memory.GetRamMask()];
+-  }
++  const bool use_exram = (address & 0x10000000) != 0;
++  auto& shadow = use_exram ? m_ExRam : m_Ram;
++  const u8* ram = use_exram ? memory.GetEXRAM() : memory.GetRAM();
++  const u32 offset = address & (use_exram ? memory.GetExRamMask() : memory.GetRamMask());
++  if (!ram || offset >= shadow.size() || size > shadow.size() - offset)
++    return;
 +
-+    const u32 offset = address & memory.GetExRamMask();
-+    curData = m_ExRam.data() + offset;
-+    newData = exram + offset;
-   }
-   else
++  u8* curData = shadow.data() + offset;
++  const u8* newData = ram + offset;
+ 
+   if (!dynamicUpdate && memcmp(curData, newData, size) != 0)
    {
+diff --git a/Source/Core/Core/FifoPlayer/FifoPlayer.cpp b/Source/Core/Core/FifoPlayer/FifoPlayer.cpp
+--- a/Source/Core/Core/FifoPlayer/FifoPlayer.cpp
++++ b/Source/Core/Core/FifoPlayer/FifoPlayer.cpp
+@@ -294,15 +294,18 @@
+ 
+ void FifoPlayer::WriteMemory(const MemoryUpdate& memUpdate)
+ {
++  if (memUpdate.data.empty())
++    return;
++
+   auto& memory = m_system.GetMemory();
+-  u8* mem = nullptr;
+-
+-  if (memUpdate.address & 0x10000000)
+-    mem = &memory.GetEXRAM()[memUpdate.address & memory.GetExRamMask()];
+-  else
+-    mem = &memory.GetRAM()[memUpdate.address & memory.GetRamMask()];
+-
+-  std::ranges::copy(memUpdate.data, mem);
++  const bool use_exram = (memUpdate.address & 0x10000000) != 0;
++  u8* ram = use_exram ? memory.GetEXRAM() : memory.GetRAM();
++  const u32 ram_size = use_exram ? memory.GetExRamSize() : memory.GetRamSize();
++  const u32 offset = memUpdate.address & (use_exram ? memory.GetExRamMask() : memory.GetRamMask());
++  if (!ram || offset >= ram_size || memUpdate.data.size() > ram_size - offset)
++    return;
++
++  std::ranges::copy(memUpdate.data, ram + offset);
+ }
+ 
+ void FifoPlayer::WriteFifo(const u8* data, u32 start, u32 end)

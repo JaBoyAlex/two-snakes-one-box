@@ -1,0 +1,104 @@
+diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFStructs.cpp
+--- a/Source/Core/VideoCommon/XFStructs.cpp
++++ b/Source/Core/VideoCommon/XFStructs.cpp
+@@ -3,7 +3,9 @@
+ 
+ #include "VideoCommon/XFStructs.h"
+ 
++#include <array>
+ #include <bit>
++#include <cstring>
+ 
+ #include "Common/CommonTypes.h"
+ #include "Common/Logging/Log.h"
+@@ -255,57 +257,59 @@
+   }
+ }
+ 
+-// TODO - verify that it is correct. Seems to work, though.
+ void LoadIndexedXF(CPArray array, u32 index, u16 address, u8 size)
+ {
+-  // load stuff from array to address in xf mem
+-
+-  const u32 buf_size = size * sizeof(u32);
+-  u32* currData = reinterpret_cast<u32*>(&xfmem) + address;
+-  u32* newData;
++  const size_t data_size = size * sizeof(u32);
+   auto& system = Core::System::GetInstance();
+   auto& fifo = system.GetFifo();
++  const u8* new_data;
+   if (fifo.UseDeterministicGPUThread())
+   {
+-    newData = static_cast<u32*>(fifo.PopFifoAuxBuffer(buf_size));
++    const auto* snapshot = static_cast<const u8*>(fifo.PopFifoAuxBuffer(1 + data_size));
++    if (!snapshot[0])
++      return;
++    new_data = snapshot + 1;
+   }
+   else
+   {
+-    auto& memory = system.GetMemory();
+-    newData = reinterpret_cast<u32*>(memory.GetPointerForRange(
++    new_data = system.GetMemory().GetPointerForRange(
+         g_main_cp_state.array_bases[array] + g_main_cp_state.array_strides[array] * index,
+-        buf_size));
+-  }
+-
+-  auto& xf_state_manager = system.GetXFStateManager();
+-  bool changed = false;
++        data_size);
++    if (!new_data)
++      return;
++  }
++
++  u32* current_data = reinterpret_cast<u32*>(&xfmem) + address;
+   for (u32 i = 0; i < size; ++i)
+   {
+-    if (currData[i] != Common::swap32(newData[i]))
+-    {
+-      changed = true;
+-      XFMemWritten(xf_state_manager, size, address);
+-      break;
+-    }
+-  }
+-  if (changed)
+-  {
+-    for (u32 i = 0; i < size; ++i)
+-      currData[i] = Common::swap32(newData[i]);
++    if (current_data[i] == Common::swap32(new_data + i * sizeof(u32)))
++      continue;
++
++    XFMemWritten(system.GetXFStateManager(), size, address);
++    for (u32 word = 0; word < size; ++word)
++      current_data[word] = Common::swap32(new_data + word * sizeof(u32));
++    return;
+   }
+ }
+ 
+ void PreprocessIndexedXF(CPArray array, u32 index, u16 address, u8 size)
+ {
+-  const size_t buf_size = size * sizeof(u32);
++  const size_t data_size = size * sizeof(u32);
+ 
+   auto& system = Core::System::GetInstance();
+-  auto& memory = system.GetMemory();
+-  const u8* new_data = memory.GetPointerForRange(
++  const auto* new_data = system.GetMemory().GetPointerForRange(
+       g_preprocess_cp_state.array_bases[array] + g_preprocess_cp_state.array_strides[array] * index,
+-      buf_size);
+-
+-  system.GetFifo().PushFifoAuxBuffer(new_data, buf_size);
++      data_size);
++
++  // A command has at most 16 words. Keep the same record size when its source is unavailable
++  // so the reader consumes the record and leaves the previous transform unchanged.
++  std::array<u8, 1 + 16 * sizeof(u32)> snapshot;
++  snapshot[0] = new_data != nullptr;
++  if (new_data)
++    std::memcpy(snapshot.data() + 1, new_data, data_size);
++  else
++    std::memset(snapshot.data() + 1, 0, data_size);
++  system.GetFifo().PushFifoAuxBuffer(snapshot.data(), 1 + data_size);
+ }
+ 
+ std::pair<std::string, std::string> GetXFRegInfo(u32 address, u32 value)

@@ -36,7 +36,7 @@ def independent_samples(captures):
     return samples
 
 
-def verify_capture(stream, submissions):
+def verify_capture(stream, submissions, *, marker_covered_at_start=False):
     frequency = None
     previous_timestamp = None
     captures = []
@@ -66,11 +66,20 @@ def verify_capture(stream, submissions):
             raise ValueError("capture is missing a picture hash")
         captures.append(Capture(marker, timestamp, row["image_hash"]))
     if len(captures) < 3:
+        if marker_covered_at_start:
+            raise ValueError("fewer than three compositor markers were visible. "
+                             "Another window covered the marker at fullscreen startup.")
         raise ValueError("fewer than three compositor markers were visible in the capture")
     return captures, frequency
 
 
-def analyze(submissions, captures, frequency, source_ticks):
+def analyze(submissions, captures, frequency, source_ticks, original_range=None):
+    if original_range is not None:
+        first, end = original_range
+        if not 0 <= first < end <= len(source_ticks):
+            raise ValueError("original range must be within the source frame sequence")
+        captures = [capture for capture in captures
+                    if first <= submissions[capture.marker - 1].original < end]
     samples = independent_samples(captures)
     if len(samples) < 3:
         raise ValueError("fewer than three independent capture timestamps")
@@ -124,11 +133,18 @@ def main():
     parser.add_argument("display_log", type=Path)
     parser.add_argument("capture_csv", type=Path)
     parser.add_argument("source_csv", type=Path)
+    parser.add_argument("--original-range", nargs=2, type=int, metavar=("FIRST", "END"),
+                        help="Measure a range of original-frame indices, including FIRST and excluding END")
     args = parser.parse_args()
     try:
+        submissions = []
+        marker_visibility = set()
         with args.display_log.open(newline="", encoding="utf-8") as stream:
-            submissions = [Submission(int(row[1]), int(row[2]), int(row[4]))
-                           for row in csv.reader(stream) if row[:1] == ["submit"]]
+            for row in csv.reader(stream):
+                if row[:1] == ["submit"]:
+                    submissions.append(Submission(int(row[1]), int(row[2]), int(row[4])))
+                elif row[:1] == ["marker_window"] and len(row) == 6:
+                    marker_visibility.add(row[4])
         with args.source_csv.open(newline="", encoding="utf-8") as stream:
             source_ticks = [int(row[0]) for row in csv.reader(stream)
                             if len(row) == 2 and row[0].isdigit()]
@@ -136,8 +152,9 @@ def main():
         if originals != list(range(len(source_ticks))):
             raise ValueError("original submissions do not match the source frame sequence")
         with args.capture_csv.open(newline="", encoding="utf-8") as stream:
-            captures, frequency = verify_capture(stream, submissions)
-        result = analyze(submissions, captures, frequency, source_ticks)
+            captures, frequency = verify_capture(stream, submissions,
+                                                 marker_covered_at_start=marker_visibility == {"0"})
+        result = analyze(submissions, captures, frequency, source_ticks, args.original_range)
     except (IndexError, KeyError, OSError, ValueError) as error:
         parser.error(str(error))
 
