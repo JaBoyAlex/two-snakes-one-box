@@ -1505,6 +1505,10 @@ A Heliport checkpoint replay saved **Gamepad defaults** through F3, including bi
 
 The 140 source tests, RecompLauncher manifest schema and 260-file publication allowlist passed. Both Windows packages passed all indexed file hashes. The standard package indexed 10,387 files, and the package with the rebuilt optional Vulkan runtime indexed 10,393. The merge dry-run against stability commit `f721a33` passed 140 source tests and applied all 132 pinned renderer patches and both Vulkan overlays.
 
+### Physical 8BitDo with automatic Xbox prompts
+
+Windows enumerated the connected 8BitDo Ultimate 2C as an Xbox 360 Controller for Windows, with one active XInput slot. Packaged Windows Play started with a fresh controller configuration and Automatic icons. The game assigned `SDL/0/XInput Controller #1` to port 1 and generated all four Xbox face-button PNGs, along with the Xbox Codec, pause-map and memory-card hints. F3 paused the game and showed the detected device and its A button for GameCube A. Closing Controls resumed play. The software Vulkan replay reached 27 presents and 443,104 native dispatches at the original guest clock, with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one code-verification mismatch.
+
 ### Device changes in the Controls dialog
 
 The previous Windows Controls dialog kept its Xbox device list when a virtual DualSense connected. Pressing **Refresh** made the DualSense appear. The rebuilt dialog updates automatically, marks the selected controller as disconnected while preserving its binding, and disables assignment and detection until that controller returns. An Xbox A-to-B edit survived disconnect and reconnect. Selecting the DualSense showed Cross and Circle labels, and a saved A-to-Circle mapping reopened correctly. The Windows test used SDL virtual gamepads and verified that the imported Dolphin profile and saved port 2 bindings were preserved.
@@ -2030,6 +2034,21 @@ An offline check paired the three successive post-cut presents with the same RTX
 | DLAA | 13.67% | 16.43% | 12.01% |
 
 All three temporal modes had a higher share than FXAA at both aspect ratios with thresholds of 16, 24 and 32 levels. The 32:9 forced-reset controls had a lower share than their corresponding history-enabled captures at all three thresholds. Each provider logged identical jitter offsets in both runs at all five captured ticks. The samples cover three intervals of about 16.5–16.7 guest milliseconds. They measure color similarity to the preceding picture in one crop after one cut. Longer playback and visual review are still needed to judge perceptual ghosting.
+
+#### Extended pursuit capture on the integrated Windows package
+
+Five 32:9 replays on the RTX 3060 Ti captured 16 identical guest ticks and framebuffer IDs from successful 1,152 × 324, 10-bit Vulkan presents. Windows Play selected FSR, DLSS Super Resolution and DLAA through their saved settings. The FXAA and 2× native controls used the same capture-enabled renderer with temporal processing disabled. All three providers reset at the first capture and at the camera cut, then used history for the next 14 frames. Each temporal sample replayed 14–15 HUD draws. The cyan life-fill region stayed at columns 16–87 with FSR and DLSS, and 15–87 with DLAA.
+
+The sequence covered 0.2522 guest seconds. The crop around the pursuit vehicles contained 4,312 samples that changed by at least 24 levels in one RGB channel across the 14 post-cut intervals in the 2× native reference.
+
+| Mode | Mean absolute difference from 2× native in 8-bit RGB levels | Samples closer to preceding 2× native frame |
+| --- | ---: | ---: |
+| FXAA | 0.923 | 15.68% |
+| FSR 3.1 | 1.813 | 42.95% |
+| DLSS Super Resolution | 1.257 | 23.40% |
+| DLAA | 1.432 | 28.50% |
+
+This crop comparison measures similarity to the preceding image and covers one camera cut. The replays reached 40–52 presents at the original 486 MHz guest clock and completed with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each temporal run recorded one code-verification mismatch. The two control runs recorded zero.
 
 ## December 12 Ocelot temporal preview
 
