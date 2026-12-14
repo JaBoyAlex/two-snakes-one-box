@@ -2174,6 +2174,12 @@ Three more runs used ordinary packaged Play with the performance report enabled.
 
 All 147 source tests, the RecompLauncher schema and the 262-file publication check passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `900368c` passed 149 source tests and applied 137 pinned renderer patches plus four optional Vulkan overlays.
 
+### Partial profiles with Automatic graphics
+
+Windows Play used the dry-run merged launcher from stability commit `bf490f8` with the previously validated player-feature runners. The profile saved FSR 3.1 and FXAA and inherited its graphics backend. With Vulkan deliberately unavailable, the previous merged launcher stopped with exit 25 after the preview and ordinary Vulkan attempts. The corrected preview package then reached Direct3D 11 through Automatic. The corrected standard package tried ordinary Vulkan and then Direct3D 11. An explicit Vulkan profile reported the startup failure under the same conditions.
+
+Both successful sessions loaded the Windows WARP software rasterizer. View showed FXAA enabled, accepted an Off and On cycle, and saved the enabled state. The preview and standard sessions reached 36 and 38 presents, respectively, at the original 486 MHz guest clock with zero ordinary interpreter fallback steps. Both preserved the profile byte for byte. Their performance reports recorded Automatic as the requested backend and Direct3D 11 as the active backend.
+
 ### Temporal fallback on software Vulkan
 
 A Tower A audit deliberately rejected the third scene after FSR had already dispatched. Vulkan presented the original 512 × 448 framebuffer. Its 917,504 bytes matched the original image retained by the accepted replay at the same guest tick. It still differed from the FSR-disabled reference by six one-level RGB values. The next accepted composite reset history. Delaying FSR admission until that same guest tick matched the original reference across all three samples. Two native-output controls also agreed with each other on a later image that differed from the earlier native repeat by 21 one-level RGB values. Exact parity across repeats remains open.
