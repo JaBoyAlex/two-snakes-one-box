@@ -444,14 +444,84 @@ class DolphinTexturePackTests(unittest.TestCase):
             with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'Unknown controller'):
                 dolphin_texture_pack.install(source, user, prompt_family='..')
 
-    def write_pack(self, path, entries, compressed=False):
+    def write_pack(self, path, entries, compressed=False, *, prefix=''):
         manifest = {'name': 'Texture pack', 'id': 'Texture-Pack', 'version': '2'}
         if compressed:
             manifest['compressed'] = True
         with ZipFile(path, 'w') as archive:
-            archive.writestr('manifest.json', json.dumps(manifest))
+            archive.writestr(prefix + 'manifest.json', json.dumps(manifest))
             for filename, content in entries.items():
-                archive.writestr(filename, content, compress_type=ZIP_DEFLATED if compressed else None)
+                archive.writestr(prefix + filename, content,
+                                 compress_type=ZIP_DEFLATED if compressed else None)
+
+    def test_wrapped_resource_pack_uses_its_manifest_and_region(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            entries = {
+                'textures/GGSEA4/controls/tex1_hint.png': b'USA hint',
+                'textures/GGSPA4/controls/tex1_hint.png': b'PAL hint',
+                'textures/Shared/gameids/all.txt': b'',
+                'textures/Shared/tex1_panel.dds': b'shared panel',
+            }
+            wrapped = root / 'Renamed archive.zip'
+            bare = root / 'Original.zip'
+            self.write_pack(wrapped, entries, compressed=True, prefix='Download/Texture artwork/')
+            self.write_pack(bare, entries, compressed=True)
+            folder_copy = root / 'Unpacked download'
+            with ZipFile(wrapped) as archive:
+                archive.extractall(folder_copy)
+            for index, pack in enumerate((wrapped, folder_copy)):
+                with self.subTest(pack=pack):
+                    user = root / f'user{index}'
+                    name, destination = dolphin_texture_pack.install(pack, user, prompt_family='xbox')
+                    self.assertEqual(name, 'Texture pack')
+                    self.assertEqual(destination.name, 'Dolphin - texture-pack')
+                    self.assertEqual({file.relative_to(destination).as_posix(): file.read_bytes()
+                                      for file in destination.rglob('*') if file.is_file()}, {
+                        'GGSEA4/controls/tex1_hint.png': b'USA hint',
+                        'Shared/tex1_panel.dds': b'shared panel',
+                        'gameids/GGSEA4.txt': b'',
+                    })
+                    with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'already imported'):
+                        dolphin_texture_pack.install(bare, user, prompt_family='xbox')
+
+    def test_rejects_several_wrapped_resource_packs_in_one_archive(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Mixed resource packs.zip'
+            user = Path(folder) / 'user'
+            with ZipFile(source, 'w') as archive:
+                for pack in ('High', 'Low'):
+                    manifest = {'name': pack, 'id': pack, 'version': '1'}
+                    archive.writestr(f'{pack}/manifest.json', json.dumps(manifest))
+                    archive.writestr(f'{pack}/textures/GGSEA4/tex1_hint.png', b'artwork')
+            with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'several Dolphin Resource Packs'):
+                dolphin_texture_pack.install(source, user)
+            self.assertFalse((user / 'Load').exists())
+
+    def test_wrapped_resource_pack_respects_the_compression_flag(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Wrapped textures.zip'
+            user = Path(folder) / 'user'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                manifest = {'name': 'Wrapped textures', 'id': 'wrapped', 'version': '1'}
+                archive.writestr('Pack/manifest.json', json.dumps(manifest))
+                archive.writestr('Pack/textures/GGSEA4/tex1_hint.png', b'artwork')
+            with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'Compressed textures require'):
+                dolphin_texture_pack.install(source, user)
+            self.assertFalse((user / 'Load').exists())
+
+    def test_loose_registration_takes_precedence_over_pack_metadata(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Registered export.zip'
+            user = Path(folder) / 'user'
+            prefix = 'Load/Textures/Registered pack/'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr(prefix + 'manifest.json', '{"tool": "mod manager"}')
+                archive.writestr(prefix + 'gameids/GGSEA4.txt', '')
+                archive.writestr(prefix + 'textures/UI/tex1_hint.png', b'artwork')
+            name, destination = dolphin_texture_pack.install(source, user)
+            self.assertEqual(name, 'Registered export')
+            self.assertEqual((destination / 'textures/UI/tex1_hint.png').read_bytes(), b'artwork')
 
     def test_matches_region_and_leaves_loose_textures_unchanged(self):
         with TemporaryDirectory() as folder:

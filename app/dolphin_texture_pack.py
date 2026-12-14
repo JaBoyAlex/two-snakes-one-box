@@ -15,6 +15,8 @@ GAME_ID = 'GGSEA4'
 REGION_FREE_ID = GAME_ID[:3]
 PROMPT_FAMILIES = ('xbox', 'playstation', 'nintendo', 'gamecube', 'keyboard')
 MANIFEST_LIMIT = 1024 * 1024
+TEXTURE_SUFFIXES = {'.png', '.dds'}
+GAME_DIRECTORY_NAME = re.compile(r'GGS(?:[A-Z0-9]{3})?')
 TEXTURE_NAME = re.compile(
     r'tex1_[1-9][0-9]*x[1-9][0-9]*(?:_m)?_(?:[a-f0-9]{16}|\$)'
     r'(?:_(?:[a-f0-9]{16}|\$))?_[0-9]+(?:_arb)?(?:_mip[0-9]+)?'
@@ -32,7 +34,7 @@ class FolderPack:
         self.root = path.resolve(strict=True)
         self.files = {}
         recognized_folder = (path.name.casefold() in {'textures', 'graphicmods', 'dynamicinputtextures'}
-                             or re.fullmatch(r'GGS(?:[A-Z0-9]{3})?', path.name.upper()))
+                             or GAME_DIRECTORY_NAME.fullmatch(path.name.upper()))
         prefix = (path.name,) if recognized_folder and not (self.root / 'manifest.json').is_file() else ()
 
         def raise_access_error(error):
@@ -79,10 +81,48 @@ def pack_name(path, default):
     return (path.name if path.is_dir() else path.stem).strip(' .') or default
 
 
-def read_manifest(archive):
-    manifests = [entry for entry in archive.infolist() if entry.orig_filename == 'manifest.json']
+def resource_pack_root(archive):
+    entries = archive.infolist()
+    manifests = {tuple(entry.orig_filename.split('/')[:-1]) for entry in entries
+                 if entry.orig_filename.rsplit('/', 1)[-1] == 'manifest.json'}
+    if () in manifests:
+        return ()
+    if not manifests:
+        return None
+
+    # A loose pack can carry its own metadata beside an explicit Dolphin
+    # registration. Preserve that layout when scanning for wrapped manifests.
+    registrations = registered_roots(archive, allow_direct_markers=True)
+    candidates = set()
+    for root in manifests:
+        folded = tuple(part.casefold() for part in root)
+        if (not any(GAME_DIRECTORY_NAME.fullmatch(part.upper()) for part in root)
+                and not any(folded[:depth] in registrations for depth in range(len(root) + 1))):
+            candidates.add(root)
+    textures = [tuple(entry.orig_filename.split('/')) for entry in entries
+                if not entry.is_dir() and Path(entry.orig_filename).suffix.lower() in TEXTURE_SUFFIXES]
+    roots = set()
+    for parts in textures:
+        for index, component in enumerate(parts[:-2]):
+            if component == 'textures' and parts[:index] in candidates:
+                roots.add(parts[:index])
+    if len(roots) > 1:
+        raise TexturePackError('The selected files contain several Dolphin Resource Packs. '
+                               'Import each pack separately.')
+    root = next(iter(roots), None)
+    if root and any(parts[:len(root)] != root and parts[-1].startswith('tex1_') for parts in textures):
+        raise TexturePackError('The selected files contain a Dolphin Resource Pack and separate textures. '
+                               'Import them separately.')
+    return root
+
+
+def read_manifest(archive, resource_root):
+    path = (*resource_root, 'manifest.json')
+    manifest_name = '/'.join(path)
+    manifests = [entry for entry in archive.infolist() if entry.orig_filename == manifest_name]
     if len(manifests) != 1 or manifests[0].file_size > MANIFEST_LIMIT:
         raise TexturePackError('The pack needs one Dolphin Resource Pack manifest.json.')
+    validate_member(manifests[0], path)
     with archive.open(manifests[0]) as stream:
         try:
             manifest = json.load(stream)
@@ -138,7 +178,7 @@ def registered_roots(archive, *, allow_direct_markers=False, parent=()):
 def loose_texture_location(parts, registrations):
     for index in range(len(parts) - 2, -1, -1):
         region = parts[index].upper()
-        if re.fullmatch(r'GGS(?:[A-Z0-9]{3})?', region):
+        if GAME_DIRECTORY_NAME.fullmatch(region):
             if region not in {GAME_ID, REGION_FREE_ID}:
                 return None
             root = tuple(part.casefold() for part in parts[:index])
@@ -185,34 +225,36 @@ def loose_export_root(texture_entries, registrations):
     return next(iter(roots), ())
 
 
-def texture_members(archive, *, resource_pack, compressed):
+def texture_members(archive, *, resource_root, compressed):
     regions = {GAME_ID: {}, REGION_FREE_ID: {}}
     registered = {}
     export_registrations = set()
+    prefix = (*resource_root, 'textures') if resource_root is not None else ()
     registrations = registered_roots(archive, allow_direct_markers=True,
-                                     parent=('textures',) if resource_pack else ())
+                                     parent=tuple(part.casefold() for part in prefix))
     texture_entries = [(entry, entry.orig_filename.split('/')) for entry in archive.infolist()
-                       if not entry.is_dir() and Path(entry.orig_filename).suffix.lower() in {'.png', '.dds'}]
+                       if not entry.is_dir() and Path(entry.orig_filename).suffix.lower() in TEXTURE_SUFFIXES]
     export = ()
-    if not resource_pack:
+    if not prefix:
         texture_entries = [(entry, parts) for entry, parts in texture_entries
                            if parts[-1].startswith('tex1_')]
         export = loose_export_root(texture_entries, registrations)
     # Loose releases can ship just the files that Dolphin users place inside their game folder.
-    flat = not resource_pack and not registrations and all(
+    flat = not prefix and not registrations and all(
         len(parts) == 1 and TEXTURE_NAME.fullmatch(Path(parts[0]).stem)
         for _, parts in texture_entries
     )
     source_root = None
     for entry, parts in texture_entries:
-        if resource_pack:
-            if len(parts) < 3 or parts[0] != 'textures':
+        if prefix:
+            relative_parts = parts[len(prefix):]
+            if tuple(parts[:len(prefix)]) != prefix or len(relative_parts) < 2:
                 continue
-            region = parts[1].upper()
+            region = relative_parts[0].upper()
             if region in regions:
-                files, relative = regions[region], parts[2:]
+                files, relative = regions[region], relative_parts[1:]
             elif registered_texture_location(parts, registrations):
-                files, relative = registered, parts[1:]
+                files, relative = registered, relative_parts
             else:
                 continue
         else:
@@ -269,16 +311,16 @@ def install(pack_path, user_directory, *, prompt_family=None):
         raise TexturePackError(f'Unknown controller prompt family: {prompt_family}')
     try:
         with open_pack(pack_path) as archive:
-            resource_pack = any(entry.orig_filename == 'manifest.json' for entry in archive.infolist())
-            if resource_pack:
-                manifest = read_manifest(archive)
+            resource_root = resource_pack_root(archive)
+            if resource_root is not None:
+                manifest = read_manifest(archive, resource_root)
                 name, identifier = manifest['name'], manifest['id']
                 compressed = manifest.get('compressed', False)
             else:
                 name = pack_name(pack_path, 'Texture pack')
                 identifier = re.sub(r'[<>:"\\|?*\x00-\x1f]', '-', name)
                 compressed = True
-            members = texture_members(archive, resource_pack=resource_pack, compressed=compressed)
+            members = texture_members(archive, resource_root=resource_root, compressed=compressed)
             destination = texture_root / f'Dolphin - {identifier.lower()}'
             if destination.exists() or destination.is_symlink():
                 raise TexturePackError(f'This texture pack is already imported at {destination}.')
