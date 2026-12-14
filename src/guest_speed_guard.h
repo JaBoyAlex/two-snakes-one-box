@@ -45,12 +45,8 @@ public:
 
     const auto wall_without_stall_us = wall_us - m_longest_stall_us;
     StartWindow(source_us, guest_ticks);
-    if (!guest_us)
-    {
-      m_slow_windows = 0;
-      return m_holding;
-    }
 
+    // Repeated samples with no guest progress still count once the host window expires.
     if (m_holding)
     {
       m_holding = guest_us * 100 < wall_us * 98;
