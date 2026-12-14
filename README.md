@@ -19,6 +19,8 @@ You’ll need both **USA revision 0** discs matching `supported-builds.json`. Th
 3. Wait for setup to validate the discs and compile the game locally.
 4. Press **Play** in RecompLauncher or reopen `TwinSnakes.exe`. Keep the data folder to retain your settings and saves.
 
+RecompLauncher beta 68 defaults to dev.77. If dev.77 is already installed, open the game's **Updates** tab and choose **v0.1.0-rc.1**. For a standalone install, use the RC 1 Windows x64 ZIP linked above.
+
 To import an existing local build in RecompLauncher beta 68, open Settings and choose **Bring Your Games**, **Pick a Folder**, **Go Through Them**, then **Add Without Updates**.
 
 ## Approach
