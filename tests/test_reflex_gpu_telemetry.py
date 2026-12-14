@@ -152,6 +152,43 @@ class ReflexGpuTelemetryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "same NVIDIA adapter"):
                 align(runs, 100, 300)
 
+    def test_checks_telemetry_against_the_vulkan_adapter(self):
+        gpu = "GPU-12345678-1234-1234-1234-123456789ABC"
+        identity = "[reflex adapter] uuid=12345678123412341234123456789abc"
+        other = "[reflex adapter] uuid=22345678123412341234123456789abc"
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            control = self.create_run(root, "control", 0, [100, 200, 300], uuid=gpu, mode_lines=[identity])
+            matched = self.create_run(root, "matched", 1000, [100, 200, 300], uuid=gpu,
+                                      mode_lines=[identity, identity])
+            labels = []
+            align([control, matched], 100, 300, require_render_adapter=True, adapter_labels=labels)
+            self.assertEqual(labels, ["render adapter verified"] * 2)
+
+            for tags in ([other], [identity, other]):
+                with self.subTest(tags=tags):
+                    mismatch = self.create_run(root, "mismatch", 1000, [100, 200, 300], uuid=gpu,
+                                               mode_lines=tags)
+                    with self.assertRaisesRegex(ValueError, "does not match the Vulkan render adapter"):
+                        align([control, mismatch], 100, 300)
+
+    def test_legacy_adapter_identity_is_optional_and_labeled(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            runs = [self.create_run(root, "control", 0, [100, 200, 300]),
+                    self.create_run(root, "trial", 1000, [100, 200, 300])]
+            labels = []
+            align(runs, 100, 300, adapter_labels=labels)
+            self.assertEqual(labels, ["render adapter unverified"] * 2)
+            with self.assertRaisesRegex(ValueError, "No Vulkan render adapter UUID"):
+                align(runs, 100, 300, require_render_adapter=True)
+            for uuid in ("broken", "0" * 32):
+                with self.subTest(uuid=uuid):
+                    bad = self.create_run(root, "bad", 0, [100, 200, 300],
+                                          mode_lines=[f"[reflex adapter] uuid={uuid}"])
+                    with self.assertRaisesRegex(ValueError, "Invalid Vulkan render adapter UUID"):
+                        align([bad, runs[1]], 100, 300)
+
     def test_mode_comparison_requires_configuration_success(self):
         with TemporaryDirectory() as work:
             root = Path(work)

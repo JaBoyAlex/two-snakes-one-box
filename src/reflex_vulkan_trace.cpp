@@ -98,6 +98,25 @@ bool SelectDevice(VkInstance instance, VkPhysicalDevice adapter, uint32_t api_ve
   if (!present_id.presentId)
     return false;
 
+  const auto properties_proc = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+      vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties2"));
+  if (properties_proc)
+  {
+    VkPhysicalDeviceIDProperties ids{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+    VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    properties.pNext = &ids;
+    properties_proc(adapter, &properties);
+    constexpr char hex[] = "0123456789abcdef";
+    char uuid[VK_UUID_SIZE * 2 + 1]{};
+    char* digit = uuid;
+    for (const auto byte : ids.deviceUUID)
+    {
+      *digit++ = hex[byte >> 4];
+      *digit++ = hex[byte & 0xf];
+    }
+    std::fprintf(stderr, "[reflex adapter] uuid=%s\n", uuid);
+  }
+
   enabled.emplace_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
   enabled.emplace_back(VK_NV_LOW_LATENCY_2_EXTENSION_NAME);
   std::fprintf(stderr, "[reflex probe] Vulkan low latency revision=%u, scheduling mode=Off\n", revision);

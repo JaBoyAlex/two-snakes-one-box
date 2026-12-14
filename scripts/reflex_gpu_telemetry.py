@@ -21,6 +21,7 @@ from check_reflex_trace import (
 QUERY_FIELDS = ("uuid", "clocks.gr", "clocks.mem", "power.draw", "utilization.gpu")
 METRICS = ("graphics_mhz", "memory_mhz", "power_watts", "utilization_percent")
 CSV_FIELDS = ("query_start_us", "query_end_us", "uuid", *METRICS)
+RENDER_ADAPTER = "[reflex adapter] uuid="
 
 
 @dataclass(frozen=True)
@@ -214,20 +215,44 @@ def read_samples(path):
     return rows
 
 
-def align(runs, first, last, *, expected_modes=None, mode_labels=None):
+def check_render_adapter(trace, recorded_uuid, required):
+    has_probe = False
+    render_uuids = set()
+    with trace.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            if line.startswith("[reflex probe] Vulkan low latency revision="):
+                has_probe = True
+            if line.startswith(RENDER_ADAPTER):
+                uuid = line[len(RENDER_ADAPTER):].rstrip().lower()
+                if not re.fullmatch(r"[0-9a-f]{32}", uuid) or uuid == "0" * 32:
+                    raise ValueError(f"Invalid Vulkan render adapter UUID in {trace}")
+                render_uuids.add(uuid)
+    if not has_probe:
+        raise ValueError(f"Expected a trace from the NVIDIA Vulkan probe in {trace}")
+    if not render_uuids:
+        if required:
+            raise ValueError(f"No Vulkan render adapter UUID in {trace}; capture with the updated probe")
+        return "render adapter unverified"
+    if render_uuids != {recorded_uuid.removeprefix("GPU-").replace("-", "").lower()}:
+        raise ValueError(f"Telemetry GPU does not match the Vulkan render adapter in {trace}; check --gpu")
+    return "render adapter verified"
+
+
+def align(runs, first, last, *, expected_modes=None, mode_labels=None,
+          require_render_adapter=False, adapter_labels=None):
     if not 0 <= first < last:
         raise ValueError("The guest tick range must be increasing")
     expected = mode_expectations(len(runs), expected_modes)
     captured = []
+    adapters = []
     for trace, telemetry in runs:
         trace = Path(trace)
-        with trace.open(encoding="utf-8", errors="replace") as stream:
-            if not any(line.startswith("[reflex probe] Vulkan low latency revision=") for line in stream):
-                raise ValueError(f"Expected a trace from the NVIDIA Vulkan probe in {trace}")
+        recording = read_samples(Path(telemetry))
+        adapters.append(check_render_adapter(trace, recording[0].uuid, require_render_adapter))
         samples = {}
         validate(trace, windowed=True, require_driver=False, present_samples=samples)
         eligible = unique_present_ticks(samples, first, last)
-        captured.append((eligible, read_samples(Path(telemetry))))
+        captured.append((eligible, recording))
     if len({recording[0].uuid for _, recording in captured}) != 1:
         raise ValueError("Use the same NVIDIA adapter for all runs")
     common = set.intersection(*(set(trace) for trace, _ in captured))
@@ -250,15 +275,19 @@ def align(runs, first, last, *, expected_modes=None, mode_labels=None):
         aligned.append(inside)
     if mode_labels is not None:
         mode_labels.extend(modes)
+    if adapter_labels is not None:
+        adapter_labels.extend(adapters)
     return first, last, len(common), aligned
 
 
-def compare(runs, first, last, *, expected_modes=None):
+def compare(runs, first, last, *, expected_modes=None, require_render_adapter=False):
     modes = []
-    first, last, ticks, aligned = align(runs, first, last, expected_modes=expected_modes, mode_labels=modes)
+    adapters = []
+    first, last, ticks, aligned = align(runs, first, last, expected_modes=expected_modes, mode_labels=modes,
+                                        require_render_adapter=require_render_adapter, adapter_labels=adapters)
     print(f"Device-wide telemetry for {ticks:,} matched presents from guest tick {first:,} to {last:,}")
-    for index, ((trace, _), samples, mode) in enumerate(zip(runs, aligned, modes), 1):
-        print(f"Run {index}: {trace} ({len(samples):,} complete GPU queries, {mode})")
+    for index, ((trace, _), samples, mode, adapter) in enumerate(zip(runs, aligned, modes, adapters), 1):
+        print(f"Run {index}: {trace} ({len(samples):,} complete GPU queries, {mode}, {adapter})")
         for key, column in zip(METRICS, zip(*(sample.values for sample in samples))):
             values = [value for value in column if value is not None]
             stats = describe(values) if values else "unavailable"
@@ -278,6 +307,8 @@ def main():
     summary.add_argument("--guest-ticks", nargs=2, type=int, required=True, metavar=("FIRST", "LAST"))
     summary.add_argument("--expect-mode", action="append", choices=REFLEX_MODES,
                          help="require an accepted Reflex mode for each input run")
+    summary.add_argument("--require-render-adapter", action="store_true",
+                         help="require a verified Vulkan GPU UUID in each trace")
     args = parser.parse_args()
     try:
         if args.command == "record":
@@ -285,7 +316,8 @@ def main():
         else:
             if len(args.run) < 2:
                 parser.error("Use --run at least twice to compare runs")
-            compare(args.run, *args.guest_ticks, expected_modes=args.expect_mode)
+            compare(args.run, *args.guest_ticks, expected_modes=args.expect_mode,
+                    require_render_adapter=args.require_render_adapter)
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"NVIDIA GPU query failed: {error.stderr.strip()}\n")
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
