@@ -42,6 +42,13 @@ struct PadState
   std::uint8_t stick_y;
 };
 
+struct ButtonChange
+{
+  Poll poll{};
+  std::uint16_t before{};
+  std::uint16_t after{};
+};
+
 struct StickChange
 {
   Poll poll{};
@@ -54,7 +61,7 @@ struct Original
   Counter guest_tick{};
   Counter copy_us{};
   Poll input{};
-  Poll button_change{};
+  ButtonChange button_change{};
   StickChange stick_change{};
   Counter state_generation{};
 };
@@ -72,7 +79,7 @@ struct Submission
 inline constexpr unsigned capacity = 128;
 inline std::mutex mutex;
 inline Poll latest_poll;
-inline Poll latest_button_change;
+inline ButtonChange latest_button_change;
 inline StickChange latest_stick_change;
 inline std::array<int, 2> latest_stick_direction{};
 inline std::optional<std::uint16_t> latest_buttons;
@@ -117,7 +124,7 @@ inline void RecordPoll(Counter tick, Counter started_us, Counter sampled_us, std
   if (latest_buttons)
   {
     if (pad->buttons != *latest_buttons)
-      latest_button_change = sampled;
+      latest_button_change = {sampled, *latest_buttons, pad->buttons};
     if (direction != latest_stick_direction)
       latest_stick_change = {sampled, direction};
   }
@@ -141,7 +148,8 @@ inline void RecordOriginal(Counter xfb, Counter guest_tick)
   const auto now = NowUs();
   std::lock_guard lock(mutex);
   const auto input = latest_poll.guest_tick <= guest_tick ? latest_poll : Poll{};
-  const auto change = latest_button_change.guest_tick <= guest_tick ? latest_button_change : Poll{};
+  const auto change =
+      latest_button_change.poll.guest_tick <= guest_tick ? latest_button_change : ButtonChange{};
   const auto stick = latest_stick_change.poll.guest_tick <= guest_tick ? latest_stick_change : StickChange{};
   originals[xfb % capacity] = {xfb, guest_tick, now, input, change, stick, state_generation};
 }

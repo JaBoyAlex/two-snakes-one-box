@@ -222,6 +222,24 @@ class ReflexTraceTests(unittest.TestCase):
         trial[-1] = "[reflex input] id=2 poll=2 tick=195 sampled_us=202"
         self.assertIn(f"{HOST_BUTTON_CHANGE} (0 of 2 matched ticks", self.compare(control, trial))
 
+    def test_compare_requires_matching_button_transitions_when_recorded(self):
+        presents = [host_row(1, (130, 132)), host_row(2, (230, 232))]
+        row = "[reflex input] id=2 poll=2 tick=200 sampled_us=202"
+        control = [*presents, f"{row} before=0 after=256"]
+        for transition in ("before=0 after=512", "before=256 after=0", "before=512 after=256", ""):
+            with self.subTest(transition=transition):
+                trial = [*presents, f"{row} {transition}".rstrip()]
+                self.assertIn(f"{HOST_BUTTON_CHANGE} (0 of 2 matched ticks", self.compare(control, trial))
+        self.assertIn(f"{HOST_BUTTON_CHANGE} (1 of 2 matched ticks", self.compare(control, control))
+
+    def test_rejects_invalid_button_transitions(self):
+        presents = [host_row(1, (130, 132)), host_row(2, (230, 232))]
+        row = "[reflex input] id=2 poll=2 tick=200 sampled_us=202"
+        for transition in ("before=256 after=256", "before=0 after=65536"):
+            with self.subTest(transition=transition):
+                with self.assertRaisesRegex(ValueError, "Invalid button transition"):
+                    self.assert_trace([*presents, f"{row} {transition}"], windowed=True, require_driver=False)
+
     def test_mode_comparison_reports_the_driver_accepted_modes(self):
         presents = [host_row(1, (130, 132)), host_row(2, (230, 232))]
         off = ["[reflex probe] set Off result=0", *presents]

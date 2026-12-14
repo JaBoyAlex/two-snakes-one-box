@@ -17,7 +17,10 @@ DRIVER = re.compile(
     r"\[reflex driver( snapshot)?\] id=(\d+) submit=(\d+)/(\d+) present=(\d+)/(\d+) gpu=(\d+)/(\d+)"
     r"(?: input=(\d+) simulation=(\d+)/(\d+) driver=(\d+)/(\d+) os_queue=(\d+)/(\d+))?"
 )
-INPUT = re.compile(r"\[reflex input\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+)")
+INPUT = re.compile(
+    r"\[reflex input\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+)"
+    r"(?: before=(\d+) after=(\d+))?"
+)
 STICK = re.compile(
     r"\[reflex stick\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+) x=(-1|0|1) y=(-1|0|1)"
 )
@@ -45,7 +48,7 @@ class PresentSample:
     present_end_us: int
     playback_segment: int
     durations: dict[str, int] = field(default_factory=dict)
-    button_change_tick: int | None = None
+    button_change: tuple[int] | tuple[int, int, int] | None = None
     stick_change: tuple[int, int, int] | None = None
     reflex_scope: tuple[int, str] | None = None
 
@@ -113,10 +116,13 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
             row = pattern.fullmatch(raw)
             if not row:
                 raise ValueError(f"Invalid input change on line {number}")
-            frame, poll, tick, sampled, *direction = map(int, row.groups())
+            frame, poll, tick, sampled = map(int, row.groups()[:4])
+            state = tuple(int(value) for value in row.groups()[4:] if value is not None)
+            if pattern is INPUT and state and (state[0] == state[1] or max(state) > 0xffff):
+                raise ValueError(f"Invalid button transition on line {number}")
             if frame in rows:
                 raise ValueError(f"Duplicate input change for frame {frame}")
-            rows[frame] = (poll, tick, sampled, tuple(direction))
+            rows[frame] = (poll, tick, sampled, state)
             continue
         if not raw.startswith("[reflex host]"):
             continue
@@ -205,7 +211,7 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     ):
         changes = {}
         presented_changes = set()
-        for frame, (poll, tick, sampled, direction) in sorted(rows.items()):
+        for frame, (poll, tick, sampled, state) in sorted(rows.items()):
             if frame not in host_frames:
                 raise ValueError(f"Input change for frame {frame} has no host match")
             latest_poll, latest_tick, copy_time, present_begin = host_frames[frame]
@@ -215,16 +221,16 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
                 poll_tick, started = polls[poll]
                 if tick != poll_tick or sampled < started:
                     raise ValueError(f"Input change does not match its recorded poll {poll}")
-            if changes.setdefault(poll, (tick, sampled, direction)) != (tick, sampled, direction):
+            if changes.setdefault(poll, (tick, sampled, state)) != (tick, sampled, state):
                 raise ValueError(f"Input change poll {poll} has inconsistent data")
             if frame in successful_presents and poll not in presented_changes:
                 presented_changes.add(poll)
                 present_sample = None if present_samples is None else present_samples[frame]
                 if present_sample is not None:
-                    if direction:
-                        present_sample.stick_change = (tick, *direction)
+                    if rows is stick_rows:
+                        present_sample.stick_change = (tick, *state)
                     else:
-                        present_sample.button_change_tick = tick
+                        present_sample.button_change = (tick, *state)
                 record_duration(samples, present_sample, copy_phase, copy_time - sampled)
                 record_duration(samples, present_sample, present_phase, present_begin - sampled)
 
@@ -280,7 +286,7 @@ def matched_intervals(traces, common_ticks):
     for tick in sorted(common_ticks):
         samples = [trace[tick] for trace in traces]
         same_poll = len({sample.poll_tick for sample in samples}) == 1
-        same_button_change = len({sample.button_change_tick for sample in samples}) == 1
+        same_button_change = len({sample.button_change for sample in samples}) == 1
         same_stick_change = len({sample.stick_change for sample in samples}) == 1
         preceding = samples[0].previous_tick
         same_preceding_frame = (preceding in common_ticks and preceding < tick and
