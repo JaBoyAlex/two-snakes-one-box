@@ -2580,11 +2580,15 @@ A recording-only Vulkan control used the same two-core profile, retained GPU tra
 
 Limiting Direct3D driver threading in the pose worker raised post-return delivery from 80.95 to 110.76 offscreen submissions/s in the first pair and reduced it from 98.51 to 66.29/s in reverse order. All four Vulkan previews kept the original submission order and passed input, audio and shutdown checks. The preview keeps standard worker threading. [Worker threading comparison](PURSUIT-PLAYTEST.md#limiting-direct3d-driver-threading-for-the-pose-worker)
 
+An optional pose worker reads each memory update header together and replaces repeated FIFO timing divisions with a fixed-point estimate and an exact correction. The fixture matched 2,000,280 timing positions and 68,000 header cases. Native paired workers matched 1,400 common full-frame pose hashes, including 476 during the cutscene. Timing runs without the live reference audit remain open. [Packed pose replay verification](PURSUIT-PLAYTEST.md#reducing-pose-packet-header-reads-and-timing-divisions)
+
 ## Windows package rebuild after the deep-path fixes
 
 The staged Windows package at `4e3ec23` rebuilt the launcher, ModernGekko runner, DolRecomp and disc tool. The build verified 40 pinned checkouts and 167 patched files. All 10,394 staged files matched their recorded SHA-256 hashes. The 9,938 bundled CMake, Ninja and LLVM-MinGW files and 34 bundled Python files matched dev.516 byte for byte. The runner generated nine Direct3D 11 shader seed caches on the RTX 3060 Ti, including caches for feature levels 10.0 and 10.1.
 
 The manifest's Easy Setup command extracted both discs and built one shared native module in 184.62 seconds with only Windows system directories on `PATH` and two assigned logical processors. Repeat setup reused the module in 2.75 seconds. The Play command detected a deliberately damaged Disc 2 executable cache in 0.27 seconds. Easy Setup restored its verified bytes in 6.02 seconds and preserved the installed module, settings, fixture save and setup record.
+
+The ZIP assembled from the same staged files matched all 10,394 indexed SHA-256 hashes. RecompLauncher beta 68's installer component selected the exact ZIP from a local test server, installed it and discovered Easy Setup in 47.64 seconds. A managed update from dev.77 verified all 10,394 installed files in 107.81 seconds and preserved the setup record, settings and two copied card saves. These component tests used isolated profiles on the existing Windows account.
 
 The newly generated module's executable sections matched the scanned dev.516 module byte for byte at the same virtual addresses. This comparison carries forward the earlier instruction scan for those sections. Physical older-CPU execution still needs testing.
 
@@ -2601,6 +2605,8 @@ Each sample logged nonzero Windows loopback audio with zero discontinuities, inv
 
 At the Disc 1 story door, the installed Vulkan runner mounted Disc 2 through gameplay and retained the 29,340-byte file table. The replay advanced another 2,415 new framebuffers to Tower A and wrote a 24,640-byte memory-card save. A fresh Disc 2 process loaded that save, returned to story progress 209 and accepted steering input. Both card files remained byte-identical after the restart. Both sessions ran at the original guest clock and shut down normally with native dispatch and zero ordinary interpreter fallback.
 
-These tests used a staged package and isolated profiles on the existing Windows account. Clean-account RecompLauncher installation, settings, update and repair, physical controller reconnect, remaining release-profile checkpoints and older hardware are open. [Release gates](ROADMAP.md)
+The staged Play command restored a Disc 2 checkpoint before the post-Raven story Codec at 3× offscreen Direct3D 11. The call opened, advanced through the dialogue and returned to the Warehouse. The replay selected 8,471 new framebuffers over 145.21 guest seconds between the opening and return samples. Snake accepted steering after dialogue, and the copied save stayed byte-identical. The guest DSP track contained signal in 266 one-second samples of 269.21 captured seconds. Host audio output was disabled. Native shutdown at the original guest clock reported zero ordinary interpreter fallback.
+
+The gameplay and Easy Setup checks used the staged build and isolated profiles on the existing Windows account. Clean-account RecompLauncher installation, settings, update and repair, physical controller reconnect, remaining release-profile checkpoints and older hardware are open. [Release gates](ROADMAP.md)
 
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
