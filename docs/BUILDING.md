@@ -111,6 +111,8 @@ Run `python scripts/check_gpu_frame_trace.py PATH` on the private session log. U
 
 For a matched gameplay comparison, also set `TWIN_SNAKES_REFLEX_TRACE=1` in each run. Run `python scripts/check_gpu_frame_trace.py CONTROL_LOG TRIAL_LOG --guest-ticks FIRST LAST` with the desired guest tick range. The summary joins successful Vulkan presents to the timestamp batches by fence and reports the GPU spans at unique guest ticks shared by all supplied logs.
 
+Keep the shared guest ticks within one uninterrupted replay segment in each run. The checker rejects a comparison that spans a recorded save-state load or a backward guest clock jump, including when the jump occurs between unmatched frames. Older traces without a save-state generation can detect only backward jumps.
+
 Add `--paired-deltas` to measure the change per matched frame. The checker subtracts the first trace's span from each trial at every shared guest tick, then reports the median, 95th percentile and maximum of those differences.
 
 Add `--post-process` with `--guest-ticks` to compare the final Vulkan draws for native scaling and FXAA. The probe brackets the draw with device timestamps and records the shader choice and destination extent. Use ordinary SDR output with stereo, color correction and advanced resampling disabled. The checker compares matching destination extents and excludes presents without a timed draw. These spans estimate the draw and its pipeline waits. [Vulkan timestamp profiling](https://docs.vulkan.org/samples/latest/samples/api/timestamp_queries/README.html)
