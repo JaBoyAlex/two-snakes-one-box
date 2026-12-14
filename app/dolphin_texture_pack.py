@@ -33,9 +33,6 @@ class FolderPack:
     def __init__(self, path):
         self.root = path.resolve(strict=True)
         self.files = {}
-        recognized_folder = (path.name.casefold() in {'textures', 'graphicmods', 'dynamicinputtextures'}
-                             or GAME_DIRECTORY_NAME.fullmatch(path.name.upper()))
-        prefix = (path.name,) if recognized_folder and not (self.root / 'manifest.json').is_file() else ()
 
         def raise_access_error(error):
             raise error
@@ -54,9 +51,29 @@ class FolderPack:
                     continue
                 if not stat.S_ISREG(info.st_mode):
                     raise TexturePackError('The Dolphin pack folder contains a non-regular file.')
-                entry = ZipInfo('/'.join((*prefix, *relative, name)))
+                entry = ZipInfo('/'.join((*relative, name)))
                 entry.file_size = info.st_size
                 self.files[entry] = item
+
+        game_folder = GAME_DIRECTORY_NAME.fullmatch(path.name.upper())
+        export_folder = path.name.casefold() in {'textures', 'graphicmods', 'dynamicinputtextures'}
+        has_manifest = any(entry.orig_filename == 'manifest.json' for entry in self.files)
+        if game_folder and has_manifest:
+            # The directory name supplies the region for loose textures.
+            # A Resource Pack in a directory with that name still uses its manifest.
+            try:
+                read_manifest(self, ())
+            except TexturePackError:
+                has_manifest = False
+            else:
+                has_manifest = any(entry.orig_filename.startswith('textures/') for entry in self.files)
+        if (game_folder or export_folder) and not has_manifest:
+            prefixed = {}
+            for entry, item in self.files.items():
+                member = ZipInfo(f'{path.name}/{entry.orig_filename}')
+                member.file_size = entry.file_size
+                prefixed[member] = item
+            self.files = prefixed
 
     def infolist(self):
         return list(self.files)
