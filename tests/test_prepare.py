@@ -236,25 +236,33 @@ class PrepareTests(unittest.TestCase):
         build = self.root / ('nested' * 18) / 'build'
         self.write_extraction(build / 'disc1')
         module_build = build / 'modules' / self.disc.dol_sha256[:16]
+        launcher_temp = build / '.recomplauncher-tmp'
+        launcher_temp.mkdir()
+        local_data = self.root / 'local'
+        user_temp = local_data / 'Temp'
+        user_temp.mkdir(parents=True)
+        launch_env = dict.fromkeys(('TMPDIR', 'TEMP', 'TMP'), str(launcher_temp))
         scratch_builds = []
 
-        def compile_module(command, *_args, **_kwargs):
+        def compile_module(command, *_args, env, **_kwargs):
+            self.assertTrue(all(Path(env[key]).parent == user_temp for key in launch_env))
             if command[1] == '--gamecube':
                 self.assertEqual(command[2], build / 'disc1/sys/main.dol')
-                self.assertFalse(command[-1].is_relative_to(build))
+                self.assertEqual(command[-1].parent, Path(env['TEMP']))
                 (command[-1] / 'generated').mkdir(parents=True)
             elif command[1] == '--build':
                 scratch = command[2]
-                self.assertFalse(scratch.is_relative_to(build))
-                self.assertLess(len(str(scratch)), len(str(module_build)))
+                self.assertEqual(scratch.parent, Path(env['TEMP']))
                 scratch_builds.append(scratch)
                 scratch.mkdir()
                 (scratch / 'gGGSEA4_recomp.dll').write_bytes(b'native module')
                 if len(scratch_builds) == 1:
                     raise twin_snakes.SetupError('Interrupted link', 22)
 
-        args = (None, self.disc, build, self.root, {}, 'cmake', 'cc', None)
-        with patch.object(twin_snakes, 'run', side_effect=compile_module):
+        args = (None, self.disc, build, self.root, launch_env, 'cmake', 'cc', None)
+        with (patch.object(twin_snakes, 'run', side_effect=compile_module),
+              patch.object(tempfile, 'gettempdir', return_value=str(launcher_temp)),
+              patch.dict(os.environ, {'LOCALAPPDATA': str(local_data)})):
             with self.assertRaises(twin_snakes.SetupError):
                 twin_snakes.build_disc(*args)
             self.assertFalse(module_build.exists())
@@ -265,6 +273,8 @@ class PrepareTests(unittest.TestCase):
             self.assertFalse(scratch_builds[1].exists())
             self.assertEqual(twin_snakes.build_disc(*args)[1], module)
             self.assertEqual(len(scratch_builds), 2)
+        self.assertEqual(list(user_temp.iterdir()), [])
+        self.assertEqual(launch_env, dict.fromkeys(('TMPDIR', 'TEMP', 'TMP'), str(launcher_temp)))
 
     def test_rebuild_replaces_empty_module_with_stale_completion_record(self):
         self.write_extraction(self.build / 'disc1')

@@ -182,8 +182,12 @@ def runtime_failure_reason(log, start):
     return None
 
 
+def windows_path_length(path):
+    return len(str(path).encode('utf-16-le', 'surrogatepass')) // 2
+
+
 def windows_long_executable(executable):
-    return executable.is_absolute() and len(str(executable).encode('utf-16-le', 'surrogatepass')) // 2 >= 260
+    return executable.is_absolute() and windows_path_length(executable) >= 260
 
 
 def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=False,
@@ -390,15 +394,33 @@ def native_module_ready(module, *, allow_legacy=False):
 @contextmanager
 def compilation_workspace(module_build, generated_parent):
     # Reserve room for CMake's nested compiler probe and Ninja's .obj.rsp paths.
-    if os.name != 'nt' or len(str(module_build)) <= 150:
+    if os.name != 'nt':
         yield module_build, generated_parent
         return
-    with tempfile.TemporaryDirectory(prefix='tsb-') as directory:
-        scratch = Path(directory)
-        if len(str(scratch / 'build')) > 150:
-            raise SetupError('The build and temporary folders both have long paths. '
-                             'Shorten the game data path or set TEMP to a shorter folder.', 22)
-        yield scratch / 'build', scratch / 'source'
+    max_build_path = 150
+    configured_temp = Path(tempfile.gettempdir())
+    if all(windows_path_length(path) <= max_build_path
+           for path in (module_build, generated_parent, configured_temp)):
+        yield module_build, generated_parent
+        return
+
+    # RecompLauncher puts TEMP inside the installation during setup. Keep using it
+    # when it fits, and use the user's Windows temp folder for deep libraries.
+    user_temp = user_data_directory().parent / 'Temp'
+    with ExitStack() as cleanup:
+        for root in dict.fromkeys((configured_temp, user_temp)):
+            if windows_path_length(root / 'tsb-xxxxxxxx' / 'source') > max_build_path:
+                continue
+            try:
+                directory = cleanup.enter_context(tempfile.TemporaryDirectory(prefix='tsb-', dir=root))
+            except OSError:
+                continue
+            scratch = Path(directory)
+            yield scratch / 'build', scratch / 'source'
+            return
+
+    raise SetupError('No writable temporary folder with a short enough path is available for the native build. '
+                     'Move the game to a shorter library path or free space in your Windows temp folder.', 22)
 
 
 def build_disc(iso, disc, build, runtime, env, cmake, compiler, log, *, rel_layout=None,
@@ -417,7 +439,11 @@ def build_disc(iso, disc, build, runtime, env, cmake, compiler, log, *, rel_layo
     module.unlink(missing_ok=True)
     with compilation_workspace(module_build, build / 'generated' / disc.dol_sha256[:16]) as (build_dir, source_dir):
         output = build_dir / module.name
-        compile_module(dol, output, source_dir, disc, runtime, env, cmake, compiler, log,
+        build_env = env
+        if build_dir != module_build:
+            scratch = str(build_dir.parent)
+            build_env = {**env, 'TMPDIR': scratch, 'TEMP': scratch, 'TMP': scratch}
+        compile_module(dol, output, source_dir, disc, runtime, build_env, cmake, compiler, log,
                        rel_layout=rel_layout if experimental_rel else None)
         if output != module:
             # The temporary directory and the cache can be on different volumes.
