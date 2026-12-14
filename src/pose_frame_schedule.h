@@ -69,6 +69,7 @@ public:
     const auto advance_us = std::min(m_config.reserve_us / 2, (RefreshUnits + rate - 1) / rate);
     const auto published_us = source_us + m_config.reserve_us;
     const bool discontinuity = restored_clock || (m_started && tick < m_previous_tick);
+    const bool stationary = m_started && !discontinuity && tick == m_previous_tick;
     constexpr std::uint64_t cadence_tolerance_ticks = guest_ticks_per_us * 500;
     const auto gap = m_started && !discontinuity ? tick - m_previous_tick : 0;
     const auto wall_gap_us = m_started && source_us > m_previous_source_us ?
@@ -118,7 +119,8 @@ public:
       m_started = true;
     }
 
-    if (discontinuity)
+    // Supplemental poses require an advancing guest interval.
+    if (discontinuity || stationary)
       flags = PoseFramePlan::ExtraLanes;
     const auto stall_excess_us = late_interval ? wall_gap_us - guest_gap_us : 0;
     if (m_config.protect_guest_speed &&

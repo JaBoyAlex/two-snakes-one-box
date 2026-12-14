@@ -333,6 +333,23 @@ constexpr bool HoldsAnOriginalRepeatedAtTheExpectedCadence()
          !loaded.HoldsRepeatedOriginal() && loaded.Excludes(2);
 }
 
+constexpr bool SuppressesExtraPosesWhenGuestTimeDoesNotAdvance()
+{
+  PoseFrameSchedule schedule({165'000, 40'000, false, false, true});
+  constexpr std::uint64_t field_us = 16'683;
+  constexpr auto field_ticks = field_us * 486;
+  schedule.Plan(0, 0, false);
+  const auto first = schedule.Plan(field_us, field_ticks, false);
+  const auto stationary = schedule.Plan(2 * field_us, field_ticks, false);
+  const auto resumed = schedule.Plan(3 * field_us, 2 * field_ticks, false);
+  return !first.Excludes(2) && stationary.slot > first.slot && !stationary.HoldsRepeatedOriginal() &&
+         stationary.Excludes(1) && stationary.Excludes(2) && !stationary.UsesMidpoint() &&
+         !stationary.UnderPressure() && resumed.slot > stationary.slot &&
+         !resumed.HoldsRepeatedOriginal() && !resumed.Excludes(2);
+}
+
+static_assert(SuppressesExtraPosesWhenGuestTimeDoesNotAdvance());
+
 constexpr bool PreservesLowerCadencesWithOrdinaryRepeatedFields()
 {
   constexpr std::uint64_t field_us = 16'683;

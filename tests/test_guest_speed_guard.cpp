@@ -116,11 +116,32 @@ constexpr bool SlowGuestEntersHoldEvenAtLowImageCadence()
   return true;
 }
 
+constexpr bool StationaryGuestEntersHoldAfterTwoWindows()
+{
+  GuestSpeedGuard guard;
+  guard.Observe(0, 486, false);
+  constexpr std::uint64_t interval_us = 134'000;
+  for (unsigned sample = 1; sample <= 8; ++sample)
+  {
+    if (guard.Observe(sample * interval_us, 486, false) != (sample == 8))
+      return false;
+  }
+
+  for (unsigned sample = 1; sample <= 48; ++sample)
+  {
+    const auto elapsed = sample * 16'667ull;
+    if (guard.Observe(8 * interval_us + elapsed, (elapsed + 1) * 486, false) != (sample < 48))
+      return false;
+  }
+  return true;
+}
+
 static_assert(RecoversAtTheSameGameTimeAcrossCadences(16'667));
 static_assert(RecoversAtTheSameGameTimeAcrossCadences(33'334));
 static_assert(RecoversAtTheSameGameTimeAcrossCadences(66'667));
 static_assert(StationaryWallClockGapDoesNotCountAsSlowdown());
 static_assert(SlowGuestEntersHoldEvenAtLowImageCadence());
+static_assert(StationaryGuestEntersHoldAfterTwoWindows());
 
 constexpr bool LateIntervalsStillCountTowardSustainedHold(std::uint64_t normal_wall_us,
                                                          bool expect_early_reduction)
