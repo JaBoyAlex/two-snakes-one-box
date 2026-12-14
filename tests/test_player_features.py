@@ -1041,6 +1041,52 @@ class DolphinInputTexturePackTests(unittest.TestCase):
             self.assertFalse((destination / 'PAL').exists())
             self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
 
+    def test_ignores_download_metadata_beside_dynamic_input_configuration(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Controls.zip'
+            with ZipFile(source, 'w') as archive:
+                self.write_source(archive, 'GGSEA4', self.configuration())
+                archive.writestr('GGSEA4/manifest.json', '{"name": "Controls", "version": "1"}')
+                archive.writestr('GGSEA4/metadata.json', '{"description": "Controller art"}')
+            extracted = root / 'Controls'
+            with ZipFile(source) as archive:
+                archive.extractall(extracted)
+
+            for index, pack in enumerate((source, extracted)):
+                with self.subTest(pack=pack):
+                    _, destination = dolphin_input_texture_pack.install(pack, root / f'user{index}')
+                    self.assertEqual([item.name for item in destination.glob('*.json')], ['controls.json'])
+                    spec = json.loads((destination / 'controls.json').read_bytes())
+                    self.assertEqual(spec['output_textures'], self.configuration()['output_textures'])
+                    self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+
+    def test_manifest_name_keeps_a_dynamic_input_configuration(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Controls.zip'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('GGSEA4/manifest.json', json.dumps(self.configuration()))
+                archive.writestr('GGSEA4/template.png', self.PNG)
+                archive.writestr('GGSEA4/buttons/X.png', self.PNG)
+
+            _, destination = dolphin_input_texture_pack.install(source, root / 'user')
+            spec = json.loads((destination / 'manifest.json').read_bytes())
+            self.assertEqual(spec['output_textures'], self.configuration()['output_textures'])
+
+    def test_download_metadata_alone_does_not_count_as_a_configuration(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Metadata only.zip'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('GGSEA4/manifest.json', '{"name": "Controls"}')
+                archive.writestr('GGSEA4/template.png', self.PNG)
+
+            user = root / 'user'
+            with self.assertRaisesRegex(dolphin_input_texture_pack.TexturePackError, 'with Dynamic Input Textures JSON'):
+                dolphin_input_texture_pack.install(source, user)
+            self.assertFalse((user / 'Load').exists())
+
     def test_imports_independent_packs_from_one_dolphin_export(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'Controls.zip'
