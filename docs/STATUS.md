@@ -1914,6 +1914,19 @@ The HUD replay drew 14–15 overlays per frame in all three providers. The sampl
 
 The local Windows package checks passed, and the dry-run merge against stability commit `900368c` passed 148 tests. The merged 136-patch renderer and four optional Vulkan overlays reproduced the rebuilt capture sources.
 
+#### Moving details after the pursuit camera cut
+
+An offline check paired the three successive post-cut presents with the same RTX 3060 Ti backbuffers from 2× native rendering. In the 490 × 219 vehicle crop, it selected pixels where the current and preceding native pictures differed by at least 24 levels in one 8-bit RGB channel. That yielded 1,156 pixel samples at 21:9 and 1,199 at 32:9. The table reports the share whose summed RGB difference was smaller against the preceding native picture than against the current picture.
+
+| Mode | 21:9 | 32:9 | 32:9 with history reset each frame |
+| --- | ---: | ---: | ---: |
+| FXAA | 8.74% | 10.76% | |
+| FSR 3.1 | 15.22% | 18.35% | 10.51% |
+| DLSS Super Resolution | 11.76% | 14.93% | 11.01% |
+| DLAA | 13.67% | 16.43% | 12.01% |
+
+All three temporal modes had a higher share than FXAA at both aspect ratios with thresholds of 16, 24 and 32 levels. The 32:9 forced-reset controls had a lower share than their corresponding history-enabled captures at all three thresholds. Each provider logged identical jitter offsets in both runs at all five captured ticks. The samples cover three intervals of about 16.5–16.7 guest milliseconds. They measure color similarity to the preceding picture in one crop after one cut. Longer playback and visual review are still needed to judge perceptual ghosting.
+
 ## December 12 Ocelot temporal preview
 
 The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.
@@ -2310,7 +2323,9 @@ The CLI compared private copies of two archived Heliport captures carrying that 
 
 All 162 source tests, the RecompLauncher manifest schema and the 265-file publication check passed. The standard and optional Windows stages verified 10,388 and 10,394 indexed files. The staged preview matched the rebuilt executable and included the trace tag. A dry-run merge against stability commit `4e3ec23` passed 167 source tests and applied 143 pinned renderer patches plus four optional Vulkan overlays.
 
-The staged diagnostic runner logged one adapter UUID through the Windows Play entry point on the RTX 3060 Ti. It matched a direct NVML lookup and the Vulkan driver accepted Off on the swapchain. The replay guard stopped it during startup. It shut down with zero ordinary interpreter fallback steps or Vulkan validation messages, with zero traced presents and zero telemetry samples. The matched Reflex Off gameplay capture still needs an idle hardware window. On and On + Boost still depend on the presentation-pacing gate.
+The staged diagnostic runner logged one adapter UUID through the Windows Play entry point on the RTX 3060 Ti. It matched a direct NVML lookup and the Vulkan driver accepted Off on the swapchain. The replay guard stopped the first attempt before it presented. Two subsequent packaged Windows Play replays restored Heliport at 21:9 and the original 486 MHz guest clock. Both confirmed Reflex Off and matched the rendering GPU to all six complete NVML queries across 138 shared successful presents. The same comparison rejected a copy of one CSV with a different GPU UUID.
+
+Median host guest-poll-to-present-start time was 25.662 and 26.666 ms across the shared ticks. Median NVML query time was 30.5 and 35.0 µs. The traces had zero NVIDIA timing reports matched to those presents, so the timings measure host calls. Both replays reported one code-verification mismatch and shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. On and On + Boost still depend on the presentation-pacing gate.
 
 ### Present spacing across Vulkan swapchain changes
 
