@@ -1215,6 +1215,12 @@ The previous Windows launcher treated any root `manifest.json` as a Dolphin Reso
 
 The feature branch passed 168 source tests and its 265-file publication check. The dry-run merge against `5404ad4` passed 173 tests and matched its 274-file allowlist. The standard and preview Windows stages passed their schema and entry-point checks and matched all 10,388 and 10,394 indexed files, respectively.
 
+Imported PNGs also reached the Codec through packaged Windows Play on Vulkan. The Xbox, PlayStation and keyboard profiles each produced two byte-identical 583 x 448 captures, and the intended replacement scored 0.946, 0.974 and 0.827 in the corresponding profile. The keyboard profile used the general texture pack. The runs reached 95, 108 and 80 presents with zero ordinary interpreter fallback steps and one code-verification mismatch each. These captures used explicitly selected prompt families. Automatic switching with physical Xbox and PlayStation controllers still needs hardware.
+
+A directly selected `GGSEA4` folder with `manifest.json` and nested `UI` textures exposed the same error without an explicit marker. The previous packaged launcher reproduced the rejection. The updated standard and preview packages imported the folder through `TwinSnakes.exe --import-texture-pack`, preserving the PNG bytes and USA registration. A genuine Resource Pack extracted to a folder named `GGSEA4` also retained its manifest identity and content in both packages. The package stages against stability commit `5404ad4` verified all 10,388 standard and 10,394 preview indexed files.
+
+The feature branch passed 170 tests, the official manifest check and its 265-file source allowlist. The dry-run merge against `56dc851` passed 175 tests, the official manifest check and a 275-file allowlist. Its pinned renderer accepted 145 base patches and four optional Vulkan overlays. The Windows packages for this checkpoint used the earlier stability revision.
+
 ### Windows player tools in deep installations
 
 The previous packaging check hit Windows error 206 when starting an executable from a path over 260 UTF-16 units. Supplying the executable separately reached the launcher, which then failed because Windows rejected the same deep directory as Python's working directory. The rebuilt launcher selects a short working directory when needed, and the packager supplies a separate executable path for the staged startup checks. [Windows process creation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
