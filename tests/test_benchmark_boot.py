@@ -120,6 +120,14 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
         self.assertNotIn('sustained_guest_speed', legacy_metrics)
         self.assertEqual(legacy_metrics['cpu_ms_per_guest_second'], aligned['cpu_ms_per_guest_second'])
 
+        for run_data, generation in zip(runs.values(), (0, 2)):
+            for sample in run_data['samples']:
+                sample['state_load_generation'] = generation
+        self.assertIsNotNone(benchmark_boot.compare_aligned_cpu(runs))
+        runs['candidate']['samples'][1]['state_load_generation'] = 4
+        self.assertIsNone(benchmark_boot.compare_aligned_cpu(runs))
+        runs['candidate']['samples'][1]['state_load_generation'] = 2
+
         runs['candidate']['samples'][1]['throttle_clock_hz'] = 200
         self.assertIsNone(benchmark_boot.compare_aligned_cpu(runs))
         runs['candidate'] = run([(350, 5.0, 100, 200), (450, 5.5, 160, 260)])
@@ -451,7 +459,11 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
             with self.subTest(rate=rate, throttle=throttle, maximum=maximum):
                 self.check_sustained_speed(rate, throttle, maximum, expected)
 
-    def check_sustained_speed(self, rate, throttle, maximum, expected):
+    def test_sustained_speed_check_distinguishes_warmup_load_from_mid_sample_load(self):
+        self.check_sustained_speed(100, 100, None, 'passed', load_at=2.0)
+        self.check_sustained_speed(100, 100, None, 'unavailable', load_at=4.0)
+
+    def check_sustained_speed(self, rate, throttle, maximum, expected, *, load_at=None):
         with TemporaryDirectory() as directory:
             work = Path(directory)
             elapsed = 0.0
@@ -461,9 +473,14 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 elapsed += interval
                 frame = int(elapsed * 60)
                 clock = f'throttle_clock_hz={throttle if throttle is not None else frame}\n'
+                ticks = int(elapsed * rate)
+                if load_at is not None:
+                    loaded = elapsed >= load_at
+                    clock += f'state_load_generation={2 if loaded else 0}\n'
+                    ticks += 10_000 if loaded else 0
                 (work / 'control/status.txt').write_text(
                     f'booted=1\nstate=running\nspeed=1\nframe_count={frame}\n'
-                    f'present_count={frame}\nguest_ticks={int(elapsed * rate)}\n' + clock)
+                    f'present_count={frame}\nguest_ticks={ticks}\n' + clock)
 
             with (patch.object(benchmark_boot.subprocess, 'Popen') as launch,
                   patch.object(benchmark_boot.time, 'monotonic', side_effect=lambda: elapsed),
@@ -485,6 +502,11 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
             self.assertEqual(summary['guest_speed_check'], expected)
             self.assertEqual(summary['completed'], expected == 'passed')
             self.assertEqual(succeeded, expected == 'passed')
+            if load_at is not None:
+                crossed_state_load = expected == 'unavailable'
+                self.assertEqual(summary['state_load_generation_changed'], crossed_state_load)
+                self.assertEqual(summary['state_load_generations'], [0, 2] if crossed_state_load else [2])
+                self.assertEqual('guest_ticks_per_host_second' in summary, not crossed_state_load)
 
     def test_distinguishes_new_frames_from_duplicate_presents(self):
         cases = ((False, False, 100, False), (True, False, 100, False), (True, True, 100, False),
