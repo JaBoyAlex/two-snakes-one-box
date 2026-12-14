@@ -1254,9 +1254,18 @@ The runs logged matched draws for the live 512 × 448 motion input and captured 
 
 ### Combined preview movie and Windows setup checks
 
-The packaged Play command used the saved FSR 3.1 setting on the RTX 3060 Ti at 21:9. Steering in the Heliport produced 38 successful composites, and the sampled Baker footage produced 232 original presents and zero FSR dispatches. The return to gameplay produced 15 composites and reset history on the first dispatch. The 10-bit swapchain capture showed a centered 422 × 232 picture in the 756 × 324 output, with black side bars. Seventeen samples matched decoded footage. Eight samples paired with the archived Original aspect captures had at least 0.99991 luma correlation, and five subtitle masks overlapped by at least 98.43%. The run shut down with 26,975,401 native dispatches, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors.
+Packaged Play used the three saved temporal settings at 21:9 and 32:9 on the RTX 3060 Ti. Each replay steered in the Heliport, entered Baker's prerecorded footage, and returned to gameplay. All six runs issued zero temporal dispatches during the sampled footage. The first gameplay dispatch after returning reset history.
 
-The updated package repeated the prerecorded scene with the saved DLSS Super Resolution and DLAA settings at 32:9. Each mode presented 38 gameplay composites before the footage and 16 after returning, with a history reset on the first post-return dispatch. The sampled footage produced 238 original presents with DLSS selected and 236 with DLAA, with zero temporal dispatches in that interval. All three providers captured the same guest tick at 10-bit output. Their 422 × 324 center crops, including the subtitles, matched pixel for pixel, with black side bars. The DLSS and DLAA runs shut down with 27,280,340 and 27,157,741 native dispatches, respectively. Both reported zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The three movie runs recorded one code-verification mismatch each.
+| Provider | Swapchain | Heliport composites before and after | Original presents during sampled footage |
+| --- | --- | ---: | ---: |
+| FSR 3.1 | 756 × 324 | 38 / 15 | 232 |
+| FSR 3.1 | 1,152 × 324 | 40 / 17 | 229 |
+| DLSS Super Resolution | 756 × 324 | 40 / 16 | 229 |
+| DLSS Super Resolution | 1,152 × 324 | 38 / 16 | 238 |
+| DLAA | 756 × 324 | 39 / 15 | 235 |
+| DLAA | 1,152 × 324 | 38 / 16 | 236 |
+
+All six 10-bit swapchain captures at the same guest tick had black side bars and pixel-identical 422 × 324 center crops, including the subtitles. The visible 422 × 232 picture had 0.99568 luma correlation with the decoded reference. In the 21:9 FSR run, eight samples paired with archived Original aspect captures had at least 0.99991 luma correlation, and five subtitle masks overlapped by at least 98.43%. The six replays used the original 486 MHz guest clock and shut down with 26,975,401–27,280,340 native dispatches, zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one code-verification mismatch each.
 
 At 32:9, the updated package replayed the real-time Ocelot introduction with Original and Full height framing. All 27 guest-tick pairs came from successful 10-bit Vulkan presents. In the six measured pairs, Original kept the picture on rows 23–254 of 324 and Full height filled rows 0–323. The bright subtitle band measured 287 pixels in each Original sample and 287–289 pixels with Full height. The runs reached 109 and 108 present callbacks, respectively, on the RTX 3060 Ti. Both retained the original guest clock and exited with zero ordinary interpreter fallback steps, code verification mismatches or Vulkan validation warnings or errors.
 
