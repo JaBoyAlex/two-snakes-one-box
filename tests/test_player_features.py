@@ -27,7 +27,8 @@ class DiscordPresenceTests(unittest.TestCase):
             config.parent.mkdir()
             config.write_text('# saved settings\nresolution=2560x1440\n', encoding='utf-8')
 
-            with self.assertRaises(twin_snakes.SetupError):
+            with patch.object(discord_presence, 'PACKAGED_APPLICATION_ID', Path(base) / 'missing-id.txt'), \
+                 self.assertRaises(twin_snakes.SetupError):
                 twin_snakes.configure_presence(config, client_id=None, enabled=True)
             with self.assertRaises(twin_snakes.SetupError):
                 twin_snakes.configure_presence(config, client_id='not-an-id', enabled=None)

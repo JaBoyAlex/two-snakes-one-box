@@ -11,6 +11,7 @@
   "publication-files.json",
   "recomplauncher.json",
   ".github/workflows/checks.yml",
+  "app/discord-application-id.txt",
   "app/discord_presence.py",
   "app/dolphin_graphics_mod.py",
   "app/dolphin_input_texture_pack.py",

@@ -50,7 +50,7 @@ class PackageWindowsTests(unittest.TestCase):
                 dest = stage / name if name.startswith('python/') else stage / 'tools' / name
                 self.assertEqual(dest.read_text(encoding='ascii'), name)
 
-    def test_discord_application_id_is_optional_and_indexed(self):
+    def test_discord_application_id_is_bundled_and_can_be_overridden(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             runtime = root / 'runtime'
@@ -73,20 +73,19 @@ class PackageWindowsTests(unittest.TestCase):
                     '--tools', str(tools), '--vc-runtime-dir', str(crt), '--staging-root', str(stages),
                     '--stage-only']
             relative = 'app/discord-application-id.txt'
-            client_id = '123456789012345678'
-            for version, options in [('1.0.0', []), ('1.0.1', ['--discord-application-id', client_id])]:
+            registered = (package_windows.ROOT / relative).read_text(encoding='ascii').strip()
+            self.assertRegex(registered, r'^[1-9][0-9]{16,19}$')
+            override = '123456789012345678'
+            builds = [('1.0.0', [], registered), ('1.0.1', ['--discord-application-id', override], override)]
+            for version, options, expected in builds:
                 with patch.object(sys, 'argv', args + ['--version', version] + options), \
                      patch('package_windows.subprocess.run'):
                     package_windows.main()
                 stage = stages / version
                 manifest = json.loads((stage / 'package-files.json').read_text(encoding='utf-8'))
-                if options:
-                    data = (stage / relative).read_bytes()
-                    self.assertEqual(data, client_id.encode('ascii') + b'\n')
-                    self.assertEqual(manifest[relative], hashlib.sha256(data).hexdigest())
-                else:
-                    self.assertFalse((stage / relative).exists())
-                    self.assertNotIn(relative, manifest)
+                data = (stage / relative).read_bytes()
+                self.assertEqual(data, expected.encode('ascii') + b'\n')
+                self.assertEqual(manifest[relative], hashlib.sha256(data).hexdigest())
 
     def test_shader_seed_keeps_only_generic_cache_files(self):
         models = {'11.0': '', '10.1': 'sm41-', '10.0': 'sm40-'}

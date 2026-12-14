@@ -807,7 +807,7 @@
       "label": "Discord Rich Presence",
       "group": "Social",
       "in": "main",
-      "help": "Uses the Application ID included in the package when available. You can supply your own with TwinSnakes.exe --discord-application-id ID.",
+      "help": "Show the game and elapsed play time in the Discord desktop client.",
       "defaults": {
         "discord_presence": "false"
       },

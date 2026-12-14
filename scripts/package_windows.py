@@ -163,6 +163,7 @@ def generate_d3d_shader_seed(runtime):
 
 def main():
     parser = argparse.ArgumentParser()
+    discord_id_file = Path('app/discord-application-id.txt')
     parser.add_argument('--runtime', type=Path, default=ROOT / '.local/runtime')
     parser.add_argument('--launcher', type=Path, default=ROOT / '.local/build/launcher/TwinSnakes.exe')
     parser.add_argument('--tools', type=Path, required=True, help='Directory holding python, cmake, ninja and llvm-mingw')
@@ -172,7 +173,7 @@ def main():
                         help='Directory where the versioned build folder is staged')
     parser.add_argument('--version', default='0.1.0-dev')
     parser.add_argument('--discord-application-id', metavar='ID',
-                        help='Bundle the public Application ID registered for this game')
+                        help="Override the game's bundled public Discord Application ID")
     parser.add_argument('--stage-only', action='store_true',
                         help='Prepare a local RecompLauncher build folder without creating an archive')
     parser.add_argument('--local-temporal-runtime', type=Path,
@@ -182,7 +183,10 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?', args.version):
         parser.error('--version must be a version such as 0.1.0-dev')
-    if args.discord_application_id is not None and not re.fullmatch(r'[1-9][0-9]{16,19}', args.discord_application_id):
+    discord_application_id = args.discord_application_id
+    if discord_application_id is None:
+        discord_application_id = (ROOT / discord_id_file).read_text(encoding='ascii').strip()
+    if not re.fullmatch(r'[1-9][0-9]{16,19}', discord_application_id):
         parser.error('--discord-application-id must be the numeric ID from the Discord Developer Portal')
     temporal_files = ()
     if args.local_temporal_runtime is not None:
@@ -217,9 +221,7 @@ def main():
         destination = stage / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, destination)
-    if args.discord_application_id is not None:
-        (stage / 'app/discord-application-id.txt').write_text(
-            args.discord_application_id + '\n', encoding='ascii', newline='\n')
+    (stage / discord_id_file).write_text(discord_application_id + '\n', encoding='ascii', newline='\n')
     shutil.copytree(ROOT / 'docs', stage / 'docs')
     shutil.copy2(args.launcher, stage / 'TwinSnakes.exe')
     builds = json.loads((ROOT / 'supported-builds.json').read_text(encoding='utf-8'))['builds']
