@@ -2610,3 +2610,37 @@ The worker published all 4,239 originals in order from two staging allocations, 
 A repeat with synchronous mapped delivery reached 62.77 submissions/s at 91.77% game speed after the return. It preserved all 4,252 originals in order, but supplied 57 supplemental cutscene frames against the harness's 100-frame check. Windows loopback recorded four timestamp gaps over 2 ms. Another game process overlapped part of this run on a separate core. The scope of any shared GPU load is unknown.
 
 A separate control used the same executable with synchronous pixel copying enabled. Compared with the first synchronous mapped run, post-return output was 98.99 versus 104.85 submissions/s and fetch-to-publication p95 was 1.24 versus 1.07 ms. Original game speed was 99.20% and 99.34%, respectively. The copying control hit a 263.88 ms cutscene original interval during 50.05 ms of guest advance. It included 60.30 ms of emulation-thread FIFO waits and 17.17 ms of timed FIFO decoding, with overlap between those scopes. It matched all 1,439 gameplay originals and all 1,172 traced framebuffer selections against the worker run and logged one audio timestamp gap over 2 ms. The runs support continued testing of synchronous mapping. Sustained pacing and the intermittent longer stalls remain open.
+
+#### Isolating the pose worker on sibling logical processors
+
+Two native OpenGL pursuit replays used the same synchronous mapped executable, one Direct3D 11 feature-level 10.0 pose worker and a hidden 119.880 Hz schedule. Windows confirmed that the game, compositor and audio collector used one logical processor on each of two i5-11400 cores. The first run restricted the pose worker to the sibling logical processors on the same cores. The second let it share the other processes' mask.
+
+| Matched measurement | Shared processors | Pose worker on siblings |
+| --- | ---: | ---: |
+| Cutscene game speed | 98.28% | 96.49% |
+| Cutscene offscreen submissions/s | 94.82 | 80.01 |
+| Post-return game speed | 98.41% | 99.70% |
+| Post-return offscreen submissions/s | 78.23 | 68.45 |
+| Longest post-return original interval | 96.57 ms | 43.25 ms |
+| Post-return retirements under pressure | 5 | 7 |
+
+Both runs matched all 1,439 shared gameplay image checksums and all 6,071 inputs. A one-field framebuffer-selection shift accounted for the 46 differing cutscene images. Both preserved original submission order, passed Windows loopback with zero gaps over 2 ms and shut down normally at 486 MHz with zero ordinary interpreter fallback. The sibling layout shortened the longest gameplay gap in this pair and delivered fewer supplemental renders.
+
+#### Reducing byte swaps in the immediate vertex-index scan
+
+The private candidate uses one SSSE3 byte shuffle to convert each group of big-endian 16-bit vertex indices. It preserves the bounded loads, sentinel handling and index ranges of the SSE2 scan. The recorder selects the candidate only when the preview option is enabled and the CPU feature check reports SSSE3. The SSE2 path also handles machines without SSSE3.
+
+The SSSE3 scan matched 175,515 scalar range checks at a protected page boundary. In a Windows fixture alternating scan order on the i5-11400, median thread cycles fell by 10–23% across five of six sampled layouts. The 12-vertex layout measured 83.08 cycles with SSE2 and 83.24 with SSSE3. A separate SSE2 trial with two independent accumulators cost more cycles in five layouts.
+
+The two-core OpenGL comparison used one executable, synchronous mapped publication, ordinary FIFO and one feature-level 10.0 pose worker. The SSSE3 variant scanned 24,714,239 index groups and matched all 96,539 sampled comparisons against SSE2 during the live run.
+
+| Matched measurement | SSE2 | SSSE3 |
+| --- | ---: | ---: |
+| Cutscene game speed | 98.58% | 96.82% |
+| Cutscene offscreen submissions/s | 95.98 | 93.70 |
+| Post-return game speed | 97.85% | 98.30% |
+| Post-return offscreen submissions/s | 101.72 | 94.65 |
+| Longest post-return original interval | 46.59 ms | 39.04 ms |
+| Post-return retirements under pressure | 2 | 4 |
+
+Across 12.11 matched cutscene guest seconds with both recorders active, video-thread CPU time moved from 477 to 455 ms per guest second, with similar cycle counts. It moved from 673 to 714 ms per guest second across 9.98 matched post-return guest seconds with both recorders active. The SSSE3 run performed sampled audits during timing. Both replays matched 1,439 post-return image checksums and all 6,071 inputs. The 27 differing cutscene images matched the preceding field in the SSE2 run. Both preserved original submission order, passed Windows loopback and shut down normally at 486 MHz with zero ordinary interpreter fallback. The scan remains a private option while sustained pacing is investigated.
