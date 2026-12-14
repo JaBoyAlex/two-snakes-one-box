@@ -2481,3 +2481,18 @@ The matched windows span 16.97 guest seconds of cutscene and 23.99 after the ret
 The fullscreen pair ran the packed path first, let all twelve logical processors run the replay, and kept the same 165.003 Hz schedule. Over 20.97 matched cutscene guest seconds, screen capture measured 88.05 picture changes/s with the existing path and 89.36 with packing. Over 15.70 matched post-return guest seconds, it measured 69.27 and 65.75 changes/s, while original game speed moved from 94.64% to 93.10%. Both recordings retired four times in the post-return window. On the 2.00 matched guest seconds with recording active in both runs, video-thread CPU time moved from 929 to 905 ms per guest second, and game speed was below 78% in both runs. The CPU saving accompanied mixed pacing results. The packed path stays opt-in in the private preview.
 
 All 1,017 shared fullscreen cutscene originals and 942 post-return originals matched. All 167 supplemental pictures from the packed run in the post-return screen capture differed from both neighboring originals. Both replays preserved all original submissions, matched all 6,071 input polls, passed Windows loopback checks and shut down with zero ordinary interpreter fallback.
+
+#### Comparing direct memory checks with protected-page tracking
+
+The hidden pursuit replay compared the existing protected-page tracker with direct byte comparisons of live and shadow memory. The direct comparison trial disabled both the tracker and its page-generation proofs. The current pair used the same packed-update OpenGL executable, two Direct3D 11 feature-level 10.0 pose workers, four available i5-11400 cores and a 165.003 Hz compositor schedule. A preliminary pair ran an earlier producer because the harness had omitted the flag that selects the packed-update executable. The rerun checked the runner hash before launch.
+
+| Matched measurement | Protected-page tracking | Direct comparisons |
+| --- | ---: | ---: |
+| Cutscene offscreen submissions/s | 126.91 | 123.26 |
+| Cutscene retirements under pressure | 2 | 4 |
+| Post-return game speed | 98.81% | 98.92% |
+| Post-return offscreen submissions/s | 90.20 | 75.79 |
+| Post-return retirements under pressure | 6 | 6 |
+| Post-return video-thread CPU ms per guest second with both recorders active | 767 | 858 |
+
+The cutscene and post-return comparisons cover 16.97 and 23.99 aligned guest seconds. The post-return CPU sample covers 1.38 guest seconds with both recorders active. All 1,439 shared post-return originals matched. Of 926 shared cutscene originals, the 46 differences all matched the preceding 16.68 ms field in the tracker-enabled run. The same field shift appeared in the preliminary pair. Both current runs preserved every original submission in order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback at 486 MHz. Windows loopback recorded 6,200 packets in each run with zero discontinuities, invalid timestamps or valid gaps over 2 ms. The preview keeps protected-page tracking. Sustained fullscreen output remains open.
