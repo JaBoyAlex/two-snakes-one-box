@@ -2557,3 +2557,26 @@ A follow-up limited the game, compositor and single Direct3D 11 feature-level 10
 The same two-core executable repeated the route with caching disabled. Over the 23.99-guest-second post-return sample, it delivered 90.57 submissions/s at 90.83% game speed. Of its 23 original-frame intervals above 50 ms in the measured gameplay window, 22 occurred with recording inactive, including the 180.77 ms maximum. The cache-enabled replay peaked at 46.25 ms. Across 15.90 aligned guest seconds with both recorders active, the original game speed was 98.31% with the cache disabled and 99.21% with the cache enabled. These observations leave the longer stalls unattributed.
 
 In the cutscene, enabling the cache increased offscreen submissions from 82.23 to 87.10/s while game speed fell from 94.08% to 91.40%. All 927 shared cutscene originals and 1,439 shared post-return originals matched. Both runs preserved original submission order and all 6,071 inputs, and both shut down at 486 MHz with zero ordinary interpreter fallback. Windows loopback recorded two timestamp gaps over 2 ms in the cache-disabled run and zero in the cache-enabled run. The cache remains experimental while the cutscene slowdowns are investigated.
+
+#### Comparing ordinary FIFO on two cores
+
+The same executable replayed the route with ordinary FIFO, protected-page tracking and one Direct3D 11 feature-level 10.0 pose worker. The window stayed hidden and the output schedule ran at 119.880 Hz. The OpenGL producer, worker, compositor and audio capture shared one logical processor on each of two i5-11400 cores. The comparison used the same 16.97 guest seconds of cutscene and 23.99 guest seconds after the return. Desktop load was uncontrolled.
+
+| Matched measurement | Deterministic FIFO, cache off | Deterministic FIFO, cache on | Ordinary FIFO |
+| --- | ---: | ---: | ---: |
+| Cutscene game speed | 94.08% | 91.40% | 94.57% |
+| Cutscene offscreen submissions/s | 82.23 | 87.10 | 82.82 |
+| Post-return game speed | 90.83% | 99.18% | 99.38% |
+| Post-return offscreen submissions/s | 90.57 | 99.34 | 68.14 |
+| Longest post-return original interval | 180.77 ms | 46.25 ms | 46.15 ms |
+| Post-return retirements under pressure | 3 | 3 | 7 |
+
+Ordinary FIFO preserved all 1,439 shared post-return originals and all 6,071 inputs. It delivered original submissions in order, passed Windows loopback with zero gaps over 2 ms, and shut down at 486 MHz with zero ordinary interpreter fallback. The video interface requested a different framebuffer at the ticks of all 46 differing cutscene images. Each image matched the preceding field in the deterministic reference. Both modes recorded the same parameters in the 1,168 traced framebuffer copies.
+
+Across 3.59 matched post-return guest seconds with both cache-disabled recorders active, video-thread CPU time was 392 ms per guest second in deterministic FIFO and 741 ms in ordinary FIFO. Game speed was 98.72% and 91.22% in those intervals. Frequent capture retirements let ordinary FIFO recover original pacing while reducing the number of supplemental renders delivered over the full window.
+
+The 180.77 ms interval in the deterministic control contained 45.38 ms of traced video work. The next-longest interval, at 149.66 ms, contained 2.08 ms of traced video work. These elapsed scopes cover FIFO decoding and asynchronous requests. The trace has limited coverage of what the emulation thread was doing, so it leaves most of both gaps unattributed.
+
+An ordinary-FIFO control used the same executable and core limit with command recording and the pose worker disabled. It still hit a 212.27 ms gameplay gap and a 347.24 ms cutscene gap. The run averaged 98.26% game speed after the return and 90.02% in the cutscene. The longest gameplay gap contained 52.49 ms of traced video work and 58.91 ms of emulation-thread FIFO waits, with overlap between those scopes. The replay preserved all 1,439 shared post-return originals and all 6,071 inputs, logged one Windows loopback gap over 2 ms, and shut down with zero ordinary interpreter fallback.
+
+A separate ordinary-FIFO trial waited for more bytes before decoding a known incomplete graphics command again. It skipped 1.34 million decoder calls across 9.87 million gathers. Cutscene output moved from 82.82 to 81.30 submissions/s as game speed moved from 94.57% to 95.26%. After the return, output increased from 68.14 to 78.79 submissions/s, game speed fell from 99.38% to 98.29%, and the longest original interval grew from 46.15 to 60.76 ms. Video-thread CPU time held at 733 ms per guest second across the 2.15 matched post-return seconds with both recorders active. The trial matched all 1,439 shared gameplay originals and all 6,071 inputs, passed Windows loopback checks and exited at 486 MHz with zero ordinary interpreter fallback. The 46 cutscene image differences matched a one-field shift in the requested framebuffer. The trial stays private while pacing and field selection remain under investigation.
