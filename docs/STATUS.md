@@ -3516,6 +3516,8 @@ Two lighter-tracing repeats on the four-core private Vulkan preview delivered 11
 
 With two pose workers scheduled at 165.003 Hz on four shared physical cores, removing routine transform diagnostics raised post-return delivery from 158.33–160.19 to 163.28–164.57 offscreen submissions/s. Both quiet replays held 100.00% game speed over 23.99 guest seconds and reduced the longest submission interval to 18.25 ms. They preserved the original frame sequence, all 6,071 controller polls and Windows audio continuity. The desktop activity guard kept a separate fullscreen attempt hidden. Display delivery is still unverified for this profile. [165 Hz worker comparison](PURSUIT-PLAYTEST.md#removing-per-frame-transform-diagnostics-from-the-pose-workers)
 
+The fullscreen capture checker now resolves two-byte submission markers after they wrap at 65,536, using the capture clock to identify the matching submission. Regression checks cover capture starting at and before the wrap and reject timestamps that match two submissions. Both archived fullscreen reports matched the previous checker byte for byte. The desktop was active during the new validation attempt, so these checks do not include a new 165 Hz monitor sample.
+
 ## Windows package rebuild after the deep-path fixes
 
 The staged Windows package at `4e3ec23` rebuilt the launcher, ModernGekko runner, DolRecomp and disc tool. The build verified 40 pinned checkouts and 167 patched files. All 10,394 staged files matched their recorded SHA-256 hashes. The 9,938 bundled CMake, Ninja and LLVM-MinGW files and 34 bundled Python files matched dev.516 byte for byte. The runner generated nine Direct3D 11 shader seed caches on the RTX 3060 Ti, including caches for feature levels 10.0 and 10.1.
