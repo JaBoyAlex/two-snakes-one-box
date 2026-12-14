@@ -3782,6 +3782,8 @@ The private-desktop Vulkan tests matched the swapchain to the centered 1,536 × 
 
 The follow-up Windows archive at `1500e1d` includes the two player-branch import fixes. The binaries and Play command match `f39b40a`. The archive and its source companion passed the file hash and notice checks. RecompLauncher's installer component verified all 10,397 indexed files in 51.19 seconds on the existing Windows account with isolated profile directories. The installed launcher verified both ZIP and folder inputs for wrapped graphics mods and controller-texture packs with download metadata. With a system-only `PATH`, Easy Setup built the shared native module from both discs in 210.09 seconds. Repeat setup took 3.75 seconds. Repair took 7.78 seconds and preserved the module, settings, and fixture save. The source passed 190 tests and the launcher manifest and publication checks.
 
+The managed upgrade from public dev.77 to the exact `1500e1d` archive finished in 110.42 seconds. It verified all 10,397 updated files and preserved all four tracked player files. The native module built by fresh Easy Setup has the same executable bytes as the module from `f39b40a`.
+
 Five 12-second timing samples used the exact managed archive's runner and its locally built module on the i5-11400 with an RTX 3060 Ti. The restricted runs used one logical processor on each of two physical cores. Each replay used separate CPU and video threads and a single loaded checkpoint generation at the original 486 MHz clock.
 
 | Checkpoint and renderer | CPU access and process priority | Game speed | New framebuffers/s | Longest VBlank interval |
