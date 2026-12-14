@@ -72,19 +72,20 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
             if previous is not None:
                 restored = sequence in restores
                 interval = native.guest_tick - previous.guest_tick
-                if restored:
+                stationary = interval == 0
+                if restored or stationary:
                     wall_us = native.source_us - previous.source_us
                     if wall_us < 0:
-                        raise ValueError(f'native host timestamps must not go backward at restore {sequence}')
-                    # The restored guest tick belongs to a new epoch. Bridge the last image
-                    # and the restored original using their observed publication interval.
+                        raise ValueError(f'native host timestamps must not go backward at frame {sequence}')
+                    # Bridge a restored or stationary guest clock using the interval
+                    # between the two original publications.
                     interval = max(1, (wall_us * guest_tick_hz + 500_000) // 1_000_000)
-                elif interval <= 0:
-                    raise ValueError(f'native guest timestamps must increase at frame {sequence}')
+                elif interval < 0:
+                    raise ValueError(f'native guest timestamps must not go backward at frame {sequence}')
 
                 cut_index = bisect_right(camera_cuts, previous.guest_tick)
                 crosses_cut = cut_index < len(camera_cuts) and camera_cuts[cut_index] <= native.guest_tick
-                if restored or crosses_cut or (hold_gap_ticks is not None and interval > hold_gap_ticks):
+                if restored or stationary or crosses_cut or (hold_gap_ticks is not None and interval > hold_gap_ticks):
                     held_endpoints.add(len(cadence))
                 else:
                     for lane in range(1, subdivisions):
@@ -244,8 +245,13 @@ def audit_intermediate_images(frames, first_sequence, *, pose_count=2, restore_s
         if sequence in restores:
             continue
         report['native_intervals'] += 1
-        previous_image = frames[0, sequence - 1].image_key
-        next_image = frames[0, sequence].image_key
+        previous = frames[0, sequence - 1]
+        current = frames[0, sequence]
+        if current.guest_tick == previous.guest_tick:
+            report['stationary_guest_intervals'] = report.get('stationary_guest_intervals', 0) + 1
+            continue
+        previous_image = previous.image_key
+        next_image = current.image_key
         native_images = {previous_image, next_image}
         observed_poses = [frames[lane, sequence].image_key for lane in range(1, pose_count + 1)
                           if (lane, sequence) in frames]

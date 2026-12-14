@@ -3784,6 +3784,8 @@ The follow-up Windows archive at `1500e1d` includes the two player-branch import
 
 The managed upgrade from public dev.77 to the exact `1500e1d` archive finished in 110.42 seconds. It verified all 10,397 updated files and preserved all four tracked player files. The native module built by fresh Easy Setup has the same executable bytes as the module from `f39b40a`.
 
+After repair, Play from the new installation drew 125 Disc 1 framebuffers on Direct3D 11, 120 Disc 1 framebuffers on Vulkan, and 125 Disc 2 framebuffers on OpenGL. Each boot preserved the supplied card save and ran at the original 486 MHz clock with zero ordinary interpreter fallback.
+
 Five 12-second timing samples used the exact managed archive's runner and its locally built module on the i5-11400 with an RTX 3060 Ti. The restricted runs used one logical processor on each of two physical cores. Each replay used separate CPU and video threads and a single loaded checkpoint generation at the original 486 MHz clock.
 
 | Checkpoint and renderer | CPU access and process priority | Game speed | New framebuffers/s | Longest VBlank interval |
@@ -3807,6 +3809,8 @@ A separate private trial added an x64 pause instruction inside the existing redu
 ### Optional renders during stationary guest time
 
 The high-refresh schedule now withholds extra poses when consecutive originals have the same guest tick. The speed guard counts a completed zero-progress window toward its sustained hold. An isolated wall-clock gap still resets the timing sample when it exceeds the clock discontinuity limit. The native fixtures covered the repeated tick, a two-window hold, and recovery after the guest regained normal speed. The previous and updated planners produced identical slots and flags for all 25,417 originals across six recorded 165 Hz pursuit timelines.
+
+The offline frame-readiness checker now accepts consecutive originals at the same guest tick. It uses their host publication gap, holds the previous picture until the new original, and reports stationary intervals separately from new-pose coverage. The source fixture verifies the hold and the resumption of poses after the guest clock advances. A backward guest tick still requires an explicit restore marker.
 
 The previous and updated Vulkan previews each delivered all 4,234 originals in order and kept every source guest tick, all 6,071 input polls and continuous Windows loopback audio. Both ran at the 486 MHz guest clock with zero ordinary interpreter fallback. Over the 23.99 guest seconds after the cutscene return, the previous preview measured 116.83 offscreen submissions/s at 96.19% game speed and the updated preview reached 75.32 submissions/s at 98.26%. The recorder retired four and six times, respectively. Every original in both runs had an advancing guest tick, so the stationary-tick handling was exercised by the fixtures. The live runs confirm native playback with the updated planner and leave sustained 165 Hz delivery under load open.
 

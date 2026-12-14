@@ -94,6 +94,24 @@ class FrameReadinessTests(unittest.TestCase):
         self.assertEqual(audit_intermediate_images(frames, 0, pose_count=1,
                                                    restore_sequences=restores)['native_intervals'], 3)
 
+    def test_stationary_guest_tick_holds_output_and_resumes_pose_selection(self):
+        frames = {}
+        for index, (tick, host_ms) in enumerate(((1000, 0), (1004, 4), (1004, 16), (1008, 20))):
+            source = host_ms * 1000
+            frames[0, index] = Frame(0, index, tick, source, source, (2, 1, 4, str(index)))
+            if index:
+                frames[1, index] = frame(1, index, tick - 2, source, f'pose-{index}')
+
+        selected = schedule(frames, 0, 1000, 1000, pose_count=1)
+        self.assertEqual(selected[4:17], [frames[0, 1]] * 12 + [frames[0, 2]])
+        self.assertNotIn(frames[1, 2], selected)
+        self.assertEqual(selected[18], frames[1, 3])
+        audit = audit_intermediate_images(frames, 0, pose_count=1)
+        self.assertEqual(audit['native_intervals'], 3)
+        self.assertEqual(audit['stationary_guest_intervals'], 1)
+        self.assertEqual(audit['intervals_with_new_pose_images'], 2)
+        self.assertEqual(audit_source_gaps(frames, 0, 1000)['largest_gap']['guest_ms'], 0)
+
     def test_late_and_identical_images_are_counted_separately(self):
         selected = [frame(0, 0, 0, 0, 'a'), frame(1, 1, 1, 5000, 'b'),
                     frame(2, 1, 2, 3000, 'a'), frame(0, 1, 3, 3000, 'c')]
