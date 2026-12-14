@@ -2576,6 +2576,10 @@ Keeping original-frame hashes in the compositor and skipping the producer's dupl
 
 With Vulkan GPU transfer on the two-core profile, an originals-only run held 100.00% game speed through the cutscene and after the return. Enabling recording and a pose worker reached 105.91 offscreen submissions/s at 96.43% game speed after the return. All originals used GPU transfer in both runs, and both passed input, native shutdown and Windows audio checks. [Vulkan optional-work comparison](PURSUIT-PLAYTEST.md#isolating-optional-rendering-with-vulkan-gpu-transfer)
 
+A recording-only Vulkan control used the same two-core profile, retained GPU transfer for all 4,235 originals and drained 2,776 packets. It held 99.06% game speed after the room return. Across 11.78 matched guest seconds with both recorders active, game speed measured 99.83% with originals only, 97.01% with recording and 95.41% with recording and rendering. [Recording-only comparison](PURSUIT-PLAYTEST.md#isolating-optional-rendering-with-vulkan-gpu-transfer)
+
+Limiting Direct3D driver threading in the pose worker raised post-return delivery from 80.95 to 110.76 offscreen submissions/s in the first pair and reduced it from 98.51 to 66.29/s in reverse order. All four Vulkan previews kept the original submission order and passed input, audio and shutdown checks. The preview keeps standard worker threading. [Worker threading comparison](PURSUIT-PLAYTEST.md#limiting-direct3d-driver-threading-for-the-pose-worker)
+
 ## Windows package rebuild after the deep-path fixes
 
 The staged Windows package at `4e3ec23` rebuilt the launcher, ModernGekko runner, DolRecomp and disc tool. The build verified 40 pinned checkouts and 167 patched files. All 10,394 staged files matched their recorded SHA-256 hashes. The 9,938 bundled CMake, Ninja and LLVM-MinGW files and 34 bundled Python files matched dev.516 byte for byte. The runner generated nine Direct3D 11 shader seed caches on the RTX 3060 Ti, including caches for feature levels 10.0 and 10.1.

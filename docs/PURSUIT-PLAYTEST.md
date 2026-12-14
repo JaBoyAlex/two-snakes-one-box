@@ -2684,3 +2684,20 @@ The same two-core preview replayed the pursuit on Vulkan at 1× with the native 
 | Longest post-return original-frame interval | 41.81 ms | 46.49 ms |
 
 Both runs played all 6,071 input polls and preserved their full original submission order. Both completed at 486 MHz with zero ordinary interpreter fallback or Windows loopback discontinuities, invalid timestamps or gaps over 2 ms. GPU pixel audits were disabled in these timing runs. The original-speed control and GPU-only transfer counts isolate the remaining slowdown to the combined optional recording and rendering workload on this profile. Fullscreen delivery, GPU pixel equivalence in this pair and older hardware remain open.
+
+A third replay enabled the recorder and replaced the renderer with one command-ring reader. It shared all 4,235 originals on the GPU, and the reader drained 2,776 packets across 11 streams. The replay reached 98.76% in the cutscene and 99.06% after the room return. The speed guard retired eight streams. The recorder was active for 923 of the 1,439 measured post-return originals, compared with 1,239 in the full preview.
+
+Across 11.78 matched guest seconds when both recorders were active past their first eight originals, game speed was 99.83% in the originals-only control, 97.01% with the command reader and 95.41% with the renderer. Video-thread CPU time per guest second measured 490, 711 and 669 ms respectively. Both recording and rendering contribute to the slowdown on this profile. The new control kept the original sequence, passed all 6,071 input polls, and passed the same native shutdown and Windows audio checks.
+
+#### Limiting Direct3D driver threading for the pose worker
+
+Two opposite-order pairs used the same Vulkan producer and the same relinked Direct3D 11 pose worker. The tested option asked the Direct3D driver to limit internal threading in the worker process. Its device reported that the requested flag was active at feature level 10.0 in both trial runs. The replays used the same two available i5-11400 cores, RTX 3060 Ti, 119.880 Hz hidden schedule and original guest clock. [Direct3D device creation flags](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_create_device_flag)
+
+| Post-return measurement | Standard first, standard → limited | Limited first, standard → limited |
+| --- | ---: | ---: |
+| Offscreen submissions/s | 80.95 → 110.76 | 98.51 → 66.29 |
+| Game speed | 97.34% → 96.66% | 96.22% → 95.97% |
+| Longest original-frame interval | 59.29 → 36.26 ms | 56.55 → 78.60 ms |
+| Originals with active recording at shared guest ticks | 666 → 1,342 | 1,142 → 333 |
+
+Each pair covered 23.99 guest seconds after the room return. The limited mode sustained 96.15% game speed across the first pair's 9.81 matched guest seconds of active recording, compared with 91.93% in standard mode. In the reverse pair's 2.64 matched guest seconds, limited sustained 76.95% and standard sustained 97.47%. All four runs kept the original submission order, replayed all 6,071 inputs and passed native shutdown and Windows audio checks. The first pair transferred every original on the GPU. The reverse pair recorded one CPU fallback with standard threading and two with limited threading. GPU pixel audits stayed disabled. The preview keeps standard worker threading because the delivery gain reversed with run order.
