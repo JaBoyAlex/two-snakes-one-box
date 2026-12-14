@@ -2613,4 +2613,20 @@ The exact staged Play command cleared the final pursuit on Disc 2 at 1× offscre
 
 The gameplay and Easy Setup checks used the staged build and isolated profiles on the existing Windows account. Clean-account RecompLauncher installation, settings, update and repair, physical controller reconnect, remaining release-profile checkpoints and older hardware are open. [Release gates](ROADMAP.md)
 
+### Easy Setup from a deep RecompLauncher library
+
+The stock RecompLauncher beta 68 interface installed the `4e3ec23` ZIP from a loopback catalog on native Windows. Both disc images were accepted in the setup dialog. The build stopped with code 22 because RecompLauncher assigned setup a temporary folder inside the already deep installation.
+
+The Windows setup fix at `06e5a68` retains RecompLauncher's temporary folder when it has a short enough path. For a deep library, it can build in the current user's Windows temp folder, directs the compiler's temporary files there, and copies the verified module into the game cache. A fresh RecompLauncher profile installed and verified the corrected ZIP and all 10,394 indexed files. The build directory went from a prospective 195 characters to 52. Easy Setup built one shared native module for both discs and displayed Ready to Play. Both temporary directories were removed. The new module's executable section matched the preceding candidate at the same virtual address byte for byte, and the packaged native runner was identical.
+
+The launcher saved Window and Vulkan from Game Settings. Desktop Play opened a centered 1,536 × 871 client and reached 59.9 Render FPS. Selecting Automatic display mode and launching from Big Picture opened a 2,560 × 1,440 client that covered the monitor and reached 59.8 Render FPS. Both native runs shut down normally with zero ordinary interpreter fallback. These checks used a private Windows desktop, so display coverage refers to the client geometry on this system.
+
+Play detected a deliberately damaged Disc 2 executable cache. Closing the error and pressing Play again reopened Easy Setup with both disc paths remembered. Setup restored the exact executable bytes and the prepared record, reused the native module, and preserved the copied save and settings byte for byte. Desktop Play then reached 60.0 Render FPS and shut down normally with zero ordinary interpreter fallback. Install, setup, settings, playback and repair used an isolated RecompLauncher profile on the existing Windows account.
+
+RecompLauncher beta 68's installer component also upgraded dev.77 to the corrected ZIP in 107.80 seconds. It verified all 10,394 updated files and preserved the prepared record, settings, and two copied saves.
+
+After repair, the manifest's Play command separately booted Disc 1 on Direct3D 11 and Vulkan and Disc 2 on OpenGL at 1× offscreen with only Windows system directories on PATH. They produced 130, 125 and 130 new framebuffers, respectively. All three preserved the module and save and shut down normally at the original 486 MHz guest clock with native dispatch and zero ordinary interpreter fallback. Disc 2 logged a self-modifying-code verification mismatch with guarded JIT fallback.
+
+The clean Windows account, physical controller reconnect and representative older hardware remain release gates. [Release gates](ROADMAP.md)
+
 Do not interpret an instruction translation percentage, a successful host build, a boot screen or a launcher schema check as full game compatibility.
