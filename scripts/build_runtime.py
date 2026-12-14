@@ -270,6 +270,7 @@ def main():
             'recompcore-hybrid-shader-frame-refresh.patch',
             'recompcore-unused-tev-constants.patch',
             'recompcore-headless-frame-timing.patch',
+            'recompcore-savestate-speed-history.patch',
             'recompcore-windows-headless-opengl.patch',
             'recompcore-d3d-shader-cache-model.patch',
             'recompcore-d3d-shader-failure-report.patch',

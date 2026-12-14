@@ -3532,6 +3532,31 @@ With the relinked extractor, the combined Windows package verified both ISO disc
 
 With both tools relinked from the pinned objects, the package also completed fresh setup, repeat setup and cache repair using two RVZ images with non-ASCII paths. The data and launcher temp paths were 214 and 234 characters, respectively, and both normalized ISO paths exceeded 260 characters. The same installation booted Disc 1 on Vulkan and Disc 2 on OpenGL, producing 121 and 129 new framebuffers at 1× offscreen. Both sessions used the 486 MHz guest clock and shut down normally with native execution and zero ordinary interpreter fallback. The updated package is private pending release validation.
 
+### Combined Windows candidate after the disc-tool fixes
+
+The standard Windows archive at `5404ad4` includes the integrated player features and both disc-tool path fixes. The build audited 40 pinned source checkouts and 172 patched files. The archive matched all 10,397 indexed files, and its source companion matched all 274 allowlisted project files and the recorded build provenance. The candidate uses the original frame cadence.
+
+RecompLauncher beta 68's installer component verified the exact Windows ZIP in a fresh local profile and discovered Easy Setup in 45.52 seconds. A managed update from dev.77 took 95.42 seconds and verified all 10,397 installed package files. It preserved the setup record, settings and two saves byte for byte.
+
+Easy Setup from the installed ZIP verified both discs and compiled one shared native module in 157.39 seconds using two assigned logical processors and a Windows system-only `PATH`. Repeat setup took 2.77 seconds. Play detected a deliberately damaged Disc 2 executable cache in 0.25 seconds. Easy Setup repaired it in 6.28 seconds and preserved the module, settings and fixture save.
+
+After repair, Play drew 126 new framebuffers on Disc 1 with Direct3D 11, 121 on Disc 1 with Vulkan and 125 on Disc 2 with OpenGL. Separate Vulkan runs at 1× internal resolution used a centered 1,536 × 871 swapchain in Window mode and a 2,560 × 1,440 swapchain that matched the entire primary monitor in Borderless fullscreen. All five runs used the original 486 MHz guest clock and shut down normally with native dispatch and zero ordinary interpreter fallback. The display tests verify local window and swapchain geometry on a private Windows desktop. A clean Windows account, physical controller reconnect, the reported TV configuration and representative older hardware remain open.
+
+With warm shader caches and unrestricted CPU affinity, the installed runner replayed Ocelot at 1× Direct3D 11 at 99.99% game speed and Tower A at 3× OpenGL at 98.46%. The sessions drew 59.93 and 58.85 new framebuffers/s, respectively. Both had nonzero Windows loopback audio with no discontinuities, invalid timestamps or gaps over 2 ms.
+
+Six cold-profile runs tested both checkpoints on the same i5-11400 and RTX 3060 Ti, allowing one logical processor on each of two physical cores. The 15-second windows started at checkpoint acknowledgement. The native processes ran below normal priority with the original 486 MHz guest clock, and all exited normally with zero ordinary interpreter fallback.
+
+| Checkpoint | Backend | Game speed | New framebuffers/s | Longest VBlank interval |
+| --- | --- | ---: | ---: | ---: |
+| Ocelot at 1× | Direct3D 11 | 99.30% | 57.36 | 56.91 ms |
+| Ocelot at 1× | Vulkan | 99.42% | 57.43 | 44.61 ms |
+| Ocelot at 1× | OpenGL | 99.74% | 57.62 | 59.87 ms |
+| Tower A at 3× | Direct3D 11 | 100.04% | 59.82 | 152.63 ms |
+| Tower A at 3× | Vulkan | 99.60% | 59.55 | 133.18 ms |
+| Tower A at 3× | OpenGL | 91.62% | 54.77 | 135.50 ms |
+
+Game speed in the table is the elapsed guest tick rate over the host sampling interval. All six runs had nonzero Windows loopback audio with zero discontinuities and invalid timestamps. The Tower A OpenGL run had two valid gaps over 2 ms. These tests compare the three renderer paths on the current driver with restricted CPU access. Testing on a physical older system remains open.
+
 ### Direct3D 11 rasterizer state comparison
 
 A private trial skipped duplicate viewport and scissor calls. A Windows fixture compared the cached calls with direct driver calls at feature levels 10.0 and 11.0 and matched the resulting rasterizer state through repeated binds, state changes and a fresh device context state. Instrumented Ocelot replays skipped roughly 32,000–35,000 calls. The relative timing result changed direction when the run order reversed. In both uninstrumented pairs on two available i5-11400 cores, the trial sustained 94.90–95.39% of original game speed over the matched Ocelot interval, versus 98.55–100.29% for the shipped runner. Both pairs matched over 14 seconds of aligned DSP audio byte for byte. All replays used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback. The runtime retains the existing rasterizer state path.
