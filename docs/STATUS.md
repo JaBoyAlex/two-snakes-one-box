@@ -2039,6 +2039,16 @@ An offline check paired the three successive post-cut presents with the same RTX
 
 All three temporal modes had a higher share than FXAA at both aspect ratios with thresholds of 16, 24 and 32 levels. The 32:9 forced-reset controls had a lower share than their corresponding history-enabled captures at all three thresholds. Each provider logged identical jitter offsets in both runs at all five captured ticks. The samples cover three intervals of about 16.5–16.7 guest milliseconds. They measure color similarity to the preceding picture in one crop after one cut. Longer playback and visual review are still needed to judge perceptual ghosting.
 
+The same 32:9 history-enabled and forced-reset captures also isolate the effect of history on stationary detail. Both runs per provider shared the five framebuffer IDs and guest ticks, and logged the same jitter offsets. Across the three post-cut intervals, 189,266 sample pairs in the 2× native vehicle crop changed by less than three levels in every RGB channel. The table shows the share of those samples where the provider output changed by at least six levels in one channel.
+
+| Mode | History enabled | History reset every frame |
+| --- | ---: | ---: |
+| FSR 3.1 | 0.367% | 3.169% |
+| DLSS Super Resolution | 0.628% | 3.364% |
+| DLAA | 0.441% | 2.533% |
+
+In this sample, retaining history reduced changes in stationary detail for all three providers and increased the share of moving samples closer to the preceding native picture. The matched timing and jitter isolate the history difference for this crop and camera cut.
+
 #### Extended pursuit capture on the integrated Windows package
 
 Five 32:9 replays on the RTX 3060 Ti captured 16 identical guest ticks and framebuffer IDs from successful 1,152 × 324, 10-bit Vulkan presents. Windows Play selected FSR, DLSS Super Resolution and DLAA through their saved settings. The FXAA and 2× native controls used the same capture-enabled renderer with temporal processing disabled. All three providers reset at the first capture and at the camera cut, then used history for the next 14 frames. Each temporal sample replayed 14–15 HUD draws. The cyan life-fill region stayed at columns 16–87 with FSR and DLSS, and 15–87 with DLAA.
@@ -2057,6 +2067,19 @@ The same crop had 861,411 stationary sample pairs, defined by a change below thr
 Applying the same stationary-pixel test to the earlier 21:9 RTX sequence gave 187,767 sample pairs over three post-cut intervals. FXAA changed 1.049% of those stationary samples by at least six RGB levels, compared with 0.274% for FSR, 0.461% for DLSS Super Resolution and 0.411% for DLAA. In both aspect ratios, the sampled temporal modes produced fewer changes in stationary detail and were closer to the preceding reference more often on the moving pixels.
 
 The feature branch passed 184 tests, the RecompLauncher manifest schema and the 275-file publication check. Both Windows stages passed their file-hash checks, with 10,388 standard and 10,394 preview files. This checkpoint changed the measurements in `docs/STATUS.md`.
+
+A repeat through the integrated Windows Play path at 21:9 captured all 16 matching guest ticks with FSR, DLSS Super Resolution and DLAA. All 48 images came from successful 756 × 324, 10-bit Vulkan presents. The first five images per mode matched the earlier 21:9 captures pixel for pixel. The three providers reset at startup and at the cut, and used history on the next 14 frames. Each replay drew 14–15 HUD overlays per sampled frame. The alert region stayed at columns 633–732 and rows 11–29 in every capture. The life-fill region stayed at columns 16–87 in FSR and DLSS and 16–88 in DLAA. The three replays reached 44, 42 and 48 presents, respectively, at the original guest clock with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each recorded one code-verification mismatch.
+
+The 2× native and FXAA controls captured the same 16 framebuffer IDs and guest ticks at 21:9. They reached 54 and 53 present callbacks, respectively, with no ordinary interpreter fallback or Vulkan validation warnings or errors. The 2× native run recorded one code-verification mismatch and FXAA recorded zero. The five sequences covered 0.2522 guest seconds. Across the 14 post-cut intervals, 4,513 samples in the vehicle crop met the moving threshold and 855,511 met the stationary threshold.
+
+| 21:9 mode | Mean absolute difference from 2× native in 8-bit RGB levels | Moving samples closer to preceding 2× native frame | Stationary samples that changed by six RGB levels or more |
+| --- | ---: | ---: | ---: |
+| FXAA | 0.734 | 10.64% | 0.889% |
+| FSR 3.1 | 1.583 | 34.39% | 0.429% |
+| DLSS Super Resolution | 1.124 | 15.47% | 0.289% |
+| DLAA | 1.270 | 20.92% | 0.258% |
+
+The 21:9 and 32:9 samples showed the same ordering for stationary detail and similarity to the preceding image on moving pixels. The measurements cover a quarter-second around one pursuit cut. All 184 source tests, the official manifest check and the 275-file publication check passed. The standard and preview stages again matched all 10,388 and 10,394 indexed files.
 
 ## December 12 Ocelot temporal preview
 
