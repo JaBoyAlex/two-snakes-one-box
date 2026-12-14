@@ -1209,6 +1209,12 @@ All 163 source tests, the RecompLauncher manifest schema and the 265-file public
 
 The guarded standard-package replay on llvmpipe restored Heliport and accepted the scripted Codec command at 486 MHz. The private guard's process-list helper stalled on the game's assigned logical processor. The replay was stopped roughly 17 seconds after the next stability replay started, before the Codec capture. This run supplies no texture comparison. The replacement guard checks processes directly, keeps the software test controller schedulable on a second logical processor, and requires eight quiet seconds before Play. It detected the active stability run in 20 of 20 consecutive checks.
 
+### Loose textures with a root registration and mod-manager metadata
+
+The previous Windows launcher treated any root `manifest.json` as a Dolphin Resource Pack manifest. It rejected both a loose ZIP and an extracted folder with mod-manager metadata next to a compatible `gameids/GGSEA4.txt` marker. The updated standard package imported both through `TwinSnakes.exe --import-texture-pack` with the Xbox prompt family selected. Each import preserved the USA texture bytes and game registration and excluded the PAL-only replacement.
+
+The feature branch passed 168 source tests and its 265-file publication check. The dry-run merge against `5404ad4` passed 173 tests and matched its 274-file allowlist. The standard and preview Windows stages passed their schema and entry-point checks and matched all 10,388 and 10,394 indexed files, respectively.
+
 ### Windows player tools in deep installations
 
 The previous packaging check hit Windows error 206 when starting an executable from a path over 260 UTF-16 units. Supplying the executable separately reached the launcher, which then failed because Windows rejected the same deep directory as Python's working directory. The rebuilt launcher selects a short working directory when needed, and the packager supplies a separate executable path for the staged startup checks. [Windows process creation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
