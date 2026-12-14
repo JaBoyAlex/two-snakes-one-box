@@ -2500,6 +2500,14 @@ A Windows fixture ran the updated recording and playback routines against both b
 
 The linked runner replayed Tower A through packaged Play at 1× on Direct3D 11 and the deterministic OpenGL profile, and replayed the Ocelot introduction on Vulkan. The two-core Windows profiles reached 99.12%, 96.22% and 94.38% of original game speed, respectively. The aligned guest DSP samples matched the preceding runner byte for byte over 11.17, 10.84 and 10.54 seconds. All three runs shut down normally at the 486 MHz guest clock with zero ordinary interpreter fallback.
 
+### Direct3D 11 pipeline bindings
+
+The renderer now skips repeated binds of the active pipeline. Each new pipeline gets its own binding ID, so a pipeline created at a recycled address still binds its own shaders, input layout, render states and render target mode. Unbinding clears the shaders, input layout and integer render target selection. A Windows fixture reproduced the repeated state writes in the previous implementation and verified same-address reuse, unbinding, rebinding and concurrent ID allocation in the updated one.
+
+Two opposite-order Tower A comparisons used packaged Play at 1× on two available i5-11400 cores with an RTX 3060 Ti. The longest sampled new-frame intervals fell from 0.51 to 0.27 seconds and from 1.26 to 0.52 seconds. The aligned DSP samples matched byte for byte for 10.61 and 10.11 seconds. In a separate instrumented Tower A run, the renderer skipped 159,435 of 188,697 pipeline-binding requests. These were repeated requests for the active pipeline.
+
+The Direct3D 11 Ocelot pair matched 7.58 seconds of aligned DSP audio. The longest sampled frame interval fell from 1.51 to 0.26 seconds, while sustained game speed moved from 72.55% to 70.20% on the two-core profile. The updated build also advanced through Tower A on OpenGL and Ocelot on Vulkan. All nine Play runs shut down normally at the original 486 MHz guest clock with zero ordinary interpreter fallback. Sustained Ocelot speed and compatibility on physical older hardware remain open.
+
 ### Contiguous FIFO memory updates in the private preview
 
 A recorder trial stores each frame's immediate memory updates in reusable buffers and preserves the current packet format. It matched all 59 same-frame packet audits and all 2,760 shared post-return original pictures in the two-renderer comparison. In 23.99 matched guest seconds after the return, offscreen submissions rose from 143.83 to 154.22 per second and original game speed moved from 97.45% to 98.82%. The primary-display capture measured 62.90 picture changes/s at 93.72% game speed after the return. In a second fullscreen replay with capture disabled, the compositor submitted 67.49 pictures/s at 94.66% game speed over 14.08 guest seconds. Sustained monitor-native output and testing on physical older graphics hardware remain open. [Contiguous recorder measurements](PURSUIT-PLAYTEST.md#reusing-frame-buffers-for-immediate-memory-updates)
