@@ -2508,6 +2508,22 @@ Two opposite-order Tower A comparisons used packaged Play at 1× on two availabl
 
 The Direct3D 11 Ocelot pair matched 7.58 seconds of aligned DSP audio. The longest sampled frame interval fell from 1.51 to 0.26 seconds, while sustained game speed moved from 72.55% to 70.20% on the two-core profile. The updated build also advanced through Tower A on OpenGL and Ocelot on Vulkan. All nine Play runs shut down normally at the original 486 MHz guest clock with zero ordinary interpreter fallback. Sustained Ocelot speed and compatibility on physical older hardware remain open.
 
+### Hybrid shader promotion at frame boundaries
+
+Frame-end pipeline refresh now also runs when a frame had no EFB readback. The next draw can pick up a specialized shader that finished compiling while the hybrid fallback was active, even if the guest kept the same rendering state. A compiled fixture reproduced the old behavior, verified promotion on the next frame, and checked that the existing readback submission schedule still produced the expected command-buffer kicks.
+
+The Ocelot comparison used packaged Play at 1× on an RTX 3060 Ti with one logical processor on each of two i5-11400 cores and shader caches warmed for the same checkpoint. Over 13.32 matched guest seconds in the reference build, Direct3D 11 ran at 77.71% of original speed, OpenGL at 92.46%, and Vulkan at 98.55%. Shared CPU and video threading on Vulkan reached 85.26%. The threads started by the local NVIDIA driver used 687 ms of CPU per guest second on Direct3D 11, 125 ms on OpenGL, and 15 ms on Vulkan with separate CPU and video threads. The game and video threads used comparable CPU time across the three separate-thread runs.
+
+| Ocelot backend | Game speed, reference → updated | Process CPU ms per guest second, reference → updated |
+| --- | ---: | ---: |
+| Direct3D 11 | 77.77% → 76.95% | 2,392 → 2,373 |
+| OpenGL | 92.50% → 98.38% | 1,850 → 1,674 |
+| Vulkan | 98.61% → 99.75% | 1,652 → 1,542 |
+
+The before-and-after table covers 13.29 matched guest seconds across all six separate-thread runs. The aligned DSP recordings matched byte for byte for 13.27 seconds on Direct3D 11, 16.26 on OpenGL, and 17.47 on Vulkan. Every run completed native shutdown at the original 486 MHz guest clock with zero ordinary interpreter fallback. Direct3D 11 still used 673 ms of driver-thread CPU per guest second in the updated run.
+
+In an opposite-order OpenGL repeat over 16.99 matched guest seconds, the reference and updated runners reached 99.54% and 99.43% of original speed, using 1,684 and 1,687 ms of process CPU per guest second, respectively. The DSP recordings matched throughout the 16.99-second aligned overlap. The first OpenGL timing gain varied with run order. The frame-end refresh corrects the verified shader selection issue.
+
 ### Contiguous FIFO memory updates in the private preview
 
 A recorder trial stores each frame's immediate memory updates in reusable buffers and preserves the current packet format. It matched all 59 same-frame packet audits and all 2,760 shared post-return original pictures in the two-renderer comparison. In 23.99 matched guest seconds after the return, offscreen submissions rose from 143.83 to 154.22 per second and original game speed moved from 97.45% to 98.82%. The primary-display capture measured 62.90 picture changes/s at 93.72% game speed after the return. In a second fullscreen replay with capture disabled, the compositor submitted 67.49 pictures/s at 94.66% game speed over 14.08 guest seconds. Sustained monitor-native output and testing on physical older graphics hardware remain open. [Contiguous recorder measurements](PURSUIT-PLAYTEST.md#reusing-frame-buffers-for-immediate-memory-updates)

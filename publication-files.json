@@ -167,6 +167,7 @@
   "patches/recompcore-pipeline-uid-cache-tail-recovery.patch",
   "patches/recompcore-shader-cache-reload.patch",
   "patches/recompcore-shader-worker-queue.patch",
+  "patches/recompcore-hybrid-shader-frame-refresh.patch",
   "patches/recompcore-presented-xfb-view.patch",
   "patches/recompcore-reduced-fifo-writes.patch",
   "patches/recompcore-bp-early-return.patch",

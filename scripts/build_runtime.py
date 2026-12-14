@@ -250,6 +250,7 @@ def main():
             'recompcore-pipeline-uid-cache-tail-recovery.patch',
             'recompcore-shader-cache-reload.patch',
             'recompcore-shader-worker-queue.patch',
+            'recompcore-hybrid-shader-frame-refresh.patch',
             'recompcore-unused-tev-constants.patch',
             'recompcore-headless-frame-timing.patch',
             'recompcore-windows-headless-opengl.patch',
