@@ -1209,6 +1209,18 @@ All 163 source tests, the RecompLauncher manifest schema and the 265-file public
 
 The guarded standard-package replay on llvmpipe restored Heliport and accepted the scripted Codec command at 486 MHz. The private guard's process-list helper stalled on the game's assigned logical processor. The replay was stopped roughly 17 seconds after the next stability replay started, before the Codec capture. This run supplies no texture comparison. The replacement guard checks processes directly, keeps the software test controller schedulable on a second logical processor, and requires eight quiet seconds before Play. It detected the active stability run in 20 of 20 consecutive checks.
 
+### Loose textures with a root registration and mod-manager metadata
+
+The previous Windows launcher treated any root `manifest.json` as a Dolphin Resource Pack manifest. It rejected both a loose ZIP and an extracted folder with mod-manager metadata next to a compatible `gameids/GGSEA4.txt` marker. The updated standard package imported both through `TwinSnakes.exe --import-texture-pack` with the Xbox prompt family selected. Each import preserved the USA texture bytes and game registration and excluded the PAL-only replacement.
+
+The feature branch passed 168 source tests and its 265-file publication check. The dry-run merge against `5404ad4` passed 173 tests and matched its 274-file allowlist. The standard and preview Windows stages passed their schema and entry-point checks and matched all 10,388 and 10,394 indexed files, respectively.
+
+Imported PNGs also reached the Codec through packaged Windows Play on Vulkan. The Xbox, PlayStation and keyboard profiles each produced two byte-identical 583 x 448 captures, and the intended replacement scored 0.946, 0.974 and 0.827 in the corresponding profile. The keyboard profile used the general texture pack. The runs reached 95, 108 and 80 presents with zero ordinary interpreter fallback steps and one code-verification mismatch each. These captures used explicitly selected prompt families. Automatic switching with physical Xbox and PlayStation controllers still needs hardware.
+
+A directly selected `GGSEA4` folder with `manifest.json` and nested `UI` textures exposed the same error without an explicit marker. The previous packaged launcher reproduced the rejection. The updated standard and preview packages imported the folder through `TwinSnakes.exe --import-texture-pack`, preserving the PNG bytes and USA registration. A genuine Resource Pack extracted to a folder named `GGSEA4` also retained its manifest identity and content in both packages. The package stages against stability commit `5404ad4` verified all 10,388 standard and 10,394 preview indexed files.
+
+The feature branch passed 170 tests, the official manifest check and its 265-file source allowlist. The dry-run merge against `56dc851` passed 175 tests, the official manifest check and a 275-file allowlist. Its pinned renderer accepted 145 base patches and four optional Vulkan overlays. The Windows packages for this checkpoint used the earlier stability revision.
+
 ### Windows player tools in deep installations
 
 The previous packaging check hit Windows error 206 when starting an executable from a path over 260 UTF-16 units. Supplying the executable separately reached the launcher, which then failed because Windows rejected the same deep directory as Python's working directory. The rebuilt launcher selects a short working directory when needed, and the packager supplies a separate executable path for the staged startup checks. [Windows process creation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
@@ -1254,11 +1266,24 @@ The runs logged matched draws for the live 512 × 448 motion input and captured 
 
 ### Combined preview movie and Windows setup checks
 
-The packaged Play command used the saved FSR 3.1 setting on the RTX 3060 Ti at 21:9. Steering in the Heliport produced 38 successful composites, and the sampled Baker footage produced 232 original presents and zero FSR dispatches. The return to gameplay produced 15 composites and reset history on the first dispatch. The 10-bit swapchain capture showed a centered 422 × 232 picture in the 756 × 324 output, with black side bars. Seventeen samples matched decoded footage. Eight samples paired with the archived Original aspect captures had at least 0.99991 luma correlation, and five subtitle masks overlapped by at least 98.43%. The run shut down with 26,975,401 native dispatches, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors.
+Packaged Play used the three saved temporal settings at 21:9 and 32:9 on the RTX 3060 Ti. Each replay steered in the Heliport, entered Baker's prerecorded footage, and returned to gameplay. All six runs issued zero temporal dispatches during the sampled footage. The first gameplay dispatch after returning reset history.
 
-The updated package repeated the prerecorded scene with the saved DLSS Super Resolution setting at 32:9. It reached 38 gameplay composites before the footage, 238 original presents and zero DLSS dispatches during the sampled interval, and 16 gameplay composites after returning. The first post-return dispatch reset history. Both providers captured the same guest tick at 10-bit output. The 422 × 324 center crops, including the subtitles, matched pixel for pixel, with black side bars. The DLSS run shut down with 27,280,340 native dispatches, zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Both movie runs recorded one code-verification mismatch each. The combined-build DLAA movie replay yielded to the active stability test.
+| Provider | Swapchain | Heliport composites before and after | Original presents during sampled footage |
+| --- | --- | ---: | ---: |
+| FSR 3.1 | 756 × 324 | 38 / 15 | 232 |
+| FSR 3.1 | 1,152 × 324 | 40 / 17 | 229 |
+| DLSS Super Resolution | 756 × 324 | 40 / 16 | 229 |
+| DLSS Super Resolution | 1,152 × 324 | 38 / 16 | 238 |
+| DLAA | 756 × 324 | 39 / 15 | 235 |
+| DLAA | 1,152 × 324 | 38 / 16 | 236 |
+
+All six 10-bit swapchain captures at the same guest tick had black side bars and pixel-identical 422 × 324 center crops, including the subtitles. The visible 422 × 232 picture had 0.99568 luma correlation with the decoded reference. In the 21:9 FSR run, eight samples paired with archived Original aspect captures had at least 0.99991 luma correlation, and five subtitle masks overlapped by at least 98.43%. The six replays used the original 486 MHz guest clock and shut down with 26,975,401–27,280,340 native dispatches, zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one code-verification mismatch each.
 
 At 32:9, the updated package replayed the real-time Ocelot introduction with Original and Full height framing. All 27 guest-tick pairs came from successful 10-bit Vulkan presents. In the six measured pairs, Original kept the picture on rows 23–254 of 324 and Full height filled rows 0–323. The bright subtitle band measured 287 pixels in each Original sample and 287–289 pixels with Full height. The runs reached 109 and 108 present callbacks, respectively, on the RTX 3060 Ti. Both retained the original guest clock and exited with zero ordinary interpreter fallback steps, code verification mismatches or Vulkan validation warnings or errors.
+
+The staged stability merge repeated the Ocelot introduction at 21:9. All 27 captures per mode matched successful 756 × 324 Vulkan presents at the same guest ticks. The six measured pairs gave picture rows 23–254 in Original and rows 0–323 in Full height. The subtitle measured 287 pixels in both modes in all six samples. The runs reached 107 and 110 present callbacks, respectively, at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps, code-verification mismatches or Vulkan validation warnings or errors.
+
+Windows Play also replayed 4.50 guest seconds of the elevator scene's fade and camera cut with Original and Full height framing. At each aspect ratio, all 28 guest-tick pairs reached successful 10-bit Vulkan presents. Full height changed the outer rows in every sample. The central 320 × 180 scene crop remained pixel-identical between framing modes at every paired tick. Its mean RGB level rose from 5.0 to 45.6 over the first three guest seconds at 21:9, and from 4.9 to 45.6 at 32:9. All four runs detected the camera cut at the same guest tick, 2.736 seconds into the sample. They reached 159–162 present callbacks at the original 486 MHz guest clock. The selected FSR mode issued zero temporal dispatches. Each run shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors and one code-verification mismatch.
 
 The dry-run merge with stability commit `06e5a68` passed 172 tests and applied 143 pinned base patches and four optional overlays. The Windows staging checks matched all 10,388 standard and 10,394 preview files and validated both packaged manifests. The standard ZIP passed its SHA-256 check and every indexed file matched after extraction. The dry-run merge used the already verified combined native binaries because the later changes were confined to the Python launcher, its tests and documentation.
 
@@ -1267,6 +1292,10 @@ RecompLauncher beta 68's installer component verified the standard ZIP from a lo
 On the same archive, Easy Setup with a 114-UTF-16-unit data path and a 199-unit launcher TEMP built the shared native module for both discs in 287.52 seconds on one logical processor. The compiler used the short per-user temp directory and removed its scratch files. A repeat returned **Already built** and kept the prepared record and module hash unchanged.
 
 Easy Setup with 193- and 157-UTF-16-unit data paths stopped during Disc 1 extraction, before starting native compilation. DolRecomp returned code 1 while creating directories at 254 and 248 UTF-16 units, respectively. These runs reproduce a deeper installation-path limit distinct from the compiler's temporary workspace.
+
+The dry-run merge with the main worker's long-path change at `d2d619a` passed 172 source tests. All 144 base patches and four optional Vulkan overlays applied. The private packaging check applied the merged long-path manifests to the two already compiled setup tools and verified that their executable code sections and other manifest entries matched. The standard and preview stages passed both schema and entry-point checks and matched 10,388 and 10,394 indexed files, respectively.
+
+Packaged Easy Setup converted both RVZ images from non-ASCII source paths to 296-UTF-16-unit ISO paths. It extracted both discs and built their shared native module in 200.14 seconds on one logical processor, using a 210-unit data path and a 231-unit launcher temp path. Both extracted boot executables and the module's completion hash verified. The first repeat reused the disc extractions but rebuilt the module. The following repeat reported **Already built** in 4.80 seconds and preserved the prepared record, module hash and modification time. The cause of the first cache miss remains unverified.
 
 ### Local content folders on setup and Play
 
@@ -1862,6 +1891,12 @@ On the RTX 3060 Ti, four Windows Play runs restored the same Heliport checkpoint
 | DLAA | 8.565 ms | 9.467 ms | 9.903 ms | +8.159 ms |
 
 The spans include scene and HUD work, presentation draws and waits within the graphics submissions. Vulkan validation was enabled and reported no warnings or errors. All four runs shut down normally with zero ordinary interpreter fallback steps. These measurements cover one fixed Heliport view with the probe enabled.
+
+The matched GPU timing checker now rejects intervals spanning a save-state load or a backward guest clock jump. The packaged 32:9 DLAA movie replay recorded 1,730 timed batches across four replay segments. Both GPU comparison modes rejected a window spanning the Heliport-to-movie state load. Restricting the window to the sampled footage retained 236 original presents. Those presents had a median GPU batch span of 0.259 ms with a 0.386 ms 95th percentile, and a median native final draw of 0.005 ms at 422 × 324.
+
+Reprocessing the archived Heliport and Sniper Wolf captures on the RTX and Tower A final-draw capture on llvmpipe produced identical reports at 80, 34 and 36 matched guest ticks, respectively. A regression fixture also checks a forward state load first seen on an unmatched present and a backward guest clock jump in a legacy trace. [Matched trace command](BUILDING.md#optional-vulkan-gpu-timestamps)
+
+The updated checker passed the 167-test feature suite and the 172-test dry-run merge against `3ff314c`. Both manifests passed schema validation. The combined standard and preview stages passed their launcher and runtime entry-point checks and matched 10,388 and 10,394 indexed files, respectively.
 
 ### FXAA cost on software Vulkan
 
@@ -2525,6 +2560,8 @@ The same staged Windows Play runtime tested Direct3D 11 and OpenGL on the RTX 30
 | OpenGL | 1,152 × 324 | 100 px | 15 | 908 |
 
 Direct3D 11 at 21:9 and OpenGL at both ratios also verified the in-game View menu's FXAA checkmark through Off, On and Off while the Codec stayed open. The automated screenshots sample the guest framebuffer before post-processing. All four runs used the original 486 MHz guest clock and exited normally with zero ordinary interpreter fallback steps.
+
+The integrated standard package repeated the Direct3D 11 Heliport and Codec start at 21:9. It drew the Heliport at 756 × 324 and reproduced the same 422 × 324 Codec framebuffer across five captures with the View menu cycling FXAA Off, On and Off. The automation captured 186 presents at the original guest clock before yielding to the stability worker. This verifies the launcher route and the menu cycle on the integrated build. The interrupted run ended before the movie and the integrated OpenGL replay.
 
 ### FXAA in the OpenGL backbuffer
 
