@@ -2054,6 +2054,10 @@ The sequence covered 0.2522 guest seconds. The crop around the pursuit vehicles 
 
 The same crop had 861,411 stationary sample pairs, defined by a change below three levels in every 2× native RGB channel across consecutive frames. Compared with FXAA, all three temporal modes changed fewer of these stationary samples by six levels or more. They also resembled the preceding reference more often at moving samples. The ordering of the four modes for preceding-image similarity held at motion thresholds of 16, 24 and 32 RGB levels. This crop comparison covers one camera cut. The replays reached 40–52 presents at the original 486 MHz guest clock and completed with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each temporal run recorded one code-verification mismatch. The two control runs recorded zero.
 
+Applying the same stationary-pixel test to the earlier 21:9 RTX sequence gave 187,767 sample pairs over three post-cut intervals. FXAA changed 1.049% of those stationary samples by at least six RGB levels, compared with 0.274% for FSR, 0.461% for DLSS Super Resolution and 0.411% for DLAA. In both aspect ratios, the sampled temporal modes produced fewer changes in stationary detail and were closer to the preceding reference more often on the moving pixels.
+
+The feature branch passed 184 tests, the RecompLauncher manifest schema and the 275-file publication check. Both Windows stages passed their file-hash checks, with 10,388 standard and 10,394 preview files. This checkpoint changed the measurements in `docs/STATUS.md`.
+
 ## December 12 Ocelot temporal preview
 
 The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.
