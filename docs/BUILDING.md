@@ -291,7 +291,7 @@ Use **Open local mods and textures folder** in RecompLauncher or run **TwinSnake
 | Dolphin Dynamic Input Textures | Load/DynamicInputTextures/GGSEA4 | **Dolphin texture packs** |
 | Dolphin graphics mods | Load/GraphicMods/GGSEA4. Copy the enabled profile to Config/GraphicMods/GGSEA4.json | **Dolphin graphics mods** |
 | Dolphin Gecko and Action Replay codes | GameSettings/GGSEA4.ini with the corresponding enabled sections | **Dolphin Gecko and Action Replay codes** |
-| ModernGekko native code mods | Mods. Use ModernGekko packages with the .mgm extension | **ModernGekko code mods** |
+| ModernGekko native code mods | `Mods/<name>.mgm/mod.dll` for a Windows package | **ModernGekko code mods** |
 
 Each Dolphin import command accepts a ZIP path or the path to an extracted pack folder. For example, run **TwinSnakes.exe --import-texture-pack "C:\Dolphin\Load\Textures" --data "C:\Games\Twin Snakes\recompdata"** to copy compatible textures from an existing Dolphin profile. A ZIP made by compressing the **Textures** folder in File Explorer also works. Omit the pack path on Windows to pick a ZIP.
 

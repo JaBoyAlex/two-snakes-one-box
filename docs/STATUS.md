@@ -1193,6 +1193,18 @@ On Disc 2, Action Replay set maximum health to 96 at the pursuit checkpoint. The
 
 The feature branch passed all 72 source tests. The existing Windows QA archive matched all 11,578 indexed file hashes. A dry-run merge with the stability branch at `4e5ba39` was clean. The merged source archive matched the publication allowlist, passed all 73 tests, and passed manifest validation.
 
+### Packaged ModernGekko code mods
+
+Windows Play booted Disc 1 with the same local test DLL at `Mods/diagnostic.mgm/mod.dll` in three isolated profiles. The standard package loaded the mod by default. The optional graphics package loaded it with **ModernGekko code mods** enabled. Both runs confirmed the host ABI, executed a read-only guest entry hook, and called the mod's unload callback on exit. Disabling the setting in the standard package left the DLL in place and skipped every callback.
+
+| Package and mod setting | Presents | Native dispatches | Ordinary interpreter fallback steps |
+| --- | ---: | ---: | ---: |
+| Standard, disabled | 38 | 566,630 | 0 |
+| Standard, default | 40 | 585,607 | 0 |
+| Optional graphics, enabled | 37 | 557,118 | 0 |
+
+All three runs used Vulkan on llvmpipe at the original 486 MHz guest clock. Both enabled profiles called the boot hook twice. A repeat on the standard package confirmed the same guest PC, return address, stack pointer, and timebase at both calls. The cold x64 fallback dispatcher rechecks the address after compiling a block, and its first check consumes the hook bypass. Entry-hook delivery at cold addresses remains open. These runs cover a local boot diagnostic. Third-party code mods and in-game patches still need coverage.
+
 ### Ultrawide output and 2D proportions
 
 The packaged-source Vulkan runner on an RTX 3060 Ti used the same screen-fit settings as RecompLauncher and captured Heliport gameplay, the Codec frequency menu and the elevator cutscene through the Windows presenter. The 16:9, 21:9 and 32:9 client and swapchain sizes were 576 × 324, 756 × 324 and 1,152 × 324, respectively. The wider gameplay and cutscene frames showed more 3D scene at the sides. All three runs shut down normally with 150–162 presents, at least 12 million native dispatches and zero ordinary fallback steps.
