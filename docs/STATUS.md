@@ -2045,14 +2045,14 @@ Five 32:9 replays on the RTX 3060 Ti captured 16 identical guest ticks and frame
 
 The sequence covered 0.2522 guest seconds. The crop around the pursuit vehicles contained 4,312 samples that changed by at least 24 levels in one RGB channel across the 14 post-cut intervals in the 2× native reference.
 
-| Mode | Mean absolute difference from 2× native in 8-bit RGB levels | Samples closer to preceding 2× native frame |
-| --- | ---: | ---: |
-| FXAA | 0.923 | 15.68% |
-| FSR 3.1 | 1.813 | 42.95% |
-| DLSS Super Resolution | 1.257 | 23.40% |
-| DLAA | 1.432 | 28.50% |
+| Mode | Mean absolute difference from 2× native in 8-bit RGB levels | Moving samples closer to preceding 2× native frame | Stationary samples that changed by six RGB levels or more |
+| --- | ---: | ---: | ---: |
+| FXAA | 0.923 | 15.68% | 1.175% |
+| FSR 3.1 | 1.813 | 42.95% | 0.585% |
+| DLSS Super Resolution | 1.257 | 23.40% | 0.415% |
+| DLAA | 1.432 | 28.50% | 0.321% |
 
-This crop comparison measures similarity to the preceding image and covers one camera cut. The replays reached 40–52 presents at the original 486 MHz guest clock and completed with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each temporal run recorded one code-verification mismatch. The two control runs recorded zero.
+The same crop had 861,411 stationary sample pairs, defined by a change below three levels in every 2× native RGB channel across consecutive frames. Compared with FXAA, all three temporal modes changed fewer of these stationary samples by six levels or more. They also resembled the preceding reference more often at moving samples. The ordering of the four modes for preceding-image similarity held at motion thresholds of 16, 24 and 32 RGB levels. This crop comparison covers one camera cut. The replays reached 40–52 presents at the original 486 MHz guest clock and completed with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each temporal run recorded one code-verification mismatch. The two control runs recorded zero.
 
 ## December 12 Ocelot temporal preview
 
