@@ -2657,3 +2657,30 @@ A reverse-order pair ran SSSE3 first and disabled the sampled reference comparis
 | Post-return retirements under pressure | 1 | 4 |
 
 Across 9.98 matched post-return guest seconds with both recorders active, video-thread CPU time was 668.75 ms per guest second on SSE2 and 687.54 on SSSE3. The preview retains SSE2. Both orders showed lower sustained post-return delivery with SSSE3, and the longest original-frame gap varied between orders.
+
+#### Checking original pictures in the compositor
+
+The private continuous launcher already suppresses the producer's diagnostic framebuffer checksum in its lighter tracing mode. Two opposite-order pairs applied that switch on its own to the current two-core OpenGL pursuit replays. The compositor still hashed the full pixel buffer it received for every original and checked the original sequence and guest ticks against the producer. Each pair used the same native executable, synchronous mapped OpenGL publication, an SSE2 recorder, one Direct3D 11 feature-level 10.0 pose worker and a hidden 119.880 Hz schedule.
+
+| Post-return measurement | Both processes check, first pair | Compositor checks, first pair | Both processes check, reverse pair | Compositor checks, reverse pair |
+| --- | ---: | ---: | ---: | ---: |
+| Offscreen submissions/s | 83.36 | 102.78 | 75.18 | 82.66 |
+| Game speed | 97.79% | 97.92% | 97.18% | 98.17% |
+| Longest original-frame interval | 56.25 ms | 40.35 ms | 54.48 ms | 43.16 ms |
+| Median time from pixel transfer to publication with both recorders active | 139 µs | 98 µs | 142 µs | 105 µs |
+
+The two timing comparisons covered 23.99 guest seconds after the room return. The publication medians used 624 and 319 matched frames with both recorders active and available timing data. Cutscene submissions increased from 88.88 to 93.70/s in the first pair and from 84.30 to 91.25/s in the reverse pair. Every run submitted each original in order and verified all 6,071 input polls. All 1,439 common gameplay pictures matched in each pair. The 46 and 27 differing common cutscene pictures each matched the adjacent field in its control. All four runs stayed at the 486 MHz guest clock, shut down normally with zero ordinary interpreter fallback, and had zero Windows loopback discontinuities, invalid timestamps or gaps over 2 ms. The results support keeping framebuffer verification in the compositor for timing runs. Sustained monitor-native delivery at original game speed remains open.
+
+#### Isolating optional rendering with Vulkan GPU transfer
+
+The same two-core preview replayed the pursuit on Vulkan at 1× with the native framebuffers shared directly with the hidden compositor. With recording and one pose worker active, all 4,234 originals used GPU transfer and the worker supplied 2,441 extra renders across the run. The originals-only control used the same executable, shared all 4,232 originals using GPU transfer and disabled both recording and the pose worker.
+
+| Measurement | Originals only | Recording and one pose worker |
+| --- | ---: | ---: |
+| Cutscene game speed | 100.00% | 98.08% |
+| Cutscene offscreen submissions/s | 54.58 | 93.71 |
+| Post-return game speed | 100.00% | 96.43% |
+| Post-return offscreen submissions/s | 59.94 | 105.91 |
+| Longest post-return original-frame interval | 41.81 ms | 46.49 ms |
+
+Both runs played all 6,071 input polls and preserved their full original submission order. Both completed at 486 MHz with zero ordinary interpreter fallback or Windows loopback discontinuities, invalid timestamps or gaps over 2 ms. GPU pixel audits were disabled in these timing runs. The original-speed control and GPU-only transfer counts isolate the remaining slowdown to the combined optional recording and rendering workload on this profile. Fullscreen delivery, GPU pixel equivalence in this pair and older hardware remain open.

@@ -2572,6 +2572,10 @@ Giving the pose worker the sibling logical processors on the same two cores shor
 
 A reverse-order repeat with the live reference comparisons disabled reached 106.93 post-return offscreen submissions/s with SSE2 and 83.89 with SSSE3. Game speed was 96.63% and 96.57%, respectively. Both matched all 927 sampled cutscene pictures, 1,439 gameplay pictures and 6,071 inputs. The preview retains SSE2. [Reverse-order index scan comparison](PURSUIT-PLAYTEST.md#reducing-byte-swaps-in-the-immediate-vertex-index-scan)
 
+Keeping original-frame hashes in the compositor and skipping the producer's duplicate diagnostic checksum raised two-core OpenGL post-return output from 83.36 to 102.78 offscreen submissions/s and from 75.18 to 82.66/s in the reverse order. Median publication time fell 37–41 µs on matched frames with both recorders active. All 1,439 shared gameplay pictures matched in each pair. Game speed reached 97.92% and 98.17% in the compositor-only verification runs. [Checksum placement measurements](PURSUIT-PLAYTEST.md#checking-original-pictures-in-the-compositor)
+
+With Vulkan GPU transfer on the two-core profile, an originals-only run held 100.00% game speed through the cutscene and after the return. Enabling recording and a pose worker reached 105.91 offscreen submissions/s at 96.43% game speed after the return. All originals used GPU transfer in both runs, and both passed input, native shutdown and Windows audio checks. [Vulkan optional-work comparison](PURSUIT-PLAYTEST.md#isolating-optional-rendering-with-vulkan-gpu-transfer)
+
 ## Windows package rebuild after the deep-path fixes
 
 The staged Windows package at `4e3ec23` rebuilt the launcher, ModernGekko runner, DolRecomp and disc tool. The build verified 40 pinned checkouts and 167 patched files. All 10,394 staged files matched their recorded SHA-256 hashes. The 9,938 bundled CMake, Ninja and LLVM-MinGW files and 34 bundled Python files matched dev.516 byte for byte. The runner generated nine Direct3D 11 shader seed caches on the RTX 3060 Ti, including caches for feature levels 10.0 and 10.1.
