@@ -46,6 +46,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (!arguments) return 21;
     // The loader also opens DLLs in Python's directory. Use the extended path explicitly.
     const auto application = ExecutablePath(python);
+    // Windows rejects an overlong current directory even with an extended executable path.
+    const wchar_t* working_directory = root.c_str();
+    wchar_t windows_directory[MAX_PATH];
+    if (root.native().size() >= MAX_PATH) {
+        working_directory = nullptr;
+        const DWORD current_length = GetCurrentDirectoryW(0, nullptr);
+        if (current_length == 0 || current_length > MAX_PATH) {
+            const UINT system_length = GetWindowsDirectoryW(windows_directory, MAX_PATH);
+            if (system_length == 0 || system_length >= MAX_PATH) return 21;
+            working_directory = windows_directory;
+        }
+    }
     std::wstring command = Quote(python.wstring()) + L" -B " + Quote(script.wstring());
     for (int index = 1; index < count; ++index) command += L" " + Quote(arguments[index]);
     if (count == 1) command += L" --gui";
@@ -83,14 +95,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 auto job_command = command;
                 started = CreateProcessW(application.c_str(), job_command.data(), nullptr, nullptr, TRUE,
                                          CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
-                                         root.c_str(), &extended.StartupInfo, &process) != 0;
+                                         working_directory, &extended.StartupInfo, &process) != 0;
             }
             DeleteProcThreadAttributeList(attributes);
         }
     }
     // Preserve startup in environments that refuse an additional job object.
     if (!started && !CreateProcessW(application.c_str(), command.data(), nullptr, nullptr, TRUE,
-                                   CREATE_NO_WINDOW, nullptr, root.c_str(), &startup, &process)) return 21;
+                                   CREATE_NO_WINDOW, nullptr, working_directory, &startup, &process)) return 21;
     WaitForSingleObject(process.hProcess, INFINITE);
     DWORD code = 21;
     GetExitCodeProcess(process.hProcess, &code);

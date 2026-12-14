@@ -161,6 +161,22 @@ def generate_d3d_shader_seed(runtime):
             shutil.copy2(path, output / path.name)
 
 
+def check_entry_point(executable):
+    path = str(executable)
+    command = [path, '--help']
+    if os.name != 'nt' or len(path.encode('utf-16-le', 'surrogatepass')) // 2 < 260:
+        subprocess.run(command, check=True)
+        return
+    if path.startswith(('\\\\?\\', '\\\\.\\')):
+        application = path
+    elif path.startswith('\\\\'):
+        application = '\\\\?\\UNC\\' + path[2:]
+    else:
+        application = '\\\\?\\' + path
+    # CreateProcessW needs a separate application name for an overlong argv[0].
+    subprocess.run(command, executable=application, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     discord_id_file = Path('app/discord-application-id.txt')
@@ -235,10 +251,10 @@ def main():
     copy_setup_tools(args.tools, stage)
     (stage / 'portable.txt').touch()
     # Run the entry points before recording the files in the assembled package.
-    subprocess.run([str(stage / 'TwinSnakes.exe'), '--help'], check=True)
-    subprocess.run([str(stage / 'runtime/moderngekko-run.exe'), '--help'], check=True)
+    check_entry_point(stage / 'TwinSnakes.exe')
+    check_entry_point(stage / 'runtime/moderngekko-run.exe')
     if temporal_files:
-        subprocess.run([str(stage / 'runtime/moderngekko-fsr-probe.exe'), '--help'], check=True)
+        check_entry_point(stage / 'runtime/moderngekko-fsr-probe.exe')
     check_package_tree(stage, local_temporal_files=temporal_files)
     manifest = {}
     for path in sorted(stage.rglob('*')):

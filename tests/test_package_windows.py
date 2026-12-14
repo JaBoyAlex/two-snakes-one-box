@@ -1,7 +1,7 @@
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -17,6 +17,21 @@ from package_windows import check_package_tree, copy_game_runtime, copy_setup_to
 
 
 class PackageWindowsTests(unittest.TestCase):
+    def test_long_windows_smoke_test_names_the_application(self):
+        short = PureWindowsPath('C:/package/TwinSnakes.exe')
+        folders = ('a' * 110, 'b' * 110 + '🎮' * 10, 'TwinSnakes.exe')
+        local = str(PureWindowsPath('C:/package', *folders))
+        network = str(PureWindowsPath('//server/share', *folders))
+        device = '\\\\?\\' + local
+        with patch.object(package_windows.os, 'name', 'nt'), patch('package_windows.subprocess.run') as run:
+            package_windows.check_entry_point(short)
+            run.assert_called_once_with([str(short), '--help'], check=True)
+            for path, application in ((local, device), (network, '\\\\?\\UNC\\' + network[2:]), (device, device)):
+                with self.subTest(path=path):
+                    run.reset_mock()
+                    package_windows.check_entry_point(path)
+                    run.assert_called_once_with([path, '--help'], executable=application, check=True)
+
     def test_setup_tools_keep_windows_compiler_and_notices(self):
         keep = {
             'python/python.exe', 'python/LICENSE.txt',
