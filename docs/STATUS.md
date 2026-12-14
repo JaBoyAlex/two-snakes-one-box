@@ -1217,6 +1217,12 @@ The launcher and package scripts came from the dry-run merge with stability comm
 
 Play through the staged manifest with a fixture process checked the combined launcher routing. The standard package tried Vulkan, then Direct3D 11. The preview tried the saved FSR request, then original rendering on Vulkan and Direct3D 11 after the fixture reported startup failures. An explicit FSR request reported the failure directly. All six launches used the temporary short runtime path, and the launcher removed those paths on exit. These checks exercised startup and settings without running the game, drawing frames or contacting Discord.
 
+### Native source overlap in the player-feature dry-run merge
+
+The pinned native patch comparison against stability commit `a23e78a` found 17 paths changed by the player branch in the standard RecompCore build and 31 in the Vulkan overlay build. The merge kept 16 and 30 of those paths byte-identical, respectively. Both builds shared one overlap in `VertexManagerBase.cpp`. The stability change moves shader pipeline invalidation ahead of the early return when the frame has no EFB readback. The merged file retains the player renderer changes and the earlier invalidation.
+
+MSVC compiled the merged `VertexManagerBase.cpp` in both configurations, producing standard and Vulkan overlay object files of 259,356 and 259,475 bytes. The full combined native build and Play checks still need validation. The Codec replay was deferred because the lab package test was using the runtime.
+
 ### Local content folders on setup and Play
 
 The Windows launcher ran the manifest's Easy Setup command from a fresh profile and created all ten content folders in 185.0 seconds, including local module compilation. The cached repeat took 2.9 seconds. It restored a missing PlayStation prompt folder and preserved the installed game settings file byte for byte.
