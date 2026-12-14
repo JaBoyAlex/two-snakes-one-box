@@ -2318,6 +2318,8 @@ The Reflex checker now starts a new spacing interval after a recorded swapchain 
 
 The checker reprocessed two archived RTX 3060 Ti Play captures with 634 and 657 successful presents. It removed one resize interval in each run, measuring 56.238 ms and 48.027 ms. The spacing sample counts changed from 632 to 631 and from 655 to 654. Every other timing phase matched the previous report. A continuous Heliport Reflex Off pair produced an identical report with 155 spacing samples across 156 matched presents. These checks used existing hardware captures. [Reflex trace instructions](BUILDING.md#optional-reflex-trace)
 
+All 165 source tests, the RecompLauncher manifest schema and the 265-file publication check passed. The standard and optional Windows stages verified 10,388 and 10,394 indexed files. The dry-run merge against stability commit `0a806de` passed 170 tests and applied 143 pinned renderer patches plus four optional Vulkan overlays.
+
 ### Digital button changes in the Reflex trace
 
 The optional Vulkan runner now follows the most recent sampled digital button change from the port-one guest pad read to the original XFB and its first successful present. Held buttons retain the same change ID. A disconnect or state load clears the previous button state, and the first connected poll establishes a new baseline. The trace records the change's poll ID and timestamps. The report compares samples at the same guest frame and button-change ticks.
