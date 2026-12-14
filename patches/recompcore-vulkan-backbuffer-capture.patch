@@ -1,9 +1,9 @@
 diff --git a/Source/Core/VideoBackends/Vulkan/BackbufferCapture.h b/Source/Core/VideoBackends/Vulkan/BackbufferCapture.h
 new file mode 100644
-index 0000000..f12aa7e
+index 0000000..1bc319f
 --- /dev/null
 +++ b/Source/Core/VideoBackends/Vulkan/BackbufferCapture.h
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,77 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
 +#pragma once
@@ -11,7 +11,12 @@ index 0000000..f12aa7e
 +#include <charconv>
 +#include <cstdio>
 +#include <cstdlib>
++#include <optional>
++#include <string>
 +#include <string_view>
++#include <unordered_map>
++
++#include <fmt/format.h>
 +
 +#include "Common/CommonTypes.h"
 +#include "VideoBackends/Vulkan/VulkanLoader.h"
@@ -19,44 +24,68 @@ index 0000000..f12aa7e
 +
 +namespace Vulkan::BackbufferCapture
 +{
-+struct Request
-+{
-+  const char* file = nullptr;
-+  u64 tick = 0;
-+};
++using Requests = std::unordered_map<u64, std::string>;
 +
-+inline const Request& GetRequest()
++inline std::optional<u64> ParseTick(std::string_view text)
 +{
-+  static const Request request = [] {
++  u64 tick = 0;
++  const auto* end = text.data() + text.size();
++  const auto [next, error] = std::from_chars(text.data(), end, tick);
++  if (next != end || error != std::errc{} || tick == 0)
++    return std::nullopt;
++
++  return tick;
++}
++
++inline const Requests& GetRequests()
++{
++  static const Requests requests = [] {
 +    const char* file = std::getenv("TWIN_SNAKES_VK_CAPTURE_PNG");
 +    const char* tick = std::getenv("TWIN_SNAKES_VK_CAPTURE_TICK");
-+    if (!file && !tick)
-+      return Request{};
++    const char* directory = std::getenv("TWIN_SNAKES_VK_CAPTURE_DIR");
++    const char* ticks = std::getenv("TWIN_SNAKES_VK_CAPTURE_TICKS");
++    if (!file && !tick && !directory && !ticks)
++      return Requests{};
 +
-+    u64 wanted = 0;
-+    if (file && *file && tick && FrameLatency::Enabled())
++    if (FrameLatency::Enabled() && file && *file && tick && !directory && !ticks)
 +    {
-+      const std::string_view text(tick);
-+      const auto* end = text.data() + text.size();
-+      const auto [next, error] = std::from_chars(text.data(), end, wanted);
-+      if (next == end && error == std::errc{} && wanted > 0)
-+        return Request{file, wanted};
++      if (const auto wanted = ParseTick(tick))
++        return Requests{{*wanted, file}};
++    }
++    else if (FrameLatency::Enabled() && directory && *directory && ticks && !file && !tick)
++    {
++      Requests series;
++      std::string_view remaining(ticks);
++      while (true)
++      {
++        const auto comma = remaining.find(',');
++        const auto wanted = ParseTick(remaining.substr(0, comma));
++        if (!wanted || series.contains(*wanted))
++          break;
++
++        series.emplace(*wanted, fmt::format("{}/{}.png", directory, *wanted));
++        if (comma == std::string_view::npos)
++          return series;
++
++        remaining.remove_prefix(comma + 1);
++      }
 +    }
 +
-+    std::fprintf(stderr, "[backbuffer capture] Set a PNG path, a positive guest tick "
-+                         "and TWIN_SNAKES_REFLEX_TRACE=1 to enable capture.\n");
-+    return Request{};
++    std::fprintf(stderr, "[backbuffer capture] Set either a PNG path and a positive guest tick "
++                         "or a directory and a comma-separated list of distinct positive ticks. "
++                         "Capture requires TWIN_SNAKES_REFLEX_TRACE=1.\n");
++    return Requests{};
 +  }();
-+  return request;
++  return requests;
 +}
 +
 +inline VkSwapchainKHR readable_swapchain = VK_NULL_HANDLE;
 +}  // namespace Vulkan::BackbufferCapture
 diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
-index fe29397..f8568ae 100644
+index fe29397..f2a4123 100644
 --- a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
 +++ b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
-@@ -2,6 +2,12 @@
+@@ -2,6 +2,13 @@
  // SPDX-License-Identifier: GPL-2.0-or-later
  
  #include "VideoBackends/Vulkan/VKGfx.h"
@@ -66,10 +95,11 @@ index fe29397..f8568ae 100644
 +#include "VideoCommon/AbstractStagingTexture.h"
 +
 +#include <cstring>
++#include <unordered_set>
  #include "GpuHud.h"
  
  #include <algorithm>
-@@ -371,6 +377,90 @@ bool VKGfx::BindBackbuffer(const ClearColor& clear_color)
+@@ -371,6 +378,93 @@ bool VKGfx::BindBackbuffer(const ClearColor& clear_color)
    return true;
  }
  
@@ -79,15 +109,19 @@ index fe29397..f8568ae 100644
 +{
 +  std::unique_ptr<AbstractStagingTexture> staging;
 +  FrameLatency::Original frame;
++  const std::string* file = nullptr;
 +};
 +
 +PendingBackbufferCapture CopyBackbuffer(VKGfx& gfx, const SwapChain& chain)
 +{
-+  static bool captured = false;
-+  const auto& request = BackbufferCapture::GetRequest();
++  const auto& requests = BackbufferCapture::GetRequests();
 +  const auto& original = FrameLatency::active_present;
-+  if (!request.file || captured || !original.xfb || original.guest_tick != request.tick ||
-+      chain.GetSwapChain() != BackbufferCapture::readable_swapchain)
++  if (requests.empty() || !original.xfb || chain.GetSwapChain() != BackbufferCapture::readable_swapchain)
++    return {};
++
++  static std::unordered_set<u64> captured_ticks;
++  const auto request = requests.find(original.guest_tick);
++  if (request == requests.end() || captured_ticks.contains(original.guest_tick))
 +    return {};
 +
 +  const auto* texture = chain.GetCurrentTexture();
@@ -108,8 +142,8 @@ index fe29397..f8568ae 100644
 +    return {};
 +  }
 +  staging->CopyFromTexture(texture);
-+  captured = true;
-+  return {std::move(staging), original};
++  captured_ticks.insert(original.guest_tick);
++  return {std::move(staging), original, &request->second};
 +}
 +
 +void SaveBackbuffer(PendingBackbufferCapture& capture)
@@ -144,8 +178,7 @@ index fe29397..f8568ae 100644
 +    }
 +  }
 +
-+  const auto& request = BackbufferCapture::GetRequest();
-+  if (!Common::ConvertRGBAToRGBAndSavePNG(request.file, pixels.data(), width, height, stride, 3))
++  if (!Common::ConvertRGBAToRGBAndSavePNG(*capture.file, pixels.data(), width, height, stride, 3))
 +  {
 +    std::fprintf(stderr, "[backbuffer capture] Could not save the PNG.\n");
 +    return;
@@ -160,7 +193,7 @@ index fe29397..f8568ae 100644
  void VKGfx::PresentBackbuffer()
  {
    // End drawing to backbuffer
-@@ -378,6 +468,7 @@ void VKGfx::PresentBackbuffer()
+@@ -378,6 +472,7 @@ void VKGfx::PresentBackbuffer()
  
    if (m_swap_chain && m_swap_chain->IsCurrentImageValid())
    {
@@ -168,7 +201,7 @@ index fe29397..f8568ae 100644
      // Transition the backbuffer to PRESENT_SRC to ensure all commands drawing
      // to it have finished before present.
      m_swap_chain->GetCurrentTexture()->TransitionToLayout(
-@@ -389,6 +480,7 @@ void VKGfx::PresentBackbuffer()
+@@ -389,6 +484,7 @@ void VKGfx::PresentBackbuffer()
      // can happen off-thread in the background while we're preparing the next frame.
      g_command_buffer_mgr->SubmitCommandBuffer(true, false, true, m_swap_chain->GetSwapChain(),
                                                m_swap_chain->GetCurrentImageIndex());
@@ -177,7 +210,7 @@ index fe29397..f8568ae 100644
    else
    {
 diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
-index 00d9e69..6a2e123 100644
+index 00d9e69..514b646 100644
 --- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
 +++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
 @@ -2,6 +2,8 @@
@@ -193,7 +226,7 @@ index 00d9e69..6a2e123 100644
      return false;
    }
  
-+  const bool capture_requested = BackbufferCapture::GetRequest().file != nullptr;
++  const bool capture_requested = !BackbufferCapture::GetRequests().empty();
 +  const bool capture_supported =
 +      capture_requested && (surface_capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
 +  if (capture_supported)

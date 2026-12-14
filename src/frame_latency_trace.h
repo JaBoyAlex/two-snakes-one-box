@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <mutex>
+#include <optional>
 #include <string_view>
 
 namespace FrameLatency
@@ -34,12 +35,28 @@ struct Poll
   Counter time_us{};
 };
 
+struct PadState
+{
+  std::uint16_t buttons;
+  std::uint8_t stick_x;
+  std::uint8_t stick_y;
+};
+
+struct StickChange
+{
+  Poll poll{};
+  std::array<int, 2> direction{};
+};
+
 struct Original
 {
   Counter xfb{};
   Counter guest_tick{};
   Counter copy_us{};
   Poll input{};
+  Poll button_change{};
+  StickChange stick_change{};
+  Counter state_generation{};
 };
 
 struct Submission
@@ -55,16 +72,57 @@ struct Submission
 inline constexpr unsigned capacity = 128;
 inline std::mutex mutex;
 inline Poll latest_poll;
+inline Poll latest_button_change;
+inline StickChange latest_stick_change;
+inline std::array<int, 2> latest_stick_direction{};
+inline std::optional<std::uint16_t> latest_buttons;
 inline Counter next_poll = 1;
 inline Counter next_submission = 1;
+inline Counter state_generation{};
 inline std::array<Original, capacity> originals;
 inline std::array<Submission, capacity> submissions;
 inline thread_local Original active_present;
 
-inline void RecordPoll(Counter tick, Counter time_us)
+inline int StickDirection(std::uint8_t value, int previous)
+{
+  const int delta = static_cast<int>(value) - 128;
+  if (delta >= 32)
+    return 1;
+  if (delta <= -32)
+    return -1;
+  return delta * previous > 24 ? previous : 0;
+}
+
+inline void ResetPad()
+{
+  latest_button_change = {};
+  latest_stick_change = {};
+  latest_stick_direction = {};
+  latest_buttons.reset();
+}
+
+inline void RecordPoll(Counter tick, Counter started_us, Counter sampled_us, std::optional<PadState> pad)
 {
   std::lock_guard lock(mutex);
-  latest_poll = {next_poll++, tick, time_us};
+  latest_poll = {next_poll++, tick, started_us};
+  if (!pad)
+  {
+    ResetPad();
+    return;
+  }
+
+  const Poll sampled{latest_poll.sequence, tick, sampled_us};
+  const std::array direction{StickDirection(pad->stick_x, latest_stick_direction[0]),
+                             StickDirection(pad->stick_y, latest_stick_direction[1])};
+  if (latest_buttons)
+  {
+    if (pad->buttons != *latest_buttons)
+      latest_button_change = sampled;
+    if (direction != latest_stick_direction)
+      latest_stick_change = {sampled, direction};
+  }
+  latest_buttons = pad->buttons;
+  latest_stick_direction = direction;
 }
 
 inline void ResetGuest()
@@ -73,7 +131,9 @@ inline void ResetGuest()
     return;
   std::lock_guard lock(mutex);
   latest_poll = {};
+  ResetPad();
   originals.fill({});
+  ++state_generation;
 }
 
 inline void RecordOriginal(Counter xfb, Counter guest_tick)
@@ -81,7 +141,9 @@ inline void RecordOriginal(Counter xfb, Counter guest_tick)
   const auto now = NowUs();
   std::lock_guard lock(mutex);
   const auto input = latest_poll.guest_tick <= guest_tick ? latest_poll : Poll{};
-  originals[xfb % capacity] = {xfb, guest_tick, now, input};
+  const auto change = latest_button_change.guest_tick <= guest_tick ? latest_button_change : Poll{};
+  const auto stick = latest_stick_change.poll.guest_tick <= guest_tick ? latest_stick_change : StickChange{};
+  originals[xfb % capacity] = {xfb, guest_tick, now, input, change, stick, state_generation};
 }
 
 class PresentScope

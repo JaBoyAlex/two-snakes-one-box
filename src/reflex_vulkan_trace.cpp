@@ -3,7 +3,8 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <span>
+#include <tuple>
+#include <utility>
 
 namespace ReflexTrace
 {
@@ -16,7 +17,7 @@ struct Driver
   PFN_vkSetLatencyMarkerNV marker{};
   PFN_vkGetLatencyTimingsNV timings{};
   PFN_vkSetLatencySleepModeNV mode{};
-  FrameLatency::Counter last_report{};
+  std::vector<VkLatencyTimingsFrameReportNV> previous_reports;
   unsigned marked_presents{};
   unsigned report_queries{};
   unsigned new_reports{};
@@ -27,6 +28,15 @@ using FrameLatency::Counter;
 unsigned long long Log(Counter value)
 {
   return value;
+}
+
+auto TimingValues(const VkLatencyTimingsFrameReportNV& report)
+{
+  return std::tie(report.renderSubmitStartTimeUs, report.renderSubmitEndTimeUs,
+                  report.presentStartTimeUs, report.presentEndTimeUs, report.gpuRenderStartTimeUs,
+                  report.gpuRenderEndTimeUs, report.inputSampleTimeUs, report.simStartTimeUs,
+                  report.simEndTimeUs, report.driverStartTimeUs, report.driverEndTimeUs,
+                  report.osRenderQueueStartTimeUs, report.osRenderQueueEndTimeUs);
 }
 
 void ReadDriverReports(VkSwapchainKHR swapchain)
@@ -40,20 +50,25 @@ void ReadDriverReports(VkSwapchainKHR swapchain)
       info.timingCount, {VK_STRUCTURE_TYPE_LATENCY_TIMINGS_FRAME_REPORT_NV});
   info.pTimings = reports.data();
   driver.timings(driver.device, swapchain, &info);
-  for (const auto& report : std::span(reports).first(info.timingCount))
+  reports.resize(std::min<std::size_t>(reports.size(), info.timingCount));
+  for (const auto& report : reports)
   {
-    if (report.presentID <= driver.last_report)
+    if (!report.presentID)
       continue;
-    driver.last_report = report.presentID;
+    const auto previous = std::ranges::find(driver.previous_reports, report.presentID,
+                                            &VkLatencyTimingsFrameReportNV::presentID);
+    if (previous != driver.previous_reports.end() && TimingValues(*previous) == TimingValues(report))
+      continue;
     ++driver.new_reports;
-    std::fprintf(stderr, "[reflex driver] id=%llu submit=%llu/%llu present=%llu/%llu gpu=%llu/%llu "
-                         "input=%llu simulation=%llu/%llu driver=%llu/%llu os_queue=%llu/%llu\n",
+    std::fprintf(stderr, "[reflex driver snapshot] id=%llu submit=%llu/%llu present=%llu/%llu "
+                         "gpu=%llu/%llu input=%llu simulation=%llu/%llu driver=%llu/%llu os_queue=%llu/%llu\n",
                  Log(report.presentID), Log(report.renderSubmitStartTimeUs), Log(report.renderSubmitEndTimeUs),
                  Log(report.presentStartTimeUs), Log(report.presentEndTimeUs), Log(report.gpuRenderStartTimeUs),
                  Log(report.gpuRenderEndTimeUs), Log(report.inputSampleTimeUs), Log(report.simStartTimeUs),
                  Log(report.simEndTimeUs), Log(report.driverStartTimeUs), Log(report.driverEndTimeUs),
                  Log(report.osRenderQueueStartTimeUs), Log(report.osRenderQueueEndTimeUs));
   }
+  driver.previous_reports = std::move(reports);
 }
 }
 
@@ -83,6 +98,25 @@ bool SelectDevice(VkInstance instance, VkPhysicalDevice adapter, uint32_t api_ve
   if (!present_id.presentId)
     return false;
 
+  const auto properties_proc = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
+      vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties2"));
+  if (properties_proc)
+  {
+    VkPhysicalDeviceIDProperties ids{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+    VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    properties.pNext = &ids;
+    properties_proc(adapter, &properties);
+    constexpr char hex[] = "0123456789abcdef";
+    char uuid[VK_UUID_SIZE * 2 + 1]{};
+    char* digit = uuid;
+    for (const auto byte : ids.deviceUUID)
+    {
+      *digit++ = hex[byte >> 4];
+      *digit++ = hex[byte & 0xf];
+    }
+    std::fprintf(stderr, "[reflex adapter] uuid=%s\n", uuid);
+  }
+
   enabled.emplace_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
   enabled.emplace_back(VK_NV_LOW_LATENCY_2_EXTENSION_NAME);
   std::fprintf(stderr, "[reflex probe] Vulkan low latency revision=%u, scheduling mode=Off\n", revision);
@@ -111,6 +145,7 @@ void ConfigureSwapchain(VkSwapchainKHR swapchain)
     return;
   // RecompCore drains its submission worker before replacing a swapchain.
   driver.swapchain = swapchain;
+  driver.previous_reports.clear();
   driver.marked_presents = 0;
   driver.report_queries = 0;
   driver.new_reports = 0;
@@ -155,10 +190,25 @@ void Write(const FrameLatency::Submission& frame, Counter submit_begin, Counter 
   const auto& poll = original.input;
   std::fprintf(stderr,
                "[reflex host] id=%llu xfb=%llu fence=%llu guest_tick=%llu poll=%llu poll_tick=%llu "
-               "poll_us=%llu copy_us=%llu queue_us=%llu submit=%llu/%llu result=%d present=%llu/%llu result=%d\n",
+               "poll_us=%llu copy_us=%llu queue_us=%llu submit=%llu/%llu result=%d present=%llu/%llu result=%d "
+               "generation=%llu\n",
                Log(frame.id), Log(original.xfb), Log(frame.fence), Log(original.guest_tick), Log(poll.sequence),
                Log(poll.guest_tick), Log(poll.time_us), Log(original.copy_us), Log(frame.queued_us),
-               Log(submit_begin), Log(submit_end), submit_result, Log(present_begin), Log(present_end), present_result);
+               Log(submit_begin), Log(submit_end), submit_result, Log(present_begin), Log(present_end),
+               present_result, Log(original.state_generation));
+  const auto& change = original.button_change;
+  if (change.sequence)
+  {
+    std::fprintf(stderr, "[reflex input] id=%llu poll=%llu tick=%llu sampled_us=%llu\n",
+                 Log(frame.id), Log(change.sequence), Log(change.guest_tick), Log(change.time_us));
+  }
+  const auto& stick = original.stick_change;
+  if (stick.poll.sequence)
+  {
+    std::fprintf(stderr, "[reflex stick] id=%llu poll=%llu tick=%llu sampled_us=%llu x=%d y=%d\n",
+                 Log(frame.id), Log(stick.poll.sequence), Log(stick.poll.guest_tick),
+                 Log(stick.poll.time_us), stick.direction[0], stick.direction[1]);
+  }
   if (CanMark(swapchain) && present_begin &&
       (present_result == VK_SUCCESS || present_result == VK_SUBOPTIMAL_KHR) &&
       ++driver.marked_presents % 16 == 0)

@@ -11,12 +11,18 @@ from statistics import median
 HOST = re.compile(
     r"\[reflex host\] id=(\d+) xfb=(\d+) fence=(\d+) guest_tick=(\d+) poll=(\d+) poll_tick=(\d+) "
     r"poll_us=(\d+) copy_us=(\d+) queue_us=(\d+) submit=(\d+)/(\d+) result=(-?\d+) "
-    r"present=(\d+)/(\d+) result=(-?\d+)"
+    r"present=(\d+)/(\d+) result=(-?\d+)(?: generation=(?P<generation>\d+))?"
 )
 DRIVER = re.compile(
-    r"\[reflex driver\] id=(\d+) submit=(\d+)/(\d+) present=(\d+)/(\d+) gpu=(\d+)/(\d+)"
+    r"\[reflex driver( snapshot)?\] id=(\d+) submit=(\d+)/(\d+) present=(\d+)/(\d+) gpu=(\d+)/(\d+)"
     r"(?: input=(\d+) simulation=(\d+)/(\d+) driver=(\d+)/(\d+) os_queue=(\d+)/(\d+))?"
 )
+INPUT = re.compile(r"\[reflex input\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+)")
+STICK = re.compile(
+    r"\[reflex stick\] id=(\d+) poll=(\d+) tick=(\d+) sampled_us=(\d+) x=(-1|0|1) y=(-1|0|1)"
+)
+REFLEX_MODES = ("Off", "On", "On + Boost")
+MODE_RESULT = re.compile(r"\[reflex probe\] set (Off|On|On \+ Boost) result=(-?\d+)")
 DRIVER_INTERVALS = (
     "Driver input sample to render submit", "Driver simulation markers",
     "Driver submission processing", "OS render queue", "Driver GPU render",
@@ -24,6 +30,10 @@ DRIVER_INTERVALS = (
 DRIVER_MARKERS = ("Driver render submit markers", "Driver present markers")
 HOST_POLL_INTERVALS = ("Host guest poll to XFB copy", "Host guest poll to present start")
 HOST_SPACING = "Host successful original present spacing"
+HOST_BUTTON_COPY = "Host sampled button change to first presented XFB copy"
+HOST_BUTTON_CHANGE = "Host sampled button change to first present start"
+HOST_STICK_COPY = "Host sampled stick change to first presented XFB copy"
+HOST_STICK_CHANGE = "Host sampled stick change to first present start"
 
 
 @dataclass
@@ -33,7 +43,11 @@ class PresentSample:
     previous_tick: int | None
     present_begin_us: int
     present_end_us: int
+    playback_segment: int
     durations: dict[str, int] = field(default_factory=dict)
+    button_change_tick: int | None = None
+    stick_change: tuple[int, int, int] | None = None
+    reflex_scope: tuple[int, str] | None = None
 
 
 def record_duration(samples, present_sample, phase, duration):
@@ -43,22 +57,66 @@ def record_duration(samples, present_sample, phase, duration):
         present_sample.durations[phase] = duration
 
 
-def validate(path, windowed, require_driver, samples=None, reversed_intervals=None, *, present_samples=None):
-    host_ids = set()
+def validate(path, windowed, require_driver, samples=None, reversed_intervals=None, *,
+             present_samples=None, conflicting_snapshots=None):
+    host_frames = {}
     polls = {}
-    driver_rows = []
+    driver_rows = {}
+    snapshots = set()
+    driver_conflicts = {}
+    input_rows = {}
+    stick_rows = {}
     previous_id = previous_fence = 0
     successful_presents = set()
     previous_present = 0
     previous_tick = None
+    previous_generation = None
+    playback_segment = 0
+    swapchain = 0
+    reflex_scope = None
+    swapchain_changed = False
     for number, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         if "Validation Error:" in raw or "Validation Warning:" in raw:
             raise ValueError(f"Vulkan validation message on line {number}")
-        if raw.startswith("[reflex driver]"):
+        if raw.startswith("[reflex probe] set "):
+            swapchain += 1
+            mode = MODE_RESULT.fullmatch(raw)
+            reflex_scope = (swapchain, mode[1]) if mode and int(mode[2]) == 0 else None
+            swapchain_changed = True
+        elif raw.startswith("[reflex swapchain]"):
+            reflex_scope = None
+            swapchain_changed = True
+        elif raw.startswith("[display] Vulkan client=") and " swapchain=" in raw:
+            swapchain_changed = True
+        if raw.startswith(("[reflex driver]", "[reflex driver snapshot]")):
             row = DRIVER.fullmatch(raw)
             if not row:
                 raise ValueError(f"Invalid driver timing on line {number}")
-            driver_rows.append(tuple(int(field or 0) for field in row.groups()))
+            snapshot, frame, *fields = row.groups()
+            frame = int(frame)
+            timestamps = tuple(int(field or 0) for field in fields)
+            if frame in driver_rows:
+                if not snapshot or frame not in snapshots:
+                    raise ValueError(f"Driver frame {frame} has no unique host match")
+                previous = driver_rows[frame]
+                conflicts = {index for index, (old, new) in enumerate(zip(previous, timestamps))
+                             if old and new and old != new}
+                if conflicts:
+                    driver_conflicts.setdefault(frame, set()).update(conflicts)
+                timestamps = tuple(old or new for old, new in zip(previous, timestamps))
+            driver_rows[frame] = timestamps
+            if snapshot:
+                snapshots.add(frame)
+            continue
+        if raw.startswith(("[reflex input]", "[reflex stick]")):
+            pattern, rows = (STICK, stick_rows) if raw.startswith("[reflex stick]") else (INPUT, input_rows)
+            row = pattern.fullmatch(raw)
+            if not row:
+                raise ValueError(f"Invalid input change on line {number}")
+            frame, poll, tick, sampled, *direction = map(int, row.groups())
+            if frame in rows:
+                raise ValueError(f"Duplicate input change for frame {frame}")
+            rows[frame] = (poll, tick, sampled, tuple(direction))
             continue
         if not raw.startswith("[reflex host]"):
             continue
@@ -67,14 +125,14 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
             raise ValueError(f"Invalid host timing on line {number}")
         (frame, xfb, fence, guest_tick, poll, poll_tick, poll_time, copy_time, queue_time,
          submit_begin, submit_end, submitted, present_begin, present_end, presented_result) = map(
-             int, row.groups()
+             int, row.groups()[:-1]
          )
         if not (frame > previous_id and fence > previous_fence and xfb > 0):
             raise ValueError(f"Frame or GPU submission ordering is invalid on line {number}")
         if submitted != 0 or not (0 < copy_time <= queue_time <= submit_begin <= submit_end):
             raise ValueError(f"GPU submission timing is invalid for frame {frame}")
         previous_id, previous_fence = frame, fence
-        host_ids.add(frame)
+        host_frames[frame] = (poll, poll_tick, copy_time, present_begin)
         if poll:
             if not (0 <= poll_tick <= guest_tick and 0 < poll_time <= copy_time):
                 raise ValueError(f"Candidate input follows its original XFB for frame {frame}")
@@ -94,16 +152,27 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
         present_sample = None
         if successful_present:
             successful_presents.add(frame)
+            generation = row["generation"]
+            prior_tick = previous_tick
             if previous_present:
                 if present_begin < previous_present:
                     raise ValueError(f"Host present starts are out of order for frame {frame}")
-                present_spacing = present_begin - previous_present
+                playback_changed = generation != previous_generation or guest_tick < previous_tick
+                if playback_changed:
+                    playback_segment += 1
+                if playback_changed or swapchain_changed:
+                    prior_tick = None
+                else:
+                    present_spacing = present_begin - previous_present
             if present_samples is not None:
-                present_sample = PresentSample(guest_tick, poll_tick if poll else None, previous_tick,
-                                               present_begin, present_end)
+                present_sample = PresentSample(guest_tick, poll_tick if poll else None, prior_tick,
+                                               present_begin, present_end, playback_segment,
+                                               reflex_scope=reflex_scope)
                 present_samples[frame] = present_sample
             previous_present = present_begin
             previous_tick = guest_tick
+            previous_generation = generation
+            swapchain_changed = False
         if samples is None and present_sample is None:
             continue
 
@@ -123,18 +192,55 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
             if present_spacing is not None:
                 record(HOST_SPACING, present_spacing)
 
-    if len(host_ids) < 2 or not polls:
+    if len(host_frames) < 2 or not polls:
         raise ValueError("Expected multiple original submissions and at least one candidate input poll")
     if windowed and not successful_presents:
         raise ValueError("Expected successful Vulkan present calls")
     if not windowed and (successful_presents or driver_rows):
         raise ValueError("A headless trace should have no swapchain presents or driver timing reports")
 
+    for rows, copy_phase, present_phase in (
+        (input_rows, HOST_BUTTON_COPY, HOST_BUTTON_CHANGE),
+        (stick_rows, HOST_STICK_COPY, HOST_STICK_CHANGE),
+    ):
+        changes = {}
+        presented_changes = set()
+        for frame, (poll, tick, sampled, direction) in sorted(rows.items()):
+            if frame not in host_frames:
+                raise ValueError(f"Input change for frame {frame} has no host match")
+            latest_poll, latest_tick, copy_time, present_begin = host_frames[frame]
+            if not (0 < poll <= latest_poll and tick <= latest_tick and 0 < sampled <= copy_time):
+                raise ValueError(f"Input change follows its original XFB for frame {frame}")
+            if poll in polls:
+                poll_tick, started = polls[poll]
+                if tick != poll_tick or sampled < started:
+                    raise ValueError(f"Input change does not match its recorded poll {poll}")
+            if changes.setdefault(poll, (tick, sampled, direction)) != (tick, sampled, direction):
+                raise ValueError(f"Input change poll {poll} has inconsistent data")
+            if frame in successful_presents and poll not in presented_changes:
+                presented_changes.add(poll)
+                present_sample = None if present_samples is None else present_samples[frame]
+                if present_sample is not None:
+                    if direction:
+                        present_sample.stick_change = (tick, *direction)
+                    else:
+                        present_sample.button_change_tick = tick
+                record_duration(samples, present_sample, copy_phase, copy_time - sampled)
+                record_duration(samples, present_sample, present_phase, present_begin - sampled)
+
     driver_ids = set()
-    for (frame, submit_begin, submit_end, present_begin, present_end, gpu_begin, gpu_end,
-         input_time, sim_begin, sim_end, driver_begin, driver_end, queue_begin, queue_end) in driver_rows:
-        if frame not in host_ids or frame in driver_ids:
+    for frame, timestamps in driver_rows.items():
+        if frame not in host_frames:
             raise ValueError(f"Driver frame {frame} has no unique host match")
+        if conflicts := driver_conflicts.get(frame):
+            if conflicting_snapshots is not None and frame in successful_presents:
+                conflicting_snapshots.add(frame)
+            timestamps = tuple(0 if index in conflicts else stamp
+                               for index, stamp in enumerate(timestamps))
+        (submit_begin, submit_end, present_begin, present_end, gpu_begin, gpu_end,
+         input_time, sim_begin, sim_end, driver_begin, driver_end, queue_begin, queue_end) = timestamps
+        if frame in snapshots and not all((submit_begin, submit_end, present_begin, present_end)):
+            continue
         if not (0 < submit_begin <= submit_end <= present_begin <= present_end):
             raise ValueError(f"Driver markers are out of order for frame {frame}")
         if gpu_begin and gpu_end and gpu_end < gpu_begin:
@@ -159,7 +265,7 @@ def validate(path, windowed, require_driver, samples=None, reversed_intervals=No
     matched_driver_ids = driver_ids & successful_presents
     if require_driver and not matched_driver_ids:
         raise ValueError("Expected driver latency timing reports for successful Vulkan presents")
-    return len(host_ids), len(polls), len(successful_presents), len(matched_driver_ids)
+    return len(host_frames), len(polls), len(successful_presents), len(matched_driver_ids)
 
 
 def unique_present_ticks(samples, first, last):
@@ -174,11 +280,17 @@ def matched_intervals(traces, common_ticks):
     for tick in sorted(common_ticks):
         samples = [trace[tick] for trace in traces]
         same_poll = len({sample.poll_tick for sample in samples}) == 1
+        same_button_change = len({sample.button_change_tick for sample in samples}) == 1
+        same_stick_change = len({sample.stick_change for sample in samples}) == 1
         preceding = samples[0].previous_tick
         same_preceding_frame = (preceding in common_ticks and preceding < tick and
                                 all(sample.previous_tick == preceding for sample in samples))
         for phase, cohort in intervals.items():
             if phase in HOST_POLL_INTERVALS and not same_poll:
+                continue
+            if phase in (HOST_BUTTON_COPY, HOST_BUTTON_CHANGE) and not same_button_change:
+                continue
+            if phase in (HOST_STICK_COPY, HOST_STICK_CHANGE) and not same_stick_change:
                 continue
             if phase == HOST_SPACING and not same_preceding_frame:
                 continue
@@ -193,9 +305,38 @@ def describe(values):
     return f"median {median(ordered):g}  p95 {p95}  max {ordered[-1]}"
 
 
-def compare_windowed(logs, first, last, require_driver=False):
+def mode_expectations(count, expected_modes):
+    if expected_modes is None:
+        return [None] * count
+    if len(expected_modes) != count:
+        raise ValueError("Supply one --expect-mode for each input run")
+    return expected_modes
+
+
+def require_continuous_playback(path, first_sample, last_sample):
+    if first_sample.playback_segment != last_sample.playback_segment:
+        raise ValueError(f"{path}: the matched playback interval crosses a save-state load or guest clock reset")
+
+
+def describe_mode(path, first_sample, last_sample, expected):
+    if first_sample.reflex_scope != last_sample.reflex_scope:
+        observed = "the measured interval crosses a swapchain change"
+    elif first_sample.reflex_scope is None:
+        observed = "no accepted mode on the measured swapchain"
+    else:
+        _, mode = first_sample.reflex_scope
+        if expected is None or mode == expected:
+            return f"Reflex {mode} confirmed"
+        observed = f"the driver confirmed {mode}"
+    if expected is not None:
+        raise ValueError(f"{path}: expected Reflex {expected}, but {observed}")
+    return "Reflex mode unconfirmed"
+
+
+def compare_windowed(logs, first, last, require_driver=False, *, expected_modes=None):
     if not 0 <= first <= last:
         raise ValueError("Guest ticks must form a nonnegative range")
+    expected = mode_expectations(len(logs), expected_modes)
     traces = []
     for path in logs:
         samples = {}
@@ -204,12 +345,17 @@ def compare_windowed(logs, first, last, require_driver=False):
     common = set.intersection(*(set(trace) for trace in traces))
     if not common:
         raise ValueError("The traces share no unique successful present ticks in the requested range")
+    begin, end = min(common), max(common)
+    for path, trace in zip(logs, traces):
+        require_continuous_playback(path, trace[begin], trace[end])
     intervals = matched_intervals(traces, common)
     if require_driver and not intervals[DRIVER_MARKERS[0]]:
         raise ValueError("The traces share no driver timing reports on matched guest ticks")
+    modes = [describe_mode(path, trace[begin], trace[end], wanted)
+             for path, trace, wanted in zip(logs, traces, expected)]
     print(f"{len(common):,} matched successful present ticks within {first:,} to {last:,}")
-    for index, (path, trace) in enumerate(zip(logs, traces), 1):
-        print(f"Run {index}: {path} ({len(trace):,} eligible ticks)")
+    for index, (path, trace, mode) in enumerate(zip(logs, traces, modes), 1):
+        print(f"Run {index}: {path} ({len(trace):,} eligible ticks, {mode})")
     for phase, cohort in intervals.items():
         print(f"{phase} ({len(cohort):,} of {len(common):,} matched ticks, microseconds)")
         if not cohort:
@@ -231,27 +377,38 @@ def main():
                         help="report duration distributions for the observed host and driver phases")
     parser.add_argument("--guest-ticks", type=int, nargs=2, metavar=("FIRST", "LAST"),
                         help="compare two or more windowed logs at shared successful present ticks")
+    parser.add_argument("--expect-mode", action="append", choices=REFLEX_MODES,
+                        help="require an accepted Reflex mode for each log in a comparison")
     args = parser.parse_args()
     if args.guest_ticks is not None:
         if len(args.log) < 2:
             parser.error("--guest-ticks requires at least two windowed logs")
         try:
-            compare_windowed(args.log, *args.guest_ticks, require_driver=args.require_driver)
+            compare_windowed(args.log, *args.guest_ticks, require_driver=args.require_driver,
+                             expected_modes=args.expect_mode)
         except (OSError, ValueError) as error:
             parser.exit(1, f"{error}\n")
         return
     if len(args.log) != 1:
         parser.error("Comparing multiple logs requires --guest-ticks")
+    if args.expect_mode is not None:
+        parser.error("--expect-mode requires a --guest-ticks comparison")
     samples = defaultdict(list) if args.timings else None
     reversed_intervals = Counter()
+    conflicting_snapshots = set()
     try:
         submissions, polls, presents, driver = validate(
-            args.log[0], args.windowed or args.require_driver, args.require_driver, samples, reversed_intervals
+            args.log[0], args.windowed or args.require_driver, args.require_driver, samples, reversed_intervals,
+            conflicting_snapshots=conflicting_snapshots,
         )
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(f"{submissions} original submissions, {polls} candidate input polls, "
           f"{presents} successful Vulkan presents, {driver} matched driver reports")
+    if conflicting_snapshots:
+        count = len(conflicting_snapshots)
+        noun = "present" if count == 1 else "presents"
+        print(f"Excluded conflicting driver timestamps from {count:,} successful {noun}")
     if samples is not None:
         for phase, values in samples.items():
             print(f"{phase} ({len(values)} samples, microseconds)  {describe(values)}")

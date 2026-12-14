@@ -9,6 +9,13 @@ function(tsb_configure_fsr_probe)
   set(vulkan "Source/Core/VideoBackends/Vulkan")
   set(probe_scripts "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
 
+  # Keep the PostProcessing class definition consistent across its consumers.
+  foreach(target videocommon videod3d dolphin-emu)
+    if(TARGET "${target}")
+      target_include_directories("${target}" BEFORE PRIVATE "${TSB_FSR_PROBE_ROOT}/Source/Core")
+    endif()
+  endforeach()
+
   function(tsb_replace_sources target directory)
     foreach(file IN LISTS ARGN)
       set(original "${vendor}/${directory}/${file}")
@@ -23,7 +30,7 @@ function(tsb_configure_fsr_probe)
   endfunction()
 
   tsb_replace_sources(videocommon "${common}"
-    OpcodeDecoding.cpp Present.cpp TextureCacheBase.cpp VideoBackendBase.cpp
+    OpcodeDecoding.cpp PostProcessing.cpp Present.cpp TextureCacheBase.cpp VideoBackendBase.cpp
     VertexManagerBase.cpp VertexShaderManager.cpp)
   tsb_replace_sources(core "Source/Core/Core/Boot" BootManager.cpp)
   tsb_replace_sources(core "Source/Core/Core/HW/SI" SI_DeviceGCController.cpp)

@@ -1,0 +1,180 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+index de268ae..e52a3ea 100644
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -315,6 +315,8 @@ PromptBindings GetActivePromptBindings()
+   };
+ 
+   const std::string start = physical_control("Buttons/Start");
++  const std::string confirm = physical_control("Buttons/A");
++  const std::string cancel = physical_control("Buttons/B");
+   if (keyboard)
+   {
+     const auto input_device = g_controller_interface.FindDevice(device);
+@@ -324,8 +326,9 @@ PromptBindings GetActivePromptBindings()
+         return input_device->FindInput(control) ? KeyboardPromptLabel(control) : std::string{};
+       };
+       result.start_label = label(start);
+-      result.codec_controls = {result.start_label, label(physical_control("Buttons/A"))};
+-      result.pause_map_controls = {result.start_label, label(physical_control("Buttons/B"))};
++      result.card_controls = {label(confirm), label(cancel)};
++      result.codec_controls = {result.start_label, result.card_controls[0]};
++      result.pause_map_controls = {result.start_label, result.card_controls[1]};
+     }
+     return result;
+   }
+@@ -340,11 +343,11 @@ PromptBindings GetActivePromptBindings()
+   if (result.family != "nintendo")
+   {
+     result.start_label = GamepadPromptLabel(start, playstation);
+-    result.pause_map_controls = {result.start_label,
+-                                 GamepadPromptLabel(physical_control("Buttons/B"), playstation)};
++    result.card_controls = {GamepadPromptLabel(confirm, playstation),
++                            GamepadPromptLabel(cancel, playstation)};
++    result.pause_map_controls = {result.start_label, result.card_controls[1]};
+     if (!result.codec_start_is_standard || result.faces[0] < 0)
+-      result.codec_controls = {result.start_label,
+-                               GamepadPromptLabel(physical_control("Buttons/A"), playstation)};
++      result.codec_controls = {result.start_label, result.card_controls[0]};
+   }
+   return result;
+ }
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+index df98007..36f91f9 100644
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -46,6 +46,7 @@ struct PromptBindings
+   std::array<std::string, 2> codec_controls{};
+   std::array<std::string, 2> pause_map_controls{};
+   std::string start_label;
++  std::array<std::string, 2> card_controls{};
+ 
+   bool operator==(const PromptBindings&) const = default;
+ };
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+index da1228c..c2eebd4 100644
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -186,6 +186,41 @@ void RegisterBuiltInTitlePrompt(const Pad::PromptBindings& bindings,
+                         [&] { return TwinSnakes::DrawTitleStartPrompt(bindings.start_label); });
+ }
+ 
++void RegisterBuiltInCardPrompts(const Pad::PromptBindings& bindings,
++                               std::set<std::string>* prompt_ids)
++{
++  // The USA save and load menus draw the A and B prefixes separately from OK and EXIT.
++  struct CardButton
++  {
++    std::string_view texture;
++    std::string_view palette;
++  };
++  constexpr std::array buttons{
++      CardButton{"7c78ac9729b3e3f6", "41c49697294f4f53"},
++      CardButton{"071fb435fa6699ff", "a16115e507f0663e"},
++  };
++  const auto& glyphs = bindings.family == "playstation" ? TwinSnakes::PLAYSTATION_GLYPHS :
++                                                        TwinSnakes::XBOX_GLYPHS;
++  const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
++  for (size_t i = 0; i != buttons.size(); ++i)
++  {
++    const auto& label = bindings.card_controls[i];
++    const auto& [texture, palette] = buttons[i];
++    if (label.empty() || s_texture_assets.contains(fmt::format("tex1_72x14_{}_$_9", texture)) ||
++        s_texture_assets.contains(fmt::format("tex1_72x14_$_{}_9", palette)))
++    {
++      continue;
++    }
++
++    const int face = bindings.faces[i];
++    const auto id = fmt::format("tex1_72x14_{}_{}_9", texture, palette);
++    const auto path = fmt::format("{}v1-card-{}-{}.png", directory, bindings.family, label);
++    RegisterBuiltInPrompt(id, path, prompt_ids, [&] {
++      return TwinSnakes::DrawCardButtonPrompt(label, face >= 0 ? &glyphs[face] : nullptr);
++    });
++  }
++}
++
+ auto FindTexture(const TextureInfo& texture_info)
+ {
+   if (s_texture_assets.empty())
+@@ -330,6 +365,7 @@ void HiresTexture::Update(bool announce)
+     RegisterBuiltInCodecPrompt(s_prompt_bindings, &prompt_ids);
+     RegisterBuiltInPauseMapPrompt(s_prompt_bindings, &prompt_ids);
+     RegisterBuiltInTitlePrompt(s_prompt_bindings, &prompt_ids);
++    RegisterBuiltInCardPrompts(s_prompt_bindings, &prompt_ids);
+   }
+ 
+   if (!announce || !g_ActiveConfig.bHiresTextures)
+@@ -364,7 +400,9 @@ bool HiresTexture::IsBuiltInPromptTexture(u32 width, u32 height, TextureFormat f
+          (width == TwinSnakes::PAUSE_MAP_HINT_WIDTH && height == TwinSnakes::PAUSE_MAP_HINT_HEIGHT &&
+           format == TextureFormat::C8) ||
+          (width == TwinSnakes::TITLE_START_HINT_WIDTH &&
+-          height == TwinSnakes::TITLE_START_HINT_HEIGHT && format == TextureFormat::C8);
++          height == TwinSnakes::TITLE_START_HINT_HEIGHT && format == TextureFormat::C8) ||
++         (width == TwinSnakes::CARD_BUTTON_HINT_WIDTH &&
++          height == TwinSnakes::CARD_BUTTON_HINT_HEIGHT && format == TextureFormat::C8);
+ }
+ 
+ bool HiresTexture::HasPromptTextures(const TextureInfo& texture_info)
+diff --git a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+index ef07c3a..0f53c40 100644
+--- a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
++++ b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+@@ -59,9 +59,11 @@ inline constexpr u32 PAUSE_MAP_HINT_WIDTH = 224;
+ inline constexpr u32 PAUSE_MAP_HINT_HEIGHT = 12;
+ inline constexpr u32 TITLE_START_HINT_WIDTH = 144;
+ inline constexpr u32 TITLE_START_HINT_HEIGHT = 16;
++inline constexpr u32 CARD_BUTTON_HINT_WIDTH = 72;
++inline constexpr u32 CARD_BUTTON_HINT_HEIGHT = 14;
+ 
+ inline void DrawPromptText(InputCommon::ImagePixelData& image, std::string_view text,
+-                           u32 left, u32 dot_width)
++                           u32 left, u32 dot_width, u32 dot_height = 0)
+ {
+   constexpr InputCommon::Pixel ink{255, 255, 255, 255};
+   struct Letter
+@@ -107,8 +109,10 @@ inline void DrawPromptText(InputCommon::ImagePixelData& image, std::string_view
+       Letter{'8', {".###.", "#...#", ".###.", "#...#", ".###."}},
+       Letter{'9', {".###.", "#...#", ".####", "....#", ".###."}},
+       Letter{'+', {"..#..", "..#..", "#####", "..#..", "..#.."}},
++      Letter{'=', {".....", ".....", "#####", ".....", "#####"}},
+   };
+-  const u32 dot_height = std::min(4u, dot_width);
++  if (dot_height == 0)
++    dot_height = std::min(4u, dot_width);
+   const u32 top = (image.height - 5 * dot_height) / 2;
+   for (char character : text)
+   {
+@@ -128,6 +132,32 @@ inline void DrawPromptText(InputCommon::ImagePixelData& image, std::string_view
+   }
+ }
+ 
++inline InputCommon::ImagePixelData DrawCardButtonPrompt(std::string_view label, const Glyph* face)
++{
++  InputCommon::ImagePixelData image(CARD_BUTTON_HINT_WIDTH * 2, CARD_BUTTON_HINT_HEIGHT * 2);
++  // Leave the equals sign beside the game's existing OK or EXIT texture.
++  constexpr u32 sign_left = 120;
++  constexpr u32 button_right = 112;
++  if (face)
++  {
++    constexpr u32 icon_size = 24;
++    constexpr InputCommon::Pixel ink{255, 255, 255, 255};
++    const auto icon = InputCommon::Resize(InputCommon::ResizeMode::Nearest,
++                                        DrawButtonGlyph({face->rows, ink}), icon_size, icon_size);
++    const u32 top = (image.height - icon_size) / 2;
++    InputCommon::CopyImageRegion(icon, image, {0, 0, icon_size, icon_size},
++                                {button_right - icon_size, top, button_right, top + icon_size});
++  }
++  else
++  {
++    const u32 cells = static_cast<u32>(label.size()) * 6 - 1;
++    const u32 dot = std::min(4u, button_right / cells);
++    DrawPromptText(image, label, button_right - cells * dot, dot, 4);
++  }
++  DrawPromptText(image, "=", sign_left, 3);
++  return image;
++}
++
+ inline InputCommon::ImagePixelData DrawTitleStartPrompt(std::string_view label)
+ {
+   const std::string caption = std::string("PRESS ") + std::string(label);

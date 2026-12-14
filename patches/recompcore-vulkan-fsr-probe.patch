@@ -479,7 +479,7 @@ diff --git a/Source/Core/VideoCommon/DisplayCopy.h b/Source/Core/VideoCommon/Dis
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/DisplayCopy.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#pragma once
@@ -510,6 +510,7 @@ new file mode 100644
 +void CaptureDisplayBlit(const AbstractTexture& source, AbstractTexture& rendered);
 +void ResetDisplayCopy();
 +std::optional<DisplayCopy> TakeDisplayCopy(const TCacheEntry& entry);
++void RejectDisplayCopy(unsigned frame, const char* reason);
 +void PublishDisplayCopy(const std::shared_ptr<TCacheEntry>& entry, DisplayCopy&& key,
 +                        std::unique_ptr<AbstractTexture> alternate);
 +const AbstractTexture* SelectDisplayCopy(const TCacheEntry* entry, u32 address, u32 width, u32 stride,
@@ -519,7 +520,7 @@ diff --git a/Source/Core/VideoCommon/DisplayFunctions.inc b/Source/Core/VideoCom
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/DisplayFunctions.inc
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,134 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +bool DisplayCopyRequested()
@@ -582,6 +583,13 @@ new file mode 100644
 +    return {};
 +  }
 +  return pending;
++}
++
++void RejectDisplayCopy(unsigned frame, const char* reason)
++{
++  std::fprintf(stderr, "[GPU XFB] using original frame=%u: %s\n", frame, reason);
++  VulkanMotion::Discard();
++  FsrAudit::Invalidate();
 +}
 +
 +void PublishDisplayCopy(const std::shared_ptr<TCacheEntry>& entry, DisplayCopy&& key,
@@ -821,7 +829,7 @@ diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/
 new file mode 100644
 --- /dev/null
 +++ b/Source/Core/VideoCommon/EpisodeGuard.inc
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,336 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +namespace Episode
@@ -842,6 +850,13 @@ new file mode 100644
 +  u64 period = 0;
 +};
 +
++enum class Overlay
++{
++  None,
++  PauseMap,
++  MantisBlackout,
++};
++
 +struct Admission
 +{
 +  std::atomic<u64> generation = 0;
@@ -856,8 +871,8 @@ new file mode 100644
 +  unsigned room_samples = 0;
 +  bool started = false;
 +  bool admitted = false;
-+  bool saw_pause_map = false;
-+  bool prev_pause_map = false;
++  Overlay overlay = Overlay::None;
++  Overlay previous_overlay = Overlay::None;
 +  const char* first_event = nullptr;
 +};
 +Admission admission;
@@ -886,11 +901,13 @@ new file mode 100644
 +std::optional<u32> FullViewportHudBlend(const StageName& room)
 +{
 +  const std::string_view name(room.data(), room.size());
-+  // Ocelot, Tower A, Hind and Raven start with the standard overlay blend. The pursuit
-+  // uses a different blend for its first status overlay.
-+  if (name == "area06b" || name == "area17a" || name == "area19a" || name == "area23a")
++  // The first Sniper Wolf fight starts with the jammed radar's standard overlay blend.
++  // Mantis's blackout uses a different blend and stays on the original path.
++  if (name == "area06b" || name == "area08a" || name == "area12b" || name == "area13a" ||
++      name == "area15a" || name == "area17a" || name == "area19a" || name == "area23a" ||
++      name == "area25a")
 +    return 0x0004ad;
-+  if (name == "area27b")
++  if (name == "area26a" || name == "area27b")
 +    return 0x00310e;
 +  return std::nullopt;
 +}
@@ -957,12 +974,12 @@ new file mode 100644
 +  ResetDisplayCopy();
 +}
 +
-+void ObservePauseMap()
++void ObserveOverlay(Overlay overlay)
 +{
-+  if (admission.saw_pause_map)
++  if (admission.overlay != Overlay::None)
 +    return;
 +
-+  admission.saw_pause_map = true;
++  admission.overlay = overlay;
 +  if (admission.admitted)
 +  {
 +    admission.admitted = false;
@@ -1028,12 +1045,13 @@ new file mode 100644
 +  admission.aspect_scale = aspect_scale;
 +  admission.start_tick = tick;
 +  admission.started = true;
-+  admission.saw_pause_map = false;
++  admission.overlay = Overlay::None;
 +  if (restored || changed)
-+    admission.prev_pause_map = false;
-+  // The pause-map footer follows a draw that also starts the ordinary HUD in Tower A.
-+  // Keep the native path until a new scene is drawn without the footer.
-+  admission.admitted = !admission.prev_pause_map && SupportedRoom(room) && view.has_value() &&
++    admission.previous_overlay = Overlay::None;
++  // The overlay is recognized after world drawing. Keep original rendering until a frame
++  // confirms the overlay has cleared.
++  admission.admitted = admission.previous_overlay == Overlay::None && SupportedRoom(room) &&
++                       view.has_value() &&
 +                       tick >= FirstAuditTick() &&
 +                       (FsrProbe::LivePresentation() || admission.room_samples < RoomSamples()) &&
 +                       probe.Enabled() && FsrAudit::Enabled();
@@ -1074,13 +1092,16 @@ new file mode 100644
 +  if (forced)
 +    InvalidateAuxiliaryScene("test rejection after temporal dispatch");
 +  const auto difference = ReadCamera();
-+  const bool pause_map = admission.saw_pause_map || admission.prev_pause_map;
++  const char* overlay_reason =
++      admission.overlay == Overlay::PauseMap ? "pause-map" :
++      admission.overlay == Overlay::MantisBlackout ? "mantis-blackout" :
++      admission.previous_overlay == Overlay::PauseMap ? "pause-map-exit" :
++      admission.previous_overlay == Overlay::MantisBlackout ? "mantis-blackout-exit" : nullptr;
 +  const bool finish = admission.admitted && compatible && sized && probe.boundary &&
 +                      !probe.invalidated && HudPass::frame;
-+  const bool sampled_fallback = !finish && (pause_map || forced || std::getenv("TSB_PRIVATE_AUDIT_NATIVE") || admission.first_event || !compatible ||
++  const bool sampled_fallback = !finish && (overlay_reason || forced || std::getenv("TSB_PRIVATE_AUDIT_NATIVE") || admission.first_event || !compatible ||
 +                                 Cut(episode.previous, difference) || source % 193 == 0);
-+  const char* reason = admission.saw_pause_map ? "pause-map" :
-+                       admission.prev_pause_map ? "pause-map-exit" :
++  const char* reason = overlay_reason ? overlay_reason :
 +                       !compatible ? "mid-frame-change" : !sized ? "unsupported-copy" :
 +                       !SupportedRoom(admission.start_room) ? "unsupported-stage" :
 +                       !FsrAudit::Enabled() ? "temporal-disabled" :
@@ -1120,7 +1141,7 @@ new file mode 100644
 +    }
 +  }
 +
-+  if (pause_map)
++  if (overlay_reason)
 +  {
 +    admission.scene.reset();
 +    admission.motion.reset();
@@ -1134,8 +1155,8 @@ new file mode 100644
 +  }
 +  JitterScene::active.reset();
 +  probe.mirror_scene = false;
-+  if (admission.saw_pause_map || episode.perspective)
-+    admission.prev_pause_map = admission.saw_pause_map;
++  if (admission.overlay != Overlay::None || episode.perspective)
++    admission.previous_overlay = admission.overlay;
 +  ObserveCopy();
 +  admission.started = false;
 +  admission.admitted = false;
@@ -2119,7 +2140,99 @@ diff --git a/Source/Core/VideoCommon/OpcodeDecoding.cpp b/Source/Core/VideoCommo
      // load vertices
      const u32 size = vertex_size * num_vertices;
  
+diff --git a/Source/Core/VideoCommon/PostProcessing.cpp b/Source/Core/VideoCommon/PostProcessing.cpp
+index 2547956..b3177cb 100644
+--- a/Source/Core/VideoCommon/PostProcessing.cpp
++++ b/Source/Core/VideoCommon/PostProcessing.cpp
+@@ -422,9 +422,10 @@ std::vector<std::string> PostProcessing::GetPassiveShaderList()
+   return GetShaders(PASSIVE_DIR DIR_SEP);
+ }
+ 
+-bool PostProcessing::Initialize(AbstractTextureFormat format)
++bool PostProcessing::Initialize(AbstractTextureFormat format, bool use_profile_shader)
+ {
+   m_framebuffer_format = format;
++  m_use_profile_shader = use_profile_shader;
+   // CompilePixelShader() must be run first if configuration options are used.
+   // Otherwise the UBO has a different member list between vertex and pixel
+   // shaders, which is a link error on some backends.
+@@ -458,6 +459,8 @@ void PostProcessing::RecompilePipeline()
+   m_default_pipeline.reset();
+   m_pipeline.reset();
+   CompilePipeline();
++  if (m_plain_blit && m_plain_blit->m_pipeline)
++    m_plain_blit->RecompilePipeline();
+ }
+ 
+ bool PostProcessing::IsColorCorrectionActive() const
+@@ -478,8 +481,24 @@ bool PostProcessing::NeedsIntermediaryBuffer() const
+ 
+ void PostProcessing::BlitFromTexture(const MathUtil::Rectangle<int>& dst,
+                                      const MathUtil::Rectangle<int>& src,
+-                                     const AbstractTexture* src_tex, int src_layer)
++                                     const AbstractTexture* src_tex, int src_layer,
++                                     bool use_profile_shader)
+ {
++  if (!use_profile_shader)
++  {
++    // Keep the default output color and scaling path for already filtered frames.
++    if (!m_plain_blit)
++    {
++      m_plain_blit = std::make_unique<PostProcessing>();
++      m_plain_blit->Initialize(g_gfx->GetCurrentFramebuffer()->GetColorFormat(), false);
++    }
++    if (m_plain_blit->m_pipeline)
++    {
++      m_plain_blit->BlitFromTexture(dst, src, src_tex, src_layer);
++      return;
++    }
++  }
++
+   if (g_gfx->GetCurrentFramebuffer()->GetColorFormat() != m_framebuffer_format)
+   {
+     m_framebuffer_format = g_gfx->GetCurrentFramebuffer()->GetColorFormat();
+@@ -1009,7 +1028,7 @@ bool PostProcessing::CompilePixelShader()
+     m_default_uniform_staging_buffer.resize(0);
+   }
+ 
+-  m_config.LoadShader(g_ActiveConfig.sPostProcessingShader);
++  m_config.LoadShader(m_use_profile_shader ? g_ActiveConfig.sPostProcessingShader : std::string{});
+   m_pixel_shader = g_gfx->CreateShaderFromSource(
+       ShaderStage::Pixel, GetHeader(true) + m_config.GetShaderCode() + GetFooter(),
+       m_config.GetShaderIncluder(),
+diff --git a/Source/Core/VideoCommon/PostProcessing.h b/Source/Core/VideoCommon/PostProcessing.h
+index 30a0cac..074f9cd 100644
+--- a/Source/Core/VideoCommon/PostProcessing.h
++++ b/Source/Core/VideoCommon/PostProcessing.h
+@@ -105,13 +105,14 @@ public:
+ 
+   PostProcessingConfiguration* GetConfig() { return &m_config; }
+ 
+-  bool Initialize(AbstractTextureFormat format);
++  bool Initialize(AbstractTextureFormat format, bool use_profile_shader = true);
+ 
+   void RecompileShader();
+   void RecompilePipeline();
+ 
+   void BlitFromTexture(const MathUtil::Rectangle<int>& dst, const MathUtil::Rectangle<int>& src,
+-                       const AbstractTexture* src_tex, int src_layer = -1);
++                       const AbstractTexture* src_tex, int src_layer = -1,
++                       bool use_profile_shader = true);
+ 
+   bool IsColorCorrectionActive() const;
+   bool NeedsIntermediaryBuffer() const;
+@@ -149,6 +150,9 @@ protected:
+   std::unique_ptr<AbstractPipeline> m_pipeline;
+   std::vector<u8> m_uniform_staging_buffer;
+ 
++  bool m_use_profile_shader = true;
++  std::unique_ptr<PostProcessing> m_plain_blit;
++
+   AbstractTextureFormat m_framebuffer_format = AbstractTextureFormat::Undefined;
+ };
+ }  // namespace VideoCommon
 diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+index eabd720..289745a 100644
 --- a/Source/Core/VideoCommon/Present.cpp
 +++ b/Source/Core/VideoCommon/Present.cpp
 @@ -2,6 +2,9 @@
@@ -2140,20 +2253,58 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
  #include "VideoCommon/AbstractGfx.h"
  #include "VideoCommon/FrameDumper.h"
  #include "VideoCommon/FramebufferManager.h"
-@@ -131,6 +133,12 @@
-     // Draw a blank frame (and complete OnScreenUI initialization)
+@@ -133,6 +135,12 @@ bool Presenter::Initialize()
      g_gfx->BindBackbuffer({{0.0f, 0.0f, 0.0f, 1.0f}});
      g_gfx->PresentBackbuffer();
-+  }
+   }
 +  else if (TemporalCapture::DisplayBlitRequested())
 +  {
 +    m_post_processor = std::make_unique<VideoCommon::PostProcessing>();
 +    if (!m_post_processor->Initialize(AbstractTextureFormat::RGBA8))
 +      return false;
-   }
++  }
  
    return true;
-@@ -917,9 +925,26 @@
+ }
+@@ -907,15 +915,18 @@ void Presenter::RenderXFBToScreen(const MathUtil::Rectangle<int>& target_rc,
+                                   const AbstractTexture* source_texture,
+                                   const MathUtil::Rectangle<int>& source_rc)
+ {
++  // The original XFB is still the fallback for frames without a temporal composite.
++  const bool use_profile_shader = !m_xfb_entry || source_texture == m_xfb_entry->texture.get() ||
++                                  m_post_processor->GetConfig()->GetShader() != "FXAA";
+   if (g_ActiveConfig.stereo_mode == StereoMode::QuadBuffer &&
+       g_backend_info.bUsesExplictQuadBuffering)
+   {
+     // Quad-buffered stereo is annoying on GL.
+     g_gfx->SelectLeftBuffer();
+-    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 0);
++    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 0, use_profile_shader);
+ 
+     g_gfx->SelectRightBuffer();
+-    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 1);
++    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 1, use_profile_shader);
+ 
+     g_gfx->SelectMainBuffer();
+   }
+@@ -924,23 +935,40 @@ void Presenter::RenderXFBToScreen(const MathUtil::Rectangle<int>& target_rc,
+   {
+     const auto [left_rc, right_rc] = ConvertStereoRectangle(target_rc);
+ 
+-    m_post_processor->BlitFromTexture(left_rc, source_rc, source_texture, 0);
+-    m_post_processor->BlitFromTexture(right_rc, source_rc, source_texture, 1);
++    m_post_processor->BlitFromTexture(left_rc, source_rc, source_texture, 0, use_profile_shader);
++    m_post_processor->BlitFromTexture(right_rc, source_rc, source_texture, 1, use_profile_shader);
+   }
+   // Every other case will be treated the same (stereo or not).
+   // If there's multiple source layers, they should all be copied.
+   else
+   {
+-    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture);
++    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, -1, use_profile_shader);
+   }
+ }
+ 
  void Presenter::Present(PresentInfo* present_info)
  {
    m_present_count++;
@@ -2180,7 +2331,7 @@ diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Prese
      // Vulkan can finish a frame without a swap chain. Advance its frame resources
      // here to keep descriptor pools reusable during offscreen rendering.
      if (g_backend_info.api_type == APIType::Vulkan && m_xfb_entry && present_info &&
-@@ -967,7 +992,19 @@
+@@ -988,7 +1016,19 @@ void Presenter::Present(PresentInfo* present_info)
      MathUtil::Rectangle<int> render_source_rc = AdjustForCustomCrop(m_xfb_rect);
      AdjustRectanglesToFitBounds(&render_target_rc, &render_source_rc, m_backbuffer_width,
                                  m_backbuffer_height);
@@ -2206,7 +2357,7 @@ new file mode 100644
 index 0000000..6759b98
 --- /dev/null
 +++ b/Source/Core/VideoCommon/TemporalCapture.inc
-@@ -0,0 +1,538 @@
+@@ -0,0 +1,557 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +
 +#include "GpuHud.h"
@@ -2567,15 +2718,24 @@ index 0000000..6759b98
 +    Episode::ObserveDraw();
 +    if (Episode::Guard() && count == 4 && SupportedViewport() &&
 +        bpmem.scissorTL.hex == 0x156156 && bpmem.scissorBR.hex == 0x355315 &&
-+        bpmem.blendmode.hex == 0x0004ad && bpmem.zmode.hex == 0x00000f &&
-+        bpmem.genMode.numtexgens == 1 && bpmem.genMode.numtevstages == 0)
++        bpmem.zmode.hex == 0x00000f && bpmem.genMode.numtexgens == 1 &&
++        bpmem.genMode.numtevstages == 0)
 +    {
 +      const auto& image = bpmem.tex.GetUnit(0).texImage0;
 +      // CI8 footer that prompts the player to close the pause map.
-+      if (image.width.Value() == 223 && image.height.Value() == 11 &&
-+          image.format == TextureFormat::C8)
++      if (bpmem.blendmode.hex == 0x0004ad && image.width.Value() == 223 &&
++          image.height.Value() == 11 && image.format == TextureFormat::C8)
 +      {
-+        Episode::ObservePauseMap();
++        Episode::ObserveOverlay(Episode::Overlay::PauseMap);
++        return;
++      }
++      // Mantis's 160 by 50 video-channel label is drawn on top of the blackout.
++      const auto& room = Episode::admission.start_room;
++      if (bpmem.blendmode.hex == 0x00310e && image.width.Value() == 159 &&
++          image.height.Value() == 49 && image.format == TextureFormat::CMPR &&
++          std::string_view(room.data(), room.size()) == "area13a")
++      {
++        Episode::ObserveOverlay(Episode::Overlay::MantisBlackout);
 +        return;
 +      }
 +    }
@@ -2674,6 +2834,16 @@ index 0000000..6759b98
 +    if (probe.mirror_scene && !probe.invalidated)
 +    {
 +      auto* scene = JitterScene::active.get();
++      const auto& room = Episode::admission.start_room;
++      // Mantis builds textures in an unjittered orthographic region beside the scene.
++      if (scene && scene->feedback.empty() && !probe.boundary && !copy.clear && !copy.half_scale &&
++          std::string_view(room.data(), room.size()) == "area13a" &&
++          xfmem.projection.type == ProjectionType::Orthographic &&
++          bpmem.scissorTL.hex == 0x356156 && bpmem.scissorBR.hex == 0x395195 &&
++          static_cast<int>(bpmem.copyTexSrcXY.x) == native.right &&
++          static_cast<int>(bpmem.copyTexSrcXY.y) == native.top &&
++          bpmem.copyTexSrcWH.x == 63 && bpmem.copyTexSrcWH.y == 63)
++        return;
 +      const auto format = copy.tp_realFormat();
 +      const bool feedback = scene && !probe.boundary && !copy.clear && !copy.half_scale &&
 +                            bpmem.copyTexSrcXY.x == 0 &&
@@ -2746,7 +2916,7 @@ index 0000000..6759b98
 +}
 +}
 diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
-index 116b9e3..4102d05 100644
+index 116b9e3..2621e1f 100644
 --- a/Source/Core/VideoCommon/TextureCacheBase.cpp
 +++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
 @@ -2,6 +2,12 @@
@@ -2786,7 +2956,7 @@ index 116b9e3..4102d05 100644
                ApplyMaterialToCacheEntry(*efb.material, entry.get());
              }
            }
-@@ -2925,57 +2935,111 @@ bool TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
+@@ -2925,57 +2935,119 @@ bool TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
        is_depth_copy ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
                        g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
  
@@ -2926,20 +3096,28 @@ index 116b9e3..4102d05 100644
 +                               AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray);
 +    alternate = g_gfx->CreateTexture(config, "Private filtered FSR display copy");
 +    auto framebuffer = alternate ? g_gfx->CreateFramebuffer(alternate.get(), nullptr) : nullptr;
-+    if (!framebuffer)
-+      throw std::runtime_error("Could not allocate the upscaled display copy");
 +    // The alternate source contains only the guest copy rectangle.
 +    const u32 filter_height = g_ActiveConfig.bCopyEFBScaled ? height : alternate_copy->height;
 +    const float line_step = 1.0f / filter_height;
 +    const bool scale_filter =
 +        linear_filter || width != alternate_copy->width || height != alternate_copy->height;
-+    if (!record_copy(*composed, *framebuffer, composed->GetRect(), width, height, line_step,
-+                     scale_filter))
-+      throw std::runtime_error("Could not filter the upscaled display copy");
-+    alternate->FinishedRendering();
-+    std::fprintf(stderr, "[GPU XFB] filter frame=%u coeff=%u/%u/%u gamma=%g clamp=%d/%d row=%g\n",
-+                 alternate_copy->frame, filter_coefficients[0], filter_coefficients[1],
-+                 filter_coefficients[2], gamma, clamp_top, clamp_bottom, line_step);
++    if (!framebuffer || !record_copy(*composed, *framebuffer, composed->GetRect(), width, height,
++                                     line_step, scale_filter))
++    {
++      // The original XFB was already copied. Keep it and reset the temporal inputs.
++      TemporalCapture::RejectDisplayCopy(alternate_copy->frame,
++                                         framebuffer ? "upscaled display filter unavailable" :
++                                                       "upscaled display target unavailable");
++      framebuffer.reset();
++      alternate.reset();
++    }
++    else
++    {
++      alternate->FinishedRendering();
++      std::fprintf(stderr, "[GPU XFB] filter frame=%u coeff=%u/%u/%u gamma=%g clamp=%d/%d row=%g\n",
++                   alternate_copy->frame, filter_coefficients[0], filter_coefficients[1],
++                   filter_coefficients[2], gamma, clamp_top, clamp_bottom, line_step);
++    }
 +  }
 +  TemporalCapture::PublishDisplayCopy(entry, std::move(*alternate_copy), std::move(alternate));
    return true;

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import discord_presence
+import dolphin_graphics_mod
+import dolphin_input_texture_pack
 import dolphin_texture_pack
 import twin_snakes
 
@@ -24,7 +27,8 @@ class DiscordPresenceTests(unittest.TestCase):
             config.parent.mkdir()
             config.write_text('# saved settings\nresolution=2560x1440\n', encoding='utf-8')
 
-            with self.assertRaises(twin_snakes.SetupError):
+            with patch.object(discord_presence, 'PACKAGED_APPLICATION_ID', Path(base) / 'missing-id.txt'), \
+                 self.assertRaises(twin_snakes.SetupError):
                 twin_snakes.configure_presence(config, client_id=None, enabled=True)
             with self.assertRaises(twin_snakes.SetupError):
                 twin_snakes.configure_presence(config, client_id='not-an-id', enabled=None)
@@ -107,6 +111,19 @@ class DiscordPresenceTests(unittest.TestCase):
         self.assertEqual(json.loads(frames[3][1])['args'], {'pid': 42, 'activity': None})
 
 
+    def test_invalid_application_close_reports_only_the_rpc_code(self):
+        notes = {}
+        pipe = MagicMock()
+        pipe.write.side_effect = len
+        reply = discord_presence.packet(2, {'code': 4000, 'message': 'fixture client response'})
+        with patch.object(discord_presence, 'read_available', return_value=reply):
+            self.assertFalse(discord_presence.publish(
+                pipe, '111111111111111111', 42, {}, Event(), notes))
+        pipe.write.assert_called_once()
+        self.assertEqual(list(notes.values()), [
+            'Desktop client closed the connection before confirming activity (RPC code 4000).',
+        ])
+
     def test_failed_activity_tries_the_next_pipe_in_the_same_scan(self):
         class OneScan(Event):
             elapsed = 0
@@ -165,11 +182,12 @@ class DiscordPresenceTests(unittest.TestCase):
         path = fr'\\.\pipe\two-snakes-test-{uuid.uuid4().hex}'
         received = []
         published = []
+        notes = {}
 
         def messages(pipe):
             with open(path, 'r+b', buffering=0) as connection:
                 published.append(discord_presence.publish(connection, '123456789012345678', 42,
-                                                           {'details': 'Fixture session'}, pipe))
+                                                           {'details': 'Fixture session'}, pipe, notes))
 
         stop = Event()
         with Listener(path, family='AF_PIPE') as listener:
@@ -193,20 +211,317 @@ class DiscordPresenceTests(unittest.TestCase):
             client.join(timeout=1)
         self.assertFalse(client.is_alive())
         self.assertEqual(published, [True])
+        self.assertEqual(list(notes.values()), [
+            'Desktop client confirmed Rich Presence.',
+            'Sent the Rich Presence cleanup request.',
+        ])
         self.assertEqual([opcode for opcode, _ in received], [0, 1, 1])
         self.assertEqual(json.loads(received[1][1])['args']['activity'], {'details': 'Fixture session'})
         self.assertIsNone(json.loads(received[2][1])['args']['activity'])
 
 
+class DolphinGraphicsModTests(unittest.TestCase):
+    def write_graphics_zip(self, path, entries):
+        with ZipFile(path, 'w', compression=ZIP_DEFLATED) as archive:
+            for member, content in entries.items():
+                archive.writestr(member, json.dumps(content) if isinstance(content, dict) else content)
+
+    def metadata(self, name='Example', asset=None):
+        result = {
+            'meta': {'title': name},
+            'groups': [{'name': 'HUD', 'targets': [
+                {'type': 'draw_started', 'texture_filename': 'tex1_panel'}]}],
+            'features': [{'group': 'HUD', 'action': 'skip'}],
+        }
+        if asset is not None:
+            result['assets'] = [{'name': 'data', 'data': {'file': asset}}]
+        return result
+
+    def install(self, source, user):
+        return dolphin_graphics_mod.install(source, user, twin_snakes.atomic_json)
+
+    def test_imports_an_extracted_graphics_mod_with_its_assets(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Extracted MoD 1.2'
+            (source / 'shaders').mkdir(parents=True)
+            (source / 'metadata.json').write_text(
+                json.dumps(self.metadata(asset='shaders/effect.glsl')), encoding='utf-8')
+            (source / 'shaders/effect.glsl').write_bytes(b'custom shader')
+            user = root / 'user'
+
+            name, destination = self.install(source, user)
+
+            self.assertEqual(name, source.name)
+            self.assertEqual((destination / 'shaders/effect.glsl').read_bytes(), b'custom shader')
+            profile = json.loads((user / 'Config/GraphicMods/GGSEA4.json').read_text(encoding='utf-8'))
+            mod, = profile['mods']
+            self.assertTrue(mod['enabled'])
+            self.assertEqual(mod['path'], f'GGSEA4/{destination.name}/metadata.json')
+
+    def test_import_keeps_profile_and_registers_every_mod_in_the_selected_edition(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            path = user / 'Config/GraphicMods/GGSEA4.json'
+            previous = {'source': 'system', 'path': 'GGSEA4/existing/metadata.json',
+                        'enabled': False, 'weight': 6, 'features': [{'setting': 'value'}]}
+            twin_snakes.atomic_json(path, {'mods': [previous], 'extension': 'keep'})
+            source = root / 'HUD élargi.zip'
+            prefix = 'Pack/Load/GraphicMods/'
+            self.write_graphics_zip(source, {
+                prefix + 'GGSEA4/left/metadata.json': self.metadata('Left', '../common/custom.glsl'),
+                prefix + 'GGSEA4/right/metadata.json': self.metadata('Right'),
+                prefix + 'GGSEA4/common/custom.glsl': b'shader asset',
+                prefix + 'GGSPA4/metadata.json': self.metadata('PAL'),
+                prefix + 'GGS/metadata.json': self.metadata('fallback'),
+            })
+
+            name, destination = self.install(source, user)
+            self.assertEqual(name, 'HUD élargi')
+            self.assertEqual((destination / 'common/custom.glsl').read_bytes(), b'shader asset')
+            self.assertEqual({entry.name for entry in destination.iterdir()}, {'left', 'right', 'common'})
+            config = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(config['extension'], 'keep')
+            self.assertEqual(config['mods'][0], previous)
+            self.assertEqual(config['mods'][1:], [
+                {'source': 'user', 'path': f'GGSEA4/{destination.name}/{side}/metadata.json',
+                 'enabled': True, 'weight': weight}
+                for weight, side in enumerate(('left', 'right'), start=7)
+            ])
+            self.assertFalse((user / 'Config/GFX.ini').exists())
+
+    def test_retry_registers_existing_files_and_preserves_a_disabled_entry(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            source = root / 'Pack.zip'
+            self.write_graphics_zip(source, {
+                'Visual Pack/gameids/GGS.txt': b'',
+                'Visual Pack/metadata.json': self.metadata(),
+            })
+            _, destination = self.install(source, user)
+            self.assertFalse((destination / 'gameids').exists())
+            path = user / 'Config/GraphicMods/GGSEA4.json'
+            path.unlink()
+            self.install(source, user)
+            config = json.loads(path.read_text(encoding='utf-8'))
+            self.assertEqual(len(config['mods']), 1)
+            config['mods'][0]['enabled'] = False
+            twin_snakes.atomic_json(path, config)
+            previous = path.read_bytes()
+            self.install(source, user)
+            self.assertEqual(path.read_bytes(), previous)
+            self.write_graphics_zip(source, {'metadata.json': self.metadata('Different')})
+            with self.assertRaisesRegex(dolphin_graphics_mod.GraphicsModError, 'different graphics mod'):
+                self.install(source, user)
+            self.assertEqual(path.read_bytes(), previous)
+            self.assertEqual(json.loads((destination / 'metadata.json').read_bytes()), self.metadata())
+
+    def test_import_combines_independent_graphics_mods_from_a_dolphin_export(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            source = root / 'Visuals.zip'
+            prefix = 'Dolphin/Load/GraphicMods/'
+            self.write_graphics_zip(source, {
+                prefix + 'GGSEA4/metadata.json': self.metadata('USA'),
+                prefix + 'GGS/metadata.json': self.metadata('Region-free fallback'),
+                prefix + 'Global/all.txt': b'',
+                prefix + 'Global/content/metadata.json': self.metadata('Global', 'shader.glsl'),
+                prefix + 'Global/content/shader.glsl': b'synthetic shader',
+                prefix + 'Local/gameids/GGS.txt': b'',
+                prefix + 'Local/metadata.json': self.metadata('Named GGS'),
+                prefix + 'Foreign/GGSPA4.txt': b'',
+                prefix + 'Foreign/metadata.json': self.metadata('PAL-only'),
+                'Dolphin/Load/Textures/GGS/metadata.json': self.metadata('Other content type'),
+            })
+
+            _, destination = self.install(source, user)
+            self.assertEqual(
+                {path.relative_to(destination).as_posix() for path in destination.rglob('*')
+                 if path.is_file()},
+                {'GGSEA4/metadata.json', 'Global/all.txt', 'Global/content/metadata.json',
+                 'Global/content/shader.glsl', 'Local/metadata.json'},
+            )
+            self.assertEqual((destination / 'Global/content/shader.glsl').read_bytes(), b'synthetic shader')
+            profile = user / 'Config/GraphicMods/GGSEA4.json'
+            self.assertEqual(json.loads(profile.read_text(encoding='utf-8'))['mods'], [
+                {'source': 'user', 'path': f'GGSEA4/{destination.name}/{name}/metadata.json',
+                 'enabled': True, 'weight': weight}
+                for weight, name in enumerate(('GGSEA4', 'Global/content', 'Local'))
+            ])
+            previous = profile.read_bytes()
+            self.install(source, user)
+            self.assertEqual(profile.read_bytes(), previous)
+
+    def test_save_failure_rolls_back_new_mod_files(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            source = root / 'Pack.zip'
+            self.write_graphics_zip(source, {'metadata.json': self.metadata()})
+            with self.assertRaisesRegex(OSError, 'profile locked'):
+                dolphin_graphics_mod.install(source, user, MagicMock(side_effect=OSError('profile locked')))
+            self.assertFalse(list((user / 'Load/GraphicMods/GGSEA4').iterdir()))
+            self.assertFalse((user / 'Config/GraphicMods/GGSEA4.json').exists())
+            self.assertTrue(self.install(source, user)[1].is_dir())
+
+    def test_reimport_expands_an_earlier_single_edition_without_resetting_it(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'user'
+            source = root / 'Visuals.zip'
+            primary = self.metadata('USA')
+            self.write_graphics_zip(source, {'GGSEA4/metadata.json': primary})
+            _, destination = self.install(source, user)
+            profile = user / 'Config/GraphicMods/GGSEA4.json'
+            old = json.loads(profile.read_text(encoding='utf-8'))
+            old['mods'][0].update(enabled=False, weight=7, extra='keep')
+            twin_snakes.atomic_json(profile, old)
+            previous = profile.read_bytes()
+
+            self.write_graphics_zip(source, {
+                'Load/GraphicMods/GGSEA4/metadata.json': primary,
+                'Load/GraphicMods/Extra/all.txt': '',
+                'Load/GraphicMods/Extra/metadata.json': self.metadata('Extra'),
+            })
+            with self.assertRaisesRegex(OSError, 'profile locked'):
+                dolphin_graphics_mod.install(source, user, MagicMock(side_effect=OSError('profile locked')))
+            self.assertEqual(profile.read_bytes(), previous)
+            self.assertEqual([path.name for path in destination.iterdir()], ['metadata.json'])
+
+            interrupted = user / '.graphics-mod-previous-visuals'
+            self.assertFalse(interrupted.exists())
+            destination.rename(interrupted)
+            self.install(source, user)
+            self.assertFalse(interrupted.exists())
+            updated = json.loads(profile.read_text(encoding='utf-8'))['mods']
+            base = f'GGSEA4/{destination.name}'
+            self.assertEqual(updated[0], {**old['mods'][0], 'path': f'{base}/GGSEA4/metadata.json'})
+            self.assertEqual(updated[1], {'source': 'user', 'path': f'{base}/Extra/metadata.json',
+                                         'enabled': True, 'weight': 8})
+            self.assertFalse((destination / 'metadata.json').exists())
+            previous = profile.read_bytes()
+            self.install(source, user)
+            self.assertEqual(profile.read_bytes(), previous)
+
+    def test_refuses_invalid_imports_without_registering_them(self):
+        for entries, message in (
+                ({'Load/GraphicMods/GGSPA4/metadata.json': self.metadata()}, 'GGSEA4 or GGS'),
+                ({'Other Region/metadata.json': self.metadata(),
+                  'Other Region/GGSPA4.txt': b''}, 'GGSEA4 or GGS'),
+                ({'metadata.json': self.metadata(asset='../missing.glsl')}, 'missing from its pack'),
+                ({'metadata.json': b'{}'}, 'No graphics mod groups'),
+                ({'metadata.json': self.metadata(), '../stray.glsl': b'data'}, 'invalid file path'),
+        ):
+            with self.subTest(entries=entries), TemporaryDirectory() as folder:
+                root = Path(folder)
+                user = root / 'user'
+                source = root / 'Pack.zip'
+                self.write_graphics_zip(source, entries)
+                with self.assertRaisesRegex(dolphin_graphics_mod.GraphicsModError, message):
+                    self.install(source, user)
+                self.assertFalse((user / 'Load/GraphicMods').exists())
+                self.assertFalse((user / 'Config/GraphicMods/GGSEA4.json').exists())
+
+
 class DolphinTexturePackTests(unittest.TestCase):
-    def write_pack(self, path, entries, compressed=False):
+    def test_imports_same_pack_separately_for_each_prompt_family(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder) / 'user'
+            source = Path(folder) / 'pack.zip'
+            entries = {'textures/GGSEA4/tex1_hint.png': b'Artwork'}
+            self.write_pack(source, entries)
+            _, general = dolphin_texture_pack.install(source, user)
+            for family in ('xbox', 'playstation'):
+                with self.subTest(family=family):
+                    _, imported = dolphin_texture_pack.install(source, user, prompt_family=family)
+                    self.assertEqual(imported.parent, user / 'Load/ControllerPrompts' / family)
+                    self.assertEqual((imported / 'tex1_hint.png').read_bytes(), b'Artwork')
+                    self.assertTrue((imported / 'gameids/GGSEA4.txt').is_file())
+            self.assertEqual((general / 'tex1_hint.png').read_bytes(), b'Artwork')
+            with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'Unknown controller'):
+                dolphin_texture_pack.install(source, user, prompt_family='..')
+
+    def write_pack(self, path, entries, compressed=False, *, prefix=''):
         manifest = {'name': 'Texture pack', 'id': 'Texture-Pack', 'version': '2'}
         if compressed:
             manifest['compressed'] = True
         with ZipFile(path, 'w') as archive:
-            archive.writestr('manifest.json', json.dumps(manifest))
+            archive.writestr(prefix + 'manifest.json', json.dumps(manifest))
             for filename, content in entries.items():
-                archive.writestr(filename, content, compress_type=ZIP_DEFLATED if compressed else None)
+                archive.writestr(prefix + filename, content,
+                                 compress_type=ZIP_DEFLATED if compressed else None)
+
+    def test_wrapped_resource_pack_uses_its_manifest_and_region(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            entries = {
+                'textures/GGSEA4/controls/tex1_hint.png': b'USA hint',
+                'textures/GGSPA4/controls/tex1_hint.png': b'PAL hint',
+                'textures/Shared/gameids/all.txt': b'',
+                'textures/Shared/tex1_panel.dds': b'shared panel',
+            }
+            wrapped = root / 'Renamed archive.zip'
+            bare = root / 'Original.zip'
+            self.write_pack(wrapped, entries, compressed=True, prefix='Download/Texture artwork/')
+            self.write_pack(bare, entries, compressed=True)
+            folder_copy = root / 'Unpacked download'
+            with ZipFile(wrapped) as archive:
+                archive.extractall(folder_copy)
+            for index, pack in enumerate((wrapped, folder_copy)):
+                with self.subTest(pack=pack):
+                    user = root / f'user{index}'
+                    name, destination = dolphin_texture_pack.install(pack, user, prompt_family='xbox')
+                    self.assertEqual(name, 'Texture pack')
+                    self.assertEqual(destination.name, 'Dolphin - texture-pack')
+                    self.assertEqual({file.relative_to(destination).as_posix(): file.read_bytes()
+                                      for file in destination.rglob('*') if file.is_file()}, {
+                        'GGSEA4/controls/tex1_hint.png': b'USA hint',
+                        'Shared/tex1_panel.dds': b'shared panel',
+                        'gameids/GGSEA4.txt': b'',
+                    })
+                    with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'already imported'):
+                        dolphin_texture_pack.install(bare, user, prompt_family='xbox')
+
+    def test_rejects_several_wrapped_resource_packs_in_one_archive(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Mixed resource packs.zip'
+            user = Path(folder) / 'user'
+            with ZipFile(source, 'w') as archive:
+                for pack in ('High', 'Low'):
+                    manifest = {'name': pack, 'id': pack, 'version': '1'}
+                    archive.writestr(f'{pack}/manifest.json', json.dumps(manifest))
+                    archive.writestr(f'{pack}/textures/GGSEA4/tex1_hint.png', b'artwork')
+            with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'several Dolphin Resource Packs'):
+                dolphin_texture_pack.install(source, user)
+            self.assertFalse((user / 'Load').exists())
+
+    def test_wrapped_resource_pack_respects_the_compression_flag(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Wrapped textures.zip'
+            user = Path(folder) / 'user'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                manifest = {'name': 'Wrapped textures', 'id': 'wrapped', 'version': '1'}
+                archive.writestr('Pack/manifest.json', json.dumps(manifest))
+                archive.writestr('Pack/textures/GGSEA4/tex1_hint.png', b'artwork')
+            with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'Compressed textures require'):
+                dolphin_texture_pack.install(source, user)
+            self.assertFalse((user / 'Load').exists())
+
+    def test_loose_registration_takes_precedence_over_pack_metadata(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Registered export.zip'
+            user = Path(folder) / 'user'
+            prefix = 'Load/Textures/Registered pack/'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr(prefix + 'manifest.json', '{"tool": "mod manager"}')
+                archive.writestr(prefix + 'gameids/GGSEA4.txt', '')
+                archive.writestr(prefix + 'textures/UI/tex1_hint.png', b'artwork')
+            name, destination = dolphin_texture_pack.install(source, user)
+            self.assertEqual(name, 'Registered export')
+            self.assertEqual((destination / 'textures/UI/tex1_hint.png').read_bytes(), b'artwork')
 
     def test_matches_region_and_leaves_loose_textures_unchanged(self):
         with TemporaryDirectory() as folder:
@@ -231,6 +546,50 @@ class DolphinTexturePackTests(unittest.TestCase):
             self.assertEqual(loose.read_bytes(), b'original')
             with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'already imported'):
                 dolphin_texture_pack.install(source, user)
+
+    def test_resource_pack_imports_named_marker_folders(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'pack.zip'
+            self.write_pack(source, {
+                'textures/Codec UI/gameids/GGSEA4.txt': b'GGSEA4',
+                'textures/Codec UI/controls/tex1_hint.png': b'USA hint',
+                'textures/Codec UI/PAL/gameids/GGSPA4.txt': b'GGSPA4',
+                'textures/Codec UI/PAL/tex1_hint.png': b'PAL hint',
+                'textures/Shared/GameIDs/all.txt': b'all',
+                'textures/Shared/tex1_panel.dds': b'shared panel',
+                'textures/Direct/GGSEA4.txt': b'',
+                'textures/Direct/tex1_border.png': b'border with a direct marker',
+                'textures/Other Game/gameids/GGSPA4.txt': b'GGSPA4',
+                'textures/Other Game/tex1_panel.dds': b'PAL panel',
+                'textures/Unregistered/tex1_unused.png': b'unregistered image',
+                'Outside/gameids/GGSEA4.txt': b'GGSEA4',
+                'Outside/tex1_hint.png': b'outside textures directory',
+            }, compressed=True)
+            _, installed = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertEqual({file.relative_to(installed).as_posix(): file.read_bytes()
+                              for file in installed.rglob('*') if file.is_file()}, {
+                'Codec UI/controls/tex1_hint.png': b'USA hint',
+                'Shared/tex1_panel.dds': b'shared panel',
+                'Direct/tex1_border.png': b'border with a direct marker',
+                'gameids/GGSEA4.txt': b'',
+            })
+
+    def test_resource_pack_keeps_named_and_region_folders_distinct(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'pack.zip'
+            self.write_pack(source, {
+                'textures/GGSEA4/Shared/tex1_region.png': b'USA region',
+                'textures/GGS/tex1_fallback.png': b'region fallback',
+                'textures/Shared/gameids/GGS.txt': b'GGS',
+                'textures/Shared/tex1_named.dds': b'shared panel',
+            })
+            _, installed = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertEqual({file.relative_to(installed).as_posix(): file.read_bytes()
+                              for file in installed.rglob('*') if file.is_file()}, {
+                'GGSEA4/Shared/tex1_region.png': b'USA region',
+                'Shared/tex1_named.dds': b'shared panel',
+                'gameids/GGSEA4.txt': b'',
+            })
 
     def test_region_free_pack_registers_for_the_supported_disc(self):
         with TemporaryDirectory() as folder:
@@ -269,6 +628,126 @@ class DolphinTexturePackTests(unittest.TestCase):
             _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
 
             self.assertEqual((destination / 'tex1_panel.png').read_bytes(), b'common')
+
+    def test_loose_zip_combines_supported_packs_from_one_dolphin_textures_export(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Full Dolphin textures.zip'
+            prefix = 'Backup/Load/Textures/'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                for path, payload in {
+                    prefix + 'GGSEA4/Codec/tex1_hint.png': b'USA hint',
+                    prefix + 'GGS/Codec/tex1_hint.png': b'region-free hint',
+                    prefix + 'Shared/all.txt': b'',
+                    prefix + 'Shared/Map/tex1_map.png': b'map panel',
+                    prefix + 'Shared/PAL/GGSPA4.txt': b'',
+                    prefix + 'Shared/PAL/tex1_map.png': b'PAL panel',
+                    prefix + 'HUD/gameids/GGS.txt': b'',
+                    prefix + 'HUD/tex1_border.dds': b'border',
+                    prefix + 'Unregistered/tex1_example.png': b'unregistered panel',
+                    'Backup/Load/ControllerPrompts/xbox/GGSEA4/tex1_hint.png': b'controller texture',
+                    'PAL backup/Load/Textures/GGSPA4/tex1_hint.png': b'separate PAL export',
+                }.items():
+                    archive.writestr(path, payload)
+
+            _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertEqual({path.relative_to(destination).as_posix(): path.read_bytes()
+                              for path in destination.rglob('*') if path.is_file()}, {
+                'GGSEA4/Codec/tex1_hint.png': b'USA hint',
+                'HUD/tex1_border.dds': b'border',
+                'Shared/Map/tex1_map.png': b'map panel',
+                'gameids/GGSEA4.txt': b'',
+            })
+
+    def test_imports_the_textures_directory_and_its_explorer_zip(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Textures'
+            entries = {
+                'GGSEA4/UI/Textures/tex1_panel.png': b'USA panel',
+                'GGS/UI/Textures/tex1_panel.png': b'region-free panel',
+                'HUD/gameids/GGS.txt': b'',
+                'HUD/tex1_border.dds': b'border',
+                'Unregistered/tex1_panel.png': b'unregistered panel',
+            }
+            exported = root / 'Textures.zip'
+            with ZipFile(exported, 'w') as archive:
+                for member, contents in entries.items():
+                    path = source / member
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(contents)
+                    archive.writestr(f'Textures/{member}', contents)
+
+            for index, pack in enumerate((source, exported)):
+                with self.subTest(pack=pack):
+                    _, destination = dolphin_texture_pack.install(pack, root / f'user{index}')
+                    self.assertEqual({path.relative_to(destination).as_posix(): path.read_bytes()
+                                      for path in destination.rglob('*') if path.is_file()}, {
+                        'GGSEA4/UI/Textures/tex1_panel.png': b'USA panel',
+                        'HUD/tex1_border.dds': b'border',
+                        'gameids/GGSEA4.txt': b'',
+                    })
+
+    def test_imports_flat_archive_of_dolphin_named_textures(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Flat pack.zip'
+            plain = 'tex1_64x32_0123456789abcdef_14.png'
+            mip = 'tex1_64x32_m_0123456789abcdef_$_9_arb_mip1.dds'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                archive.writestr(plain, b'PNG texture')
+                archive.writestr(mip, b'DDS texture')
+                archive.writestr('preview.png', b'preview')
+                archive.writestr('README.txt', 'Copy textures into the game folder.')
+
+            _, destination = dolphin_texture_pack.install(source, Path(folder) / 'user')
+            self.assertEqual({file.relative_to(destination).as_posix(): file.read_bytes()
+                              for file in destination.rglob('*') if file.is_file()}, {
+                plain: b'PNG texture',
+                mip: b'DDS texture',
+                'gameids/GGSEA4.txt': b'',
+            })
+
+    def test_imports_loose_archive_with_an_enclosing_folder(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Pack.zip'
+            plain = 'tex1_64x32_0123456789abcdef_14.png'
+            mip = 'tex1_64x32_m_0123456789abcdef_$_9_arb_mip1.dds'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                archive.writestr(f'HD Art/Release 2/{plain}', b'PNG texture')
+                archive.writestr(f'HD Art/Release 2/{mip}', b'DDS texture')
+                archive.writestr('HD Art/Preview.png', b'preview')
+                archive.writestr('Readme.txt', b'pack instructions')
+
+            name, destination = dolphin_texture_pack.install(source, root / 'user', prompt_family='xbox')
+            self.assertEqual(name, 'Pack')
+            self.assertEqual(destination.parent, root / 'user/Load/ControllerPrompts/xbox')
+            self.assertEqual({file.relative_to(destination).as_posix(): file.read_bytes()
+                              for file in destination.rglob('*') if file.is_file()}, {
+                plain: b'PNG texture',
+                mip: b'DDS texture',
+                'gameids/GGSEA4.txt': b'',
+            })
+
+    def test_flat_archive_does_not_infer_a_region_for_other_layouts(self):
+        flat = 'tex1_64x32_0123456789abcdef_14.png'
+        for files in (
+            ('tex1_preview.png',),
+            (flat, 'GGSPA4/tex1_64x32_0123456789abcdef_14.png'),
+            (flat, 'Another game/gameids/GGSPA4.txt'),
+            (f'Wrapper/GGSPA4/{flat}',),
+            (f'Load/DynamicInputTextures/Pack/{flat}',),
+            (f'Pack 1/{flat}', f'Pack 2/{flat}'),
+        ):
+            with self.subTest(files=files), TemporaryDirectory() as folder:
+                source = Path(folder) / 'Mixed pack.zip'
+                user = Path(folder) / 'user'
+                with ZipFile(source, 'w') as archive:
+                    for filename in files:
+                        archive.writestr(filename, b'replacement')
+
+                with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, 'Dolphin-named'):
+                    dolphin_texture_pack.install(source, user)
+                self.assertFalse((user / 'Load').exists())
 
     def test_loose_zip_uses_a_dolphin_gameids_registration(self):
         with TemporaryDirectory() as folder:
@@ -352,6 +831,196 @@ class DolphinTexturePackTests(unittest.TestCase):
             self.assertEqual(list((user / 'Load').iterdir()), [user / 'Load/Textures'])
             self.assertFalse(list((user / 'Load/Textures').iterdir()))
             self.assertTrue(dolphin_texture_pack.install(source, user)[1].is_dir())
+
+
+class DolphinInputTexturePackTests(unittest.TestCase):
+    PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a57sAAAAASUVORK5CYII=')
+    OUTPUT = 'tex1_1x1_1234_$_8.png'
+
+    def configuration(self):
+        return {
+            'specification': 1,
+            'generated_folder_name': 'GGSEA4_Generated',
+            'default_host_controls': {'': {'X': 'buttons/X.png'}},
+            'output_textures': {
+                self.OUTPUT: {
+                    'image': 'template.png',
+                    'emulated_controls': {'GCPad1': {'Buttons/A': [[0, 0, 1, 1]]}},
+                },
+            },
+        }
+
+    def write_source(self, archive, prefix, config):
+        archive.writestr(f'{prefix}/controls.json', json.dumps(config))
+        archive.writestr(f'{prefix}/template.png', self.PNG)
+        archive.writestr(f'{prefix}/buttons/X.png', self.PNG)
+
+    def test_imports_an_extracted_game_input_texture_folder(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'GGSEA4'
+            (source / 'buttons').mkdir(parents=True)
+            (source / 'controls.json').write_text(json.dumps(self.configuration()), encoding='utf-8')
+            (source / 'template.png').write_bytes(self.PNG)
+            (source / 'buttons/X.png').write_bytes(self.PNG)
+
+            _, destination = dolphin_input_texture_pack.install(source, root / 'user')
+
+            settings = json.loads((destination / 'controls.json').read_text(encoding='utf-8'))
+            self.assertEqual(settings['generated_folder_name'], '#Generated DIT - ggsea4')
+            self.assertEqual((destination / 'buttons/X.png').read_bytes(), self.PNG)
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+
+    def test_usa_configuration_and_images_are_staged_for_the_dynamic_loader(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Repères dynamiques.zip'
+            user = Path(folder) / 'user'
+            config = self.configuration()
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                self.write_source(archive, 'Load/DynamicInputTextures/GGSEA4', config)
+                archive.writestr('Load/DynamicInputTextures/GGSPA4/controls.json', 'PAL only')
+                archive.writestr('Load/DynamicInputTextures/GGS/controls.json', 'region free fallback')
+                archive.writestr('Load/Textures/GGSEA4/metadata.json', '{}')
+                archive.writestr('Load/Textures/GGSEA4/unrelated.png', self.PNG)
+
+            name, destination = dolphin_input_texture_pack.install(source, user)
+
+            self.assertEqual(name, 'Repères dynamiques')
+            self.assertEqual(destination, user / 'Load/DynamicInputTextures/Dolphin - repères dynamiques')
+            self.assertEqual((destination / 'buttons/X.png').read_bytes(), self.PNG)
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+            config['generated_folder_name'] = '#Generated DIT - repères dynamiques'
+            self.assertEqual(json.loads((destination / 'controls.json').read_text(encoding='utf-8')), config)
+            self.assertFalse((user / 'Load/Textures').exists())
+
+    def test_accepts_a_direct_region_free_marker_and_excludes_another_games_pack(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('Controller artwork/GGS.txt', '')
+                self.write_source(archive, 'Controller artwork', self.configuration())
+                archive.writestr('Controller artwork/PAL/gameids/GGSPA4.txt', '')
+                archive.writestr('Controller artwork/PAL/template.png', b'other region')
+
+            _, destination = dolphin_input_texture_pack.install(source, Path(folder) / 'user')
+
+            self.assertFalse((destination / 'PAL').exists())
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+
+    def test_imports_independent_packs_from_one_dolphin_export(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            user = Path(folder) / 'user'
+            export = 'Dolphin/Load/DynamicInputTextures'
+            map_output = 'tex1_1x1_5678_$_9.png'
+            extra_output = 'tex1_1x1_9999_$_9.png'
+            codec = self.configuration()
+            pause_map = self.configuration()
+            texture = pause_map['output_textures'].pop(self.OUTPUT)
+            texture['host_controls'] = {'': {'Z': r'buttons\\X.png'}}
+            pause_map['output_textures'][map_output] = texture
+            pause_map['output_textures'][extra_output] = {
+                'image': 'template.png', 'emulated_controls': texture['emulated_controls'],
+            }
+            with ZipFile(source, 'w') as archive:
+                self.write_source(archive, f'{export}/GGSEA4', codec)
+                archive.writestr(f'{export}/GGS/controls.json', 'unused alternate')
+                archive.writestr(f'{export}/Pause map/gameids/GGS.txt', '')
+                self.write_source(archive, f'{export}/Pause map', pause_map)
+
+            _, destination = dolphin_input_texture_pack.install(source, user)
+            configured = {
+                output: (spec, texture)
+                for path in destination.glob('*.json')
+                for spec in [json.loads(path.read_text(encoding='utf-8'))]
+                for output, texture in spec['output_textures'].items()
+            }
+            self.assertEqual(set(configured), {self.OUTPUT, map_output, extra_output})
+            codec_spec, codec_texture = configured[self.OUTPUT]
+            map_spec, map_texture = configured[map_output]
+            self.assertNotEqual(codec_texture['image'], map_texture['image'])
+            self.assertEqual(map_texture['image'], configured[extra_output][1]['image'])
+            self.assertEqual(map_texture['host_controls']['']['Z'], map_spec['default_host_controls']['']['X'])
+            self.assertNotEqual(codec_spec['default_host_controls'], map_spec['default_host_controls'])
+            for spec, texture in configured.values():
+                self.assertEqual(spec['generated_folder_name'], '#Generated DIT - controls')
+                self.assertEqual((destination / texture['image']).read_bytes(), self.PNG)
+                controls = texture.get('host_controls', spec['default_host_controls'])
+                for image in controls[''].values():
+                    self.assertEqual((destination / image).read_bytes(), self.PNG)
+            self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+
+    def test_rejects_conflicting_export_as_a_single_install(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            user = Path(folder) / 'user'
+            export = 'Load/DynamicInputTextures'
+            with ZipFile(source, 'w') as archive:
+                self.write_source(archive, f'{export}/GGSEA4', self.configuration())
+                archive.writestr(f'{export}/Other artwork/gameids/GGSEA4.txt', '')
+                self.write_source(archive, f'{export}/Other artwork', self.configuration())
+
+            with self.assertRaisesRegex(dolphin_input_texture_pack.TexturePackError, 'more than once'):
+                dolphin_input_texture_pack.install(source, user)
+            self.assertEqual(list((user / 'Load').iterdir()), [])
+
+    def test_rejects_multiple_unrelated_exports(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            with ZipFile(source, 'w') as archive:
+                for edition in ('A', 'B'):
+                    self.write_source(archive, f'{edition}/Load/DynamicInputTextures/GGSEA4',
+                                      self.configuration())
+
+            with self.assertRaisesRegex(dolphin_input_texture_pack.TexturePackError, 'multiple DynamicInputTextures'):
+                dolphin_input_texture_pack.install(source, Path(folder) / 'user')
+
+    def test_rejects_missing_images_and_invalid_regions_without_publishing(self):
+        for failure, message in (
+            ('image', 'Missing or invalid PNG'),
+            ('region', 'outside its template PNG'),
+            ('output', 'Invalid generated texture filename'),
+        ):
+            with self.subTest(failure=failure), TemporaryDirectory() as folder:
+                source = Path(folder) / 'Controls.zip'
+                user = Path(folder) / 'user'
+                config = self.configuration()
+                texture = config['output_textures'][self.OUTPUT]
+                if failure == 'image':
+                    texture['image'] = 'missing.png'
+                elif failure == 'region':
+                    texture['emulated_controls']['GCPad1']['Buttons/A'] = [[0, 0, 2, 1]]
+                else:
+                    del config['output_textures'][self.OUTPUT]
+                    config['output_textures']['subfolder/texture.png'] = texture
+                with ZipFile(source, 'w') as archive:
+                    self.write_source(archive, 'GGSEA4', config)
+
+                with self.assertRaisesRegex(dolphin_input_texture_pack.TexturePackError, message):
+                    dolphin_input_texture_pack.install(source, user)
+
+                load = user / 'Load'
+                self.assertFalse((load / 'DynamicInputTextures').exists())
+                self.assertFalse((load / 'Textures').exists())
+                self.assertEqual(list(load.iterdir()), [])
+
+    def test_reimport_preserves_an_existing_pack_and_its_generated_textures(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            user = Path(folder) / 'user'
+            with ZipFile(source, 'w') as archive:
+                self.write_source(archive, 'GGSEA4', self.configuration())
+            _, destination = dolphin_input_texture_pack.install(source, user)
+            original_json = (destination / 'controls.json').read_bytes()
+            generated = user / 'Load/Textures/#Generated DIT - controls' / self.OUTPUT
+            generated.parent.mkdir(parents=True)
+            generated.write_bytes(self.PNG)
+
+            with self.assertRaisesRegex(dolphin_input_texture_pack.TexturePackError, 'already installed'):
+                dolphin_input_texture_pack.install(source, user)
+
+            self.assertEqual(generated.read_bytes(), self.PNG)
+            self.assertEqual((destination / 'controls.json').read_bytes(), original_json)
 
 
 if __name__ == '__main__':

@@ -1,7 +1,7 @@
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -17,6 +17,44 @@ from package_windows import check_package_tree, copy_game_runtime, copy_setup_to
 
 
 class PackageWindowsTests(unittest.TestCase):
+    def test_standard_runtime_skips_leftover_temporal_provider_libraries(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            binaries, runtime = root / 'binaries', root / 'runtime'
+            binaries.mkdir()
+            runtime.mkdir()
+            names = ('SDL3.dll', 'amd_fidelityfx_vk.dll', 'nvngx_dlss.dll', 'TSB-DLSS-PROBE.dll')
+            for name in names:
+                (binaries / name).write_bytes(name.encode('ascii'))
+
+            build_runtime.stage_runtime_dependencies(binaries, runtime)
+
+            self.assertEqual({path.name for path in runtime.iterdir()}, {'SDL3.dll'})
+            self.assertEqual((runtime / 'SDL3.dll').read_bytes(), b'SDL3.dll')
+            self.assertEqual({path.name for path in binaries.iterdir()}, set(names))
+
+    def test_long_windows_smoke_test_names_the_application(self):
+        short = PureWindowsPath('C:/package/TwinSnakes.exe')
+        folders = ('a' * 110, 'b' * 110 + '🎮' * 10, 'TwinSnakes.exe')
+        local = str(PureWindowsPath('C:/package', *folders))
+        network = str(PureWindowsPath('//server/share', *folders))
+        device = '\\\\?\\' + local
+        with patch.object(package_windows.os, 'name', 'nt'), patch('package_windows.subprocess.run') as run:
+            package_windows.check_entry_point(short)
+            run.assert_called_once_with([str(short), '--help'], check=True, timeout=60)
+            for path, application in ((local, device), (network, '\\\\?\\UNC\\' + network[2:]), (device, device)):
+                with self.subTest(path=path):
+                    run.reset_mock()
+                    package_windows.check_entry_point(path)
+                    run.assert_called_once_with([path, '--help'], executable=application, check=True, timeout=60)
+
+    def test_entry_point_timeout_identifies_the_stalled_executable(self):
+        runner = Path('runtime/moderngekko-run.exe')
+        command = [str(runner), '--help']
+        with patch('package_windows.subprocess.run', side_effect=subprocess.TimeoutExpired(command, 60)):
+            with self.assertRaisesRegex(SystemExit, r'moderngekko-run\.exe --help timed out after 60 seconds'):
+                package_windows.check_entry_point(runner)
+
     def test_setup_tools_keep_windows_compiler_and_notices(self):
         keep = {
             'python/python.exe', 'python/LICENSE.txt',
@@ -50,7 +88,7 @@ class PackageWindowsTests(unittest.TestCase):
                 dest = stage / name if name.startswith('python/') else stage / 'tools' / name
                 self.assertEqual(dest.read_text(encoding='ascii'), name)
 
-    def test_discord_application_id_is_optional_and_indexed(self):
+    def test_discord_application_id_is_bundled_and_can_be_overridden(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             runtime = root / 'runtime'
@@ -73,20 +111,19 @@ class PackageWindowsTests(unittest.TestCase):
                     '--tools', str(tools), '--vc-runtime-dir', str(crt), '--staging-root', str(stages),
                     '--stage-only']
             relative = 'app/discord-application-id.txt'
-            client_id = '123456789012345678'
-            for version, options in [('1.0.0', []), ('1.0.1', ['--discord-application-id', client_id])]:
+            registered = (package_windows.ROOT / relative).read_text(encoding='ascii').strip()
+            self.assertRegex(registered, r'^[1-9][0-9]{16,19}$')
+            override = '123456789012345678'
+            builds = [('1.0.0', [], registered), ('1.0.1', ['--discord-application-id', override], override)]
+            for version, options, expected in builds:
                 with patch.object(sys, 'argv', args + ['--version', version] + options), \
                      patch('package_windows.subprocess.run'):
                     package_windows.main()
                 stage = stages / version
                 manifest = json.loads((stage / 'package-files.json').read_text(encoding='utf-8'))
-                if options:
-                    data = (stage / relative).read_bytes()
-                    self.assertEqual(data, client_id.encode('ascii') + b'\n')
-                    self.assertEqual(manifest[relative], hashlib.sha256(data).hexdigest())
-                else:
-                    self.assertFalse((stage / relative).exists())
-                    self.assertNotIn(relative, manifest)
+                data = (stage / relative).read_bytes()
+                self.assertEqual(data, expected.encode('ascii') + b'\n')
+                self.assertEqual(manifest[relative], hashlib.sha256(data).hexdigest())
 
     def test_shader_seed_keeps_only_generic_cache_files(self):
         models = {'11.0': '', '10.1': 'sm41-', '10.0': 'sm40-'}
@@ -212,6 +249,50 @@ class PackageWindowsTests(unittest.TestCase):
                 path.touch()
                 with self.assertRaisesRegex(SystemExit, 'Private'):
                     check_package_tree(root, runtime=True)
+
+    def test_temporal_preview_only_adds_available_provider_choices_to_local_stages(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'local-probe'
+            stage = root / 'stage'
+            (source / 'licenses').mkdir(parents=True)
+            stage.mkdir()
+            project_manifest = Path(package_windows.ROOT / 'recomplauncher.json')
+            manifest = stage / project_manifest.name
+            manifest.write_bytes(project_manifest.read_bytes())
+            for name in package_windows.LOCAL_FSR_FILES:
+                (source / name).write_text(name, encoding='ascii')
+            files = package_windows.local_temporal_files(source)
+            package_windows.stage_local_temporal_preview(source, stage, files)
+            settings = json.loads(manifest.read_text(encoding='utf-8'))['settings']
+            preview, = [setting for setting in settings if setting['id'] == 'temporal_mode']
+            self.assertEqual(preview['defaults'], {'temporal_mode': 'native'})
+            self.assertEqual([choice['set']['temporal_mode'] for choice in preview['choices']], ['native', 'fsr'])
+            check_package_tree(stage, local_temporal_files=files)
+            with self.assertRaisesRegex(SystemExit, 'Private file in package input'):
+                check_package_tree(stage)
+
+            (source / 'tsb-dlss-probe.dll').touch()
+            with self.assertRaisesRegex(SystemExit, 'Missing local temporal preview input'):
+                package_windows.local_temporal_files(source)
+            for name in package_windows.LOCAL_DLSS_FILES:
+                (source / name).write_text(name, encoding='ascii')
+            manifest.write_bytes(project_manifest.read_bytes())
+            files = package_windows.local_temporal_files(source)
+            package_windows.stage_local_temporal_preview(source, stage, files)
+            preview, = [setting for setting in json.loads(manifest.read_text(encoding='utf-8'))['settings']
+                        if setting['id'] == 'temporal_mode']
+            self.assertEqual([choice['set']['temporal_mode'] for choice in preview['choices']],
+                             ['native', 'fsr', 'dlss', 'dlaa'])
+            for name in files:
+                self.assertEqual((stage / 'runtime' / name).read_text(encoding='ascii'), name)
+            self.assertNotIn('temporal_mode', project_manifest.read_text(encoding='utf-8'))
+
+        with patch.object(sys, 'argv', ['package_windows.py', '--tools', 'tools',
+                                        '--local-temporal-runtime', 'probe']), \
+             self.assertRaises(SystemExit) as error, patch('sys.stderr'):
+            package_windows.main()
+        self.assertEqual(error.exception.code, 2)
 
     def test_checks_runtime_paths_again_in_the_package(self):
         with TemporaryDirectory() as directory:

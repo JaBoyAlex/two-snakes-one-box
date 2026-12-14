@@ -8,6 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
+PREVIEW_RUNTIME_DLLS = {'amd_fidelityfx_vk.dll', 'nvngx_dlss.dll', 'tsb-dlss-probe.dll'}
 WINDOWS_EXTERNAL_NOTICES = (
     'bzip2/bzip2/LICENSE',
     'cpp-optparse/cpp-optparse/LICENSE',
@@ -81,6 +82,7 @@ PATCH_PREREQUISITES = {
     'recompcore-fixed-dispatch-bounds.patch': ('recompcore-fixed-range-linking.patch',),
     'recompcore-trim-native-chunk-lookup.patch': ('recompcore-verified-virtual-code.patch',),
     'recompcore-fixed-fallback-lookup.patch': ('recompcore-trim-native-chunk-lookup.patch',),
+    'recompcore-mod-cold-dispatch.patch': ('recompcore-cache-dispatch.patch',),
     'recompcore-jit-register-transactions.patch': ('recompcore-jit-register-locations.patch',),
     'recompcore-cache-bat-translation.patch': ('recompcore-cache-instruction-hook.patch',),
     'recompcore-opengl-cache-batch-limit.patch': ('recompcore-twin-snakes-cache-batching.patch',),
@@ -93,6 +95,14 @@ PATCH_PREREQUISITES = {
     'recompcore-twin-snakes-codec-remap-prompts.patch': ('recompcore-twin-snakes-codec-prompt.patch',),
     'recompcore-twin-snakes-dynamic-input-refresh.patch': ('recompcore-twin-snakes-codec-remap-prompts.patch',),
     'recompcore-twin-snakes-pause-map-prompt.patch': ('recompcore-twin-snakes-dynamic-input-refresh.patch',),
+    'recompcore-twin-snakes-local-control-profile.patch': ('recompcore-twin-snakes-live-prompts.patch',),
+    'recompcore-twin-snakes-xinput-fallback.patch': (
+        'recompcore-twin-snakes-pause-map-prompt.patch', 'recompcore-twin-snakes-local-control-profile.patch'),
+    'recompcore-twin-snakes-title-start-prompt.patch': ('recompcore-twin-snakes-xinput-fallback.patch',),
+    'recompcore-twin-snakes-card-prompts.patch': ('recompcore-twin-snakes-title-start-prompt.patch',),
+    'recompcore-twin-snakes-keyboard-fallback.patch': ('recompcore-twin-snakes-card-prompts.patch',),
+    'recompcore-twin-snakes-boss-hud-aspect.patch': ('recompcore-twin-snakes-gameplay-hud-aspect.patch',),
+    'recompcore-twin-snakes-weapon-hud-aspect.patch': ('recompcore-twin-snakes-boss-hud-aspect.patch',),
     'recompcore-twin-snakes-movie-aspect.patch': ('recompcore-twin-snakes-briefing-aspect.patch',),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
 }
@@ -155,6 +165,12 @@ def stage_windows_external_notices(externals, output):
         notice.parent.mkdir(parents=True, exist_ok=True)
         text = (externals / name).read_text(encoding='utf-8').split('#include', 1)[0]
         notice.write_text(text.rstrip() + '\n', encoding='utf-8')
+
+
+def stage_runtime_dependencies(binary_directory, output):
+    for dependency in binary_directory.glob('*.dll'):
+        if dependency.name.casefold() not in PREVIEW_RUNTIME_DLLS:
+            shutil.copy2(dependency, output / dependency.name)
 
 
 def main():
@@ -229,6 +245,7 @@ def main():
             'recompcore-smc-fallback-diagnostic.patch',
             'recompcore-jit-analysis-ranges.patch',
             'recompcore-cache-dispatch.patch',
+            'recompcore-mod-cold-dispatch.patch',
             'recompcore-jit-move-ranges.patch',
             'recompcore-jit-register-transactions.patch',
             'recompcore-jit-reuse-code-range-nodes.patch',
@@ -314,8 +331,15 @@ def main():
             'recompcore-twin-snakes-codec-remap-prompts.patch',
             'recompcore-twin-snakes-dynamic-input-refresh.patch',
             'recompcore-twin-snakes-pause-map-prompt.patch',
+            'recompcore-twin-snakes-local-control-profile.patch',
+            'recompcore-twin-snakes-xinput-fallback.patch',
+            'recompcore-twin-snakes-title-start-prompt.patch',
+            'recompcore-twin-snakes-card-prompts.patch',
+            'recompcore-twin-snakes-keyboard-fallback.patch',
             'recompcore-twin-snakes-movie-aspect.patch',
             'recompcore-twin-snakes-gameplay-hud-aspect.patch',
+            'recompcore-twin-snakes-boss-hud-aspect.patch',
+            'recompcore-twin-snakes-weapon-hud-aspect.patch',
             'recompcore-vulkan-win32-deferred-resize.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
@@ -347,8 +371,7 @@ def main():
         if len(matches) != 1:
             raise SystemExit(f'Expected exactly one built {target}, found {len(matches)}')
         shutil.copy2(matches[0], output / (target + extension))
-        for dependency in matches[0].parent.glob('*.dll'):
-            shutil.copy2(dependency, output / dependency.name)
+        stage_runtime_dependencies(matches[0].parent, output)
     dolphin = source / 'vendor/dolphin'
     shutil.copytree(dolphin / 'Data/Sys', output / 'Sys', dirs_exist_ok=True)
     # Only these source directories participate in per-game module compilation.

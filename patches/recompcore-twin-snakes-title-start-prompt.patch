@@ -1,0 +1,125 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+index cdcd52c..de268ae 100644
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -323,8 +323,9 @@ PromptBindings GetActivePromptBindings()
+       const auto label = [&input_device](std::string_view control) {
+         return input_device->FindInput(control) ? KeyboardPromptLabel(control) : std::string{};
+       };
+-      result.codec_controls = {label(start), label(physical_control("Buttons/A"))};
+-      result.pause_map_controls = {label(start), label(physical_control("Buttons/B"))};
++      result.start_label = label(start);
++      result.codec_controls = {result.start_label, label(physical_control("Buttons/A"))};
++      result.pause_map_controls = {result.start_label, label(physical_control("Buttons/B"))};
+     }
+     return result;
+   }
+@@ -338,12 +339,12 @@ PromptBindings GetActivePromptBindings()
+   }
+   if (result.family != "nintendo")
+   {
+-    const auto start_label = GamepadPromptLabel(start, playstation);
+-    result.pause_map_controls = {start_label,
++    result.start_label = GamepadPromptLabel(start, playstation);
++    result.pause_map_controls = {result.start_label,
+                                  GamepadPromptLabel(physical_control("Buttons/B"), playstation)};
+     if (!result.codec_start_is_standard || result.faces[0] < 0)
+-      result.codec_controls = {start_label, GamepadPromptLabel(physical_control("Buttons/A"),
+-                                                              playstation)};
++      result.codec_controls = {result.start_label,
++                               GamepadPromptLabel(physical_control("Buttons/A"), playstation)};
+   }
+   return result;
+ }
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+index dac0436..df98007 100644
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -45,6 +45,7 @@ struct PromptBindings
+   bool codec_start_is_standard = false;
+   std::array<std::string, 2> codec_controls{};
+   std::array<std::string, 2> pause_map_controls{};
++  std::string start_label;
+ 
+   bool operator==(const PromptBindings&) const = default;
+ };
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+index a6229cb..da1228c 100644
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -166,6 +166,26 @@ void RegisterBuiltInPauseMapPrompt(const Pad::PromptBindings& bindings,
+   });
+ }
+ 
++void RegisterBuiltInTitlePrompt(const Pad::PromptBindings& bindings,
++                               std::set<std::string>* prompt_ids)
++{
++  if (bindings.start_label.empty())
++    return;
++
++  // The US title screen draws the flashing Start hint as its own CI8 texture.
++  const std::string id{"tex1_144x16_e7c1f73df70ddf74_2feb66695e6e3a5d_9"};
++  if (s_texture_assets.contains("tex1_144x16_e7c1f73df70ddf74_$_9") ||
++      s_texture_assets.contains("tex1_144x16_$_2feb66695e6e3a5d_9"))
++  {
++    return;
++  }
++
++  const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
++  const auto path = fmt::format("{}v1-title-start-{}.png", directory, bindings.start_label);
++  RegisterBuiltInPrompt(id, path, prompt_ids,
++                        [&] { return TwinSnakes::DrawTitleStartPrompt(bindings.start_label); });
++}
++
+ auto FindTexture(const TextureInfo& texture_info)
+ {
+   if (s_texture_assets.empty())
+@@ -309,6 +329,7 @@ void HiresTexture::Update(bool announce)
+   {
+     RegisterBuiltInCodecPrompt(s_prompt_bindings, &prompt_ids);
+     RegisterBuiltInPauseMapPrompt(s_prompt_bindings, &prompt_ids);
++    RegisterBuiltInTitlePrompt(s_prompt_bindings, &prompt_ids);
+   }
+ 
+   if (!announce || !g_ActiveConfig.bHiresTextures)
+@@ -341,7 +362,9 @@ bool HiresTexture::IsBuiltInPromptTexture(u32 width, u32 height, TextureFormat f
+          (width == TwinSnakes::CODEC_HINT_WIDTH && height == TwinSnakes::CODEC_HINT_HEIGHT &&
+           format == TextureFormat::C4) ||
+          (width == TwinSnakes::PAUSE_MAP_HINT_WIDTH && height == TwinSnakes::PAUSE_MAP_HINT_HEIGHT &&
+-          format == TextureFormat::C8);
++          format == TextureFormat::C8) ||
++         (width == TwinSnakes::TITLE_START_HINT_WIDTH &&
++          height == TwinSnakes::TITLE_START_HINT_HEIGHT && format == TextureFormat::C8);
+ }
+ 
+ bool HiresTexture::HasPromptTextures(const TextureInfo& texture_info)
+diff --git a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+index c6c6f29..ef07c3a 100644
+--- a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
++++ b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+@@ -57,6 +57,8 @@ inline constexpr u32 CODEC_HINT_WIDTH = 222;
+ inline constexpr u32 CODEC_HINT_HEIGHT = 14;
+ inline constexpr u32 PAUSE_MAP_HINT_WIDTH = 224;
+ inline constexpr u32 PAUSE_MAP_HINT_HEIGHT = 12;
++inline constexpr u32 TITLE_START_HINT_WIDTH = 144;
++inline constexpr u32 TITLE_START_HINT_HEIGHT = 16;
+ 
+ inline void DrawPromptText(InputCommon::ImagePixelData& image, std::string_view text,
+                            u32 left, u32 dot_width)
+@@ -126,6 +128,16 @@ inline void DrawPromptText(InputCommon::ImagePixelData& image, std::string_view
+   }
+ }
+ 
++inline InputCommon::ImagePixelData DrawTitleStartPrompt(std::string_view label)
++{
++  const std::string caption = std::string("PRESS ") + std::string(label);
++  InputCommon::ImagePixelData image(TITLE_START_HINT_WIDTH * 2, TITLE_START_HINT_HEIGHT * 2);
++  const u32 cells = static_cast<u32>(caption.size()) * 6 - 1;
++  const u32 dot = std::min(4u, image.width / cells);
++  DrawPromptText(image, caption, (image.width - cells * dot) / 2, dot);
++  return image;
++}
++
+ inline InputCommon::ImagePixelData DrawExitLabels(std::string_view start, std::string_view button,
+                                                 u32 width, u32 height, u32 max_dot_width = 4)
+ {

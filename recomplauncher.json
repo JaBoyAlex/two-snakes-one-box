@@ -755,6 +755,30 @@
       ]
     },
     {
+      "id": "keyboard_fallback",
+      "label": "Keyboard fallback",
+      "group": "Controls",
+      "in": "window",
+      "help": "Choose the layout Automatic device uses when no gamepad is connected. Applies on the next launch.",
+      "defaults": {
+        "Core/TwinSnakesKeyboardFallbackWASD": "False"
+      },
+      "choices": [
+        {
+          "label": "Classic keyboard",
+          "set": {
+            "Core/TwinSnakesKeyboardFallbackWASD": "False"
+          }
+        },
+        {
+          "label": "WASD and mouse",
+          "set": {
+            "Core/TwinSnakesKeyboardFallbackWASD": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "graphics_mods",
       "label": "Dolphin graphics mods",
       "group": "Mods",
@@ -783,7 +807,7 @@
       "label": "Discord Rich Presence",
       "group": "Social",
       "in": "main",
-      "help": "Uses the Application ID included in the package when available. You can supply your own with TwinSnakes.exe --discord-application-id ID.",
+      "help": "Show the game and elapsed play time in the Discord desktop client.",
       "defaults": {
         "discord_presence": "false"
       },

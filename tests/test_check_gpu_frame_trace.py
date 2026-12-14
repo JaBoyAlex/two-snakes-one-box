@@ -1,9 +1,12 @@
-import sys
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_gpu_frame_trace import frame_spans, guest_tick_spans
+from check_gpu_frame_trace import frame_spans, guest_tick_spans, main, post_process_spans
 
 
 class GpuFrameTraceTests(unittest.TestCase):
@@ -44,6 +47,47 @@ class GpuFrameTraceTests(unittest.TestCase):
         self.assertEqual(guest_tick_spans(trace, spans, 11, 15), {11: 0.7, 12: 0.8})
         with self.assertRaisesRegex(ValueError, "fence 8"):
             guest_tick_spans(trace, spans, 11, 16)
+
+    def test_post_process_wrap_and_out_of_batch_samples(self):
+        maximum = (1 << 36) - 1
+        trace = "\n".join((
+            "[gpu batches] timestamp_bits=36 period_ns=2",
+            f"[gpu batch] fence=1 begin={maximum - 50} end=22 ns=146.000 "
+            "uploads=0 frame_end=1 present=1",
+            f"[gpu post-process] fence=1 shader=fxaa size=1152x324 begin={maximum - 6} end=5",
+        ))
+        span = post_process_spans(trace)[1]
+        self.assertEqual(span.duration, 0.000024)
+        self.assertEqual((span.shader, span.width, span.height), ("fxaa", 1152, 324))
+        with self.assertRaisesRegex(ValueError, "outside its GPU batch"):
+            post_process_spans(trace.replace("end=5", "end=25"))
+
+    def test_paired_deltas_subtract_spans_at_the_same_ticks(self):
+        def write_trace(path, samples, shader):
+            trace = ["[gpu batches] timestamp_bits=64 period_ns=1000000"]
+            for fence, (tick, ms) in enumerate(samples, 1):
+                begin = 20 * fence
+                trace.append(f"[gpu batch] fence={fence} begin={begin} end={begin + ms} ns={ms * 1000000}.000 "
+                             "uploads=0 frame_end=1 present=1")
+                trace.append(f"[gpu post-process] fence={fence} shader={shader} size=756x324 "
+                             f"begin={begin} end={begin + 1}")
+                trace.append(f"[reflex host] id={fence} xfb={fence} fence={fence} guest_tick={tick} "
+                             "poll=1 poll_tick=9 poll_us=4 copy_us=6 queue_us=8 submit=9/10 result=0 "
+                             "present=13/14 result=0")
+            path.write_text("\n".join(trace), encoding="utf-8")
+
+        with TemporaryDirectory() as work, redirect_stdout(StringIO()) as output:
+            control, trial = Path(work) / "off.log", Path(work) / "on.log"
+            write_trace(control, [(10, 1), (20, 5), (30, 10), (35, 18)], "native")
+            write_trace(trial, [(10, 4), (20, 10), (30, 2), (40, 18)], "fxaa")
+            main([str(control), str(trial), "--guest-ticks", "10", "40", "--paired-deltas"])
+            self.assertIn("3 matched successful present ticks", output.getvalue())
+            self.assertIn("paired GPU batch span delta median 3.000 ms, p95 5.000 ms, max 5.000 ms",
+                          output.getvalue())
+            main([str(control), str(trial), "--guest-ticks", "10", "40", "--post-process",
+                  "--paired-deltas"])
+            self.assertIn("GPU post-process draw fxaa 756x324 median 1.000 ms", output.getvalue())
+            self.assertIn("paired GPU post-process draw delta median 0.000 ms", output.getvalue())
 
 
 if __name__ == "__main__":

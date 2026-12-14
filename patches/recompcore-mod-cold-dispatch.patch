@@ -1,0 +1,103 @@
+diff --git a/Source/Core/Core/PowerPC/JitCommon/JitCache.h b/Source/Core/Core/PowerPC/JitCommon/JitCache.h
+--- a/Source/Core/Core/PowerPC/JitCommon/JitCache.h
++++ b/Source/Core/Core/PowerPC/JitCommon/JitCache.h
+@@ -209,6 +209,7 @@
+   void LinkBlock(JitBlock& block);
+   void UnlinkBlock(const JitBlock& block);
+ 
++  const u8* GetCachedEntry(u32 address, CPUEmuFeatureFlags feature_flags);
+   JitBlock* MoveBlockIntoFastCache(u32 em_address, CPUEmuFeatureFlags feature_flags);
+ 
+   // Fast but risky block lookup based on fast_block_map.
+diff --git a/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp b/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp
+--- a/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp
++++ b/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp
+@@ -238,38 +238,28 @@
+     return nullptr;
+   }
+ 
+-  if (m_entry_points_ptr)
+-  {
+-    u8* entry_point =
+-        m_entry_points_ptr[FastLookupIndexForAddress(ppc_state.pc, ppc_state.feature_flags)];
+-    if (entry_point)
+-    {
+-      return entry_point;
+-    }
+-    else
+-    {
+-      JitBlock* block = MoveBlockIntoFastCache(ppc_state.pc, ppc_state.feature_flags);
+-
+-      if (!block)
+-        return nullptr;
+-
++  return GetCachedEntry(ppc_state.pc, ppc_state.feature_flags);
++}
++
++const u8* JitBaseBlockCache::GetCachedEntry(u32 address, CPUEmuFeatureFlags feature_flags)
++{
++  const size_t index = FastLookupIndexForAddress(address, feature_flags);
++  if (m_entry_points_ptr)
++  {
++    if (const u8* entry = m_entry_points_ptr[index])
++      return entry;
++  }
++  else
++  {
++    if (const JitBlock* block = m_fast_block_map_fallback[index];
++        block && block->effectiveAddress == address && block->feature_flags == feature_flags)
++    {
+       return block->normalEntry;
+     }
+   }
+ 
+-  JitBlock* block =
+-      m_fast_block_map_fallback[FastLookupIndexForAddress(ppc_state.pc, ppc_state.feature_flags)];
+-
+-  if (!block || block->effectiveAddress != ppc_state.pc ||
+-      block->feature_flags != ppc_state.feature_flags)
+-  {
+-    block = MoveBlockIntoFastCache(ppc_state.pc, ppc_state.feature_flags);
+-  }
+-
+-  if (!block)
+-    return nullptr;
+-
+-  return block->normalEntry;
++  const JitBlock* block = MoveBlockIntoFastCache(address, feature_flags);
++  return block ? block->normalEntry : nullptr;
+ }
+ 
+ void JitBaseBlockCache::InvalidateICacheLine(u32 address)
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
+@@ -16,6 +16,7 @@
+ #include "Core/Config/MainSettings.h"
+ #include "Core/Config/StaticRecompSettings.h"
+ #include "Core/Config/ConfigManager.h"
++#include "Core/PowerPC/PowerPC.h"
+ #include "Core/PowerPC/StaticRecomp/StaticRecompLockstep.h"
+ #include "Core/System.h"
+ 
+@@ -126,10 +127,17 @@
+ 
+ bool StaticRecompCore::ShouldYieldAt(u32 address)
+ {
+-  if (m_host_call_passthrough && m_host_call_passthrough_pc == address)
+-  {
++  if (m_host_call_passthrough)
++  {
++    if (m_host_call_passthrough_pc == address)
++    {
++      // A cold block returns to the dispatcher after compilation. Keep the hook
++      // bypass until this lookup makes an entry available to the dispatcher.
++      m_host_call_passthrough = !m_fallback_jit->GetBlockCache()->GetCachedEntry(
++          address, m_system.GetPPCState().feature_flags);
++      return false;
++    }
+     m_host_call_passthrough = false;
+-    return false;
+   }
+   if (m_module_active && DispatchableAt(address))
+     return true;

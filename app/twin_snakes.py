@@ -17,6 +17,8 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from discs import DiscError, inspect_iso, validate_pair
 import discord_presence
+import dolphin_graphics_mod
+import dolphin_input_texture_pack
 import dolphin_texture_pack
 import performance_report
 from rel_image import link_rel_image
@@ -27,6 +29,9 @@ GRAPHICS_STARTUP_EXIT = 3
 DEFAULT_PLAYER_CONFIG = ('resolution=640x528\nbackend=Auto\nshow_fps_in_title=true\n'
                          'fullscreen=auto\n')
 
+WINDOWS_IMAGE_LOAD_ERRORS = {126, 127, 193, 216}  # GetLastError codes from CreateProcessW.
+WINDOWS_IMAGE_LOAD_EXITS = {0xC000007B, 0xC0000135, 0xC0000138, 0xC0000139}  # NTSTATUS codes.
+
 
 class SetupError(Exception):
     def __init__(self, message, code=21):
@@ -35,6 +40,10 @@ class SetupError(Exception):
 
 
 class GraphicsStartupError(SetupError):
+    pass
+
+
+class RuntimeLoaderError(SetupError):
     pass
 
 
@@ -208,11 +217,16 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
             if not application.startswith(('\\\\?\\', '\\\\.\\')):
                 application = ('\\\\?\\UNC\\' + application[2:] if application.startswith('\\\\')
                                else '\\\\?\\' + application)
-    process = subprocess.Popen(arguments, executable=application, stdout=subprocess.PIPE if on_line else log,
-                               stderr=subprocess.STDOUT, env=env,
-                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     try:
-        with discord_presence.session(presence_id, process.pid):
+        process = subprocess.Popen(arguments, executable=application, stdout=subprocess.PIPE if on_line else log,
+                                   stderr=subprocess.STDOUT, env=env,
+                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    except OSError as exc:
+        if runtime_diagnostics and os.name == 'nt' and getattr(exc, 'winerror', None) in WINDOWS_IMAGE_LOAD_ERRORS:
+            raise RuntimeLoaderError(f'{Path(command[0]).name} could not load. {exc}', code) from exc
+        raise
+    try:
+        with discord_presence.session(presence_id, process.pid) as presence_notes:
             if on_line:
                 with process.stdout:
                     for raw_line in process.stdout:
@@ -225,6 +239,9 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
         process.terminate()
         process.wait()
         raise
+    if presence_notes:
+        log.writelines(f'[discord] {note}\n' for note in tuple(presence_notes.values()))
+        log.flush()
     if result:
         message = f'{Path(command[0]).name} stopped with code {result}.'
         if output_start is not None:
@@ -234,7 +251,12 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
             message += f' See {Path(log.name).name} in the local logs folder.'
         else:
             message += ' See the local log.'
-        error = GraphicsStartupError if runtime_diagnostics and result == GRAPHICS_STARTUP_EXIT else SetupError
+        error = SetupError
+        if runtime_diagnostics:
+            if result == GRAPHICS_STARTUP_EXIT:
+                error = GraphicsStartupError
+            elif os.name == 'nt' and (result & 0xFFFFFFFF) in WINDOWS_IMAGE_LOAD_EXITS:
+                error = RuntimeLoaderError
         raise error(message, code)
 
 
@@ -543,6 +565,20 @@ def prepared_build_ready(data, record, identity, discs, rel_layout):
     return all(native_module_ready(module) for module in modules)
 
 
+def create_content_folders(user, *, log=None):
+    directories = ('Load/Textures/GGSEA4', 'Load/DynamicInputTextures/GGSEA4',
+                   'Load/GraphicMods/GGSEA4', 'GameSettings', 'Mods',
+                   *(f'Load/ControllerPrompts/{family}/GGSEA4'
+                     for family in dolphin_texture_pack.PROMPT_FAMILIES))
+    for directory in directories:
+        try:
+            (user / directory).mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            if log is None:
+                raise
+            log.write(f'Could not create local content folder {directory}. {exc}\n')
+
+
 def prepare(args, runtime, data, log):
     if not args.disc1 or not args.disc2:
         raise DiscError('Both --disc1 and --disc2 are required for setup.')
@@ -567,6 +603,7 @@ def prepare(args, runtime, data, log):
         raise DiscError('The executable differs from the supported USA revision 0 build.')
     if disc_hashes != [entry['sha256'] for entry in profile['discs']]:
         raise DiscError('A disc differs from the supported reference dump. See supported-builds.json.')
+    create_content_folders(data / 'user', log=log)
     rel_layout = profile['rel']
     codegen = {'DOLRECOMP_C_CHUNK_INSTRUCTIONS': '4096' if args.experimental_rel else '1024',
                'DOLRECOMP_DISPATCH_LOOKUP': 'linear'}
@@ -679,16 +716,31 @@ def play(args, runtime, data, log):
         mark_setup_for_repair(prepared)
     user = data / 'user'
     user.mkdir(exist_ok=True)
+    create_content_folders(user, log=log)
     config = user / 'config.ini'
     if not config.exists():
         config.write_text(DEFAULT_PLAYER_CONFIG, encoding='utf-8')
     config_text = config.read_text(encoding='utf-8-sig', errors='replace')
     player_settings = read_player_settings(config_text)
-    preview = getattr(args, 'temporal_preview', None)
-    automatic_graphics = (os.name == 'nt' and not preview
-                          and player_settings.get('backend', '').lower() == 'auto')
-    runner = tool(runtime, 'moderngekko-fsr-probe' if preview else 'moderngekko-run')
-    command = [runner, '--game', data / entry['root'],
+    explicit_preview = getattr(args, 'temporal_preview', None)
+    preview = explicit_preview
+    default_backend = read_player_settings(DEFAULT_PLAYER_CONFIG)['backend'].lower()
+    backend = player_settings.get('backend', default_backend).lower()
+    automatic_graphics = sys.platform == 'win32' and backend == 'auto'
+    if preview is None and sys.platform == 'win32':
+        requested = player_settings.get('temporal_mode', '').lower()
+        if requested in {'fsr', 'dlss', 'dlaa'}:
+            required = ['moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll']
+            if requested in {'dlss', 'dlaa'}:
+                required += ['tsb-dlss-probe.dll', 'nvngx_dlss.dll']
+            if backend not in {'auto', 'vulkan'}:
+                log.write(f'Temporal preview {requested} requires Vulkan. Using original rendering.\n')
+            elif all((runtime / name).is_file() for name in required):
+                preview = requested
+            else:
+                log.write(f'Temporal preview {requested} is unavailable in this installation. '
+                          'Using original rendering.\n')
+    command = ['--game', data / entry['root'],
                '--module', data / entry['module'], '--user-dir', user,
                '--title', 'Twin Snakes Recomp']
     if player_settings.get('native_mods', '').lower() in {'0', 'false', 'off'}:
@@ -700,15 +752,6 @@ def play(args, runtime, data, log):
     if args.automation_dir:
         command += ['--automation-dir', args.automation_dir.resolve()]
     env = os.environ.copy()
-    if preview:
-        if not (runtime / 'amd_fidelityfx_vk.dll').is_file():
-            raise SetupError('The temporal runtime is missing its FidelityFX Vulkan provider. '
-                             'Build the preview as described in docs/BUILDING.md.')
-        output = data / 'logs/temporal-preview'
-        output.mkdir(parents=True, exist_ok=True)
-        command += ['--graphics', 'Vulkan']
-        env.update(TWIN_SNAKES_FSR_PROBE_DIR=str(output), TWIN_SNAKES_FSR_PROBE_LIVE='1',
-                   TWIN_SNAKES_TEMPORAL_MODE=preview)
     env['TWIN_SNAKES_PROMPT_STYLE'] = player_settings.get('prompt_style', 'auto').lower()
     vulkan_readback_wait = player_settings.get('vulkan_resource_submit_wait', '').lower()
     if vulkan_readback_wait in {'true', 'false'}:
@@ -726,23 +769,51 @@ def play(args, runtime, data, log):
             env['STATICRECOMP_PROFILE_FALLBACK_RANGES'] = ','.join(jit_ranges)
     if len(discs) == 2:
         env['MODERNGEKKO_ALTERNATE_DISC'] = str(data / discs[2 - args.boot_disc]['dol'])
+
+    def launch(*, presence_id=None, status_dir=None):
+        arguments = [*command, '--status-dir', status_dir] if status_dir else command
+        options = dict(code=25, runtime_diagnostics=True, presence_id=presence_id)
+        if preview:
+            if not (runtime / 'amd_fidelityfx_vk.dll').is_file():
+                raise SetupError('The temporal runtime is missing its FidelityFX Vulkan provider. '
+                                 'Build the preview as described in docs/BUILDING.md.')
+            output = data / 'logs/temporal-preview'
+            output.mkdir(parents=True, exist_ok=True)
+            preview_env = env | {'TWIN_SNAKES_FSR_PROBE_DIR': str(output), 'TWIN_SNAKES_FSR_PROBE_LIVE': '1',
+                                 'TWIN_SNAKES_TEMPORAL_MODE': preview}
+            try:
+                run_player([tool(runtime, 'moderngekko-fsr-probe'), *arguments, '--graphics', 'Vulkan'],
+                           log, env=preview_env, automatic_graphics=False, **options)
+                return
+            except (GraphicsStartupError, RuntimeLoaderError) as exc:
+                if explicit_preview:
+                    raise
+                log.write(f'Temporal preview {preview} could not start. {exc} Trying original rendering.\n')
+                log.flush()
+        run_player([tool(runtime, 'moderngekko-run'), *arguments], log, env=env,
+                   automatic_graphics=automatic_graphics, **options)
+
     # Distinct package folders have distinct data locks and can share this desktop.
     player_lock = nullcontext() if args.headless else file_lock(
         user_data_directory() / 'player.lock', 'Twin Snakes is already running.')
     with player_lock:
         if args.automation_dir or args.headless:
-            run_player(command, log, code=25, env=env, runtime_diagnostics=True,
-                       automatic_graphics=automatic_graphics)
+            launch()
             return
 
         presence_id = discord_presence.application_id(player_settings)
-        settings = performance_report.report_settings(config_text)
+        if presence_id is None and discord_presence.enabled(player_settings):
+            log.write('[discord] Rich Presence needs a registered Discord Application ID. '
+                      'Set it with --discord-application-id.\n')
+            log.flush()
+        settings = performance_report.report_settings(config_text, default_backend=default_backend)
         if not settings.pop('enabled'):
-            run_player(command, log, code=25, env=env, runtime_diagnostics=True,
-                       presence_id=presence_id, automatic_graphics=automatic_graphics)
+            launch(presence_id=presence_id)
             return
+        if explicit_preview:
+            settings['requested_backend'] = 'Vulkan'
         if preview:
-            settings.update(requested_backend='Vulkan', requested_temporal_preview=preview)
+            settings['requested_temporal_preview'] = preview
 
         core_settings = performance_report.requested_core_settings(user / 'Config/Dolphin.ini')
         if core_settings:
@@ -757,9 +828,7 @@ def play(args, runtime, data, log):
             collector.start()
             completed = False
             try:
-                run_player([*command, '--status-dir', directory], log, code=25, env=env,
-                           runtime_diagnostics=True, presence_id=presence_id,
-                           automatic_graphics=automatic_graphics)
+                launch(presence_id=presence_id, status_dir=directory)
                 completed = True
             finally:
                 stop.set()
@@ -797,8 +866,14 @@ def main():
                         help='Open the Windows controller remapping menu')
     action.add_argument('--user-content', action='store_true',
                         help='Open the Windows folder for local textures, mods and game settings')
-    action.add_argument('--import-texture-pack', nargs='?', const='', metavar='ZIP',
-                        help='Import a Dolphin texture ZIP for the selected installation')
+    action.add_argument('--import-texture-pack', nargs='?', const='', metavar='PATH',
+                        help='Import a Dolphin texture folder or ZIP for the selected installation')
+    parser.add_argument('--prompt-family', choices=dolphin_texture_pack.PROMPT_FAMILIES,
+                        help='Install the imported texture pack for one controller prompt family')
+    action.add_argument('--import-input-texture-pack', nargs='?', const='', metavar='PATH',
+                        help='Import a Dolphin Dynamic Input Textures folder or ZIP for the selected installation')
+    action.add_argument('--import-graphics-mod', nargs='?', const='', metavar='PATH',
+                        help='Import a Dolphin graphics mod folder or ZIP for the selected installation')
     parser.add_argument('--discord-application-id', metavar='ID')
     parser.add_argument('--discord-presence', choices=['on', 'off'])
     parser.add_argument('--disc1', type=Path)
@@ -813,9 +888,20 @@ def main():
     parser.add_argument('--automation-dir', type=Path)
     parser.add_argument('--gui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.prompt_family and args.import_texture_pack is None:
+        parser.error('--prompt-family requires --import-texture-pack')
     configuring_presence = args.discord_application_id is not None or args.discord_presence is not None
-    import_pack = args.import_texture_pack is not None
-    player_action = args.settings or args.user_content or import_pack
+    import_options = (
+        (args.import_graphics_mod, 'graphics mod', 'Dolphin graphics mods',
+         lambda pack, user: dolphin_graphics_mod.install(pack, user, atomic_json)),
+        (args.import_input_texture_pack, 'input texture pack', 'Dolphin texture packs',
+         dolphin_input_texture_pack.install),
+        (args.import_texture_pack, 'texture pack', 'Dolphin texture packs',
+         lambda pack, user: dolphin_texture_pack.install(pack, user, prompt_family=args.prompt_family)),
+    )
+    content, kind, setting, install_content = next(
+        (option for option in import_options if option[0] is not None), import_options[-1])
+    player_action = args.settings or args.user_content or content is not None
     if (configuring_presence or player_action) and (args.prepare or args.inspect):
         parser.error('Use player settings separately from disc setup and inspection')
     if configuring_presence and player_action:
@@ -833,33 +919,30 @@ def main():
                 configure_presence(data / 'user/config.ini', client_id=args.discord_application_id,
                                    enabled=None if args.discord_presence is None else args.discord_presence == 'on')
                 return 0
-            if import_pack:
-                if args.import_texture_pack:
-                    pack = Path(args.import_texture_pack)
+            if content is not None:
+                if content:
+                    pack = Path(content).resolve()
                 elif os.name == 'nt':
-                    pack = pick_file('Select a Dolphin texture pack', 'Dolphin texture ZIPs\0*.zip\0\0')
+                    pack = pick_file(f'Select a Dolphin {kind}', f'Dolphin {kind} ZIPs\0*.zip\0\0')
                 else:
-                    raise SetupError('Pass a ZIP path to --import-texture-pack.')
+                    raise SetupError(f"Pass a folder or ZIP path to --import-{kind.replace(' ', '-')}.")
                 try:
-                    name, destination = dolphin_texture_pack.install(pack, data / 'user')
-                except (OSError, dolphin_texture_pack.TexturePackError) as exc:
+                    name, destination = install_content(pack, data / 'user')
+                except (OSError, dolphin_graphics_mod.GraphicsModError,
+                        dolphin_texture_pack.TexturePackError) as exc:
                     raise SetupError(str(exc)) from exc
                 message = f'Imported {name} into {destination}.'
                 print(message, flush=True)
-                if not args.import_texture_pack:
+                if not content:
                     import ctypes
-                    message += '\n\nEnable Dolphin texture packs in the profile to use it.'
+                    message += f'\n\nEnable {setting} in the profile to use it.'
                     ctypes.windll.user32.MessageBoxW(None, message, 'Twin Snakes Recomp', 0x40)
                 return 0
             if args.user_content:
                 if os.name != 'nt':
                     raise SetupError('Open the user directory in your file manager.')
                 user = data / 'user'
-                for directory in ('Load/Textures/GGSEA4', 'Load/DynamicInputTextures/GGSEA4',
-                                  'Load/GraphicMods/GGSEA4', 'GameSettings', 'Mods'):
-                    (user / directory).mkdir(parents=True, exist_ok=True)
-                for family in ('xbox', 'playstation', 'nintendo', 'gamecube', 'keyboard'):
-                    (user / 'Load/ControllerPrompts' / family / 'GGSEA4').mkdir(parents=True, exist_ok=True)
+                create_content_folders(user)
                 os.startfile(user)
                 return 0
             logs = data / 'logs'
@@ -892,7 +975,7 @@ def main():
         return 20
     except SetupError as exc:
         print(f'Error: {exc}', file=sys.stderr)
-        if (args.gui or args.import_texture_pack == '') and os.name == 'nt' and exc.code != 26:
+        if (args.gui or content == '') and os.name == 'nt' and exc.code != 26:
             import ctypes
             ctypes.windll.user32.MessageBoxW(None, str(exc), 'Twin Snakes Recomp', 0x10)
         return exc.code

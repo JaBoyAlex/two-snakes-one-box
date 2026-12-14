@@ -167,6 +167,52 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(builds[0][1], builds[1][1])
         self.assertNotEqual(builds[0][1], builds[2][1])
 
+    def test_cached_setup_creates_content_folders_without_overwriting_settings(self):
+        user = self.root / 'user'
+        settings = user / 'GameSettings/GGSEA4.ini'
+        settings.parent.mkdir(parents=True)
+        settings.write_bytes(b'[Core]\nEnableCheats = True\n')
+        prepared = self.root / 'prepared.json'
+        cached_disc = {'root': 'disc', 'dol': 'disc/sys/main.dol', 'module': 'native.dll',
+                       'metadata': {'dol_sha256': self.disc.dol_sha256}}
+        cached_record = {'identity': {}, 'discs': [cached_disc, cached_disc]}
+        twin_snakes.atomic_json(prepared, cached_record)
+        self.disc.revision = 0
+        profile = {'dol_sha256': self.disc.dol_sha256, 'rel': {},
+                   'discs': [{'sha256': 'disc1'}, {'sha256': 'disc2'}]}
+        args = SimpleNamespace(disc1='disc1', disc2='disc2', inspect=False, experimental_rel=False)
+        with (patch.object(twin_snakes, 'normalize_disc', side_effect=['disc1', 'disc2']),
+              patch.object(twin_snakes, 'inspect_iso', return_value=self.disc),
+              patch.object(twin_snakes, 'validate_pair'),
+              patch.object(twin_snakes, 'progress'),
+              patch.object(twin_snakes, 'compiler_environment', return_value=({}, 'cmake', 'clang')),
+              patch.object(twin_snakes, 'digest', side_effect=lambda path: str(path)),
+              patch.object(twin_snakes, 'sdk_digest', return_value='SDK'),
+              patch.object(twin_snakes, 'supported_profile', return_value=profile),
+              patch.object(twin_snakes, 'prepared_build_ready',
+                           side_effect=lambda _data, candidate, *_args: bool(candidate)),
+              patch.object(twin_snakes, 'build_disc') as build):
+            twin_snakes.prepare(args, self.root, self.root, io.StringIO())
+            build.assert_not_called()
+
+        for directory in ('Mods', 'Load/Textures/GGSEA4', 'Load/DynamicInputTextures/GGSEA4',
+                          'Load/GraphicMods/GGSEA4', 'Load/ControllerPrompts/xbox/GGSEA4',
+                          'Load/ControllerPrompts/playstation/GGSEA4'):
+            self.assertTrue((user / directory).is_dir(), directory)
+        self.assertEqual(settings.read_bytes(), b'[Core]\nEnableCheats = True\n')
+        self.assertEqual(twin_snakes.read_prepared_record(prepared), cached_record)
+
+    def test_content_folder_conflict_leaves_other_folders_available(self):
+        user = self.root / 'user'
+        user.mkdir()
+        conflict = user / 'Mods'
+        conflict.write_bytes(b'Existing local file')
+        log = io.StringIO()
+        twin_snakes.create_content_folders(user, log=log)
+        self.assertEqual(conflict.read_bytes(), b'Existing local file')
+        self.assertTrue((user / 'Load/ControllerPrompts/playstation/GGSEA4').is_dir())
+        self.assertIn('Could not create local content folder Mods.', log.getvalue())
+
     def test_reuses_legacy_native_module_only_with_matching_inputs_and_valid_files(self):
         build = self.root / 'cache/builds/legacy'
         module = build / 'modules/native.dll'
@@ -371,6 +417,23 @@ class PrepareTests(unittest.TestCase):
                 self.assertIs(type(failed.exception), error_type)
                 self.assertEqual(failed.exception.code, 25)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows loader errors')
+    def test_runner_distinguishes_loader_failures_from_native_crashes(self):
+        invalid_runner = self.root / 'invalid.exe'
+        invalid_runner.write_bytes(b'invalid executable')
+        path = self.root / 'session-test.log'
+        with path.open('w', encoding='utf-8') as log:
+            with self.assertRaises(twin_snakes.RuntimeLoaderError):
+                twin_snakes.run([invalid_runner], log, code=25, runtime_diagnostics=True)
+        for status, expected in ((0xC0000135, twin_snakes.RuntimeLoaderError),
+                                 (0xC0000005, twin_snakes.SetupError)):
+            with self.subTest(status=status), path.open('w', encoding='utf-8') as log:
+                command = [sys.executable, '-c',
+                           f'import ctypes; ctypes.windll.kernel32.ExitProcess({status})']
+                with self.assertRaises(expected) as failed:
+                    twin_snakes.run(command, log, code=25, runtime_diagnostics=True)
+                self.assertIs(type(failed.exception), expected)
+
     def test_automatic_graphics_retries_only_backend_startup_failures(self):
         command = ['moderngekko-run', '--game', 'example']
         graphics_failure = twin_snakes.GraphicsStartupError('graphics startup', 25)
@@ -496,7 +559,7 @@ class PrepareTests(unittest.TestCase):
                 twin_snakes.play(args, self.root, second, None)
                 run.assert_called_once()
 
-    def test_play_routes_only_an_explicit_temporal_preview_to_the_vulkan_probe(self):
+    def test_play_forces_vulkan_for_an_explicit_temporal_preview(self):
         data = self.root
         self.write_extraction(data / 'disc1')
         (data / 'disc1.dll').write_bytes(b'linked output')
@@ -828,6 +891,92 @@ class PrepareTests(unittest.TestCase):
                 self.assertFalse(active.exists())
                 self.assertEqual((self.root / 'prepared.needs-repair.json').read_bytes(), original_record)
                 damaged.write_bytes(original)
+
+    def test_play_applies_saved_temporal_mode_or_falls_back(self):
+        data = self.root
+        self.write_extraction(data / 'disc1')
+        (data / 'disc1.dll').write_bytes(b'linked output')
+        (data / 'link.complete').touch()
+        twin_snakes.atomic_json(data / 'prepared.json', {'discs': [
+            {'root': 'disc1', 'dol': 'disc1/sys/main.dol', 'module': 'disc1.dll',
+             'metadata': {'dol_sha256': self.disc.dol_sha256}},
+        ]})
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
+                               automation_dir=None, temporal_preview=None)
+        with (patch.object(twin_snakes, 'run') as run,
+              patch.object(twin_snakes.sys, 'platform', 'win32'),
+              patch.object(twin_snakes, 'DEFAULT_PLAYER_CONFIG', 'backend=Auto\n')):
+            config = data / 'user/config.ini'
+            config.parent.mkdir()
+            config.write_text('backend=Vulkan\ntemporal_mode=dlss\n', encoding='ascii')
+            log = io.StringIO()
+            twin_snakes.play(args, data, data, log)
+            self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-run')
+            self.assertIn('unavailable in this installation', log.getvalue())
+
+            for name in ('moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll',
+                         'tsb-dlss-probe.dll', 'nvngx_dlss.dll'):
+                (data / name).touch()
+            for mode in ('fsr', 'dlss', 'dlaa'):
+                config.write_text(f'backend=Vulkan\ntemporal_mode={mode}\n', encoding='ascii')
+                twin_snakes.play(args, data, data, io.StringIO())
+                self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-fsr-probe')
+                self.assertEqual(run.call_args.kwargs['env']['TWIN_SNAKES_TEMPORAL_MODE'], mode)
+
+            config.write_text('backend=D3D\ntemporal_mode=fsr\n', encoding='ascii')
+            twin_snakes.play(args, data, data, log)
+            self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-run')
+            self.assertNotIn('--graphics', run.call_args.args[0])
+            self.assertIn('requires Vulkan', log.getvalue())
+
+            for mode in ('fsr', 'dlss', 'dlaa'):
+                config.write_text(f'backend=Auto\ntemporal_mode={mode}\n', encoding='ascii')
+                run.reset_mock()
+                twin_snakes.play(args, data, data, io.StringIO())
+                run.assert_called_once()
+                command = run.call_args.args[0]
+                self.assertEqual(command[0].name, 'moderngekko-fsr-probe')
+                self.assertEqual(command[-2:], ['--graphics', 'Vulkan'])
+                self.assertEqual(run.call_args.kwargs['env']['TWIN_SNAKES_TEMPORAL_MODE'], mode)
+
+            graphics_failure = twin_snakes.GraphicsStartupError('graphics startup', 25)
+            loader_failure = twin_snakes.RuntimeLoaderError('invalid executable', 25)
+            native_failure = twin_snakes.SetupError('native execution failed', 25)
+            for backend, preview_failure, native_attempts, explicit in (
+                ('Auto', graphics_failure, ['Vulkan', 'D3D'], False),
+                (None, graphics_failure, ['Vulkan', 'D3D'], False),
+                ('Auto', loader_failure, ['Vulkan'], False),
+                ('Vulkan', graphics_failure, [None], False),
+                ('Auto', native_failure, [], False),
+                ('Auto', graphics_failure, [], True),
+            ):
+                with self.subTest(backend=backend, failure=preview_failure, explicit=explicit):
+                    settings = 'temporal_mode=fsr\nprompt_style=playstation\n'
+                    if backend is not None:
+                        settings = f'backend={backend}\n' + settings
+                    config.write_text(settings, encoding='ascii')
+                    args.temporal_preview = 'fsr' if explicit else None
+                    run.reset_mock()
+                    run.side_effect = [preview_failure] + [graphics_failure] * (len(native_attempts) - 1) + [None]
+                    log = io.StringIO()
+                    if native_attempts:
+                        twin_snakes.play(args, data, data, log)
+                        self.assertIn('Trying original rendering', log.getvalue())
+                    else:
+                        with self.assertRaisesRegex(twin_snakes.SetupError, str(preview_failure)):
+                            twin_snakes.play(args, data, data, log)
+                        self.assertNotIn('Trying original rendering', log.getvalue())
+                    preview_call, *native_calls = run.call_args_list
+                    self.assertEqual(preview_call.args[0][0].name, 'moderngekko-fsr-probe')
+                    self.assertEqual(len(native_calls), len(native_attempts))
+                    self.assertEqual(config.read_text(encoding='ascii'), settings)
+                    for attempt, call in zip(native_attempts, native_calls, strict=True):
+                        command = call.args[0]
+                        expected = [self.root / 'moderngekko-run', *preview_call.args[0][1:-2]]
+                        self.assertEqual(command, expected + (['--graphics', attempt] if attempt else []))
+                        self.assertEqual(call.kwargs['env']['TWIN_SNAKES_PROMPT_STYLE'], 'playstation')
+                        self.assertEqual(call.kwargs['env'].get('TWIN_SNAKES_TEMPORAL_MODE'),
+                                         os.environ.get('TWIN_SNAKES_TEMPORAL_MODE'))
 
     def test_damaged_prepared_record_reopens_setup(self):
         prepared = self.root / 'prepared.json'
