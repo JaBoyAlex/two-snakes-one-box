@@ -2744,3 +2744,18 @@ The reverse-order repeat used the corrected harness. The control again started a
 All four runs kept their selected originals and source ticks in order, held supplemental renders at the cut and return, replayed all 6,071 input polls, and exited with zero ordinary interpreter fallback. Windows loopback had zero discontinuities and invalid timestamps, with one valid gap over 2 ms in the second control. Post-return pacing varied with run order and the trial remains opt-in. These hidden-window timings cover submission and source clocks. Pixel equivalence and monitor delivery remain open.
 
 The longest selected-original interval after the return in the first trial lasted 67.58 ms. Timed FIFO decoding occupied 47.65 ms of that interval, overlapping a 47.84 ms emulation-thread FIFO flush. In the reverse pair, the longest gaps in both runs occurred after capture had stopped, at 71.84 ms in the control and 58.38 ms in the trial. Their timed decoding occupied 7.65 and 5.93 ms, respectively. The recorder and decoder work explain part of the slow intervals. More of the delay in the reverse pair occurred before the source frame was fetched, outside the instrumented FIFO spans.
+
+#### Reducing trace overhead in the Vulkan preview
+
+Two opposite-order pairs used the same Vulkan executable with first capture in the cutscene, four shared physical cores, one pose worker and a hidden 119.880 Hz schedule. The lighter profile omitted FIFO and framebuffer phase instrumentation, motion audit logging and guest DSP dumps. It kept original-frame timestamps, successful submissions, input verification and Windows process loopback. The cut and return occurred at the same guest ticks in all four runs.
+
+| Measurement | Traced first | Lighter second | Lighter first | Traced second |
+| --- | ---: | ---: | ---: | ---: |
+| Supplemental cutscene renders | 721 | 720 | 690 | 717 |
+| Cutscene offscreen submissions/s | 96.45 | 96.82 | 94.72 | 96.58 |
+| Cutscene game speed | 99.36% | 99.80% | 99.45% | 99.74% |
+| Post-return offscreen submissions/s | 117.30 | 114.71 | 118.71 | 119.26 |
+| Post-return game speed | 98.50% | 100.00% | 100.00% | 100.04% |
+| Longest post-return submission interval | 33.48 ms | 25.03 ms | 25.09 ms | 16.94 ms |
+
+Each post-return sample covered 23.99 guest seconds. The lighter profile retired capture once in the first comparison and both profiles kept capture active throughout the reverse comparison. All four kept every original at its source tick, observed camera-cut holds, replayed all 6,071 input polls and shut down with zero ordinary interpreter fallback. Loopback recorded nonzero signal and zero discontinuities, invalid timestamps or gaps over 2 ms. The lighter profile reproduced full-speed gameplay in both tests. It did not improve submission rate in either pair. These runs measure hidden output and leave physical-monitor delivery and older-hardware performance open.
