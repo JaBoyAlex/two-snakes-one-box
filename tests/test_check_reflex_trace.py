@@ -1,15 +1,16 @@
 from collections import Counter, defaultdict
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from check_reflex_trace import (
     HOST_BUTTON_CHANGE, HOST_BUTTON_COPY, HOST_SPACING, HOST_STICK_CHANGE, HOST_STICK_COPY,
-    compare_windowed, validate,
+    compare_windowed, main, validate,
 )
 
 
@@ -27,7 +28,7 @@ def host_row(frame, present, result=0, *, guest_tick=None, poll_tick=None, gener
 
 
 class ReflexTraceTests(unittest.TestCase):
-    def compare(self, control_rows, trial_rows, require_driver=False, expected_modes=None):
+    def compare(self, control_rows, trial_rows, require_driver=False, **options):
         with TemporaryDirectory() as directory:
             control = Path(directory) / "control.log"
             trial = Path(directory) / "trial.log"
@@ -35,8 +36,7 @@ class ReflexTraceTests(unittest.TestCase):
             trial.write_text("\n".join(trial_rows), encoding="utf-8")
             output = StringIO()
             with redirect_stdout(output):
-                compare_windowed([control, trial], 100, 700, require_driver,
-                                 expected_modes=expected_modes)
+                compare_windowed([control, trial], 100, 700, require_driver, **options)
             return output.getvalue()
 
     def assert_trace(self, rows, windowed, require_driver, reversed_intervals=None, *,
@@ -249,6 +249,45 @@ class ReflexTraceTests(unittest.TestCase):
         self.assertIn("Reflex On + Boost confirmed", output)
         with self.assertRaisesRegex(ValueError, r"expected Reflex On.*confirmed On \+ Boost"):
             self.compare(off, boost, expected_modes=["Off", "On"])
+
+    def test_driver_phase_minimum_counts_only_paired_complete_intervals(self):
+        presents = [host_row(1, (130, 132)), host_row(2, (230, 232))]
+        driver = [
+            "[reflex driver] id=1 submit=110/111 present=112/114 gpu=119/127 "
+            "input=100 simulation=100/109 driver=110/113 os_queue=113/119",
+            "[reflex driver] id=2 submit=210/211 present=212/214 gpu=219/227 "
+            "input=200 simulation=200/209 driver=210/213 os_queue=213/219",
+        ]
+        complete = presents + driver
+        self.assertIn("OS render queue (2 of 2 matched ticks",
+                      self.compare(complete, complete, min_driver_phase_samples=2))
+        for left, right in (("113/119", "0/0"), ("213/219", "0/0")):
+            with self.subTest(left=left, right=right):
+                trial = presents + [row.replace(left, right) for row in driver]
+                with self.assertRaisesRegex(ValueError, r"per driver phase.*OS render queue: 1"):
+                    self.compare(complete, trial, require_driver=True, min_driver_phase_samples=2)
+        first_only = presents + [driver[0], driver[1].replace("213/219", "0/0")]
+        second_only = presents + [driver[0].replace("113/119", "0/0"), driver[1]]
+        with self.assertRaisesRegex(ValueError, r"per driver phase.*OS render queue: 0"):
+            self.compare(first_only, second_only, min_driver_phase_samples=1)
+
+    def test_driver_phase_minimum_checks_one_trace_without_enabling_timing_output(self):
+        rows = [host_row(1, (130, 132)), host_row(2, (230, 232)),
+                "[reflex driver] id=1 submit=110/111 present=112/114 gpu=119/127 "
+                "input=100 simulation=100/109 driver=110/113 os_queue=113/119"]
+        with TemporaryDirectory() as directory:
+            log = Path(directory) / "replay.log"
+            log.write_text("\n".join(rows), encoding="utf-8")
+            with (patch.object(sys, "argv", ["check_reflex_trace", str(log), "--min-driver-phase-samples", "1"]),
+                  redirect_stdout(StringIO()) as output):
+                main()
+            self.assertIn("1 matched driver reports", output.getvalue())
+            self.assertNotIn("OS render queue", output.getvalue())
+            with (patch.object(sys, "argv", ["check_reflex_trace", str(log), "--min-driver-phase-samples", "2"]),
+                  redirect_stderr(StringIO()) as output, self.assertRaises(SystemExit) as failure):
+                main()
+            self.assertEqual(failure.exception.code, 1)
+            self.assertIn("OS render queue: 1", output.getvalue())
 
     def test_mode_comparison_rejects_a_recreated_swapchain(self):
         first = host_row(1, (130, 132))

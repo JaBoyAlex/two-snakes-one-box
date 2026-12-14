@@ -339,7 +339,16 @@ def describe_mode(path, first_sample, last_sample, expected):
     return "Reflex mode unconfirmed"
 
 
-def compare_windowed(logs, first, last, require_driver=False, *, expected_modes=None):
+def require_driver_phase_samples(intervals, minimum):
+    counts = {phase: len(intervals.get(phase, ())) for phase in DRIVER_INTERVALS}
+    missing = [f"{phase}: {count:,}" for phase, count in counts.items() if count < minimum]
+    if missing:
+        raise ValueError(f"Expected at least {minimum:,} samples per driver phase. "
+                         f"Insufficient coverage: {', '.join(missing)}")
+
+
+def compare_windowed(logs, first, last, require_driver=False, *, expected_modes=None,
+                     min_driver_phase_samples=0):
     if not 0 <= first <= last:
         raise ValueError("Guest ticks must form a nonnegative range")
     expected = mode_expectations(len(logs), expected_modes)
@@ -357,6 +366,8 @@ def compare_windowed(logs, first, last, require_driver=False, *, expected_modes=
     intervals = matched_intervals(traces, common)
     if require_driver and not intervals[DRIVER_MARKERS[0]]:
         raise ValueError("The traces share no driver timing reports on matched guest ticks")
+    if min_driver_phase_samples:
+        require_driver_phase_samples(intervals, min_driver_phase_samples)
     modes = [describe_mode(path, trace[begin], trace[end], wanted)
              for path, trace, wanted in zip(logs, traces, expected)]
     print(f"{len(common):,} matched successful present ticks within {first:,} to {last:,}")
@@ -379,6 +390,8 @@ def main():
     parser.add_argument("--windowed", action="store_true", help="expect successful Vulkan presents")
     parser.add_argument("--require-driver", action="store_true",
                         help="require NVIDIA timing reports matched to successful Vulkan presents")
+    parser.add_argument("--min-driver-phase-samples", type=int, metavar="COUNT",
+                        help="require this many complete samples per driver phase, paired across logs for a comparison")
     parser.add_argument("--timings", action="store_true",
                         help="report duration distributions for the observed host and driver phases")
     parser.add_argument("--guest-ticks", type=int, nargs=2, metavar=("FIRST", "LAST"),
@@ -386,12 +399,15 @@ def main():
     parser.add_argument("--expect-mode", action="append", choices=REFLEX_MODES,
                         help="require an accepted Reflex mode for each log in a comparison")
     args = parser.parse_args()
+    if args.min_driver_phase_samples is not None and args.min_driver_phase_samples < 1:
+        parser.error("--min-driver-phase-samples must be positive")
+    minimum = args.min_driver_phase_samples or 0
     if args.guest_ticks is not None:
         if len(args.log) < 2:
             parser.error("--guest-ticks requires at least two windowed logs")
         try:
             compare_windowed(args.log, *args.guest_ticks, require_driver=args.require_driver,
-                             expected_modes=args.expect_mode)
+                             expected_modes=args.expect_mode, min_driver_phase_samples=minimum)
         except (OSError, ValueError) as error:
             parser.exit(1, f"{error}\n")
         return
@@ -399,14 +415,17 @@ def main():
         parser.error("Comparing multiple logs requires --guest-ticks")
     if args.expect_mode is not None:
         parser.error("--expect-mode requires a --guest-ticks comparison")
-    samples = defaultdict(list) if args.timings else None
+    samples = defaultdict(list) if args.timings or minimum else None
     reversed_intervals = Counter()
     conflicting_snapshots = set()
     try:
         submissions, polls, presents, driver = validate(
-            args.log[0], args.windowed or args.require_driver, args.require_driver, samples, reversed_intervals,
+            args.log[0], args.windowed or args.require_driver or bool(minimum), args.require_driver, samples,
+            reversed_intervals,
             conflicting_snapshots=conflicting_snapshots,
         )
+        if minimum:
+            require_driver_phase_samples(samples, minimum)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(f"{submissions} original submissions, {polls} candidate input polls, "
@@ -415,7 +434,7 @@ def main():
         count = len(conflicting_snapshots)
         noun = "present" if count == 1 else "presents"
         print(f"Excluded conflicting driver timestamps from {count:,} successful {noun}")
-    if samples is not None:
+    if args.timings:
         for phase, values in samples.items():
             print(f"{phase} ({len(values)} samples, microseconds)  {describe(values)}")
         if driver:

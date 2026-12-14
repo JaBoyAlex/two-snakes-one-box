@@ -1070,6 +1070,14 @@ The combined tree `f4f99fe3` with the published stability tip `27da36c` repeated
 
 The later integrated Windows stage `06f6a2cb` completed the default-Off control through the same Play command with the Discord desktop client running. The fresh profile retained the default setting and recorded zero Discord activity messages. The software Vulkan run reached 37 presents and 509,638 native dispatches at the original 486 MHz guest clock with zero ordinary interpreter fallback steps and one code-verification mismatch.
 
+In an isolated RecompLauncher 0.90 Beta 68 profile, **Game Settings → Discord Rich Presence** showed **Off** before any preference was written. Selecting **On** saved `discord_presence=true` immediately without a per-profile Application ID. This check reached the setup prompt when Play was clicked. The earlier manifest-entry replay above supplies the desktop-client confirmation. The settings check and package review prompted a correction to the controller-icon help, which now describes automatic prompt changes and when a manually selected style applies.
+
+The combined tree `a2cfb395` dry-merged cleanly with stability revision `7fe5bdd`. All 184 source tests, the 275-file publication check, the RecompLauncher schema checks and both native guest-speed and refresh-grid fixtures passed. The staged standard and optional packages verified 10,388 and 10,394 file hashes. Their runtime binaries matched the previous staging, and both carried the updated manifest help.
+
+The next isolated RecompLauncher profile used verified setup inputs and showed **Ready to Play**. The installed UI showed the updated controller-icon help and saved both **On** and **Off** to the same Discord preference without a per-profile Application ID. Reopening Game Settings showed the saved **Off** choice. The stability run occupied the runtime throughout the queued Play window, so this session verified the settings UI through persistence. Both packaged manifests independently passed the schema and matched the source Play command, settings and bundled Discord ID. The dry-run merge against stability revision `dfbe9a0` passed all 184 source tests and the 275-file publication check. The two combined stages matched all 10,388 and 10,394 indexed file hashes.
+
+Reopening this installation in RecompLauncher 0.90 Beta 68 verified the complete UI route. Selecting **On** and clicking **Play** used the bundled Application ID, and the running Discord desktop client confirmed the activity. The launcher sent the cleanup request when the game closed normally. Switching to **Off** in the same UI and clicking **Play** recorded zero Discord activity messages. The two 756 × 324 software Vulkan sessions reached 58 and 62 present callbacks at the original 486 MHz guest clock, with 1,099,036 and 1,080,616 native dispatches. Both reported zero ordinary interpreter fallback steps and one code-verification mismatch. The stability worker began its next run during the Off session's shutdown, and the private launcher closed. The source dry-run merge against stability revision `6e47fc6` was clean.
+
 The merge with stability commit `cb11b05` also passed 182 tests, the official manifest check, and the 275-file allowlist. This checkpoint changed the display capture checker and documentation. The corresponding Windows stages matched all 10,388 standard and 10,394 preview file hashes. Their binaries, launcher code, and packaged manifests matched the stages tested at `f4f99fe3`.
 
 A separate bundled Windows Play replay used private IPC endpoints. The first endpoint sent an unrelated activity reply and timed out in 3.08 seconds. The second confirmed the same activity twice across a reconnection and received the cleanup request on exit. The session log recorded all three outcomes. An opted-out replay opened neither endpoint. The enabled and disabled runs reached 36 and 40 software Vulkan presents with zero ordinary interpreter fallback steps.
@@ -1115,6 +1123,12 @@ Windows Play loaded the Disc 2 Tower A checkpoint at 32:9 with the pack enabled 
 A repeat with texture preloading enabled captured the pause map at the same guest tick as the disabled run. The replacement changed 7,406 pixels by more than one RGB level, all inside x548–691 and y43–283. The default enabled run agreed with the preloaded capture within three RGB levels at all but three pixels. The preloaded run completed 186 presents and 49,765,986 native dispatches without interpreter fallback or Vulkan validation warnings or errors. It reported one code-verification mismatch.
 
 The 140 source tests, RecompLauncher manifest schema and 259-file publication allowlist passed. The staged Windows package with optional upscaling providers passed all 10,393 file hash checks. The dry-run merge against stability commit `77c6f50` passed all 140 source tests, the manifest schema and application of 131 pinned renderer patches and both Vulkan overlays.
+
+The integrated Windows preview imported the same community ZIP through `TwinSnakes.exe --import-texture-pack` before four RTX 3060 Ti replays. Each used the saved FSR 3.1 setting and captured successfully presented XFB 16,441 at guest tick 38,837,447,848 in the 1,152 × 324, 10-bit Vulkan swapchain. FSR continued to compose the scene with 19 HUD draws. Both runs with replacement textures and preloading enabled matched each other pixel for pixel, as did both texture-disabled controls.
+
+The enabled and disabled pictures differed at 4,428 RGB pixels. The 634 pixels with a difference greater than one level lay within columns 550–608 and rows 96–246, and the largest difference in any channel was nine 8-bit levels. The runs used the original guest clock and finished after 88–97 presents with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Three runs recorded one code-verification mismatch each. The comparison covers one captured gameplay frame with the pack imported in all four profiles.
+
+Four additional Windows Play replays used the same community pack with the saved DLSS Super Resolution or DLAA setting. The enabled and disabled capture for each mode matched the same guest tick and XFB 16,441 from successful 1,152 × 324, 10-bit presents. Both modes replayed 19 HUD draws in the sampled frame and used their existing temporal history. Enabling replacement textures and preloading changed 479 pixels in DLSS and 316 in DLAA by more than one RGB level. The changes were confined to columns 552–604 and rows 96–247 in DLSS, and columns 552–605 and rows 96–245 in DLAA. The four runs completed 88–98 presents at the original guest clock, with zero ordinary interpreter fallback steps, no Vulkan validation warnings or errors, and one code-verification mismatch each. This covers one rendered frame per setting and provider.
 
 ### Dolphin texture ZIPs with gameids markers
 
@@ -1164,6 +1178,8 @@ The three replays used the original 486 MHz guest clock and shut down normally w
 All 142 source tests, the RecompLauncher manifest schema and the 260-file publication allowlist passed. The standard and optional Windows packages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `f3e250a` passed 143 tests and applied 134 pinned renderer patches plus four Vulkan overlays.
 
 ### Importing extracted Dolphin packs
+
+The previous standard and optional Windows launchers returned setup error 21 for both a ZIP and an extracted download containing one standalone graphics mod under three enclosing folders. The updated packages accepted both layouts through `TwinSnakes.exe --import-graphics-mod`. All four imports matched the previous launcher's flat import byte for byte in the enabled profile entry, metadata and shader asset. Source checks also rejected incompatible game folders and unregistered mods inside Dolphin exports. The fixture uses synthetic graphics metadata and a shader file. [Graphics mod import](BUILDING.md#local-mods-and-texture-packs)
 
 The previous Windows package rejected both an extracted Dolphin **Textures** folder and the ZIP created by compressing that folder in File Explorer. The updated package accepted both through **--import-texture-pack**. Each install retained three matching texture paths and their source bytes, including the USA Codec and independently registered pause map artwork. The importer rejected a Windows junction before copying any textures.
 
@@ -1505,6 +1521,14 @@ A Heliport checkpoint replay saved **Gamepad defaults** through F3, including bi
 
 The 140 source tests, RecompLauncher manifest schema and 260-file publication allowlist passed. Both Windows packages passed all indexed file hashes. The standard package indexed 10,387 files, and the package with the rebuilt optional Vulkan runtime indexed 10,393. The merge dry-run against stability commit `f721a33` passed 140 source tests and applied all 132 pinned renderer patches and both Vulkan overlays.
 
+### Physical 8BitDo with automatic Xbox prompts
+
+Windows enumerated the connected 8BitDo Ultimate 2C as an Xbox 360 Controller for Windows, with one active XInput slot. Packaged Windows Play started with a fresh controller configuration and Automatic icons. The game assigned `SDL/0/XInput Controller #1` to port 1 and generated all four Xbox face-button PNGs, along with the Xbox Codec, pause-map and memory-card hints. F3 paused the game and showed the detected device and its A button for GameCube A. Closing Controls resumed play. The software Vulkan replay reached 27 presents and 443,104 native dispatches at the original guest clock, with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one code-verification mismatch.
+
+A second Play session confirmed the same controller and binding, then yielded to the stability worker before disconnect. Physical reconnect and PlayStation coverage remain open.
+
+The combined source with stability revision `f39b40a` passed 184 tests, the official manifest schema and the 275-file publication check. The staged standard and preview packages verified 10,388 and 10,394 file hashes. Their runtime binaries, launcher code and manifests matched those used for the physical controller and extended pursuit checks.
+
 ### Device changes in the Controls dialog
 
 The previous Windows Controls dialog kept its Xbox device list when a virtual DualSense connected. Pressing **Refresh** made the DualSense appear. The rebuilt dialog updates automatically, marks the selected controller as disconnected while preserving its binding, and disables assignment and detection until that controller returns. An Xbox A-to-B edit survived disconnect and reconnect. Selecting the DualSense showed Cross and Circle labels, and a saved A-to-Circle mapping reopened correctly. The Windows test used SDL virtual gamepads and verified that the imported Dolphin profile and saved port 2 bindings were preserved.
@@ -1576,6 +1600,8 @@ The rebuilt runner regenerated the PNG and changed 787 pixels in the visible foo
 With texture preloading enabled, the same fixture reproduced all three transitions and the same footer mask counts. That run reached 203 presents and 23,133,006 native dispatches at the original clock with zero ordinary interpreter fallback steps.
 
 ### Dolphin Dynamic Input Textures ZIP import
+
+Both previous Windows packages rejected a synthetic Dynamic Input Textures ZIP and extracted folder when download `manifest.json` and `metadata.json` files sat beside the controls configuration. The importer now skips those two files when they have no Dynamic Input Textures fields. Source checks kept the controls and PNG assets, accepted a genuine configuration named `manifest.json`, and rejected metadata-only packs before installation. [Dolphin Dynamic Input Textures format](https://github.com/dolphin-emu/dolphin/blob/master/docs/DynamicInputTextures.md)
 
 The previous Windows pack importer rejected a ZIP containing a wrapped Dolphin Dynamic Input Textures pack with exit code 21. The new **--import-input-texture-pack** option installed the same synthetic pack through both the ZIP picker and an explicit command line. The picker accepted the accented filename and returned 26 when cancelled without installing a pack. Import preserved the source PNGs byte for byte, registered the pack for GGSEA4, and left texture generation to the game. Each ZIP gets a separate generated texture folder so an import can coexist with existing packs. [Texture pack installation](BUILDING.md#local-mods-and-texture-packs)
 
@@ -1767,6 +1793,8 @@ An upscaler-disabled control matched the entire original display copy at four sh
 
 The temporal camera fixture passed first-move, easing, reversal, acceleration, rotation and invalid-sample cases. On the archived Heliport steering route, the new rule retained six discontinuities and allowed history through 29 decelerating movements out of 35 large steps. In live software Vulkan gameplay, the first jump reset FSR and the next 14 pan frames retained history with 164,350–229,361 valid motion pixels. A separate elevator replay displayed the original framebuffer at all four sampled cuts. Both runs shut down with zero ordinary fallback steps. The live runs used a headless target with camera jitter disabled. [Camera continuity](GRAPHICS-INTEGRATION.md#retaining-history-through-a-decelerating-pan)
 
+A follow-up checked alignment on the archived live Vulkan inputs. Over 2,053,947 in-bounds moving samples across 14 Heliport pan frames, the exported vectors reduced mean RGB error from 15.08 to 4.26 levels per channel. A repeat matched pre-HUD color, depth, motion and original XFB bytes at all 14 guest ticks. Two successfully presented 32:9 Liquid steering frames also improved after compensating for jitter. These checks measured software Vulkan scene inputs. [Camera reprojection measurements](GRAPHICS-INTEGRATION.md#retaining-history-through-a-decelerating-pan)
+
 The native fixture also verified continuity across different sample intervals. The rule treats a smaller step over a nearly halved interval as a discontinuity when the camera's distance per guest tick increases. A decelerating step across those same intervals keeps history.
 
 ## December 12 windowed temporal playback
@@ -1796,6 +1824,8 @@ The continuous Vulkan probe replayed the same Dock steering and elevator checkpo
 Two llvmpipe Heliport steering replays matched the guest tick and camera data on all 39 original copies. They used 756 × 324 and 1,152 × 324 swapchains for 21:9 and 32:9. Each delivered 38 FSR composites and mirrored 150 texture-feedback bindings per frame.
 
 At 32:9 on the RTX, FSR, DLSS Super Resolution and DLAA used the same three Heliport inputs. All three runs presented through a 1,152 × 324 swapchain. Their original display copies, scene color, depth and motion each matched byte for byte. The radar border kept its position and width within one internal pixel after normalizing for scale. All three modes preserved seeded alpha and depth exactly. These checks sampled the source textures selected for presentation. Moving-image quality over longer segments and additional rooms remains open. [HUD and hardware results](GRAPHICS-INTEGRATION.md#previewing-consecutive-temporal-frames-in-a-window)
+
+Reanalysis of those RTX 3060 Ti captures matched all nine provider composites to successful Vulkan presents by XFB ID and guest tick. Each selected image matched its post-HUD RGB buffer pixel for pixel. The first frame reset history and had zero valid motion vectors. On the next frame, the exported vectors reduced jitter-compensated scene reprojection error from 11.28 to 5.91 RGB levels per channel across 203,154 valid in-bounds samples moving at least 0.1 input pixels. Reversing the vectors raised the error to 13.95 levels. The exported scale gave the lowest error among eight tested scales. All three providers gave the same measurements because the scene inputs matched. The third frame retained 217,725 valid vectors with zero in-bounds samples above the motion threshold. This measures shared input alignment over one moving frame on the RTX. The queued Liquid hardware replay remained pending while the stability worker used the runtime.
 
 A software replay from the South Lockers checkpoint selected 23 FSR composites and shut down normally. The validation layer reported zero warnings or errors, and the runtime recorded zero ordinary fallback steps. The renderer observed the same `area01a` stage tag it uses in the Dock. Coverage still depends on the checkpoint and the recognized HUD boundary in each frame.
 
@@ -2031,6 +2061,48 @@ An offline check paired the three successive post-cut presents with the same RTX
 
 All three temporal modes had a higher share than FXAA at both aspect ratios with thresholds of 16, 24 and 32 levels. The 32:9 forced-reset controls had a lower share than their corresponding history-enabled captures at all three thresholds. Each provider logged identical jitter offsets in both runs at all five captured ticks. The samples cover three intervals of about 16.5–16.7 guest milliseconds. They measure color similarity to the preceding picture in one crop after one cut. Longer playback and visual review are still needed to judge perceptual ghosting.
 
+The same 32:9 history-enabled and forced-reset captures also isolate the effect of history on stationary detail. Both runs per provider shared the five framebuffer IDs and guest ticks, and logged the same jitter offsets. Across the three post-cut intervals, 189,266 sample pairs in the 2× native vehicle crop changed by less than three levels in every RGB channel. The table shows the share of those samples where the provider output changed by at least six levels in one channel.
+
+| Mode | History enabled | History reset every frame |
+| --- | ---: | ---: |
+| FSR 3.1 | 0.367% | 3.169% |
+| DLSS Super Resolution | 0.628% | 3.364% |
+| DLAA | 0.441% | 2.533% |
+
+In this sample, retaining history reduced changes in stationary detail for all three providers and increased the share of moving samples closer to the preceding native picture. The matched timing and jitter isolate the history difference for this crop and camera cut.
+
+#### Extended pursuit capture on the integrated Windows package
+
+Five 32:9 replays on the RTX 3060 Ti captured 16 identical guest ticks and framebuffer IDs from successful 1,152 × 324, 10-bit Vulkan presents. Windows Play selected FSR, DLSS Super Resolution and DLAA through their saved settings. The FXAA and 2× native controls used the same capture-enabled renderer with temporal processing disabled. All three providers reset at the first capture and at the camera cut, then used history for the next 14 frames. Each temporal sample replayed 14–15 HUD draws. The cyan life-fill region stayed at columns 16–87 with FSR and DLSS, and 15–87 with DLAA.
+
+The sequence covered 0.2522 guest seconds. The crop around the pursuit vehicles contained 4,312 samples that changed by at least 24 levels in one RGB channel across the 14 post-cut intervals in the 2× native reference.
+
+| Mode | Mean absolute difference from 2× native in 8-bit RGB levels | Moving samples closer to preceding 2× native frame | Stationary samples that changed by six RGB levels or more |
+| --- | ---: | ---: | ---: |
+| FXAA | 0.923 | 15.68% | 1.175% |
+| FSR 3.1 | 1.813 | 42.95% | 0.585% |
+| DLSS Super Resolution | 1.257 | 23.40% | 0.415% |
+| DLAA | 1.432 | 28.50% | 0.321% |
+
+The same crop had 861,411 stationary sample pairs, defined by a change below three levels in every 2× native RGB channel across consecutive frames. Compared with FXAA, all three temporal modes changed fewer of these stationary samples by six levels or more. They also resembled the preceding reference more often at moving samples. The ordering of the four modes for preceding-image similarity held at motion thresholds of 16, 24 and 32 RGB levels. This crop comparison covers one camera cut. The replays reached 40–52 presents at the original 486 MHz guest clock and completed with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each temporal run recorded one code-verification mismatch. The two control runs recorded zero.
+
+Applying the same stationary-pixel test to the earlier 21:9 RTX sequence gave 187,767 sample pairs over three post-cut intervals. FXAA changed 1.049% of those stationary samples by at least six RGB levels, compared with 0.274% for FSR, 0.461% for DLSS Super Resolution and 0.411% for DLAA. In both aspect ratios, the sampled temporal modes produced fewer changes in stationary detail and were closer to the preceding reference more often on the moving pixels.
+
+The feature branch passed 184 tests, the RecompLauncher manifest schema and the 275-file publication check. Both Windows stages passed their file-hash checks, with 10,388 standard and 10,394 preview files. This checkpoint changed the measurements in `docs/STATUS.md`.
+
+A repeat through the integrated Windows Play path at 21:9 captured all 16 matching guest ticks with FSR, DLSS Super Resolution and DLAA. All 48 images came from successful 756 × 324, 10-bit Vulkan presents. The first five images per mode matched the earlier 21:9 captures pixel for pixel. The three providers reset at startup and at the cut, and used history on the next 14 frames. Each replay drew 14–15 HUD overlays per sampled frame. The alert region stayed at columns 633–732 and rows 11–29 in every capture. The life-fill region stayed at columns 16–87 in FSR and DLSS and 16–88 in DLAA. The three replays reached 44, 42 and 48 presents, respectively, at the original guest clock with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each recorded one code-verification mismatch.
+
+The 2× native and FXAA controls captured the same 16 framebuffer IDs and guest ticks at 21:9. They reached 54 and 53 present callbacks, respectively, with no ordinary interpreter fallback or Vulkan validation warnings or errors. The 2× native run recorded one code-verification mismatch and FXAA recorded zero. The five sequences covered 0.2522 guest seconds. Across the 14 post-cut intervals, 4,513 samples in the vehicle crop met the moving threshold and 855,511 met the stationary threshold.
+
+| 21:9 mode | Mean absolute difference from 2× native in 8-bit RGB levels | Moving samples closer to preceding 2× native frame | Stationary samples that changed by six RGB levels or more |
+| --- | ---: | ---: | ---: |
+| FXAA | 0.734 | 10.64% | 0.889% |
+| FSR 3.1 | 1.583 | 34.39% | 0.429% |
+| DLSS Super Resolution | 1.124 | 15.47% | 0.289% |
+| DLAA | 1.270 | 20.92% | 0.258% |
+
+The 21:9 and 32:9 samples showed the same ordering for stationary detail and similarity to the preceding image on moving pixels. The measurements cover a quarter-second around one pursuit cut. All 184 source tests, the official manifest check and the 275-file publication check passed. The standard and preview stages again matched all 10,388 and 10,394 indexed files.
+
 ## December 12 Ocelot temporal preview
 
 The Ocelot fight replay in the Armory stage area06b recorded 200 original display copies with zero radar-boundary candidates. A separate draw trace found the equipment and health overlays immediately after the final perspective draw in all 54 sampled frames. The optional temporal preview now recognizes that HUD boundary in this arena.
@@ -2204,6 +2276,8 @@ The Disc 2 Raven fight in `area23a` previously selected the original framebuffer
 
 At 32:9, the llvmpipe audit successfully presented three 1,024 × 896 FSR 3.1 composites. Each paired original display copy matched all 917,504 RGBA bytes against the original-rendering control at the same guest tick. HUD compositing preserved the seeded alpha and depth, and the final composited RGB matched the selected display copy. The first dispatch reset history and produced zero valid historical vectors. The next frame had 757 valid samples moving at least 0.1 input pixels. The third frame reset again after the projection changed.
 
+Reprojecting the preceding 512 × 448 scene with the exported vectors and compensating for projection jitter reduced mean absolute RGB error from 8.44 to 6.15 levels per channel over those 757 moving samples. Reversing the vectors raised the error to 11.67. The camera trace recorded zero translation or basis change at that frame, and the error across 149,497 valid samples moving less than 0.01 input pixels stayed at 1.51 levels. All three composited copies matched successful Vulkan presents by XFB ID and guest tick, and both history resets cleared the vector-validity channel. This measures one moving frame on llvmpipe.
+
 Windows Play at 21:9 accepted scripted steering and successfully presented 29 FSR 3.1 composites with 21 HUD draws each. Play completed 44 present callbacks in a 756 × 324 Vulkan window on llvmpipe at the original 486 MHz guest clock. The audit and Play recorded zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one self-modifying-code verification mismatch each.
 
 A 32:9 Windows Play run on the RTX 3060 Ti accepted steering and successfully presented 47 FSR 3.1 composites with 21 HUD draws each. It used a 1,152 × 324 Vulkan swapchain at the original 486 MHz guest clock and completed 62 present callbacks. It recorded zero ordinary interpreter fallback steps, Vulkan validation warnings or errors, and self-modifying-code verification mismatches.
@@ -2215,6 +2289,10 @@ On the same RTX, Windows Play with DLSS Super Resolution at 21:9 and DLAA at 32:
 A 32:9 Vulkan draw trace sampled 52 frames from the return to gameplay after the story Codec. In each frame, the last perspective draw was followed by a depth-tested fullscreen scene effect, then the standard HUD blend. The existing Raven boundary left the effect in the scene and replayed ten HUD draws per FSR composite.
 
 The matched software Vulkan comparison used two 1,152 × 324 windows. For three samples, all 917,504 bytes of the original XFB matched the temporal-disabled control by framebuffer ID. The HUD pass preserved the seeded depth and alpha, changed 1,860 life-bar pixels and 7,866 equipment-area pixels per composite, and matched every RGB pixel selected for presentation. The first composite reset history. The next two retained 211,558 and 211,308 valid motion samples in the stationary view. An earlier comparison used a headless control and a differently sized window, which produced different original pixels.
+
+Neither Warehouse frame with history had valid vectors of at least 0.1 input pixels. Across the in-bounds samples moving less than 0.01 input pixels, adding the exported vectors after jitter correction left the mean absolute RGB error at 1.86 and 2.35 levels per channel, respectively. All three composited copies matched successful presents by XFB ID and guest tick. These frames provide a stationary control for the moving Raven sample with the same type of fullscreen scene effect.
+
+The follow-up motion analysis used existing captures. All 184 source tests passed, the manifest schema and 275-file publication allowlist passed, and the staged standard and preview packages matched all 10,388 and 10,394 recorded file hashes. The dry-run merge against stability commit `92cafc3` was clean.
 
 Packaged Windows Play restored a post-Raven Warehouse save with the saved preview choice. Steering changed the captured image in all three runs.
 
@@ -2400,6 +2478,8 @@ A simulated driver returned submit and present markers during playback and added
 Two Windows Play replays on the RTX 3060 Ti with driver 621.47 switched from 756 × 324 to 1,152 × 324 and selected Reflex Off on both swapchains. The first replay matched 33 driver reports to 634 successful marked Vulkan presents. The repeat matched 54 reports to 657 presents. In each run, a later snapshot revised the GPU and OS queue timestamps for one frame. The checker excluded the disputed intervals while retaining the frame's submit and present markers. The repeat supplied one consistent OS queue interval and one consistent GPU render interval.
 
 The llvmpipe control traced 80 successful Vulkan presents with host timestamps. All three sessions used the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. The first RTX replay recorded one code-verification mismatch. The repeat and software control recorded zero. Windows denied the PresentMon 2.6.0 trace preflight on this account, so the measurements cover the application and driver timing records. [Trace instructions](BUILDING.md#optional-reflex-trace)
+
+The Reflex trace checker can now require a minimum number of complete samples for each NVIDIA timing phase. An offline check of the two packaged RTX 3060 Ti Reflex Off traces above still accepted their 33 and 54 matched driver reports under `--require-driver`. A minimum of one sample per phase rejected both traces. Neither had a usable driver input, simulation or submission-processing interval, and only the repeat had a valid OS queue and GPU render interval. Two regression tests verified single-trace requirements and that comparisons count complete intervals at shared guest ticks. [Trace instructions](BUILDING.md#optional-reflex-trace)
 
 ### Checking the driver-confirmed Reflex mode
 

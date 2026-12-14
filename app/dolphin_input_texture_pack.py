@@ -13,6 +13,19 @@ from dolphin_texture_pack import (
 )
 
 
+def is_pack_metadata(archive, entry, filename):
+    if filename.casefold() not in {'manifest.json', 'metadata.json'} or entry.file_size > MANIFEST_LIMIT:
+        return False
+    with archive.open(entry) as stream:
+        try:
+            spec = json.loads(stream.read().decode('utf-8-sig'))
+        except (UnicodeError, ValueError):
+            return False
+    configuration_fields = {'output_textures', 'default_host_controls', 'generated_folder_name',
+                            'preserve_aspect_ratio', 'default_device', 'specification'}
+    return isinstance(spec, dict) and configuration_fields.isdisjoint(spec)
+
+
 def pack_members(archive):
     registrations = registered_roots(archive, allow_direct_markers=True)
     exports = {}
@@ -27,7 +40,7 @@ def pack_members(archive):
         if not location:
             continue
         root, region, relative = location
-        if extension == '.json' and len(relative) != 1:
+        if extension == '.json' and (len(relative) != 1 or is_pack_metadata(archive, entry, relative[-1])):
             continue
         parents = tuple(part.casefold() for part in parts[:-len(relative)])
         export = next((parents[:index] for index in range(len(parents), 0, -1)

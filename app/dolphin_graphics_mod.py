@@ -11,7 +11,7 @@ import tempfile
 from zipfile import BadZipFile
 
 from dolphin_texture_pack import (
-    GAME_ID, MANIFEST_LIMIT, REGION_FREE_ID, TexturePackError, loose_texture_location,
+    GAME_DIRECTORY_NAME, GAME_ID, MANIFEST_LIMIT, REGION_FREE_ID, TexturePackError, loose_texture_location,
     open_pack, pack_name, registered_roots, validate_member,
 )
 
@@ -58,9 +58,13 @@ def graphics_members(archive):
                 [Path(*parent[depth:]) for parent in roots.values()])
     if len(metadata) == 1 and not registrations:
         _, parts = metadata[0]
-        if len(parts) == 1 or (len(parts) == 2 and not re.fullmatch(
-                r'GGS(?:[A-Z0-9]{3})?', parts[0].upper())):
-            prefix = parts[:-1]
+        prefix = parts[:-1]
+        # A standalone download can put its mod under several enclosing folders.
+        # Game folders and Dolphin exports must still select a compatible edition.
+        game_folder = any(GAME_DIRECTORY_NAME.fullmatch(part.upper()) for part in prefix)
+        unregistered_export = len(prefix) > 1 and any(
+            part.casefold() in {'graphicmods', 'textures', 'dynamicinputtextures'} for part in prefix)
+        if not game_folder and not unregistered_export:
             return ([(entry, path, path[len(prefix):]) for entry, path in entries
                      if path[:len(prefix)] == prefix], [])
     raise GraphicsModError('Choose a folder or ZIP with Dolphin graphics mod metadata.json for GGSEA4 or GGS.')
