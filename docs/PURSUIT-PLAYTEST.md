@@ -2514,3 +2514,36 @@ Two more replays used the same instrumented executable with deterministic FIFO s
 | Post-return retirements under pressure | 2 | 7 |
 
 The windows span 16.97 and 23.99 guest seconds, respectively. Another game session overlapped part of the direct-comparison run, so the pace figures include differences in host load. Both replays preserved original submission order and all 6,071 inputs at the original 486 MHz clock. They shut down with zero ordinary interpreter fallback, and Windows loopback reported no discontinuities, invalid timestamps or valid gaps over 2 ms. The deterministic replay with tracking supplies a timing reference for further work. Sustained fullscreen delivery and physical older hardware remain unverified.
+
+#### Repeating ordinary and deterministic FIFO with page tracking
+
+Two further replays kept the tracker enabled and selected deterministic FIFO first, followed by ordinary FIFO. The fullscreen harness kept both windows hidden because the desktop was receiving input when it would have opened them. Both runs used the same traced executable and 165.003 Hz schedule. They matched all 1,172 traced framebuffer addresses and all 931 shared original images in the trace, plus all 1,439 post-return originals. The two tracker-enabled deterministic replays still differed on the same 21 originals before the cut when compared across separate test sessions.
+
+| Matched measurement | Deterministic FIFO | Ordinary FIFO |
+| --- | ---: | ---: |
+| Cutscene game speed | 98.29% | 99.49% |
+| Cutscene offscreen submissions/s | 122.29 | 133.75 |
+| Post-return game speed | 97.01% | 100.03% |
+| Post-return offscreen submissions/s | 117.19 | 153.02 |
+| Post-return retirements under pressure | 4 | 0 |
+
+The cutscene and post-return windows span 16.97 and 23.99 guest seconds. Both runs kept the 486 MHz guest clock, preserved original submission order, matched all 6,071 controller polls, and shut down with zero ordinary interpreter fallback or Windows audio discontinuities. The tracker-enabled ordinary replay sustained the better pace in this pair and matched the deterministic reference during the measured cutscene. Monitor delivery still needs a visible replay.
+
+#### Reusing display-list index bounds during immediate recording
+
+The private preview extends the existing bounds cache to immediate recording when the deterministic decoder supplies an immutable display-list copy. It reuses bounds only after comparing the complete list bytes and checking the draw's index format and layout. The recorder still reads the live vertex arrays for the frame's memory updates.
+
+The cache-enabled replay reused 81,427,500 bounds. It rescanned every 256th reuse and matched the fresh bounds in all 318,076 comparisons. The replay used the same four-core Windows profile, the original game clock, and two Direct3D 11 feature-level 10.0 pose workers.
+
+| Matched measurement | Existing scans | Reused bounds |
+| --- | ---: | ---: |
+| Cutscene game speed | 96.83% | 98.13% |
+| Cutscene offscreen submissions/s | 115.11 | 127.30 |
+| Post-return game speed | 99.70% | 98.99% |
+| Post-return offscreen submissions/s | 149.15 | 156.59 |
+| Post-return p95 interval between submissions | 12.12 ms | 6.44 ms |
+| Post-return retirements under pressure | 1 | 0 |
+
+The same executable replayed both settings with deterministic FIFO and page tracking, with the cache enabled first. All 1,172 traced framebuffer addresses and 931 shared trace images matched. The runs also matched all 927 originals in the measured cutscene and all 1,439 after the return. Both preserved all 6,071 controller polls and original submissions at 486 MHz, passed Windows loopback checks, and shut down with zero ordinary interpreter fallback.
+
+Both recorders were active for 22.22 matched guest seconds after the return. Video-thread CPU time moved from 480 to 475 ms per guest second, and its cycle count increased by 1.8%. The throughput and pacing results cover one hidden pair. The cache remains a private option while repeatability, fullscreen picture delivery, and older-hardware performance are checked.
