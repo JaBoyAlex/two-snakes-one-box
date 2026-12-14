@@ -209,6 +209,7 @@
   "patches/recompcore-vulkan-win32-client-extent.patch",
   "patches/recompcore-vulkan-win32-deferred-resize.patch",
   "patches/recompcore-windows-fst-rename-retry.patch",
+  "patches/recompcore-windows-system-entropy.patch",
   "patches/recompcore-windows-headless-opengl.patch",
   "patches/recompcore-verified-virtual-code.patch",
   "patches/recompcore-vulkan-present-gap.patch",

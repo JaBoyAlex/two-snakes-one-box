@@ -298,6 +298,7 @@ def main():
             'recompcore-fifo-write-pointer.patch',
             'recompcore-cpu-resume-address.patch',
             'recompcore-windows-fst-rename-retry.patch',
+            'recompcore-windows-system-entropy.patch',
             'recompcore-twin-snakes-xfb-compatibility.patch',
             'recompcore-llvm-region-check.patch',
             'recompcore-twin-snakes-player-features.patch',

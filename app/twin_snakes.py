@@ -1,6 +1,6 @@
 """Local-disc setup and stable entry point for Twin Snakes Recomp."""
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 import hashlib
 import json
 import os
@@ -182,6 +182,10 @@ def runtime_failure_reason(log, start):
     return None
 
 
+def windows_long_executable(executable):
+    return executable.is_absolute() and len(str(executable).encode('utf-16-le', 'surrogatepass')) // 2 >= 260
+
+
 def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=False,
         presence_id=None):
     # Always an argument vector. Disc paths never become shell expressions.
@@ -194,7 +198,7 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
         executable = Path(arguments[0])
         # CreateProcessW limits the executable in the command line to MAX_PATH.
         windows_path = str(executable)
-        if executable.is_absolute() and len(windows_path.encode('utf-16-le', 'surrogatepass')) // 2 >= 260:
+        if windows_long_executable(executable):
             # Pass the application separately so CreateProcessW can use its full path.
             application = windows_path
             if not application.startswith(('\\\\?\\', '\\\\.\\')):
@@ -230,20 +234,51 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
         raise error(message, code)
 
 
-def run_player(command, log, *, automatic_graphics, **options):
-    if not automatic_graphics:
-        run(command, log, **options)
+@contextmanager
+def player_launch_path(command, log):
+    executable = Path(command[0])
+    if os.name != 'nt' or not windows_long_executable(executable):
+        yield command
         return
 
-    # Each attempt owns a fresh native process and the same prepared game data.
-    for backend in ('Vulkan', 'D3D', 'OGL'):
+    # Some graphics drivers still expect a short executable path. Redirect the
+    # runtime directory so adjacent DLLs and resources resolve through the alias.
+    with ExitStack() as cleanup:
         try:
-            run([*command, '--graphics', backend], log, **options)
+            from _winapi import CreateJunction
+
+            temporary = cleanup.enter_context(tempfile.TemporaryDirectory(
+                prefix='tsob-', ignore_cleanup_errors=True))
+            junction = Path(temporary) / 'r'
+            short_executable = junction / executable.name
+            if windows_long_executable(short_executable):
+                raise OSError('the temporary folder is also too deep')
+            CreateJunction(str(executable.parent), str(junction))
+            if not short_executable.samefile(executable):
+                raise OSError('the short path does not identify the installed runner')
+        except (OSError, ImportError) as exc:
+            log.write(f'Could not shorten the Windows runtime path. {exc}\n')
+        else:
+            command = [short_executable, *command[1:]]
+            log.write('Starting the Windows runner through a short runtime path.\n')
+        yield command
+
+
+def run_player(command, log, *, automatic_graphics, **options):
+    with player_launch_path(command, log) as launch:
+        if not automatic_graphics:
+            run(launch, log, **options)
             return
-        except GraphicsStartupError as exc:
-            if backend == 'OGL':
-                raise SetupError(f'Automatic graphics could not start Vulkan, Direct3D 11 or OpenGL. {exc}',
-                                 exc.code) from exc
+
+        # Each attempt owns a fresh native process and the same prepared game data.
+        for backend in ('Vulkan', 'D3D', 'OGL'):
+            try:
+                run([*launch, '--graphics', backend], log, **options)
+                return
+            except GraphicsStartupError as exc:
+                if backend == 'OGL':
+                    raise SetupError(f'Automatic graphics could not start Vulkan, Direct3D 11 or OpenGL. {exc}',
+                                     exc.code) from exc
 
 
 def tool(runtime, name):

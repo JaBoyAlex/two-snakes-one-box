@@ -141,6 +141,8 @@ The Windows runtime reads the Direct3D 11 choice from RecompLauncher’s Game Se
 
 New Windows profiles default to **Automatic** under **Game Settings → Video → Graphics backend**. Play starts with Vulkan. If graphics initialization fails before gameplay starts, Play tries Direct3D 11 and then OpenGL in fresh processes. A saved backend selection is honored, and choosing a specific backend starts only that backend. Standalone package users can select Automatic with `backend=Auto` in `user/config.ini` and start the game through `TwinSnakes.exe`. The session log records the backend attempts and renderer errors.
 
+For deeply nested Windows installations, Play can launch the installed runner through a temporary directory junction. The runtime and its resources stay in the installation folder. Play removes the junction after the runner exits. [Windows directory junctions](https://learn.microsoft.com/en-us/windows/win32/fileio/hard-links-and-junctions)
+
 The Windows package includes generic Direct3D 11 shader seeds. The runtime can use a compatible seed when a local generic cache is absent, empty, or belongs to an incompatible runtime revision. Compatible caches with shader entries are kept.
 
 Under **Game Settings → Video → Show Advanced Options**, **Shader compilation (OpenGL)** defaults to **Hybrid**. **Exclusive ubershaders (experimental)** can reduce first-visit shader stutter and may cost more GPU time. The standalone setting is `TwinSnakesOpenGLExclusiveUbershaders = True` under `[Core]` in `user/Config/Dolphin.ini`. Restart to apply the setting. [Replay measurements](PERFORMANCE.md#using-only-ubershaders-on-opengl-during-the-elevator-route)

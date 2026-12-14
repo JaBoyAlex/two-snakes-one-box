@@ -383,6 +383,51 @@ class PrepareTests(unittest.TestCase):
                 expected = [command + ['--graphics', backend] for backend in backends] if automatic else [command]
                 self.assertEqual([call.args[0] for call in run.call_args_list], expected)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows runtime paths')
+    def test_play_shortens_deep_runtime_path_for_all_graphics_attempts(self):
+        runtime = self.root / ('installed-' * 14) / ('runtime-' * 14)
+        runtime.mkdir(parents=True)
+        executable = runtime / 'moderngekko-run.exe'
+        executable.write_bytes(b'installed runner')
+        resource = runtime / 'resource.bin'
+        resource.write_bytes(b'adjacent runtime data')
+        self.assertTrue(twin_snakes.windows_long_executable(executable))
+
+        command = [executable, '--game', self.root / 'fixture', '--user-dir', self.root / 'user']
+        attempts = []
+
+        def launch(arguments, _log, **options):
+            path = arguments[0]
+            self.assertNotEqual(path, executable)
+            self.assertFalse(twin_snakes.windows_long_executable(path))
+            self.assertTrue(path.samefile(executable))
+            self.assertTrue((path.parent / resource.name).samefile(resource))
+            self.assertEqual(arguments[1:-2], command[1:])
+            attempts.append((path, arguments[-1]))
+            if len(attempts) == 1:
+                raise twin_snakes.GraphicsStartupError('graphics startup', 25)
+
+        with patch.object(twin_snakes, 'run', side_effect=launch):
+            twin_snakes.run_player(command, io.StringIO(), automatic_graphics=True)
+        self.assertEqual([backend for _, backend in attempts], ['Vulkan', 'D3D'])
+        alias = attempts[0][0]
+        self.assertEqual(attempts[1][0], alias)
+        self.assertFalse(alias.parent.exists())
+        self.assertEqual(executable.read_bytes(), b'installed runner')
+        self.assertEqual(resource.read_bytes(), b'adjacent runtime data')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows runtime paths')
+    def test_play_uses_installed_runner_when_runtime_junction_fails(self):
+        executable = self.root / ('installed-' * 14) / ('runtime-' * 14) / 'moderngekko-run.exe'
+        self.assertTrue(twin_snakes.windows_long_executable(executable))
+        command = [executable, '--game', self.root / 'fixture']
+        log = io.StringIO()
+        with (patch('_winapi.CreateJunction', side_effect=OSError('junction unavailable')),
+              patch.object(twin_snakes, 'run') as run):
+            twin_snakes.run_player(command, log, automatic_graphics=False)
+        run.assert_called_once_with(command, log)
+        self.assertIn('junction unavailable', log.getvalue())
+
     def test_play_uses_opted_in_ranges_only_for_the_verified_boot_module(self):
         self.write_extraction(self.root / 'disc1')
         (self.root / 'disc1.dll').write_bytes(b'linked output')
