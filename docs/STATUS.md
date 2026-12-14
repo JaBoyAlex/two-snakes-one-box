@@ -1062,6 +1062,8 @@ The four Windows Play runs reached 38–41 llvmpipe Vulkan presents at the origi
 
 Packaged Windows Play used the project's registered Application ID against the running Discord desktop client. Discord confirmed the activity request, and the launcher sent a cleanup request on normal exit. The private profile reached 64 presents and 4,452,679 native dispatches at the original 486 MHz guest clock on software Vulkan, with zero ordinary interpreter fallback steps and one code-verification mismatch.
 
+A second packaged Play launch used the same registered ID with Rich Presence turned off through the standalone switch. The ID and Off setting persisted, and the session logged no Discord activity. The software Vulkan run reached 40 present callbacks and 566,627 native dispatches at the original guest clock with zero ordinary interpreter fallback steps and one code-verification mismatch.
+
 A separate bundled Windows Play replay used private IPC endpoints. The first endpoint sent an unrelated activity reply and timed out in 3.08 seconds. The second confirmed the same activity twice across a reconnection and received the cleanup request on exit. The session log recorded all three outcomes. An opted-out replay opened neither endpoint. The enabled and disabled runs reached 36 and 40 software Vulkan presents with zero ordinary interpreter fallback steps.
 
 The player branch integrated the Automatic graphics fallback from stability commit `e798ad0`. A Windows Play replay used Automatic graphics with a saved FSR choice and a deliberately unavailable Vulkan driver. Play recorded that the saved FSR setting required Vulkan, then retried the graphics startup on Direct3D 11 and selected Microsoft Basic Render Driver. It reported the missing Discord Application ID once across both attempts. The final session reached 35 presents and 500,110 native dispatches at the original 486 MHz guest clock, with zero ordinary interpreter fallback steps and one code-verification mismatch. The Windows stage verified 10,387 indexed files.
@@ -2344,7 +2346,20 @@ One Windows Play startup on the RTX 3060 Ti reported a 1,152 × 324 client while
 
 Windows Play on llvmpipe and on the RTX 3060 Ti confirmed actual swapchain sizes of 1,152 × 324, 756 × 324 and 1,152 × 324 in that order. The llvmpipe run used the regular Windows runner and reached 109 presents across Tower A and the pursuit. The RTX run selected DLAA 310.9.16 and reached 397 present callbacks, including 197 Tower A and 146 pursuit composites that reached successful presents. The first accepted capture in each room reset history. The 32:9 DLAA captures measured a 130–131 px life bar and 77 px equipment borders. Both runs used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The startup sizes already matched during these replays. The focused test exercised the deferred path with lagging capabilities.
 
-A separate RTX 3060 Ti replay used the packaged FSR 3.1 setting at 21:9. The in-game View command switched the Vulkan swapchain from 756 × 324 to the monitor's 2,560 × 1,440 size and then back to 756 × 324. FSR reset history after the Heliport restore. Nine composed frames reached successful presents at fullscreen size and ten more reached successful presents after returning to the window. The private-desktop session completed 87 present callbacks at the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one code-verification mismatch. Monitor scanout remains outside this check.
+#### Monitor-sized temporal previews
+
+Packaged Windows Play restored Heliport gameplay and switched the Vulkan swapchain to the 2,560 × 1,440 monitor extent through the in-game View command. The saved aspect ratio stayed active. All four replays returned to the original window and continued to present temporal output. The fullscreen backbuffer captures matched the successful present for XFB 118,601 at guest tick 148,289,150,128.
+
+| Preview | Adapter | Window | Fullscreen picture | Fullscreen composites | Composites after return |
+| --- | --- | ---: | ---: | ---: | ---: |
+| FSR 3.1, 21:9 | llvmpipe | 756 × 324 | 2,560 × 1,097 | 9 | 9 |
+| FSR 3.1, 21:9 | RTX 3060 Ti | 756 × 324 | 2,560 × 1,097 | 13 | 10 |
+| DLSS Super Resolution, 32:9 | RTX 3060 Ti | 1,152 × 324 | 2,560 × 720 | 12 | 10 |
+| DLAA, 32:9 | RTX 3060 Ti | 1,152 × 324 | 2,560 × 720 | 11 | 10 |
+
+The left equipment border measured 260 pixels in both FSR captures and 171 pixels in both 32:9 captures. Its inset differed by one pixel between DLSS and DLAA. The llvmpipe capture used 8-bit SDR and all three RTX captures used 10-bit SDR. The bars outside the picture were black apart from a small upper-left overlay in the RTX FSR capture.
+
+A separate 32:9 DLAA replay entered fullscreen while Heliport gameplay was already using DLAA. The windowed segment selected ten composites before the switch. The fullscreen and restored window segments recorded nine and seven successful temporal presents. The five sessions used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one code-verification mismatch. These private-desktop runs verify Vulkan presentation and backbuffer geometry. Monitor scanout remains open.
 
 ### Direct3D 11 and OpenGL ultrawide output
 
