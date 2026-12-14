@@ -1165,6 +1165,22 @@ Reimporting the graphics folder preserved the full profile and mod load order by
 
 All 150 source tests, the RecompLauncher manifest schema and the 262-file publication check passed. The standard and optional Windows packages verified 10,387 and 10,393 indexed files. The merge dry-run against stability commit `900368c` passed 152 tests and applied 137 pinned renderer patches plus four optional Vulkan overlays.
 
+### Importing controller-specific Dolphin prompt packs
+
+The bundled Windows texture importer accepts `--prompt-family` alongside `--import-texture-pack`. The same pack name can be installed for several controller families and as general artwork. Windows tests verified ZIP and extracted-folder imports, byte-for-byte USA texture copies, the game ID marker, and rejection of a duplicate import into the same family.
+
+Windows Play installed Xbox, PlayStation and general variants of the same Codec texture in each test profile. The saved Xbox and DualSense profiles chose their respective variants. The keyboard profile chose the general variant. Each rendered its three-bar test artwork in two byte-identical 583 × 448 captures.
+
+| Profile | Footer mask overlap | Present callbacks before shutdown |
+| --- | ---: | ---: |
+| Xbox | 94.6% | 592 |
+| DualSense with FSR 3.1 | 97.4% | 104 |
+| Keyboard | 93.5% | 393 |
+
+The DualSense preview selected 18 FSR gameplay composites before the Codec capture. The three sessions ran on software Vulkan at the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one code-verification mismatch. The controller runs used saved profiles and scripted inputs. [Import instructions](BUILDING.md#controls-and-controller-icons)
+
+All 154 source tests passed, along with the RecompLauncher manifest schema and the 263-file publication allowlist. The standard and optional Windows stages verified 10,387 and 10,393 files. The dry-run merge against stability commit `f90b09d` passed 156 tests and applied 141 pinned renderer patches and four optional Vulkan overlays.
+
 ### Dolphin Gecko and Action Replay codes
 
 The Windows QA launcher booted Disc 1 with an isolated profile using the packaged **Dolphin Gecko and Action Replay codes** setting. At the same gameplay checkpoint, the two sample codes left health at 100/100 with the setting off. With both codes individually enabled and the setting on, Gecko set current health to 53 and Action Replay set maximum health to 96. With the setting still on and both codes disabled in the game's INI, health stayed at 100/100. All three runs completed 63–67 presents on Vulkan llvmpipe at the original 486 MHz guest clock and shut down with zero ordinary fallback steps.
