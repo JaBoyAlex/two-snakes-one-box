@@ -2321,6 +2321,21 @@ The same staged Windows Play runtime tested Direct3D 11 and OpenGL on the RTX 30
 
 Direct3D 11 at 21:9 and OpenGL at both ratios also verified the in-game View menu's FXAA checkmark through Off, On and Off while the Codec stayed open. The automated screenshots sample the guest framebuffer before post-processing. All four runs used the original 486 MHz guest clock and exited normally with zero ordinary interpreter fallback steps.
 
+### FXAA in the OpenGL backbuffer
+
+Windows Play on the RTX 3060 Ti with OpenGL 4.6 and driver 621.47 restored the same Heliport checkpoint at 1× with FXAA Off and On. A private capture read the final OpenGL backbuffer after post-processing and before the Windows buffer swap. WGL reported a successful swap for each captured frame. Within each pair, the guest framebuffer PNG was byte-identical at tick 148,610,214,324 and XFB ID 118,952. [OpenGL readback](https://learn.microsoft.com/en-us/windows/win32/opengl/glreadpixels) · [Windows buffer swap](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-swapbuffers)
+
+| Output | Changed RGB pixels | Sampled edge pairs | Mean luma step with FXAA off | Mean luma step with FXAA on |
+| --- | ---: | ---: | ---: | ---: |
+| 756 × 324 | 139,901 | 4,294 | 33.98 | 25.88 |
+| 1,152 × 324 | 198,780 | 6,958 | 34.01 | 24.18 |
+
+The comparison sampled horizontal and vertical scene edges whose baseline luma difference was at least 24 on a 0–255 scale. The 21:9 replay restored FXAA from the saved profile. The 32:9 replay enabled FXAA in the View menu and cleared the saved setting when it switched back to Off. The repeat 32:9 Off capture matched the first backbuffer byte for byte. The five sessions reached 286–874 present callbacks at the original 486 MHz guest clock. Each ran native game code and shut down normally with zero ordinary interpreter fallback steps and one code-verification mismatch.
+
+App-local Mesa 25.2.0 with llvmpipe and a requested OpenGL 3.3 context failed at Windows pixel-format setup before reaching its first present. A private retry reused the format that the initial context had already set. It stayed at zero presents for 197 seconds. The OpenGL pixel comparison covers the NVIDIA driver. Software-rendered FXAA has separate Windows Play coverage through Vulkan llvmpipe and Direct3D WARP. [Mesa 25.2.0 for Windows](https://github.com/pal1000/mesa-dist-win/releases/tag/25.2.0)
+
+All 153 source tests passed, along with the manifest schema and 263-file publication allowlist. The Windows stages verified 10,387 standard and 10,393 optional-runtime files. The merge dry-run passed 155 tests and applied 139 pinned renderer patches and four Vulkan overlays against stability commit `fa4ca99`.
+
 ### FXAA output at Direct3D feature level 10.0
 
 Windows Play restored Heliport at 1× on Microsoft's WARP software rasterizer with Direct3D feature level 10.0. A private readback captured the guest framebuffer and the final 10-bit SDR backbuffer at guest tick 148,610,214,324. DXGI accepted the captured present in each run. The guest framebuffer matched byte for byte within each FXAA pair, and a repeat 32:9 Off capture reproduced the entire final backbuffer. [Microsoft WARP guide](https://learn.microsoft.com/windows/win32/direct3darticles/directx-warp)
