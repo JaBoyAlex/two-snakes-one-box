@@ -25,6 +25,8 @@ The builder writes private disc-derived files under the chosen data directory. F
 
 On Windows, Easy Setup uses a short temporary workspace when the native build path is too deep for the bundled tools. If RecompLauncher's temporary folder is also too deep, setup compiles in the user's Windows temp folder and copies the verified module into the selected game's data directory.
 
+The packaged disc converter and extractor opt into Windows long-path support for libraries whose cache paths exceed the legacy limit. Those paths require Windows long paths to be enabled. [Windows path requirements](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)
+
 Setup can reuse extracted disc directories across runner updates when the normalized disc hashes and extractor hash match. It checks each cached boot executable and gameplay module before reuse. When the SDK, recompiler, and other build inputs match, a runner update can also reuse the existing native module. Setup verifies its SHA-256 against the link completion record. Changes to the SDK or other build inputs still trigger compilation. Running setup again re-extracts a missing or damaged disc cache from the verified image. An older install with an empty completion record rebuilds once when setup is run again. Save files and settings live under the separate `user` directory.
 
 Windows Release builds link DolRecomp with `/Brepro` so relinking identical inputs keeps the extractor fingerprint consistent. The first update from an older extractor may create fresh extractions as setup records the new fingerprint. [Microsoft BuildXL linker configuration](https://github.com/microsoft/BuildXL/blob/main/Public/Sdk/Experimental/Msvc/Native/Tools/Link/Link.dsc)

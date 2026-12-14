@@ -298,6 +298,7 @@ def main():
             'recompcore-vulkan-win32-surface-instance.patch',
             'recompcore-disc-mount-log.patch',
             'recompcore-disc-fst-capacity.patch',
+            'recompcore-dolphin-tool-long-paths.patch',
             'recompcore-savestate-disc-check.patch',
             'recompcore-savestate-load-result.patch',
             'recompcore-savestate-fifo.patch',
