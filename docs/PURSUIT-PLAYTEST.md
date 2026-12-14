@@ -2461,3 +2461,23 @@ Two controls used the same OpenGL game executable, the 165.003 Hz schedule, and 
 The cutscene window spans 20.97 guest seconds and the post-return window spans 16.18. When recording was active with command readers, 155 matched post-return intervals covered 2.59 guest seconds at 89.33% game speed, compared with 97.48% in the originals-only control at those ticks. The video thread used 743 ms of CPU time per guest second, compared with 622 ms in the originals-only control. When recording was inactive in all three runs, the same video thread used 580–611 ms per guest second over 10.04 matched guest seconds. The command-reader run still hit the speed guard without any supplemental draws. This identifies capture work as a contributor to the recurring interruptions during fullscreen gameplay.
 
 All 1,017 cutscene and 971 post-return original pictures at shared ticks in the measured windows matched. All three replays kept every original submission in order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities, invalid timestamps or gaps over 2 ms with valid timestamps.
+
+#### Packing immediate updates before handing the frame to the writer
+
+The private recorder now has a trial that writes each immediate memory update into a reusable buffer in the existing shared-ring wire order. The writer checks the packet bounds, commits space for the full packet, and copies the packed update block once. The bootstrap and deferred capture paths retain their existing encoding. The same-frame audit matched the commands, guest addresses, update order, kinds and payload bytes of all 42 sampled packets against the existing path. Both command readers drained all 2,298 packets. A compiled fixture exercised buffer growth, ownership transfer, storage reuse, the maximum recorded command position and both capacity limits.
+
+The same OpenGL executable then ran both paths with two Direct3D 11 feature-level 10.0 pose workers and hidden output on a 165.003 Hz schedule. The game, workers, compositor and audio collector could use both logical processors on four i5-11400 cores. Separate local validation ran on the other cores during part of the comparison. The existing path ran first.
+
+| Matched replay interval | Separate metadata and payloads | Packed update block |
+| --- | ---: | ---: |
+| Cutscene game speed | 91.69% | 97.98% |
+| Cutscene offscreen submissions/s | 111.65 | 128.95 |
+| Post-return game speed | 96.57% | 96.86% |
+| Post-return offscreen submissions/s | 77.32 | 118.50 |
+| Longest post-return original interval | 84.73 ms | 43.58 ms |
+
+The matched windows span 16.97 guest seconds of cutscene and 23.99 after the return. Over 5.31 matched post-return guest seconds with both recorders active, video-thread CPU time fell from 822 to 751 ms per guest second. The packed replay reused its buffer for 2,691 of 2,702 reported packets. The two runs matched all 1,017 shared cutscene original pictures and all 2,750 shared post-return original pictures at their guest ticks. Both preserved every original submission in order, matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback reported zero discontinuities, invalid timestamps or gaps over 2 ms with valid timestamps.
+
+The fullscreen pair ran the packed path first, let all twelve logical processors run the replay, and kept the same 165.003 Hz schedule. Over 20.97 matched cutscene guest seconds, screen capture measured 88.05 picture changes/s with the existing path and 89.36 with packing. Over 15.70 matched post-return guest seconds, it measured 69.27 and 65.75 changes/s, while original game speed moved from 94.64% to 93.10%. Both recordings retired four times in the post-return window. On the 2.00 matched guest seconds with recording active in both runs, video-thread CPU time moved from 929 to 905 ms per guest second, and game speed was below 78% in both runs. The CPU saving accompanied mixed pacing results. The packed path stays opt-in in the private preview.
+
+All 1,017 shared fullscreen cutscene originals and 942 post-return originals matched. All 167 supplemental pictures from the packed run in the post-return screen capture differed from both neighboring originals. Both replays preserved all original submissions, matched all 6,071 input polls, passed Windows loopback checks and shut down with zero ordinary interpreter fallback.
