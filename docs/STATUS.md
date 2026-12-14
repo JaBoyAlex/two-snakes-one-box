@@ -1203,7 +1203,21 @@ Windows Play booted Disc 1 with the same local test DLL at `Mods/diagnostic.mgm/
 | Standard, default | 40 | 585,607 | 0 |
 | Optional graphics, enabled | 37 | 557,118 | 0 |
 
-All three runs used Vulkan on llvmpipe at the original 486 MHz guest clock. Both enabled profiles called the boot hook twice. A repeat on the standard package confirmed the same guest PC, return address, stack pointer, and timebase at both calls. The cold x64 fallback dispatcher rechecks the address after compiling a block, and its first check consumes the hook bypass. Entry-hook delivery at cold addresses remains open. These runs cover a local boot diagnostic. Third-party code mods and in-game patches still need coverage.
+All three runs used Vulkan on llvmpipe at the original 486 MHz guest clock. Both enabled profiles called the boot hook twice. A repeat on the standard package confirmed the same guest PC, return address, stack pointer, and timebase at both calls. The cold x64 fallback dispatcher rechecked the address after compiling a block, and its first check consumed the hook bypass. These runs cover a local boot diagnostic. Third-party code mods and in-game patches still need coverage.
+
+The cold-dispatch fix keeps a mod hook bypass active until the original block is available in the JIT dispatch cache. Cold block compilation can now return to the dispatcher without invoking the hook again. The Windows Play diagnostic also observed recurring external interrupt entries to confirm that later callbacks still run.
+
+| Windows Play case | Presents | Boot callbacks | Interrupt callbacks | Duplicate interrupt timestamps |
+| --- | ---: | ---: | ---: | ---: |
+| Previous standard runner | 39 | 2 | 159 | 2 |
+| Rebuilt standard runner, default cache | 39 | 1 | 154 | 0 |
+| Rebuilt standard runner, compact cache | 35 | 1 | 133 | 0 |
+| Rebuilt optional runner, FSR selected | 37 | 1 | 151 | 0 |
+| Rebuilt standard runner, mods disabled | 34 | 0 | 0 | 0 |
+
+The compact profile set `LargeEntryPointsMap=False` and the FSR profile launched the optional Vulkan executable. These Disc 1 runs used software Vulkan at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps. The read-only fixture and raw traces stayed in private test storage.
+
+The feature branch passed 154 source tests, manifest validation, and the 264-file publication allowlist. The Windows stages verified 10,387 standard files and 10,393 optional files. The dry-run merge against stability commit `c8ef687` passed 157 tests and applied 142 pinned base patches and four optional Vulkan overlays. The three merged JIT files matched the compiled sources.
 
 ### Ultrawide output and 2D proportions
 
