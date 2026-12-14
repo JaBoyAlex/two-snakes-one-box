@@ -1207,6 +1207,8 @@ The previous Windows launcher rejected a ZIP with Dolphin-named textures togethe
 
 All 163 source tests, the RecompLauncher manifest schema and the 265-file publication check passed. The standard and preview Windows stages verified 10,388 and 10,394 indexed files. A dry-run merge against stability commit `687cde1` passed 168 tests and applied 143 pinned renderer patches plus four optional Vulkan overlays. A fresh in-game texture check is pending an opening between the stability worker's replays.
 
+The guarded standard-package replay on llvmpipe restored Heliport and accepted the scripted Codec command at 486 MHz. The private guard's process-list helper stalled on the game's assigned logical processor. The replay was stopped roughly 17 seconds after the next stability replay started, before the Codec capture. This run supplies no texture comparison. The replacement guard checks processes directly, keeps the software test controller schedulable on a second logical processor, and requires eight quiet seconds before Play. It detected the active stability run in 20 of 20 consecutive checks.
+
 ### Local content folders on setup and Play
 
 The Windows launcher ran the manifest's Easy Setup command from a fresh profile and created all ten content folders in 185.0 seconds, including local module compilation. The cached repeat took 2.9 seconds. It restored a missing PlayStation prompt folder and preserved the installed game settings file byte for byte.
@@ -2300,7 +2302,7 @@ The CLI compared private copies of two archived Heliport captures carrying that 
 
 All 162 source tests, the RecompLauncher manifest schema and the 265-file publication check passed. The standard and optional Windows stages verified 10,388 and 10,394 indexed files. The staged preview matched the rebuilt executable and included the trace tag. A dry-run merge against stability commit `4e3ec23` passed 167 source tests and applied 143 pinned renderer patches plus four optional Vulkan overlays.
 
-Fresh Windows Play captures with the updated tag are pending an idle hardware window. On and On + Boost still depend on the presentation-pacing gate.
+The staged diagnostic runner logged one adapter UUID through the Windows Play entry point on the RTX 3060 Ti. It matched a direct NVML lookup and the Vulkan driver accepted Off on the swapchain. The replay guard stopped it during startup. It shut down with zero ordinary interpreter fallback steps or Vulkan validation messages, with zero traced presents and zero telemetry samples. The matched Reflex Off gameplay capture still needs an idle hardware window. On and On + Boost still depend on the presentation-pacing gate.
 
 ### Digital button changes in the Reflex trace
 
