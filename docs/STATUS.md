@@ -1277,6 +1277,10 @@ On the same archive, Easy Setup with a 114-UTF-16-unit data path and a 199-unit 
 
 Easy Setup with 193- and 157-UTF-16-unit data paths stopped during Disc 1 extraction, before starting native compilation. DolRecomp returned code 1 while creating directories at 254 and 248 UTF-16 units, respectively. These runs reproduce a deeper installation-path limit distinct from the compiler's temporary workspace.
 
+The dry-run merge with the main worker's long-path change at `d2d619a` passed 172 source tests. All 144 base patches and four optional Vulkan overlays applied. The private packaging check applied the merged long-path manifests to the two already compiled setup tools and verified that their executable code sections and other manifest entries matched. The standard and preview stages passed both schema and entry-point checks and matched 10,388 and 10,394 indexed files, respectively.
+
+Packaged Easy Setup converted both RVZ images from non-ASCII source paths to 296-UTF-16-unit ISO paths. It extracted both discs and built their shared native module in 200.14 seconds on one logical processor, using a 210-unit data path and a 231-unit launcher temp path. Both extracted boot executables and the module's completion hash verified. The first repeat reused the disc extractions but rebuilt the module. The following repeat reported **Already built** in 4.80 seconds and preserved the prepared record, module hash and modification time. The cause of the first cache miss remains unverified.
+
 ### Local content folders on setup and Play
 
 The Windows launcher ran the manifest's Easy Setup command from a fresh profile and created all ten content folders in 185.0 seconds, including local module compilation. The cached repeat took 2.9 seconds. It restored a missing PlayStation prompt folder and preserved the installed game settings file byte for byte.
