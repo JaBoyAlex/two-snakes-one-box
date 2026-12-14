@@ -2839,3 +2839,18 @@ The same private Vulkan producer binary ran two opposite-order comparisons with 
 | Traced, second | 100.00% | 164.56 | 18.40 ms | 0 |
 
 The table covers 23.99 guest seconds after the return. The producer logs fell from 945–952 kB to 7–13 kB. Every run preserved all originals and 6,071 controller polls, matched the cut and return guest ticks, and shut down with zero ordinary interpreter fallback. Windows process loopback reported zero discontinuities, invalid timestamps or valid gaps over 2 ms in all four samples. Both quiet runs had lower submission rates than their paired controls. The quiet profile remains available for private measurement.
+
+#### Shedding the earlier pose at 98% game speed
+
+The trial raised the threshold for the earlier of two supplemental poses from 93% to 98% after discounting a single isolated stall. The sustained hold still used the original threshold. Across six captured pursuit timelines, both planners produced identical original slots, later-pose eligibility and full holds for all 25,417 originals. The trial withheld an additional 1,631 earlier poses. The native fixture also exercised recovery to two poses as full game speed returned.
+
+Two opposite-order Windows pairs used one Vulkan producer binary, two quiet Direct3D 11 pose workers, and one logical processor on each of four shared physical i5-11400 cores. Hidden output targeted 165.003 Hz.
+
+| Replay order | Game speed | Offscreen submissions/s | Longest submission gap | Capture retirements |
+| --- | ---: | ---: | ---: | ---: |
+| 93%, first | 100.00% | 164.44 | 18.32 ms | 0 |
+| 98%, second | 99.33% | 148.52 | 30.37 ms | 0 |
+| 98%, first | 97.30% | 120.94 | 78.79 ms | 2 |
+| 93%, second | 99.86% | 150.73 | 36.54 ms | 1 |
+
+Across 23.99 matched guest seconds after the cutscene, the 98% profile shed the earlier pose in 262 and 520 intervals, compared with zero and 49 under the standard threshold. Every replay submitted all originals in order, matched all 6,071 recorded controller polls and shut down at the original guest clock with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities or invalid timestamps in all four runs and one gap over 2 ms in the first 93% run. The higher threshold left less supplemental output in both pairs and provided no game-speed benefit. The preview retains its current 93% threshold.
