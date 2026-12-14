@@ -2011,6 +2011,24 @@ A 32:9 Windows Play run on the RTX 3060 Ti accepted steering and successfully pr
 
 On the same RTX, Windows Play with DLSS Super Resolution at 21:9 and DLAA at 32:9 accepted steering and successfully presented 41 and 40 Raven fight composites, respectively. Both reset temporal history on the first dispatch, replayed 21 HUD draws per composite, and captured the final 10-bit SDR swapchain at the same guest tick and XFB ID. In the 756 × 324 and 1,152 × 324 captures, both equipped-item panel borders measured 77 pixels wide and sat 12 pixels from their corresponding screen edges. The runs completed 77 and 69 present callbacks at the original 486 MHz guest clock. Both recorded zero ordinary interpreter fallback steps or Vulkan validation warnings or errors, and one self-modifying-code verification mismatch each.
 
+#### Warehouse gameplay after Raven
+
+A 32:9 Vulkan draw trace sampled 52 frames from the return to gameplay after the story Codec. In each frame, the last perspective draw was followed by a depth-tested fullscreen scene effect, then the standard HUD blend. The existing Raven boundary left the effect in the scene and replayed ten HUD draws per FSR composite.
+
+The matched software Vulkan comparison used two 1,152 × 324 windows. For three samples, all 917,504 bytes of the original XFB matched the temporal-disabled control by framebuffer ID. The HUD pass preserved the seeded depth and alpha, changed 1,860 life-bar pixels and 7,866 equipment-area pixels per composite, and matched every RGB pixel selected for presentation. The first composite reset history. The next two retained 211,558 and 211,308 valid motion samples in the stationary view. An earlier comparison used a headless control and a differently sized window, which produced different original pixels.
+
+Packaged Windows Play restored a post-Raven Warehouse save with the saved preview choice. Steering changed the captured image in all three runs.
+
+| Adapter | Saved mode | Client size | Successful temporal presents | Present callbacks |
+| --- | --- | ---: | ---: | ---: |
+| llvmpipe | FSR 3.1 | 756 × 324 | 28 | 43 |
+| RTX 3060 Ti | DLSS Super Resolution | 756 × 324 | 49 | 111 |
+| RTX 3060 Ti | DLAA | 1,152 × 324 | 54 | 116 |
+
+The RTX captures used driver 621.47 and matched 10-bit SDR presents at guest tick 36,418,174,031 and XFB ID 16,613. Both equipment panel borders measured 77 pixels, 12 pixels from their nearest edges in each capture. DLSS and DLAA reset history on the first dispatch. The three Play sessions used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. FSR recorded one code-verification mismatch. Both NVIDIA replays recorded zero.
+
+All 153 source tests passed, along with the manifest schema and the 263-file publication allowlist. The standard and optional Windows stages verified 10,387 and 10,393 files. The dry-run merge against stability commit `28dab38` passed 155 tests and applied 140 pinned renderer patches and four Vulkan overlays. Reflex On and On + Boost remain gated on stable presentation pacing.
+
 ### Hind fight temporal preview
 
 The optional Vulkan preview now recognizes the full-viewport HUD boundary in the Disc 2 Hind fight in `area19a`. A draw trace found the same boundary in all 30 sampled frames. The previous preview used original rendering in this room.
