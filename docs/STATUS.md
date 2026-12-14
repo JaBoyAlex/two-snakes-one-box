@@ -3730,7 +3730,7 @@ The subsequent hidden Vulkan traces delivered 158.12–163.65 offscreen submissi
 
 Deferring calls until the complete FIFO command arrived skipped about 14% of gather-triggered decoder calls. Decode wall time improved in one matched active-capture comparison and grew in the other. The trial delivered 121.25–141.90 offscreen submissions/s, compared with 146.63–164.56 for the existing path, and retired capture more often in both pairs. The option remains private. [Incomplete FIFO command comparison](PURSUIT-PLAYTEST.md#skipping-incomplete-fifo-commands-during-capture)
 
-The SSE2 bounds scanner now groups five to seven adjacent indices in narrow vertex strides. The native fixture matched 125,574 scalar bounds, including guard-page cases. Longer tight layouts used about 4–38% fewer scan cycles in standalone comparisons on the i5-11400. The preview trial uses the combined scan from 12 vertices onward. Live impact and older physical hardware remain unverified. [Narrow vertex scan](PURSUIT-PLAYTEST.md#scanning-five-to-seven-indices-in-tightly-packed-vertices)
+The SSE2 bounds scanner now groups five to seven adjacent indices in narrow vertex strides. The native fixture matched 125,628 scalar bounds, including guard-page cases. The final vector read uses the same reduction as earlier vertices and ends immediately after the last index. The tested tight layouts used about 4–43% fewer scan cycles in standalone comparisons on the i5-11400. Live impact and older physical hardware remain unverified. [Narrow vertex scan](PURSUIT-PLAYTEST.md#scanning-five-to-seven-indices-in-tightly-packed-vertices)
 
 ### Direct3D 11 rasterizer state comparison
 

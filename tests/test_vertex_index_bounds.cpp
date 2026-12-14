@@ -55,6 +55,18 @@ int main()
   Check(VirtualProtect(guarded + page_size, page_size, PAGE_NOACCESS, &old) != 0, "arm guard page");
   std::mt19937 rng(27);
   std::uint64_t compared = Compare(nullptr, 14, 1, 0, 6);
+  for (unsigned lanes = 5; lanes <= 7; ++lanes)
+  {
+    for (const unsigned count : {1u, 2u, 4u})
+    {
+      const unsigned stride = lanes * 2;
+      auto* start = guarded + page_size - count * stride;
+      for (unsigned i = 0; i < count * stride; ++i)
+        start[i] = static_cast<std::uint8_t>(i);
+      start[count * stride - 2] = start[count * stride - 1] = 255;
+      compared += Compare(start, stride, 0, count, lanes);
+    }
+  }
   for (unsigned pass = 0; pass < 25000; ++pass)
   {
     const unsigned lanes = 2 + rng() % 7;
