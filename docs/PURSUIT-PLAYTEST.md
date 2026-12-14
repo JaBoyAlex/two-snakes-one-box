@@ -2588,3 +2588,25 @@ A repeat used the same original-frame-only executable and two-core test profile.
 In two consecutive cutscene intervals the guest advanced one 16.68 ms field while the host elapsed 67.32 and 69.61 ms. The first contained 19.25 ms of emulation-thread FIFO waits and 8.16 ms of traced video work. The video thread was ready in four of six samples. The second contained 54.68 ms of emulation-thread FIFO waits and 48.41 ms of traced video work, including 30.73 ms handling asynchronous requests. These elapsed scopes overlap. The adjacent intervals had different wait patterns. The earlier multi-hundred-millisecond stalls still need attribution.
 
 Both originals-only runs matched all 1,172 traced framebuffer selections, 927 cutscene originals, 1,439 post-return originals and 6,071 input polls. The sampled repeat preserved the original submission order, reported no Windows loopback discontinuities or gaps over 2 ms, and shut down at 486 MHz with zero ordinary interpreter fallback.
+
+#### Comparing mapped OpenGL delivery on two cores
+
+The video-interface callback accounted for 30.66 ms of the repeat's 69.61 ms cutscene interval. Of that time, 22.09 ms elapsed while flushing the preview's staging copy. The originals-only control's 212.27 ms gameplay interval contained 5.18 ms in the video-interface callback. The two intervals expose different costs in source-frame delivery.
+
+A private build moved staging waits and publication to a shared-context worker. Tightly packed mappings publish directly into the existing image slot. Padded rows still use a compact copy. The same executable can publish directly from the mapping synchronously on the video thread. The comparison used ordinary FIFO, protected-page tracking, one Direct3D 11 feature-level 10.0 pose worker and a hidden 119.880 Hz schedule. All preview and audio processes shared the same two i5-11400 cores.
+
+| Matched measurement | Synchronous mapping | Shared-context worker |
+| --- | ---: | ---: |
+| Cutscene game speed | 97.56% | 96.38% |
+| Cutscene offscreen submissions/s | 96.66 | 85.89 |
+| Longest cutscene original interval | 89.32 ms | 78.27 ms |
+| Cutscene p95 fetch-to-publication time | 1.60 ms | 9.69 ms |
+| Post-return game speed | 99.34% | 94.12% |
+| Post-return offscreen submissions/s | 104.85 | 62.30 |
+| Post-return retirements under pressure | 2 | 6 |
+
+The worker published all 4,239 originals in order from two staging allocations, with zero queue backpressure. In the cutscene, time from queueing to worker start reached 5.53 ms at p95, and waiting for and mapping the staging copy took 8.23 ms at p95. Both modes matched all 1,439 shared gameplay originals and 6,071 controller polls, passed Windows loopback and shut down at 486 MHz with zero ordinary interpreter fallback. All 13 differing cutscene originals matched the neighboring field selected by the video interface.
+
+A repeat with synchronous mapped delivery reached 62.77 submissions/s at 91.77% game speed after the return. It preserved all 4,252 originals in order, but supplied 57 supplemental cutscene frames against the harness's 100-frame check. Windows loopback recorded four timestamp gaps over 2 ms. Another game process overlapped part of this run on a separate core. The scope of any shared GPU load is unknown.
+
+A separate control used the same executable with synchronous pixel copying enabled. Compared with the first synchronous mapped run, post-return output was 98.99 versus 104.85 submissions/s and fetch-to-publication p95 was 1.24 versus 1.07 ms. Original game speed was 99.20% and 99.34%, respectively. The copying control hit a 263.88 ms cutscene original interval during 50.05 ms of guest advance. It included 60.30 ms of emulation-thread FIFO waits and 17.17 ms of timed FIFO decoding, with overlap between those scopes. It matched all 1,439 gameplay originals and all 1,172 traced framebuffer selections against the worker run and logged one audio timestamp gap over 2 ms. The runs support continued testing of synchronous mapping. Sustained pacing and the intermittent longer stalls remain open.
