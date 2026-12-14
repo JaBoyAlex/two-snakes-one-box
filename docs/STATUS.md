@@ -1235,7 +1235,22 @@ Packaged Windows Play then imported loose Codec artwork from a ZIP with two encl
 
 Each session produced two byte-identical 583 × 448 Codec captures, stayed at the original 486 MHz guest clock, and reported zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each reported one self-modifying-code verification mismatch. The DualSense session logged 19 composited presents. The controller runs used saved profiles and scripted guest input. Physical-controller prompts, sustained presentation pacing for Reflex On and On + Boost, and the independent unlocked-framerate gate for frame generation still need validation.
 
-From the newly staged standard package, standalone Controls opened an imported Dolphin profile with A bound to J, saved a local Q override and displayed Q after the launcher restarted. The Dolphin profile, its game settings and port 2 remained byte-identical. This check opened the Controls dialog without starting the game.
+From the newly staged standard package, standalone Controls opened an imported Dolphin profile with A bound to J, saved a local Q override and displayed Q after the launcher restarted. The Dolphin profile and its game settings remained byte-identical, and port 2 retained its existing bindings.
+
+Packaged Play on the RTX 3060 Ti also tested the F3 Controls dialog during a live Codec scene. The guest tick held while the dialog was open. The first replay saved J to Q and saw Q on reopening within the session. The restarted replay retained Q, then restored the Dolphin profile and showed J again. Both replays reached 164 presents with 16,860,839 and 17,018,285 native dispatches, respectively. Both reported zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors, with one self-modifying-code verification mismatch each. A final ordinary Play launch applied the saved Automatic layout and showed the keyboard binding X.
+
+The combined Vulkan preview then loaded Tower A and the Disc 2 pursuit and applied the same scripted steering in both rooms. Each provider reset history on the first successful composite after each load and produced different backbuffer images after steering. Vulkan presented 19 HUD draws per Tower A composite and 14–15 in the pursuit. These samples used the RTX 3060 Ti at the original 486 MHz guest clock.
+
+| Provider | Swapchain | Tower A composites | Pursuit composites | Total present callbacks |
+| --- | --- | ---: | ---: | ---: |
+| FSR 3.1 | 756 × 324 | 40 | 34 | 100 |
+| FSR 3.1 | 1,152 × 324 | 41 | 36 | 99 |
+| DLSS Super Resolution | 756 × 324 | 47 | 37 | 102 |
+| DLSS Super Resolution | 1,152 × 324 | 43 | 38 | 111 |
+| DLAA | 756 × 324 | 47 | 36 | 105 |
+| DLAA | 1,152 × 324 | 44 | 39 | 110 |
+
+The runs logged matched draws for the live 512 × 448 motion input and captured backbuffers at each listed swapchain extent. The NVIDIA driver accepted Reflex Off. All runs shut down normally with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each reported one self-modifying-code verification mismatch.
 
 ### Local content folders on setup and Play
 
