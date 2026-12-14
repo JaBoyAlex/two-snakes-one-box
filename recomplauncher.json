@@ -717,7 +717,7 @@
       "label": "Controller button icons",
       "group": "Controls",
       "in": "main",
-      "help": "Select icons from the detected controller or choose a style. Built-in icons cover four standalone face-button textures. Restart to refresh them.",
+      "help": "Automatic updates supported prompts when the active controller changes. Choose a style to keep the same artwork across devices. Changes to this setting apply the next time you press Play.",
       "defaults": {
         "prompt_style": "auto"
       },
