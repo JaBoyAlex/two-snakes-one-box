@@ -2644,3 +2644,16 @@ The two-core OpenGL comparison used one executable, synchronous mapped publicati
 | Post-return retirements under pressure | 2 | 4 |
 
 Across 12.11 matched cutscene guest seconds with both recorders active, video-thread CPU time moved from 477 to 455 ms per guest second, with similar cycle counts. It moved from 673 to 714 ms per guest second across 9.98 matched post-return guest seconds with both recorders active. The SSSE3 run performed sampled audits during timing. Both replays matched 1,439 post-return image checksums and all 6,071 inputs. The 27 differing cutscene images matched the preceding field in the SSE2 run. Both preserved original submission order, passed Windows loopback and shut down normally at 486 MHz with zero ordinary interpreter fallback. The scan remains a private option while sustained pacing is investigated.
+
+A reverse-order pair ran SSSE3 first and disabled the sampled reference comparisons during timing. The SSSE3 counter recorded 20,072,541 scanned groups and zero reference scans. Both runs matched all 927 sampled cutscene images and all 1,439 post-return images, replayed all 6,071 inputs, and shut down normally at 486 MHz with zero ordinary interpreter fallback. Windows loopback found zero discontinuities, invalid timestamps or gaps over 2 ms in either run.
+
+| Matched measurement | SSE2 | SSSE3 |
+| --- | ---: | ---: |
+| Cutscene offscreen submissions/s | 92.05 | 89.54 |
+| Cutscene video-thread CPU ms per guest second while both recorders ran | 511.20 | 473.33 |
+| Post-return game speed | 96.63% | 96.57% |
+| Post-return offscreen submissions/s | 106.93 | 83.89 |
+| Longest post-return original interval | 52.18 ms | 132.50 ms |
+| Post-return retirements under pressure | 1 | 4 |
+
+Across 9.98 matched post-return guest seconds with both recorders active, video-thread CPU time was 668.75 ms per guest second on SSE2 and 687.54 on SSSE3. The preview retains SSE2. Both orders showed lower sustained post-return delivery with SSSE3, and the longest original-frame gap varied between orders.
