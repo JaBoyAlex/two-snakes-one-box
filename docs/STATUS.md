@@ -3620,9 +3620,19 @@ Seven 12-second windowed replays used the `56dc851` packaged runtime and the sam
 
 The earlier 91.62% full-window slowdown did not recur. Both 3× below-normal runs lost time in the initial interval, then ran at 101.38–102.14% over the remaining nine wall seconds. The 1× and warm-cache replays showed no consistent advantage over 3× cold at normal priority. All seven used the original 486 MHz guest clock, exited normally with zero ordinary interpreter fallback, and reported no Windows loopback discontinuities, invalid timestamps or gaps over 2 ms. The measurements cover scheduling and cache choices on this PC. Physical older-hardware performance remains open.
 
+Four additional 4× OpenGL replays compared Hybrid and Exclusive ubershaders in opposite orders at normal priority. All four sampled one save-state generation. Hybrid sustained 99.49–99.77% game speed, with longest VBlank intervals of 114.80 and 124.12 ms. Exclusive sustained 99.22–99.66%, with longest intervals of 119.86 and 152.06 ms. Each pair matched its full aligned guest DSP overlap byte for byte, for 11.14 and 11.23 seconds. All four passed native shutdown and Windows loopback continuity checks. This checkpoint showed no repeatable pacing gain from Exclusive ubershaders, so Hybrid remains the default.
+
 ### Benchmark validation across a save-state load
 
 A 1× Direct3D 11 replay on the packaged `56dc851` runtime deliberately loaded the Disc 1 Ocelot checkpoint during sampling. The load moved guest time forward 262.47 seconds. The previous benchmark counted the jump and passed a minimum-speed check at a reported 44.58× game speed. The updated benchmark detected the change from state-load generation 0 to 2, withheld the sustained rate and failed the benchmark. A separate run loaded the same checkpoint before sampling and passed at 1.022× across a single generation. The Windows runs exited normally at the original 486 MHz guest clock with zero ordinary interpreter fallback. The aligned CPU comparison also rejects samples spanning different generations in the same replay.
+
+### Integrated Windows archive with the texture and timing fixes
+
+The private archive at `f30b951` retained the audited `56dc851` Windows executables and included the updated texture importer. The Windows ZIP matched all 10,397 indexed files and the source companion matched the 275-file allowlist. RecompLauncher beta 68's installer component verified and installed the archive in 47.31 seconds. A managed update from dev.77 verified all package files in 92.14 seconds and kept the prepared record, settings and two saves byte for byte.
+
+With a system-only Windows `PATH`, the installed Easy Setup verified both discs and built their shared native module in 141.61 seconds. Repeat setup took 2.75 seconds. A deliberately damaged Disc 2 executable triggered repair in Play, and setup repaired the cache in 7.02 seconds with the module, settings and fixture save preserved. Post-repair native boot produced 123 new framebuffers on Disc 1 with Direct3D 11, 124 on Disc 1 with Vulkan and 125 on Disc 2 with OpenGL. A separate private-desktop check verified both the centered 1,536 × 871 Vulkan window and a 2,560 × 1,440 Vulkan swapchain that covered the primary monitor at 1× internal resolution. All five runs shut down normally at the original 486 MHz guest clock with zero ordinary interpreter fallback.
+
+The installed launcher imported a ZIP and an extracted folder with metadata next to a USA registration marker. It also imported a directly selected `GGSEA4` folder containing mod-manager metadata. Each import preserved the synthetic USA PNG and registration marker. The registered archive and folder excluded the PAL variant. The managed installer used isolated profiles on the existing Windows account. This candidate still needs clean-account and physical hardware validation before a stable release.
 
 ### Direct3D 11 rasterizer state comparison
 
