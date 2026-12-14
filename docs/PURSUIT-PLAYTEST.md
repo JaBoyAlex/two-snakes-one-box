@@ -2759,3 +2759,25 @@ Two opposite-order pairs used the same Vulkan executable with first capture in t
 | Longest post-return submission interval | 33.48 ms | 25.03 ms | 25.09 ms | 16.94 ms |
 
 Each post-return sample covered 23.99 guest seconds. The lighter profile retired capture once in the first comparison and both profiles kept capture active throughout the reverse comparison. All four kept every original at its source tick, observed camera-cut holds, replayed all 6,071 input polls and shut down with zero ordinary interpreter fallback. Loopback recorded nonzero signal and zero discontinuities, invalid timestamps or gaps over 2 ms. The lighter profile reproduced full-speed gameplay in both tests. It did not improve submission rate in either pair. These runs measure hidden output and leave physical-monitor delivery and older-hardware performance open.
+
+#### Using the 165 Hz schedule with the Vulkan producer
+
+The fullscreen validation run retained the desktop activity guard. The guard kept the window hidden. The one-worker 119.880 Hz replay still submitted 112.51 images/s at 99.57% game speed across 23.99 guest seconds after the return, with all 4,242 originals and 6,071 controller polls preserved. Windows loopback reported zero discontinuities, invalid timestamps or gaps over 2 ms. No fullscreen images were measured.
+
+Two more hidden replays used the monitor's 165.003 Hz schedule and the same producer on four shared i5-11400 cores. With two workers, the replay submitted 1,112 extra renders in the cutscene and reached 148.37 submissions/s at 96.36% game speed after the return. The one-worker run submitted 590 extra renders in the cutscene and reached 96.07 submissions/s at 93.31% game speed after the return. Both matched the transition ticks, kept original order and input, and shut down with zero ordinary interpreter fallback. The two-worker run recorded one Windows loopback gap over 2 ms. Both recorded zero discontinuities and invalid timestamps. The comparison shows what the additional worker delivered in this pair. Its speed and pacing still need to hold over repeated runs and on the display.
+
+#### Removing per-frame transform diagnostics from the pose workers
+
+The private Direct3D 11 workers can skip routine transform restoration and pose counter messages while retaining warnings and explicit audits. The trial removes about 14,400 log lines from a two-worker pursuit replay. Both sides of the comparison used the same worker executable and Vulkan producer, with the lighter producer tracing profile, four shared physical cores and the hidden 165.003 Hz schedule.
+
+| Measurement | Logging first | Quiet second | Quiet first | Logging second |
+| --- | ---: | ---: | ---: | ---: |
+| Supplemental cutscene renders | 1,244 | 1,245 | 1,246 | 1,231 |
+| Cutscene game speed | 99.44% | 98.98% | 99.26% | 99.10% |
+| Post-return offscreen submissions/s | 158.33 | 164.57 | 163.28 | 160.19 |
+| Post-return game speed | 99.75% | 100.00% | 100.00% | 99.64% |
+| Longest post-return submission interval | 24.23 ms | 18.25 ms | 18.25 ms | 24.45 ms |
+
+The two quiet runs each held the original game speed across 23.99 guest seconds after the return. All four replays preserved every original submission in order at its source tick, matched both transition ticks and all 6,071 controller polls, and shut down normally with zero ordinary interpreter fallback. Windows loopback recorded zero discontinuities, invalid timestamps or gaps over 2 ms. Both profiles kept capture active through the entire post-return sample. The quiet profile improved post-return throughput and the longest submission interval in both orders. Monitor delivery and representative older hardware remain open.
+
+A separate visual audit fed the two workers the same replay stream at the same pose fraction, with routine diagnostics enabled on one lane. All 1,439 shared full-pixel worker hashes matched, including 478 cutscene and 961 post-return pictures. All 1,390 matched composited pose hashes agreed as well. The audit submitted all 4,231 originals in order, matched all 6,071 input polls and shut down with zero ordinary interpreter fallback. Windows loopback recorded no discontinuities, invalid timestamps or gaps over 2 ms. The audit used pixel readback for comparison. The throughput measurements above used the GPU transfer path.
