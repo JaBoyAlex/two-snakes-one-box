@@ -2496,3 +2496,21 @@ The hidden pursuit replay compared the existing protected-page tracker with dire
 | Post-return video-thread CPU ms per guest second with both recorders active | 767 | 858 |
 
 The cutscene and post-return comparisons cover 16.97 and 23.99 aligned guest seconds. The post-return CPU sample covers 1.38 guest seconds with both recorders active. All 1,439 shared post-return originals matched. Of 926 shared cutscene originals, the 46 differences all matched the preceding 16.68 ms field in the tracker-enabled run. The same field shift appeared in the preliminary pair. Both current runs preserved every original submission in order, matched all 6,071 controller polls and shut down with zero ordinary interpreter fallback at 486 MHz. Windows loopback recorded 6,200 packets in each run with zero discontinuities, invalid timestamps or valid gaps over 2 ms. The preview keeps protected-page tracking. Sustained fullscreen output remains open.
+
+#### Tracing the shifted pursuit cutscene fields
+
+A private trace recorded the GPU's completed framebuffer copies and the presenter's selections before the compositor received them. Both ordinary-FIFO OpenGL runs used the same packed-update executable, four available i5-11400 cores, and two Direct3D 11 feature-level 10.0 pose workers. The trace retained events in memory and dumped them at shutdown. It recorded 1,172 field requests at the same guest ticks and 1,168 copies with the same address, size and stride sequence across both runs.
+
+The 46 differing images occurred from 13.747 to 14.498 guest seconds after the cut. In each case, the video interface requested the other framebuffer address when page tracking was disabled. The presenter selected the newest completed copy at the requested address in both runs. On 45 of the 46 fields, the copy displayed by the tracker-enabled run was already available at the other address. All 46 images matched the preceding field of the tracker-enabled replay. The checksum divergence therefore starts at the guest's choice of framebuffer during video scanout.
+
+Two more replays used the same instrumented executable with deterministic FIFO scheduling (`GPUDeterminismMode = fake-completion`). The harness verified the isolated configuration before launch. With page tracking enabled or disabled, the video interface requested identical framebuffer addresses at all 1,172 traced field ticks. The pair matched all 927 original images in the sampled cutscene window and all 1,439 in the post-return window. The 21 differing images just before the cut used the same addresses and copy order in both runs wherever the trace captured the corresponding copy.
+
+| Matched measurement | Deterministic FIFO with page tracking | Deterministic FIFO with direct comparisons |
+| --- | ---: | ---: |
+| Cutscene game speed | 97.79% | 95.33% |
+| Cutscene offscreen submissions/s | 112.57 | 99.56 |
+| Post-return game speed | 98.89% | 97.85% |
+| Post-return offscreen submissions/s | 142.08 | 70.23 |
+| Post-return retirements under pressure | 2 | 7 |
+
+The windows span 16.97 and 23.99 guest seconds, respectively. Another game session overlapped part of the direct-comparison run, so the pace figures include differences in host load. Both replays preserved original submission order and all 6,071 inputs at the original 486 MHz clock. They shut down with zero ordinary interpreter fallback, and Windows loopback reported no discontinuities, invalid timestamps or valid gaps over 2 ms. The deterministic replay with tracking supplies a timing reference for further work. Sustained fullscreen delivery and physical older hardware remain unverified.
