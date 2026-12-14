@@ -1509,6 +1509,10 @@ The 140 source tests, RecompLauncher manifest schema and 260-file publication al
 
 Windows enumerated the connected 8BitDo Ultimate 2C as an Xbox 360 Controller for Windows, with one active XInput slot. Packaged Windows Play started with a fresh controller configuration and Automatic icons. The game assigned `SDL/0/XInput Controller #1` to port 1 and generated all four Xbox face-button PNGs, along with the Xbox Codec, pause-map and memory-card hints. F3 paused the game and showed the detected device and its A button for GameCube A. Closing Controls resumed play. The software Vulkan replay reached 27 presents and 443,104 native dispatches at the original guest clock, with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one code-verification mismatch.
 
+A second Play session confirmed the same controller and binding, then yielded to the stability worker before disconnect. Physical reconnect and PlayStation coverage remain open.
+
+The combined source with stability revision `f39b40a` passed 184 tests, the official manifest schema and the 275-file publication check. The staged standard and preview packages verified 10,388 and 10,394 file hashes. Their runtime binaries, launcher code and manifests matched those used for the physical controller and extended pursuit checks.
+
 ### Device changes in the Controls dialog
 
 The previous Windows Controls dialog kept its Xbox device list when a virtual DualSense connected. Pressing **Refresh** made the DualSense appear. The rebuilt dialog updates automatically, marks the selected controller as disconnected while preserving its binding, and disables assignment and detection until that controller returns. An Xbox A-to-B edit survived disconnect and reconnect. Selecting the DualSense showed Cross and Circle labels, and a saved A-to-Circle mapping reopened correctly. The Windows test used SDL virtual gamepads and verified that the imported Dolphin profile and saved port 2 bindings were preserved.
