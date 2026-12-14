@@ -1601,7 +1601,7 @@ With texture preloading enabled, the same fixture reproduced all three transitio
 
 ### Dolphin Dynamic Input Textures ZIP import
 
-Both previous Windows packages rejected a synthetic Dynamic Input Textures ZIP and extracted folder when download `manifest.json` and `metadata.json` files sat beside the controls configuration. The importer now skips those two files when they have no Dynamic Input Textures fields. Source checks kept the controls and PNG assets, accepted a genuine configuration named `manifest.json`, and rejected metadata-only packs before installation. [Dolphin Dynamic Input Textures format](https://github.com/dolphin-emu/dolphin/blob/master/docs/DynamicInputTextures.md)
+Both previous Windows packages returned setup error 21 for a synthetic Dynamic Input Textures ZIP and extracted folder when download `manifest.json` and `metadata.json` files sat beside the controls configuration. With `TwinSnakes.exe --import-input-texture-pack`, the updated standard and optional Windows packages passed all four imports. Each installed the original controls and PNG contents, set the generated folder name, and wrote the USA game marker. Source checks also accepted a genuine configuration named `manifest.json` and rejected metadata-only packs before installation. The 190 source tests, manifest and publication checks, and all 10,388 standard and 10,394 optional package hashes passed. These trials exercised the importer. [Dolphin Dynamic Input Textures format](https://github.com/dolphin-emu/dolphin/blob/master/docs/DynamicInputTextures.md)
 
 The previous Windows pack importer rejected a ZIP containing a wrapped Dolphin Dynamic Input Textures pack with exit code 21. The new **--import-input-texture-pack** option installed the same synthetic pack through both the ZIP picker and an explicit command line. The picker accepted the accented filename and returned 26 when cancelled without installing a pack. Import preserved the source PNGs byte for byte, registered the pack for GGSEA4, and left texture generation to the game. Each ZIP gets a separate generated texture folder so an import can coexist with existing packs. [Texture pack installation](BUILDING.md#local-mods-and-texture-packs)
 
@@ -2094,6 +2094,17 @@ A repeat through the integrated Windows Play path at 21:9 captured all 16 matchi
 
 The 2× native and FXAA controls captured the same 16 framebuffer IDs and guest ticks at 21:9. They reached 54 and 53 present callbacks, respectively, with no ordinary interpreter fallback or Vulkan validation warnings or errors. The 2× native run recorded one code-verification mismatch and FXAA recorded zero. The five sequences covered 0.2522 guest seconds. Across the 14 post-cut intervals, 4,513 samples in the vehicle crop met the moving threshold and 855,511 met the stationary threshold.
 
+The 16 matched 10-bit presents at each ratio also verify pursuit HUD placement through the cut. The table gives the minimum intersection over union against the corresponding 2× native backbuffer across the 16 frames. The life mask requires green and blue each to exceed red by more than 15 levels. The alert mask requires red of at least 70 and red minus green and blue of at least 25 and 20, respectively. The masks use 8-bit RGB values from the captured images.
+
+| Mode | Life fill at 21:9 | Life fill at 32:9 | Alert at 21:9 | Alert at 32:9 |
+| --- | ---: | ---: | ---: | ---: |
+| FXAA | 91.40% | 89.44% | 90.51% | 89.70% |
+| FSR 3.1 | 100.00% | 99.22% | 98.98% | 99.92% |
+| DLSS Super Resolution | 100.00% | 99.22% | 98.98% | 99.92% |
+| DLAA | 98.10% | 96.23% | 95.11% | 95.25% |
+
+The temporal alert masks kept the 2× native bounds at each ratio throughout the sequence. The life masks stayed within one pixel of the reference bounds. FXAA expanded the sampled life-fill edge by up to three pixels. This check covers the cyan fill and red alert artwork in the archived RTX 3060 Ti pursuit captures.
+
 | 21:9 mode | Mean absolute difference from 2× native in 8-bit RGB levels | Moving samples closer to preceding 2× native frame | Stationary samples that changed by six RGB levels or more |
 | --- | ---: | ---: | ---: |
 | FXAA | 0.734 | 10.64% | 0.889% |
@@ -2351,6 +2362,10 @@ Packaged Windows Play used the saved preview choices on an RTX 3060 Ti with driv
 
 Both REX modes captured the final 10-bit SDR swapchain at XFB 16,712 and guest tick 36,948,350,363. Both Liquid modes captured XFB 17,040 at guest tick 36,890,408,585. The four replays used the original 486 MHz guest clock and shut down after 82–103 present callbacks with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Both Liquid runs reported one self-modifying-code verification mismatch. The REX runs reported zero.
 
+The RTX 3060 Ti diagnostic runner from the staged Windows preview exported three more Liquid fight composites per provider. Each reached a successful Vulkan present and matched the post-HUD RGB buffer after 16 HUD draws. All three providers reset on the first captured frame and retained history on the two following frames. FSR 3.1 and DLAA used 1,152 × 324 swapchains. The DLSS diagnostic window measured 1,152 × 304. DLSS and DLAA matched all three guest ticks, and their scene color, depth, motion and original XFB buffers were byte-identical. Steering took effect after those two diagnostic captures. The FSR run had different guest ticks and sampled movement. Jitter-compensated reprojection reduced mean RGB error from 15.61 to 3.45 levels over 1,021 moving samples with a fixed camera and from 1.47 to 0.96 over 82,731 moving samples during camera translation. The three diagnostic runs reached 59–64 presents at the original 486 MHz guest clock. Each shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors and one code-verification mismatch.
+
+A later DLSS diagnostic capture started during steering on a 1,152 × 324 swapchain. It reset history on the first sample. On the following two samples, the camera translated 39.19 and 44.20 guest units. Exported vectors lowered jitter-compensated mean RGB error from 2.91 to 0.99 and from 3.19 to 0.99 levels across 178,096 and 175,709 moving pixels. The composite RGB matched the post-HUD buffer on all three successful presents. The session reached 55 presents at the original guest clock and reported zero ordinary interpreter fallback steps, Vulkan validation warnings or errors, and code-verification mismatches.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.
@@ -2510,6 +2525,8 @@ All 162 source tests, the RecompLauncher manifest schema and the 265-file public
 The staged diagnostic runner logged one adapter UUID through the Windows Play entry point on the RTX 3060 Ti. It matched a direct NVML lookup and the Vulkan driver accepted Off on the swapchain. The replay guard stopped the first attempt before it presented. Two subsequent packaged Windows Play replays restored Heliport at 21:9 and the original 486 MHz guest clock. Both confirmed Reflex Off and matched the rendering GPU to all six complete NVML queries across 138 shared successful presents. The same comparison rejected a copy of one CSV with a different GPU UUID.
 
 Median host guest-poll-to-present-start time was 25.662 and 26.666 ms across the shared ticks. Median NVML query time was 30.5 and 35.0 µs. The traces had zero NVIDIA timing reports matched to those presents, so the timings measure host calls. Both replays reported one code-verification mismatch and shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. On and On + Boost still depend on the presentation-pacing gate.
+
+The telemetry comparison now accepts `--min-metric-samples` for benchmarks that require a minimum number of readings for each GPU metric. Rechecking the 138 shared Reflex Off presents from the two archived RTX 3060 Ti runs confirmed six readings each for graphics clock, memory clock, power and utilization. Median board power was 44.097 and 44.247 W over those samples. A minimum of seven rejected the pair. A private copy of the second recording with only its power readings marked unavailable also failed with a minimum of one. The test fixture confirms that queries outside the matched playback interval cannot satisfy the minimum. [Trace instructions](BUILDING.md#optional-reflex-trace)
 
 ### Present spacing across Vulkan swapchain changes
 
