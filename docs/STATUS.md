@@ -1221,7 +1221,21 @@ Play through the staged manifest with a fixture process checked the combined lau
 
 The pinned native patch comparison against stability commit `a23e78a` found 17 paths changed by the player branch in the standard RecompCore build and 31 in the Vulkan overlay build. The merge kept 16 and 30 of those paths byte-identical, respectively. Both builds shared one overlap in `VertexManagerBase.cpp`. The stability change moves shader pipeline invalidation ahead of the early return when the frame has no EFB readback. The merged file retains the player renderer changes and the earlier invalidation.
 
-MSVC compiled the merged `VertexManagerBase.cpp` in both configurations, producing standard and Vulkan overlay object files of 259,356 and 259,475 bytes. The full combined native build and Play checks still need validation. The Codec replay was deferred because the lab package test was using the runtime.
+MSVC compiled the merged `VertexManagerBase.cpp` in both configurations, producing standard and Vulkan overlay object files of 259,356 and 259,475 bytes. Windows then linked the launcher, the standard runtime and the optional Vulkan runtime with FSR 3.1, DLSS and DLAA from dry-run merge tree `d2329684`. The build matched 171 patched files across 39 nested source pins and restored the private build checkout byte for byte. The merge with stability commit `0febb62` applied all 143 base patches and four Vulkan overlays. The stability changes since the compiled tree affect documentation only.
+
+The first standard staging attempt picked up a leftover DLSS probe DLL from the shared build directory. Standard runtime staging now skips the three Vulkan provider DLLs. A subsequent standard package help check stalled. The packaging script now fails after 60 seconds and reports which entry point stalled. Both corrected packages staged from the same compiled binaries using packaging tree `9d168092`. All 10,388 standard and 10,394 preview file hashes matched their indexes. The optional stage contained the three provider DLLs and their notices. Both staged manifests passed the official schema. The feature branch passed 167 source tests and its 265-file publication allowlist. The dry-run merge passed 172 tests and matched its 273-file publication allowlist.
+
+Packaged Windows Play then imported loose Codec artwork from a ZIP with two enclosing folders and opened the live Codec on an RTX 3060 Ti. All three isolated profiles installed Xbox, PlayStation and general artwork at the same Dolphin texture key. The earlier packaged importer rejected the same ZIP.
+
+| Input profile | Runtime | Presents | Native dispatches | Pixel-mask overlap of selected artwork |
+| --- | --- | ---: | ---: | ---: |
+| Xbox Series controller profile | Standard Vulkan | 71 | 9,812,889 | 94.59% |
+| DualSense controller profile | FSR 3.1 Vulkan preview | 99 | 10,629,918 | 97.35% |
+| Keyboard and mouse profile | Standard Vulkan | 84 | 10,225,720 | 93.48% |
+
+Each session produced two byte-identical 583 × 448 Codec captures, stayed at the original 486 MHz guest clock, and reported zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each reported one self-modifying-code verification mismatch. The DualSense session logged 19 composited presents. The controller runs used saved profiles and scripted guest input. Physical-controller prompts, sustained presentation pacing for Reflex On and On + Boost, and the independent unlocked-framerate gate for frame generation still need validation.
+
+From the newly staged standard package, standalone Controls opened an imported Dolphin profile with A bound to J, saved a local Q override and displayed Q after the launcher restarted. The Dolphin profile, its game settings and port 2 remained byte-identical. This check opened the Controls dialog without starting the game.
 
 ### Local content folders on setup and Play
 
