@@ -1789,6 +1789,8 @@ An upscaler-disabled control matched the entire original display copy at four sh
 
 The temporal camera fixture passed first-move, easing, reversal, acceleration, rotation and invalid-sample cases. On the archived Heliport steering route, the new rule retained six discontinuities and allowed history through 29 decelerating movements out of 35 large steps. In live software Vulkan gameplay, the first jump reset FSR and the next 14 pan frames retained history with 164,350–229,361 valid motion pixels. A separate elevator replay displayed the original framebuffer at all four sampled cuts. Both runs shut down with zero ordinary fallback steps. The live runs used a headless target with camera jitter disabled. [Camera continuity](GRAPHICS-INTEGRATION.md#retaining-history-through-a-decelerating-pan)
 
+A follow-up checked alignment on the archived live Vulkan inputs. Over 2,053,947 in-bounds moving samples across 14 Heliport pan frames, the exported vectors reduced mean RGB error from 15.08 to 4.26 levels per channel. A repeat matched pre-HUD color, depth, motion and original XFB bytes at all 14 guest ticks. Two successfully presented 32:9 Liquid steering frames also improved after compensating for jitter. These checks measured software Vulkan scene inputs. [Camera reprojection measurements](GRAPHICS-INTEGRATION.md#retaining-history-through-a-decelerating-pan)
+
 The native fixture also verified continuity across different sample intervals. The rule treats a smaller step over a nearly halved interval as a discontinuity when the camera's distance per guest tick increases. A decelerating step across those same intervals keeps history.
 
 ## December 12 windowed temporal playback
