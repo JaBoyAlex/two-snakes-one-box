@@ -2286,6 +2286,16 @@ Copies of the archived RTX logs also received generation tags at their recorded 
 
 All 153 source tests, the RecompLauncher manifest schema and the 262-file publication check passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. A dry-run merge against stability commit `900368c` passed 155 tests and applied 137 pinned renderer patches plus four optional Vulkan overlays.
 
+### Matching the Reflex trace to the telemetry GPU
+
+The optional Vulkan runner records its selected adapter's device UUID. The telemetry comparator verifies that identity against each capture before reporting clocks or power. A Windows fixture ran the production adapter-selection code against the installed Vulkan driver. The selected RTX 3060 Ti's UUID matched the NVIDIA query, with no logical device or swapchain created by the fixture.
+
+The CLI compared private copies of two archived Heliport captures carrying that measured UUID. It verified six complete GPU queries per replay across 156 matched successful Reflex Off presents. Changing only one recording's GPU UUID caused the comparison to reject it. The original archived pair retained the same matched interval and displayed `render adapter unverified`. The strict check rejected the original pair. [Trace instructions](BUILDING.md#optional-reflex-trace)
+
+All 162 source tests, the RecompLauncher manifest schema and the 265-file publication check passed. The standard and optional Windows stages verified 10,388 and 10,394 indexed files. The staged preview matched the rebuilt executable and included the trace tag. A dry-run merge against stability commit `4e3ec23` passed 167 source tests and applied 143 pinned renderer patches plus four optional Vulkan overlays.
+
+Fresh Windows Play captures with the updated tag are pending an idle hardware window. On and On + Boost still depend on the presentation-pacing gate.
+
 ### Digital button changes in the Reflex trace
 
 The optional Vulkan runner now follows the most recent sampled digital button change from the port-one guest pad read to the original XFB and its first successful present. Held buttons retain the same change ID. A disconnect or state load clears the previous button state, and the first connected poll establishes a new baseline. The trace records the change's poll ID and timestamps. The report compares samples at the same guest frame and button-change ticks.
