@@ -1339,6 +1339,18 @@ The updated temporal runtime passed the same binding save through F3 and reopene
 
 All 121 source tests, the RecompLauncher manifest and the 241-file source allowlist passed. The dry-run merge against `codex/stability-recovery` at `8ae7481` passed 130 tests and the manifest check. The merged pinned runtime applied 128 base patches and the optional Vulkan overlays, and its Controls header matched the rebuilt runner source.
 
+### Keyboard layout during automatic controller selection
+
+In RecompLauncher 0.90 Beta 68, **Game Settings → Controls → Keyboard fallback** showed Classic keyboard as its default. Selecting **WASD and mouse** wrote the preference to the game profile. The preceding Windows package showed X, Z and the arrow keys with that setting present. The rebuilt Windows package used W for main-stick up, the left and right mouse buttons for GameCube A and B, mouse movement for the C-stick, and arrow keys for the D-pad.
+
+Windows Play restored the Heliport through **File → Load State**, then opened F3 and saved J for GameCube A. The new binding reopened after a restart. Saving **Automatic device** then restored the configured WASD and mouse layout. These runs reached 40 and 64 present callbacks. A separate Classic run kept X and Z over 26 presents, and an imported Dolphin profile kept J over 64 presents with the WASD fallback also enabled. Standalone Controls applied the fallback and reproduced the explicit Classic and WASD presets.
+
+A private replay connected virtual Xbox and DualSense controllers in gameplay, then disconnected the DualSense. F3 showed A, Cross and then the left mouse button for GameCube A. The runtime generated all four face icons for each controller family and regenerated the keyboard Codec and pause map prompts. The existing port 2 file stayed byte-identical. The replay reached 146 presents. The five rebuilt Play replays used software Vulkan and the original 486 MHz guest clock. Each shut down with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors and one code-verification mismatch. Physical controller coverage remains open. [Controls instructions](BUILDING.md#controls-and-controller-icons)
+
+The optional Windows package used the saved FSR 3.1 choice through ordinary Play at 21:9 on llvmpipe. It reopened the same five WASD-and-mouse bindings in F3 and produced 22 FSR composites in 35 present callbacks. It used the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors and one code-verification mismatch.
+
+All 153 source tests, the RecompLauncher manifest schema and the 263-file publication check passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `e7615ef` passed 155 tests and applied 138 pinned renderer patches plus four optional Vulkan overlays.
+
 ### Controller labels with overridden game artwork
 
 The earlier Windows Controls dialog showed Cross and Circle on a virtual Xbox pad with PlayStation artwork selected. It showed A and B on a virtual DualSense with Xbox artwork selected. The rebuilt dialog showed the selected pad's own names in standalone Controls and in F3 during Windows Play. Both profiles saved the physical east button as GameCube A and the south button as GameCube B, and preserved the imported Dolphin profile and port 2 bindings.
