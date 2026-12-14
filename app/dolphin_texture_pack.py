@@ -235,15 +235,21 @@ def texture_members(archive, *, resource_root, compressed):
     texture_entries = [(entry, entry.orig_filename.split('/')) for entry in archive.infolist()
                        if not entry.is_dir() and Path(entry.orig_filename).suffix.lower() in TEXTURE_SUFFIXES]
     export = ()
+    flat = False
     if not prefix:
         texture_entries = [(entry, parts) for entry, parts in texture_entries
                            if parts[-1].startswith('tex1_')]
         export = loose_export_root(texture_entries, registrations)
-    # Loose releases can ship just the files that Dolphin users place inside their game folder.
-    flat = not prefix and not registrations and all(
-        len(parts) == 1 and TEXTURE_NAME.fullmatch(Path(parts[0]).stem)
-        for _, parts in texture_entries
-    )
+        if texture_entries and not registrations:
+            # Loose releases can wrap the files users place inside their game folder.
+            enclosure = texture_entries[0][1][:-1]
+            flat = (
+                all(not GAME_DIRECTORY_NAME.fullmatch(part.upper())
+                    and part.casefold() not in {'controllerprompts', 'dynamicinputtextures', 'graphicmods'}
+                    for part in enclosure)
+                and all(parts[:-1] == enclosure and TEXTURE_NAME.fullmatch(Path(parts[-1]).stem)
+                        for _, parts in texture_entries)
+            )
     source_root = None
     for entry, parts in texture_entries:
         if prefix:
@@ -261,7 +267,7 @@ def texture_members(archive, *, resource_root, compressed):
             if export and tuple(part.casefold() for part in parts[:len(export)]) != export:
                 continue
             if flat:
-                files, relative = regions[GAME_ID], parts
+                files, relative = regions[GAME_ID], parts[-1:]
             else:
                 location = loose_texture_location(parts, registrations)
                 if location is None:
@@ -289,7 +295,7 @@ def texture_members(archive, *, resource_root, compressed):
     region = GAME_ID if regions[GAME_ID] else REGION_FREE_ID
     members = regions[region]
     if not members and not registered:
-        raise TexturePackError('Choose a folder or ZIP with Dolphin-named PNG or DDS textures at its root, '
+        raise TexturePackError('Choose a folder or ZIP with Dolphin-named PNG or DDS textures together, '
                                'in a GGSEA4 or GGS folder, or in a folder registered by a gameids marker.')
     if not registered:
         return members.values()

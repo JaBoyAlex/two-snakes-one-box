@@ -706,12 +706,37 @@ class DolphinTexturePackTests(unittest.TestCase):
                 'gameids/GGSEA4.txt': b'',
             })
 
+    def test_imports_loose_archive_with_an_enclosing_folder(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / 'Pack.zip'
+            plain = 'tex1_64x32_0123456789abcdef_14.png'
+            mip = 'tex1_64x32_m_0123456789abcdef_$_9_arb_mip1.dds'
+            with ZipFile(source, 'w', compression=ZIP_DEFLATED) as archive:
+                archive.writestr(f'HD Art/Release 2/{plain}', b'PNG texture')
+                archive.writestr(f'HD Art/Release 2/{mip}', b'DDS texture')
+                archive.writestr('HD Art/Preview.png', b'preview')
+                archive.writestr('Readme.txt', b'pack instructions')
+
+            name, destination = dolphin_texture_pack.install(source, root / 'user', prompt_family='xbox')
+            self.assertEqual(name, 'Pack')
+            self.assertEqual(destination.parent, root / 'user/Load/ControllerPrompts/xbox')
+            self.assertEqual({file.relative_to(destination).as_posix(): file.read_bytes()
+                              for file in destination.rglob('*') if file.is_file()}, {
+                plain: b'PNG texture',
+                mip: b'DDS texture',
+                'gameids/GGSEA4.txt': b'',
+            })
+
     def test_flat_archive_does_not_infer_a_region_for_other_layouts(self):
         flat = 'tex1_64x32_0123456789abcdef_14.png'
         for files in (
             ('tex1_preview.png',),
             (flat, 'GGSPA4/tex1_64x32_0123456789abcdef_14.png'),
             (flat, 'Another game/gameids/GGSPA4.txt'),
+            (f'Wrapper/GGSPA4/{flat}',),
+            (f'Load/DynamicInputTextures/Pack/{flat}',),
+            (f'Pack 1/{flat}', f'Pack 2/{flat}'),
         ):
             with self.subTest(files=files), TemporaryDirectory() as folder:
                 source = Path(folder) / 'Mixed pack.zip'
