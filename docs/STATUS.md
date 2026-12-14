@@ -2549,6 +2549,8 @@ The same staged Windows Play runtime tested Direct3D 11 and OpenGL on the RTX 30
 
 Direct3D 11 at 21:9 and OpenGL at both ratios also verified the in-game View menu's FXAA checkmark through Off, On and Off while the Codec stayed open. The automated screenshots sample the guest framebuffer before post-processing. All four runs used the original 486 MHz guest clock and exited normally with zero ordinary interpreter fallback steps.
 
+The integrated standard package repeated the Direct3D 11 Heliport and Codec start at 21:9. It drew the Heliport at 756 × 324 and reproduced the same 422 × 324 Codec framebuffer across five captures with the View menu cycling FXAA Off, On and Off. The automation captured 186 presents at the original guest clock before yielding to the stability worker. This verifies the launcher route and the menu cycle on the integrated build. The interrupted run ended before the movie and the integrated OpenGL replay.
+
 ### FXAA in the OpenGL backbuffer
 
 Windows Play on the RTX 3060 Ti with OpenGL 4.6 and driver 621.47 restored the same Heliport checkpoint at 1× with FXAA Off and On. A private capture read the final OpenGL backbuffer after post-processing and before the Windows buffer swap. WGL reported a successful swap for each captured frame. Within each pair, the guest framebuffer PNG was byte-identical at tick 148,610,214,324 and XFB ID 118,952. [OpenGL readback](https://learn.microsoft.com/en-us/windows/win32/opengl/glreadpixels) · [Windows buffer swap](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-swapbuffers)
