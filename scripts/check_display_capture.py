@@ -112,6 +112,11 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
     pairs = list(zip(samples, samples[1:]))
     changes = sum(before.picture != after.picture for before, after in pairs)
     intervals = [(after.timestamp - before.timestamp) * 1000 / frequency for before, after in pairs]
+    longest = max(range(len(intervals)), key=intervals.__getitem__)
+    before_gap, after_gap = pairs[longest]
+    gap_originals = (submissions[before_gap.marker - 1].original,
+                     submissions[after_gap.marker - 1].original)
+    gap_ticks = source_ticks[gap_originals[1]] - source_ticks[gap_originals[0]]
 
     supplemental = [sample for sample in samples if submissions[sample.marker - 1].lane]
     compared = different = 0
@@ -133,7 +138,10 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
         "picture_changes_per_second": changes / span,
         "guest_speed_percent": 100 * guest / original_span,
         "interval_p95_ms": quantiles(intervals, n=20, method="inclusive")[18],
-        "interval_max_ms": max(intervals),
+        "interval_max_ms": intervals[longest],
+        "interval_max_original_start": gap_originals[0],
+        "interval_max_original_end": gap_originals[1],
+        "interval_max_source_delta_ms": gap_ticks / 486_000,
         "supplemental_markers": len(supplemental),
         "supplemental_compared": compared,
         "supplemental_different": different,

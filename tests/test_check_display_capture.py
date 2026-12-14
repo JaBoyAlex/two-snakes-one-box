@@ -101,6 +101,17 @@ class DisplayCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "within the source frame sequence"):
             analyze(submissions, captures, 1000, ticks, original_range=(1, 6))
 
+    def test_reports_the_source_interval_for_the_longest_display_gap(self):
+        submissions = [Submission(0, i, host_ms * 1000) for i, host_ms in enumerate((0, 17, 230, 247))]
+        captures = [Capture(marker, submission.host_us // 1000, f"picture-{marker}")
+                    for marker, submission in enumerate(submissions, 1)]
+        source_ticks = [time * 486_000 for time in (0, 17, 217, 234)]
+        result = analyze(submissions, captures, 1000, source_ticks)
+        self.assertEqual(result["interval_max_ms"], 213)
+        self.assertEqual(result["interval_max_original_start"], 1)
+        self.assertEqual(result["interval_max_original_end"], 2)
+        self.assertEqual(result["interval_max_source_delta_ms"], 200)
+
 
 if __name__ == "__main__":
     unittest.main()
