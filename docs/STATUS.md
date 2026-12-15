@@ -66,6 +66,14 @@ The final-refresh replay submitted all 4,232 originals in order on the producer'
 
 All 11 recovered 512x448 worker images had distinct checksums and matched the timing-instrumented replay at corresponding guest ticks. Four shared worker images differed in the one-refresh-later trial, where the stream restarted at original 1,189. The trials had different pressure histories. Check restart image parity before enabling this in a player build. These are offscreen results and do not establish physical display delivery or a consistent throughput gain. The public code includes the scheduling eligibility check and tests. The compositor trial and recorded inputs remain private.
 
+### Render history after recording restarts
+
+In two Windows Vulkan replays, all 53 original GPU texture hashes matched at the same guest ticks from original 1,178 through 1,230. The later worker's eight comparable images differed across recording histories. They covered the first four originals after restarts at 1,189 and 1,217. Across the three available raw images per restart, the largest absolute byte difference fell from 11 to 3 to 2 in both cases. The comparison did not establish when the images converge.
+
+The experimental scheduler now holds supplemental images in exact three-field gaps until four consecutive prior originals belong to the current recording. On a hidden 165.003 Hz run, a restart at 1,213 held both lanes through 1,216. Packet replay continued and retry eligibility returned at 1,217. Against an unguarded run with the same restart, all 53 original and 15 comparable worker image hashes matched. Five of 11 retries succeeded across the cutscene. Gameplay after the return averaged 156.79 submissions/s at 99.70% game speed. The cutscene still had an 85.05 ms maximum submission gap.
+
+A separate forced restart at 1,189 landed in single-field timing. The guard held no images there and all 13 later three-field retries succeeded. The two runs submitted 4,235 and 4,222 originals respectively in source order with no audio discontinuities or loopback gaps over 2 ms. These are separate runs with different timing. The guard is tested in the private compositor only. Verify longer post-restart image comparisons and physical display pacing before enabling this path for players.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
