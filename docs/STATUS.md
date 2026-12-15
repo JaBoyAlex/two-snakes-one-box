@@ -3803,6 +3803,8 @@ The managed upgrade from public dev.77 to the exact `1500e1d` archive finished i
 
 After repair, Play from the new installation drew 125 Disc 1 framebuffers on Direct3D 11, 120 Disc 1 framebuffers on Vulkan, and 125 Disc 2 framebuffers on OpenGL. Each boot preserved the supplied card save and ran at the original 486 MHz clock with zero ordinary interpreter fallback.
 
+With the Vulkan driver manifest unavailable only to the test process, Automatic graphics tried Vulkan and started Direct3D 11 on the same installed package. It drew 128 Disc 1 framebuffers at the original clock with zero ordinary interpreter fallback. Selecting Vulkan explicitly reported its startup failure. An invalid internal resolution produced a configuration error after one attempt. All three checks preserved the prepared record, saved graphics settings, and card bytes. The native Windows test exercises the fallback behavior and leaves physical older GPU and driver coverage open.
+
 Five 12-second timing samples used the exact managed archive's runner and its locally built module on the i5-11400 with an RTX 3060 Ti. The restricted runs used one logical processor on each of two physical cores. Each replay used separate CPU and video threads and a single loaded checkpoint generation at the original 486 MHz clock.
 
 | Checkpoint and renderer | CPU access and process priority | Game speed | New framebuffers/s | Longest VBlank interval |
