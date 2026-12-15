@@ -90,6 +90,22 @@ Across 16 gameplay restarts after original 1,550 in four private replays, the me
 
 Two further runs requested periodic recording pauses during gameplay. The control and a 12 ms delay before the second worker replayed its first packet each had seven late restarts. Only original 3,157 restarted in both with identical guest ticks for the next 48 intervals. Those intervals took 812.99 ms in the control and 816.91 ms with the delay, with 67 and 69 extras. Across the unpaired restarts the median second worker output arrived 33.59 and 47.16 ms after the first source frame respectively. Keep the delay out. Both trials submitted all originals in order (4,230 and 4,233) with no loopback discontinuities or gaps over 2 ms. Next separate video-thread work from waits during that second interval.
 
+### Profiling the second gameplay interval
+
+A private Windows Vulkan replay sampled video-thread cycles over command decoding, splitting long passes every 1,024 gathers and retaining slices longer than 50 microseconds. Four scheduled restarts had full coverage. The median second interval was 34.80 ms, with 26.52 ms and 66.15 million thread cycles in sampled decoding. The next interval was 17.30 ms, with 7.90 ms and 18.42 million cycles. Gather counts were similar (2,749 and 2,734.5 medians). This indicates additional CPU work even though the main game thread was waiting for video. Thread cycles alone cannot quantify time spent blocked.
+
+A separate replay measured exclusive time inside the recorder. At five gameplay restarts, memory callbacks took 17.49–23.77 ms in the second interval versus 2.72–2.93 ms in the next. For example, 38,419 callbacks took 23.77 ms after original 2,517 and 38,475 took 2.74 ms after 2,518. The two profiling runs submitted 4,230 and 4,229 originals in order with no audio discontinuities or loopback gaps over 2 ms. Profiling adds overhead.
+
+### Grouping adjacent clean recorder pages
+
+A trial that limited setup to 96 pages per frame reduced the second source interval at two matching restarts but increased elapsed time over the first eight frames in both. We dropped that approach. The alternative groups clean pages already inside the requested range. It requires full writable mapped coverage of the group in every overlapping view, then compares the bytes again after making the views read-only. Partial overlaps and mismatches take the existing individual-page path. A failed rollback retries each page separately. If Windows also refuses that recovery, the experimental process terminates to avoid leaving an untracked read-only mapping.
+
+In the first grouped trial, three gameplay restarts shared all 48 original guest ticks with the individual-page control. Second intervals changed from 39.48 to 28.33 ms, 43.20 to 22.48 ms and 34.35 to 26.87 ms. Total elapsed time across the 48 intervals improved in two cases and regressed in one. These are source timings on a hidden Vulkan replay.
+
+The reusable Windows helper additionally requires the source mapping itself in the alias list. In its private replay we compared range decisions against live bytes during the first 12 captured frames per recording. All 135,341 checked decisions agreed. The recorder grouped 7,076 pages in 941 runs. All 4,226 originals arrived in order without an audio discontinuity or a loopback gap over 2 ms. The native fixture exercises two views of one mapping, mismatched data, partial aliases, mixed page permissions, rollback and neighboring pages. Recorder integration remains experimental.
+
+With verification off, the helper grouped 5,171 pages in 695 runs. No restarts aligned with the uninstrumented control. Two matched the earlier cycle-sampled control at every tick over 48 intervals. Second intervals fell from 33.47 to 27.80 ms and 37.65 to 22.49 ms. The corresponding 48-interval totals changed from 820.23 to 838.01 ms and 864.98 to 814.11 ms. All 4,238 originals arrived in order with no loopback gaps over 2 ms or discontinuities. Post-cutscene speed averaged 97.86% with 117.24 hidden submissions/s. The controls differ in instrumentation and the results do not establish a sustained speedup.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.

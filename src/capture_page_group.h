@@ -1,0 +1,75 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <exception>
+#include <limits>
+#include <windows.h>
+
+namespace twin_snakes
+{
+// Caller holds the recorder lock, supplies all RAM aliases, and owns restoration
+// after success. The tracker uses 4 KiB pages and a 64-bit mask per range.
+template <typename Views>
+bool ProtectCaptureGroup(const Views& views, const std::uint8_t* source,
+                         const std::uint8_t* shadow, std::uint32_t ram_size,
+                         std::uint32_t first, std::uint32_t count)
+{
+  constexpr std::uint32_t page_size = 4096;
+  if (!source || !shadow || count < 2 || count > 64 || first >= ram_size / page_size ||
+      count > ram_size / page_size - first)
+    return false;
+
+  const auto offset = first * page_size;
+  const auto bytes = count * page_size;
+  const auto end = offset + bytes;
+  std::array<void*, 8> aliases{};
+  std::size_t used = 0;
+  bool covers_source = false;
+  for (const auto& view : views)
+  {
+    const auto view_end = std::uint64_t{view.offset} + view.size;
+    if (view_end <= offset || view.offset >= end)
+      continue;
+    // Partial overlap needs the existing per-page path.
+    if (view.offset > offset || view_end < end || used == aliases.size())
+      return false;
+    const auto delta = offset - view.offset;
+    if (view.start > (std::numeric_limits<std::uintptr_t>::max)() - delta ||
+        (view.start + delta) % page_size)
+      return false;
+    auto* address = reinterpret_cast<void*>(view.start + delta);
+    MEMORY_BASIC_INFORMATION info{};
+    if (VirtualQuery(address, &info, sizeof(info)) != sizeof(info) ||
+        info.BaseAddress != address || info.RegionSize < bytes || info.State != MEM_COMMIT ||
+        info.Type != MEM_MAPPED || info.Protect != PAGE_READWRITE)
+      return false;
+    covers_source |= address == source + offset;
+    aliases[used++] = address;
+  }
+
+  if (!covers_source)
+    return false;
+  DWORD previous{};
+  std::size_t armed = 0;
+  while (armed < used && VirtualProtect(aliases[armed], bytes, PAGE_READONLY, &previous))
+    ++armed;
+  // A guest write can race the preliminary comparison until every alias is read-only.
+  if (armed && armed == used && std::memcmp(source + offset, shadow + offset, bytes) == 0)
+    return true;
+
+  while (armed)
+  {
+    auto* address = static_cast<std::uint8_t*>(aliases[--armed]);
+    if (!VirtualProtect(address, bytes, PAGE_READWRITE, &previous))
+    {
+      // Never return a writable verdict while an alias is still read-only.
+      for (std::uint32_t i = 0; i < bytes; i += page_size)
+        if (!VirtualProtect(address + i, page_size, PAGE_READWRITE, &previous))
+          std::terminate();
+    }
+  }
+  return false;
+}
+}  // namespace twin_snakes
