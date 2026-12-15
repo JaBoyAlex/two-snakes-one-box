@@ -114,6 +114,9 @@ def requested_graphics_settings(path):
     except (ConfigError, UnicodeError):
         return {}
     options = {}
+    vsync = config.get('Hardware', 'VSync', fallback='').lower()
+    if vsync in ('true', 'false'):
+        options['vsync'] = vsync == 'true'
     shader = config.get('Enhancements', 'PostProcessingShader', fallback=None)
     if shader is not None and shader.strip().lower() in ('', 'fxaa'):
         options['anti_aliasing'] = 'FXAA' if shader.strip() else 'off'

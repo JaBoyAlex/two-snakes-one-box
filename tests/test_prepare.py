@@ -631,6 +631,21 @@ class PrepareTests(unittest.TestCase):
                     twin_snakes.play(args, data, data, io.StringIO())
                     self.assertEqual(run.call_args.kwargs['env'][variable], expected)
 
+    def test_vsync_uses_only_the_backend_hardware_switch(self):
+        manifest = json.loads((twin_snakes.ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
+        setting, = [item for item in manifest['settings'] if item['id'] == 'vsync']
+        self.assertEqual((setting['group'], setting['in']), ('Video', 'graphics'))
+        self.assertEqual(setting['defaults'], {'Hardware/VSync': 'False'})
+        path = self.root / 'GFX.ini'
+        read = twin_snakes.performance_report.requested_graphics_settings
+        for choice, expected in zip(setting['choices'], (False, True), strict=True):
+            self.assertEqual(choice['label'], 'On' if expected else 'Off')
+            self.assertEqual(choice['set'], {'Hardware/VSync': str(expected)})
+            path.write_text('[Hardware]\nVSync = ' + choice['set']['Hardware/VSync'], encoding='utf-8')
+            self.assertEqual(read(path), {'vsync': expected})
+        path.write_text('[Hardware]\nVSync = unknown\n[Settings]\nVSync = True', encoding='utf-8')
+        self.assertEqual(read(path), {})
+
     def test_graphics_report_recognizes_launcher_choices_and_never_exports_custom_strings(self):
         read = twin_snakes.performance_report.requested_graphics_settings
         path = self.root / 'GFX.ini'
