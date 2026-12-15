@@ -50,6 +50,12 @@ Both revised runs submitted every original in order, withheld extras on all 418 
 
 The largest cutscene source gap in each replay spanned exactly three NTSC fields (24,324,300 guest ticks or 50.05 ms). The preview logged holds at this cadence, which exceeds the ordinary 50 ms pose cutoff. Check camera continuity and repeated-field evidence before extending coverage. The host also took up to 106.39 ms for these intervals, so the cutoff explains only part of the problem.
 
+### Three-field cutscene timing experiment
+
+A separate private run enabled the existing 60 ms trial limit in the pose workers and compositor with room, camera, aspect and scheduling checks still active. The test and both 50 ms controls encountered the same 41 three-field intervals, all inside the cutscene. None of the three runs submitted an extra frame in those intervals.
+
+With the larger limit, 32 intervals were blocked by room eligibility during speed holds and two by repeated-original checks. In the remaining seven, the worker logs showed eight 512x448 images at 5.840 to 13.103 ms before the next original target. The original targets were 60.605 to 72.726 ms apart. These timestamps leave less than the last third of each interval and do not prove GPU readiness. The compositor preserved all 4,239 originals. Keep the 50 ms default. The next useful measurement is the time spent before the worker publishes an image during the three-field sequence, especially when the original itself takes longer than 50.05 ms.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
