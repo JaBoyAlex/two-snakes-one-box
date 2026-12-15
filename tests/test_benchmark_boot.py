@@ -48,8 +48,27 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 log.write(b'other diagnostic [staticrecomp] shutdown: native=23 fallback=0 native_exc=1 hook_fb=98\r\n')
             self.assertEqual(benchmark_boot.read_static_recomp_shutdown(path), {
                 'native_dispatches': 23, 'interpreter_fallback_steps': 0,
-                'instruction_fallback_calls': 98,
+                'instruction_fallback_calls': 98, 'instruction_fallback_instructions': 98,
             })
+
+    def test_cache_batches_count_guest_instructions_separately_from_hook_calls(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'runtime.log'
+            prefix = (b'[staticrecomp] CPU cache batching active\n'
+                      b'[staticrecomp] shutdown: native=40 fallback=2 native_exc=0 hook_fb=98 cycles=300')
+            path.write_bytes(prefix + b'\n')
+            legacy = benchmark_boot.read_static_recomp_shutdown(path)
+            self.assertEqual(legacy['instruction_fallback_instructions'], 98)
+            self.assertNotIn('instruction_fallback_calls', legacy)
+            for count in (0, 75):
+                path.write_bytes(prefix + f' batched_lines={count}\n'.encode())
+                result = benchmark_boot.read_static_recomp_shutdown(path)
+                self.assertEqual(result['instruction_fallback_calls'], 98 - count)
+                self.assertEqual(result['batched_cache_lines'], count)
+                self.assertEqual(result['interpreter_fallback_steps'], 2)
+            path.write_bytes(prefix + b' batched_lines=99\n')
+            with self.assertRaisesRegex(ValueError, 'Batched cache lines'):
+                benchmark_boot.read_static_recomp_shutdown(path)
 
     @unittest.skipUnless(os.name == 'nt', 'Windows process priority')
     def test_benchmark_requests_and_records_the_runner_priority(self):

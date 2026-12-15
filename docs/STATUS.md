@@ -1,5 +1,28 @@
 # Compatibility and validation
 
+## Windows v0.1.0 release decision
+
+Build 65889cc qualifies for Windows x64 at original timing with both USA revision 0 discs. The [package record](#windows-package-after-the-deterministic-display-list-fix) covers source and license checks, setup, dev.77 upgrade, repair, native boots, post-Raven Codec, the story disc change, save restart, final encounter, credits and cleared save. These were checkpoint runs. Earlier pending decisions below are historical.
+
+On an i5-11400 and RTX 3060 Ti, we tested the installed ZIP at 1x with separate CPU and video threads, a 486 MHz guest clock, normal process priority, all logical processors and Cubeb audio. Each backend ran Ocelot, Tower A, Tower A and Ocelot in that order for 24 seconds each.
+
+| Backend | Ocelot game speed | Tower A game speed | Longest vertical blank interval | Matching aligned DSP audio (Ocelot / Tower A) |
+| --- | --- | --- | --- | --- |
+| Vulkan | 99.92%, 100.12% | 99.77%, 100.19% | 41.622 ms | 27.417 / 27.614 s |
+| Direct3D 11 | 98.22%, 98.67% | 99.57%, 100.12% | 68.070 ms | 27.175 / 27.514 s |
+
+All eight exited cleanly with native dispatch, zero ordinary interpreter steps and some individual instruction fallback calls. Windows loopback reported no discontinuities. Three samples each had one capture gap over 2 ms. The first Direct3D Ocelot run had four intervals over 50 ms, and the other seven had none. Automatic selected Vulkan (123 new framebuffers) and recovered to Direct3D 11 when Vulkan was unavailable (128). Explicit Vulkan and invalid resolution errors stayed visible to the caller.
+
+Use 1x as the performance baseline. The longer below-normal-priority ending run averaged 92.21% under contention. Older GPUs and CPUs, high render scales and sustained heavy load need more coverage. OpenGL passed boot checks. Unlocked rendering remains experimental.
+
+Setup used isolated player folders and a Windows system PATH with bundled tools. The installer component and launch commands were tested on this package. Desktop and Big Picture evidence comes from RC 1. Controller coverage includes earlier SDL port 1 and keyboard checks, saved mappings and the player-confirmed Mantis port switch. A separate Windows account, physical reconnect and vibration on this ZIP remain unverified.
+
+### Development measurements after 65889cc
+
+The diagnostic counters in 7ff2a0f separate guest instructions from hook calls. Two 3x OpenGL Tower A comparisons avoided 91,318,703 of 108,797,858 and 89,425,042 of 106,570,820 calls. CPU milliseconds per guest second fell from 1938 to 1811 and 1914 to 1644. At 1x Direct3D 11 Ocelot rose from 2206 to 2301 and 1994 to 2043. Paired DSP samples matched for at least 15.315 seconds. Keep batching opt-in given the mixed cost and below-target speed under load.
+
+## Earlier validation
+
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
 
 | Area | Evidence |
@@ -3611,6 +3634,24 @@ Publishing directly from tightly packed mapped staging pixels reduced median fet
 
 The guarded fullscreen repeat verified all 4,304 submission markers in 43.68 captured seconds on the 2,560 × 1,440 primary display. It reached 163.96 picture changes/s for 1.92 seconds before the cut and 93.28 picture changes/s at 95.92% game speed in the sampled gameplay after the return. The speed guard retired pose capture four times in that post-return interval. Sustained monitor-native high-refresh gameplay and physical older hardware remain open.
 
+### Display lists outside guest memory
+
+The deterministic graphics preprocessor previously passed a null source to a nonzero auxiliary FIFO copy before checking the range. A Windows fixture compiled the original callback and intercepted the invalid copy. With both passes checking the same fixed physical map, the fixture skipped unmapped, boundary-crossing and oversized reads between two valid lists. The consumer read the original four bytes after guest memory changed, with no extra bytes consumed. Ordinary decoding used the current bytes. This tests range handling, not exhaustion of the auxiliary buffer by large valid commands.
+
+An initial private trial moved the lookup ahead of the video mode check. Six Ocelot comparisons at 1× on an i5-11400 with an RTX 3060 Ti measured the following game speeds. The two-core limit allowed both logical processors of each core.
+
+| Video setting | Two cores, control → fix | All cores, control → fix |
+| --- | --- | --- |
+| OpenGL, default | 91.84% → 71.31% | 83.65% → 78.28% |
+| Direct3D 11, default | 94.76% → 89.93% | 79.15% → 85.85% |
+| OpenGL, deterministic | 79.44% → 81.18% | 86.39% → 87.82% |
+
+All twelve runs shut down normally with native dispatch at 486 MHz and zero ordinary interpreter fallback. The runs logged self-modifying code checks that temporarily used the JIT. Each pair matched at least 12.91 seconds of aligned DSP audio byte for byte. Windows loopback reported no discontinuities, with up to five gaps over 2 ms per run. Host CPU utilization varied from 45.9% to 73.8%. The display-list error was reproduced in isolation. These tests do not establish it as a cause of the Ocelot slowdown.
+
+A diagnostic executable switched between the initial trial and original code on ordinary OpenGL. It recorded 94.37% against 97.58% and 97.40% against 97.69% in reverse order. The final patch therefore leaves the ordinary branch unchanged and confines the checks to deterministic preprocessing and consumption. The compiled callback fixture passed again. The decoder matched the complete staged patch stack.
+
+In the final all-core deterministic OpenGL pair, the packaged control reached 72.68% speed and the revised Windows runner reached 75.81%. They matched 13.23 seconds of aligned DSP audio. The longest VBlank intervals measured 76.60 and 34.30 ms respectively. Both completed native shutdown at 486 MHz with zero ordinary interpreter fallback. Both missed the 97% target. This is a crash prevention change. The timing measurements do not establish a repeatable speedup.
+
 ### Indexed graphics loads from unavailable memory
 
 An indexed transform command now keeps the previous transform when its guest memory range is unavailable. The deterministic video path records the load's availability along with its payload so that the consumer can skip that command and still read the following FIFO records in order. Valid loads keep their original draw flush and transform invalidation order.
@@ -3853,6 +3894,30 @@ GitHub lists `v0.1.0-rc.1` publicly as a prerelease with its Windows archive, so
 
 The RecompLauncher release feed now includes RC 1 and its Windows ZIP. Its beta 68 Updates tab offers explicit version selection after installation. The GitHub README describes how to select RC 1 there and links to the standalone archive. [RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box)
 
+### Windows package after the deterministic display-list fix
+
+The v0.1.0 x64 ZIP from 65889cc has SHA-256 `47e83e0540a1e65c457399f279ebe4e0d25194c97d34ef0702c644637520684c`. All 199 source tests, the manifest, 40 pinned checkouts, 173 patched files, 276 source files, 45 runtime notices, both archive hashes and 10,397 indexed Windows files passed verification. RecompLauncher's installer component upgraded an isolated dev.77 installation in 139.30 seconds and preserved all four player fixtures. The installed launcher accepted both loose artwork formats and rejected the four unrelated game inputs.
+
+Easy Setup extracted both discs and compiled the native module with bundled tools in 217.81 seconds. Repeat setup took 3.27 seconds. Play detected a deliberately damaged Disc 2 cache file in 0.52 seconds. Repair took 9.80 seconds and preserved the module, profile and save. After repair, Play produced 120 new Disc 1 framebuffers on Direct3D 11, 123 on Vulkan and 126 on Disc 2 with OpenGL. Each boot used the 486 MHz guest clock, recorded native dispatch and shut down normally with zero ordinary interpreter fallback.
+
+The same installed ZIP at 1× Vulkan mounted Disc 2 automatically at the story door, retained the 29,340-byte file table and produced another 2,387 new framebuffers by Tower A. Mei Ling wrote a second 24,640-byte save. A fresh Play process mounted Disc 2, loaded that save and accepted steering at story progress 209. Both card files retained their exact bytes.
+
+The 3× Direct3D 11 post-Raven replay matched the opening and late Codec references and the warehouse return, then accepted steering. The distances were 0.79, 0.03 and 2.40 against the test limit of 15. The DSP capture matched 267 consecutive aligned seconds from f39b40a byte for byte. This silent replay checks guest audio samples, not speaker output.
+
+On Disc 2 at 1× Vulkan, scripted input cleared the final encounter from progress 345 to 347. Without a further state load, the ending and credits reached the score screen after 1,380.4 guest seconds. The game wrote a 24,640-byte cleared save after 1,394.84 guest seconds in 1,512.69 wall seconds (92.21% average at below-normal priority). A fresh Play process recognized the cleared save and reached the difficulty menu with 0.935 text overlap. Both saves survived. All five Play sessions shut down normally with native dispatch at the 486 MHz guest clock and zero ordinary interpreter fallback. These are targeted checkpoints.
+
+With normal priority and all logical processors, the initial 12-second Ocelot sample at 1× Direct3D 11 reached 82.46% speed and Tower A at 3× OpenGL reached 85.78%. Host CPU utilization averaged 72.05% and 80.07%. Maximum VBlank intervals were 47.40 and 36.51 ms. Both loopback tracks had nonzero audio and no discontinuities. Ocelot recorded one gap over 2 ms. Both failed the 97% speed criterion.
+
+Two opposite-order polling comparisons used the same installed runner, normal priority and all logical processors. Standard polling reached 98.88% and 93.62% in Ocelot and 99.99% in both Tower A samples. Reduced polling reached 98.33% and 92.50% in Ocelot and 98.48% and 95.97% in Tower A. Reduced polling saved 134–245 ms of process CPU per guest second in these pairs, but speed fell in all four comparisons. Five of eight samples met the speed target. The largest VBlank interval was 51.80 ms. Windows loopback recorded no discontinuities or invalid timestamps. Two reduced-polling samples each recorded one gap over 2 ms. Host CPU utilization ranged from 53.32% to 61.48%. The package retains standard polling by default.
+
+Sustained timing, clean-account RecompLauncher and Big Picture validation, physical controller reconnect and representative older hardware remain open. [Release gates](ROADMAP.md)
+
+### Windows update with loose controller artwork
+
+The private Windows x64 archive for 62ee316 passed all 197 source tests, the manifest schema, the 275-file publication check, both archive checksums and 45 notice checks. Against 1500e1d, only the input artwork importer and four documentation files changed in the indexed Windows payload. RecompLauncher beta 68's installer component upgraded an isolated dev.77 installation in 116.58 seconds, verified 10,397 package files and preserved four player files.
+
+With only Windows system tools on PATH, the upgraded executable accepted a loose ZIP and its extracted folder, preserving both PNGs and registering the USA game. It rejected all four ZIP and folder cases named or marked for GMSE01 with exit 21 before writing a texture directory. The earlier 9be369b package accepted all four by mistake. The update ran on the existing Windows account. Clean-account launcher and Big Picture checks, physical controller reconnect and performance on representative older hardware remain open. [Release gates](ROADMAP.md)
+
 ### Integrated Windows candidate after the player-feature merge
 
 The private `f39b40a` archive matched 10,397 Windows file hashes. Its source companion matched all 275 allowlisted files and records 40 pinned checkout revisions. RecompLauncher beta 68 installed the archive in 53.34 seconds and updated a dev.77 installation in 103.61 seconds. The update kept the prepared record, settings and two card saves. With a system-only `PATH`, Easy Setup built the shared native module from both discs in 199.50 seconds. Repeat setup took 3.00 seconds. Setup repaired a deliberately damaged Disc 2 cache in 7.53 seconds with the module, settings, and fixture save preserved. The generated module's executable section matched the `f30b951` module byte for byte.
@@ -3903,6 +3968,12 @@ Allowing both logical processors on each of the same physical cores brought stan
 
 A separate private trial added an x64 pause instruction inside the existing reduced-polling grace period. It kept the same event wakeup and timeout. With four logical processors on the same two cores, two opposite-order pairs matched 15.62 guest seconds. The first pair changed overall CPU cost by +0.4% and the reverse by −3.0%. The longest VBlank interval improved from 37.87 to 37.27 ms in the first pair and grew from 47.25 to 67.09 ms in reverse. Both pairs matched at least 15.81 seconds of aligned guest DSP audio byte for byte. The results leave the existing polling behavior and defaults in place. The earlier two-logical-processor trial also coincided with a system CPU spike. All these replays kept the 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback.
 
+### High-refresh clock gaps
+
+The optional pose planner and recording pressure probe now use the speed guard's clock limits. A host timestamp that fails to advance, a guest clock reversal or a jump beyond two seconds invalidates pose history. The planner keeps the original submission grid and drops extra poses across that boundary. A repeated guest tick with advancing host time still uses the stationary guest rules.
+
+Before the change, the Windows compile-time tests reproduced a forward jump being treated as recovery and three cases where the planner offered a pose across a clock gap. The revised code passed seven native fixtures. Across twelve recorded pursuit timelines (52,244 originals), the old and new planners chose identical original slots at 119.88, 144 and 165.003 Hz. Of 156,732 scheduling decisions, 102 withheld previously eligible extra poses. Every change fell on a clock discontinuity. These are offline scheduling results. Live pacing and display delivery remain unverified for this change.
+
 ### Optional renders during stationary guest time
 
 The high-refresh schedule now withholds extra poses when consecutive originals have the same guest tick. The speed guard counts a completed zero-progress window toward its sustained hold. An isolated wall-clock gap still resets the timing sample when it exceeds the clock discontinuity limit. The native fixtures covered the repeated tick, a two-window hold, and recovery after the guest regained normal speed. The previous and updated planners produced identical slots and flags for all 25,417 originals across six recorded 165 Hz pursuit timelines.
@@ -3928,6 +3999,8 @@ Deferring calls until the complete FIFO command arrived skipped about 14% of gat
 The SSE2 bounds scanner now groups five to seven adjacent indices in narrow vertex strides. The native fixture matched 125,628 scalar bounds, including guard-page cases. The final vector read uses the same reduction as earlier vertices and ends immediately after the last index. The tested tight layouts used about 4–43% fewer scan cycles in standalone comparisons on the i5-11400. Live impact and older physical hardware remain unverified. [Narrow vertex scan](PURSUIT-PLAYTEST.md#scanning-five-to-seven-indices-in-tightly-packed-vertices)
 
 The first live Vulkan audit exercised 1,025,214 combined groups and matched all 4,004 sampled groups against the original scalar bounds. It reached the gameplay return and timed out during extended playback under host load. It shut down with zero ordinary interpreter fallback. Matched frame delivery and pacing still need a completed replay.
+
+A shortened private Vulkan replay on a 165.003 Hz schedule compared narrow groups with the reference over the same 23.991 guest seconds after the cutscene. Both delivered all 1,439 original timestamps in order, matched 6,071 input polls and retired optional capture seven times. Narrow groups measured 94.389% game speed and 66.216 offscreen submissions/s versus 93.411% and 65.452 for the reference. The 95th percentile original gap was 25.697 versus 26.232 ms. Both runners finished, but the reference harness failed a later assertion and its audio capture missed part of the window. This partial pair establishes neither a repeatable gain nor physical display performance. The release package keeps original timing.
 
 ### Direct3D 11 rasterizer state comparison
 
