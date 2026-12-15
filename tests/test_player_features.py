@@ -1043,6 +1043,31 @@ class DolphinInputTexturePackTests(unittest.TestCase):
                     dolphin_input_texture_pack.install(source, user)
                 self.assertFalse((user / 'Load').exists())
 
+    def test_loose_input_artwork_respects_other_game_ids(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name, prefix, marker in [('GZLE01', '', ''), ('Nested', 'Download/gzle01', ''),
+                                         ('Marker', '', 'GM8E01.txt'), ('Guides', '', ''),
+                                         ('Registered', 'GZLE01', 'GZLE01/gameids/GGSEA4.txt')]:
+                source = root / f'{name}.zip'
+                with ZipFile(source, 'w') as archive:
+                    self.write_source(archive, prefix, self.configuration())
+                    if marker:
+                        archive.writestr(marker, '')
+                with ZipFile(source) as archive:
+                    archive.extractall(root / name)
+                for pack in (source, root / name):
+                    with self.subTest(pack=pack):
+                        user = root / f'user-{pack.name}'
+                        if name in {'Guides', 'Registered'}:
+                            _, installed = dolphin_input_texture_pack.install(pack, user)
+                            self.assertTrue((installed / 'gameids/GGSEA4.txt').is_file())
+                        else:
+                            with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError,
+                                                        'another game'):
+                                dolphin_input_texture_pack.install(pack, user)
+                            self.assertFalse((user / 'Load').exists())
+
     def test_imports_an_extracted_game_input_texture_folder(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

@@ -32,7 +32,14 @@ def is_pack_metadata(archive, entry, filename):
     return isinstance(spec, dict) and configuration_fields.isdisjoint(spec)
 
 
-def loose_pack_members(archive, entries):
+def other_game_id(name):
+    # Avoid interpreting ordinary six-letter folder names such as Guides as IDs.
+    code = name.upper()
+    return (code != GAME_ID and re.fullmatch(r'G[A-Z0-9]{2}[A-Z][A-Z0-9]{2}', code) is not None
+            and any(char.isdigit() for char in code))
+
+
+def loose_pack_members(archive, entries, source_name):
     # Infer a layout only outside explicit Dolphin game folders and exports.
     dolphin_folders = {'dynamicinputtextures', 'textures', 'graphicmods', 'controllerprompts'}
     if any(GAME_DIRECTORY_NAME.fullmatch(part.upper()) for _, parts, _ in entries for part in parts[:-1]):
@@ -49,6 +56,13 @@ def loose_pack_members(archive, entries):
         raise TexturePackError('The selected files contain multiple loose Dynamic Input Textures packs. '
                                'Import each pack separately.')
     root, = roots
+    if any(other_game_id(part) for part in (source_name, *root)):
+        raise TexturePackError('The loose input texture pack is named for another game.')
+    for entry in archive.infolist():
+        parts = tuple(entry.orig_filename.split('/'))
+        if (parts[:-1] == root and parts[-1].lower().endswith('.txt')
+                and other_game_id(parts[-1][:-4])):
+            raise TexturePackError('The loose input texture pack has a marker for another game.')
     members = []
     for entry, parts, extension in entries:
         relative = parts[len(root):]
@@ -60,7 +74,7 @@ def loose_pack_members(archive, entries):
     return members
 
 
-def pack_members(archive):
+def pack_members(archive, source_name):
     registrations = registered_roots(archive, allow_direct_markers=True)
     entries = []
     for entry in archive.infolist():
@@ -94,7 +108,7 @@ def pack_members(archive):
     configured = {(root, region) for (root, region), members in groups.items()
                   if any(relative[-1].lower().endswith('.json') for _, _, relative in members)}
     if not configured:
-        if not registrations and (loose := loose_pack_members(archive, entries)):
+        if not registrations and (loose := loose_pack_members(archive, entries, source_name)):
             return [loose]
         raise TexturePackError('Choose a folder or ZIP with Dynamic Input Textures JSON and PNG files together, '
                                'in a GGSEA4 or GGS folder, or in a folder registered by a gameids marker.')
@@ -224,7 +238,7 @@ def install(pack_path, user_directory):
 
     try:
         with open_pack(pack_path) as archive:
-            packs = pack_members(archive)
+            packs = pack_members(archive, pack_path.name if pack_path.is_dir() else pack_path.stem)
             dynamic_root.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix='.dolphin-input-', dir=dynamic_root.parent) as folder:
                 staged = (Path(folder) / 'pack').resolve()
