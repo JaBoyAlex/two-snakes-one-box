@@ -104,6 +104,7 @@
   "patches/recompcore-auto-gamepad-port-one.patch",
   "patches/recompcore-auto-gamepad.patch",
   "patches/recompcore-cache-bat-translation.patch",
+  "patches/recompcore-cache-batch-accounting.patch",
   "patches/recompcore-cache-dispatch.patch",
   "patches/recompcore-cache-instruction-hook.patch",
   "patches/recompcore-cpu-resume-address.patch",

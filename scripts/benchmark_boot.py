@@ -30,12 +30,26 @@ def read_static_recomp_shutdown(path):
     pattern = re.compile(rb'\[staticrecomp\] shutdown: native=(\d+) fallback=(\d+) '
                          rb'native_exc=\d+ hook_fb=(\d+)\b')
     counters = None
+    legacy_batching = False
     with path.open('rb') as log:
         for line in log:
+            if b'[staticrecomp] CPU cache batching active' in line:
+                legacy_batching = True
             if match := pattern.search(line):
-                native, interpreter, instruction_hooks = map(int, match.groups())
+                native, interpreter, instructions = map(int, match.groups())
                 counters = {'native_dispatches': native, 'interpreter_fallback_steps': interpreter,
-                            'instruction_fallback_calls': instruction_hooks}
+                            'instruction_fallback_instructions': instructions}
+                # Earlier runners included every batched line in hook_fb but only
+                # logged activation. Their exact call count cannot be reconstructed.
+                batched = re.search(rb'\bbatched_lines=(\d+)\b', line[match.end():])
+                if batched:
+                    skipped = int(batched[1])
+                    if skipped > instructions:
+                        raise ValueError('Batched cache lines exceed fallback instruction count')
+                    counters['batched_cache_lines'] = skipped
+                    counters['instruction_fallback_calls'] = instructions - skipped
+                elif not legacy_batching:
+                    counters['instruction_fallback_calls'] = instructions
     return counters
 
 
