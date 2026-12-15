@@ -1,0 +1,65 @@
+diff --git a/include/moderngekko/runtime.hpp b/include/moderngekko/runtime.hpp
+--- a/include/moderngekko/runtime.hpp
++++ b/include/moderngekko/runtime.hpp
+@@ -90,6 +90,7 @@
+   InitializationFailed,
+   BootFailed,
+   InvalidState,
++  GraphicsStartupFailed,
+ };
+ 
+ struct RuntimeError
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -21,6 +21,7 @@
+ #include "Core/PowerPC/StaticRecomp/StaticRecompModuleSource.h"
+ #include "Core/State.h"
+ #include "Core/System.h"
++#include "Core/VideoBackendStartup.h"
+ #include "Core/HW/DVD/DVDInterface.h"
+ #include "DolphinNoGUI/Platform.h"
+ #include "InputCommon/ControllerInterface/Touch/InputOverrider.h"
+@@ -1085,10 +1086,16 @@
+   state_hook.reset();
+   m_impl->booted = false;
+   m_impl->running = false;
+-  if (startup_state.load() == Core::State::Uninitialized)
++  if (startup_state.load() == Core::State::Uninitialized) {
++    if (Core::VideoBackendStartupFailed())
++      return {RuntimeExitReason::BootFailed,
++              RuntimeError{RuntimeErrorCode::GraphicsStartupFailed,
++                           fmt::format("Could not initialize the {} graphics backend",
++                                       g_video_backend->GetDisplayName())}};
+     return {RuntimeExitReason::BootFailed,
+             RuntimeError{RuntimeErrorCode::BootFailed,
+                          "The core stopped before game startup completed"}};
++  }
+   return {};
+ }
+ 
+diff --git a/tools/frontend_config.cpp b/tools/frontend_config.cpp
+--- a/tools/frontend_config.cpp
++++ b/tools/frontend_config.cpp
+@@ -40,7 +40,7 @@
+   if (lower == "d3d11" || lower == "direct3d 11")
+     lower = "d3d";
+ #endif
+-  if (lower == "vulkan")
++  if (lower == "vulkan" || lower == "auto")
+     return "Vulkan";
+   if (lower == "opengl" || lower == "ogl")
+     return "OGL";
+diff --git a/tools/moderngekko_run.cpp b/tools/moderngekko_run.cpp
+--- a/tools/moderngekko_run.cpp
++++ b/tools/moderngekko_run.cpp
+@@ -518,7 +518,8 @@
+   signal_watcher.request_stop();
+   if (result.error) {
+     std::cerr << "runtime failed: " << result.error->message << '\n';
+-    return 1;
++    // The packaged Play entry point can retry this failure in a fresh process.
++    return result.error->code == moderngekko::RuntimeErrorCode::GraphicsStartupFailed ? 3 : 1;
+   }
+   return 0;
+ }

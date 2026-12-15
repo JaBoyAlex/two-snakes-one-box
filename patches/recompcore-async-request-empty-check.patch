@@ -1,0 +1,43 @@
+diff --git a/Source/Core/VideoCommon/AsyncRequests.h b/Source/Core/VideoCommon/AsyncRequests.h
+--- a/Source/Core/VideoCommon/AsyncRequests.h
++++ b/Source/Core/VideoCommon/AsyncRequests.h
+@@ -19,7 +19,11 @@
+   AsyncRequests();
+ 
+   // Called from the Video thread.
+-  void PullEvents();
++  void PullEvents()
++  {
++    if (!m_queue.Empty()) [[unlikely]]
++      PullPendingEvents();
++  }
+ 
+   // The following are called from the CPU thread.
+   void WaitForEmptyQueue();
+@@ -56,6 +60,7 @@
+ private:
+   using Event = Common::MoveOnlyFunction<void()>;
+ 
++  void PullPendingEvents();
+   void QueueEvent(Event&& event);
+ 
+   static AsyncRequests s_singleton;
+diff --git a/Source/Core/VideoCommon/AsyncRequests.cpp b/Source/Core/VideoCommon/AsyncRequests.cpp
+--- a/Source/Core/VideoCommon/AsyncRequests.cpp
++++ b/Source/Core/VideoCommon/AsyncRequests.cpp
+@@ -14,13 +14,9 @@
+ 
+ AsyncRequests::AsyncRequests() = default;
+ 
+-void AsyncRequests::PullEvents()
++void AsyncRequests::PullPendingEvents()
+ {
+-  if (m_queue.Empty())
+-    return;
+-
+-  // This is only called if the queue isn't empty.
+-  // So just flush the pipeline to get accurate results.
++  // Flush pending draws before servicing the queued requests.
+   g_vertex_manager->Flush();
+ 
+   while (!m_queue.Empty())

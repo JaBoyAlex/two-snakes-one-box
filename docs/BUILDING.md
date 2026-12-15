@@ -13,9 +13,21 @@ python app/twin_snakes.py --prepare --disc1 'D:\Games\Twin Snakes Disc 1.rvz' --
 python app/twin_snakes.py
 ```
 
+Windows CI runs the native regression tests for camera history, timing, room transitions, preview shutdown and SSE2 vertex-index bounds. Reproduce the suite from the same Windows developer shell with a Debug build so the runtime assertions are active. The tests use synthetic data.
+
+```powershell
+cmake -S . -B .local/build/native-tests -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build .local/build/native-tests --target native_tests
+ctest --test-dir .local/build/native-tests --output-on-failure
+```
+
 The builder writes private disc-derived files under the chosen data directory. For a development checkout, use `--data .local/player`. Use `--runtime PATH` to select a staged open-source runtime; the default development location is `.local/runtime`.
 
-Setup can reuse extracted disc directories across runner updates when the normalized disc hashes and extractor hash match. It checks each cached boot executable and gameplay module before reuse. Running setup again re-extracts a missing or damaged disc cache from the verified image. An SDK change rebuilds the native module using the verified extraction. Setup checks a reused native module against the SHA-256 recorded at link completion. An older install with an empty completion record rebuilds once when setup is run again. Save files and settings live under the separate `user` directory.
+On Windows, Easy Setup uses a short temporary workspace when the native build path is too deep for the bundled tools. If RecompLauncher's temporary folder is also too deep, setup compiles in the user's Windows temp folder and copies the verified module into the selected game's data directory.
+
+The packaged disc converter and extractor opt into Windows long-path support for libraries whose cache paths exceed the legacy limit. Those paths require Windows long paths to be enabled. [Windows path requirements](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)
+
+Setup can reuse extracted disc directories across runner updates when the normalized disc hashes and extractor hash match. It checks each cached boot executable and gameplay module before reuse. When the SDK, recompiler, and other build inputs match, a runner update can also reuse the existing native module. Setup verifies its SHA-256 against the link completion record. Changes to the SDK or other build inputs still trigger compilation. Running setup again re-extracts a missing or damaged disc cache from the verified image. An older install with an empty completion record rebuilds once when setup is run again. Save files and settings live under the separate `user` directory.
 
 Windows Release builds link DolRecomp with `/Brepro` so relinking identical inputs keeps the extractor fingerprint consistent. The first update from an older extractor may create fresh extractions as setup records the new fingerprint. [Microsoft BuildXL linker configuration](https://github.com/microsoft/BuildXL/blob/main/Public/Sdk/Experimental/Msvc/Native/Tools/Link/Link.dsc)
 
@@ -35,9 +47,109 @@ For a fresh native build, you can pass the same short, local `--source PATH` to 
 
 The MSVC builds of DolRecomp and ModernGekko use a per-process UTF-8 manifest so Windows can pass paths with non-ASCII characters through setup and play. That manifest setting requires Windows 10 version 1903 or later. [Microsoft's UTF-8 code page documentation](https://learn.microsoft.com/en-us/windows/apps/design/globalizing/use-utf8-code-page#set-a-process-code-page-to-utf-8)
 
+### Windows Vulkan FSR probe
+
+Build the regular runtime first. Use its configured Ninja build directory for the probe. The probe builder applies the renderer patch to copies of the pinned RecompCore sources, builds a separate executable, and restores the regular CMake configuration. It verifies the AMD checkout, headers and license against the SDK pin, then builds its patched Vulkan provider. [FidelityFX SDK 1.1.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v1.1.4)
+
+```powershell
+git clone --depth 1 --branch v1.1.4 https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK .local/fsr-sdk
+python scripts/build_fsr_probe.py --build .local/build/runtime --sdk .local/fsr-sdk
+```
+
+The provider build uses the x64 Vulkan loader import library. Set `VULKAN_SDK` or supply that library with `--vulkan-lib`. The probe stages `moderngekko-fsr-probe.exe` with its own `Sys` directory and source-built FidelityFX DLL under `.local/runtime-fsr-probe`. Use an isolated test profile and a prepared USA revision 0 gameplay checkpoint from the Dock, Heliport, Tank Hangar, Ocelot fight, Tower A or the Disc 2 pursuit. Set `CPUThread=False` in the `[Core]` section of that profile’s `Config/Dolphin.ini`. Use 1× internal resolution and one sample. The opt-in records at most three accepted frames.
+
+In the example, `$preparedDisc`, `$nativeModule`, and `$checkpoint` point to your private extracted disc, compiled native module, and gameplay save.
+
+```powershell
+$captures = New-Item -ItemType Directory -Force .local/fsr-probe-captures
+$env:TWIN_SNAKES_FSR_PROBE_DIR = $captures.FullName
+try {
+    & .local/runtime-fsr-probe/moderngekko-fsr-probe.exe --graphics Vulkan `
+        --game $preparedDisc --module $nativeModule --load-state $checkpoint `
+        --user-dir .local/fsr-probe-user
+} finally {
+    Remove-Item Env:TWIN_SNAKES_FSR_PROBE_DIR
+}
+```
+
+Set `TWIN_SNAKES_FSR_PROBE_LIVE=1` before that launch to preview consecutive eligible frames without exporting the per-frame images. Keep the capture directory configured for diagnostics and NVIDIA provider logs. The Dock, Heliport, Tank Hangar, Ocelot fight, Tower A and the tested Disc 2 pursuit room use temporal output when their scene and HUD checks pass. The original display path covers camera cuts and frames outside those checks. Unset `TWIN_SNAKES_FSR_PROBE_LIVE` to capture the three-frame audit again.
+
+#### Optional NVIDIA provider
+
+Add `--dlss-sdk PATH` to the probe build command, pointing to a local checkout of NVIDIA DLSS SDK 310.9.16. The builder checks the headers, x64 import library, signed release DLL and license against the digests in `dependencies.lock.json`. It stages the NVIDIA provider alongside the probe under `.local/runtime-dlss-probe`. [Pinned NVIDIA SDK](https://github.com/NVIDIA/DLSS/releases/tag/v310.9.16)
+
+Run `.local/runtime-dlss-probe/moderngekko-fsr-probe.exe` with the same game, checkpoint, profile and capture-directory arguments. Set `TWIN_SNAKES_TEMPORAL_MODE` to `dlss` for 2× Super Resolution or `dlaa` for native-size anti-aliasing. Unset the variable to use FSR. The NVIDIA modes use the original display path if their provider or device is unavailable. `dlss` uses Performance preset K for the tested 512 × 448 scene input.
+
+#### Starting a temporal preview from Windows Play
+
+Use an already prepared private test profile at 1× internal resolution with one sample. Run the Windows launcher from a package containing the updated launcher scripts. Point it to the dedicated runtime built by the probe command.
+
+```powershell
+$probe = (Resolve-Path .local/runtime-fsr-probe).Path
+& "$package\TwinSnakes.exe" --data $qaData --runtime $probe --temporal-preview fsr
+```
+
+Here `$package` is the package directory and `$qaData` is your prepared test profile. Use the NVIDIA runtime directory and select `dlss` or `dlaa` to preview those modes. The launcher selects Vulkan and keeps preview diagnostics in the profile's `logs/temporal-preview` directory. A supported local game shares the CPU and video thread for the preview session. The choice applies to that process, so the next ordinary Play session reads the saved threading setting. The preview has limited scene coverage and uses the game's original output when a frame or adapter cannot use the requested filter.
+
+With **FXAA** enabled, the preview applies it to original frames whenever it falls back. Completed FSR 3.1, DLSS Super Resolution and DLAA frames use the default output scaling and color correction. The saved FXAA choice also applies to the next ordinary Play session.
+
+For a local RecompLauncher build, pass `--stage-only --local-temporal-runtime PATH` to `scripts/package_windows.py`. Point `PATH` to the output of `build_fsr_probe.py`. This adds **Game Settings → Video → Temporal rendering preview** to the staged manifest. **Native** is the default. An FSR build adds **FSR 3.1**, and a build with the optional NVIDIA provider also adds **DLSS Super Resolution** and **DLAA**. Select **Automatic** or **Vulkan** under **Graphics backend**, choose a preview, then use ordinary **Play**. If the selected provider is missing or the preview fails to load or initialize graphics, Play uses the ordinary renderer with the saved backend and anti-aliasing settings. Direct3D and OpenGL also use the ordinary renderer. The preview flag stages local QA files and requires stage-only mode. [RecompLauncher settings](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#settings)
+
+#### Optional Vulkan backbuffer capture
+
+Set `TWIN_SNAKES_REFLEX_TRACE=1`, `TWIN_SNAKES_VK_CAPTURE_PNG` to a file in ignored storage, and `TWIN_SNAKES_VK_CAPTURE_TICK` to an exact guest tick from a successful original-frame trace. The experimental Vulkan executable captures one post-processed backbuffer at that tick when the surface supports reading its swapchain images. It writes an 8-bit RGB PNG at the swapchain dimensions from a single-layer SDR swapchain and scales packed 10-bit channels as needed. The log includes the XFB ID, guest tick and source channel depth. Use the matching successful present to verify which image reached the presentation queue. [Vulkan swapchain image usage](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainCreateInfoKHR.html) · [Vulkan formats](https://docs.vulkan.org/refpages/latest/refpages/source/VkFormat.html)
+
+For a sequence, use `TWIN_SNAKES_VK_CAPTURE_DIR` with an existing directory in ignored storage and `TWIN_SNAKES_VK_CAPTURE_TICKS` with a comma-separated list of distinct positive guest ticks. Keep `TWIN_SNAKES_REFLEX_TRACE=1` and unset the single-image variables. The probe writes one `TICK.png` per matched tick. Compare the tick and framebuffer ID with the successful-present log for each PNG before using it in a frame-by-frame comparison.
+
+Collect performance timings in a separate run. The image capture waits for readback and encodes the PNG on the captured frame.
+
+#### Optional Vulkan GPU timestamps
+
+Set `TWIN_SNAKES_GPU_FRAME_TRACE=1` for a run with the experimental Vulkan executable. For a native FXAA control, leave `TWIN_SNAKES_FSR_PROBE_DIR` unset and select FXAA in the View menu. The probe records the first and last device timestamp for each submitted group of command buffers. It reads the results after the existing Vulkan fences retire and writes them to the session log. Queue families without timestamp support continue without the trace. [Vulkan timestamps](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp.html)
+
+Run `python scripts/check_gpu_frame_trace.py PATH` on the private session log. Use `--first-frame` and `--last-frame` to select a one-based window of present requests. The summary counts overlapping GPU submission spans once per frame. Spans include waits within each submission. Use the same checkpoint, output size, internal resolution and gameplay interval when comparing modes.
+
+For a matched gameplay comparison, also set `TWIN_SNAKES_REFLEX_TRACE=1` in each run. Run `python scripts/check_gpu_frame_trace.py CONTROL_LOG TRIAL_LOG --guest-ticks FIRST LAST` with the desired guest tick range. The summary joins successful Vulkan presents to the timestamp batches by fence and reports the GPU spans at unique guest ticks shared by all supplied logs.
+
+Keep the shared guest ticks within one uninterrupted replay segment in each run. The checker rejects a comparison that spans a recorded save-state load or a backward guest clock jump, including when the jump occurs between unmatched frames. Older traces without a save-state generation can detect only backward jumps.
+
+Add `--paired-deltas` to measure the change per matched frame. The checker subtracts the first trace's span from each trial at every shared guest tick, then reports the median, 95th percentile and maximum of those differences.
+
+Add `--post-process` with `--guest-ticks` to compare the final Vulkan draws for native scaling and FXAA. The probe brackets the draw with device timestamps and records the shader choice and destination extent. Use ordinary SDR output with stereo, color correction and advanced resampling disabled. The checker compares matching destination extents and excludes presents without a timed draw. These spans estimate the draw and its pipeline waits. [Vulkan timestamp profiling](https://docs.vulkan.org/samples/latest/samples/api/timestamp_queries/README.html)
+
+#### Optional Reflex trace
+
+Use the experimental Vulkan executable with `TWIN_SNAKES_REFLEX_TRACE=1` and the shared CPU and video thread profile used by the temporal probe. Leave `TWIN_SNAKES_FSR_PROBE_DIR` unset for an original-rendering timing sample. Save the process output in ignored storage. Run `python scripts/check_reflex_trace.py PATH` for an offscreen sample. Add `--windowed` to require successful Vulkan presents or `--require-driver` to also require NVIDIA timing reports matched to successful Vulkan presents. Add `--timings` for the sample count, median, 95th percentile and maximum duration of each observed phase. Host present times describe Vulkan calls. The driver section reports coverage for input, simulation, driver processing, OS queue and GPU render intervals. It counts matched successful presents with both endpoints in order and lists reversed optional intervals separately.
+
+The checker combines successive NVIDIA timing snapshots for the same Vulkan frame ID. It retains timestamps that arrive in a later query and counts complete intervals once. When snapshots disagree about a timestamp, the checker excludes the affected intervals and reports how many successful presents had a conflict. Earlier trace logs also work with the checker. [Vulkan timing query](https://docs.vulkan.org/refpages/latest/refpages/source/VkGetLatencyMarkerInfoNV.html)
+
+The windowed trace also counts the first successful original present associated with each sampled digital button change. It times the return of the guest pad read to that frame's XFB copy and to Vulkan present start. Held buttons and later frames keep the same change ID. The first pad read after connecting or loading a state establishes a baseline. Current traces pair these timings when the guest frame tick, change poll tick, and digital button masks before and after the change all match. Comparisons between older traces can still pair by tick alone. Use current traces for all runs when comparing specific button changes. Physical input and monitor scanout require separate measurement.
+
+A separate main-stick trace records a direction when an axis moves at least 32 counts from the center of the 8-bit stick range. It retains that direction while the axis stays more than 24 counts from center on the same side. The first connected read and the first read after a state load establish a baseline. The checker measures each resulting direction change once, on its first successful original present, and pairs replays only when the guest frame tick, change poll tick and both stick directions match.
+
+The trace tracks original XFBs through the existing Vulkan submission path. Its port-one poll is the newest eligible guest input sample available before that XFB copy. A supported Windows swapchain emits NVIDIA submission and present markers with Reflex Off. On adapters without the extension, the trace retains host timestamps.
+
+During a Windows Reflex replay, use `python scripts/reflex_gpu_telemetry.py record .local/gpu-off.csv --samples 60` in a second terminal. Select the Vulkan adapter with `--gpu` if the PC has multiple NVIDIA GPUs. The sampler keeps one NVIDIA Management Library (NVML) session open and reads graphics and memory clocks, board power in watts, and GPU utilization once a second by default. It uses `nvidia-smi` when it cannot load the driver library or when the selector uses a legacy format such as a PCI address. Both paths write the same CSV fields and bound each query with the Windows performance counter shared by the probe. The driver can report power averaged over its own recent sampling window. [NVML API reference](https://docs.nvidia.com/deploy/nvml-api/620/nvml-api-reference.html) · [NVIDIA power query fields](https://docs.nvidia.com/deploy/nvidia-smi/index.html#gpu-power-readings) · [Windows C++ clock](https://learn.microsoft.com/en-us/cpp/standard-library/steady-clock-struct?view=msvc-170) · [Python clock](https://docs.python.org/3.11/library/time.html#time.perf_counter_ns)
+
+Use `python scripts/reflex_gpu_telemetry.py compare --run FIRST_LOG FIRST_CSV --run SECOND_LOG SECOND_CSV --guest-ticks FIRST LAST --expect-mode Off --expect-mode Off --require-render-adapter` for two captured Off runs. The trace records the Vulkan physical device UUID. The comparison checks it against each recording's NVIDIA adapter UUID and rejects an adapter mismatch. Archived traces without the device UUID can be compared without `--require-render-adapter` and are labeled `render adapter unverified`. The comparison uses the first and last successful present ticks shared by all runs and counts queries fully inside each host interval. The readings describe the whole GPU and include any other workloads active during the run. [Vulkan adapter identifiers](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceIDProperties.html)
+
+Add `--min-metric-samples COUNT` to require that each run has at least that many readings for graphics clock, memory clock, power and utilization. Unavailable readings and queries outside the matched playback interval do not count.
+
+To compare two or more windowed logs, run `python scripts/check_reflex_trace.py CONTROL_LOG TRIAL_LOG --guest-ticks FIRST LAST`. Include another log for the third mode when available. Use the same checkpoint and replay sequence with each run. The checker matches successful presents by guest tick and excludes ticks repeated within any log. Poll intervals require the same guest poll tick, and present spacing requires the same preceding matched present. Each phase reports its own shared sample count and the median of the paired differences from the first run. Add `--require-driver` to require shared driver reports. Host timings measure Vulkan calls and guest polls. Physical input-to-display measurement needs a separate test.
+
+Add `--min-driver-phase-samples COUNT` to require a minimum number of complete samples for each NVIDIA timing phase. On a single windowed trace it counts successful presents with valid endpoints. In a comparison it counts only presents with a valid interval in every run at the same guest tick. Use it when the measurement calls for a minimum amount of driver timing data.
+
+Both comparison tools show the driver-confirmed Reflex mode for each measured interval. Add one `--expect-mode` per input, in input order, to require `Off`, `On` or `"On + Boost"`. The check requires successful mode configuration on the swapchain used throughout the matched interval. A window spanning swapchain recreation needs a narrower guest tick range. Capture On and On + Boost after the presentation-pacing gate passes. [Vulkan swapchain latency mode](https://docs.vulkan.org/refpages/latest/refpages/source/vkSetLatencySleepModeNV.html)
+
+Choose a continuous gameplay interval after the checkpoint load. Both Reflex comparison tools reject a range that spans a recorded save-state load or a backward guest clock jump. Earlier traces have no save-state generation and can detect only the backward jump. Present-spacing summaries and comparisons omit intervals across these boundaries and recorded Vulkan swapchain changes.
+
+Use the normal staged runtime for launcher compatibility and packaging checks. Keep the probe captures under `.local`. [Probe measurements](GRAPHICS-INTEGRATION.md#keeping-projection-jitter-out-of-the-original-framebuffer)
+
 The regular build uses the C backend. For a separate LLVM experiment, build the patched DolRecomp source with `DOLRECOMP_ENABLE_LLVM=ON` and point `LLVM_DIR` at LLVM's CMake package. In the Windows test, DolRecomp built against LLVM 19 emitted objects with `DOLRECOMP_LLVM_TARGET=x86_64-w64-windows-gnu`, `--backend=llvm` and `--runtime=recompcore` for linking with llvm-mingw. Use the patched staged SDK and keep the generated module in a private test directory.
 
 The portable package bundles Python, CMake, Ninja and llvm-mingw for setup. Run `python scripts/bootstrap.py --windows-tools PATH` with a new local directory, then pass the same directory as `--tools PATH` to `scripts/package_windows.py`. Bootstrap verifies the official archives and Ninja's license against the SHA-256 pins in `dependencies.lock.json` before it publishes the finished tool directory. If you supply another tool directory for development, include each distribution's license, with Ninja's `COPYING` beside `ninja.exe`.
+
+On a Windows build machine with Direct3D 11, add `--seed-d3d-shaders` to `scripts/package_windows.py` to generate generic shader bytecode from the staged runtime. Generation initializes the renderer in a temporary profile without loading a game. It builds caches for the adapter's highest negotiated feature level and the supported lower levels down to 10.0. The packaged runner can seed a missing generic cache when its shader model and graphics configuration match the generated file. It uses the normal compiler for other configurations.
 
 Run the packager from a Visual Studio developer shell or provide `--vc-runtime-dir PATH` pointing to the x64 `Microsoft.VC143.CRT` folder. The package includes the application-local Visual C++ runtime files used by the runner and conversion tools. A clean Windows account test, complete runtime notices and corresponding-source availability remain release checks. [Microsoft Visual C++ redistribution documentation](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170)
 
@@ -45,7 +157,7 @@ Use the runtime staging directory from `build_runtime.py` as the package input. 
 
 When publishing a Windows package, put the corresponding-source directions next to the ZIP download. Link the exact project commit that built the ZIP and give the pinned upstream Git locations from that commit's `dependencies.lock.json`. Use `scripts/bootstrap.py` to retrieve the recursive submodules at their pins. A GitHub ZIP of ModernGekko alone omits those submodules. If you attach a project source companion, include the patches, build scripts, pins, notices, directions for retrieving the upstream source, and the Windows ZIP's SHA-256 so readers can identify the matching build.
 
-The portable package includes CMake's command-line help and license notices. Its generated HTML manual is omitted. The bundled compiler retains the x64 Windows target and drops the separate ARM64, ARMv7 and x86 target directories.
+The portable package includes CMake's command-line tools, help and license notices. It omits the GUI and its help files. The bundled compiler keeps the x64 Windows target. The player package omits the separate ARM64, ARMv7 and x86 target directories, Linux compiler runtimes, and LLDB with its bundled Python. Setup uses the separate pinned Windows Python distribution.
 
 The Windows package includes the built-in game settings matched by `supported-builds.json`. Dolphin Qt themes and the Qt debugger's symbol database are omitted. Shared runtime data, including the GameCube and on-screen fonts and their notices, are included.
 
@@ -55,27 +167,55 @@ RecompLauncher checks the GameCube disc ID before setup. The setup program check
 
 The two `role: disc` inputs each declare `check.ids` for `GGSEA4`. RecompLauncher's Launcher Support badge is reported separately from Easy Setup's validation. RecompLauncher's guide defers whole-image hashing for named multi-disc inputs. [RecompLauncher setup-input guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/SETUP-INPUTS.md)
 
-The Windows dev.21 runtime reads the Direct3D 11 choice from RecompLauncher’s Game Settings. For a standalone development build, the same choice is `backend = D3D` in `user/config.ini`. The first run with a new backend builds its shader cache.
+The Windows runtime reads the Direct3D 11 choice from RecompLauncher’s Game Settings. In a standalone development build, `backend = D3D`, `backend = D3D11` and `backend = Direct3D 11` all select the same backend in `user/config.ini`. The first run with a new backend builds its shader cache.
+
+New Windows profiles default to **Automatic** under **Game Settings → Video → Graphics backend**. Play starts with Vulkan. If graphics initialization fails before gameplay starts, Play tries Direct3D 11 and then OpenGL in fresh processes. A saved backend selection is honored, and choosing a specific backend starts only that backend. Standalone package users can select Automatic with `backend=Auto` in `user/config.ini` and start the game through `TwinSnakes.exe`. The session log records the backend attempts and renderer errors.
+
+For deeply nested Windows installations, Play can launch the installed runner through a temporary directory junction. The runtime and its resources stay in the installation folder. Play removes the junction after the runner exits. [Windows directory junctions](https://learn.microsoft.com/en-us/windows/win32/fileio/hard-links-and-junctions)
+
+The Windows package includes generic Direct3D 11 shader seeds. The runtime can use a compatible seed when a local generic cache is absent, empty, or belongs to an incompatible runtime revision. Compatible caches with shader entries are kept.
+
+Under **Game Settings → Video → Show Advanced Options**, **Shader compilation (OpenGL)** defaults to **Hybrid**. **Exclusive ubershaders (experimental)** can reduce first-visit shader stutter and may cost more GPU time. The standalone setting is `TwinSnakesOpenGLExclusiveUbershaders = True` under `[Core]` in `user/Config/Dolphin.ini`. Restart to apply the setting. [Replay measurements](PERFORMANCE.md#using-only-ubershaders-on-opengl-during-the-elevator-route)
 
 Fresh game profiles on Windows default to separate CPU and video threads for the supported USA game. RecompLauncher exposes both modes under **Game Settings → Show Advanced Options → CPU and video threading**. For standalone, add `CPUThread = False` under `[Core]` in `user/Config/Dolphin.ini` to use a shared thread. Restart to apply the setting.
 
 In builds that include **Video thread polling**, choose **Reduced polling (experimental)** under **Game Settings → Show Advanced Options** to let the separate video thread sleep sooner when its queue empties. The default uses the standard polling behavior. Standalone builds use `TwinSnakesReducedVideoPolling = True` under `[Core]` in `user/Config/Dolphin.ini`. Restart to apply the setting. [CPU and pacing measurements](PERFORMANCE.md#measuring-video-thread-idle-work)
 
-On Windows, run `scripts/benchmark_boot.py` with `--compare-video-polling --windowed Vulkan --frame-times --process-cpu` and the usual data, runner and checkpoint arguments. It tests each polling setting twice in opposite orders with separate CPU and video threads. The profiles and reports are isolated from the player's install. The CPU comparison uses the guest-clock interval shared by all four replays.
+Under **Game Settings → Video → Show Advanced Options**, **CPU cache batching** is **Standard** by default. **Batched (experimental)** reduces CPU work in the verified USA boot module's cache-invalidation loop. Standalone builds use `TwinSnakesCacheBatching = True` under `[Core]` in `user/Config/Dolphin.ini`. Restart to apply the setting. [Replay measurements](PERFORMANCE.md#native-batching-of-the-tower-a-cache-invalidation-loop)
+
+OpenGL limits each batch to eight cache lines with ordinary asynchronous scheduling. A profile that enables `SyncGPU` under `[Core]` uses the regular batch limit. On Windows, use `scripts/benchmark_boot.py --compare-cache-batching --windowed OGL --frame-times --process-cpu` with the runner, prepared data and a Tower A checkpoint to compare both choices in both run orders. The benchmark reports whether the cache loop activated in each replay.
+
+On Windows, run `scripts/benchmark_boot.py` with `--compare-video-polling --windowed Vulkan --frame-times --process-cpu` and the usual data, runner and checkpoint arguments. It tests each polling setting twice in opposite orders with separate CPU and video threads. The profiles and reports are isolated from the player's install. `cpu-comparison.json` measures CPU time, game speed and presents per wall-clock second over the guest-clock interval shared by all four replays.
+
+`--process-cpu` also records `host_cpu_busy_ratio` so benchmark reports show the CPU load alongside runner timing. A ratio of 1 means the sampled processors were fully busy over that interval. Windows reports the combined load across logical processors, or across the primary processor group on systems with more than 64 processors. [Windows system timing counters](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes)
+
+On Windows, use `--process-priority normal` or `--process-priority below-normal` to reproduce a scheduling comparison. The benchmark records the runner's actual priority at launch when you select a priority or use `--process-cpu`. Omitting the priority flag uses Windows process creation defaults. [Windows scheduling priorities](https://learn.microsoft.com/windows/win32/procthread/scheduling-priorities)
+
+Use `--compare-fifo-writes` in place of `--compare-video-polling` to isolate the FIFO watermark optimization. The comparison sets separate CPU and video threads and ordinary asynchronous GPU scheduling in the isolated profiles. The run summary records the requested choice. Use `--windowed OGL` or `--windowed D3D` to compare on those backends.
 
 Use `--window-position X Y` with `scripts/benchmark_boot.py --windowed` to select a starting point on the Windows desktop. Monitors to the left of or above the primary display use negative coordinates. With `--fullscreen`, the runner uses the bounds of the monitor containing that point.
 
 Use `--windowed Vulkan --compare-backend OGL` to compare Vulkan and OpenGL in both run orders. Use `D3D` for Direct3D 11. For cold-start comparisons, use the benchmark's fresh profiles without a shader cache seed.
 
+On Windows systems with one processor group, add `--cpu-affinity 0x5` to start each benchmark runner on logical processors 0 and 2, if both are available to the benchmark. Choose the bits for your processor topology. The summary records the mask, and the benchmark restores its own affinity immediately after launching each runner. Use this to compare CPU contention and backend pacing on one machine. Performance on older processors and graphics cards still requires tests on that hardware. [Windows process affinity](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setprocessaffinitymask)
+
+Use `--max-vblank-interval-ms MS` to fail a replay when its longest measured interval between emulated video fields exceeds the chosen limit. The option enables interval logging and checks the measurement after startup or checkpoint warmup. Render gaps are reported separately so a scene that holds an image can still pass the video-field check. Missing VBlank measurements fail the check.
+
+Use `--warmup-seconds 0` with `--max-video-pause` to start watching for stalls at the first running frame or checkpoint acknowledgement. The default waits three seconds before sampling. The time from launch to checkpoint acknowledgement is reported in `checkpoint_ready_seconds`.
+
+On Windows, the source-built runner supports offscreen timing with Vulkan, Direct3D 11, and OpenGL. The `--offscreen OGL` option uses a hidden WGL window for driver rendering. Use `--windowed OGL` when testing desktop presentation, fullscreen, or monitor refresh.
+
+For hybrid runs, `summary.json` includes the runtime's shutdown counts for native dispatches, interpreter fallback steps and instruction fallback calls when the runner reports them. These are session totals that include startup. A missing shutdown report leaves the counters unavailable.
+
 Use `--load-state` with `--pad-sequence FILE` to measure repeatable gameplay input. The file uses the runtime command format with `command=pad_sequence`, `port=0` and numbered `step.N.fields` and control values. The benchmark submits the sequence when samples begin after the warmup, and fails if the runtime does not finish the sequence within `--seconds`. Keep checkpoints and replay files in private storage.
 
 Use `--windowed Vulkan --vulkan-present-gap-ms 6` with a source-built runner to reproduce the experimental presentation-worker wait. Compare a run without the flag using the same checkpoint. The flag accepts 1–16 ms and applies to Vulkan presentations submitted on the worker. It leaves the guest clock and render cadence controls alone. [Pacing measurements](PERFORMANCE.md#frame-rate-investigation)
 
-Set `TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT=1` before launching a source-built runner to test the experimental per-command-buffer wait. Vulkan readbacks still wait for the GPU fence before reading staging memory. The option defaults to off. [Readback wait measurements](PERFORMANCE.md#waiting-for-the-vulkan-readback-submission)
+In RecompLauncher, open the advanced Video settings and select **Per submission (experimental)** under **Vulkan framebuffer readback**. Restart the game to apply it. **Standard** is the default. Standalone players can set `vulkan_resource_submit_wait=true` in `user/config.ini`. Source-built runners also accept `TWIN_SNAKES_VULKAN_RESOURCE_SUBMIT_WAIT=1` in their environment. Vulkan still waits for the GPU fence before reading staging memory. [Readback wait measurements](PERFORMANCE.md#waiting-for-the-vulkan-readback-submission)
 
 In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Automatic** (`fullscreen=auto`). Big Picture opens borderless fullscreen and desktop mode opens a window. **Window** and **Borderless fullscreen** apply the selected mode in either launcher view.
 
-**Game Settings → Video → Screen fit** defaults to **Preserve aspect ratio**, which can show centered side bars on a widescreen display. **Fill display (stretched)** uses the entire output area and stretches the existing image. It applies to both windowed and fullscreen output.
+**Game Settings → Video → Screen fit** defaults to **Preserve aspect ratio**, which can show centered side bars on a widescreen display. **Fill display (stretched)** uses the entire output area and stretches the existing image. The experimental **16:9**, **21:9** and **32:9** presets draw a wider 3D projection in both windowed and fullscreen output. On the supported USA revision, 2D-only frames and the title screen use the game's original display proportions. The gameplay radar and jamming card, recognized player and boss life bars, equipped-item panels, open item and weapon selectors, Briefing timer and camera labels, and recognized real-time cutscene credits and subtitles keep their proportions in the wider view. Other HUD elements and effects drawn over a 3D scene can still stretch. Standalone profiles can set AspectRatio = 5 and wideScreenHack = True under [Settings] in user/Config/GFX.ini, then set CustomAspectRatioWidth and CustomAspectRatioHeight to the chosen ratio.
 
 **Game Settings → Video → Monitor** preselects **Default display**, which uses the Windows primary display. Choose a numbered display or select **Last used display** to restore the last windowed position on a connected monitor. Changes take effect the next time you launch the game. If the chosen display is unavailable at startup, the game opens on the primary display and keeps your selection. Borderless fullscreen uses the desktop resolution of the display it occupies.
 
@@ -85,13 +225,23 @@ In RecompLauncher, **Game Settings → Video → Display mode** defaults to **Au
 
 **Game Settings → Video → Real-time cutscene framing** defaults to **Original framing**. Choose **Full height** to reveal the picture behind the black bars in supported scenes. The game keeps its camera and subtitle positions. The standalone setting is `TwinSnakesFullHeightCutscenes = True` under `[Settings]` in `user/Config/GFX.ini`. Changes apply on the next launch.
 
-**Internal resolution** scales both dimensions of the GameCube's 640 × 528 embedded framebuffer. Game Settings shows the resulting framebuffer dimensions beside each scale. The `resolution=auto` option chooses an integer scale from the output area. Existing values such as `2560x1440` remain supported as setting keys. That value selects 4×, which uses a 2560 × 2112 embedded framebuffer. The game can draw into a smaller region of that buffer. Display mode and aspect ratio determine the size and shape on your screen.
+**Game Settings → Video → Anti-aliasing → FXAA** smooths edges in the final image at any internal resolution. You can also toggle **View → FXAA Anti-Aliasing** in the Windows game window. For a standalone profile, set PostProcessingShader = FXAA under [Enhancements] in user/Config/GFX.ini. Use an empty value to turn it off. FXAA defaults to off and uses the runtime's post-processing shader slot. It can soften text and fine details.
+
+**Internal resolution** scales both dimensions of the GameCube's 640 × 528 embedded framebuffer. Game Settings shows the resulting framebuffer dimensions beside each scale. The `resolution=auto` option chooses an integer scale from the output area. Existing values such as `2560x1440` remain supported as setting keys. That value selects 4×, which uses a 2560 × 2112 embedded framebuffer. A saved `960x720` value uses 1×. The game can draw into a smaller region of that buffer. Display mode and aspect ratio determine the size and shape on your screen.
 
 The launcher allows one visible game per user across package folders. Setup and headless diagnostics use the lock for their own data directory. Close a running game before opening another package for interactive play.
 
 New Twin Snakes save states record the disc mounted at save time. Load a state with that disc mounted. For a local Disc 2 test, run `TwinSnakes.exe --boot-disc 2`. Older states lack disc metadata and require selecting the matching disc yourself. In-game memory-card saves still trigger the story’s automatic disc change.
 
 The runtime’s debug automation reports `load_state` as processed after the CPU completes the load. Wait for that result before measuring or sending dependent input. A rejected load appears in the failed command directory and `last_error`.
+
+`state_load_generation` in local automation status identifies a continuous stretch of game time. When it changes, start a new measurement window even if `guest_ticks` moved forward or stayed the same. The optional player performance report applies this automatically.
+
+For a private high-refresh replay with the compositor's `display.log`, the Windows Graphics Capture sampler's `monitor.csv` and the producer's `source-frames.csv`, run `python scripts/check_display_capture.py DISPLAY_LOG CAPTURE_CSV SOURCE_CSV`. The checker matches captured crops to submissions, reports picture changes over independent capture timestamps and compares supplemental crops with their neighboring originals where both were observed. If the capture has too few markers and the startup trace shows another window over the marker, the checker reports the obstruction. Keep the input traces in ignored storage.
+
+The capture checker uses timestamps to resolve the two-byte marker after it wraps at submission 65,536. Pass the complete compositor submission log, even when capture starts later. The report identifies the two original-frame indices around the longest observed gap and the guest time between their source frames. Use those fields to check whether the original scene continued producing frames during a display hold.
+
+Use `--original-range FIRST END` to measure a cutscene or gameplay interval from the same capture. The zero-based range includes `FIRST` and excludes `END`. The checker verifies the full capture before measuring the selected interval.
 
 Reopen and close `status.txt` on each poll. A Windows reader that holds the file open can delay publication of the next complete snapshot.
 
@@ -113,6 +263,76 @@ step.3.y=1
 
 The automation status reports `guest_ticks` and `throttle_clock_hz` from emulated video fields. The throttle clock is the active limit in guest cycles per host second. A value of zero after fields have advanced means the limiter is disabled. A save-state load restores the guest clock, so `guest_ticks` can decrease across a load. For comparable replays, start from the same checkpoint and align the benchmark samples by `guest_ticks`. The benchmark keeps host time, new draws and presentation callbacks in each sample, and includes the throttle rate when the runner reports it. For a continuous guest clock, it also reports `guest_ticks_per_host_second` over the sampled interval. Normal GameCube progression is about 486 million ticks per host second.
 
+When the runner reports `state_load_generation`, performance measurements require one generation throughout the sampled interval. A checkpoint load before sampling establishes the starting generation. A later load invalidates the sustained-speed check and matched CPU comparison even when it moves guest time forward. Reports also accept older runners that omit the generation and check for backward guest-clock jumps in their timing data.
+
 For a compatibility replay expected to draw continuously, add `--min-guest-speed 0.95 --max-video-pause 2`. The speed check divides measured guest tick progression by the runtime's constant, positive throttle clock. The video check fails if either counter stops advancing for at least two sampled seconds. Use a checkpoint that stays in the intended scene and omit the video limit for replays with deliberate still frames. Both options retain the replay summaries on failure. When comparing runners with different defaults, pass `--shared-thread` or `--dual-core` to use the same thread mode for both.
 
 The bundled USA revision 0 game profile enables the framebuffer copies used by the Codec and Photo Album. It also works on existing profiles that saved the old texture-only setting. Older builds can enable **Codec and Photo Album accuracy** in RecompLauncher or set `XFBToTextureEnable = False` under `[Hacks]` in the data folder’s `user/Config/GFX.ini`. Retake any photos captured with the earlier setting.
+
+## Player settings
+
+### Controls and controller icons
+
+On Windows, use **File → Controls** or **F3** in the game window. The dialog pauses an active game and resumes it when closed. It also opens without booting with **TwinSnakes.exe --settings**. Choose **Automatic device** to restore controller detection with a keyboard fallback, **Classic keyboard** for the original keyboard bindings, **WASD and mouse** for WASD movement, mouse buttons and mouse-controlled C-stick, or **Gamepad defaults** for the connected controller. Automatic selection prefers SDL gamepads and falls back to a Windows XInput gamepad or the keyboard.
+
+The device list updates while Controls is open. If a selected controller disconnects, the dialog marks it as disconnected and keeps its binding edits. Reconnect it to assign or detect inputs again.
+
+Select a GameCube input and choose **Detect input**, or select a new input and click **Assign input**. **Clear input** removes the selected binding. **Save** writes the player mapping to user/Config/GCPadNew.ini and preserves saved mappings on other ports. When a Dolphin PadProfile1 is configured, saved local changes apply to port 1 in this game. Choose **Dolphin game profile** and save to use the imported bindings again.
+
+The **WASD and mouse** preset uses the arrow keys for the D-pad and F for the right trigger. Select the preset again to apply its current defaults to a saved profile.
+
+With **Automatic device** active, set **Game Settings → Controls → Keyboard fallback** to **Classic keyboard** or **WASD and mouse**. Apply the choice on the next Play launch. When a gamepad connects, Automatic uses that gamepad. When it disconnects, Automatic returns to your chosen keyboard layout. Saved custom bindings and Dolphin game profiles take precedence. Standalone players can set `TwinSnakesKeyboardFallbackWASD = True` in the `[Core]` section of `user/Config/Dolphin.ini`.
+
+The Controls dialog uses the face button names of the selected device. Xbox face buttons use the same in-game icons for SDL and XInput mappings. **Game Settings → Controls → Controller button icons** selects the artwork used during play. Standalone players can set prompt_style to auto, xbox, playstation, nintendo or gamecube in user/config.ini.
+
+Built-in Xbox, PlayStation and Nintendo icons replace four standalone face-button textures when those inputs are mapped to standard gamepad face buttons. The game also contains prompts baked into larger textures. The replacements refresh when automatic controller selection switches families or you save an in-game remap.
+
+The idle Codec exit hint shows **Menu** on Xbox or **Options** on PlayStation with the button assigned to GameCube A. It updates for supported button remaps and shows the assigned keys or mouse buttons for keyboard layouts. Save changes through **F3** to refresh the hint while the Codec stays open. The game keeps its original hint if the bindings cannot be shown as a simple chord. Controller prompt packs and general Dolphin texture packs can supply their own Codec hint.
+
+The flashing title hint on the USA disc shows the active Start binding for Xbox, PlayStation and keyboard layouts. It keeps the game's original hint for GameCube artwork or a binding without a single readable button or key. A controller prompt pack or a general Dolphin texture pack can supply the title hint.
+
+The USA memory card screens show the active GameCube A binding for **OK** and the active GameCube B binding for **Exit**. These two hints update when you save a supported remap through **F3**. Controller prompt packs and general Dolphin texture packs can supply either hint.
+
+For additional in-game art, place a matching Dolphin-format prompt texture pack in user/Load/ControllerPrompts/playstation/GGSEA4 or the equivalent xbox, nintendo, gamecube or keyboard folder. Enable **Game Settings → Mods → Dolphin texture packs** and restart with the controller connected. The selected pack takes priority over general textures with the same filenames. Use a pack whose labels match your bindings. Existing Dolphin Dynamic Input Textures packs go in user/Load/DynamicInputTextures/GGSEA4. Saving an in-game remap through **F3** refreshes the generated textures while the game is open. [Independently distributed PS5 Controller Prompts pack](https://www.moddb.com/games/metal-gear-solid-the-twin-snakes/addons/ggsea4-ps5)
+
+To import a replacement texture pack for a controller family, run `TwinSnakes.exe --import-texture-pack "C:\Mods\Controller Prompts.zip" --prompt-family playstation`. The same command accepts an extracted folder. Omit the path to pick a ZIP on Windows, and add `--data PATH` to import into a different installation. Enable **Dolphin texture packs** to load the imported artwork when its family is active.
+
+### Local mods and texture packs
+
+Easy Setup and Play create missing local mod and texture folders. Use **Open local mods and textures folder** in RecompLauncher to open the profile. For a standalone installation, **TwinSnakes.exe --user-content** creates missing content folders and opens the profile. Add **--data PATH** to choose another installation. All paths in the table start at the installation's user directory.
+
+| Format | Location | RecompLauncher setting |
+| --- | --- | --- |
+| Dolphin replacement PNG or DDS textures | Load/Textures/GGSEA4 | **Dolphin texture packs** |
+| Dolphin Dynamic Input Textures | Load/DynamicInputTextures/GGSEA4 | **Dolphin texture packs** |
+| Dolphin graphics mods | Load/GraphicMods/GGSEA4. Copy the enabled profile to Config/GraphicMods/GGSEA4.json | **Dolphin graphics mods** |
+| Dolphin Gecko and Action Replay codes | GameSettings/GGSEA4.ini with the corresponding enabled sections | **Dolphin Gecko and Action Replay codes** |
+| ModernGekko native code mods | `Mods/<name>.mgm/mod.dll` for a Windows package | **ModernGekko code mods** |
+
+Each Dolphin import command accepts a ZIP path or the path to an extracted pack folder. For example, run **TwinSnakes.exe --import-texture-pack "C:\Dolphin\Load\Textures" --data "C:\Games\Twin Snakes\recompdata"** to copy compatible textures from an existing Dolphin profile. A ZIP made by compressing the **Textures** folder in File Explorer also works. Omit the pack path on Windows to pick a ZIP.
+
+Run **TwinSnakes.exe --import-texture-pack** to open the file picker, or pass the ZIP path after the option. Include **--data PATH** for a RecompLauncher installation. The importer accepts Dolphin Resource Pack ZIPs, loose **GGSEA4** or **GGS** folders, and Dolphin-named PNG or DDS textures together at the root or inside a single enclosing folder. A ZIP of one **Load/Textures** export can include the main game folder and independently registered packs. The import keeps the matching packs' folders and recognizes **GGSEA4.txt**, **GGS.txt** or **all.txt** beside a named pack's textures or in its **gameids** folder. The importer selects the USA game folder when available and uses the region-free game folder as a fallback. Enable **Dolphin texture packs** in the profile to use the import. Move the imported folder out of **user/Load/Textures** to remove it. [Dolphin Resource Pack format](https://github.com/dolphin-emu/dolphin/blob/master/docs/ResourcePacks.md) · [Example loose pack](https://github.com/Solid-Snake-Plissken/mgstts-gchd-1#installing)
+
+A Resource Pack can keep its **manifest.json** and **textures** directory inside an enclosing folder. The importer uses the manifest alongside the textures even when the enclosing download has its own metadata. Import each Resource Pack separately when a download contains several packs. If the download also includes a separate loose game folder, import that folder on its own. Loose ZIPs and Resource Pack ZIPs can also use named Dolphin pack folders with a **gameids/GGSEA4.txt**, **gameids/GGS.txt**, or **gameids/all.txt** marker. In a Resource Pack, put the named folders under **textures**. The importer includes the matching named folders alongside the selected region's textures and registers them for the USA profile. [Dolphin marker discovery](https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/VideoCommon/HiresTextures.cpp)
+
+A loose ZIP or extracted folder can keep its mod-manager metadata next to the Dolphin registration. A compatible registration at the root tells the importer to use the loose texture layout even when a separate `manifest.json` is present.
+
+When you select a loose **GGSEA4** or **GGS** folder directly, its name supplies the game registration. A separate mod-manager manifest can stay in the folder. A Dolphin Resource Pack with its own valid manifest and **textures** directory keeps its manifest identity.
+
+For block-compressed DDS replacements, the top mip level needs a width and height that are multiples of four.
+
+Run **TwinSnakes.exe --import-input-texture-pack** to pick a Dolphin Dynamic Input Textures ZIP, or pass the path to a ZIP or extracted folder after the option. Use **--data PATH** to select a RecompLauncher installation. The pack can contain a **GGSEA4**, **GGS**, or marker-registered folder. A single loose pack can also place its Dynamic Input Textures JSON and PNGs at the root or inside an enclosing folder. If a loose download uses a six-character GameCube ID containing digits for another game as its name, enclosing folder or `.txt` marker, the importer rejects it. Explicit registrations take priority. Relative PNG paths are preserved, and the importer registers loose artwork for the USA profile. Download metadata in `manifest.json` or `metadata.json` is skipped when it contains no Dynamic Input Textures fields. An export from **Load/DynamicInputTextures** can include several matching packs. If two packs generate the same texture, import the pack you want to use separately. Enable **Dolphin texture packs** in the profile. The game generates textures for the current bindings and refreshes them when you save changes through **F3**. An Xbox-style pad using SDL can use artwork authored for a Dolphin XInput Gamepad. The fallback recognizes standard stick, D-pad, shoulder and trigger inputs, including digital trigger thresholds. The View shortcut keeps the primary Menu and A artwork. Matching device and wildcard profiles take precedence, and pack-authored expressions keep their own artwork. To remove the pack, close the game, then move `Dolphin - <pack name>` out of **user/Load/DynamicInputTextures** and `#Generated DIT - <pack name>` out of **user/Load/Textures**. [Dolphin Dynamic Input Textures format](https://github.com/dolphin-emu/dolphin/blob/master/docs/DynamicInputTextures.md)
+
+Run **TwinSnakes.exe --import-graphics-mod** to open the ZIP picker, or pass the path to a ZIP or extracted folder after the option. Include **--data PATH** to target a RecompLauncher installation. A standalone mod can have its **metadata.json** and assets inside several enclosing download folders. For a Dolphin **Load/GraphicMods** export, the importer chooses **GGSEA4** over the shared **GGS** folder and includes independent packs registered by **GGSEA4.txt**, **GGS.txt** or **all.txt** beside the pack metadata or in its **gameids** folder. It preserves relative asset paths and adds enabled entries to **Config/GraphicMods/GGSEA4.json** after the existing entries. Reimporting the same ZIP preserves each installed mod's enabled state and load order, including ZIPs first imported with the earlier single-pack importer. Turn on **Dolphin graphics mods** in the profile to load the pack during Play.
+
+Put Gecko definitions under `[Gecko]` and Action Replay definitions under `[ActionReplay]`. List the exact dollar-prefixed names of the codes you want in `[Gecko_Enabled]` or `[ActionReplay_Enabled]`. Then turn on **Dolphin Gecko and Action Replay codes** in the profile. Both USA revision 0 discs use the same game ID and read the same game settings file.
+
+Standalone installations use HiresTextures and EnableMods under [Settings] in user/Config/GFX.ini, EnableCheats under [Core] in user/Config/Dolphin.ini, and native_mods in user/config.ini. Native mods execute local machine code. Gecko and Action Replay compatibility depends on the code. Changes to statically recompiled instructions may require a ModernGekko mod built for the supported revision. [Dolphin resource pack format](https://github.com/dolphin-emu/dolphin/blob/master/docs/ResourcePacks.md)
+
+### Discord Rich Presence
+
+The Windows package includes the game's registered Discord Application ID. Turn on **Game Settings → Social → Discord Rich Presence** in RecompLauncher or run **TwinSnakes.exe --discord-presence on** in standalone. Use **--discord-presence off** to disable it in standalone. Presence starts with interactive play and displays the game and elapsed session time through the local Discord desktop client.
+
+To use your own application, pass its public Application ID to **TwinSnakes.exe --discord-application-id ID**. Include the installation's **--data PATH** for a RecompLauncher profile. This profile value overrides the package's ID. Pass **--discord-application-id ID** to **scripts/package_windows.py** to override the bundled ID for a build. [Discord Rich Presence documentation](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence)
+
+The local Play session log under `logs` records a missing Application ID, desktop connection failures, activity confirmation, and the cleanup request sent when Play closes.

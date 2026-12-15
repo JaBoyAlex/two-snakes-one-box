@@ -1,0 +1,186 @@
+"""Measure a guarded high-refresh test from its local compositor and WGC traces."""
+
+import argparse
+from bisect import bisect_left
+import csv
+from dataclasses import dataclass
+from pathlib import Path
+from statistics import quantiles
+
+
+MARKER_PERIOD = 1 << 16
+
+
+@dataclass(frozen=True)
+class Submission:
+    lane: int
+    original: int
+    host_us: int
+
+
+@dataclass(frozen=True)
+class Capture:
+    marker: int
+    timestamp: int
+    picture: str
+
+
+def independent_samples(captures):
+    """Keep one observation per capture timestamp and preserve marker order."""
+    samples = []
+    for capture in captures:
+        if samples and (capture.marker <= samples[-1].marker or
+                        capture.timestamp < samples[-1].timestamp):
+            raise ValueError("display markers or capture timestamps moved backward")
+        if samples and capture.timestamp == samples[-1].timestamp:
+            samples[-1] = capture
+        else:
+            samples.append(capture)
+    return samples
+
+
+def verify_capture(stream, submissions, *, marker_covered_at_start=False):
+    frequency = None
+    previous_timestamp = None
+    captures = []
+    for row in csv.DictReader(stream):
+        if row["visible"] != "1":
+            continue
+        current_frequency = int(row["qpc_hz"])
+        if current_frequency <= 0 or (frequency is not None and current_frequency != frequency):
+            raise ValueError("capture clock frequency changed")
+        frequency = current_frequency
+        token = int(row["rgb_hash"], 16)
+        if not 0 <= token < MARKER_PERIOD:
+            raise ValueError("capture marker does not identify a submitted image")
+        marker_low = (token >> 8) | ((token & 255) << 8)
+        candidates = range(marker_low or MARKER_PERIOD, len(submissions) + 1, MARKER_PERIOD)
+        if not candidates:
+            raise ValueError("capture marker does not identify a submitted image")
+        timestamp = int(row["qpc"])
+        captured_us = timestamp * 1_000_000 / frequency
+        # The two color bytes wrap. Use the capture clock to recover the submission index.
+        matches = [index for index in candidates
+                   if -20_000 < captured_us - submissions[index - 1].host_us < 1_000_000]
+        if not matches:
+            raise ValueError("capture and submission timestamps do not align")
+        if len(matches) != 1:
+            raise ValueError("capture marker matches multiple submissions at this timestamp")
+        marker, = matches
+        if previous_timestamp is not None and timestamp < previous_timestamp:
+            raise ValueError("capture timestamps moved backward")
+        previous_timestamp = timestamp
+        if captures and marker <= captures[-1].marker:
+            if marker != captures[-1].marker:
+                raise ValueError("display markers moved backward")
+            continue
+        if not row["image_hash"]:
+            raise ValueError("capture is missing a picture hash")
+        captures.append(Capture(marker, timestamp, row["image_hash"]))
+    if len(captures) < 3:
+        if marker_covered_at_start:
+            raise ValueError("fewer than three compositor markers were visible. "
+                             "Another window covered the marker at fullscreen startup.")
+        raise ValueError("fewer than three compositor markers were visible in the capture")
+    return captures, frequency
+
+
+def analyze(submissions, captures, frequency, source_ticks, original_range=None):
+    if original_range is not None:
+        first, end = original_range
+        if not 0 <= first < end <= len(source_ticks):
+            raise ValueError("original range must be within the source frame sequence")
+        captures = [capture for capture in captures
+                    if first <= submissions[capture.marker - 1].original < end]
+    samples = independent_samples(captures)
+    if len(samples) < 3:
+        raise ValueError("fewer than three independent capture timestamps")
+    originals = [marker for marker, sub in enumerate(submissions, 1) if sub.lane == 0]
+    by_marker = {sample.marker: sample for sample in samples}
+    visible_originals = [by_marker[marker] for marker in originals if marker in by_marker]
+    if len(visible_originals) < 3:
+        raise ValueError("fewer than three original frames were independently observed")
+
+    first, last = visible_originals[0], visible_originals[-1]
+    first_original = submissions[first.marker - 1].original
+    last_original = submissions[last.marker - 1].original
+    guest = (source_ticks[last_original] - source_ticks[first_original]) / 486_000_000
+    if guest <= 0:
+        raise ValueError("guest clock did not advance across the observed originals")
+    original_span = (last.timestamp - first.timestamp) / frequency
+    span = (samples[-1].timestamp - samples[0].timestamp) / frequency
+    pairs = list(zip(samples, samples[1:]))
+    changes = sum(before.picture != after.picture for before, after in pairs)
+    intervals = [(after.timestamp - before.timestamp) * 1000 / frequency for before, after in pairs]
+    longest = max(range(len(intervals)), key=intervals.__getitem__)
+    before_gap, after_gap = pairs[longest]
+    gap_originals = (submissions[before_gap.marker - 1].original,
+                     submissions[after_gap.marker - 1].original)
+    gap_ticks = source_ticks[gap_originals[1]] - source_ticks[gap_originals[0]]
+
+    supplemental = [sample for sample in samples if submissions[sample.marker - 1].lane]
+    compared = different = 0
+    for sample in supplemental:
+        right = bisect_left(originals, sample.marker)
+        if not 0 < right < len(originals):
+            continue
+        left_neighbor, right_neighbor = (by_marker.get(marker) for marker in originals[right - 1:right + 1])
+        if left_neighbor is None or right_neighbor is None:
+            continue
+        compared += 1
+        different += sample.picture not in (left_neighbor.picture, right_neighbor.picture)
+
+    return {
+        "verified_markers": len(captures),
+        "marker_span": captures[-1].marker - captures[0].marker + 1,
+        "timestamps": len(samples),
+        "seconds": span,
+        "picture_changes_per_second": changes / span,
+        "guest_speed_percent": 100 * guest / original_span,
+        "interval_p95_ms": quantiles(intervals, n=20, method="inclusive")[18],
+        "interval_max_ms": intervals[longest],
+        "interval_max_original_start": gap_originals[0],
+        "interval_max_original_end": gap_originals[1],
+        "interval_max_source_delta_ms": gap_ticks / 486_000,
+        "supplemental_markers": len(supplemental),
+        "supplemental_compared": compared,
+        "supplemental_different": different,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("display_log", type=Path)
+    parser.add_argument("capture_csv", type=Path)
+    parser.add_argument("source_csv", type=Path)
+    parser.add_argument("--original-range", nargs=2, type=int, metavar=("FIRST", "END"),
+                        help="Measure a range of original-frame indices, including FIRST and excluding END")
+    args = parser.parse_args()
+    try:
+        submissions = []
+        marker_visibility = set()
+        with args.display_log.open(newline="", encoding="utf-8") as stream:
+            for row in csv.reader(stream):
+                if row[:1] == ["submit"]:
+                    submissions.append(Submission(int(row[1]), int(row[2]), int(row[4])))
+                elif row[:1] == ["marker_window"] and len(row) == 6:
+                    marker_visibility.add(row[4])
+        with args.source_csv.open(newline="", encoding="utf-8") as stream:
+            source_ticks = [int(row[0]) for row in csv.reader(stream)
+                            if len(row) == 2 and row[0].isdigit()]
+        originals = [sub.original for sub in submissions if sub.lane == 0]
+        if originals != list(range(len(source_ticks))):
+            raise ValueError("original submissions do not match the source frame sequence")
+        with args.capture_csv.open(newline="", encoding="utf-8") as stream:
+            captures, frequency = verify_capture(stream, submissions,
+                                                 marker_covered_at_start=marker_visibility == {"0"})
+        result = analyze(submissions, captures, frequency, source_ticks, args.original_range)
+    except (IndexError, KeyError, OSError, ValueError) as error:
+        parser.error(str(error))
+
+    for key, value in result.items():
+        print(f"{key}={value:.3f}" if isinstance(value, float) else f"{key}={value}")
+
+
+if __name__ == "__main__":
+    main()

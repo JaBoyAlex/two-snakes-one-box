@@ -1,0 +1,153 @@
+diff --git a/Source/Core/Core/HW/VideoInterface.cpp b/Source/Core/Core/HW/VideoInterface.cpp
+index c3fdd35..0ffcea4 100644
+--- a/Source/Core/Core/HW/VideoInterface.cpp
++++ b/Source/Core/Core/HW/VideoInterface.cpp
+@@ -7,6 +7,7 @@
+ #include <array>
+ #include <cmath>
+ #include <cstddef>
++#include <cstring>
+ 
+ #include "Common/ChunkFile.h"
+ #include "Common/CommonTypes.h"
+@@ -25,6 +26,7 @@
+ #include "Core/CoreTiming.h"
+ #include "Core/FifoPlayer/FifoPlayer.h"
+ #include "Core/HW/MMIO.h"
++#include "Core/HW/Memmap.h"
+ #include "Core/HW/ProcessorInterface.h"
+ #include "Core/HW/SI/SI.h"
+ #include "Core/HW/SystemTimers.h"
+@@ -33,12 +35,31 @@
+ 
+ #include "DiscIO/Enums.h"
+ 
++#include "VideoCommon/TwinSnakesTitleScreen.h"
+ #include "VideoCommon/VideoBackendBase.h"
+ #include "VideoCommon/VideoConfig.h"
+ #include "VideoCommon/VideoEvents.h"
+ 
+ namespace VideoInterface
+ {
++namespace
++{
++bool ReadTwinSnakesTitleScreen(Core::System& system)
++{
++  const auto& game = SConfig::GetInstance();
++  if (game.GetGameID() != "GGSEA4" || game.GetRevision() != 0)
++    return false;
++
++  // The two USA revision stage slots agree once the game switches screens.
++  constexpr char title[] = "n_title";
++  auto& memory = system.GetMemory();
++  const u8* stage = memory.GetPointerForRange(0x805a1928, sizeof(title));
++  const u8* scene = memory.GetPointerForRange(0x805a348c, sizeof(title));
++  return stage && scene && std::memcmp(stage, title, sizeof(title)) == 0 &&
++         std::memcmp(scene, title, sizeof(title)) == 0;
++}
++}  // namespace
++
+ VideoInterfaceManager::VideoInterfaceManager(Core::System& system) : m_system(system)
+ {
+ }
+@@ -57,6 +78,9 @@ static constexpr u32 NUM_HALF_LINES_FOR_SI_POLL = (7 * 2) + 1;  // this is how l
+ 
+ void VideoInterfaceManager::DoState(PointerWrap& p)
+ {
++  if (p.IsReadMode())
++    TwinSnakes::SetTitleScreen(false);
++
+   p.Do(m_vertical_timing_register);
+   p.Do(m_display_control_register);
+   p.Do(m_h_timing_0);
+@@ -95,6 +119,8 @@ void VideoInterfaceManager::DoState(PointerWrap& p)
+ // Executed after Init, before game boot
+ void VideoInterfaceManager::Preset(bool _bNTSC)
+ {
++  TwinSnakes::SetTitleScreen(false);
++
+   // NOTE: Make sure all registers are set to the correct initial state. The
+   //	variables are not going to start zeroed if another game has been run
+   //	previously (and mutated everything).
+@@ -638,6 +664,8 @@ void VideoInterfaceManager::OutputField(FieldType field, u64 ticks)
+ 
+ void VideoInterfaceManager::BeginField(FieldType field, u64 ticks)
+ {
++  TwinSnakes::SetTitleScreen(ReadTwinSnakesTitleScreen(m_system));
++
+   // Outputting the frame at the beginning of scanout reduces latency. This assumes the game isn't
+   // going to change the VI registers while a frame is scanning out.
+   if (Config::Get(Config::GFX_HACK_EARLY_XFB_OUTPUT))
+diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+index 99725af..eabd720 100644
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -19,6 +19,7 @@
+ #include "VideoCommon/FramebufferManager.h"
+ #include "VideoCommon/OnScreenUI.h"
+ #include "VideoCommon/PostProcessing.h"
++#include "VideoCommon/TwinSnakesTitleScreen.h"
+ #include "VideoCommon/VertexManagerBase.h"
+ #include "VideoCommon/VideoConfig.h"
+ #include "VideoCommon/VideoEvents.h"
+@@ -725,7 +726,10 @@ std::tuple<float, float> Presenter::ApplyStandardAspectCrop(float width, float h
+ 
+ void Presenter::UpdateDrawRectangle()
+ {
+-  const float projection_aspect_ratio = CalculateDrawAspectRatio();
++  // The title has a 3D backdrop but its lettering uses the original framing.
++  const bool native_title =
++      g_ActiveConfig.bTwinSnakesPreserve2DAspect && TwinSnakes::IsTitleScreen();
++  const float projection_aspect_ratio = CalculateDrawAspectRatio(true, native_title);
+ 
+   // Update aspect ratio hack values
+   // Won't take effect until next frame
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+index 47149f0..f243d00 100644
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -54,6 +54,7 @@
+ #include "VideoCommon/TextureConversionShader.h"
+ #include "VideoCommon/TextureConverterShaderGen.h"
+ #include "VideoCommon/TextureDecoder.h"
++#include "VideoCommon/TwinSnakesTitleScreen.h"
+ #include "VideoCommon/VertexManagerBase.h"
+ #include "VideoCommon/VideoCommon.h"
+ #include "VideoCommon/VideoConfig.h"
+@@ -2325,7 +2326,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(
+         entry->should_force_safe_hashing = is_xfb_copy;
+         entry->SetXfbCopy(dstStride);
+         entry->use_native_aspect =
+-            g_ActiveConfig.bTwinSnakesPreserve2DAspect && g_vertex_manager->FrameHasOnly2D();
++            g_ActiveConfig.bTwinSnakesPreserve2DAspect &&
++            (g_vertex_manager->FrameHasOnly2D() || TwinSnakes::IsTitleScreen());
+       }
+       else
+       {
+diff --git a/Source/Core/VideoCommon/TwinSnakesTitleScreen.h b/Source/Core/VideoCommon/TwinSnakesTitleScreen.h
+new file mode 100644
+index 0000000..16eb05a
+--- /dev/null
++++ b/Source/Core/VideoCommon/TwinSnakesTitleScreen.h
+@@ -0,0 +1,21 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <atomic>
++
++namespace TwinSnakes
++{
++// The emulated video interface updates this on the CPU thread.
++inline std::atomic_bool s_title_screen{false};
++
++inline void SetTitleScreen(bool title)
++{
++  s_title_screen.store(title, std::memory_order_relaxed);
++}
++
++inline bool IsTitleScreen()
++{
++  return s_title_screen.load(std::memory_order_relaxed);
++}
++}  // namespace TwinSnakes

@@ -83,7 +83,7 @@
       ],
       "new": {
         "resolution": "640x528",
-        "backend": "Vulkan",
+        "backend": "Auto",
         "show_fps_in_title": "true",
         "fullscreen": "auto"
       }
@@ -142,21 +142,51 @@
       "label": "Screen fit",
       "group": "Video",
       "in": "graphics",
-      "help": "Preserve the game's aspect ratio or stretch the image to fill the window or fullscreen display. Applies on the next launch.",
+      "help": "Use original framing or try Dolphin’s wider 3D projection. The experimental modes can affect menus, movies, HUD elements and effects.",
       "defaults": {
-        "Settings/AspectRatio": "0"
+        "Settings/AspectRatio": "0",
+        "Settings/wideScreenHack": "False"
       },
       "choices": [
         {
           "label": "Preserve aspect ratio",
           "set": {
-            "Settings/AspectRatio": "0"
+            "Settings/AspectRatio": "0",
+            "Settings/wideScreenHack": "False"
           }
         },
         {
           "label": "Fill display (stretched)",
           "set": {
-            "Settings/AspectRatio": "3"
+            "Settings/AspectRatio": "3",
+            "Settings/wideScreenHack": "False"
+          }
+        },
+        {
+          "label": "16:9 wide projection (experimental)",
+          "set": {
+            "Settings/AspectRatio": "5",
+            "Settings/wideScreenHack": "True",
+            "Settings/CustomAspectRatioWidth": "16",
+            "Settings/CustomAspectRatioHeight": "9"
+          }
+        },
+        {
+          "label": "21:9 wide projection (experimental)",
+          "set": {
+            "Settings/AspectRatio": "5",
+            "Settings/wideScreenHack": "True",
+            "Settings/CustomAspectRatioWidth": "21",
+            "Settings/CustomAspectRatioHeight": "9"
+          }
+        },
+        {
+          "label": "32:9 wide projection (experimental)",
+          "set": {
+            "Settings/AspectRatio": "5",
+            "Settings/wideScreenHack": "True",
+            "Settings/CustomAspectRatioWidth": "32",
+            "Settings/CustomAspectRatioHeight": "9"
           }
         }
       ]
@@ -260,10 +290,17 @@
       "id": "backend",
       "label": "Graphics backend",
       "group": "Video",
+      "help": "Automatic tries Vulkan, Direct3D 11 and OpenGL in that order if graphics cannot start. Choose a specific backend to compare performance or troubleshoot fullscreen. Restart after changing the backend.",
       "defaults": {
-        "backend": "Vulkan"
+        "backend": "Auto"
       },
       "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "backend": "Auto"
+          }
+        },
         {
           "label": "Vulkan",
           "set": {
@@ -280,6 +317,104 @@
           "label": "Direct3D 11",
           "set": {
             "backend": "D3D"
+          }
+        }
+      ]
+    },
+    {
+      "id": "anti_aliasing",
+      "label": "Anti-aliasing",
+      "group": "Video",
+      "in": "graphics",
+      "help": "FXAA smooths visible edges in the finished image. It works at native internal resolution and can soften text and fine details.",
+      "defaults": {
+        "Enhancements/PostProcessingShader": ""
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Enhancements/PostProcessingShader": ""
+          }
+        },
+        {
+          "label": "FXAA",
+          "set": {
+            "Enhancements/PostProcessingShader": "FXAA"
+          }
+        }
+      ]
+    },
+    {
+      "id": "opengl_shader_compilation",
+      "label": "Shader compilation (OpenGL)",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Exclusive ubershaders can reduce first-visit shader stutter and may cost more GPU time. Applies only to OpenGL. Restart after changing this experimental setting.",
+      "defaults": {
+        "Core/TwinSnakesOpenGLExclusiveUbershaders": "False"
+      },
+      "choices": [
+        {
+          "label": "Hybrid (default)",
+          "set": {
+            "Core/TwinSnakesOpenGLExclusiveUbershaders": "False"
+          }
+        },
+        {
+          "label": "Exclusive ubershaders (experimental)",
+          "set": {
+            "Core/TwinSnakesOpenGLExclusiveUbershaders": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "d3d11_driver_threading",
+      "label": "Driver threading (Direct3D 11)",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Limited threading may reduce stalls, increase startup time or slow gameplay. Applies only to Direct3D 11. Restart the game after changing this setting.",
+      "defaults": {
+        "Core/TwinSnakesD3D11LimitDriverThreads": "False"
+      },
+      "choices": [
+        {
+          "label": "Standard (default)",
+          "set": {
+            "Core/TwinSnakesD3D11LimitDriverThreads": "False"
+          }
+        },
+        {
+          "label": "Limited threading (experimental)",
+          "set": {
+            "Core/TwinSnakesD3D11LimitDriverThreads": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "performance_report",
+      "label": "Save a performance report",
+      "group": "Video",
+      "advanced": true,
+      "help": "Saves recent game speed, frame counts, CPU use, display sizes, and available GPU and driver details to a local logs/performance-report.json when you quit.",
+      "defaults": {
+        "performance_report": "false"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "performance_report": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "performance_report": "true"
           }
         }
       ]
@@ -411,7 +546,7 @@
       "group": "Video",
       "in": "window",
       "advanced": true,
-      "help": "Reduced writes can lower CPU use when CPU and video run on separate threads. Synchronized and deterministic GPU modes use standard writes. Restart after changing this experimental setting.",
+      "help": "This experimental option requires separate CPU and video threads. Game speed and CPU use can vary by scene and graphics backend. Synchronized and deterministic GPU modes use standard writes. Restart after changing this setting.",
       "defaults": {
         "Core/TwinSnakesReducedFifoWrites": "False"
       },
@@ -431,12 +566,62 @@
       ]
     },
     {
+      "id": "vulkan_readback_wait",
+      "label": "Vulkan framebuffer readback",
+      "group": "Video",
+      "in": "main",
+      "advanced": true,
+      "help": "Per submission can reduce stalls when reading framebuffers on Vulkan. Restart the game after changing this setting.",
+      "defaults": {
+        "vulkan_resource_submit_wait": "false"
+      },
+      "choices": [
+        {
+          "label": "Standard",
+          "set": {
+            "vulkan_resource_submit_wait": "false"
+          }
+        },
+        {
+          "label": "Per submission (experimental)",
+          "set": {
+            "vulkan_resource_submit_wait": "true"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cpu_cache_batching",
+      "label": "CPU cache batching",
+      "group": "Video",
+      "in": "window",
+      "advanced": true,
+      "help": "Reduces CPU work in cache-heavy scenes such as Tower A. OpenGL uses smaller batches with its default GPU scheduling. Restart after changing this experimental setting.",
+      "defaults": {
+        "Core/TwinSnakesCacheBatching": "False"
+      },
+      "choices": [
+        {
+          "label": "Standard",
+          "set": {
+            "Core/TwinSnakesCacheBatching": "False"
+          }
+        },
+        {
+          "label": "Batched (experimental)",
+          "set": {
+            "Core/TwinSnakesCacheBatching": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "video_thread_polling",
       "label": "Video thread polling",
       "group": "Video",
       "in": "window",
       "advanced": true,
-      "help": "Reduced polling lets the video thread sleep sooner when its queue is empty. It can save CPU time with separate threads. This experimental setting applies after restarting the game.",
+      "help": "Reduced polling can save CPU time with separate threads. Choose Default polling if Reduced causes slowdown or stutter. Restart after changing this experimental setting.",
       "defaults": {
         "Core/TwinSnakesReducedVideoPolling": "False"
       },
@@ -451,6 +636,192 @@
           "label": "Reduced polling (experimental)",
           "set": {
             "Core/TwinSnakesReducedVideoPolling": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "custom_textures",
+      "label": "Dolphin texture packs",
+      "group": "Mods",
+      "in": "graphics",
+      "help": "Load Dolphin-format textures from user/Load/Textures/GGSEA4.",
+      "defaults": {
+        "Settings/HiresTextures": "False"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Settings/HiresTextures": "False"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Settings/HiresTextures": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dolphin_codes",
+      "label": "Dolphin Gecko and Action Replay codes",
+      "group": "Mods",
+      "in": "window",
+      "help": "Load enabled codes from user/GameSettings/GGSEA4.ini. Code compatibility varies with native execution.",
+      "defaults": {
+        "Core/EnableCheats": "False"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Core/EnableCheats": "False"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Core/EnableCheats": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native_mods",
+      "label": "ModernGekko code mods",
+      "group": "Mods",
+      "in": "main",
+      "help": "Allow local ModernGekko mods in user/Mods. Code mods execute on your PC.",
+      "defaults": {
+        "native_mods": "true"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "native_mods": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "native_mods": "true"
+          }
+        }
+      ]
+    },
+    {
+      "id": "prompt_style",
+      "label": "Controller button icons",
+      "group": "Controls",
+      "in": "main",
+      "help": "Automatic updates supported prompts when the active controller changes. Choose a style to keep the same artwork across devices. Changes to this setting apply the next time you press Play.",
+      "defaults": {
+        "prompt_style": "auto"
+      },
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "prompt_style": "auto"
+          }
+        },
+        {
+          "label": "Xbox",
+          "set": {
+            "prompt_style": "xbox"
+          }
+        },
+        {
+          "label": "PlayStation",
+          "set": {
+            "prompt_style": "playstation"
+          }
+        },
+        {
+          "label": "Nintendo",
+          "set": {
+            "prompt_style": "nintendo"
+          }
+        },
+        {
+          "label": "GameCube",
+          "set": {
+            "prompt_style": "gamecube"
+          }
+        }
+      ]
+    },
+    {
+      "id": "keyboard_fallback",
+      "label": "Keyboard fallback",
+      "group": "Controls",
+      "in": "window",
+      "help": "Choose the layout Automatic device uses when no gamepad is connected. Applies on the next launch.",
+      "defaults": {
+        "Core/TwinSnakesKeyboardFallbackWASD": "False"
+      },
+      "choices": [
+        {
+          "label": "Classic keyboard",
+          "set": {
+            "Core/TwinSnakesKeyboardFallbackWASD": "False"
+          }
+        },
+        {
+          "label": "WASD and mouse",
+          "set": {
+            "Core/TwinSnakesKeyboardFallbackWASD": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "graphics_mods",
+      "label": "Dolphin graphics mods",
+      "group": "Mods",
+      "in": "graphics",
+      "help": "Load Dolphin graphics mods from user/Load/GraphicMods/GGSEA4. Copy the enabled profile to user/Config/GraphicMods/GGSEA4.json.",
+      "defaults": {
+        "Settings/EnableMods": "False"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Settings/EnableMods": "False"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Settings/EnableMods": "True"
+          }
+        }
+      ]
+    },
+    {
+      "id": "discord_presence",
+      "label": "Discord Rich Presence",
+      "group": "Social",
+      "in": "main",
+      "help": "Show the game and elapsed play time in the Discord desktop client.",
+      "defaults": {
+        "discord_presence": "false"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "discord_presence": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "discord_presence": "true"
           }
         }
       ]
@@ -476,6 +847,11 @@
       {
         "path": "{data}/logs"
       }
+    ],
+    "content": [
+      {
+        "path": "{data}/user"
+      }
     ]
   },
   "exit_codes": {
@@ -485,5 +861,13 @@
     "24": "Twin Snakes is already running, or this installation is busy with setup.",
     "25": "The game runtime stopped with an error. This is a development build.",
     "27": "The local build is missing or damaged. Close this message and press Play again to reopen Easy Setup. Your saves and settings are kept."
-  }
+  },
+  "actions": [
+    {
+      "id": "open_local_content",
+      "label": "Open local mods and textures folder",
+      "open": "content",
+      "help": "Install Dolphin textures, graphics mods, codes and ModernGekko mods in your local profile."
+    }
+  ]
 }

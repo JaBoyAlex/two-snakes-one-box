@@ -1,0 +1,110 @@
+diff --git a/Source/Core/VideoBackends/OGL/OGLTexture.cpp b/Source/Core/VideoBackends/OGL/OGLTexture.cpp
+--- a/Source/Core/VideoBackends/OGL/OGLTexture.cpp
++++ b/Source/Core/VideoBackends/OGL/OGLTexture.cpp
+@@ -112,7 +112,7 @@
+   }
+ }
+ 
+-bool UsePersistentStagingBuffers()
++bool SupportsPersistentStagingBuffers()
+ {
+   // We require ARB_buffer_storage to create the persistent mapped buffer,
+   // ARB_shader_image_load_store for glMemoryBarrier, and ARB_sync to ensure
+@@ -409,7 +409,7 @@
+                                      GLenum target, GLuint buffer_name, size_t buffer_size,
+                                      char* map_ptr, size_t map_stride)
+     : AbstractStagingTexture(type, config), m_target(target), m_buffer_name(buffer_name),
+-      m_buffer_size(buffer_size)
++      m_buffer_size(buffer_size), m_persistent_mapping(map_ptr != nullptr)
+ {
+   m_map_pointer = map_ptr;
+   m_map_stride = map_stride;
+@@ -421,9 +421,9 @@
+     glDeleteSync(m_fence);
+   if (m_map_pointer)
+   {
+-    glBindBuffer(GL_PIXEL_PACK_BUFFER, m_buffer_name);
+-    glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+-    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
++    glBindBuffer(m_target, m_buffer_name);
++    glUnmapBuffer(m_target);
++    glBindBuffer(m_target, 0);
+   }
+   if (m_buffer_name != 0)
+     glDeleteBuffers(1, &m_buffer_name);
+@@ -436,13 +436,15 @@
+   size_t buffer_size = stride * config.height;
+   GLenum target =
+       type == StagingTextureType::Readback ? GL_PIXEL_PACK_BUFFER : GL_PIXEL_UNPACK_BUFFER;
+-  GLuint buffer;
++  GLuint buffer = 0;
+   glGenBuffers(1, &buffer);
++  if (buffer == 0)
++    return nullptr;
+   glBindBuffer(target, buffer);
+ 
+   // Prefer using buffer_storage where possible. This allows us to skip the map/unmap steps.
+-  char* buffer_ptr;
+-  if (UsePersistentStagingBuffers())
++  char* buffer_ptr = nullptr;
++  if (SupportsPersistentStagingBuffers())
+   {
+     GLenum buffer_flags;
+     GLenum map_flags;
+@@ -464,14 +466,33 @@
+ 
+     glBufferStorage(target, buffer_size, nullptr, buffer_flags);
+     buffer_ptr = static_cast<char*>(glMapBufferRange(target, 0, buffer_size, map_flags));
+-    ASSERT(buffer_ptr != nullptr);
+-  }
+-  else
+-  {
+-    // Otherwise, fallback to mapping the buffer each time.
++    if (buffer_ptr == nullptr)
++    {
++      const GLenum error = glGetError();
++      WARN_LOG_FMT(VIDEO, "OpenGL persistent staging map failed (0x{:x}). Using streamed staging",
++                   error);
++      // The original buffer may have immutable storage. Allocate a fresh buffer for glBufferData.
++      glDeleteBuffers(1, &buffer);
++      buffer = 0;
++      glGenBuffers(1, &buffer);
++      if (buffer == 0)
++        return nullptr;
++      glBindBuffer(target, buffer);
++    }
++  }
++  if (buffer_ptr == nullptr)
++  {
++    // Streaming buffers are mapped for each CPU access.
+     glBufferData(target, buffer_size, nullptr,
+                  type == StagingTextureType::Readback ? GL_STREAM_READ : GL_STREAM_DRAW);
+-    buffer_ptr = nullptr;
++    // A newly created buffer has no data store if allocation fails.
++    GLint allocated_size = 0;
++    glGetBufferParameteriv(target, GL_BUFFER_SIZE, &allocated_size);
++    if (allocated_size == 0)
++    {
++      glDeleteBuffers(1, &buffer);
++      return nullptr;
++    }
+   }
+   glBindBuffer(target, 0);
+ 
+diff --git a/Source/Core/VideoBackends/OGL/OGLTexture.h b/Source/Core/VideoBackends/OGL/OGLTexture.h
+--- a/Source/Core/VideoBackends/OGL/OGLTexture.h
++++ b/Source/Core/VideoBackends/OGL/OGLTexture.h
+@@ -90,11 +90,13 @@
+ private:
+   OGLStagingTexture(StagingTextureType type, const TextureConfig& config, GLenum target,
+                     GLuint buffer_name, size_t buffer_size, char* map_ptr, size_t map_stride);
++  bool UsePersistentStagingBuffers() const { return m_persistent_mapping; }
+ 
+ private:
+   GLenum m_target;
+   GLuint m_buffer_name;
+   size_t m_buffer_size;
++  const bool m_persistent_mapping;
+   GLsync m_fence = nullptr;
+ };
+ 

@@ -1,0 +1,27 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -1330,6 +1330,10 @@
+   m_last_efb_copy_draw_counter = 0;
+   m_scheduled_command_buffer_kicks.clear();
+ 
++  // Let a newly compiled specialized pipeline replace the hybrid fallback
++  // on the next frame, even when this frame had no EFB readback.
++  InvalidatePipelineObject();
++
+   // If we have no CPU access at all, leave everything in the one command buffer for maximum
+   // parallelism between CPU/GPU, at the cost of slightly higher latency.
+   if (m_cpu_accesses_this_frame.empty())
+@@ -1370,12 +1374,6 @@
+   }
+ 
+   m_cpu_accesses_this_frame.clear();
+-
+-  // We invalidate the pipeline object at the start of the frame.
+-  // This is for the rare case where only a single pipeline configuration is used,
+-  // and hybrid ubershaders have compiled the specialized shader, but without any
+-  // state changes the specialized shader will not take over.
+-  InvalidatePipelineObject();
+ }
+ 
+ void VertexManagerBase::NotifyCustomShaderCacheOfHostChange(const ShaderHostConfig& host_config)

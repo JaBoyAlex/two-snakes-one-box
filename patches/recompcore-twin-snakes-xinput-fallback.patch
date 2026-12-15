@@ -1,0 +1,258 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -56,6 +56,48 @@
+   return primary && primary->Get("TwinSnakesOverridePadProfile", &prefer_local) && prefer_local;
+ }
+ 
++static constexpr std::array<std::string_view, 4> FACE_CONTROLS{
++    "Buttons/A", "Buttons/B", "Buttons/X", "Buttons/Y"};
++static constexpr std::array<std::string_view, 4> SDL_FACES{
++    "Button S", "Button E", "Button W", "Button N"};
++static constexpr std::array<std::string_view, 4> XINPUT_FACES{
++    "Button A", "Button B", "Button X", "Button Y"};
++
++std::string_view CanonicalGamepadControl(std::string_view source, std::string_view control)
++{
++  if (source == "XInput")
++  {
++    const auto button = std::ranges::find(XINPUT_FACES, control);
++    if (button != XINPUT_FACES.end())
++      return SDL_FACES[button - XINPUT_FACES.begin()];
++  }
++  return control;
++}
++
++std::shared_ptr<ciface::Core::Device> FindGamepad(std::string_view preferred)
++{
++  std::shared_ptr<ciface::Core::Device> first_sdl, first_xinput;
++  for (const auto& device : g_controller_interface.GetAllDevices())
++  {
++    const auto source = device->GetSource();
++    const bool sdl = source == "SDL";
++    const bool xinput = source == "XInput" && device->GetName() == "Gamepad";
++    if ((!sdl && !xinput) ||
++        !device->IsValid() || !device->FindInput(sdl ? SDL_FACES[0] : XINPUT_FACES[0]) ||
++        !device->FindInput("Start") || !device->FindInput("Left X+"))
++    {
++      continue;
++    }
++
++    if (!preferred.empty() && device->GetQualifiedName() == preferred)
++      return device;
++    auto& first = sdl ? first_sdl : first_xinput;
++    if (!first)
++      first = device;
++  }
++  return first_sdl ? first_sdl : first_xinput;
++}
++
+ static void UpdateDefaultGamepad(bool reloaded)
+ {
+   if (!s_auto_gamepad_enabled)
+@@ -80,14 +122,12 @@
+ 
+   const auto selected = pad->GetDefaultDevice();
+ 
+-  const auto devices = g_controller_interface.GetAllDevices();
+-  const auto device = std::ranges::find_if(devices, [](const auto &candidate) {
+-    return candidate->GetSource() == "SDL" && candidate->IsValid() &&
+-           candidate->FindInput("Button S") && candidate->FindInput("Start") &&
+-           candidate->FindInput("Left X+");
+-  });
+-  if (device == devices.end()) {
+-    if (reloaded || selected.source == "SDL" || !pad->IsDefaultDeviceConnected()) {
++  const auto device = FindGamepad();
++  if (!device)
++  {
++    if (reloaded || selected.source == "SDL" || selected.source == "XInput" ||
++        !pad->IsDefaultDeviceConnected())
++    {
+       pad->SetDefaultDevice(ciface::Core::DeviceQualifier{});
+       pad->LoadDefaults(g_controller_interface);
+       pad->UpdateReferences(g_controller_interface);
+@@ -96,13 +136,13 @@
+     return;
+   }
+ 
+-  auto mapping = MakeSDLProfile(**device, true);
++  auto mapping = MakeGamepadProfile(*device, true);
+   pad->LoadConfig(&mapping);
+   pad->UpdateReferences(g_controller_interface);
+-  std::fprintf(stderr, "[input] Port 1: %s\n", (*device)->GetQualifiedName().c_str());
+-}
+-
+-Common::IniFile::Section MakeSDLProfile(const ciface::Core::Device& device, bool codec_shortcut)
++  std::fprintf(stderr, "[input] Port 1: %s\n", device->GetQualifiedName().c_str());
++}
++
++Common::IniFile::Section MakeGamepadProfile(const ciface::Core::Device& device, bool codec_shortcut)
+ {
+   Common::IniFile::Section mapping;
+   mapping.Set("Device", device.GetQualifiedName());
+@@ -110,14 +150,19 @@
+   const auto bind = [&mapping](const char* control, std::string expression) {
+     mapping.Set(control, std::move(expression));
+   };
+-  // The automatic SDL profile can send the game's original Codec chord.
++  // The automatic gamepad profile can send the game's original Codec chord.
+   static const Config::Info<bool> codec_back_shortcut{
+       {Config::System::Main, "Core", "TwinSnakesCodecBackShortcut"}, false};
+   const bool codec_back = codec_shortcut && Config::Get(codec_back_shortcut) && device.FindInput("Back");
+-  bind("Buttons/A", codec_back ? "`Button S` | Back" : "`Button S`");
+-  bind("Buttons/B", "`Button E`");
+-  bind("Buttons/X", "`Button W`");
+-  bind("Buttons/Y", "`Button N`");
++  const bool xinput = device.GetSource() == "XInput";
++  const auto& faces = xinput ? XINPUT_FACES : SDL_FACES;
++  for (size_t index = 0; index < FACE_CONTROLS.size(); ++index)
++  {
++    auto expression = "`" + std::string{faces[index]} + '`';
++    if (index == 0 && codec_back)
++      expression += " | Back";
++    bind(FACE_CONTROLS[index].data(), std::move(expression));
++  }
+   bind("Buttons/Z", "`Shoulder R`");
+   bind("Buttons/Start", codec_back ? "Start | Back" : "Start");
+   bind("Main Stick/Up", "`Left Y+`");
+@@ -138,7 +183,7 @@
+   bind("D-Pad/Down", "`Pad S`");
+   bind("D-Pad/Left", "`Pad W`");
+   bind("D-Pad/Right", "`Pad E`");
+-  bind("Rumble/Motor", "Motor");
++  bind("Rumble/Motor", xinput ? "`Motor L` | `Motor R`" : "Motor");
+   return mapping;
+ }
+ 
+@@ -256,16 +301,17 @@
+ 
+   Common::IniFile::Section mapping;
+   pad->SaveConfig(&mapping);
+-  const auto physical_control = [&mapping, keyboard](std::string_view control) {
++  const auto physical_control = [&mapping, &device, keyboard](std::string_view control) {
+     std::string expression;
+     mapping.Get(control, &expression);
+     constexpr std::string_view codec_shortcut = " | Back";
+     if (!keyboard && (control == "Buttons/A" || control == "Buttons/Start") &&
+         expression.ends_with(codec_shortcut))
+       expression.resize(expression.size() - codec_shortcut.size());
+-    if (expression.size() > 2 && expression.front() == '`' && expression.back() == '`')
+-      return expression.substr(1, expression.size() - 2);
+-    return expression;
++    auto binding = std::string_view{expression};
++    if (binding.size() > 2 && binding.front() == '`' && binding.back() == '`')
++      binding = binding.substr(1, binding.size() - 2);
++    return std::string{CanonicalGamepadControl(device.source, binding)};
+   };
+ 
+   const std::string start = physical_control("Buttons/Start");
+@@ -284,13 +330,11 @@
+   }
+ 
+   result.codec_start_is_standard = start == "Start";
+-  constexpr std::array<std::string_view, 4> controls{"Buttons/A", "Buttons/B", "Buttons/X", "Buttons/Y"};
+-  constexpr std::array<std::string_view, 4> names{"Button S", "Button E", "Button W", "Button N"};
+-  for (size_t i = 0; i != controls.size(); ++i)
+-  {
+-    const auto found = std::ranges::find(names, physical_control(controls[i]));
+-    if (found != names.end())
+-      result.faces[i] = static_cast<int>(found - names.begin());
++  for (size_t i = 0; i != FACE_CONTROLS.size(); ++i)
++  {
++    const auto found = std::ranges::find(SDL_FACES, physical_control(FACE_CONTROLS[i]));
++    if (found != SDL_FACES.end())
++      result.faces[i] = static_cast<int>(found - SDL_FACES.begin());
+   }
+   if (result.family != "nintendo")
+   {
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -4,7 +4,9 @@
+ #pragma once
+ 
+ #include <array>
++#include <memory>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ #include "Common/CommonTypes.h"
+@@ -32,7 +34,9 @@
+ std::string PortOneConfigPath();
+ bool IsAutomaticPortOne(const Common::IniFile& config);
+ bool PrefersLocalPortOne(const Common::IniFile& config);
+-Common::IniFile::Section MakeSDLProfile(const ciface::Core::Device& device, bool codec_shortcut);
++std::shared_ptr<ciface::Core::Device> FindGamepad(std::string_view preferred = {});
++Common::IniFile::Section MakeGamepadProfile(const ciface::Core::Device& device, bool codec_shortcut);
++std::string_view CanonicalGamepadControl(std::string_view source, std::string_view control);
+ std::string GetControllerFamily(const ciface::Core::DeviceQualifier& device);
+ struct PromptBindings
+ {
+diff --git a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+--- a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
++++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+@@ -156,11 +156,12 @@
+       Select(INPUT, static_cast<int>(found - m_inputs.begin()));
+   }
+ 
+-  static std::wstring DisplayInput(const std::string& input, const std::string& family)
++  static std::wstring DisplayInput(const std::string& input, const std::string& family,
++                                   std::string_view source)
+   {
+     static constexpr std::array<std::string_view, 4> names{"Button S", "Button E", "Button W",
+                                                          "Button N"};
+-    const auto found = std::ranges::find(names, input);
++    const auto found = std::ranges::find(names, Pad::CanonicalGamepadControl(source, input));
+     if (found == names.end())
+       return UTF8ToWString(input);
+     const auto index = found - names.begin();
+@@ -207,7 +208,7 @@
+         }
+       }
+       for (const auto& input : m_inputs)
+-        Option(INPUT, DisplayInput(input, family).c_str());
++        Option(INPUT, DisplayInput(input, family, qualifier.source).c_str());
+     }
+     Select(INPUT, m_inputs.empty() ? -1 : 0);
+     EnableWindow(Field(INPUT), !m_inputs.empty());
+@@ -219,8 +220,8 @@
+       m_mapping.Get(BINDINGS[control].key, &current);
+     const auto current_label = current.size() > 2 && current.front() == '\x60' &&
+                                    current.back() == '\x60' ?
+-                               DisplayInput(current.substr(1, current.size() - 2), family) :
+-                               DisplayInput(current, family);
++                               DisplayInput(current.substr(1, current.size() - 2), family, qualifier.source) :
++                               DisplayInput(current, family, qualifier.source);
+     SetWindowTextW(Field(BINDING), current.empty() ? L"Unassigned" : current_label.c_str());
+   }
+ 
+@@ -299,25 +300,15 @@
+     }
+     else if (layout == GAMEPAD)
+     {
+-      const auto devices = g_controller_interface.GetAllDevices();
+-      auto device = std::ranges::find_if(devices, [&preferred](const auto& candidate) {
+-        return candidate->GetSource() == "SDL" && candidate->GetQualifiedName() == preferred &&
+-               candidate->FindInput("Button S");
+-      });
+-      if (device == devices.end())
+-      {
+-        device = std::ranges::find_if(devices, [](const auto& candidate) {
+-          return candidate->GetSource() == "SDL" && candidate->FindInput("Button S");
+-        });
+-      }
+-      if (device == devices.end())
++      const auto device = Pad::FindGamepad(preferred);
++      if (!device)
+       {
+         Select(LAYOUT, m_layout);
+         MessageBoxW(m_window, L"Connect a recognized gamepad and try again.",
+                     L"Controls", MB_OK | MB_ICONINFORMATION);
+         return;
+       }
+-      m_mapping = Pad::MakeSDLProfile(**device, false);
++      m_mapping = Pad::MakeGamepadProfile(*device, false);
+     }
+     m_layout = layout;
+     Select(LAYOUT, layout);

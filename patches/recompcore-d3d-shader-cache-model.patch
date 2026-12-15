@@ -1,0 +1,58 @@
+diff --git a/Source/Core/VideoCommon/VideoConfig.h b/Source/Core/VideoCommon/VideoConfig.h
+--- a/Source/Core/VideoCommon/VideoConfig.h
++++ b/Source/Core/VideoCommon/VideoConfig.h
+@@ -11,6 +11,7 @@
+ 
+ #include <optional>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ #include "Common/CommonTypes.h"
+@@ -128,6 +129,7 @@
+ {
+   APIType api_type = APIType::Nothing;
+   std::string DisplayName;
++  std::string_view shader_cache_variant;
+ 
+   std::vector<std::string> Adapters;  // for D3D
+   std::vector<u32> AAModes;
+diff --git a/Source/Core/VideoBackends/D3D/D3DMain.cpp b/Source/Core/VideoBackends/D3D/D3DMain.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DMain.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DMain.cpp
+@@ -76,6 +76,7 @@
+ void VideoBackend::FillBackendInfo()
+ {
+   g_backend_info.api_type = APIType::D3D;
++  g_backend_info.shader_cache_variant = {};
+   g_backend_info.MaxTextureSize = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION;
+   g_backend_info.bUsesLowerLeftOrigin = false;
+   g_backend_info.bSupportsExclusiveFullscreen = true;
+@@ -128,6 +129,12 @@
+                                            D3D::SupportsTextureFormat(DXGI_FORMAT_BC3_UNORM);
+     g_backend_info.bSupportsBPTCTextures = D3D::SupportsTextureFormat(DXGI_FORMAT_BC7_UNORM);
+ 
++    // Shader models 4.0 and 4.1 use distinct bytecode even with the same renderer settings.
++    if (D3D::feature_level == D3D_FEATURE_LEVEL_10_0)
++      g_backend_info.shader_cache_variant = "sm40";
++    else if (D3D::feature_level == D3D_FEATURE_LEVEL_10_1)
++      g_backend_info.shader_cache_variant = "sm41";
++
+     // Features only supported with a FL11.0+ device.
+     const bool shader_model_5_supported = D3D::feature_level >= D3D_FEATURE_LEVEL_11_0;
+     g_backend_info.bSupportsEarlyZ = shader_model_5_supported;
+diff --git a/Source/Core/VideoCommon/ShaderGenCommon.cpp b/Source/Core/VideoCommon/ShaderGenCommon.cpp
+--- a/Source/Core/VideoCommon/ShaderGenCommon.cpp
++++ b/Source/Core/VideoCommon/ShaderGenCommon.cpp
+@@ -75,6 +75,11 @@
+       break;
+     }
+     filename += '-';
++    if (api_type == g_backend_info.api_type && !g_backend_info.shader_cache_variant.empty())
++    {
++      filename += g_backend_info.shader_cache_variant;
++      filename += '-';
++    }
+   }
+ 
+   filename += type;

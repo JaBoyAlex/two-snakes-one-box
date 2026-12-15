@@ -1,0 +1,112 @@
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -2353,7 +2353,7 @@
+         entry->SetXfbCopy(dstStride);
+         entry->use_native_aspect =
+             g_ActiveConfig.bTwinSnakesPreserve2DAspect &&
+-            (g_vertex_manager->FrameHasOnly2D() || TwinSnakes::IsTitleScreen());
++            (g_vertex_manager->FrameUsesNativeAspect() || TwinSnakes::IsTitleScreen());
+       }
+       else
+       {
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -113,6 +113,40 @@
+          std::abs(bounds->bottom - 133.25f) < tolerance;
+ }
+
++bool IsTwinSnakesFullscreenMovie(VertexShaderManager& shader,
++                                const PortableVertexDeclaration& format, const u8* end, u32 count,
++                                BitSet32 used_textures)
++{
++  // The prerecorded player composes three I8 YUV planes in two full-width passes.
++  if (count != 4 || (bpmem.blendmode.hex != 0x00f10d && bpmem.blendmode.hex != 0x00f12d) ||
++      bpmem.zmode.hex != 0x000017 || bpmem.scissorTL.hex != 0x156156 ||
++      bpmem.scissorBR.hex != 0x355315 || bpmem.genMode.numtexgens != 3 ||
++      bpmem.genMode.numtevstages != 2 || used_textures.Count() != 3 || !used_textures[0] ||
++      !used_textures[1] || !used_textures[2])
++    return false;
++
++  const auto& luma = bpmem.tex.GetUnit(0).texImage0;
++  const auto& chroma_u = bpmem.tex.GetUnit(1).texImage0;
++  const auto& chroma_v = bpmem.tex.GetUnit(2).texImage0;
++  const u32 width = luma.width.Value() + 1;
++  const u32 height = luma.height.Value() + 1;
++  const bool archive_size = (width == 480 && height == 272) ||
++                            (width == 512 && height == 320) || (width == 320 && height == 240);
++  const auto is_chroma_plane = [width, height](const auto& plane) {
++    return plane.format == TextureFormat::I8 && plane.width.Value() + 1 == width / 2 &&
++           plane.height.Value() + 1 == height / 2;
++  };
++  if (!archive_size || luma.format != TextureFormat::I8 || !is_chroma_plane(chroma_u) ||
++      !is_chroma_plane(chroma_v))
++    return false;
++
++  const auto bounds = GetTwinSnakesDrawBounds(shader, format, end, count);
++  constexpr float tolerance = .125f;
++  return bounds && std::abs(bounds->left) < tolerance && std::abs(bounds->right - 512.f) < tolerance &&
++         bounds->top >= -tolerance && bounds->bottom <= 448.f + tolerance &&
++         bounds->bottom - bounds->top >= 224.f;
++}
++
+ bool IsTwinSnakesCutsceneOverlay(VertexShaderManager& shader,
+                                 const PortableVertexDeclaration& format, const u8* end, u32 count)
+ {
+@@ -811,14 +845,23 @@
+             pipeline_object = custom_pipeline;
+           }
+         }
++        const bool fullscreen_orthographic = g_ActiveConfig.bTwinSnakesPreserve2DAspect &&
++                                             xfmem.projection.type == ProjectionType::Orthographic &&
++                                             xfmem.viewport.wd == 256.f && xfmem.viewport.ht == -224.f;
++        const auto& declaration =
++            VertexLoaderManager::GetCurrentVertexFormat()->GetVertexDeclaration();
++        const u32 vertices = m_index_generator.GetNumVerts();
++        if (fullscreen_orthographic && !m_flush_statistics.has_fullscreen_movie &&
++            IsTwinSnakesFullscreenMovie(vertex_shader_manager, declaration, m_cur_buffer_pointer,
++                                        vertices, used_textures))
++        {
++          m_flush_statistics.has_fullscreen_movie = true;
++        }
++
+         const float overlay_scale = g_ActiveConfig.fAspectRatioHackW;
+         const bool can_adjust_overlay =
+-            g_ActiveConfig.bTwinSnakesPreserve2DAspect && m_flush_statistics.has_world_perspective &&
+-            xfmem.projection.type == ProjectionType::Orthographic &&
+-            xfmem.viewport.wd == 256.f && xfmem.viewport.ht == -224.f &&
+-            overlay_scale > 0.f && overlay_scale < 1.f;
+-        const auto& declaration = VertexLoaderManager::GetCurrentVertexFormat()->GetVertexDeclaration();
+-        const u32 vertices = m_index_generator.GetNumVerts();
++            fullscreen_orthographic && m_flush_statistics.has_world_perspective &&
++            !m_flush_statistics.has_fullscreen_movie && overlay_scale > 0.f && overlay_scale < 1.f;
+         const bool radar_contents =
+             can_adjust_overlay && bpmem.scissorTL.hex == 0x2ce173 && bpmem.scissorBR.hex == 0x3451da;
+         const bool radar_border =
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.h b/Source/Core/VideoCommon/VertexManagerBase.h
+--- a/Source/Core/VideoCommon/VertexManagerBase.h
++++ b/Source/Core/VideoCommon/VertexManagerBase.h
+@@ -86,6 +86,7 @@
+     ProjectionCounts perspective;
+     ProjectionCounts orthographic;
+     bool has_world_perspective = false;
++    bool has_fullscreen_movie = false;
+   };
+
+ public:
+@@ -125,10 +126,11 @@
+   void DoState(PointerWrap& p);
+
+   FlushStatistics ResetFlushAspectRatioCount();
+-  bool FrameHasOnly2D() const
++  bool FrameUsesNativeAspect() const
+   {
+-    return !m_flush_statistics.has_world_perspective &&
+-           m_flush_statistics.orthographic.GetTotalFlushCount() != 0;
++    return m_flush_statistics.has_fullscreen_movie ||
++           (!m_flush_statistics.has_world_perspective &&
++            m_flush_statistics.orthographic.GetTotalFlushCount() != 0);
+   }
+
+   // State setters, called from register update functions.

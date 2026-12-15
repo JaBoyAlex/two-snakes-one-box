@@ -1,0 +1,89 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -12,6 +12,7 @@
+ #include "Common/FileUtil.h"
+ #include "Common/IniFile.h"
+ #include "Common/Config/Config.h"
++#include "Core/Config/ConfigManager.h"
+ #include "Core/HW/GCPadEmu.h"
+ #include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
+ #include "InputCommon/ControllerEmu/ControllerEmu.h"
+@@ -22,6 +23,8 @@
+ {
+ static InputConfig s_config("GCPadNew", _trans("Pad"), "GCPad", "Pad");
+ static bool s_auto_gamepad_enabled = false;
++// Refresh this at profile load on the core thread, before hotplug callbacks use it.
++static bool s_primary_game_profile = false;
+ static Common::EventHook s_auto_gamepad_hook;
+ 
+ void SetAutoGamepadEnabled(bool enabled)
+@@ -29,18 +32,29 @@
+   s_auto_gamepad_enabled = enabled;
+ }
+ 
+-static void UpdateDefaultGamepad()
++static void UpdateDefaultGamepad(bool reloaded)
+ {
+   if (!s_auto_gamepad_enabled)
+     return;
+ 
+-  // A fresh profile can have an empty file before any bindings are saved.
++  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++  if (s_primary_game_profile)
++    return;
++
++  auto* pad = s_config.GetController(0);
+   const std::string config_path = File::GetUserPath(D_CONFIG_IDX) + "GCPadNew.ini";
+   if (File::Exists(config_path) && File::GetSize(config_path) != 0)
+-    return;
+-
+-  auto* pad = s_config.GetController(0);
+-  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++  {
++    Common::IniFile config;
++    if (!config.Load(config_path))
++      return;
++
++    // A saved mapping for a different port leaves port 1 available for automatic assignment.
++    const auto* primary = config.GetSection(pad->GetName());
++    if (primary && !primary->GetValues().empty())
++      return;
++  }
++
+   const auto selected = pad->GetDefaultDevice();
+ 
+   const auto devices = g_controller_interface.GetAllDevices();
+@@ -50,7 +64,7 @@
+            candidate->FindInput("Left X+");
+   });
+   if (device == devices.end()) {
+-    if (selected.source == "SDL" || !pad->IsDefaultDeviceConnected()) {
++    if (reloaded || selected.source == "SDL" || !pad->IsDefaultDeviceConnected()) {
+       pad->SetDefaultDevice(ciface::Core::DeviceQualifier{});
+       pad->LoadDefaults(g_controller_interface);
+       pad->UpdateReferences(g_controller_interface);
+@@ -123,14 +137,20 @@
+   s_config.RegisterHotplugCallback();
+ 
+   if (s_auto_gamepad_enabled)
+-    s_auto_gamepad_hook = g_controller_interface.RegisterDevicesChangedCallback(UpdateDefaultGamepad);
++    s_auto_gamepad_hook =
++        g_controller_interface.RegisterDevicesChangedCallback([] { UpdateDefaultGamepad(false); });
+   LoadConfig();
+ }
+ 
+ void LoadConfig()
+ {
+-  if (!s_config.LoadConfig())
+-    UpdateDefaultGamepad();
++  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++  const bool reloaded = s_config.LoadConfig();
++  const auto& game_config = SConfig::GetInstance();
++  s_primary_game_profile = s_auto_gamepad_enabled && reloaded &&
++                           game_config.GetGameID() != "00000000" &&
++                           game_config.LoadGameIni().Exists("Controls", "PadProfile1");
++  UpdateDefaultGamepad(reloaded);
+ }
+ 
+ void GenerateDynamicInputTextures()

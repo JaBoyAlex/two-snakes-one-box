@@ -6,7 +6,7 @@ A work-in-progress native recompilation project for **Metal Gear Solid: The Twin
 
 <a href="https://recomplauncher.com/game/two-snakes-one-box"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-**Windows release candidate.** RC 1 fixes Easy Setup in deep RecompLauncher folders. The tested package passed fresh setup, desktop Play, Big Picture fullscreen, managed update, and cache repair with saves and settings preserved. [v0.1.0-rc.1 on GitHub](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-rc.1) · [Validation details](https://github.com/JaBoyAlex/two-snakes-one-box/blob/ccb50cd0f15cde6fcd7c8d0935064b85b089a56f/docs/STATUS.md#easy-setup-from-a-deep-recomplauncher-library)
+**[Windows v0.1.0 stable](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0)** includes automatic graphics fallback, controller remapping and optional Discord Rich Presence. Start with 1x internal resolution and separate CPU and video threads for original game timing. [Test results and limitations](docs/STATUS.md#windows-v010-release-decision)
 
 The GitHub repository dates to November 23, 2026. The same day, the project [documented Windows gameplay](https://github.com/JaBoyAlex/two-snakes-one-box/blob/de536bf88ef011991535e214ee790a4ab5424762/docs/STATUS.md). The [gminustwo/mgs-snakes repository](https://github.com/gminustwo/mgs-snakes) was created five days later.
 
@@ -14,12 +14,12 @@ The GitHub repository dates to November 23, 2026. The same day, the project [doc
 
 You’ll need both **USA revision 0** discs matching `supported-builds.json`. The project distributes its source and runtime tooling. Setup builds the game from your discs locally.
 
-1. Install from the [RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box) or extract the Windows x64 ZIP from the [Windows release candidate](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0-rc.1).
+1. Install from the [RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box) or extract the Windows x64 ZIP from the [stable Windows release](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0).
 2. Open **Easy Setup** in RecompLauncher, or run `TwinSnakes.exe` from the extracted folder. Select **Disc 1** and **Disc 2** in order. RVZ, GCZ, ISO and GCM files are accepted.
 3. Wait for setup to validate the discs and compile the game locally.
 4. Press **Play** in RecompLauncher or reopen `TwinSnakes.exe`. Keep the data folder to retain your settings and saves.
 
-RecompLauncher beta 68 defaults to dev.77. If dev.77 is already installed, open the game's **Updates** tab and choose **v0.1.0-rc.1**. For a standalone install, use the RC 1 Windows x64 ZIP linked above.
+If you already have dev.77 or RC 1, check the game's **Updates** tab for **v0.1.0**. If the launcher still shows an older build, the Windows ZIP above is available now. The package retains earlier development labels so its files match the tested build.
 
 To import an existing local build in RecompLauncher beta 68, open Settings and choose **Bring Your Games**, **Pick a Folder**, **Go Through Them**, then **Add Without Updates**.
 
@@ -37,9 +37,11 @@ We are Open to feedback and actively check pull requests! All contributors are w
 
 See [BUILDING.md](docs/BUILDING.md) for the source workflow, [STATUS.md](docs/STATUS.md) for measured results and [ROADMAP.md](docs/ROADMAP.md) for release gates.
 
-Standalone and RecompLauncher launches use the same controller setup. The Windows runtime automatically maps the first recognized SDL gamepad to port 1, uses a saved GameCube controller profile if one exists, and falls back to the keyboard when no gamepad is available. Physical XInput buttons and automatic reassignment after reconnect have been verified on Windows. Other controller types still need hardware testing.
+Standalone and RecompLauncher launches use the same controller setup. Windows v0.1.0 automatically maps the first recognized SDL gamepad to port 1 when that port has no saved mapping. The keyboard is the fallback when no gamepad is available. Custom bindings are read from `user/Config/GCPadNew.ini` in the game's data folder. Physical XInput buttons and automatic reassignment after reconnect have been verified on Windows. Other controller types still need hardware testing.
 
-On Windows dev.34 and later, press **F2** or choose **File → Controller Port 1 / 4** to move the current mapping between ports during play. The shortcut needs a standard emulated GameCube controller on port 1 and an available port 4. Each new session starts with the configured port assignments.
+On Windows, open **File → Controls** while playing or press **F3**, including in fullscreen. Choose a device and layout, select a GameCube input, then assign an input from the list or use **Detect input**. **Save** applies the new bindings immediately. The standalone **TwinSnakes.exe --settings** command opens the same remapper without booting the game. [Controller presets, mods, widescreen and Discord setup](docs/BUILDING.md#player-settings)
+
+Psycho Mantis reads your inputs from controller port 1 to dodge your attacks. When he starts dodging, press **F2** to move your controller to virtual port 4. You can also press both stick buttons together (**L3 + R3**) on a compatible gamepad. Use the same shortcut again after the fight to switch back. On Windows, **File → Controller Port 1 / 4** also works. The shortcut needs a standard emulated GameCube controller on port 1 and an available port 4. Each new session starts with the configured port assignments.
 
 Windows x64 is the first target. Linux and macOS packaging will follow verified builds on those platforms.
 
@@ -47,9 +49,17 @@ Windows x64 is the first target. Linux and macOS packaging will follow verified 
 
 In RecompLauncher, open **Game Settings → Video → Monitor** to choose where the game opens. **Default display** uses the Windows primary display. Your selection applies on the next launch. [Display settings guide](docs/BUILDING.md)
 
-Fresh game profiles on Windows default to **Separate threads** for CPU and video. This improved Ocelot's pacing and increased CPU usage. Existing profiles keep their saved setting. To choose **Shared thread**, open **Game Settings → Show Advanced Options → CPU and video threading** and restart the game. [Threading measurements](docs/PERFORMANCE.md#november-30-stability-replays)
+Fresh game profiles on Windows default to **Separate threads** for CPU and video. Use this setting if the game runs in slow motion on **Shared thread**. Shared can use less CPU in sections that still hold original game speed. Existing profiles keep their saved setting. To compare both, open **Game Settings → Show Advanced Options → CPU and video threading**, restart the game, and replay the same section. [Threading measurements](docs/PERFORMANCE.md#dev285-threading-on-direct3d-11-and-opengl)
 
 The development build offers higher internal render scales and borderless fullscreen at the monitor's desktop resolution. The display tests still need broader monitor, DPI, HUD and effects coverage. Uncapped rendering follows baseline stability and must preserve movement speed, animation, physics, audio and cutscene timing. NVIDIA Reflex, DLSS and DLAA follow the renderer work. [Performance measurements and tool comparisons](docs/PERFORMANCE.md)
+
+### Reporting a slowdown
+
+Include the build version, CPU, GPU and graphics driver, graphics backend, internal resolution, and the disc and scene where the slowdown starts. In windowed mode, the title bar shows render FPS and game speed. Report both and mention whether audio stutters.
+
+For a shareable summary, enable **Game Settings → Show Advanced Options → Save a performance report**, replay the slow section, then quit while that section is still recent. The launcher writes `logs/performance-report.json` inside the game's data folder. It includes up to about one minute of game speed and frame counts, the requested graphics settings, the active graphics backend and internal resolution when available, and basic CPU and OS information. It also records explicitly configured CPU and video threading, GPU synchronization, and experimental CPU-saving settings. It samples every half second and tracks pauses separately for game time, new framebuffer submissions, and presentation callbacks. The `render_counter` field identifies the older frame counter when the runtime lacks the new framebuffer count. On Windows it includes the game's average CPU use in logical cores and CPU time per second of game progress, plus installed GPU models and driver versions when available. For fullscreen issues, the report includes the requested display mode and available monitor, window, DPI and Vulkan swapchain measurements. Include the scene alongside the report. If your PC has multiple GPUs, mention which one ran the game if you know.
+
+If you can replay the same scene, use **Game Settings → Video → Internal resolution** to compare your current scale with **1×** on the same backend. Then compare Vulkan and Direct3D 11 at **1×** if both run on your PC. Restart after changing the backend and report which combinations you tested. Keep disc files, saves and raw logs local. [Report a slowdown](https://github.com/JaBoyAlex/two-snakes-one-box/issues)
 
 ## Files and saves
 

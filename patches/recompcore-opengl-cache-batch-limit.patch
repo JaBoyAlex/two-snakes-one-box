@@ -1,0 +1,32 @@
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Hooks.cpp
+@@ -415,6 +415,11 @@
+                                   (next_line >= native_end ? lines_in_mapping : 0);
+   u32 extra = std::min({cpu.ctr - 1, static_cast<u32>(remaining / LOOP_CYCLES), lines_in_mapping,
+                         lines_to_native});
++  // The first invalidation already ran. Limit asynchronous OpenGL to eight lines per batch.
++  static const bool async_opengl = Config::Get(Config::MAIN_GFX_BACKEND) == "OGL" &&
++                                   !Config::Get(Config::MAIN_SYNC_GPU);
++  if (async_opengl)
++    extra = std::min(extra, 7u);
+   u32 physical = next_line;
+   bool wi = false;
+   if (!extra || !PowerPC::TranslateBatAddress(m_mmu.GetIBATTable(), &physical, &wi))
+@@ -515,14 +520,8 @@
+       if (raw == DCBI_R3 && cia == TWIN_SNAKES_CACHE_INVALIDATE_PC)
+       {
+         // Game Settings are loaded before the runner starts the CPU.
+-        static const bool batch_cache = [] {
+-          if (!Config::Get(TWIN_SNAKES_CACHE_BATCHING) || std::getenv("STATICRECOMP_TRACE_FILE"))
+-            return false;
+-          // Tower A loses frame pacing when batching with ordinary OpenGL FIFO scheduling.
+-          // Preserve the user's sync preference and only batch with the verified combination.
+-          return Config::Get(Config::MAIN_GFX_BACKEND) != "OGL" ||
+-                 Config::Get(Config::MAIN_SYNC_GPU);
+-        }();
++        static const bool batch_cache =
++            Config::Get(TWIN_SNAKES_CACHE_BATCHING) && !std::getenv("STATICRECOMP_TRACE_FILE");
+         if (batch_cache)
+           core->BatchTwinSnakesCacheInvalidates(*cpu, cia, ea);
+       }

@@ -1,0 +1,29 @@
+diff --git a/Source/Core/VideoCommon/ShaderCache.cpp b/Source/Core/VideoCommon/ShaderCache.cpp
+--- a/Source/Core/VideoCommon/ShaderCache.cpp
++++ b/Source/Core/VideoCommon/ShaderCache.cpp
+@@ -11,6 +11,7 @@
+ #include "Common/Assert.h"
+ #include "Common/FileUtil.h"
+ #include "Common/MsgHandler.h"
++#include "Common/StringUtil.h"
+ #include "Core/Config/ConfigManager.h"
+ 
+ #include "VideoCommon/AbstractGfx.h"
+@@ -283,6 +284,17 @@
+   };
+ 
+   std::string filename = GetDiskShaderCacheFileName(api_type, type, include_gameid, true);
++#ifdef _WIN32
++  // Only the generic shaders can be supplied by the package. The cache filename
++  // already encodes the shader model and the active renderer configuration.
++  if (api_type == APIType::D3D && !include_gameid && !File::Exists(filename))
++  {
++    const std::string seed = fmt::format("{}/d3d-shader-seed/{}", File::GetExeDirectory(),
++                                         PathToString(StringToPath(filename).filename()));
++    if (File::IsFile(seed))
++      File::Copy(seed, filename);
++  }
++#endif
+   CacheReader reader(cache);
+   u32 count = cache.disk_cache.OpenAndRead(filename, reader);
+   INFO_LOG_FMT(VIDEO, "Loaded {} cached shaders from {}", count, filename);

@@ -1,0 +1,269 @@
+diff --git a/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp b/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
+index 7d809bb04a149ef8e491992f643ef134ac590eca..b60d0905063316eb4c0f9e46884d9b3a0e935585 100644
+--- a/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
++++ b/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "Core/HW/SI/SI_DeviceGCController.h"
++#include "frame_latency_trace.h"
+ 
+ #include <cstring>
+ 
+@@ -158,6 +159,19 @@ GCPadStatus CSIDevice_GCController::GetPadStatus()
+   if (!NetPlay::IsNetPlayRunning())
+   {
+     const int input = m_system.GetSerialInterface().GetControllerInputIndex(m_device_number);
++    const bool trace = input == 0 && FrameLatency::Enabled() && !m_system.IsDualCoreMode();
++    const auto started_us = trace ? FrameLatency::NowUs() : 0;
+     pad_status = Pad::GetStatus(input);
++    if (trace)
++    {
++      constexpr u16 digital = PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_UP | PAD_BUTTON_DOWN |
++                              PAD_TRIGGER_Z | PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_A |
++                              PAD_BUTTON_B | PAD_BUTTON_X | PAD_BUTTON_Y | PAD_BUTTON_START;
++      std::optional<FrameLatency::PadState> pad;
++      if (pad_status.isConnected)
++        pad = FrameLatency::PadState{static_cast<u16>(pad_status.button & digital), pad_status.stickX,
++                                     pad_status.stickY};
++      FrameLatency::RecordPoll(m_system.GetCoreTiming().GetTicks(), started_us, FrameLatency::NowUs(), pad);
++    }
+   }
+ 
+diff --git a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+index 0b36eac191dcd417e7ca3b2d970f58885f5d6e63..1f1fa7d9ddfc8b31de5cd62f66c5c16c54ab5485 100644
+--- a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
++++ b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/CommandBufferManager.h"
++#include "reflex_vulkan_trace.h"
+ 
+ #include <array>
+ #include <charconv>
+@@ -386,6 +387,9 @@ void CommandBufferManager::SubmitCommandBuffer(bool submit_on_worker_thread,
+     }
+   }
+ 
++  if (advance_to_next_frame)
++    FrameLatency::SetPending(resources.fence_counter);
++
+   // Submitting off-thread?
+   if (m_use_threaded_submission && submit_on_worker_thread && !wait_for_completion)
+   {
+@@ -486,8 +490,20 @@ void CommandBufferManager::SubmitCommandBuffer(u32 command_buffer_index,
+     submit_info.pSignalSemaphores = &m_present_semaphores[present_image_index];
+   }
+ 
+-  VkResult res =
+-      vkQueueSubmit(g_vulkan_context->GetGraphicsQueue(), 1, &submit_info, resources.fence);
++  const auto trace = FrameLatency::TakePending(resources.fence_counter);
++  const auto begin = trace.id ? FrameLatency::NowUs() : 0;
++  const auto marker_id = ReflexTrace::CanMark(present_swap_chain) ? trace.id : 0;
++  VkLatencySubmissionPresentIdNV attribution{VK_STRUCTURE_TYPE_LATENCY_SUBMISSION_PRESENT_ID_NV,
++                                               submit_info.pNext, marker_id};
++  if (ReflexTrace::DriverEnabled())
++    submit_info.pNext = &attribution;
++  ReflexTrace::SetMarker(present_swap_chain, marker_id, VK_LATENCY_MARKER_RENDERSUBMIT_START_NV);
++  const VkResult res = vkQueueSubmit(g_vulkan_context->GetGraphicsQueue(), 1, &submit_info, resources.fence);
++  ReflexTrace::SetMarker(present_swap_chain, marker_id, VK_LATENCY_MARKER_RENDERSUBMIT_END_NV);
++  const auto submit_end = trace.id ? FrameLatency::NowUs() : 0;
++  FrameLatency::Counter present_begin = 0;
++  FrameLatency::Counter present_end = 0;
++  VkResult present_result = VK_NOT_READY;
+   if (res != VK_SUCCESS)
+   {
+     LOG_VULKAN_ERROR(res, "vkQueueSubmit failed: ");
+@@ -522,7 +538,12 @@ void CommandBufferManager::SubmitCommandBuffer(u32 command_buffer_index,
+       std::this_thread::sleep_until(m_last_paced_present + m_present_gap);
+     const auto queued = pace ? std::chrono::steady_clock::now() :
+                                std::chrono::steady_clock::time_point{};
++    present_begin = trace.id ? FrameLatency::NowUs() : 0;
++    ReflexTrace::SetMarker(present_swap_chain, marker_id, VK_LATENCY_MARKER_PRESENT_START_NV);
+     m_last_present_result = vkQueuePresentKHR(g_vulkan_context->GetPresentQueue(), &present_info);
++    ReflexTrace::SetMarker(present_swap_chain, marker_id, VK_LATENCY_MARKER_PRESENT_END_NV);
++    present_end = trace.id ? FrameLatency::NowUs() : 0;
++    present_result = m_last_present_result;
+     if (pace && (m_last_present_result == VK_SUCCESS || m_last_present_result == VK_SUBOPTIMAL_KHR))
+       m_last_paced_present = queued;
+     if (m_last_present_result != VK_SUCCESS)
+@@ -545,6 +566,9 @@ void CommandBufferManager::SubmitCommandBuffer(u32 command_buffer_index,
+ #endif
+     }
+   }
++  if (trace.id)
++    ReflexTrace::Write(trace, begin, submit_end, res, present_begin, present_end, present_result,
++                       present_swap_chain);
+ }
+ 
+ void CommandBufferManager::BeginCommandBuffer()
+diff --git a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKSwapChain.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/VKSwapChain.h"
++#include "reflex_vulkan_trace.h"
+ 
+ #include <algorithm>
+ #include <cstdio>
+@@ -395,6 +396,7 @@
+     SetFullscreenState(false);
+ 
+   VkSwapchainKHR old_swap_chain = m_swap_chain;
++  ReflexTrace::FinishSwapchain(old_swap_chain);
+   m_swap_chain = VK_NULL_HANDLE;
+   m_current_fullscreen_state = false;
+ 
+@@ -432,10 +434,19 @@
+   const VkDevice device = g_vulkan_context->GetDevice();
+   const auto create_swap_chain = [&] {
+     VkSwapchainKHR new_swap_chain = VK_NULL_HANDLE;
++    const auto* extensions = swap_chain_info.pNext;
++    VkSwapchainLatencyCreateInfoNV latency{VK_STRUCTURE_TYPE_SWAPCHAIN_LATENCY_CREATE_INFO_NV,
++                                           extensions, VK_TRUE};
++    if (ReflexTrace::DriverEnabled())
++      swap_chain_info.pNext = &latency;
+     const VkResult result = vkCreateSwapchainKHR(device, &swap_chain_info, nullptr, &new_swap_chain);
++    swap_chain_info.pNext = extensions;
+ 
+     if (result == VK_SUCCESS)
++    {
+       m_swap_chain = new_swap_chain;
++      ReflexTrace::ConfigureSwapchain(m_swap_chain);
++    }
+     return result;
+   };
+ 
+@@ -596,6 +607,7 @@
+   if (m_current_fullscreen_state)
+     SetFullscreenState(false);
+ 
++  ReflexTrace::FinishSwapchain(m_swap_chain);
+   vkDestroySwapchainKHR(g_vulkan_context->GetDevice(), m_swap_chain, nullptr);
+   m_swap_chain = VK_NULL_HANDLE;
+   m_current_fullscreen_state = false;
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+index 980843d41381012645e99d6119186fe3491f883a..dd1a64fd76228ee97d00ff0ec7920d149831a30d 100644
+--- a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+@@ -6,6 +6,7 @@
+ #include <cstdlib>
+ #include "FsrProbeConfig.h"
+ #include "dlss_probe_runtime.h"
++#include "reflex_vulkan_trace.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -691,6 +692,9 @@ bool VulkanContext::SelectDeviceExtensions(bool enable_surface)
+   }
+ 
+   DlssProbe::SelectDevice(m_instance, m_physical_device, available_extension_list, m_device_extensions);
++  if (enable_surface)
++    ReflexTrace::SelectDevice(m_instance, m_physical_device, m_device_info.apiVersion,
++                               available_extension_list, m_device_extensions);
+   return true;
+ }
+ 
+@@ -850,6 +854,15 @@ bool VulkanContext::CreateDevice(VkSurfaceKHR surface, bool enable_validation_la
+                  device_features.shaderStorageImageReadWithoutFormat, device_features.shaderStorageImageWriteWithoutFormat);
+   }
+ 
++  const bool reflex = Common::Contains(m_device_extensions, VK_NV_LOW_LATENCY_2_EXTENSION_NAME);
++  VkPhysicalDevicePresentIdFeaturesKHR present_id{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR};
++  if (reflex)
++  {
++    present_id.presentId = VK_TRUE;
++    present_id.pNext = const_cast<void*>(device_info.pNext);
++    device_info.pNext = &present_id;
++  }
++
+   // Enable debug layer on debug builds
+   if (enable_validation_layer)
+   {
+@@ -868,6 +881,8 @@ bool VulkanContext::CreateDevice(VkSurfaceKHR surface, bool enable_validation_la
+   if (!LoadVulkanDeviceFunctions(m_device))
+     return false;
+ 
++  ReflexTrace::SetupDevice(m_device, reflex);
++
+   // Grab the graphics and present queues.
+   vkGetDeviceQueue(m_device, m_graphics_queue_family_index, 0, &m_graphics_queue);
+   if (surface)
+diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+index 8c22b5ec425dcb14b0467e784144414dd513def0..6a16e1dba299bf970127074840e3fb1856678ae6 100644
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "VideoCommon/Present.h"
+ #include "DisplayCopy.h"
++#include "frame_latency_trace.h"
+ #include "VideoCommon/AbstractFramebuffer.h"
+ #include <stdexcept>
+ 
+@@ -951,6 +952,7 @@ void Presenter::Present(PresentInfo* present_info)
+         present_info->reason != PresentInfo::PresentReason::VideoInterfaceDuplicate)
+     {
+       g_vertex_manager->Flush();
++      const FrameLatency::PresentScope trace(present_info->has_new_xfb ? m_last_xfb_id : 0);
+       g_gfx->PresentBackbuffer();
+     }
+     return;
+@@ -1029,6 +1031,9 @@ void Presenter::Present(PresentInfo* present_info)
+       present_info->present_time_accuracy = PresentInfo::PresentTimeAccuracy::PresentInProgress;
+     }
+ 
++    const FrameLatency::PresentScope trace(
++        g_backend_info.api_type == APIType::Vulkan && backbuffer_bound && present_info &&
++        present_info->has_new_xfb ? m_last_xfb_id : 0);
+     g_gfx->PresentBackbuffer();
+   }
+ 
+diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoCommon/TemporalCapture.inc
+index ab921c76bb11fb6f9447ae7e1802b2186431bc8e..18899cfbc6de978db4b1f48f1e76ea9bb281e855 100644
+--- a/Source/Core/VideoCommon/TemporalCapture.inc
++++ b/Source/Core/VideoCommon/TemporalCapture.inc
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ 
++#include "frame_latency_trace.h"
++
+ #include "GpuHud.h"
+ #include "Episode.h"
+ #include <atomic>
+@@ -237,6 +239,7 @@ void InvalidateAuxiliaryScene(const char* reason)
+ 
+ void NotifyStateLoad()
+ {
++  FrameLatency::ResetGuest();
+   Episode::admission.generation.fetch_add(1, std::memory_order_release);
+ }
+ 
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+index 596750940a4cc563afd76d381506b23fd85dd69a..5dc0f110445ba4e603a83b05f22f67e5e055ea5c 100644
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -2,6 +2,8 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/TextureCacheBase.h"
++#include "frame_latency_trace.h"
++#include "Core/CoreTiming.h"
+ #include "DisplayCopy.h"
+ 
+ #include <cstdio>
+@@ -2539,6 +2541,11 @@ void TextureCacheBase::CopyRenderTargetToTexture(
+   {
+     const u64 hash = entry->CalculateHash();
+     entry->SetHashes(hash, hash);
++    if (is_xfb_copy && FrameLatency::Enabled() && g_backend_info.api_type == APIType::Vulkan)
++    {
++      if (!system.IsDualCoreMode())
++        FrameLatency::RecordOriginal(entry->id, system.GetCoreTiming().GetTicks());
++    }
+     m_textures_by_address.emplace(dstAddr, std::move(entry));
+   }
+ }

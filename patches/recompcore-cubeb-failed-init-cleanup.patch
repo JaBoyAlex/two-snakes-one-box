@@ -1,0 +1,24 @@
+diff --git a/Source/Core/AudioCommon/CubebUtils.cpp b/Source/Core/AudioCommon/CubebUtils.cpp
+--- a/Source/Core/AudioCommon/CubebUtils.cpp
++++ b/Source/Core/AudioCommon/CubebUtils.cpp
+@@ -62,7 +62,9 @@ std::shared_ptr<cubeb> GetContext()
+   if (shared)
+     return shared;
+ 
+-  if (cubeb_set_log_callback(CUBEB_LOG_NORMAL, LogCallback) != CUBEB_OK)
++  const bool installed_log_callback =
++      cubeb_set_log_callback(CUBEB_LOG_NORMAL, LogCallback) == CUBEB_OK;
++  if (!installed_log_callback)
+   {
+     ERROR_LOG_FMT(AUDIO, "Error setting cubeb log callback");
+   }
+@@ -71,6 +73,9 @@ std::shared_ptr<cubeb> GetContext()
+   if (cubeb_init(&ctx, "Dolphin Emulator", nullptr) != CUBEB_OK)
+   {
+     ERROR_LOG_FMT(AUDIO, "Error initializing cubeb library");
++    // No context exists to disable the callback and join its logging thread.
++    if (installed_log_callback)
++      cubeb_set_log_callback(CUBEB_LOG_DISABLED, nullptr);
+     return nullptr;
+   }
+   INFO_LOG_FMT(AUDIO, "Cubeb initialized using {} backend", cubeb_get_backend_id(ctx));

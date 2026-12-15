@@ -1,0 +1,118 @@
+diff --git a/Source/Core/VideoCommon/AbstractStagingTexture.cpp b/Source/Core/VideoCommon/AbstractStagingTexture.cpp
+--- a/Source/Core/VideoCommon/AbstractStagingTexture.cpp
++++ b/Source/Core/VideoCommon/AbstractStagingTexture.cpp
+@@ -31,12 +31,12 @@
+   CopyToTexture(src_rect, dst, dst_rect, dst_layer, dst_level);
+ }
+ 
+-void AbstractStagingTexture::ReadTexels(const MathUtil::Rectangle<int>& rect, void* out_ptr,
+-                                        u32 out_stride)
++bool AbstractStagingTexture::ReadTexels(const MathUtil::Rectangle<int>& rect, void* out_ptr,
++                                       u32 out_stride)
+ {
+   ASSERT(m_type != StagingTextureType::Upload);
+-  if (!PrepareForAccess())
+-    return;
++  if (!out_ptr || !PrepareForAccess())
++    return false;
+ 
+   ASSERT(rect.left >= 0 && static_cast<u32>(rect.right) <= m_config.width && rect.top >= 0 &&
+          static_cast<u32>(rect.bottom) <= m_config.height);
+@@ -51,7 +51,7 @@
+       m_map_stride == out_stride)
+   {
+     std::memcpy(out_ptr, current_ptr, m_map_stride * rect.GetHeight());
+-    return;
++    return true;
+   }
+ 
+   size_t copy_size = std::min(static_cast<size_t>(rect.GetWidth() * m_texel_size), m_map_stride);
+@@ -63,6 +63,7 @@
+     current_ptr += m_map_stride;
+     dst_ptr += out_stride;
+   }
++  return true;
+ }
+ 
+ void AbstractStagingTexture::ReadTexel(u32 x, u32 y, void* out_ptr)
+diff --git a/Source/Core/VideoCommon/AbstractStagingTexture.h b/Source/Core/VideoCommon/AbstractStagingTexture.h
+--- a/Source/Core/VideoCommon/AbstractStagingTexture.h
++++ b/Source/Core/VideoCommon/AbstractStagingTexture.h
+@@ -70,7 +70,8 @@
+   // Reads the specified rectangle from the staging texture to out_ptr, with the specified stride
+   // (length in bytes of each row). CopyFromTexture must be called first. The contents of any
+   // texels outside of the rectangle used for CopyFromTexture is undefined.
+-  void ReadTexels(const MathUtil::Rectangle<int>& rect, void* out_ptr, u32 out_stride);
++  // Returns whether the pixels were copied to the destination.
++  bool ReadTexels(const MathUtil::Rectangle<int>& rect, void* out_ptr, u32 out_stride);
+   void ReadTexel(u32 x, u32 y, void* out_ptr);
+ 
+   // Copies the texels from in_ptr to the staging texture, which can be read by the GPU, with the
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -2453,8 +2453,10 @@
+       if (!copy_to_vram || !g_ActiveConfig.bDeferEFBCopies)
+       {
+         // Immediately flush it.
+-        WriteEFBCopyToRAM(dst, bytes_per_row / sizeof(u32), num_blocks_y, dstStride,
+-                          std::move(staging_texture));
++        copy_to_ram = WriteEFBCopyToRAM(dst, bytes_per_row / sizeof(u32), num_blocks_y, dstStride,
++                                       std::move(staging_texture));
++        if (!copy_to_ram && !copy_to_vram)
++          return;
+       }
+       else
+       {
+@@ -2588,12 +2590,20 @@
+   }
+ }
+ 
+-void TextureCacheBase::WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,
+-                                         std::unique_ptr<AbstractStagingTexture> staging_texture)
+-{
+-  MathUtil::Rectangle<int> copy_rect(0, 0, static_cast<int>(width), static_cast<int>(height));
+-  staging_texture->ReadTexels(copy_rect, dst_ptr, stride);
++bool TextureCacheBase::WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,
++                                        std::unique_ptr<AbstractStagingTexture> staging_texture)
++{
++  const MathUtil::Rectangle<int> copy_rect(0, 0, static_cast<int>(width), static_cast<int>(height));
++  // The staging texture still holds the copy if its first map fails.
++  if (!dst_ptr || (!staging_texture->ReadTexels(copy_rect, dst_ptr, stride) &&
++                   !staging_texture->ReadTexels(copy_rect, dst_ptr, stride)))
++  {
++    WARN_LOG_FMT(VIDEO, "Failed to read framebuffer copy into guest memory");
++    return false;
++  }
++
+   ReleaseEFBCopyStagingTexture(std::move(staging_texture));
++  return true;
+ }
+ 
+ void TextureCacheBase::FlushEFBCopy(TCacheEntry* entry)
+@@ -2604,8 +2614,11 @@
+   auto& system = Core::System::GetInstance();
+   auto& memory = system.GetMemory();
+   u8* const dst = memory.GetPointerForRange(entry->addr, covered_range);
+-  WriteEFBCopyToRAM(dst, entry->pending_efb_copy_width, entry->pending_efb_copy_height,
+-                    entry->memory_stride, std::move(entry->pending_efb_copy));
++  if (!WriteEFBCopyToRAM(dst, entry->pending_efb_copy_width, entry->pending_efb_copy_height,
++                         entry->memory_stride, std::move(entry->pending_efb_copy)))
++  {
++    return;
++  }
+ 
+   // If the EFB copy was invalidated (e.g. the bloom case mentioned in InvalidateTexture), we don't
+   // need to do anything more. The entry will be automatically deleted by smart pointers
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.h b/Source/Core/VideoCommon/TextureCacheBase.h
+--- a/Source/Core/VideoCommon/TextureCacheBase.h
++++ b/Source/Core/VideoCommon/TextureCacheBase.h
+@@ -395,7 +395,7 @@
+   GetVRAMCopyFilterCoefficients(const CopyFilterCoefficients::Values& coefficients);
+ 
+   // Flushes a pending EFB copy to RAM from the host to the guest RAM.
+-  void WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,
++  bool WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,
+                          std::unique_ptr<AbstractStagingTexture> staging_texture);
+   void FlushEFBCopy(TCacheEntry* entry);
+ 

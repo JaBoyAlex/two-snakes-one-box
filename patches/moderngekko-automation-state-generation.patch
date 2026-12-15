@@ -1,0 +1,126 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -178,16 +178,42 @@
+ 
+ namespace moderngekko {
+ namespace {
+-struct RuntimeAutomationClock
+-{
++class RuntimeAutomationClock
++{
++public:
++  struct Sample
++  {
++    std::uint64_t guest_ticks = 0;
++    std::uint32_t throttle_clock_hz = 0;
++    std::uint64_t state_load_generation = 0;
++  };
++
++  // Called on the CPU thread at a VI field boundary or after an automation load.
+   void Update(const CoreTiming::CoreTimingManager& timing)
+   {
+-    guest_ticks.store(timing.GetTicks(), std::memory_order_relaxed);
+-    throttle_clock_hz.store(timing.GetThrottleClock(), std::memory_order_relaxed);
+-  }
+-
+-  std::atomic<std::uint64_t> guest_ticks{0};
+-  std::atomic<std::uint32_t> throttle_clock_hz{0};
++    const auto generation = State::GetLoadGeneration();
++    if (generation % 2 != 0)
++      return;
++
++    std::lock_guard lock(m_mutex);
++    m_sample = {timing.GetTicks(), timing.GetThrottleClock(), generation};
++  }
++
++  Sample Read()
++  {
++    std::lock_guard lock(m_mutex);
++    return m_sample;
++  }
++
++  void Reset()
++  {
++    std::lock_guard lock(m_mutex);
++    m_sample = {0, 0, State::GetLoadGeneration()};
++  }
++
++private:
++  std::mutex m_mutex;
++  Sample m_sample;
+ };
+ 
+ struct RuntimeAutomationState
+@@ -534,12 +560,18 @@
+     status.vps = perf.GetVPS();
+     status.speed = perf.GetSpeed();
+   }
++  const auto clock = impl.automation_state.clock->Read();
+   status.frame_count =
+       impl.automation_state.frame_count.load(std::memory_order_relaxed);
+   status.present_count =
+       impl.automation_state.present_count.load(std::memory_order_relaxed);
+-  status.guest_ticks = impl.automation_state.clock->guest_ticks.load(std::memory_order_relaxed);
+-  status.throttle_clock_hz = impl.automation_state.clock->throttle_clock_hz.load(std::memory_order_relaxed);
++  const auto generation = State::GetLoadGeneration();
++  if (generation % 2 != 0 || clock.state_load_generation != generation)
++    return;
++
++  status.guest_ticks = clock.guest_ticks;
++  status.throttle_clock_hz = clock.throttle_clock_hz;
++  status.state_load_generation = generation;
+   {
+     std::lock_guard lock(impl.automation_state.mutex);
+     status.active_graphics_backend = impl.automation_state.active_graphics_backend;
+@@ -608,8 +640,7 @@
+   const bool status_only = impl.config.automation.status_only;
+   EnsureAutomationDirectories(root, status_only);
+   const auto clock = impl.automation_state.clock;
+-  clock->guest_ticks.store(0, std::memory_order_relaxed);
+-  clock->throttle_clock_hz.store(0, std::memory_order_relaxed);
++  clock->Reset();
+   const auto timing_hook = GetVideoEvents().vi_end_field_event.Register([clock] {
+     clock->Update(Core::System::GetInstance().GetCoreTiming());
+   });
+diff --git a/tools/automation_protocol.hpp b/tools/automation_protocol.hpp
+--- a/tools/automation_protocol.hpp
++++ b/tools/automation_protocol.hpp
+@@ -66,6 +66,7 @@
+   std::uint64_t present_count = 0;
+   std::uint64_t guest_ticks = 0;
+   std::uint32_t throttle_clock_hz = 0;
++  std::uint64_t state_load_generation = 0;
+   std::string active_graphics_backend;
+   std::uint32_t efb_width = 0;
+   std::uint32_t efb_height = 0;
+diff --git a/tools/automation_protocol.cpp b/tools/automation_protocol.cpp
+--- a/tools/automation_protocol.cpp
++++ b/tools/automation_protocol.cpp
+@@ -600,6 +600,7 @@
+   output << "present_count=" << status.present_count << '\n';
+   output << "guest_ticks=" << status.guest_ticks << '\n';
+   output << "throttle_clock_hz=" << status.throttle_clock_hz << '\n';
++  output << "state_load_generation=" << status.state_load_generation << '\n';
+   output << "active_graphics_backend=" << status.active_graphics_backend << '\n';
+   output << "efb_width=" << status.efb_width << '\n';
+   output << "efb_height=" << status.efb_height << '\n';
+diff --git a/tests/automation_protocol_test.cpp b/tests/automation_protocol_test.cpp
+--- a/tests/automation_protocol_test.cpp
++++ b/tests/automation_protocol_test.cpp
+@@ -76,6 +76,7 @@
+   status.present_count = 121;
+   status.guest_ticks = 5000000000ull;
+   status.throttle_clock_hz = 486000000;
++  status.state_load_generation = 2;
+   status.navigation_mode = 2;
+   status.navigation_valid = true;
+   status.navigation_room_id = 3;
+@@ -95,6 +96,7 @@
+       !formatted.contains("present_count=121\n") ||
+       !formatted.contains("guest_ticks=5000000000\n") ||
+       !formatted.contains("throttle_clock_hz=486000000\n") ||
++      !formatted.contains("state_load_generation=2\n") ||
+       !formatted.contains("navigation_mode=2\n") ||
+       !formatted.contains("navigation_valid=1\n") ||
+       !formatted.contains("navigation_room_id=3\n") ||

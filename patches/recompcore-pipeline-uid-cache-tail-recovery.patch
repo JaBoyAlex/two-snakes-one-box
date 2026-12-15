@@ -1,0 +1,55 @@
+diff --git a/Source/Core/VideoCommon/ShaderCache.cpp b/Source/Core/VideoCommon/ShaderCache.cpp
+--- a/Source/Core/VideoCommon/ShaderCache.cpp
++++ b/Source/Core/VideoCommon/ShaderCache.cpp
+@@ -808,35 +808,32 @@
+         m_gx_pipeline_uid_cache_file.ReadBytes(&existing_version, sizeof(existing_version)) &&
+         existing_magic == CACHE_FILE_MAGIC && existing_version == GX_PIPELINE_UID_VERSION)
+     {
+-      // Ensure the expected size matches the actual size of the file. If it doesn't, it means
+-      // the cache file may be corrupted, and we should not proceed with loading potentially
+-      // garbage or invalid UIDs.
+       const u64 file_size = m_gx_pipeline_uid_cache_file.GetSize();
+-      const size_t uid_count =
+-          static_cast<size_t>(file_size - CACHE_HEADER_SIZE) / sizeof(SerializedGXPipelineUid);
+-      const size_t expected_size = uid_count * sizeof(SerializedGXPipelineUid) + CACHE_HEADER_SIZE;
+-      uid_file_valid = file_size == expected_size;
+-      if (uid_file_valid)
++      if (file_size >= CACHE_HEADER_SIZE)
+       {
+-        for (size_t i = 0; i < uid_count; i++)
++        const u64 uid_count = (file_size - CACHE_HEADER_SIZE) / sizeof(SerializedGXPipelineUid);
++        const u64 expected_size = CACHE_HEADER_SIZE + uid_count * sizeof(SerializedGXPipelineUid);
++        uid_file_valid = true;
++        for (u64 i = 0; i < uid_count; ++i)
+         {
+           SerializedGXPipelineUid serialized_uid;
+-          if (m_gx_pipeline_uid_cache_file.ReadBytes(&serialized_uid, sizeof(serialized_uid)))
+-          {
+-            // This just adds the pipeline to the map, it is compiled later.
+-            AddSerializedGXPipelineUID(serialized_uid);
+-          }
+-          else
++          if (!m_gx_pipeline_uid_cache_file.ReadBytes(&serialized_uid, sizeof(serialized_uid)))
+           {
+             uid_file_valid = false;
+             break;
+           }
++
++          // This just adds the pipeline to the map, it is compiled later.
++          AddSerializedGXPipelineUID(serialized_uid);
+         }
++
++        // Seek before switching to writing. A partial final record can result from an
++        // interrupted append, so keep the complete prefix and remove only the tail.
++        if (uid_file_valid)
++          uid_file_valid = m_gx_pipeline_uid_cache_file.Seek(expected_size, File::SeekOrigin::Begin);
++        if (uid_file_valid && file_size != expected_size)
++          uid_file_valid = m_gx_pipeline_uid_cache_file.Resize(expected_size);
+       }
+-
+-      // We open the file for reading and writing, so we must seek to the end before writing.
+-      if (uid_file_valid)
+-        uid_file_valid = m_gx_pipeline_uid_cache_file.Seek(expected_size, File::SeekOrigin::Begin);
+     }
+ 
+     // If the file is invalid, close it. We re-open and truncate it below.

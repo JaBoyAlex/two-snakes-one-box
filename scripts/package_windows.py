@@ -7,9 +7,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+ENTRY_POINT_TIMEOUT_SECONDS = 60
 VC_FILES = ['msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll']
 PRIVATE_DIRECTORIES = {'.local', 'recompdata', 'statesaves'}
 PRIVATE_RUNTIME_DIRECTORIES = PRIVATE_DIRECTORIES | {'cache', 'dump', 'generated', 'logs', 'saves', 'user'}
@@ -17,9 +19,18 @@ PRIVATE_SUFFIXES = {
     '.iso', '.gcm', '.rvz', '.gcz', '.dol', '.rel', '.gci', '.raw', '.sav', '.dtm',
     '.log', '.dmp', '.trace', '.profraw', '.profdata',
 }
+EXPERIMENTAL_RUNTIME_FILES = {
+    'moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll', 'tsb-dlss-probe.dll', 'nvngx_dlss.dll',
+}
+LOCAL_FSR_FILES = (
+    'moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll', 'licenses/FidelityFX-SDK-LICENSE.txt',
+)
+LOCAL_DLSS_FILES = ('tsb-dlss-probe.dll', 'nvngx_dlss.dll', 'licenses/NVIDIA-RTX-SDK-LICENSE.txt')
+D3D_GENERIC_SHADER = re.compile(r'D3D-(?:(sm4[01])-)?(uber-vs|uber-ps|gs)-[0-9A-F]{6,8}\.cache')
 
 
-def check_package_tree(root, *, runtime=False):
+def check_package_tree(root, *, runtime=False, local_temporal_files=()):
+    local_runtime_paths = {('runtime/' + name).casefold() for name in local_temporal_files}
     for path in root.rglob('*'):
         relative = path.relative_to(root)
         in_runtime = runtime or relative.parts[0].casefold() == 'runtime'
@@ -27,8 +38,44 @@ def check_package_tree(root, *, runtime=False):
         if any(part.casefold() in private_directories for part in relative.parts):
             raise SystemExit(f'Private path in package input: {relative.as_posix()}')
         if path.is_file() and (path.suffix.casefold() in PRIVATE_SUFFIXES
-                               or path.name.casefold().endswith('_recomp.dll')):
+                               or path.name.casefold().endswith('_recomp.dll')
+                               or (path.name.casefold() in EXPERIMENTAL_RUNTIME_FILES
+                                   and relative.as_posix().casefold() not in local_runtime_paths)):
             raise SystemExit(f'Private file in package input: {relative.as_posix()}')
+
+
+def local_temporal_files(source):
+    files = LOCAL_FSR_FILES
+    if any((source / name).exists() for name in LOCAL_DLSS_FILES):
+        files += LOCAL_DLSS_FILES
+    for name in files:
+        if not (source / name).is_file():
+            raise SystemExit(f'Missing local temporal preview input: {name}')
+    return files
+
+
+def stage_local_temporal_preview(source, stage, files):
+    for name in files:
+        destination = stage / 'runtime' / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / name, destination)
+    manifest = stage / 'recomplauncher.json'
+    config = json.loads(manifest.read_text(encoding='utf-8'))
+    modes = {'native': 'Native', 'fsr': 'FSR 3.1'}
+    if 'tsb-dlss-probe.dll' in files:
+        modes.update(dlss='DLSS Super Resolution', dlaa='DLAA')
+    setting = {
+        'id': 'temporal_mode',
+        'label': 'Temporal rendering preview',
+        'group': 'Video',
+        'help': 'Automatic graphics tries the Vulkan preview first. Other frames use normal rendering '
+                'and the selected anti-aliasing. Restart Play to apply.',
+        'defaults': {'temporal_mode': 'native'},
+        'choices': [{'label': label, 'set': {'temporal_mode': mode}} for mode, label in modes.items()],
+    }
+    index = next(index for index, item in enumerate(config['settings']) if item['id'] == 'anti_aliasing')
+    config['settings'].insert(index + 1, setting)
+    manifest.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
 def copy_game_runtime(runtime, destination, builds):
@@ -51,8 +98,90 @@ def copy_game_runtime(runtime, destination, builds):
     shutil.copytree(runtime, destination, ignore=omit_unused_resources)
 
 
+def copy_setup_tools(tools, stage):
+    omitted = {
+        'cmake/bin': ('cmake-gui.exe',),
+        # CMake's CLI help lives under share. Keep the notices in doc/cmake.
+        'cmake/doc/cmake': ('html', 'CMake.qch'),
+        'llvm-mingw': ('aarch64-w64-mingw32', 'armv7-w64-mingw32', 'i686-w64-mingw32', 'python'),
+    }
+
+    def omit_unused_tool_files(folder, entries):
+        relative = Path(folder).relative_to(tools)
+        if relative.as_posix() == 'llvm-mingw/bin':
+            # The compiler driver and linker do not use the bundled debugger or its Python.
+            return [name for name in entries if name.startswith('lldb-') or name in
+                    {'lldb.exe', 'liblldb.dll'} or re.fullmatch(r'libpython[\d.]+\.dll', name)]
+        if (relative.parts[:3] == ('llvm-mingw', 'lib', 'clang') and len(relative.parts) == 5
+                and relative.name == 'lib'):
+            return ('linux',)
+        return omitted.get(relative.as_posix(), ())
+
+    shutil.copytree(tools / 'python', stage / 'python')
+    for name in ('cmake', 'ninja', 'llvm-mingw'):
+        shutil.copytree(tools / name, stage / 'tools' / name, ignore=omit_unused_tool_files)
+
+
+def generate_d3d_shader_profile(runtime, profile, feature_level=None):
+    command = [runtime / 'moderngekko-run.exe', '--generate-d3d-shader-cache', profile]
+    if feature_level is not None:
+        command.append(feature_level)
+    subprocess.run(command, cwd=runtime, check=True, timeout=300)
+    models = set()
+    stages = set()
+    qualifying = []
+    for path in (profile / 'Cache/Shaders').glob('D3D-*.cache'):
+        match = D3D_GENERIC_SHADER.fullmatch(path.name)
+        if not match or not path.is_file() or path.stat().st_size <= 48:
+            continue
+        with path.open('rb') as stream:
+            if stream.read(4) == b'DCAC':
+                models.add(match.group(1) or 'sm50')
+                stages.add(match.group(2))
+                qualifying.append(path)
+    if len(models) != 1 or not {'uber-vs', 'uber-ps'} <= stages:
+        raise SystemExit('Direct3D 11 did not generate generic vertex and pixel caches for one shader model.')
+    return models.pop(), qualifying
+
+
+def generate_d3d_shader_seed(runtime):
+    with TemporaryDirectory(prefix='tsb-shaders-') as directory:
+        profiles = Path(directory)
+        highest_model, qualifying = generate_d3d_shader_profile(runtime, profiles / 'default')
+        # Only request levels below the highest one that the build adapter negotiated.
+        for model, feature_level in [('sm41', '10.1'), ('sm40', '10.0')]:
+            if model >= highest_model:
+                continue
+            actual_model, files = generate_d3d_shader_profile(runtime, profiles / model, feature_level)
+            if actual_model != model:
+                raise SystemExit(f'Direct3D 11 feature level {feature_level} produced {actual_model} caches.')
+            qualifying.extend(files)
+        output = runtime / 'd3d-shader-seed'
+        output.mkdir()
+        for path in qualifying:
+            shutil.copy2(path, output / path.name)
+
+
+def check_entry_point(executable):
+    path = str(executable)
+    options = {}
+    if os.name == 'nt' and len(path.encode('utf-16-le', 'surrogatepass')) // 2 >= 260:
+        # CreateProcessW needs a separate application name for an overlong argv[0].
+        if path.startswith(('\\\\?\\', '\\\\.\\')):
+            options['executable'] = path
+        elif path.startswith('\\\\'):
+            options['executable'] = '\\\\?\\UNC\\' + path[2:]
+        else:
+            options['executable'] = '\\\\?\\' + path
+    try:
+        subprocess.run([path, '--help'], check=True, timeout=ENTRY_POINT_TIMEOUT_SECONDS, **options)
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit(f'Package entry point {path} --help timed out after {error.timeout} seconds.') from error
+
+
 def main():
     parser = argparse.ArgumentParser()
+    discord_id_file = Path('app/discord-application-id.txt')
     parser.add_argument('--runtime', type=Path, default=ROOT / '.local/runtime')
     parser.add_argument('--launcher', type=Path, default=ROOT / '.local/build/launcher/TwinSnakes.exe')
     parser.add_argument('--tools', type=Path, required=True, help='Directory holding python, cmake, ninja and llvm-mingw')
@@ -61,11 +190,27 @@ def main():
     parser.add_argument('--staging-root', type=Path, default=ROOT / '.local/packages',
                         help='Directory where the versioned build folder is staged')
     parser.add_argument('--version', default='0.1.0-dev')
+    parser.add_argument('--discord-application-id', metavar='ID',
+                        help="Override the game's bundled public Discord Application ID")
     parser.add_argument('--stage-only', action='store_true',
                         help='Prepare a local RecompLauncher build folder without creating an archive')
+    parser.add_argument('--local-temporal-runtime', type=Path,
+                        help='Add an already built Vulkan temporal preview to a stage-only build')
+    parser.add_argument('--seed-d3d-shaders', action='store_true',
+                        help='Generate generic Direct3D 11 shaders on this Windows build machine')
     args = parser.parse_args()
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?', args.version):
         parser.error('--version must be a version such as 0.1.0-dev')
+    discord_application_id = args.discord_application_id
+    if discord_application_id is None:
+        discord_application_id = (ROOT / discord_id_file).read_text(encoding='ascii').strip()
+    if not re.fullmatch(r'[1-9][0-9]{16,19}', discord_application_id):
+        parser.error('--discord-application-id must be the numeric ID from the Discord Developer Portal')
+    temporal_files = ()
+    if args.local_temporal_runtime is not None:
+        if not args.stage_only:
+            parser.error('--local-temporal-runtime requires --stage-only')
+        temporal_files = local_temporal_files(args.local_temporal_runtime)
     vc_runtime = args.vc_runtime_dir
     if vc_runtime is None and os.environ.get('VCToolsRedistDir'):
         vc_runtime = Path(os.environ['VCToolsRedistDir']) / 'x64/Microsoft.VC143.CRT'
@@ -80,40 +225,39 @@ def main():
         if not required.is_file():
             raise SystemExit(f'Missing package input: {required}')
     check_package_tree(args.runtime, runtime=True)
+    if (args.runtime / 'd3d-shader-seed').exists():
+        parser.error('The package generates its own shader seed. Supply a runtime without a seed directory.')
     stage = args.staging_root.resolve() / args.version
     if stage.exists():
         raise SystemExit('Use a new package version or remove the old staging directory after reviewing it.')
     stage.mkdir(parents=True)
     for name in ['README.md', 'LICENSE', 'THIRD_PARTY.md', 'recomplauncher.json',
-                 'dependencies.lock.json', 'supported-builds.json', 'app/discs.py',
+                 'dependencies.lock.json', 'supported-builds.json', 'app/discs.py', 'app/discord_presence.py',
+                 'app/dolphin_graphics_mod.py', 'app/dolphin_input_texture_pack.py', 'app/dolphin_texture_pack.py',
+                 'app/performance_report.py',
                  'app/rel_image.py', 'app/twin_snakes.py']:
         destination = stage / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, destination)
+    (stage / discord_id_file).write_text(discord_application_id + '\n', encoding='ascii', newline='\n')
     shutil.copytree(ROOT / 'docs', stage / 'docs')
     shutil.copy2(args.launcher, stage / 'TwinSnakes.exe')
     builds = json.loads((ROOT / 'supported-builds.json').read_text(encoding='utf-8'))['builds']
     copy_game_runtime(args.runtime, stage / 'runtime', builds)
     for name in VC_FILES:
         shutil.copy2(vc_runtime / name, stage / 'runtime' / name)
-    shutil.copytree(args.tools / 'python', stage / 'python')
-    omitted_directories = {
-        # CMake's CLI help lives under share. Keep the notices in doc/cmake.
-        'cmake/doc/cmake': ('html',),
-        # The package builds and loads x64 game modules on Windows.
-        'llvm-mingw': ('aarch64-w64-mingw32', 'armv7-w64-mingw32', 'i686-w64-mingw32'),
-    }
-
-    def omit_unused_directories(folder, _entries):
-        return omitted_directories.get(Path(folder).relative_to(args.tools).as_posix(), ())
-
-    for name in ['cmake', 'ninja', 'llvm-mingw']:
-        shutil.copytree(args.tools / name, stage / 'tools' / name, ignore=omit_unused_directories)
+    if temporal_files:
+        stage_local_temporal_preview(args.local_temporal_runtime, stage, temporal_files)
+    if args.seed_d3d_shaders:
+        generate_d3d_shader_seed(stage / 'runtime')
+    copy_setup_tools(args.tools, stage)
     (stage / 'portable.txt').touch()
     # Run the entry points before recording the files in the assembled package.
-    subprocess.run([str(stage / 'TwinSnakes.exe'), '--help'], check=True)
-    subprocess.run([str(stage / 'runtime/moderngekko-run.exe'), '--help'], check=True)
-    check_package_tree(stage)
+    check_entry_point(stage / 'TwinSnakes.exe')
+    check_entry_point(stage / 'runtime/moderngekko-run.exe')
+    if temporal_files:
+        check_entry_point(stage / 'runtime/moderngekko-fsr-probe.exe')
+    check_package_tree(stage, local_temporal_files=temporal_files)
     manifest = {}
     for path in sorted(stage.rglob('*')):
         if path.is_file():

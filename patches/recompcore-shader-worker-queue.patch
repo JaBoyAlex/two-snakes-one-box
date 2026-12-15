@@ -1,0 +1,49 @@
+diff --git a/Source/Core/VideoCommon/AsyncShaderCompiler.cpp b/Source/Core/VideoCommon/AsyncShaderCompiler.cpp
+--- a/Source/Core/VideoCommon/AsyncShaderCompiler.cpp
++++ b/Source/Core/VideoCommon/AsyncShaderCompiler.cpp
+@@ -158,11 +158,29 @@
+ 
+ bool AsyncShaderCompiler::ResizeWorkerThreads(u32 num_worker_threads)
+ {
+-  if (m_worker_threads.size() == num_worker_threads)
+-    return true;
+-
+-  StopWorkerThreads();
+-  return StartWorkerThreads(num_worker_threads);
++  bool started = true;
++  if (m_worker_threads.size() != num_worker_threads)
++  {
++    StopWorkerThreads();
++    started = StartWorkerThreads(num_worker_threads);
++  }
++
++  if (!HasWorkerThreads())
++  {
++    // Finish work accepted by the old pool if compilation has switched to the calling thread.
++    decltype(m_pending_work) pending_work;
++    {
++      std::lock_guard guard(m_pending_work_lock);
++      pending_work.swap(m_pending_work);
++    }
++
++    for (auto& entry : pending_work)
++    {
++      if (entry.second->Compile())
++        m_completed_work.push_back(std::move(entry.second));
++    }
++  }
++  return started;
+ }
+ 
+ bool AsyncShaderCompiler::HasWorkerThreads() const
+@@ -229,7 +247,9 @@
+   std::unique_lock pending_lock(m_pending_work_lock);
+   while (!m_exit_flag.IsSet())
+   {
+-    m_worker_thread_wake.wait(pending_lock);
++    m_worker_thread_wake.wait(pending_lock, [this] {
++      return m_exit_flag.IsSet() || !m_pending_work.empty();
++    });
+ 
+     while (!m_pending_work.empty() && !m_exit_flag.IsSet())
+     {

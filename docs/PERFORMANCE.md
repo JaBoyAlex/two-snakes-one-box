@@ -42,6 +42,10 @@ Use an idle machine and the same disc and scene for comparisons. Automated bench
 
 On Windows, add `--compare-cpu --process-cpu` to replay the same checkpoint in hybrid and JIT-only modes in both run orders. The benchmark samples total process CPU time across all threads. If the replays share a guest clock rate and overlap, `cpu-comparison.json` reports CPU milliseconds, new draws and presentation callbacks per guest second over that common range. Check the draw and present rates alongside CPU cost. A scene change can alter those rates even with the same guest clock. The same sampling option works with the runner, module, backend, scale and threading comparisons.
 
+Use `--compare-fifo-writes --process-cpu` to isolate reduced FIFO writes. The comparison selects separate CPU and video threads with ordinary asynchronous GPU scheduling in both profiles. Synchronized and deterministic modes keep the original watermark updates.
+
+Each status sample includes `host_clock_us`, the host performance clock when the benchmark read that status. On Windows this gives a common clock for comparing the private benchmark log to runtime wait probes and thread snapshots. The field timestamps the sample and does not timestamp individual frames or guest events.
+
 The benchmark reports startup time from process launch to the first poll that observes a running core and an advanced frame counter. For a replay it also reports when the runtime confirms the checkpoint load. A failed load produces no replay samples. Rendered frames and runtime presents use counter changes across the full measurement window, which reduces the effect of the status-file write interval on measured rates. Use these measurements alongside game speed when comparing shader warmup or video backends.
 
 Use `--compare-threading` to run shared and separate CPU/video threads in both orders against the same runner and checkpoint. It defaults to hybrid execution. With `--shader-cache-seed PATH`, every run starts with its own copy of the supplied local `Cache` directory. Seed from a completed run with the same backend and GPU so each case starts with the same pipeline data.
@@ -179,6 +183,8 @@ The Tower A comparison used the same Disc 2 checkpoint and compiled boot module 
 All eight replays shut down normally. Each recorded 20 chunk verifications, six invalidations that marked chunks for revalidation, and the same single chunk rejected for a guest-code hash mismatch.
 
 Both discs completed fresh headless boots at 100% median game speed and shut down normally. In a separate Disc 1 test, the one-chunk module for the game's virtual-memory region executed 6,702 native dispatches. The same module with a deliberately wrong expected hash was rejected and executed zero native dispatches. Both runs advanced at 100% median speed with JIT fallback available.
+
+A later Windows trace compared each rejected 4 KiB chunk with its bytes from the locally prepared executable. Each disc rejected the same chunk five times on boot. One pair of checks saw identical bytes, and the other checks saw the game replace four instruction words in stages. The failed hash calculations took 15 µs in total on Disc 1 and 16 µs on Disc 2. Both Vulkan boots advanced more than 180 presents at the original guest clock and shut down with native dispatch and zero counted interpreter fallback steps. The validation remains in place, since it detects actual code changes and accounts for little measured boot time.
 
 The windowed Tower A comparison used Vulkan at 4×, Cubeb, an 80 ms audio buffer and DSP dumping. Windows process loopback recorded 18 seconds of audio per run with zero packet discontinuities in all four runs. The patched runner still slowed below real time.
 
@@ -323,6 +329,46 @@ A follow-up cached the fallback JIT block-cache pointer to avoid a virtual call 
 The runtime converts Dolphin's eight internal condition-register fields to the packed PowerPC value during native register synchronization. The x64 patch packs four fields at a time using SSE2. The packed value matched the scalar rules on one million test inputs covering full-width values and zero, sign and low-word edge cases.
 
 In four matched 36-second headless Tower A replays, CPU cost per video update fell from 15.675 to 15.197 ms in the first run order and from 15.474 to 15.259 ms in the reverse order. All runs reached 100% median game speed. The Disc 1 Underground Passage dialogue replay produced 23.448 seconds of sample-identical overlapping DSP audio on the reference and candidate, and both shut down normally. These tests establish the x64 CPU saving on this machine. Display pacing still needs separate measurement.
+
+#### Eight-field SSE2 packing trial
+
+A fresh 4× OpenGL Tower A profile used the dev.135 executable code with a matching symbol map. Of 641 instruction-pointer snapshots, 63 landed in the native dispatch loop, 38 in the instruction fallback hook, 20 in register synchronization and nine in the packed condition-register read. The sampler briefly suspended the emulation thread and also captured time waiting in Windows.
+
+A private SSE2 trial packed all eight fields together and simplified the positive-value test. It matched the scalar conversion for 2,065,536 packed inputs covering all guest field encodings, full-width random values and sign and low-word edge cases. In a short single-core microbenchmark, it took 3.87–3.97 ns per conversion and the current code took 3.99 ns.
+
+Two opposite-order pairs per scene ran offscreen with separate CPU and video threads on two logical processors from distinct i5-11400 cores and the local RTX 3060 Ti. Every replay restored its checkpoint, executed native code with zero interpreter fallback steps, and shut down normally.
+
+| Checkpoint and backend | Aligned guest time | Change in process CPU time | Change in emulation-thread CPU time | Longest VBlank interval, current / trial |
+| --- | ---: | ---: | ---: | ---: |
+| Tower A, 4× Direct3D 11 | 20.70 s | −4.2%, −0.2% | −4.9%, +1.6% | 106–200 ms / 122–326 ms |
+| Ocelot, 1× Vulkan | 26.14 s | −4.7%, −5.4% | +0.3%, −1.8% | 25–37 ms / 28–29 ms |
+
+The trial held 98.69–100.04% of normal game speed in Tower A and 100.31–100.43% in Ocelot. Both Tower A pairs matched at least 24.58 seconds of aligned DSP output. One Ocelot pair matched all 29.67 aligned seconds. The other differed on 289 sample frames over 14.92 ms and matched an earlier control for all 28.90 aligned seconds. Most of the Ocelot CPU saving was outside the emulation thread. The runtime keeps the current conversion pending a repeatable CPU-thread gain and better Tower A pacing.
+
+#### Unrolling x64 paired-register transfers
+
+An x64 trial transferred eight floating-point registers per synchronization loop iteration. Each register pair used the same SSE2 unpack operations as before. A compiled check compared both directions and a round trip across 100,000 complete register files. Every lane bit matched, including signed zero and NaN payloads. Two versions of the unrolled loop produced identical compiled instructions.
+
+Two opposite-order pairs per scene used one logical processor on each of two i5-11400 cores, 1× offscreen rendering on the RTX 3060 Ti, and the same cache, cache batching and reduced-polling settings. The readings cover 17.95 aligned guest seconds at Tower A and 17.63 in Ocelot.
+
+| Scene and backend | Process CPU ms per guest second, control → updated | Emulation-thread cycles saved by pair |
+| --- | --- | --- |
+| Tower A, Direct3D 11 | 907 → 896 and 910 → 898 | 1.6% and 0.5% |
+| Ocelot, Vulkan | 749 → 746 and 851 → 753 | 2.2% and 9.2% |
+
+The slower Ocelot control held 97.63% game speed and had three VBlank gaps above 50 ms, including a 252.52 ms gap. Its paired saving includes that run-to-run variation. The updated runs held 99.38–99.47% game speed with no samples below 95% and no VBlank gaps above 50 ms. All eight replays dispatched native code with zero interpreter fallback steps and shut down normally. Every pair matched its full aligned DSP overlap, at least 21.38 seconds. These runs measure renderer and guest timing on the local machine.
+
+The regular Windows build compiled the trial, and the source audit matched 40 pinned checkouts and their patches. A second comparison disabled both optional CPU settings. With 11.91 aligned guest seconds in Tower A, process CPU cost rose from 1,415 to 1,445 ms per guest second in one pair and from 1,288 to 1,375 in reverse order. The longest VBlank intervals rose from 42.94 to 89.53 ms and from 23.42 to 80.39 ms. The trial held 99.85–100.40% game speed. The regular source keeps the original loop because both stock-settings Tower A comparisons took more CPU and had longer stalls.
+
+The stock-settings Ocelot trial used 816 ms of CPU per guest second, compared with 832 in its control. Both recordings matched earlier controls across the full available overlap, at least 15.76 seconds, with the two previously observed audio variants. Both Tower A pairs matched at least 15.60 aligned DSP seconds exactly. All stock-settings runs restored the checkpoint, dispatched native code with zero interpreter fallback steps and shut down normally. [Earlier Ocelot audio comparison](PERFORMANCE.md#gpu-texture-decoding-in-the-ocelot-encounter)
+
+#### Skipping redundant x64 floating-point control writes
+
+A private build compared the full host MXCSR register with the value requested by the guest before writing it. The comparison includes the exception flags, which the current code clears when applying a mode. A native check covered every writable 16-bit MXCSR value on the i5-11400, all four guest rounding modes and both non-IEEE mode settings. All 524,288 results matched the existing setter. A short microbenchmark of repeated identical modes varied by run order. Alternating modes took about 3.4 ns per call in the trial and 3.0 ns in the control.
+
+Two opposite-order 1× offscreen Direct3D 11 Tower A pairs used the same cache, optional cache batching and reduced polling in both profiles, and one logical processor on each of two physical cores. Over 17.78 aligned guest seconds, process CPU cost rose from 942 to 964 ms per guest second and from 916 to 948 in reverse order. Emulation-thread cycles rose 2.8% and 5.0%. All four replays stayed at 99.66–99.93% guest speed and matched at least 21.42 seconds of aligned DSP audio in each pair.
+
+Two opposite-order 1× offscreen Vulkan Ocelot pairs used the same CPU limit. Over 17.92 aligned guest seconds, process CPU cost fell from 746 to 714 ms per guest second and from 745 to 730 in reverse order. Emulation-thread cycles changed by less than 1.0% in both pairs. All four Ocelot runs held 99.28–100.58% guest speed and each pair matched at least 21.65 seconds of aligned DSP audio. All eight replays recorded native dispatch with zero interpreter fallback steps and shut down normally. The runtime keeps the existing setter because the trial consistently increased emulation-thread cost in Tower A.
 
 ### Dev.19 packaged gameplay and audio
 
@@ -950,6 +996,8 @@ All eight offscreen runs recorded native dispatch and exited normally. Each scen
 
 The Windows runner built with the RecompLauncher setting was tested through `Dolphin.ini` in three more 1× Vulkan Tower A pairs. Process CPU time per guest second fell by 2.4%, 13.2%, and 15.9%. All six runs exited normally and had a 100% median game speed. One enabled run had eight of 41 speed samples below 95%. In the repeat, the enabled run had one of 61 below 95% and matched 13.72 seconds of DSP audio against its control. The setting remains experimental and defaults to Standard.
 
+[Dev.510 OpenGL replay and follow-up](PURSUIT-PLAYTEST.md#testing-tower-a-at-original-cadence)
+
 Two order-reversed 1× Vulkan Cargo Dock pairs tested the original reduced-write implementation with GPU synchronization enabled and both independent pose renderers active. Over frames 480–959, standard writes held 82.75–83.12% guest speed and reduced writes held 70.14–70.43%. The minimum modeled startup buffer for 165 Hz grew from 1.64–1.69 seconds to 3.38–3.42 seconds. The reduced-write runs spent 4.94–4.95 seconds in FIFO flush waits in that segment. The standard runs spent about 2.90 seconds waiting at the CPU lead limit. All four runs matched 555 sampled player states and both pairs matched at least 27.52 aligned seconds of DSP audio. The source now applies reduced writes only with ordinary GPU scheduling.
 
 A rebuilt synchronized runner with the setting enabled returned to the original wait pattern. It spent 2.94 seconds at the CPU lead limit and recorded zero flush waits in the late segment. It held 81.70% game speed and matched all 555 sampled player states and all 2,880 sampled framebuffer checksums against the first standard control. This checks the scheduling guard in the Dock prototype.
@@ -1139,6 +1187,14 @@ All four runs recorded about 59.9 new draws per guest second across the same 34.
 A private x64 runtime specialized the four SSE4.2 CRC lanes for contiguous input while retaining the original sample selection and output. It matched the existing function across 294,912 cases spanning sizes, alignment offsets and sample counts. A synthetic 1,280-byte hash took 12–14% less time in two run orders. Full-frame buffers of 573,440 and 675,840 bytes were within about 1% of the reference.
 
 Two order-reversed 25-second Ocelot pairs used the same shader cache and 1× offscreen Vulkan with shared threads and normal process priority. Across 22.139 matched guest seconds, the candidate used 1,095 versus 1,069 process CPU ms per guest second in the first pair and 1,070 versus 1,070 in reverse order. All four replays ran at 90.4–91.2% of original guest speed, paired guest DSP matched for 26.869 and 26.710 seconds, and all four exited normally. The texture hash trial remains private.
+
+### Texture hash sampling stride
+
+A separate trial computes the sampling stride without division when the requested sample count is zero or the stride would clamp to one. Both versions read the same blocks and combine their hashes in the same order. With both MSVC and Clang, the x64 software and SSE4.2 implementations matched across 494,912 comparisons spanning texture sizes, offsets and sample counts. In a synthetic loop over 16–256 byte buffers, the software hash took 6–15% less time and the SSE4.2 hash took 26–31% less time across both compilers.
+
+Two opposite-order 1× windowed Ocelot pairs forced the software hash on Vulkan and limited the runner to one logical processor on each of two i5-11400 cores. Over 14.00 matched guest seconds, CPU use fell by 0.4% and 1.1%. The longest render interval fell from 43.53 to 32.05 ms across the two runs per build. The reverse pair matched 17.52 seconds of aligned DSP audio. The test exercised the fallback independently of the CPU's physical instruction set.
+
+Two further pairs used the normal SSE4.2 path with Direct3D 11 and the same CPU limit. CPU cost fell by 9.0% in one order and 0.1% in the other over 13.71 matched guest seconds. One candidate recorded a 395.73 ms render gap and one reference recorded a 247.84 ms gap. The first pair on each backend differed on the same 289 aligned DSP frames. Matching the sample values across runs found that the same alternate audio also occurred in an earlier CPU texture-decoding control on Vulkan and in a Direct3D 11 reference in this comparison. All eight runs advanced the replay and exited normally with native dispatch and zero interpreter fallback steps. The trial remains private while the hardware-path pacing varies.
 
 ## Tool comparisons
 
@@ -1866,6 +1922,983 @@ The combined Vulkan trial also replayed 5,746 controller fields from the live Do
 
 For both Vulkan and Direct3D 11, every extra render in the forced-cadence checkpoint replay was followed by one ordinary copy with pose uploads and then a copy without uploads. The initial readiness check restarted on those empty copies.
 
+#### Spacing extra renders after missed slots
+
+The private live renderer now has a test mode that limits the credit carried through a missed slot. Once the budget has filled during a gap, the first extra draw starts a fresh interval. At a 75 FPS target the next extra draw is four guest fields later in the model, up from three. At a 90 FPS target, the gap grows from one field to two. Continuous-ready sequences match the earlier schedule at tested targets from 60 to 120 FPS.
+
+A rebuilt offscreen Vulkan runner with this test mode and the 75 FPS target completed all 5,746 controller fields through the Dock elevator and Heliport at the original guest clock setting. It produced 83 changed extra renders in the Dock and 49 in the two eligible Heliport intervals. It emitted zero extra renders during the transition or the later ineligible interval. Each extra render followed at least two fresh ordinary pose copies. The route started on the same guest field as the original-cadence control and matched 95.38 aligned audio seconds. The final horizontal coordinates matched and the vertical coordinate differed by 0.0425 world units. The run completed natively, took input in Heliport and exited normally. This was a scripted offscreen route on the local i5-11400 and RTX 3060 Ti.
+
+Two opposite-order pairs used the same rebuilt runner and compared the spacing option during a 372-field Heliport replay at 1×. In the first pair, the spacing trial reached 54.81 rendered FPS versus 62.51 in its control and recorded a 244.94 ms maximum VBlank interval. In the reverse pair, they reached 71.22 and 70.15 FPS, with maximum VBlank intervals of 30.73 and 29.31 ms. All four started input on the same guest field and completed the route natively with zero interpreter fallback steps. Both pairs matched every player-state sample with the same guest tick and their full compared DSP intervals of 8.31 and 10.91 seconds. The spacing change stays experimental because pacing varied even inside one room.
+
+#### Windows scheduling during capped Heliport play
+
+Two opposite-order pairs used the same 1× Vulkan runner and a 75 FPS target. The runs shared a warmed shader cache, and Windows confirmed the requested process priority. The 12-second capture included the scripted movement and time in the room after the inputs ended. The harness used a different variable name from the renderer for the spacing option.
+
+| Run order | Below normal rendered FPS / maximum VBlank interval | Normal rendered FPS / maximum VBlank interval |
+| --- | ---: | ---: |
+| Below normal first | 66.98 / 110.86 ms | 71.64 / 23.48 ms |
+| Normal first | 71.65 / 25.04 ms | 71.73 / 24.57 ms |
+
+The slow run's longest gap between guest draw markers lasted 137.30 ms after the scripted inputs ended. The video thread reached the first display copy 54.55 ms into that gap. Windows sampled the emulation thread ready to run in 21 of 25 snapshots and the video thread waiting in 22 of 25. The instrumented framebuffer copy waits overlapped 2.17 ms. The snapshots place some of the delay in the original draw stream on host scheduling. The cause of the earlier 245 ms hitch remains open.
+
+All four restored and completed the route at the original game clock with 100% median game speed, native dispatch and zero interpreter fallback steps. The pairs matched all 218 and 230 common player-state samples and 10.66 and 10.94 aligned seconds of DSP audio. The tests ran offscreen on the local Core i5-11400 and RTX 3060 Ti.
+
+Four more normal-priority runs reached 71.64–71.97 rendered FPS and drew 60–63 changed extra images during the input route. Their longest VBlank intervals ranged from 23.08 to 26.52 ms, with zero over 50 ms. The pairs matched all 233 and 230 shared player-state samples and 10.99 and 10.91 aligned seconds of DSP audio. The harness toggled the same mismatched variable, so these repeats measure pacing at normal priority. The effect of toggling spacing is covered by the earlier pairs.
+
+#### Comparing higher Heliport render targets
+
+The same normal-priority harness ran the warmed Heliport replay at 60, 90 and 120 FPS targets, then repeated 60. The rates below count framebuffer copies between the first and last timing samples. The extra-draw counts cover the common 372-field input route.
+
+| FPS target | Framebuffer copies/s | Changed extra draws | Render interval p05 / p95 | Longest VBlank |
+| --- | ---: | ---: | ---: | ---: |
+| 60, first | 59.91 | 0 | 16.04 / 17.34 ms | 20.12 ms |
+| 90 | 77.92 | 66 | 2.48 / 19.15 ms | 25.14 ms |
+| 120 | 70.33 | 54 | 2.63 / 20.03 ms | 29.93 ms |
+| 60, last | 59.90 | 0 | 15.14 / 18.23 ms | 23.84 ms |
+
+All four replays completed with 100% median game speed and zero interpreter fallback steps. The 90 and 120 FPS runs matched their 60 FPS controls on all 230 and 227 shared player samples, respectively, and both matched 10.91 aligned seconds of DSP audio. During the 120 FPS capture, two governor speed checks fell below 97.5% and widened the interval between eligible extra draws.
+
+The reverse-order pair reached 85.22 copies/s at 120 FPS and 78.01 copies/s at 90 FPS. The maximum VBlank intervals were 24.44 and 25.28 ms. Both completed at 100% median game speed with native dispatch and zero interpreter fallback steps. The pair matched all 227 shared player samples and 10.88 aligned seconds of DSP audio. The 90 FPS target was repeatable in this scene. The 120 FPS target varied by almost 15 copies/s, and the short render intervals in the initial runs show that the extra draws still arrive unevenly. Physical display timing remains open.
+
+#### Keeping the Heliport speed estimate across pose gaps
+
+The private governor trial keeps measuring guest speed when an ordinary copy lacks fresh pose data. Those copies still clear render credit and block extra draws. Scene changes and state loads reset the speed estimate. This brings the continuous speed measurement previously tested in the Dock to the current Heliport pose gate.
+
+Two opposite-order pairs used the same Windows build with only the new option toggled. They used normal process priority, 1× offscreen Vulkan and the 120 FPS target. With the option enabled, framebuffer output rose from 83.42–83.44 to 103.57–103.68 copies/s. Changed extra draws in the 372-field route rose from 65 to 159 in both pairs. Each pair matched all 225 shared player samples and at least 10.78 aligned seconds of DSP audio. Each run reached 100% median game speed and shut down normally with zero interpreter fallback steps. Process CPU time increased from 784–795 to 885–896 ms per guest second. The p05 render interval stayed near 2.3 ms, so the additional renders still arrive unevenly.
+
+Two 4× Vulkan pairs limited Windows to one logical processor on each of two physical i5-11400 cores. Framebuffer output rose from 82.06–83.32 to 103.05–105.51 copies/s, and changed extra draws rose from 65 to 154–182. The pairs matched all 226 and 228 shared player samples and at least 10.73 aligned seconds of DSP audio. All four shut down normally with 100% median game speed and zero interpreter fallback steps. The two controls had four and zero samples below 95% speed. Both trials had zero. The limited CPU test used the local RTX 3060 Ti, and validation on older systems remains open.
+
+A separate offscreen replay at the 120 FPS target completed all 5,746 input fields from the Dock elevator approach through the opening Heliport Codec and returned to movement. The governor admitted 268 extra draws in the Dock and 298 across the two eligible Heliport intervals. Of the 566 extra draws, 563 had changed poses. It admitted zero extras during the elevator transition and later ineligible interval. Each extra followed at least two fresh ordinary pose copies. The replay matched the earlier original-cadence control at all 356 shared player samples and for 95.38 aligned seconds of DSP audio. The runner recorded native dispatch and exited normally.
+
+#### Continuous speed measurement on Direct3D 11
+
+The same private governor ran the Heliport route at 1× offscreen on Direct3D 11. Two opposite-order pairs used normal process priority, the same starting shader cache and a 120 FPS target. Keeping the speed estimate across pose gaps increased framebuffer output from 83.02–87.68 to 97.03–103.88 copies/s. Changed extra draws during the input route rose from 62–66 to 97–159. The four runs held 100% median game speed and recorded zero samples below 95%. Both pairs matched all 226 and 225 shared player samples and at least 10.79 aligned seconds of DSP audio. Two comparisons with the corresponding Vulkan runs matched all 228 and 225 shared samples and at least 10.82 aligned DSP seconds. The p05 Direct3D 11 render interval stayed near 2.46 ms, leaving display pacing open.
+
+A diagnostic build requested feature level 10.0 and confirmed that the Direct3D device negotiated it on the RTX 3060 Ti. The original-cadence warmup produced five shader caches containing 112 verified Shader Model 4.0 bytecode entries. Two opposite-order 1× pairs then used that same warm cache and one logical processor on each of two physical i5-11400 cores. Keeping the speed estimate raised output from 82.93–87.59 to 100.68–102.43 copies/s, with matched player samples and at least 10.71 aligned seconds of DSP audio. All four runs held 100% median game speed, dispatched native code with zero interpreter fallback steps and shut down normally. The diagnostic covers the lower feature-level path on the local driver. Older physical adapters and drivers remain unverified.
+
+The same feature-level 10.0 runner completed all 5,746 fields through the Dock elevator and Heliport Codec at the 120 FPS target. It drew 261 extras in the Dock and 299 across the two eligible Heliport intervals. Of those, 557 had changed poses. The replay recorded zero extras during ineligible intervals or before two fresh ordinary pose copies. It matched 357 shared player samples and 95.40 seconds of DSP audio against the earlier original-cadence replay and shut down normally with zero interpreter fallback steps. The post-run caches contained 135 verified Shader Model 4.0 entries.
+
+#### Cargo Dock pacing before the elevator
+
+The original-cadence control, Vulkan governor and Direct3D 11 feature-level 10.0 governor covered the same 6.414 guest seconds from the first scripted input field to the elevator marker. All three used 3× internal resolution. Each produced 384 original framebuffer copies. Vulkan added 233 copies with changed poses and Direct3D 11 added 221, yielding 96.20 and 94.32 copies per guest second. Across complete guest-second windows, Vulkan ranged from 73 to 120 copies and Direct3D 11 ranged from 75 to 118. Both reached 118 in the final complete second. The logs recorded the added copies at the same guest tick as an adjacent original, so these offscreen counts establish how often the prototype draws extra poses and leave their spacing on the monitor unverified.
+
+#### Faster draw-budget ramp before the Dock elevator
+
+The private trial raises the extra-draw allowance after one half-second window at or above 99.5% game speed. The reference waits for two consecutive windows. Both lower the allowance by two levels below 97.5% speed and suspend extra draws at the elevator marker.
+
+Two opposite-order pairs used the same Windows build at 3× offscreen Vulkan with a 120 FPS target. Each preserved 384 original copies before the elevator. The trial produced 306–309 added copies with changed poses, compared with 141–233 in the reference. Total output rose from 81.85–96.20 to 107.58–108.04 copies per guest second over the same 6.414 guest seconds. All four entered the elevator cutscene, produced zero extras there and exited with native dispatch and no interpreter fallback steps. Each pair matched at least 8.08 aligned seconds of DSP audio.
+
+The 95th-percentile interval at framebuffer consumption fell from 20.29–20.76 ms to 18.88–19.28 ms. The 5th percentile stayed near 1.5 ms. The trial sustained about 100.38% game speed over the approach, with two half-second windows below 97.5% in each run. The references sustained 99.47–99.99%, with one and zero slow windows. The faster ramp increases output sooner and leaves short frame bursts and occasional speed dips. Windows exposed a single 60 Hz display during testing, so these intervals cover framebuffer consumption.
+
+An offline schedule placed each original one guest field apart and each available extra halfway before the following original. It anchored the schedule to the first consumed original. With one field of reserve, 1–2 of 384 originals and 6–12 of 306–309 extras were still late in the two faster runs. The latest extra needed 24.08 ms of reserve before accounting for compositor or display work.
+
+Both governors completed the longer 5,746-field route at 3× through the elevator and Heliport Codec and returned to movement at the same final coordinates. They matched 361 player samples and 95.36 aligned seconds of DSP audio. The shorter ramp matched 357 samples and 95.39 seconds of audio against original cadence. It drew 382 extras across the Dock phase and 388 across the two eligible Heliport intervals. Its pose checks blocked extra draws during ineligible sections and until two fresh ordinary pose copies were available. Both runs exited normally with native dispatch and zero interpreter fallback steps.
+
+Two more 3× pairs restricted Windows to one logical processor on each of two i5-11400 cores. The faster runs drew 108.04–111.47 copies per guest second, compared with 96.20 in both references. They held about 100.32% game speed over the approach and matched at least 8.10 seconds of aligned DSP audio in each pair. The lowest half-second speed samples were 88.2% and 94.4%, compared with 99.6% in both references. The trial's 95th-percentile framebuffer interval fell to 19.41–19.68 ms from 20.14–20.51 ms. These tests kept the local RTX 3060 Ti.
+
+One additional two-core pair used 4×, verified in the runner's effective graphics settings. The faster ramp drew 108.20 copies per guest second compared with 96.04 in the reference. Both preserved 384 originals and matched 8.02 seconds of DSP audio. The lowest half-second game speeds were 92.1% and 99.2%, respectively. The faster ramp remains a private option while those speed dips and the short spacing between copies are open.
+
+#### Backing off extra Dock draws when fields fall behind
+
+The earlier two-core traces accumulated 28–59 ms of lag across successive ordinary fields during the slowest half-second windows. The private trial compares elapsed wall time to elapsed guest time after every video field. When accumulated lag reaches 6 ms, it pauses extra draws for about 100 ms of guest time. The half-second governor and the ordinary draw schedule stay in place. A scene change or state load clears the timing history.
+
+Two opposite-order pairs used the same build at 4× offscreen Vulkan with the 120 FPS target and one logical processor on each of two physical i5-11400 cores. Both guarded runs kept all 384 original copies before the elevator and produced 261–287 extra copies with changed poses, for 100.56–104.61 copies per guest second. The controls produced 309–310 extras. The lowest half-second speed samples rose from 89.9–91.5% to 99.2–99.6%, with no guarded samples below 97.5% on the approach. The framebuffer consumption p95 fell from 19.55–19.57 ms to 16.94–17.10 ms. Both pairs entered the cutscene, matched at least 8.00 aligned seconds of DSP audio and exited normally without interpreter fallback.
+
+The offline schedule tested one guest field of reserve, about 16.68 ms. Both guarded runs met every modeled deadline for the original and added copies they produced. The controls missed 0–8 originals and 9–14 extras at the same reserve. The timestamps cover framebuffer consumption, and the model stops before compositor and display work.
+
+A 3× Vulkan replay completed all 5,746 input fields through the elevator and Heliport Codec with the guard enabled. It recorded 277 extra draws in the Dock and 351 in eligible Heliport sections. The first 6.414 guest seconds of input averaged 98.85 framebuffer copies per guest second. The lowest half-second speed there was 99.2%. The replay produced zero extras during ineligible sections and before two fresh ordinary pose copies. It returned to movement, matched 357 shared player-state samples and 95.40 aligned seconds of DSP audio against the original-cadence run, and exited with native dispatch and zero interpreter fallback steps.
+
+Two further 4× two-core pairs used Direct3D 11 at negotiated feature level 10.0 on the RTX 3060 Ti. Both guarded runs bottomed out at 99.0% in the half-second samples on the approach. The controls reached 99.1% and 90.3%. The guard reduced output from 108.04–108.36 to 93.23–96.82 copies per guest second and lowered consumption p95 from 19.44–19.58 to 17.15–18.67 ms. All four kept 384 originals and drew zero extras in the cutscene. Each pair matched at least 8.03 aligned seconds of DSP audio and exited with zero interpreter fallback steps. Each profile cached 130 verified Shader Model 4.0 bytecode entries. The guard remains private while its draw cost, physical older hardware and live display timing are open.
+
+#### Waiting for sustained lag before backing off extra draws
+
+The comparison used the same private build and 120 FPS target at 4× with one logical processor on each of two i5-11400 cores. The trial let up to 4 ms of earlier progress offset later lag and waited for at least 8 ms of accumulated lag on two consecutive fields. The reference paused extra draws as soon as lag reached 6 ms. Both paused for about 100 ms of guest time.
+
+Two opposite-order Vulkan pairs cut backoff events from 20–22 to 11 before the elevator and increased output from 633–647 to 697–698 framebuffer copies over 6.414 guest seconds. The trial's lowest half-second speed was 99.5–99.6%, and the reference reached 98.7–99.2%. The 95th-percentile interval at framebuffer consumption fell from 17.03–17.08 to 16.73–16.85 ms. Both pairs matched at least 8.15 aligned DSP seconds.
+
+On Direct3D 11 at negotiated feature level 10.0, two opposite-order pairs cut backoff events from 21–23 to 4–11 and increased output from 581–627 to 682–696 copies. The trial reached 98.3–98.6% in the lowest half-second windows and the reference reached 98.6–99.0%. Both pairs matched at least 8.05 aligned DSP seconds. The 95th-percentile consumption interval rose from 17.31 to 19.64 ms in one pair and fell from 19.76 to 16.87 ms in the other. The trial's longest gap was 33.66 ms.
+
+All eight runs kept the original count of 384 before the elevator, drew zero extras during the cutscene, and exited with native dispatch and zero interpreter fallback steps. With one guest field of modeled reserve, the references met all original and extra deadlines. The trial missed 0–1 originals and 5–10 extras per Vulkan run, and 1–3 originals and 5–6 extras per Direct3D run. The latest extra in the trial needed 29.77 ms of reserve before compositor or display work. The two-field rule stays experimental while display pacing is open.
+
+The 3× Vulkan trial completed the longer 5,746-field route, returned to movement after the Heliport Codec call and matched 357 player-state samples and 95.40 aligned seconds of DSP audio against original cadence. It averaged 109.45 framebuffer copies per guest second over the first 6.414 guest seconds, with a minimum half-second speed of 98.2%. It recorded 384 extra draws in the eligible Dock interval and another 430 in the eligible Heliport intervals. It drew zero extras in ineligible sections or before two fresh ordinary pose copies, and it shut down normally without interpreter fallback.
+
+The Tank Hangar balcony replay used 4× Vulkan, the same two-core limit and the same 372 fields of input on each run. Across two sets, the two-field rule reached 103.77 copies per guest second, compared with 99.74–102.32 with the immediate backoff and 59.94 at original cadence. Both added-draw profiles held about 99.98% sustained game speed and produced 372 ordinary copies. In the set with field-by-field auditing, each added-draw run matched all 372 player-state samples and 4.02 aligned seconds of DSP audio against original cadence. The trial's longest consumption interval was 19.60–19.79 ms versus 22.30–22.45 ms with immediate backoff. The original-cadence snapshots were taken one field later than the added-draw snapshots. The same-tick samples provide the position comparison for this replay.
+
+#### Timing the Direct3D 11 framebuffer handoff
+
+A private offscreen consumer receives the game's Direct3D 11 framebuffers on a second device on the same adapter. It uses a five-slot pool of shared textures, with keyed mutexes to transfer ownership. The producer checks for a free texture without waiting on the consumer. An untimed pixel audit transferred 384 originals and 297 extras. All eight sampled source and destination image digests matched. Regular timing runs used GPU copies throughout the handoff. [Direct3D shared texture synchronization](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgikeyedmutex-acquiresync)
+
+The timed consumer reserved 20 ms at startup and placed extra frames halfway before the next original on the guest field schedule. It retained late originals and skipped optional frames that had missed their deadlines by more than 5 ms. Two opposite-order sets ran at 4× with Direct3D feature level 10.0 and one logical processor on each of two physical i5-11400 cores. The baseline disabled the handoff. Both consumer modes received all 384 originals before the elevator. Game speed over the approach ranged from 99.985% to 100.017% across all six runs, and each handoff run matched at least 8.06 aligned seconds of DSP audio against its corresponding baseline.
+
+The immediate consumer delivered 108.36 copied images per guest second in both repeats. The timed consumer delivered 105.24–107.11 and skipped two and eight late extras. The 5th-percentile interval grew from 2.69–2.71 to 8.06–8.12 ms. The 95th percentile stayed near 16.7 ms. Median source age at output rose from about 0.34 ms to 12.82–20.30 ms. The two timed runs had maximum output gaps of 19.14 and 42.36 ms. The second gap coincided with a 69.65 ms gap in source framebuffer consumption. These times measure submission to a private GPU texture ahead of composition and monitor delivery.
+
+Two further opposite-order pairs changed only the scheduling class of the timed consumer thread. Windows confirmed registration under the multimedia Games task in both trial runs. They delivered 108.04–108.20 copies per guest second, preserved all 384 originals and skipped zero extras. Their longest intervals were 16.90–16.92 ms, compared with 16.93–18.70 ms in the timed controls. In the trials all original submissions were within 0.72 ms of their deadlines. The controls recorded zero and three originals more than 1 ms late. All four runs held about 100% game speed and matched at least 8.05 aligned DSP seconds within each pair. The comparison covers one route with the local graphics driver. [Windows Multimedia Class Scheduler Service](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service)
+
+#### Preserving original frames at the Direct3D swap chain
+
+The private consumer can copy the shared texture into a native flip-model Direct3D swap chain. The 60 Hz Windows desktop had no clear test area, so the probe used a hidden window and nonblocking presents. Eight sampled game and swap-chain backbuffers matched by digest. DXGI reported successful submission IDs and no display IDs during the hidden tests. [DXGI flip-model presentation statistics](https://learn.microsoft.com/windows/win32/direct3ddxgi/dxgi-flip-model)
+
+Two opposite-order comparisons kept the 4× Direct3D feature-level 10.0 profile on two physical i5-11400 cores. The swap-chain runs each accepted 386 presents, including 374 and 369 of the 384 originals in the Dock approach. DXGI rejected other attempts when its queue was busy, and one run also lost three originals before submission when the shared texture pool filled. Both runs held 99.71–99.89% sustained game speed. The offscreen GPU controls accepted all 384 originals through the handoff. Each pair matched at least 8.06 aligned seconds of DSP audio.
+
+The follow-up reserves handoff capacity for originals and admits optional presents only when the output refresh leaves a slot between originals. Two further pairs kept a 120 FPS render target and used the 60 Hz desktop mode reported for the test window. DXGI accepted all 384 originals in both protected runs, compared with 162 and 240 with both frame types competing for the queue. The protected runs omitted 299 and 305 optional submissions at 60 Hz. Each original was accepted on its first attempt, so the bounded retry path did not run. The protected 95th-percentile interval between original submissions was 16.85–16.88 ms, with a 17.18 ms maximum and median original age of 24.28–24.55 ms at submission. Both pairs matched 8.07 aligned seconds of audio after rounding.
+
+A separate run set the render cap to the measured 60 Hz desktop mode. The renderer emitted zero extra draws, DXGI accepted all 384 originals, and the 95th-percentile submission interval was 18.96 ms. That run held original game speed and matched 8.07 aligned audio seconds against the protected high-render-target run. These tests cover the hidden swap chain and the current driver. Visible high-refresh delivery and retry behavior under load remain open.
+
+#### Keeping DXGI presentation in step with the guest through transitions
+
+The private Direct3D sink now schedules frames from NTSC guest field timestamps. It keeps a short reserve and reanchors after a large timing gap. A save load resets the timeline and invalidates frames waiting on the old one. The diagnostic records the epoch under the same lock as the nonblocking DXGI call to check whether an earlier frame was admitted after a reset.
+
+A 4× Direct3D feature-level 10.0 replay used two physical i5-11400 cores and a hidden swap chain on the 60 Hz desktop. It completed all 5,746 controller fields through the Dock elevator and Heliport Codec and resumed movement. DXGI accepted all 5,149 originals offered during the scripted input and another 19 during the final checks. The renderer issued zero extra draws in ineligible sections, and the sink suppressed optional presents at 60 Hz. The run matched 357 shared player-state samples and 95.40 aligned seconds of DSP audio against original cadence. It exited with native dispatch and zero interpreter fallback steps.
+
+On the captured timeline, assigning a new deadline for every emitted frame at a fixed 59.94 Hz would have put the last original's deadline 9.94 seconds before its actual arrival. The guest-time scheduler submitted that frame about 0.15 ms after its deadline. The longest gap during the scripted input was 1.284 seconds in the elevator sequence, during which 1.286 seconds of guest time passed between original copies. The longest gap in the tested Heliport gameplay was 125 ms across 93 ms of guest time. DXGI returned no display IDs for the hidden window.
+
+Three ordinary Dock checkpoint loads produced three separate presentation epochs. DXGI accepted all 286 originals across the repeated movement checks, and each successful call committed inside its corresponding epoch. A stress run deliberately held a consumer frame across a load. The reset retired five queued frames from the earlier epoch, and no successful DXGI submission crossed an epoch boundary. The held consumer let the five-slot pool fill and two originals could not be queued before the reset. Subsequent restores resumed the Dock movement replay and matched its sampled coordinates. Both runs shut down normally without interpreter fallback.
+
+#### Handing Vulkan framebuffers to the Direct3D 11 presenter
+
+The private Windows bridge matches the Vulkan device and the Direct3D adapter by LUID. Vulkan copies its rendered framebuffer into a shared Direct3D texture and transfers ownership through its keyed-mutex submission. The bridge is opt-in and enables the Vulkan external-memory and keyed-mutex extensions only for the test. A standalone probe used a Direct3D feature-level 10.0 consumer. Both the 512 × 448 and 2048 × 1792 surfaces matched every pixel across 12 transfers each. [Direct3D shared NT handles](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgiresource1-createsharedhandle), [Vulkan keyed-mutex submission](https://docs.vulkan.org/refpages/latest/refpages/source/VkWin32KeyedMutexAcquireReleaseInfoKHR.html)
+
+A separate in-game pixel audit transferred 384 originals and 233 extras during the Dock approach. Nine sampled Vulkan and Direct3D image digests matched, covering both original and extra frames. In two opposite-order timing sets, the 4× headless Vulkan runner and the Direct3D feature-level 10.0 consumer shared two physical i5-11400 cores. The timing runs disabled pixel readback. The timed consumer delivered 109.29–109.92 copies per guest second with all 384 originals in each run. Its 5th-percentile interval rose from 2.58–2.60 ms in immediate mode to 8.11–8.12 ms. Every original submission was within 1 ms of its deadline, and median frame age at the consumer was 14.27–14.35 ms. All six runs held about 100% sustained game speed, matched at least 7.98 aligned DSP seconds within each set and exited normally with native dispatch and zero interpreter fallback steps. These timings measure copies into an offscreen Direct3D texture.
+
+A 4× Vulkan replay used the same two-core limit and the Direct3D consumer's hidden swap chain. It completed all 5,746 input fields, returned to movement after the opening Heliport Codec call and matched 357 player-state samples and 95.39 aligned DSP seconds against original cadence. The bridge used five imported textures throughout the run. DXGI accepted all 5,149 originals during the scripted input and another 19 during the final checks. The consumer suppressed optional submissions at the reported 60 Hz desktop mode. The renderer drew zero extras during ineligible sections or before two fresh ordinary pose copies. The runner shut down normally with zero interpreter fallback. DXGI returned no display IDs for the hidden window. Live high-refresh delivery and physical older adapters remain open.
+
+#### Sharing independent Heliport poses across processes
+
+Two private Vulkan pose workers copied their independently rendered 512 × 448 framebuffers to textures owned by a separate Direct3D 11 consumer. The consumer supplied six textures per worker and used feature level 10.0 on the local RTX 3060 Ti. Each worker checked the adapter LUID before importing the shared handles. The queue retained sequence order, and each texture returned to its worker only after the consumer submitted its GPU copy and released the keyed mutex. The existing CPU image route could still deliver a frame if the transport rejected it. [Vulkan keyed mutex submission](https://docs.vulkan.org/refpages/latest/refpages/source/VkWin32KeyedMutexAcquireReleaseInfoKHR.html)
+
+The native Heliport audit transferred all 960 rendered images from each worker in order. All 24 sampled source and destination pixel digests matched, including the two seed images. A second replay transferred the same 1,920 images without pixel readback for the handoff and used timing markers in the existing CPU image channel. Both runs submitted all 960 original images to the existing offscreen compositor. They matched 555 player-state samples and 36.16 aligned seconds of DSP audio and shut down with native dispatch and zero interpreter fallback. Against the CPU image control, the second replay also matched all 555 player samples and 36.03 aligned DSP seconds. This test used a standalone offscreen GPU consumer.
+
+The offscreen GPU consumer then used a high-resolution timer to check for completed transfers while any texture was pending. It still woke immediately on new work. Across the final 900 poses per worker, the 95th-percentile time from recorded copy to consumer acquisition fell from 15.66–15.78 ms to 2.25–2.27 ms in this pair. The 95th-percentile time from original packet publication to GPU acquisition went from 20.41–20.47 ms to 6.90–6.99 ms. Each run acquired all 1,920 images in order and submitted every original to the schedule observer. They matched 555 player-state samples and 36.03 aligned seconds of DSP audio. These timings exclude scheduled presentation and scanout. [Windows high-resolution waitable timers](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)
+
+#### Drawing shared Heliport poses on the 165 Hz schedule
+
+The private Direct3D 11 compositor now waits until a selected shared Vulkan pose is ready to sample. It draws the texture into its target, then returns the slot to the worker. It also returns the textures for poses that miss their slot or fall outside the refresh budget. Originals keep the same guest-clock schedule and use the existing CPU image channel. The compositor ran headlessly at feature level 10.0 on the local RTX 3060 Ti.
+
+The native-size pixel audit exposed a viewport height fractionally below 448 pixels, which left the last row undrawn and shifted sampling across part of the image. The compositor now fits the viewport using whole pixels and samples native-size RGBA images by integer pixel coordinate. All 19 audited compositor draws then matched the Vulkan source digest exactly. In that replay, withholding the later pose in 16 selected slots led to 16 earlier-pose substitutions. The compositor drew all 960 originals and 1,666 independent poses. It returned every shared slot after 1,920 transfers, including 254 poses that never drew.
+
+With the audit and forced delays disabled, the GPU path drew all 960 originals plus 1,667 poses at 164.42 offscreen draws/s. The CPU upload control drew 164.20 images/s. The 95th-percentile interval was 6.33 ms with shared textures and 6.32 ms with CPU uploads. Median draw submission time was 125 μs and 145 μs, respectively. Direct3D pipeline statistics counted three vertex shader invocations for every draw in both runs. They matched all 555 sampled player states and 36.03 contiguous seconds of DSP audio, with no sampled game speed below 95% during capture. This was one local comparison at native internal resolution. The active desktop reported 60 Hz, so no high-refresh scanout timing was measured.
+
+#### Using the game's aspect ratio for 1440p GPU composition
+
+The private producer now sends the native presenter's aspect ratio with each original frame. The compositor uses that ratio for the original and the poses that follow it. If the native ratio changes between two originals, it holds the preceding original across the change. The scaler maps each destination pixel center to a source pixel inside a whole-pixel viewport.
+
+The Heliport replay reported a display aspect of 1.302264. At 2,560 × 1,440, that produced a 1,875 × 1,440 picture. Fitting only the 512 × 448 framebuffer dimensions produced a 1,646 × 1,440 picture. All 18 sampled aspect-corrected draws matched the expected source pixels and black bars. The game and the pose workers used 1× internal rendering. The viewport and draw timing were validated on an offscreen target.
+
+Three Windows Vulkan replays used the same 1440p target and the GPU pose transfer path into a Direct3D 11 feature-level 10.0 compositor. The CPU limits use one logical processor per physical core on the local i5-11400. In the reserved layout the game and compositor could use all three cores, while both pose workers shared two.
+
+| CPU layout | Offscreen draws/s | Draw interval p95 | Pose readiness misses | Sampled compositor GPU time p95, original / pose |
+| --- | ---: | ---: | ---: | ---: |
+| Three shared cores | 163.91 | 6.31 ms | 11 | 0.078 / 0.035 ms |
+| Three cores with one clear of pose workers | 164.17 | 6.39 ms | 13 | 0.081 / 0.035 ms |
+| Two shared cores | 162.09 | 10.43 ms | 42 | 0.078 / 0.035 ms |
+
+All three drew every original, held about 100% guest speed and matched all 555 player-state samples and at least 36.06 aligned seconds of DSP audio against the shared three-core run. The two-core run recorded 33 of its 42 pose readiness misses in the first 60 originals. The sampled Direct3D time covers the compositor and excludes the Vulkan scene rendering. These are single offscreen replays on the local CPU and RTX 3060 Ti. Physical older hardware and on-screen delivery still need verification.
+
+#### Starting Heliport pose workers from a shared snapshot
+
+The private pose workers already initialize their graphics contexts before the game captures a frame. The new startup path sends the initial graphics registers and texture memory through a shared mapping. It sends the first FIFO packet through the same bounded ring as later packets, keeping its slot until both workers retire it. The existing file loader remains available for comparison.
+
+Two opposite-order pairs used the 1440p offscreen compositor and one logical processor on each of two physical i5-11400 cores. The producer's initial transfer took 38.12–46.53 ms with the file and 2.68–2.89 ms with shared memory. From capture to each worker's first pose, the file path took 197–247 ms and the shared path took 83–92 ms. The first 60 originals saw 37 and 34 pose readiness misses with the file and 14 in each shared run. Early p95 draw intervals went from 16.07 to 11.53 ms with the pixel audit enabled and from 18.14 to 11.56 ms in the timing pair.
+
+All four runs retained all 960 originals and exited with normal native dispatch and zero interpreter fallback. Each pair matched all 555 sampled player states and at least 36.06 aligned seconds of DSP audio. These are startup measurements for the pose workers in a Heliport replay. The active display reported 60 Hz, so no high-refresh screen timing was measured.
+
+Startup image hashes varied between independent captures. A separate audit sent the same live snapshot and command stream to both workers, using the file loader in one and shared memory in the other. Both drew the same midpoint fraction, and all 17 sampled pose images had identical hashes, including the seed frame. The compositor retained all 960 originals and passed 20 scaled-pixel checks.
+
+#### Heliport high-refresh rendering on Direct3D 11
+
+The private pose workers can now open the compositor's shared Direct3D textures when they render on Direct3D 11. The worker checks the adapter identity, copies the pose into a free texture, and transfers ownership through its keyed mutex. The Heliport replay used Direct3D feature level 10.0 for the game, both workers, and the compositor on the local RTX 3060 Ti. [Direct3D shared resources](https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/nf-d3d11_1-id3d11device1-opensharedresource1)
+
+Directly decoding the first shared packet could fail with Direct3D pose workers. The startup path now reconstructs and analyzes the first frame in memory, using the command boundaries used by the file loader. In the audited two-core replays, the file path delivered the first poses in 316–400 ms and the shared path delivered them in 232–261 ms. The shared audit passed all 19 sampled pixel checks, drew all 960 originals and returned all 1,920 shared transfers. The two replays matched 555 sampled player states and 36.00 aligned DSP seconds with normal native shutdown and zero interpreter fallback.
+
+In the timing comparison, the GPU transfer run drew 159.59 frames/s and the CPU-upload control drew 160.35 on the 2,560 × 1,440 offscreen target. GPU sharing lowered the sampled median compositor draw time on the GPU from 69 to 35 μs in this pair. Both runs retained all 960 originals, held normal game speed and matched all 555 sampled player states and 36.06 aligned seconds of DSP audio. The GPU run missed 77 pose deadlines and the CPU-upload run missed 55. All misses were in the first 60 originals. These measurements used two physical i5-11400 cores and covered one Heliport gameplay replay per transport. Display delivery through a full Direct3D route and older physical graphics cards still need verification.
+
+#### Preserving original frames after a pose worker exits
+
+The private replay supervisor signals an unexpected departure after the worker's process exits. A clean shutdown signals as soon as the worker leaves the command-reading loop, ahead of graphics teardown. The graphics packet ring can then reuse slots without waiting for that worker. The compositor stops reading its queued poses and isolates keyed-mutex errors to the affected GPU lane. Original frames keep their existing guest-clock deadlines, and any surviving pose worker still contributes to the schedule.
+
+A Heliport fault-injection run stopped the second Direct3D 11 worker while it held a shared texture lock at pose 280. The compositor kept all 960 originals and drew no further poses from that worker after observing the exit. Over the remaining 676 originals it drew 671 poses from the surviving worker, for 119.43 offscreen draws/s.
+
+When both workers were stopped while holding their locks, the compositor drew the final 669 originals at 59.96 draws/s with no additional poses. Both injected runs completed the route with native dispatch and zero interpreter fallback. They matched all 555 player-state samples and at least 35.96 aligned seconds of DSP audio against a run with both workers active. The command publisher completed its 960-frame capture in all three runs. The trials used a 1440p offscreen target and two physical cores on the i5-11400.
+
+An early clean shutdown initially filled the command queue while the supervisor waited for the process to finish tearing down. With the worker signalling as it relinquishes command slots, the publisher completed all 960 packets, and the first worker rendered all 960 frames. The compositor kept all originals and drew 643 additional poses after the second worker detached, for 117.64 draws/s over that interval. It matched all 555 player-state samples and 36.13 aligned DSP seconds against the control. The longest submission gap reached 92.81 ms shortly after detachment.
+
+#### Deferring Direct3D teardown after a worker detaches
+
+Two instrumented Heliport controls reproduced the detachment hitch. The longest Direct3D flush blocked the compositor for 34.19 and 63.03 ms in the first half-second after detachment. The candidate still retires the worker from the command ring immediately. It waits on an event before destroying its graphics device, then resumes teardown after the compositor finishes. A bounded wait also lets the worker exit if the supervisor disappears.
+
+At 1440p offscreen with two physical cores and Direct3D feature level 10.0, both replay orders reduced the largest gap in the first half-second after detachment.
+
+| Replay order | Longest submission gap, immediate / deferred | Longest original-frame gap, immediate / deferred | Longest flush, immediate / deferred |
+| --- | ---: | ---: | ---: |
+| Immediate first | 43.11 / 14.99 ms | 43.16 / 19.21 ms | 34.19 / 5.01 ms |
+| Deferred first | 67.26 / 17.14 ms | 70.46 / 23.24 ms | 63.03 / 4.96 ms |
+
+All four replays retained 960 original frames and kept the surviving worker near 119 draws/s after detachment. Each pair matched all 555 player-state samples and at least 32.38 aligned seconds of DSP audio. The deferred-first replay had two of 58 guest-speed samples below 95%. The parked worker used 63–78 ms of sampled thread CPU time over about 11 seconds. It retained its graphics allocations until teardown. Monitor pacing and the cost of retaining those allocations on older GPUs remain open.
+
+#### Keeping GPU-composited poses out of elevator camera cuts
+
+The private elevator pipeline now publishes camera cuts when the compositor's cut guard is enabled. The producer can do this with the diagnostic CSV disabled. The compositor admits intermediate poses only after a valid camera sample and keeps the preceding original across a mapped cut or long guest-time gap. The workers can use the same original timestamps to skip handing off poses the compositor will discard.
+
+The first GPU replay exposed the dependency on the diagnostic CSV. It drew 30 extra poses across the 16 intervals where the guarded replay detected a camera cut. With the feed active and the CSV disabled, the GPU compositor held all 16 cuts and six long gaps. It drew all 960 originals in order, and their image hashes matched the first replay. Both reached the Heliport with native dispatch and zero interpreter fallback. The pair matched 68.16 contiguous seconds of aligned DSP audio.
+
+With the camera feed absent, the compositor drew all 960 originals and zero poses. It still returned all 1,916 shared transfers, and the originals matched the guarded GPU run along with 68.13 aligned seconds of DSP audio. A separate guarded CPU-upload replay held 16 cuts and six gaps. After a one-frame capture alignment, all 959 overlapping original images matched the guarded GPU replay. It matched 30.66 contiguous DSP seconds against that replay and 99.992% of aligned DSP bytes against an older guarded elevator capture. The ordinary-scheduling audio variation remains open.
+
+The producer now publishes original timestamps automatically when workers are configured to omit held poses. Each worker skipped 22 transfers, covering the same 16 cuts and six gaps as the compositor. The workers completed all 960 packets per lane, and the compositor returned all 1,876 transfers it received. It drew all 960 originals and 1,705 independent poses. Against the camera guard without early worker omission, all 960 original hashes and 68.16 aligned DSP seconds matched. Both runs reached the Heliport with zero interpreter fallback. This check used the offscreen 165 Hz schedule. Screen delivery through the transition remains unverified.
+
+#### Elevator rendering and camera fallback on Direct3D 11
+
+Two private offscreen elevator runs used Direct3D feature level 10.0 for the game, both pose workers and the 1440p compositor, limited to two physical i5-11400 cores. Both kept all 960 original frames and finished the route with native dispatch and zero interpreter fallback. The timed run drew 103.04 images/s across the capture, including 1,673 additional draws. The two runs withheld poses in 22 intervals each, covering 15–16 camera cuts and six to seven long guest gaps. The separate pixel audit passed all 19 checks. The longest offscreen submission gap was about 1.29 seconds and matched a 1.287-second gap in original guest frames. The original-cadence comparison reproduced the same gap.
+
+When the camera feed was unavailable, the compositor drew all 960 originals and zero poses. Giving the workers the same availability check cut transfers from 1,903 to two across the no-feed replays. The workers still consumed every graphics command packet. The two original-cadence outputs matched all 960 original hashes and 99.988% of aligned DSP bytes, including 57.52 contiguous matching seconds. Other ordinary-scheduling pairs reproduced earlier audio variability and matched as few as 10.52 contiguous seconds. Full transition audio consistency remains a release check.
+
+In a later capture, the room changed from the elevator cutscene to Heliport without a corresponding camera-cut marker. The private recorder now publishes the room with each original. Both workers and the compositor suppress poses across room changes and when the room marker is unavailable. The original frames stay on their existing timeline.
+
+The eight-entry command queue filled at original frame 552 in the first two-core run with the room guard. A deterministic FIFO run filled it at frame 527. After both workers detached, both runs kept all 960 originals, reached Heliport and shut down with zero interpreter fallback. These runs establish original-frame recovery under queue pressure.
+
+In an ordinary FIFO retry, the workers also skipped the pixel transfer for any pose that was already more than 120 ms old before replay began. They omitted 27 expired transfers and consumed all 960 command packets per worker. Both withheld the pose at the Heliport handoff, and the compositor resumed pose submissions eight originals later. It drew 145.87 images/s across the later capture and 152.46 images/s after the first 60 originals in Heliport. All 960 original hashes and the full 67.49 aligned seconds of DSP audio matched the earlier ordinary FIFO capture. The longest offscreen submission gap was 151.75 ms. Repeatability under queue pressure, deterministic FIFO with the expiry check, and monitor pacing remain open.
+
+#### One Direct3D pose worker on two physical cores
+
+Repeating the later elevator window with two workers reproduced the eight-entry queue overflow on ordinary and deterministic FIFO even with the 120 ms expiry check. The workers had already skipped 71 and 63 expired transfers, respectively. A separate deterministic run skipped 48 transfers using the compositor's retirement watermark and still filled the queue. Each run kept all 960 originals and reached Heliport.
+
+At a 119.88 Hz target, one worker completed all 960 packets in two replays on two physical i5-11400 cores using deterministic FIFO and Direct3D feature level 10.0. The offscreen compositor drew all 960 originals and added 864–877 poses for 112.07–112.46 draws/s across the capture. It held the room handoff and resumed pose submissions five to seven originals later. After the first 60 Heliport originals, the compositor drew 113.55–113.72 images/s, compared with 58.88 images/s in a one-worker control using the same deterministic scheduling and original-cadence output. The longest submission gaps were 136.27–138.40 ms versus 136.73 ms in the control.
+
+Both high-refresh runs matched all 960 original image hashes and their full aligned DSP overlap with the control, at least 67.94 seconds. All three reached Heliport with native dispatch and zero interpreter fallback. Sustained on-monitor pacing and repeatability on older physical processors remain open.
+
+A separate adaptive trial started with two workers on the 165 Hz schedule. After the first 60 packets, the second worker could relinquish its command slots if three successive packets began replay at least 100 ms after enqueue. It held its graphics resources until the compositor finished. In the first deterministic run, it relinquished at packet 494. The surviving worker completed all 960 packets and the compositor drew 114.12 images/s after the first 60 Heliport originals. The repeat shed the second worker at packet 488 and still filled the queue at original frame 552. Both adaptive runs retained all 960 original image hashes and matched their full aligned DSP overlap with the original-cadence control, at least 67.97 seconds. Automatic recovery still needs to handle cases where the surviving worker is already behind.
+
+#### Direct3D replay stalls under a two-core limit
+
+Two instrumented deterministic replays reproduced the late elevator queue overflow with both pose workers. The first sampled command decoding, timing events and worker CPU cycles. After packet 480, median replay time rose to 17.95 and 28.00 ms across the two workers, with median timing-event work below 0.22 ms. One packet took 143.81 ms with 15.85 million thread cycles, close to the 15.16 million-cycle median in the same worker's busy interval. This separates elapsed replay time from CPU work in that sample.
+
+The second run narrowed several long intervals to Direct3D calls. One 160.01 ms packet spent 115.37 ms inside staging texture maps, and one 113.04 ms packet spent 80.45 ms there. A different worker spent 78.43 ms inside the framebuffer copy path of a 117.60 ms packet. The immediate-present call took 0.02–0.03 ms in those examples. These measurements include time when Windows may have descheduled the worker. Both runs kept all 960 original frames, and the driver-instrumented run matched the full 67.97-second aligned DSP overlap of the original-cadence control.
+
+Two scheduling trials used the same renderer binaries and deterministic FIFO. On two physical cores, giving the optional workers Normal CPU priority kept the queue running. The compositor drew 154.03 images/s after the first 60 Heliport originals. Its longest original-frame gap reached 192.21 ms, with 189.11 ms spent in a compositor flush and 28.33 ms between the corresponding source frames. On three cores at the previous Below normal worker priority, the compositor drew 153.31 images/s in the same post-arrival window. Its largest original-frame gap was 133.25 ms across a 136.44 ms source gap. Both runs completed all 960 packets on each worker and matched all 960 original hashes. They matched the original-cadence control on their full aligned DSP overlap, 67.46 seconds and 68.04 seconds, respectively. The two-core Normal priority run still had a compositor hitch during the transition.
+
+Two opposite-order pairs kept both workers at Normal CPU priority on two physical cores and lowered only the optional workers' relative GPU priority from 0 to −1. The largest compositor flush fell from 189.11 to 79.61 ms in the first pair and from 81.19 to 41.68 ms in reverse order. Original-frame pacing varied across the whole capture. Its p95 spacing rose from 22.83 to 24.49 ms and from 24.05 to 24.27 ms. The largest original gap fell from 192.21 to 168.72 ms in the first pair and rose from 144.96 to 166.98 ms in the second. All four runs completed both workers, matched all 960 original hashes and matched at least 67.27 aligned DSP seconds. GPU priority remains a private trial pending more consistent pacing. [DXGI scheduling API](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgidevice-setgputhreadpriority)
+
+#### Committing referenced pages in graphics snapshots
+
+The private graphics recorder captures only the guest RAM pages needed by each packet. Its heap buffers each allocated the full 24 MiB guest address range. A Windows trial reserves the same address range, commits the pages as they are captured and decommits them after the publisher finishes using the snapshot. This preserves the recorder's address offsets.
+
+In a same-binary comparison on three physical i5-11400 cores, peak snapshot backing fell from 72.00 MiB of heap allocations to 1.14 MiB of committed pages. The count includes in-flight and recycled buffers. Both runs copied 95.02 MiB across the capture, and the time spent taking snapshots rose from 20.62 to 42.58 ms. The offscreen Direct3D compositor drew 153.71 and 152.97 images/s, respectively. Both workers completed all 960 packets in each run, and the runs matched all 960 original hashes and 68.00 aligned seconds of DSP audio. Total process memory, more replay orders and on-screen delivery remain open.
+
+#### Bounding graphics snapshot buffering through the elevator
+
+The private Direct3D 11 trial moved page decommit outside the publisher lock and tested a wider pending snapshot queue. The limit covers snapshots waiting for the writer. A separate 16-slot command ring holds published packets. The snapshot memory budget counts committed guest RAM pages, including pages held by an in-flight writer. It excludes command data, immediate texture copies and GPU allocations.
+
+On two physical i5-11400 cores with both pose workers at Below normal priority, the eight-entry control reached its queue limit at original frame 537. It used 11.45 MiB of committed snapshot pages. The 32-entry trial with a 16 MiB page budget reached that budget at frame 539. Its first attempt stopped abruptly because the failure path cleared the immediate texture buffer while leaving cache entries from that frame active. Invalidating those entries when capture fails let the game continue through Heliport.
+
+The 32-entry trial with a 48 MiB budget reached the queue limit at frame 564, two originals after the room change. Snapshot backing peaked at 34.17 MiB. The latest pose in this run still came from before the room change. All three game runs reached Heliport with zero interpreter fallback steps, matched all 960 original image hashes and at least 67.78 aligned seconds of DSP audio, and drew about 59 original images/s offscreen after the first 60 Heliport originals. Extra output failed to recover with either wider-queue budget. The fixed single-worker profile remains the tested higher-refresh option for the two-core replay.
+
+#### Selecting the pose worker count at startup
+
+The private Direct3D runner can select its worker count before launching the game. It counts the physical cores that intersect its inherited Windows process affinity within one processor group. The policy uses one worker at a 119.88 Hz target when the count is two or fewer or topology is unavailable. Three or more available cores retain both workers and the 165 Hz target. A test on the i5-11400 counted four logical processors confined to two physical cores as two cores.
+
+With one logical processor on each of two physical cores, the runner selected one worker. It completed all 960 command packets with the usual eight-entry queue and a peak occupancy of one. It held the room change and resumed extra draws seven originals later. The 1440p offscreen compositor drew 113.73 images/s after the first 60 Heliport originals. The earlier two-worker test at the same CPU limit lost extra output before Heliport and drew 58.84 images/s in that window.
+
+With one logical processor on each of three physical cores, the runner selected both workers. Each completed all 960 packets, the queue again peaked at one, and extra draws resumed one original after the room change. The compositor drew 153.50 images/s in the same Heliport window. Both runs used deterministic FIFO and Direct3D 11 feature level 10.0 on the RTX 3060 Ti.
+
+Both runs matched the original-cadence control on all 960 original image hashes and at least 67.04 aligned seconds of DSP audio. The largest guest framebuffer timestamp differences from the control were 6.93 ms on two cores and 4.64 ms on three. The longest intervals between original submissions were 138.93 ms and 134.35 ms, respectively, at the same original frame. These runs verify offscreen delivery through this transition. Physical older hardware and monitor pacing remain open.
+
+Two windowed repeats used the same three-core Direct3D profile on the 165 Hz primary monitor. Over originals 60–467, before the first late elevator camera cut, the compositor submitted 163.82–163.96 images/s with 6.48–6.49 ms at p95. It suppressed extra poses at the room handoff at original 562 and resumed them two originals later. Original submissions across the handoff were 18.27–18.33 ms apart.
+
+After the first 60 Heliport originals, the compositor submitted 153.14–153.31 images/s. The longest gap was 140.73–149.90 ms before original 876, the same later gap identified in the offscreen replay. Both windowed runs finished with zero interpreter fallback, matched all 960 original image hashes and at least 67.97 aligned seconds of DSP audio against the three-core offscreen run, and kept median guest speed at 100%. Neither Desktop Duplication nor swapchain statistics returned display samples. These figures measure compositor submissions. The earlier [monitor-sized Dock and Heliport checks](#monitor-sized-heliport-presentation) measured screen delivery on a different prototype.
+
+#### JIT compilation during the remaining original-frame gap
+
+The private Direct3D runner traced demand compilation during a late elevator replay with automatic selection of one worker on two physical i5-11400 cores. The trial made the x64 register preloader stop its free-register search as soon as it found the two registers it needs. Both replays kept the same preload decisions, deterministic FIFO, and Direct3D 11 feature level 10.0.
+
+The largest source gap occurred before original frame 876 in both runs, after Heliport had loaded. It covered 93.01 ms of guest time. The control took 138.21 ms wall time, with 58.00 ms inside the JIT compiler. The trial took 145.17 ms, with 57.94 ms inside the compiler. Both compiled the same 3,049 blocks in order at matching guest ticks inside the gap. Across the full trace, 17,200 compile calls took 360.21 ms in the control and 369.93 ms in the trial.
+
+Both completed all 960 original frames and matched all 960 image hashes and 68.00 aligned seconds of DSP audio. They each drew 113.72 images/s offscreen after the first 60 Heliport originals. The register search trial provided no measured improvement to the compile burst or the source hitch.
+
+A repeat of the control enabled the producer's graphics spans. The source gap took 140.50 ms. The same compile sequence occupied 58.72 ms, and the recorded framebuffer copy and readback occupied a separate 1.52 ms. The trace leaves 80.25 ms outside those measured spans. The repeat matched all 960 original image hashes and 67.91 aligned seconds of DSP audio against the control. All three replays started from the saved checkpoint. The size of the compile burst during uninterrupted play remains unverified.
+
+#### Original frame delivery from power-on to Heliport
+
+An isolated Windows run started Disc 1 from New Game and replayed the recorded Cargo Dock inputs on Very Easy. It used the original game clock, shared CPU and video threads, and headless Vulkan at 3× internal resolution. The game went through Continue, took the elevator, and accepted movement in Heliport after the opening Codec conversation without loading a save state.
+
+The presenter recorded 27,621 new framebuffers. The final Heliport window contained 494 new framebuffers over 8.22 seconds and averaged 59.94 new frames/s at the original game speed. The run shut down normally with native dispatch and zero interpreter fallback steps. The cache trace showed five cache clears before the first framebuffer. Its writer replaced the separate compile trace at shutdown.
+
+A repeat with separate trace files logged 24,201 compile calls and the same five startup cache clears. Before the scheduled elevator attempt, it compiled 2,211 distinct addresses also present in the 3,049-address post-restore burst. The second replay was detected by a guard in the Dock and ended at the Continue screen without reaching Heliport. The comparison shows that many of the addresses from the restored run can already have compiled earlier in a fresh game. It leaves the size of the post-arrival burst in uninterrupted play unresolved.
+
+#### Scheduling replay input on the guest clock
+
+The private Windows runner can queue a recorded route before boot and release its commands when the emulated video clock reaches each target. The commands keep their original controller holds. The route reused the successful power-on run's screenshots and framebuffer timestamps to estimate the targets.
+
+All 437 recorded commands ran and the process shut down normally with native dispatch and zero interpreter fallback steps. Of 399 commands with enforced timestamps, 390 started within one NTSC video field of their targets. The 95th-percentile delay was 16.13 ms. The title, opening Codec and early Dock checkpoints matched the successful run visually. Snake missed the elevator entrance and the replay ended at Continue. The timing check establishes when commands were issued. It leaves the recorded movement path unverified.
+
+The newer timing reconstruction uses the moment each command moved to the processed directory and the original framebuffer sequence to estimate when a hold actually began. Among 319 recorded holds, this moved the median target 25.75 ms later and moved 37 targets by more than 50 ms. The runner can also require a room ID read from guest memory so that a scheduled screenshot alone cannot satisfy arrival.
+
+A power-on smoke run with the reconstructed targets completed all 121 recorded commands through the first playable Dock checkpoint and verified the Dock room ID. All 113 commands with enforced targets, including the final stop, began within one video field. The run shut down normally with native dispatch and zero interpreter fallback steps.
+
+A separate Direct3D 11 checkpoint replay verified both the Dock and Heliport room IDs with the same observer. On two physical cores, it completed all 960 original frames, matched their image hashes and 67.59 aligned seconds of DSP audio against the reference, and drew 113.38 offscreen images/s after the first 60 Heliport originals. This verifies the room check through the transition on the checkpoint route.
+
+The full power-on replay using the reconstructed targets completed all 437 inputs without loading a save state. The observer verified Heliport and the final capture showed Snake moving there after the Codec. Of 399 commands with enforced targets, 398 began within one video field, with a 14.43 ms 95th-percentile delay. The final 3.94-second gameplay sample averaged 59.94 new framebuffers/s at original speed in headless 3× Vulkan with shared CPU and video threads. Shutdown recorded native dispatch and zero interpreter fallback steps.
+
+Of the 3,049 addresses in the checkpointed Heliport compile burst, 2,215 compiled before the elevator and another 793 compiled during the elevator and arrival sequence before the Heliport room ID appeared. Only one of those addresses compiled after the room change through the end of the fresh replay. The fresh run logged only the five startup cache clears. This run did not reproduce the post-arrival compile burst. The checkpoint comparison used Direct3D 11 at 1× with separate CPU and video threads on two physical cores, so the pair does not isolate the effect of the restore from the runtime settings.
+
+#### Comparing Direct3D FIFO modes on a fresh boot
+
+Two power-on checks used the same guest-clock Dock inputs, 1× Direct3D 11 at feature level 10.0 on the RTX 3060 Ti, and separate CPU and video threads. With deterministic FIFO (`fake-completion`), the runtime reached the Dock, then stopped producing presents after count 2,654. The guest clock advanced another 41 seconds before the test ended. A frame-timed input was still waiting for a new render. The ordinary FIFO replay (`none`) passed that point, completed the full 121-command Dock sequence, and shut down normally with native dispatch and zero interpreter fallback. Its 95th-percentile start delay for scheduled input was 14.20 ms.
+
+#### Starting the high-refresh recorder in a fresh Dock run
+
+The longer ordinary FIFO attempt completed all scheduled inputs but stayed in the Dock. A comparison with the successful Vulkan replay found 437 of 438 command starts within 1 ms across the two runs. One earlier control hold began 216.88 ms sooner on Direct3D. In that attempt the recorder started about a minute after its target because the automation loop was still processing the preloaded command list. The private replay harness now sends short batches ahead of their guest-clock targets. Two Dock checks armed the recorder within 13–47 ms of its target while the game was still running.
+
+The camera sampler also used guest ticks specific to the earlier elevator checkpoint. For power-on testing it now starts shortly before the requested capture tick. In the ordinary FIFO Dock replay with the sampler active, the 1440p offscreen compositor drew 1,620 changed poses, held seven camera-cut intervals, withheld poses across Dock entry, and resumed them on the following original. Both workers completed all 960 command packets. The compositor drew 148.52 images/s after the first 60 Dock originals with 6.36 ms at p95. The reference without camera samples kept original cadence and drew 55.49 images/s over the same range. Both preserved all 960 original submissions and reproduced a 1.24-second gap associated with about 1.13 seconds of guest time.
+
+The source trace at the long Dock gap showed 1.129–1.131 seconds of guest time and 1.235–1.237 seconds between original publications. Both runs compiled the same 5,425 blocks in order during the gap. JIT compilation occupied 110.18–110.65 ms of that interval. None of those blocks had compiled earlier in the fresh session, and 2,014 also appeared in the 3,049-block burst after the restored Heliport checkpoint. The game kept advancing while the compositor had no newer source image to show.
+
+The two runs matched 892 of 960 original image hashes by sequence and 81.31 contiguous seconds of DSP audio. Median guest speed was 100% in both runs, with the 5th percentile falling from 97.47% to 93.65% with extra rendering. Both shut down with native dispatch and zero interpreter fallback. These checks used 1× Direct3D 11 at feature level 10.0 on the local RTX 3060 Ti and two pose workers. Matching the full route and measuring monitor delivery remain open.
+
+In a full-length Direct3D repeat, the earlier controller hold began on the same guest tick as the verified Vulkan replay. The recorder and camera sampler started on schedule more than seven minutes after power-on. Both workers finished all 960 packets, and the compositor kept all 960 originals and drew 1,623 changed poses. After the first 60 originals it averaged 158.58 draws/s offscreen with 6.34 ms spacing at p95 and 100.01% guest speed. The longest gap between original publications took 472.64 ms and covered 479.03 ms of guest time, with no JIT calls during that interval. The native runner completed all 437 scheduled commands and shut down without interpreter fallback. The guest room observer confirmed that Snake stayed in the Dock, so this run did not measure a Heliport handoff.
+
+The power-on Dock check also passed with a 3× Vulkan producer on a shared CPU and video thread, using the same Direct3D 11 feature-level 10.0 pose workers and 1440p offscreen compositor. It kept all 960 originals and drew 1,621 changed poses. The guard held Dock entry and seven camera cuts, with the first extra draw after the room change on the following original. It drew 148.06 images/s with 6.37 ms spacing at p95 and measured 98.37% elapsed guest speed after the first 60 Dock originals. The long source gap recurred at 1,241.15 ms, spanning 1,131.50 ms of guest time with 123.60 ms inside 5,425 JIT calls. The runner completed all 121 scheduled commands and shut down with native dispatch and zero interpreter fallback.
+
+A full-length Vulkan repeat with the recorder attached also stayed in the Dock, although the earlier original-cadence Vulkan replay reached Heliport. During the later capture it kept 960 originals and drew 1,729 changed poses. It averaged 157.14 draws/s offscreen after the first 60 originals, with 6.35 ms spacing at p95 and 96.27% elapsed guest speed. The runner processed all 437 scheduled commands and shut down with zero interpreter fallback. The room check still failed. Reviewing the producer revealed that it was already forcing XFB readbacks from power-on, ahead of the requested capture window.
+
+The private producer now has a test mode that defers the forced XFB readbacks until recorder arming. On the short 3× Vulkan Dock route, it skipped 3,027 readbacks before capture, started capture on the same guest tick as the reference, and completed both pose streams and all 960 original submissions. After the first 60 Dock originals it drew 146.97 images/s with 6.33 ms spacing at p95. The earlier Vulkan run drew 148.06 images/s over the same range. All scheduled command starts agreed within 1 ms, while 801 original image hashes and 834 original guest timestamps matched by sequence. This verifies that the recorder can start on demand. The full Heliport route with deferred readbacks and the remaining differences in original frames still need validation.
+
+The longer deferred-readback Vulkan replay matched the original-cadence pictures at Dock entry and the elevator timer. Its central-passage checkpoint diverged, and the guest room observer recorded a return to the title screen. The trial ended after 239 scheduled commands with native dispatch and zero interpreter fallback. Frame-counted controller holds can vary with rendering, so this route remains unsuitable for comparing Heliport behavior until the input replay can reproduce the same gameplay path.
+
+#### Comparing high refresh with recorded controller polls
+
+Two fresh 3× Vulkan runs replayed the same private input movie with 10,745 recorded controller polls. Both deferred pre-capture readbacks, which skipped 3,462 requests per run. Both used the Direct3D 11 feature-level 10.0 pose workers and 1440p offscreen compositor. The control kept original cadence by withholding optional poses. The candidate submitted 1,606 additional poses and held them across Dock entry and the guarded intervals.
+
+All 960 original image hashes and guest timestamps matched. A 6 MiB memory sample taken at the same guest tick and the final Dock screenshot also matched byte for byte. Over the window starting 60 originals after Dock entry, the draw rate rose from 54.27 to 144.78 images/s and the 95th-percentile spacing fell from 18.51 to 6.34 ms. Both retained a gap of about 1.2 seconds and shut down with native dispatch and zero interpreter fallback. This establishes frame and sampled state parity for the recorded Dock sequence. Heliport playback, audio parity and physical monitor delivery remain open.
+
+The updated private runner also recorded a fresh title-screen sequence with 4,256 controller polls across 2,130 video fields. A second process replayed the resulting file and reproduced the title screenshot byte for byte. Both processes shut down normally with native dispatch and zero interpreter fallback.
+
+#### Replaying recorded polls across the Heliport handoff
+
+The full power-on movie recording processed 437 scheduled commands and saved 61,920 controller polls. The room observer showed only the Dock, so the recording cannot serve as the Heliport reference. A separate test used the verified elevator checkpoint. The passive recorder sampled the actual controller polls without enabling the runtime's movie mode.
+
+The original-cadence replay recorded 8,143 polls. The high-refresh replay consumed 8,133 before shutdown, with zero guest-tick difference or controller-port mismatches in the consumed polls. Both observed Heliport at the same guest tick. All 960 original image hashes matched, along with 949 original framebuffer timestamps and 68.00 aligned seconds of DSP audio. The high-refresh run withheld poses across the room change and resumed them on the next original.
+
+On three physical i5-11400 cores with Direct3D 11 feature level 10.0, the 1440p offscreen compositor drew 153.49 images/s after the first 60 Heliport originals. The original-cadence control drew 58.84 images/s. Across the full capture, original submission spacing at p95 was 20.93 ms with the extra draws and 18.52 ms in the control. The largest original submission gap with extra draws was 133.24 ms. Both exited with native dispatch and zero interpreter fallback.
+
+The late elevator window before the Heliport room change covered originals 60–561 after excluding capture startup. Across the recorded-input pair and the subsequent worker comparisons, the five three-core runs with extra poses drew 151.82–154.14 images/s, with a 7.71–10.37 ms 95th-percentile draw interval. The two single-worker runs on two cores each drew 111.59 images/s, with an 11.97–12.48 ms 95th-percentile interval. The original-cadence control drew 59.05 images/s with an 18.55 ms 95th-percentile interval. Every replay still had three draw gaps over 50 ms late in the elevator sequence. The largest was 67.17–109.48 ms in the three-core high-refresh runs and 97.51 ms in the original-cadence control. These logs cover offscreen submissions leading up to the room change, including camera cuts.
+
+A seven-second synthetic DXGI probe confirmed 2560 × 1440 at 165 Hz and an unobscured test window that left focus unchanged. Desktop Duplication and swapchain statistics provided no display samples, including with a temporary display power request. This leaves screen delivery of the verified handoff unmeasured.
+
+On a later check, the interactive Windows session exposed an unobscured corner on the same 165 Hz primary monitor. A six-second flip-sequential probe submitted 782 frames without taking focus or reporting occlusion. Desktop Duplication, DXGI frame statistics and DXGI media statistics returned zero displayed frame IDs. Flushing DWM at the end yielded no display IDs. The measured count covers application submissions. [DXGI frame statistics](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-getframestatistics)
+
+#### Skipping transfers for poses the compositor already retired
+
+The private Direct3D 11 pose worker can now check the compositor's shared retirement cursor before copying a pose texture. It still decodes the entire packet and applies its graphics state. If the compositor has already moved past that slot, the worker skips the transfer and publication for that pose.
+
+Two opposite-order pairs used the same recorded elevator input, a 1440p offscreen compositor, and two pose workers sharing three physical i5-11400 cores. The trials skipped 58 and 61 retired transfers and kept all 960 original submissions. Both pairs matched all 960 original image hashes and at least 68.00 aligned seconds of DSP audio. After the first 60 Heliport originals, the control and trial drew 152.79 and 152.98 images/s in the first pair, and 153.31 and 154.71 images/s in reverse order. Sampled combined pose-worker CPU time moved from 188 to 149 ms per wall second in the first pair and from 154 to 174 ms in the reverse pair. The runs verify fewer redundant copies. They leave a repeatable CPU saving unproven and retain a 133–140 ms maximum original-frame gap.
+
+A two-core pair used the automatic single-worker policy at a 119.88 Hz target. The trial skipped 22 retired transfers and submitted all 960 originals and the same 886 additional draws as the control. Both reached Heliport, matched all 960 original image hashes and 68.13 aligned seconds of DSP audio, and shut down with zero interpreter fallback. In the post-arrival window, the control drew 113.55 images/s and the trial drew 113.72. The 95th-percentile draw interval was 11.07 and 11.05 ms, respectively. Sampled pose-worker CPU time rose from 73 to 85 ms per wall second. The optimization remains available in the private test runner, with no consistent CPU saving across these comparisons.
+
+#### Matched Heliport gameplay before and after a restore
+
+A private 3× Vulkan test loaded a copied in-game Heliport save with CPU and video work on a shared thread. It paused and wrote a checkpoint, ran a field-timed movement sequence, then restored that checkpoint and repeated the sequence twice in the same process. All three runs started input at the same guest tick, produced the same 647 framebuffer timestamps, and matched the sampled starting and ending player position and health. The memory-card copy remained byte-identical.
+
+The warm run made 804 JIT compile calls in 25.20 ms. The restored runs each made 6,508 calls, taking 138.79–140.41 ms, and shared 6,481 compile addresses. The largest gap between new framebuffers rose from 18.05 ms to 58.36–59.42 ms. About 45 ms of each restored gap was inside the JIT compiler. The 95th-percentile interval remained near 16.9 ms. The trace recorded a code-cache clear at each restore and none between saving the checkpoint and beginning the warm run. Both restored runs compiled 297 addresses from the earlier 3,049-address Dock-to-Heliport burst.
+
+A Direct3D 11 trial exposed a stale guest clock after loading while paused. Automation retained the end tick from the previous run until the first new video field, so scheduled inputs appeared due as soon as the game resumed. The source fix samples the clock on the CPU thread when a load succeeds and publishes it before acknowledging the command. The clock state is shared with the callback so shutdown can cancel the waiter safely.
+
+The corrected trial used 1× Direct3D 11 at feature level 10.0, separate CPU and video threads, and deterministic FIFO. Both restores reported the checkpoint tick while still paused. The warm run and both restored runs started the inputs on the same guest tick and matched all 647 framebuffer timestamps, sampled positions and health. The warm run compiled 773 blocks in 23.89 ms, compared with 6,484 blocks in 137.45–137.79 ms per restore. On the restored runs, approximately 102 ms of that work happened before the first new framebuffer. From the resume command to that framebuffer, the warm run took 65.96 ms and the restored runs took 155.18–178.37 ms. Once the first framebuffer arrived, their largest frame intervals were 18.05 ms and 19.32–19.40 ms, respectively.
+
+The production runtime source translation unit compiled from the pinned patch stack. The Vulkan and corrected Direct3D comparisons isolate the cost of a restore within their respective settings. The measured restarts still clear the compiler cache, and the Direct3D feature-level test used the local RTX 3060 Ti.
+
+#### Rendering extra frames during the Ocelot fight
+
+The private runner admits extra draws in the Ocelot encounter only while the gameplay camera is active, the player is alive and two recent original copies supplied fresh poses. The initial room-only check allowed 11–22 extra draws after the player's health reached zero because the room ID persisted during defeat. The new check evaluates the camera and player again immediately before the additional draw.
+
+Two opposite-order pairs per backend compared the 60 and 120 FPS render targets at 4× offscreen on two i5-11400 cores. Direct3D negotiated feature level 10.0 on the local driver. In the 3.62 guest seconds before defeat, every run emitted 216 original copies. The 120 FPS runs added 60–62 changed poses, for 76.24–76.79 framebuffer copies per guest second versus 59.66 at the 60 FPS target. Sustained game speed there was 99.82–99.93% in the 120 FPS runs. All four pairs matched 344 shared player samples, reached defeat on the same guest tick and matched at least 2.28 aligned seconds of DSP audio. The final gate admitted zero extra draws after defeat or before the required pose copies. All runs exited normally without interpreter fallback.
+
+A separate 600-field replay sampled the Ocelot introduction. The runner stayed at original cadence throughout that interval and shut down normally. Another replay used the archived late-fight controls and entered the ensuing cutscene. It drew 191 extras during combat and zero after the scene closed its pose history. Both replays recorded native dispatch and zero interpreter fallback steps.
+
+A separate Direct3D pixel audit compared the same three original framebuffer sequences at the two targets. Each pair had the same guest timestamp and matching image digests. These checks cover the private USA Rev 0 checkpoints and local graphics driver. Visible high-refresh delivery in this encounter remains open.
+
+#### Independent rendering in the Ocelot fight
+
+The independent Direct3D prototype now records Ocelot combat eligibility alongside each original framebuffer. The extra slot requires the same room, gameplay camera and a live player in both adjacent originals. The pose workers keep decoding the graphics commands through defeat and omit the output images while the gate is closed. The compositor checks the same eligibility before using a pose.
+
+The original-cadence run recorded 4,215 controller polls through the fight and defeat. Each high-refresh replay consumed all 4,215 at the same guest ticks with zero port mismatches. All three matched 960 original image hashes, 368 player samples and the exact guest tick of defeat. The high-refresh runs matched 958–959 original framebuffer timestamps and 35.39–35.49 aligned seconds of DSP audio against the control. All three measured 100% median guest speed and shut down with native dispatch and zero interpreter fallback.
+
+On the local i5-11400 and RTX 3060 Ti at Direct3D 11 feature level 10.0, the 1440p offscreen compositor drew 163.28 images/s with two pose workers limited to three physical cores and 119.86 images/s with one worker limited to two cores. The original-cadence control drew 61.36 images/s across the same original-frame window, starting 30 originals into combat and ending before defeat. The 95th-percentile submission intervals were 6.32 and 9.73 ms, compared with 19.35 ms in the control. The high-refresh replays added 385 and 225 scene renders. Neither submitted extras across the defeat boundary or in the following 720 original frames. The test covers the recorded combat and defeat sequence offscreen.
+
+#### Ocelot victory and the post-fight cutscene
+
+The archived victory input reached the post-fight cutscene in matched original-cadence and high-refresh runs on Direct3D 11 and Vulkan at 1× internal resolution. The Vulkan pair used Direct3D 11 feature-level 10.0 pose workers and the same 1440p offscreen compositor as the Direct3D pair. Each pair reached the cutscene at the same guest tick and matched all 960 original image hashes and 498 sampled player states. The high-refresh runs replayed every recorded controller poll with zero guest-tick difference or port mismatches. The aligned DSP overlaps matched for at least 35.84 seconds. Original framebuffer timestamps matched at 908 positions on Direct3D 11 and 903 on Vulkan. The remaining timestamps differed by at most 1.46 ms, mostly inside the cutscene.
+
+Both high-refresh runs added 820 independently rendered images before the cut and withheld extras at the boundary and throughout the remaining 471 original frames. On three physical i5-11400 cores, the compositor drew 163.41–163.68 images/s during combat after excluding startup, compared with 60.46–60.50 at original cadence. The 95th-percentile combat draw interval fell from 18.45–18.52 ms to 6.33–6.50 ms. During the cutscene both variants drew about 54 images/s with a 95th-percentile interval near 36 ms. The longest cutscene draw interval reached 103–109 ms in both modes. All four runs held 100% median game speed and shut down with native dispatch and zero interpreter fallback. These checks cover offscreen delivery and leave physical display pacing open.
+
+#### Higher internal resolution during independent rendering
+
+The private recorder and pose workers now use the same configured internal resolution for original and extra frames. The recorder copies the scaled XFB into a bounded shared buffer with 24 slots per lane. The compositor receives the extra draws through GPU textures at the corresponding extent. The first scaled replay stalled after filling the shared buffer because the producer linked its slot lookup to the earlier fixed-size implementation. Moving the scaled buffer types into their own namespace isolated the two layouts.
+
+At 2× with a Vulkan game renderer, the Ocelot victory pair carried all originals and extra draws at 1024 × 896 into the 1440p offscreen compositor. The high-refresh replay added 818 GPU renders and matched 960 original image hashes, 498 player-state samples, the cutscene tick and 35.937 aligned seconds of DSP audio. It replayed all 4,275 controller polls at their recorded guest ticks without port mismatches. Combat averaged 163.72 draws/s with extra renders and 60.55 at original cadence. The 95th-percentile draw interval fell from 18.57 to 6.83 ms. Both runs kept the cutscene at original cadence.
+
+The Direct3D 11 feature-level 10.0 pair at 3× carried 1536 × 1344 images. The audited high-refresh run added 812 GPU renders and drew 162.36 images/s during combat. Five sampled pose textures matched the compositor pixel checks with zero differences. It matched the original-cadence run's 960 original image hashes, 498 player-state samples, cutscene tick and 35.809 aligned seconds of audio. The two pairs each matched 903 original framebuffer timestamps and withheld extra renders at and after the victory cut.
+
+All four scaled replays held 100% median game speed and exited with native dispatch and zero interpreter fallback on the local i5-11400 and RTX 3060 Ti. The shared CPU mapping has 371 MiB of capacity at 2× and 835 MiB at 3×. The original frames still cross that mapping after a GPU readback. These checks cover offscreen delivery over the recorded fight and cutscene.
+
+With the scale setting omitted, the updated Vulkan path returned to 1× and drew 163.42 images/s during the same combat window. It matched all 960 original image hashes and 35.841 aligned seconds of DSP audio against the earlier 1× control, reached the victory cut on the same guest tick and withheld extra renders from that frame onward.
+
+#### Sharing original high-resolution frames on Direct3D 11
+
+The private recorder retains the selected original XFB until it publishes the frame number. It can then copy that texture into a separate six-slot GPU pool on the same adapter. The recorder uses the full-resolution CPU path when the pool cannot accept the copy. The compositor waits for the selected original to become ready and retires its texture after submission.
+
+A matched Ocelot victory pair ran at 3× on three physical i5-11400 cores with the local RTX 3060 Ti and Direct3D 11 feature level 10.0. The trial delivered 959 of 960 originals through shared GPU textures. The one deliberately forced CPU fallback matched the control's frame hash. All 17 sampled original pixel digests matched the CPU control, and those same 17 shared textures passed the compositor pixel checks. The runs matched the victory tick, 498 player-state samples and 35.905 aligned seconds of DSP audio. They matched 907 original framebuffer timestamps, with the remaining timestamps differing by at most 4.261 ms. Both kept all 960 originals and held 100% median game speed.
+
+Measured wall time inside the original-frame transfer calls fell from 437.05 to 249.00 ms in the audited pair. Offscreen combat output was 161.70 versus 161.83 draws/s. The 95th-percentile interval fell from 7.51 to 6.28 ms. The CPU buffer retains capacity for full-resolution fallback images.
+
+With original-frame sharing requested on Vulkan at 2×, the runner used the CPU path for all 960 originals. It matched all original image hashes, 498 player-state samples, the cutscene tick and 35.873 aligned seconds of DSP audio against the earlier Vulkan control. The Direct3D pose workers continued rendering extra images during combat. The tests cover the local adapter and offscreen compositor.
+
+#### Committing framebuffer memory on demand
+
+The private compositor creates a paging-file-backed shared mapping with reserved payload space. It commits and publishes the frame headers before the writers attach. A writer commits the pages needed by a CPU image before copying and publishing it. The same bounded slots remain available for full-resolution fallback. Payload pages stay committed while the mapping exists. [Windows file mapping attributes](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createfilemappinga)
+
+In a matched 3× Direct3D 11 victory replay, the 835.32 MiB mapping committed 0.29 MiB at startup and 8.16 MiB by the end, compared with 835.32 MiB throughout the control. Both transported 959 originals on the GPU and forced the same original through a full-resolution CPU copy. They matched that copy's hash, all 17 sampled original pixel digests, 498 player-state samples and 35.777 aligned seconds of DSP audio. Both entered the cutscene on the same guest tick. The 95th-percentile combat submission interval was about 6.3 ms in both runs. Aggregate time in source transfer calls was 251.11 ms in the control and 257.50 ms with on-demand commitment.
+
+The 2× Vulkan fallback committed 84.29 MiB of its 371.26 MiB mapping after carrying all 960 originals through the CPU path. It matched all original image hashes, 498 player-state samples, the victory tick and 35.873 aligned seconds of DSP audio against the previous full-commit run. The figures measure shared mapping commitment on the local Windows system.
+
+#### Sharing Vulkan originals with the Direct3D compositor
+
+The private Vulkan producer can now import the original-frame pool's Direct3D 11 textures from the same adapter. It submits the copy with keyed-mutex synchronization when the required Windows extensions are available. The scaled CPU transfer remains available for frames the GPU path cannot accept. [Vulkan Win32 keyed mutex](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_win32_keyed_mutex.html)
+
+In a matched 2× Ocelot victory pair, the Vulkan producer shared 958 of 960 originals directly. Both CPU fallback frames, including one forced fallback, matched their original image hashes in the control. The pair also matched 17 sampled GPU image digests, 498 player-state samples, the cutscene tick and 35.873 aligned seconds of DSP audio. The control and trial matched 902 original framebuffer timestamps. The remaining timestamps differed by at most 2.852 ms. Both preserved all original submissions and exited with native dispatch and zero interpreter fallback.
+
+Wall time inside original transfer calls fell from 330.42 to 107.91 ms. Committed shared framebuffer memory fell from 84.29 to 7.29 MiB. Combat averaged 163.41 and 163.15 offscreen draws/s respectively, with 95th-percentile draw intervals of 6.75 and 6.58 ms. Both held 100% median game speed. The comparison used the local RTX 3060 Ti and three physical i5-11400 cores.
+
+#### OpenGL fallback during independent rendering
+
+The private Windows runner uses the standard hidden OpenGL context to render the game at 2×. The original 1024 × 896 images go through the shared CPU buffer, with 84.29 MiB committed out of 371.26 MiB reserved. The extra images come from the Direct3D 11 feature-level 10.0 pose workers and go directly to the 1440p offscreen compositor as GPU textures.
+
+The high-refresh replay consumed all 4,269 recorded controller polls with no guest-tick difference or port mismatches. It added 815 scene renders during Ocelot combat, matched the original-cadence control's 960 frame hashes and 498 player-state samples, and reached the victory cutscene on the same guest tick. Both held 100% median game speed and exited with native dispatch and zero interpreter fallback. The full aligned overlap of 35.841 seconds of DSP audio matched byte for byte. The guard withheld extra draws at the cut and throughout the rest of the capture.
+
+On the local RTX 3060 Ti and three physical i5-11400 cores, combat averaged 163.09 draws/s with the extra renders and 60.55 at original cadence. The 95th-percentile draw interval dropped from 20.94 to 8.10 ms. The longest combat interval was about 50 ms in each run. These runs measure offscreen drawing. Physical display pacing and the fullscreen behavior reported on other Windows systems still need verification.
+
+#### Short gaps between original combat frames
+
+Original frames 355 and 356 in the recorded Ocelot fight were about 53–54 ms apart in guest time on OpenGL, Direct3D 11 and Vulkan. The next original repeated the same image. In a traced OpenGL replay, the producer took 47.65 ms to publish the next original. The trace attributed 4.99 ms to 183 demand JIT compilations and about 2.36 ms to framebuffer copy, resolve and enqueue work. The compositor reached the 50 ms guest-gap guard and withheld both intermediate draws there.
+
+The private trial permits gaps up to 60 ms when the Ocelot combat and camera guards are active. The worker and compositor use the same limit. The room, combat state, camera cut and compositor aspect checks still govern eligibility. In the matched 2× OpenGL pair on three physical i5-11400 cores, both extra scene renders fit into the 48.76 ms interval between the original submissions. The longest draw gap in that interval fell from 48.61 to 18.81 ms, and the longest combat gap overall fell from 48.61 to 19.95 ms. The 95th-percentile interval stayed near 8.3 ms.
+
+A separate pixel audit used GPU readback. With the ordinary timing reserve the first extra render missed its deadline. Adding one 165 Hz refresh interval of reserve for the audit let both renders pass the scaled compositor pixel checks. Their texture digests differed from each other. The pacing comparison used the ordinary reserve with pixel readback disabled.
+
+Both runs replayed all 4,269 controller polls at their recorded guest ticks, matched all 960 original frame hashes, 498 sampled player states and 35.969 aligned seconds of DSP audio, and reached the victory cutscene on the same guest tick. Both withheld extra draws at the two observed camera cuts and from the first victory-cutscene original onward. The scene and cutscene stayed at 100% median guest speed with native dispatch and zero interpreter fallback. The results cover offscreen submission on the local tested hardware.
+
+#### Combat pacing on two available cores
+
+With one logical processor available on each of two physical i5-11400 cores, the private runner selected one Direct3D 11 feature-level 10.0 pose worker and a 119.88 Hz target. A matched 2× OpenGL pair averaged 120.20 and 120.41 offscreen draws/s during combat. With the short-gap guard, the worker submitted one extra render 24.84 ms after the previous original. The longest combat draw gap fell from 50.46 to 25.63 ms, and the 95th-percentile interval fell from 9.53 to 9.13 ms.
+
+A separate repeat forced two workers and a 165 Hz target on the same two cores. Combat output rose to 159.63 draws/s, with a 95th-percentile interval of 10.99 ms and a longest combat gap of 30.13 ms. The compositor counted 50 late inputs across that capture, compared with 12 in the guarded single-worker replay. Sampled thread CPU consumption during combat rose from 1.36 to 1.62 CPU seconds per wall second. Median game speed was approximately 100% throughout the comparison, with a lowest sample of 89.0% in the forced run and 99.22% in the guarded single-worker run. The two-core policy continues to select one worker automatically.
+
+All three replays submitted all 960 originals, matched their image hashes and 498 player-state samples, and entered the victory cut on the same guest tick. Both comparisons had 35.969 consecutive seconds of identical aligned DSP audio. The high-refresh paths preserved the camera cuts and withheld extra draws from the victory cut onward. These checks use CPU affinity and an offscreen compositor on the local i5-11400 and RTX 3060 Ti. Pacing on a physical older system and monitor delivery still need verification.
+
+#### Disc 2 pursuit and the cutscene handoff
+
+The private independent renderer now accepts a gameplay room for this replay. At 2× with an OpenGL game renderer and Direct3D 11 feature-level 10.0 pose workers, it treats the live pursuit room and its cutscene as separate states. Extra renders require two adjacent originals in the same eligible room, a live player and gameplay camera scale. The gameplay-to-cutscene transition closed the gate at original 181.
+
+On three physical i5-11400 cores, a two-worker replay averaged 160.20 offscreen draws/s before the cut. Both workers fell behind while decoding commands during the cutscene, after extra draws had already stopped. The eight-frame producer queue filled at original 869. The game shut down with native dispatch and zero interpreter fallback, but the independent capture failed.
+
+A matched single-worker pair completed all 960 originals. It matched all 960 original image hashes, 195 player-state samples, the cutscene tick and 33.443 aligned seconds of DSP audio. The replay consumed the recorded controller polls through the last captured original at their recorded guest ticks with zero port mismatches. It added 164 GPU scene renders during gameplay and withheld them throughout the captured part of the cutscene. The offscreen gameplay rate averaged 116.67 draws/s against 59.92 at original cadence, with a longest draw interval of 108.21 ms. The high-refresh run's lowest game-speed sample was 46.94% in the longer timed window, compared with 98.06% in its control. The benchmark ended before the remaining recorded polls could be replayed. The Disc 2 result establishes the cut guard and exposes work still needed on sustained frame delivery.
+
+A further single-worker replay let the game, worker and compositor use the inherited eight-logical-processor CPU mask. It reached 119.44 offscreen draws/s during gameplay, with a 9.05 ms 95th-percentile interval and a 16.85 ms maximum in that gameplay window. The lowest game-speed sample was 98.05%, and no sample fell below 95%. It added 173 gameplay renders and matched the 960 original hashes, 195 player samples, the cutscene tick and 36.160 aligned seconds of DSP audio against the control. This repeat used more CPU headroom. Lower-core stability and physical monitor delivery remain open.
+
+#### Resuming high refresh after the Disc 2 pursuit cutscene
+
+The pair replayed from the same Disc 2 checkpoint and began recording during the final part of the cutscene. It used a 2× OpenGL game renderer, one Direct3D 11 feature-level 10.0 pose worker, and the inherited eight-logical-processor CPU set. The game returned to the pursuit room at original 77. The extra-render guard stayed closed for about 3.17 more guest seconds until the player was ready at original 264. The first extra image was submitted between originals 266 and 267.
+
+The high-refresh replay submitted all 960 originals and 691 extra GPU scene renders. All original image hashes, 246 player-state samples, the return tick, and 54.097 aligned DSP seconds matched the original-cadence control. Recorded controller polls matched through the entire captured window. Both runs used native dispatch with zero interpreter fallback. The gameplay window after the first 30 eligible originals averaged 119.68 draws/s, with a 9.07 ms 95th-percentile interval and a 16.79 ms maximum. The original-cadence control averaged 59.93 draws/s. Both runs held 100% median game speed. The replay verifies offscreen delivery across the return to gameplay.
+
+A separate private comparison skipped the headless Direct3D worker's presentation call for images the guard had already retired. The worker still decoded every packet and performed the framebuffer copies needed by later frames. It reached frame 960 in both runs. Its presenter counted 693 frames in the trial and 960 in the control. During the hold, sampled worker CPU usage fell from 152 to 75 ms per wall second. Both runs matched nine audited extra-frame pixel digests after gameplay resumed, all 960 original hashes, 246 player-state samples, the return tick and 54.257 aligned seconds of audio.
+
+A three-core repeat ran the updated worker in the earlier gameplay-to-cutscene capture. It reached 119.48 offscreen draws/s before the cut with a 16.63 ms longest gameplay draw interval. The lowest game-speed sample was 99.29%, and none fell below 95%. The earlier three-core single-worker run reached a 108.21 ms gameplay interval and a 46.94% lowest speed sample. The updated repeat preserved the 960 original image hashes, 195 sampled player states, cutscene tick and 36.128 aligned seconds of audio against the original-cadence comparison. The three-core return window and performance on physical older hardware still need checks.
+
+#### Continuous high-refresh capture across the Disc 2 pursuit
+
+The private replay expanded its sequence metadata to cover 2,400 original frames in one capture. It kept the command payload to 16 reusable slots and each framebuffer lane to 24 slots. The 2× OpenGL runs committed 84.29 MiB in the shared framebuffer mapping. The producer queue peaked at one pending snapshot in both high-refresh profiles.
+
+The game entered the cutscene at original 181 and changed back to the pursuit room at original 1455. The player became ready at original 1642. Both high-refresh replays kept the same workers through the cutscene and first resumed extra scene renders at original 1645. Both matched all 2,400 original image hashes, both room-change ticks and the controller polls through the end of capture against original cadence. The single-worker DSP comparison matched 54.033 aligned seconds, and the two-worker comparison matched 53.937 seconds.
+
+| Offscreen profile | Gameplay before the cut | Gameplay after the return | Worst draw gap after the return |
+| --- | ---: | ---: | ---: |
+| Original cadence on three physical cores | 59.93 draws/s | 59.99 draws/s | 21.31 ms |
+| One worker on three physical cores | 119.48 draws/s | 119.69 draws/s | 16.76 ms |
+| Two workers with the inherited eight-logical-processor set | 163.43 draws/s | 164.84 draws/s | 12.17 ms |
+
+Within the capture, all game-speed samples below 95% fell during the hold. The control and the single-worker trial each had seven such samples, with minimums of 87.76% and 88.32%. The two-worker trial had eight, with a minimum of 81.28%. The local offscreen tests cover the return in the same session. Cutscene load and physical display pacing remain open.
+
+An additional matched three-core pair extended the player-state audit across both gameplay windows. It matched 1,024 player samples, including 827 after the player became ready again. The high-refresh replay consumed all 6,071 recorded controller polls at the same guest ticks, matched all 2,400 original image hashes and 53.777 aligned DSP seconds, and resumed at the same original frame. It averaged 119.70 offscreen draws/s in the post-return gameplay window.
+
+#### Cost of capturing the Disc 2 pursuit
+
+The three-core diagnostic replays used 2× internal resolution and the same recorded Disc 2 inputs. The comparison window began at the pursuit cut and ended when the player became ready again. The same private game runner ran with capture disabled, with framebuffer capture alone, and with framebuffer and graphics-command recording enabled. The two capture-only trials drained and hashed the original frames without running a pose worker or drawing them through the compositor.
+
+| Profile | Producer CPU per wall second | Lowest game-speed sample | Samples below 95% |
+| --- | ---: | ---: | ---: |
+| OpenGL without capture, two runs | 677–683 ms | 99.88% in both | 0/195 |
+| Direct3D 11 without capture | 678 ms | 99.96% | 0/97 |
+| OpenGL framebuffer capture alone | 733 ms | 99.88% | 0/98 |
+| OpenGL framebuffer and command capture | 875 ms | 82.64% | 8/99 |
+| OpenGL capture and one active worker at original output cadence, earlier control | 916 ms | 77.77% | 11/100 |
+
+The cut and loading interval sustained 99.90–100.28% guest speed without capture, 99.90% with framebuffer capture alone and 99.21% when recording the command stream without workers. In that last replay, the timed producer stages accounted for about 50 ms of elapsed time per wall second in enqueue work, 52 ms in resolving snapshots and 17 ms in framebuffer copying. The snapshot queue peaked at one pending item. Graphics-command recording is the largest observed increase in producer CPU among these comparisons and remains a priority even while extra output is held.
+
+The capture-only trials matched all 1,024 player-state samples and consumed all 6,071 controller polls with zero tick difference or mismatches. They matched all 2,399 overlapping original image hashes after aligning the framebuffer-only capture by one frame. Standalone OpenGL and Direct3D 11 also matched all player-state samples and controller values, with a maximum poll difference of 12 guest ticks. The measured runs matched at least 53.713 aligned seconds of DSP audio against the capture-enabled control. These results cover this saved route and local offscreen graphics settings.
+
+#### Reusing the pursuit snapshot pages
+
+The private recorder now has a trial that keeps committed pages when recycling a sparse RAM snapshot. Before enqueueing a new frame, it decommits pages outside the new reference set and copies every page the frame actually reads. It releases idle backing when the commit budget runs low. The same 16 MiB cap applies. A fresh allocation starts with an empty page map, which fixes a fault seen in the first trial when a fresh allocation inherited the previous buffer's page map.
+
+In a matched 2,400-frame pursuit pair with one pose worker on three physical i5-11400 cores, page-commit calls fell from 50,965 to 714. Both runs copied the same 1,312,628,736 snapshot bytes. Snapshot preparation fell from 554 to 240 ms across the capture, while peak committed snapshot backing grew from 1.02 to 2.50 MiB. The game's process used 877 and 864 CPU ms per guest second during the cut and loading interval, respectively. Both producer queues peaked at one pending snapshot.
+
+Both runs submitted all 2,400 original frames, matched their hashes, matched 1,024 player-state samples and 54.161 aligned seconds of DSP audio, and replayed all 6,071 controller polls with zero tick difference or port mismatches. They resumed extra draws at the same frame and averaged 119.7 offscreen draws/s after the return. The lowest measured game speed during the cut improved from 90.91% to 92.34% in this pair. A separate pair enabled command and pixel auditing. All 2,400 command packet payload hashes matched after excluding the host enqueue timestamps. Eleven sampled extra renders matched pixel digests, two before the cut and nine after the return. Recording cost and physical display pacing remain open.
+
+#### Repeated short reads in the pursuit recorder
+
+A private trial reused verification of repeated non-dynamic snapshot reads under 128 bytes that fit in a single page. The snapshot is immutable for a packet. A write of immediate data invalidates previously verified reads on the affected pages. The recorder still compares ranges that cross a page boundary and processes dynamic reads normally.
+
+In a matched 2,400-frame pair with packet and pixel auditing enabled, the trial reused 22.26 million comparisons and reduced exact range comparisons from 44.44 million to 22.18 million. Total snapshot resolution time fell from 2.199 to 2.078 seconds. During the cut and load, game-process CPU time was 858 and 862 ms per guest second, respectively. Each run had four of 98 speed samples below 95%. Both averaged 119.1 offscreen draws/s before the cut and 119.7 after gameplay returned. Keep the previous recorder as the baseline pending a measurable game-speed benefit.
+
+Each replay matched all 2,400 original image hashes and command payload hashes, all 11 sampled extra-render pixel digests, 1,024 player-state samples, 6,071 controller polls and 54.257 aligned seconds of DSP audio. Both resumed extra scene renders on the same frame. Physical display pacing remains open.
+
+#### Texture comparisons during the Disc 2 pursuit
+
+Two opposite-order pairs tested the SSE2 texture snapshot comparison previously measured on the elevator route. Each replay used the same 2,400-frame Disc 2 input, 2× OpenGL, one pose worker, three physical i5-11400 cores and the command and pixel audits. Each timed every 128th eligible equality check. The same 11,835 sampled checks covered 457.08 MB per replay. Their total time fell from 17.88 to 14.58 ms in the first pair and from 17.79 to 14.70 ms in reverse order.
+
+During the cut and loading interval, game-process CPU changed from 871 to 874 ms per guest second in the first pair and from 874 to 869 in reverse order. Speed samples below 95% fell from six to three in the first pair and totaled four in each reverse-order run. All those samples clustered between 15.56 and 16.78 guest seconds after the cut. The producer video thread used 383–452 ms of CPU per wall second in the surrounding 15.5–17 second window, up from 193–220 ms in the 10–12 second window. The comparison saved work in both pairs. Its effect on cutscene pacing varied, and the trial remains private.
+
+Both pairs matched all 2,400 original-frame and command-payload hashes and all 11 audited extra-render digests. All four runs matched 1,024 player-state samples, 6,071 controller polls, and at least 54.129 seconds of DSP audio after alignment. All resumed extra renders on the same frame and averaged about 119.7 offscreen draws/s after the return.
+
+#### Video decoding in the pursuit slowdown window
+
+Two matched pairs replayed the Disc 2 pursuit at 2× on OpenGL with three physical i5-11400 cores. Each pair used one build for both the native reference and the full capture with one pose worker. The first build measured elapsed time and Windows thread cycles for the video FIFO's deterministic decode passes. The second also sampled one in about 32 calls to selected decoder and recorder callbacks. Time windows are aligned by guest ticks.
+
+Between 15.5 and 17.0 guest seconds after the cut, decode occupied 205–218 ms per wall second and used 502–526 million thread cycles per wall second in the native references. Full capture raised those measurements to 405–417 ms and 984–1,003 million thread cycles. The references had zero speed samples below 95% during the cut and load. Full capture reached a 92.55% minimum with the phase probe and 86.22% with callback sampling. The added probes can affect timing, so the phase and callback data locate work in the tested window. Only 11 demand JIT compilations ran there in each case, totaling 0.41–0.48 ms.
+
+The callback pair made the same 516,957 indexed transform loads and 573,607 vertex loads in that window. The sampled indexed transform scope averaged 0.223 μs in the native reference and 0.470 μs with capture. It includes copying the consumed transform bytes into the packet recorder when capture is active. Vertex loading averaged 0.098 and 0.102 μs, respectively. With capture, the scene also made 173,094 texture snapshot calls at 1.136 μs on average and 573,607 vertex dependency captures at 0.099 μs on average. The recorder spent 85.0 ms in the 90 measured frame enqueues. These scopes can overlap. This identifies immediate transform snapshots and texture capture as larger targets than vertex dependency capture in this window.
+
+Each pair matched all 1,024 sampled player states and replayed all 6,071 controller polls with no port mismatches. The native reference polls differed by at most 12 guest ticks from the original recording. The callback capture matched 53.937 aligned seconds of DSP audio against its native reference, and matched all 2,400 original image and packet hashes and 11 audited extra images against the earlier capture. Extra renders resumed on the same original frame.
+
+#### Repeated transform dependencies in the pursuit recorder
+
+The current pursuit replay records its indexed transform dependencies against the immutable frame snapshot. A prototype for reusing copies of immediately consumed transform bytes recorded zero eligible reads on this route. A second prototype targeted the active path. It keeps the first exact indexed transform dependency within one page and expires that entry whenever an immediate update touches that page. Each packet starts with a new cache generation. A compiled model using the same cache matched replay memory and emitted updates across 2.1 million operations, including overlapping writes, cross-page ranges and counter wrap.
+
+In a matched 2,400-frame pair with one pose worker on three physical i5-11400 cores, the trial skipped 3,513,645 of 6,780,488 eligible indexed reads. Exact comparisons in the snapshot worker fell from 44.44 million to 40.93 million and resolution time fell from 2.335 to 2.295 seconds. Game-process CPU during the cut and loading interval rose from 918 to 931 ms per guest second. Seven of 98 control speed samples and eight of 99 trial samples fell below 95%. Both replays averaged about 119.7 offscreen draws/s after the return. The dependency cache remains private because end-to-end timing did not improve in the pair.
+
+All 2,400 original-image and command-payload hashes matched, along with all 11 audited extra-render digests, 1,024 player-state samples, 6,071 controller polls and 54.033 aligned seconds of DSP audio. Both resumed extra draws on the same original frame.
+
+#### Disc 2 pursuit delivery on the 165 Hz monitor
+
+The Windows scan-line query observed 165.06 cycles/s on the primary 2,560 × 1,440 display and 74.87 cycles/s on the secondary 75 Hz display over two seconds each. A non-activating 240 × 185 test window on the primary display produced readable desktop and DXGI frame IDs. [Windows scan-line query](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtgetscanline)
+
+The visible pursuit runs used the same 2× OpenGL producer, two Direct3D 11 feature-level 10.0 pose workers and the local six-core i5-11400. The game ran through the cut in a single session. Desktop Duplication saw every submission ID in order in the original-cadence control and both high-refresh runs, covering 2,400, 3,994 and 3,992 submissions. The window left foreground focus in place at first presentation and recorded zero occluded Presents. In the second high-refresh run, the sampler also hashed the displayed window pixels with the frame ID marker excluded. A separate static test produced 666 different marker IDs but a single picture hash, which verified the exclusion.
+
+| Gameplay window | Original-cadence submissions/s observed | High-refresh submissions/s observed | High-refresh picture changes/s observed |
+| --- | ---: | ---: | ---: |
+| Before the cut, approximately 2.5 seconds | 59.94 | 162.21–162.63 | 161.84 |
+| After the return, approximately 12.1 seconds | 59.93 | 163.51–163.75 | 163.51 |
+
+The picture-hash run changed pixels on all 1,977 consecutive submissions in the sampled window after the return, including all 530 adjacent pairs of extra renders. Its 95th-percentile desktop interval was 6.77 ms in both gameplay windows. The longest intervals were 18.27 ms before the cut and 18.05 ms after it. Both high-refresh runs withheld extra renders during the cut and displayed the first extra at original frame 1645. During the cut and load, the largest desktop intervals in those runs were 84.74–87.75 ms. Their lowest game-speed samples were 77.4–80.5%, compared with 80.87% in the capture-enabled control.
+
+All three runs matched 2,400 original frame hashes, 1,024 player-state samples, both room-transition ticks, all 6,071 controller polls and at least 53.777 aligned seconds of DSP audio. The measurements establish near-monitor-rate gameplay output for this window and route. Fullscreen high-refresh pacing, physical older hardware, and cutscene performance remain open.
+
+#### Single-worker pursuit delivery on two available cores
+
+A visible replay pair used the same primary 165 Hz display and small non-activating window. It restricted the i5-11400 to one logical processor on each of two physical cores. The startup policy selected one pose worker. The game, worker and compositor all negotiated Direct3D 11 feature level 10.0 on the RTX 3060 Ti, with the game at 1× internal resolution. The desktop sampler hashed the displayed picture with the diagnostic frame marker excluded in both runs.
+
+| Gameplay window | Original-cadence picture changes/s | Single-worker picture changes/s | 95th-percentile desktop interval, control → single worker |
+| --- | ---: | ---: | ---: |
+| Before the cut | 60.18 | 117.38 | 26.18 → 17.98 ms |
+| After the return | 59.91 | 115.13 | 25.89 → 17.99 ms |
+
+Desktop capture saw 2,399 of 2,400 markers in the control and 3,251 of 3,271 in the single-worker run. All missing IDs fell across desktop samples that coalesced multiple updates. DXGI media statistics accounted for 14 additional IDs in the single-worker run. The longest measured gameplay interval after the return was 25.53 ms with the additional renders and 48.70 ms in the control. The first displayed extra after the cut was at original frame 1645. Game speed after the return stayed above 99.88% in both runs.
+
+Both visible runs had nine of 99 speed samples below 95% during the cut and room startup. The minimums were 81.18% and 82.48%, respectively. A separate native reference with the same core limit, internal resolution, feature level and replay inputs ran without command or framebuffer capture. Its minimum in the same window was 98.06%, with zero of 98 samples below 95%. It matched all 1,024 player-state samples and 53.841 aligned seconds of DSP audio against the single-worker run. The native reference replayed all 6,071 controller polls within 12 guest ticks of the recording and reported zero port mismatches.
+
+The two visible runs matched all 2,400 original hashes, 1,024 player-state samples, all 6,071 controller polls and 53.713 aligned seconds of DSP audio. The one-worker mode handled gameplay on two available cores. Capture overhead during the cut persists in both display modes. Physical older GPUs and processors remain open.
+
+#### Keeping original pursuit frames flowing before command capture
+
+A private 1× Direct3D 11 feature-level 10.0 prototype published the original XFBs independently of the command recorder. The native game and compositor ran continuously on two available i5-11400 cores. The prototype armed command capture at the room return, took a fresh snapshot of the graphics registers and texture memory, and published a sequence offset so a new worker could join the ongoing original-frame stream. This test used original cadence before the cut. It exercised the transition and late worker startup in the same native session.
+
+In the matched offscreen pair, the continuous control published 2,400 command packets. The delayed recorder published 944, starting at original frame 1456. Both submitted all 2,400 original frames. The minimum game-speed sample through the cut and player startup rose from 91.09% to 99.58%. The control had six of 98 samples below 95% and the delayed run had zero. An earlier delayed run also had zero below 95%, with a 97.22% minimum. The matched replay first added an extra render at original frame 1647, two originals later than the continuous control. Both averaged 119.70 offscreen submissions/s during the gameplay window after return.
+
+All 2,400 original image hashes, 1,024 player-state samples, the room-change ticks, all 6,071 controller polls and 54.257 aligned seconds of DSP audio matched. Original image timestamps agreed at 1,675 frames and the remaining differences were at most 8.20 ms. None of nine shared sampled extra-render hashes matched. A separate capture of the same extra render at frame 1743 found RGB differences in 39,868 of 229,376 pixels. Of those, 1,209 differed by more than eight levels in at least one channel. The late bootstrap stays private while extra-render state is reconciled and the pre-cut high-refresh segment is added to the same session.
+
+#### Two pursuit capture segments in one native session
+
+The private prototype now gives the pre-cut and post-cut command captures their own rings and workers. The original framebuffer stream and compositor stay active throughout. The early stream captured 180 packets starting at original frame 1 and drained before the late worker started. The late stream captured 944 packets starting at original frame 1456. The compositor follows the late worker's exit status, so the early worker's planned shutdown leaves the display lane available. Both workers consumed their final packet.
+
+At 1× Direct3D 11 feature level 10.0 on two available i5-11400 cores, the offscreen run drew 119.09 images/s before the cut and 119.70 after the return. It added 167 early and 753 late renders. The first late render was at original 1645, the same frame as the continuous-capture reference. The cut and room startup had zero of 98 game-speed samples below 95%, with a minimum of 98.01%. The reference had six of 98 below 95%, with a 91.09% minimum. The prototype's longest submission interval in the cut was 100.19 ms.
+
+All 2,400 original image hashes, 1,024 player-state samples, the room-change ticks, the 6,071 input polls and 54.257 aligned seconds of DSP audio matched the reference. The original image timestamps matched on 1,675 frames and differed by up to 10.24 ms. Both audited pre-cut extra images matched the continuous worker. All nine audited post-cut extra images matched the earlier restarted worker and differed from the continuous worker.
+
+A small non-activating window on the primary display submitted 117.17 images/s before the cut and 118.91 after return. Game speed during its cut and startup stayed at or above 96.06%. That run matched the same original frame, player, input and aligned audio evidence. Desktop Duplication and DXGI returned zero displayed frame IDs for the run, so these rates measure compositor submissions.
+
+#### Resetting pose history when pursuit gameplay resumes
+
+The private worker reset its pose history on the first eligible gameplay frame after the hold. Both the continuous and the two-segment replay reset at original frame 1643 and first drew an extra image again at frame 1645. All eleven audited extra images matched across the pair, including all nine after the cut. The late samples also matched the earlier restarted worker. This locates the earlier difference in the pose history carried by the continuous worker across the cut.
+
+The two-segment replay drew 119.46 images/s before the cut and 119.70 after the return offscreen. Its minimum game speed through the cut and room startup was 97.86%, with zero of 98 samples below 95%. The matched continuous reference bottomed out at 90.20%, with six of 98 below 95%. All 2,400 original image hashes, 1,024 sampled player states, room-change ticks, controller polls and 54.257 aligned seconds of DSP audio matched. The original timestamps matched on 1,675 frames and differed by up to 8.04 ms. This pair used the same two-core, 1×, Direct3D 11 feature-level 10.0 profile. Monitor delivery for the segmented mode and broader scene coverage remain open.
+
+#### Two pose workers across the pursuit cut
+
+The private handoff now supports both pose workers in each capture segment. The early pair drained 180 packets per worker before starting the late pair, which drained 944 each. The workers rendered at one-third and two-thirds of the original interval in both the continuous and segmented replays. Both modes used 1× Direct3D 11 feature level 10.0 and all six available i5-11400 cores. The worker histories reset at original frame 1643, and both modes first added a render after the cut at frame 1645.
+
+The segmented run averaged 163.40 offscreen draws/s before the cut and 164.75 after it. Its 95th-percentile intervals were 6.36 and 6.32 ms. The continuous control averaged 163.42 and 164.75 draws/s. During the cut and player startup, the segmented run held at least 99.51% game speed with zero of 98 samples below 95%. The continuous run bottomed out at 88.43%, with six of 99 samples below 95%. Game-process CPU use in that window fell from 863.39 to 748.66 ms per guest second. The longest offscreen gap during the cut remained 90.87 ms in the segmented run, compared with 84.93 ms in the control.
+
+Both matched every original image hash, all 1,024 sampled player states, the room ticks, all 6,071 input polls and 54.257 aligned seconds of DSP audio. All 15 shared audited extra-render hashes matched, including 14 after the cut. In each run, the one-third and two-thirds renders produced different pixel hashes for all seven originals where both poses were audited. The original image timestamps agreed on 1,676 frames and were within 10.28 ms elsewhere. These results measure the offscreen pipeline. Display timing for the segmented mode and a handoff driven by game state remain open.
+
+#### Room-driven pursuit capture handoff
+
+The private prototype now ends and restarts command capture from the pursuit room and cutscene identifiers. It keeps the original frame stream running through both events and waits for the player and camera to be ready before drawing extra frames again. The repeated replay started capture 83 originals later. Cut and room return moved from frames 181 and 1455 to frames 98 and 1372, at the same guest ticks in both runs. The two workers in each replay drained both command streams, and the late stream started two originals after the room return. Worker histories reset on the same gameplay frame when aligned by guest time. The first extra submission in the shifted run arrived two originals later than in the nominal run.
+
+Both runs used 1× Direct3D 11 feature level 10.0 and six physical i5-11400 cores. Gameplay averaged 163.01–164.12 offscreen draws/s before the cut and 164.56–164.75 after the return. The 95th-percentile gameplay intervals were 6.30–6.33 ms. During the cut and player startup, the lowest game-speed samples were 95.50% and 96.79%, and both runs had an 84.8 ms maximum draw gap. Each replay kept all 2,400 original frames and withheld extra submissions throughout the cut and player startup.
+
+All 2,317 overlapping original image hashes and all 14 shared audited extra-image hashes matched. All 1,024 sampled player states, 6,071 controller polls and 54.288 aligned seconds of DSP audio matched. The overlap's frame timestamps differed by up to 3.09 ms. The handoff is verified for the pursuit replay. Fullscreen display pacing, other room transitions and cutscene smoothing still need verification.
+
+#### Source timing at the pursuit cutscene hitch
+
+The two room-driven replays went 79.47 and 85.59 ms between original frame captures at the longest cutscene gap. Their offscreen submissions were 84.85 and 84.80 ms apart at that point. The guest advanced about 104 ms between the two originals. The output had no newer source image during that interval.
+
+A private probe measured guest ticks and host timestamps on each external framebuffer copy around the gap. Four native 1× replays had command capture and extra renders disabled. Direct3D 11 feature level 10.0 and OpenGL each ran once with deterministic FIFO and once with ordinary FIFO. The longest gap with no framebuffer copy was 85.77–89.43 ms of host time and 103.77–104.02 ms of guest time in all four. The copies around the gap each took at most 0.51 ms. JIT fallback compilation occupied under 0.46 ms of the long gap. An earlier 44.53–48.70 ms source gap contained 17.26–17.95 ms of JIT compilation in each replay.
+
+All four native runs shut down with zero interpreter fallback steps. Both deterministic FIFO replays and the ordinary FIFO OpenGL replay matched all 195 common player samples and their entire aligned DSP overlaps of at least 17.84 seconds. The ordinary FIFO Direct3D replay entered the cut later, matched 73 of 195 common player samples, and had a 3.77-second longest exact audio segment. Its long source gap still spanned 104.02 ms of guest time. These results locate the largest hitch before presentation on both tested backends. The game or runtime operation leaving that interval without a framebuffer copy remains unidentified.
+
+#### Warming first-use pursuit blocks before the cut
+
+The earlier hitch compiled 843 distinct blocks from the gameplay REL. The private trial recorded their entry addresses, CPU flags and instruction signatures during a 36-second native Direct3D 11 replay with deterministic FIFO. Two repeats verified the signatures and translations and warmed 827 blocks while gameplay was still active. The other 16 went through normal demand compilation. Each repeat spent about 21 ms warming blocks across earlier video fields, with a maximum batch of 0.65 ms.
+
+Demand compilation during the earlier hitch fell from 18.28 ms to 0.43–0.44 ms. The gap between framebuffer copies fell from 48.11 ms to 30.06–30.19 ms. The largest later gap grew from 85.82 ms to 98.96–99.39 ms. From the start of the shorter gap through the next new image after the longer gap, all three runs took about 155 ms.
+
+Both warm-up runs matched the three room transitions on the same guest ticks, all 895 common player samples and their entire aligned DSP overlaps of at least 39.84 seconds. All checked controller polls matched, with a maximum timing difference of 12 guest ticks.
+
+A matched 2,400-frame replay pair enabled the two-worker, room-driven capture handoff. Here the earlier source gap fell from 64.15 to 30.41 ms, and the longest offscreen submission gap grew from 78.73 to 103.26 ms. The interval spanning both source gaps stayed near 155 ms. High-refresh gameplay averaged 163.41 and 162.60 offscreen draws/s before the cut and 164.42 and 164.67 after player return in the control and warm-up run, respectively. The pair matched 2,400 original hashes, 17 sampled extra-image hashes, 1,024 player samples, all 6,071 controller polls, the room and player-readiness transitions, and 54.32 aligned seconds of DSP audio. The profile is specific to this replay. The runner keeps demand compilation because the warm-up lengthened the worst gap in both test configurations.
+
+#### Restarting capture at the Dock-to-Heliport handoff
+
+The private recorder now accepts a transition between different gameplay rooms. In this test it stopped at the elevator cutscene and restarted when Heliport appeared. During the first replay the input sequence held the automation loop after Heliport loaded. The game returned at original 1470, and the late recorder first wrote a packet at original 2301. Moving late arming to the video thread let it start one original after the return, even with the same input sequence still running. The original image stream continued while command capture stopped and restarted.
+
+The two video-thread replays started capture 83 originals apart and reached the elevator cutscene and Heliport on the same guest ticks. Each submitted all 2,400 original frames, withheld extra renders during the cutscene, and waited for a live player and gameplay camera before resuming. Both first added a frame 5.45 guest seconds after Heliport appeared, an 8.56-second improvement over the automation-thread capture. Gameplay averaged 164.61–164.74 offscreen draws/s before the cut and 165.00 in Heliport at 1× on Direct3D 11 feature level 10.0 with both pose workers. The largest cutscene draw gap was still about 1.29 seconds.
+
+The two video-thread runs matched all 2,317 overlapping original image hashes and 14 shared extra-image hashes, all 576 player samples, all 7,675 controller polls at exact ticks, and 68.132 aligned seconds of DSP audio. They shut down with zero interpreter fallback. The comparison with the automation-thread run also matched the overlapping originals, player state and 68.196 aligned seconds of DSP audio. Its single shared extra-image hash after the cut differed with the later pose-history start. The recorder change remains in the offscreen prototype.
+
+#### Scheduling the Dock-to-Heliport handoff at 144 Hz
+
+The same 1× Direct3D 11 feature-level 10.0 replay with two pose workers ran on a 144.00 Hz offscreen timer grid. It averaged 143.75 draws/s before the elevator cut and 144.00 in Heliport, with 95th-percentile submission intervals of 7.25 and 7.23 ms. Extra draws stopped at the same cut and resumed at the same original frame as the 165 Hz replay. The longest cutscene interval was still 1.28 seconds.
+
+The two rates matched all 2,400 original hashes, the ten common sampled extra renders, 576 player samples, all 7,675 controller polls and 68.196 aligned seconds of DSP audio. Both replay workers together generated 1,760 extra renders at either target. The 144 Hz run submitted 1,213 of them and logged 532 exclusions for the refresh budget, compared with 1,517 submissions and 227 budget exclusions at 165 Hz. This identifies extra geometry work the workers could avoid if they knew the schedule earlier.
+
+The Windows desktop preflight reported the 165 Hz mode and successful test submissions. Desktop Duplication and DXGI yielded zero display samples. The 144 Hz figures cover compositor submissions. Physical display delivery for this route remains open.
+
+#### Skipping pose exports outside the 144 Hz refresh budget
+
+The private producer published each original frame's grid slot and which of its two poses would fit. Both replays used the fixed 144 Hz schedule with the fallback to an earlier pose disabled. The producer's slot matched the compositor's independently calculated slot for all 2,400 originals in each replay. Both workers continued replaying graphics commands to preserve state for later packets.
+
+The workers skipped 533 pose exports. Every omission corresponded to a compositor refresh-budget exclusion. Worker presentations fell from 1,760 to 1,227, and the compositor submitted 1,214 and 1,215 extras in the control and trial. Across the omitted packets, measured replay wall time fell from 847.54 to 828.09 ms. The median fell from 3.157 to 3.044 ms in the Dock and rose from 0.863 to 0.882 ms in Heliport. These are elapsed times for individual packets across both workers.
+
+Both runs held 144.00 offscreen draws/s in gameplay before the cut and after the return. They matched every original image, all 11 shared sampled extra images, 576 player samples, all 7,675 controller polls, both room ticks and 68.228 aligned seconds of DSP audio.
+
+#### Framebuffer dependencies of excluded poses
+
+A follow-up trace at 1× on Direct3D 11 feature level 10.0 with both workers counted 76,636 indexed draw batches in 159 excluded Dock poses and 12,904 in 374 excluded Heliport poses. Of those, 20,922 Dock batches and 11,908 Heliport batches followed the last non-display framebuffer copy command in their packet. Every excluded packet ended with a single 512 × 448 display copy and left framebuffer color and depth intact. In the next packet on the same worker, no copy command cleared the framebuffer before the first draw. The workers keep replaying the draw commands because later packets can still depend on that framebuffer content.
+
+The instrumented replay matched the export-budget control on all 2,400 original images, all 11 shared sampled extra images, all 576 player samples, all 7,675 controller polls and the full 68.164-second aligned DSP audio overlap.
+
+#### Separating the elevator hold from new-picture delays
+
+A pixel probe repeated the 144 Hz offscreen Direct3D 11 replay at 1× with two pose workers. The longest interval between original images was 1,285.72 ms of wall time across 1,285.67 ms of game time. The images on either side were byte-identical by full-image hash, with the same 16–60 luma range across all 512 × 448 pixels. Five consecutive originals shared that hash. The compositor kept the picture for 1,333.56 ms from its first submission until the next distinct original. The source span trace recorded only the copies and readbacks at the edges of the 1,285.72 ms interval.
+
+The largest interval between consecutive originals with different hashes was 116.76 ms during the cut, spanning 123.04 ms of game time. After Heliport loaded, the largest such interval was 143.44 ms across 93.01 ms of game time. That post-arrival interval includes about 50 ms of elapsed host time beyond the guest interval, on the same guest-time span as the earlier [checkpoint JIT measurements](#jit-compilation-during-the-remaining-original-frame-gap). The pixel-probe run matched the export-budget control on all 2,400 original hashes, 11 sampled extra images, 576 player samples, 7,675 controller polls and 68.164 aligned seconds of DSP audio.
+
+#### Borderless fullscreen through the Dock-to-Heliport handoff
+
+The private prototype replayed the same controller recording at 144 and 165 Hz with a 2560 × 1440 borderless output on the 165 Hz primary display. Both runs used a 1× Direct3D 11 feature-level 10.0 game producer, two pose workers, the RTX 3060 Ti and six physical i5-11400 cores. The compositor kept the existing foreground focus and recorded zero occluded presents. Windows Graphics Capture sampled a 224 × 128 crop on that monitor and decoded each frame marker. A static probe verified that changing the marker left the picture digest unchanged. [Windows Graphics Capture monitor targeting](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createformonitor)
+
+| Target and capture window | Compositor submissions/s | Observed frame IDs/s | Picture changes/s in the crop | 95th-percentile capture interval |
+| --- | ---: | ---: | ---: | ---: |
+| 144 Hz, Dock before the cut | 142.72 | 142.19 | 135.35 | 12.12 ms |
+| 144 Hz, opening Heliport Codec | 144.00 | 140.90 | 115.54 | 12.12 ms |
+| 165 Hz, Dock before the cut | 162.97 | 160.67 | 147.94 | 6.06 ms |
+| 165 Hz, opening Heliport Codec | 164.59 | 163.34 | 118.60 | 6.06 ms |
+
+The Dock windows covered about 3.9 seconds and the Codec windows about 9.6 seconds. A later capture of the same route verified that Codec was active in this post-elevator window. Capture identified 3,573 of 3,607 submissions at 144 Hz and 3,879 of 3,901 at 165 Hz. DXGI reported display timestamps for 3,589 and 3,896 submission IDs, respectively. At 165 Hz the sampled crop differed from both adjacent original pictures on all 389 Dock extra renders and all 988 Heliport extra renders for which both originals were observed. The crop can miss motion elsewhere in the frame.
+
+Both runs matched all 2,400 original framebuffer hashes, all 576 player samples, all 7,675 controller polls, both room ticks and 68.164 aligned seconds of DSP audio against the offscreen control. Extra renders paused through the cut and resumed 5.45–5.49 seconds of guest time after Heliport appeared. The largest cutscene submission interval remained about 1.28 seconds in the unchanged picture hold. The checks cover this route on one fixed-refresh monitor. Longer continuous play, other transitions, variable refresh and older hardware still need verification.
+
+A follow-up compared the two extra pictures within each interval using the same desktop capture. All 447 captured pairs in Heliport matched each other in the sampled crop. In the Dock, 122 of 175 pairs showed different crops. The different results across these comparisons explain how an extra image can differ from both originals while matching its companion pose.
+
+#### Starting Heliport capture when the actor appears
+
+After the room ID changed to Heliport, the game published 313 consecutive original images without a live player. The private trial starts the later command stream after two consecutive original frames show the same live player and a normal camera scale. The character can meet these checks during the opening Codec call. This moved the first captured packet from original 1471 to 1786 and reduced the later stream from 929 to 614 packets per worker. The ordinary source images continued throughout the wait.
+
+Both offscreen Direct3D 11 feature-level 10.0 comparisons used 1× internal scale and the same recorded route. The six-core pair used two workers and the 165 Hz schedule. The two-core pair used one worker on two physical i5-11400 cores and the 119.88 Hz schedule.
+
+| Replay profile | First extra render after room arrival, control → trial | Late Heliport draws/s, control → trial | Lowest sampled game speed before the first extra render, control → trial |
+| --- | ---: | ---: | ---: |
+| Six available cores | 5.454 → 5.521 s | 165.00 → 165.00 | 99.84% → 99.94% |
+| Two available cores | 5.471 → 5.521 s | 119.88 → 119.89 | 99.89% → 96.04% |
+
+The trial removed 315 unused packets per worker and resumed three to four original frames later. The slower two-core speed sample overlapped 3,053 JIT compiles and the first capture packet. The post-arrival source gap spanning the same two originals fell from 149.74 to 144.48 ms in that pair. The trace leaves the cause of the lower speed sample open.
+
+All four runs matched the same room ticks, all 2,400 original frame hashes, 576 player samples and 7,675 controller polls. Each pair matched all shared sampled extra images, 14 on six cores and 10 on two. Aligned DSP audio matched for 68.132 and 68.228 seconds, respectively. All runs shut down with native dispatch and zero interpreter fallback.
+
+The delayed capture also completed the route in 2560 × 1440 borderless fullscreen on the primary 165 Hz monitor. Windows capture observed 158.64 frame IDs/s in the Dock and 163.33 after extra rendering resumed in Heliport. The two capture windows had a 6.06 ms 95th-percentile display interval. All 977 sampled Heliport extra renders with both adjacent originals available changed the visible crop relative to both originals. The run matched all original frame hashes, sampled player states, inputs and 68.196 aligned seconds of DSP audio against the offscreen reference. The capture policy remains experimental.
+
+#### Shortening the Direct3D bootstrap load in Heliport
+
+On the two-core Direct3D 11 feature-level 10.0 replay, the later worker unpacked 5,007 memory updates from its first packet. The trial moved the decoded frame into the replay file and retained the original command-boundary analysis. Storing the decoded frame took 10.21 ms in the trial and 13.87–14.83 ms in the two bracketed controls. The worker finished loading and initializing 35.37 ms after the producer timestamp. The controls took 39.57–41.03 ms. The first additional scene render reached the offscreen compositor 5.504 guest seconds after room arrival, within the controls' 5.487–5.521-second range.
+
+A separate replay also let capture start on the first valid player sample after the game had reported an unready player in Heliport. The compositor still required eligibility in both adjacent originals. Capture began one original earlier and its bootstrap packet contained no memory updates. Each worker still avoided 314 packets compared with starting capture at the room change. Extra renders resumed 5.487 guest seconds after arrival, compared with 5.471 seconds in the earlier room-change capture on two cores. The late capture window during the opening Codec held 119.88 offscreen draws/s, and the lowest speed sample before the first extra render was 99.93%.
+
+All four replays on the two physical i5-11400 cores matched the 2,400 original frame hashes and 576 player samples. Both trials matched all 613 shared Heliport worker output digests, the ten shared sampled extra-image hashes and at least 68.00 aligned seconds of DSP audio in the comparisons. The move-only run reached 7,659 of the 7,675 recorded controller polls with zero tick difference or mismatch. All three other runs consumed all polls. The results establish lower bootstrap load cost and leave display pacing with this capture policy open.
+
+#### Sustaining Heliport output through a longer replay
+
+The Windows prototype captured 4,800 original frames through the Dock-to-Heliport route. The first attempt hit the compositor's 80-second deadline after submitting original 3063 while the game and pose workers were still producing. The updated deadline starts a new wait interval after each original submission. Both corrected runs submitted all 4,800 originals and shut down with native dispatch and zero interpreter fallback.
+
+The 1× Direct3D 11 feature-level 10.0 runs used the same local i5-11400 and RTX 3060 Ti. Both reached the same room ticks, matched all original image hashes and matched all 576 sampled player states. Guest publication timestamps matched by sequence for 4,741 of 4,800 originals. Both runs replayed all 7,675 controller polls at exact guest ticks and used neutral input from original 3129. Their aligned DSP audio matched for 114.108 seconds. The two capture queues peaked at one pending packet on six cores and two on the two-core run, within the eight-packet limit. Each later command stream used 9.27 MiB of committed mapping storage.
+
+| Replay profile | Heliport room window after startup | Offscreen draws/s | Submission interval p95 / maximum | Minimum sampled game speed |
+| --- | ---: | ---: | ---: | ---: |
+| Two workers on six physical cores | 49.68 s | 164.98 | 6.37 / 11.93 ms | 100.00% |
+| One worker on two physical cores | 49.66 s | 119.88 | 8.71 / 15.84 ms | 99.98% |
+
+The two-worker run submitted both extra poses with verified GPU picture hashes in 26 sampled Heliport intervals, including 15 during the neutral-input tail. All 26 pairs had matching pixels. Two audited Dock pairs showed different images. The same Heliport result recurred in all 446 captured two-pose crops from the shorter [actor-allocation fullscreen run](#starting-heliport-capture-when-the-actor-appears). The shorter replay shows the opening Codec in this room. The longer run did not record when the call ended or when the player could move. These rates measure compositor capacity in the room and leave sustained, player-controlled high refresh through the handoff unverified.
+
+#### Keeping the opening Heliport Codec at original cadence
+
+Native framebuffer samples identify the post-elevator presentation in the 2,400-frame replay. The picture was black at original 1790 and showed the opening Codec in all six samples between originals 1850 and 2390. The player pointer, health and camera scale already passed the existing capture checks. The earlier 576-sample player audit ended before that point. Extending it through the call recorded 1,763 samples after the capture trigger with a single world position.
+
+Each pose worker received 615 packets after the elevator. One packet contained all 650 indexed position loads, with valid model ownership and layout. The other 614 had no indexed position loads, and neither worker changed any model transforms. One direct position command signature repeated across 482 packets. The Dock control changed model transforms in 264 of 266 packets per worker. The renderer therefore has evidence for distinct moving poses before the transition. The pictures during the call change through the ordinary Codec render path.
+
+A private Direct3D 11 trial required indexed position loads in two consecutive original frames before admitting an extra pose after the elevator. The control submitted 1,059 extras in the post-trigger window. The trial submitted zero there and delivered 59.93 original draws per second once the call settled. It kept all 2,400 originals byte-identical, all 7,675 controller polls at their exact guest ticks and 68.068 seconds of aligned DSP audio. Both ran with native dispatch and zero interpreter fallback. One bootstrap image per worker was still rendered and discarded. The guard uses render eligibility in this route and needs a replay that exits the call, records player movement and confirms high refresh returns.
+
+A 4,800-frame follow-up extended the controller sequence until the opening Codec cleared and replayed all 13,184 recorded polls at exact guest ticks. All original framebuffer hashes and 2,210 sampled player states matched the recording. The aligned DSP overlap matched for 114.012 seconds. The steady Codec window delivered 59.95 original draws/s with the guard, compared with 164.34 draws/s with extra submissions in the control. Indexed motion returned at original 2375 and the guard admitted the first extra at 2377. Over the next 1.96 seconds the guarded offscreen compositor drew 158.88 frames/s with a 6.33 ms 95th-percentile interval. This window showed the scripted radar tutorial between two Codec calls. The direction inputs in that replay began near the subsequent cinematic. The two shared post-Codec audit images matched the control. Distinct monitor updates during sustained player-controlled movement remain to be measured.
+
+A follow-up moved steering earlier. The native controller trace recorded 544 connected, non-neutral stick polls, while the player position held. Native framebuffer samples show the first call at original 2330, the scripted radar view at 2390 and 2470, a dark transition at 2515, and the second Codec call from 2590 through the last sampled original at 4070. The room ID remained Heliport across the calls and the radar tutorial. The pose admission guard stopped extra renders during the second call. This establishes why the earlier steering window could not validate gameplay.
+
+#### Player-controlled Heliport motion after the full introduction
+
+The 6,400-frame Direct3D 11 replay ran through both Codec calls and the cinematic after the radar tutorial. The 4,800-frame recording ended about 7.3 guest seconds before that cinematic returned to Heliport. The longer route placed its directional inputs after the room returned. The source recorded 544 connected, non-neutral controller polls in the steering sequence, and 288 of the 295 player-position samples in that interval were distinct. Native framebuffer samples show the gameplay HUD and camera movement along the route.
+
+The 1× experiment used two pose workers on six physical i5-11400 cores and the RTX 3060 Ti. Across the full 5.31-second steering window it delivered 154.27 offscreen draws/s at a minimum sampled guest speed of 99.96%. The two pose workers rendered different full images in all 34 pairs with GPU checks of both images. With the initial admission interval excluded, the remaining 4.79 seconds of steering reached 164.79 draws/s with a 10.40 ms 95th-percentile submission interval and a 12.04 ms maximum. All 6,400 originals were submitted and the game shut down with native dispatch and zero interpreter fallback.
+
+The longest gap in the full steering window was 96.97 ms before pose admission. The producer took 94.17 ms between publishing the two different originals, across an 88.17 ms guest interval. After steering, a separate 133.38 ms submission gap coincided with a 135.80 ms source publication gap across 16.68 ms of guest time. No JIT compile overlapped the second gap. It coincided with the asynchronous diagnostic save-state write, which used 78.1 ms of CPU time in the surrounding 153 ms sample. The steering window excludes that write.
+
+A clean replay on two available physical cores of the same processor used one midpoint worker and Direct3D 11 feature level 10.0. Over the same post-admission steering frames it reached 119.65 offscreen draws/s at 100.00% minimum sampled guest speed. Across the full 16.08-second post-admission window it reached 119.79 draws/s, with a 16.87 ms maximum submission interval. The particular native-frame gap during the checkpoint write fell to 16.64 ms in this run.
+
+The two profiles matched all 6,400 original hashes, all 4,538 common player state samples and 152.826 aligned seconds of DSP audio. The two-core profile replayed all 17,840 controller polls at exact guest ticks. Extra-image hashes from the midpoint were sampled separately from the one-third and two-thirds poses. Monitor delivery and physical older hardware remain to be verified on this route.
+
+#### OpenGL pose worker diagnostics through the full introduction
+
+Two 1× replays used an OpenGL game producer, a Direct3D 11 feature-level 10.0 pose worker and compositor, the same shader-cache seed and two available physical cores of the i5-11400. With the earlier logging policy, the late worker wrote 191,902 individual normal-matrix mismatch records and processed 3,372 of 4,615 command packets before the test ended. The game completed all 6,400 originals at original speed during steering. The compositor submitted no midpoints in the steering window.
+
+The trial kept the normal-matrix checks and their per-frame totals. Individual records became opt-in. The late worker counted 204,582 mismatches, drained all 4,615 packets, and wrote 1.05 MB of logs compared with 22.33 MB in the verbose run. During post-admission steering the offscreen rate rose from 59.95 to 120.09 draws/s. The trial held 119.75 draws/s over the full 16-second post-admission window, with a 9.68 ms 95th-percentile submission interval and a 30.54 ms maximum.
+
+The two OpenGL runs matched all 6,400 original image hashes, all 4,545 common player samples, the five common audited midpoint images and 152.922 aligned seconds of DSP audio. Both replayed all 17,840 controller polls at exact guest ticks. Against the same two-core Direct3D 11 run, the quieter OpenGL run matched all 17 common audited midpoint images, all 4,547 common player samples and 152.954 aligned seconds of DSP audio. The game producers matched 1,586 original images byte for byte across APIs. These results cover the OpenGL producer on the test PC with a Direct3D 11 worker and compositor.
+
+#### Comparing three game renderers through the full Heliport introduction
+
+A 6,400-frame Vulkan game replay used one midpoint worker, a Direct3D 11 feature-level 10.0 compositor, 1× internal resolution, and two available physical i5-11400 cores. It completed the same controller route and drained all 4,615 late command packets. The Vulkan run and the earlier Direct3D 11 and OpenGL runs used the same guest input recording. Each backend started with a shader-cache seed for its API.
+
+| Game renderer | Offscreen draws/s after admission during steering | Offscreen draws/s across the established Heliport window | Maximum post-admission submission gap |
+| --- | ---: | ---: | ---: |
+| Direct3D 11 | 119.65 | 119.79 | 16.87 ms |
+| OpenGL | 120.09 | 119.75 | 30.54 ms |
+| Vulkan | 119.76 | 119.59 | 18.07 ms |
+
+During the 4.80-second post-admission steering interval, Vulkan held 100.00% minimum sampled guest speed. Its 16.11-second post-admission window stayed at or above 97.04%. Vulkan matched all 4,533 common player state samples and all 17 common audited midpoint images with each of the other two backends. Aligned DSP audio matched for 152.730 seconds with Direct3D 11 and 152.698 seconds with OpenGL. All 17,829 controller polls reached by Vulkan matched at exact guest ticks. The 11 remaining polls were neutral and began about 30 seconds after the captured window.
+
+A separate native Vulkan run restored a private checkpoint after the introduction and replayed a directional sequence. It recorded 341 presentation callbacks during the sequence and 368 distinct world positions among 371 samples. It shut down with native dispatch and zero interpreter fallback. A shorter Direct3D 11 test from that checkpoint submitted 960 originals and drained all 958 command packets with one midpoint worker on two available cores. It recorded 544 steering polls and 316 distinct player positions among 318 samples. The steering interval delivered 113.04 offscreen draws/s, and the lowest sampled guest speed was 97.33%. The source measurement took 32.14 seconds. The shorter window supports repeat tests of player-controlled motion and display delivery.
+
+#### Heliport steering on the 165 Hz primary monitor
+
+The 960-frame checkpoint replay used a non-activating 240 × 185 window on the primary 2560 × 1440, 165 Hz monitor. It used Direct3D 11 at 1×, two pose workers and six physical cores of the i5-11400. Windows Graphics Capture read a 224 × 128 crop, identified the frame IDs and excluded the marker from the picture hash. The test window was visible without changing foreground focus.
+
+| Gameplay window | Picture changes/s in the crop | Observed frame IDs/s | Capture coverage | Capture intervals p95 / maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Steering, 5.46 seconds | 152.90 | 152.90 | 835 of 837 | 7.58 / 24.24 ms |
+| Remaining playback, 10.04 seconds | 157.63 | 159.72 | 1,604 of 1,611 | 6.06 / 12.12 ms |
+
+All 231 pairs of extra pictures observed during steering differed within the pair. All 514 sampled extras with both adjacent originals available also differed from both originals. The longest steering gaps came during camera holds. The scheduler withheld 68 extra slots in those intervals and omitted another 52 slots to meet the refresh budget.
+
+The visible and offscreen runs matched all 960 original image hashes, all 2,072 common player samples and 34.881 aligned seconds of DSP audio. All 4,144 polls reached by the visible run matched at exact guest ticks. The unused 104 neutral polls started 18.58 seconds after the last captured original. The measurements cover windowed monitor delivery from the gameplay checkpoint.
+
+#### Rendering between samples of a decelerating Heliport camera pan
+
+The steering trace recorded one view sample per original frame. All 34 held originals exceeded the translation threshold, while the rotation-component change stayed below its threshold. The camera moved in progressively smaller steps after each pan began. The private trial retained the first large move and still held on rotation jumps, reversals, renewed acceleration, irregular sample timing and changes in the calling function. It admitted additional poses after consecutive translation steps continued in nearly the same direction and decreased in magnitude.
+
+| Window on the primary 165 Hz monitor | Original rule, picture changes/s | Easing rule, picture changes/s | Original → easing interval p95 |
+| --- | ---: | ---: | ---: |
+| Entire steering window | 152.90 | 160.40 | 7.58 → 6.06 ms |
+| Camera pan | 110.00 | 147.96 | 24.24 → 6.06 ms |
+| Remaining playback | 157.63 | 156.70 | 6.06 → 6.06 ms |
+
+The trial removed holds on 28 originals and retained six in the steering window. The desktop capture saw all 879 submitted steering frames. All 48 newly admitted extras that could be compared with both adjacent originals changed the visible crop relative to both originals. The longest steering interval remained 24.24 ms at a retained hold. During the remaining playback, the longest captured interval rose from 12.12 to 18.18 ms.
+
+The two visible runs matched all 960 original image hashes, all 2,072 common player samples and 34.881 aligned seconds of DSP audio. An offscreen pair also matched its originals, shared player samples and audited common extra images.
+
+On two available i5-11400 cores using one 120 Hz pose worker, replaying the short checkpoint with the easing rule delivered 118.70 offscreen draws/s during steering versus 113.04 in the earlier recording. The longest submission interval during steering fell from 20.92 to 16.90 ms. In the remaining playback, output moved from 114.91 to 113.42 draws/s and the longest interval rose from 18.24 to 21.20 ms. The repeat matched all 960 original image hashes, 2,119 common player samples and 35.617 aligned seconds of audio. It replayed 4,238 of 4,248 recorded polls with no timing or content mismatch on the polls reached.
+
+#### Camera guard through the Disc 2 pursuit cutscene
+
+Two 2,400-frame 1× Direct3D 11 feature-level 10.0 replays used the same pursuit inputs and differed only in the easing rule. The cut began at original 181, the room returned at 1,455 and gameplay became eligible for extra renders at 1,643. Both runs rendered all 1,462 originals at their original cadence during the cut and room startup. They held the same four camera jumps in gameplay. Extra renders resumed at original 1,646 in the control and 1,645 in the trial. After gameplay returned, the pair delivered 164.42 and 164.75 offscreen draws/s. The longest submission interval during the cut and restart was 84.63 ms in the control and 78.57 ms in the trial.
+
+Both runs matched all 2,400 original image hashes, 6,071 controller polls, 1,024 common player samples, 11 audited extra images and 54.288 aligned seconds of DSP audio. Both ended normally after native dispatch with zero interpreter fallback. The windowed Heliport and offscreen pursuit measurements cover selected camera paths. Monitor delivery through the pursuit cut and the rest of the game's cutscenes still need validation.
+
+#### Live input at the Heliport checkpoint
+
+A private Windows launcher opens an isolated post-intro Heliport checkpoint at 1× for about 16 seconds of gameplay and accepts keyboard and XInput bindings. In the first 165 Hz offscreen input test, the actor held its horizontal position across 43 consecutive samples with neutral input. The native runner then recorded 38 and 40 distinct horizontal positions while steering in the two tested directions. The compositor submitted all 960 originals and 1,731 additional poses at 160.11 submissions/s. Median sampled game speed was 100% over the source session, with brief dips during the run. The native runner exited normally with zero interpreter fallback. This test injected stick states at the live input bridge. Device testing and windowed input-to-display timing remain open.
+
+#### Monitor-aware Heliport playtest
+
+The private launcher now reads the primary monitor's current refresh rate, targets between 60 and 165 Hz, and centers the window within the monitor's usable desktop area. It starts one pose worker for targets up to 120 Hz. A hidden-window test initialized a Direct3D 11 swap chain in a 784 × 585 client area on the 165 Hz primary monitor, submitted original frames, and exited normally after a window-close message. The native runner recorded zero interpreter fallback on shutdown.
+
+The first 75 Hz offscreen test submitted only 597 of the 960 originals because the one-worker compositor sampled a nominal 120 Hz stream at the lower target. The corrected scheduler reserves a slot for each original and admits extra poses only in available slots. A repeat submitted all 960 originals once and in order, plus 230 extra poses. It reached 74.84 submissions/s with a 13.62 ms 95th-percentile interval and a 26.88 ms maximum. The lowest sampled source speed was 96.10%.
+
+The 120 Hz profile on two available i5-11400 cores also submitted all 960 originals once and in order, plus 905 extra poses. It reached 112.92 offscreen submissions/s with a 16.14 ms 95th-percentile interval and a 28.73 ms maximum. Median sampled source speed was 100%, with 18 samples below 95%. Both replays steered through the live input bridge and exited normally. Physical scanout at 75 and 120 Hz and the remaining two-core pacing dips need follow-up.
+
+The launcher now resolves the worker count and effective refresh rate together. On two available cores, a 165 Hz request selects one worker at 119.88 Hz. The preview disables the two-worker pose budget in that case because it reserves lone extra slots for the second worker. Configuration checks covered 60, 75, 144 and 165 Hz requests, unknown core counts, and one- and two-worker budgets. A launch-script dry run on two physical cores assembled the 119.88 Hz pipeline from a 165 Hz request with both producer configurations. This check did not measure gameplay throughput.
+
+The interactive preview skips the sampled pose-texture readbacks, producer span collection, thread sampling and player-state trace used by diagnostic runs. Playback keeps its room and camera guards and still accounts for every original frame. A hidden Direct3D 11 window using the lightweight path submitted 61 original frames in order and handled the close message with a normal native shutdown and zero interpreter fallback. The diagnostic files and sampled pixel audit entries were absent. The full validation path still enables the audits. The hidden test covered startup and early close under desktop load. Sustained throughput with the lightweight path remains unmeasured.
+
+#### Skipping unused work with one pose worker
+
+The private producer now distinguishes one midpoint worker from two pose workers when it predicts available refresh slots. On an interval with exactly one extra slot, the single worker keeps its midpoint. Intervals with only a slot for the original can omit the extra pose's framebuffer capture while the worker continues to process the graphics stream. A compiled test exercised the shared plan at 75, 119.88 and 165 Hz.
+
+Replaying the 75 Hz and 119.88 Hz timing records through the planner matched all 960 original slot decisions in each run. The plan would omit 723 opportunities at 75 Hz and 39 at 119.88 Hz. All 230 and 905 extra poses already submitted by the respective replays kept their slots. These counts measure scheduling opportunities. The first timing comparison stopped during host CPU saturation, including a startup timeout with the previously verified producer. The cost of enabling the one-worker budget by itself remains unmeasured.
+
+#### Holding extra poses when the Heliport source falls behind
+
+The private renderer can detect sustained slowdown from the original frames' guest ticks and host publication times. It holds extra output after two consecutive 16-original windows below 93% of the original play speed. It resumes after a 48-original window reaches 98%. The producer publishes the hold before each corresponding original. The pose worker keeps processing the graphics command stream while omitting the extra image capture. The compositor uses the same decision to move directly to the original. Timing-trace tests preserved all 960 original slots at both 75 Hz and 119.88 Hz. The 75 Hz trace needed no hold. The two-core 119.88 Hz trace held 432 frames in its slow section.
+
+Two opposite-order native Heliport pairs used Direct3D 11 at 1×, one pose worker, and two physical i5-11400 cores. Both arms used the one-worker slot budget. The guarded side held 496 and 288 originals respectively, and submitted no extra frame for any held original. The reverse run resumed extra rendering at originals 160 and 784. All four runs submitted every original in order and shut down with native dispatch and zero interpreter fallback. Each pair matched every original image hash, at least 1,400 common player samples, and at least 23.723 aligned seconds of DSP audio. The reached controller polls matched the tape exactly. The fixed wall-clock runs reached different lengths of the input recording.
+
+| Run order | Host CPU utilization, control → guard | Guest speed after steering, control → guard | Offscreen submissions/s, control → guard |
+| --- | ---: | ---: | ---: |
+| Control first | 17.7% → 17.9% | 92.79% → 86.82% | 113.23 → 80.02 |
+| Guard first | 53.3% → 16.7% | 74.71% → 93.85% | 96.78 → 91.99 |
+
+The control-first pair lost guest speed with the guard enabled. Host load differed substantially in the reverse pair, so that improvement cannot establish a runtime benefit. The experiment remains private. The worker's command processing and the producer's capture work continue while the guard holds extra images.
+
+#### Reusing certified pages for short Heliport reads
+
+Across the slowdown-guard runs, the snapshot worker spent about 106–114 ms per wall second resolving captured memory after steering. A private trial reused an existing exact page comparison for short, non-dynamic reads from that same immutable snapshot page. The original invalidation rule still clears the certificate when an immediate update can change the shadow page.
+
+One offscreen Direct3D 11 pair used all six available physical cores, one pose worker, and a 119.88 Hz target. The candidate reused 11,099,237 page comparisons, reducing precise comparisons from 23,635,877 to 12,536,640. Total snapshot resolution fell from 1,683.50 to 1,564.26 ms. Whole-window submissions moved from 114.56 to 114.95/s, and speed samples below 95% increased from 12 to 17. Both runs matched all 958 command packet sizes and payload digests, all 960 original image hashes, 2,115 common player samples, 12 audited extra images, and 35.585 aligned seconds of audio. An earlier two-core candidate filled the eight-packet capture queue after emitting 18 packets. All 18 matched the control. The optimization removes measured snapshot work. Its effect on pacing and sustained performance with two available cores remains open.
+
+#### Stopping work after a failed Heliport capture
+
+The former recorder kept capturing snapshots after the optional command stream failed. The two-core replay that filled the queue at packet 26 copied 819,662,848 bytes of snapshot data in total. The private recovery path stops recording when the writer fails and releases queued snapshots. Original frames travel through an independent path and continue to reach the compositor.
+
+A test injected the same failure at packet 26. The recovery path stopped after 15,495,168 bytes of snapshot copying. It submitted all 960 originals and shut down normally with native dispatch and zero interpreter fallback. Against the completed unmodified replay, all 960 original image hashes, 1,775 common player samples, all 26 published packet digests, and 29.926 aligned seconds of audio matched. The forced-failure control ran out of capture time under host contention. The byte counts describe work observed around the failure. A matched end-to-end speed comparison remains open. The recovery remains in the private development build.
+
+The local Heliport preview now uses both the short-read optimization and capture recovery. The wrapper waits for the preview to finish and recognizes the runner's acknowledgment of its stop command. In a hidden 75 Hz window, a forced capture failure at packet 26 left all 960 originals in order and completed the launcher with exit code 0. A separate hidden 165 Hz test initialized both pose workers and closed normally after submitting original frames. The wrapper tests rejected incomplete original sequences, unrecognized display failures and failed native shutdown. These checks cover startup, early close and recovery in the local checkpoint.
+
+#### Forty-second live Heliport checkpoint
+
+The local preview extends the same playable Heliport checkpoint from 960 to 2,400 original game frames, about 40 seconds of game time. It keeps the original simulation cadence and renders extra scene poses between original images. It uses the short-read optimization and capture recovery from the shorter preview.
+
+The 165 Hz diagnostic run used Direct3D 11 at 1×, feature level 10.0, two pose workers and six available physical i5-11400 cores. It submitted all 2,400 originals and 4,197 extra poses at 159.51 submissions/s offscreen. Over the last 600 originals it submitted 1,108 extra poses at 149.66 submissions/s. The whole-window 95th-percentile submission interval was 6.41 ms and the longest interval was 30.47 ms. Sixteen eligible slots missed their extra pose. Over the longer source measurement window the median game speed was 100%, with 43 of 256 samples below 95% and a minimum of 74.74%.
+
+The live input bridge began steering about 32 seconds into the checkpoint. The player held position before the injection, then registered 32 and 40 distinct horizontal positions in the two tested directions. The runner completed with native dispatch, zero interpreter fallback, and exit code 0. The measured submission rates describe offscreen output from this checkpoint.
+
+The lightweight path opened a hidden window on the primary monitor, initialized its swap chain and submitted original frames. The preview accepted a window-close message and shut down normally with zero interpreter fallback. The local playtest shortcut now uses the longer build.
+
+Two full interactive runs on the 165 Hz primary monitor submitted all 2,400 originals and exited with zero interpreter fallback. DXGI media statistics identified 6,119 of 6,474 submitted frames in the first run at 153.11 observed frames/s. With the FPS counter, the same profile identified 6,445 of 6,532 submissions at 160.69 observed frames/s. The median observed interval was 6.06 ms in both. The title bar counts successful swap-chain submissions once per second. Physical controller input, fullscreen and other player-controlled scenes still need validation.
+
+#### Live input after the Disc 2 pursuit cutscene
+
+Two private 2,400-frame Direct3D 11 preview runs replayed the same approach and cutscene as the tape-only control. They then let the live input bridge take over port 1 after gameplay returned. All three reached the cutscene at original 181 and returned to the pursuit room at original 1,455 on the same guest ticks. Both pose workers reset their histories at original 1,643. The live-input runs submitted every original, held extra frames until the reset, and resumed extra renders at original 1,645. This comparison used feature level 10.0, 1×, two pose workers, a 165 Hz target and six available i5-11400 cores.
+
+Before the handoff, each live-input run matched all 1,684 original image hashes and all 238 common player-state samples against the same-build control. The largest matched original framebuffer timestamp shifts were 2.42 and 4.33 ms of guest time. The first run shared 30.565 contiguous seconds of aligned identical DSP samples with the control. The repeat registered 71 and 73 image hashes that differed from the recorded-input control during the two live steering intervals. Offscreen output after the room restart averaged 160.00 and 164.00 submissions/s, with 95th-percentile intervals of 6.33 and 6.30 ms and longest gaps of 36.37 and 18.36 ms. Both runners exited normally with zero interpreter fallback. The first prototype hands control over at a set guest tick.
+
+#### Enabling live pursuit input when gameplay returns
+
+In the next private trial, the original-frame producer enables the live controller bridge after the room has returned, the gameplay camera scale is active and the same living player has appeared in two consecutive originals. The switch stays enabled for the life of the preview. This removes the need to calibrate an input start time. The test held a stick throughout the latter part of the cutscene and kept the input set until after the handoff.
+
+In the 165 Hz offscreen run, originals 0 through 1,643 matched the tape-only replay. The readiness signal was published at original 1,643. The first live controller poll followed 3.58 ms later in guest time. The next two steering intervals changed 78 and 73 original image hashes from the tape-only replay. Extra poses resumed at original 1,646, and the post-return window averaged 163.35 submissions/s. The runner submitted all 2,400 originals and shut down normally with zero interpreter fallback. This check covers the pursuit's room and player-state rules.
+
+Confining the same replay to two physical i5-11400 cores selected one pose worker and a 119.88 Hz target. It matched the same 1,644 images before handoff and delivered the first live input on the same guest tick. It resumed extra renders at original 1,650 and averaged 113.29 offscreen submissions/s after the restart. All 2,400 originals reached the compositor. The median game-speed sample was 100%, with 19 of 199 below 95% and a minimum of 65.84%. This run verifies the lower-worker path with reduced CPU availability. Older physical CPUs and GPUs still need measurement.
+
+The first hidden-window run on the primary monitor lost both post-cut render workers. The second command ring was checking the first ring's exit events. When the first readers shut down, the producer could overwrite packets still borrowed by the post-cut readers. Each writer now checks exit events from its own ring. A compiled regression reproduced premature reuse on the old mapping and verified that the fixed writer waits for both current readers to retire a packet or exit.
+
+The corrected hidden-window run passed the cut and input handoff, submitted the first 1,784 originals in sequence and added 230 poses after the cut. Neither post-cut worker detached before close. The game handled the close request and shut down normally with zero interpreter fallback. The local Pursuit preview includes the title-bar FPS counter. Full on-screen pursuit pacing and other transitions still need validation.
+
+#### Preserving pursuit gameplay when capture fails
+
+The preview can stop either optional capture without stopping the native game. If the first stream fails, the supervisor opens an independent capture for the next room. If the second fails, gameplay continues on the original image stream. Both paths wait for the native runner and verify that the complete sequence of originals reached the compositor.
+
+Two offscreen tests injected a failure at packet 26 in one stream at a time. Both used Direct3D 11 feature level 10.0 at 1× with a 165 Hz target and six available i5-11400 cores. Every one of the 2,400 originals reached the compositor in order. Both matched the 1,644 original images before the input handoff against the tape-only control, reached the same two room-change ticks and accepted live stick input on the same guest tick as the earlier fault-free run. Both shut down normally with zero interpreter fallback.
+
+After the first-stream failure, the fresh capture resumed extra poses at original 1,646 and the post-return window averaged 163.51 offscreen submissions/s. After the second-stream failure, the original-only stream averaged 59.94 submissions/s in the same window, and both tested live steering directions still changed the rendered output.
+
+The same build passed its normal hidden-window check on the primary monitor using the shortcut's local PowerShell and Python paths. It resumed extra frames after the cut and closed normally. The Pursuit preview includes this capture recovery.
+
+#### Keeping the bandana intact in extra pursuit renders
+
+The original images kept Snake's bandana in shape. In ten matching extra-pose samples from the first part of the post-cut pursuit, its tails stretched into spikes. The affine pose worker could still move a joint's translation after rejecting an unsafe rotation, scale or basis change. The corrected worker keeps the joint's current matrix together when that check fails. It still renders extra poses for joints that pass the check.
+
+The matched 165 Hz Direct3D 11 offscreen replay showed no spikes in those ten samples. It matched all 2,400 original hashes, all 6,071 recorded controller polls and both room-change ticks. The reference and corrected replay submitted 1,587 and 1,588 extra poses, respectively. The post-return window averaged 164.09 and 162.46 submissions/s. Both runs exited normally with zero interpreter fallback. These image checks cover the sampled pursuit views.
+
+The updated preview boots with the usual display settings, resumes extra frames after the cut, and shuts down cleanly in the hidden-window test. The local Pursuit shortcut uses the corrected worker.
+
+#### Reusing frame metadata across the pursuit
+
+The private trial reuses 128 shared slots each for original timestamps, room readiness and refresh decisions. Readers check the frame number before and after loading the data, so a late worker discards a slot that has been reused. The worker omits an extra image when it can no longer verify the timestamps it needs. Each of the three mappings occupies one committed 4 KiB page, compared with 48 KiB total in the previous 2,400-frame layout. The fixed metadata size is independent of run length.
+
+A concurrency test published 50,000 frames, checked 23,311 concurrent reads and rejected overwritten slots. It also exercised a room change on a ring boundary and matched the published refresh decisions through five passes over the slots. The 165 Hz offscreen pursuit replay reused each metadata ring 18 times across 2,400 originals. It matched all 1,644 original image hashes before the input handoff, reached both room changes and the first live poll on the established guest ticks, and accepted both live steering directions. Extra poses resumed at original 1,646 and averaged 160.81 total submissions/s after the return. The runner submitted every original and shut down with zero interpreter fallback. The separate command-packet index and session limit still cap the playable preview.
+
+The first two-core trial filled the post-cut capture queue at packet 853. It fell back to original frames, completed all 2,400 original submissions and shut down normally. The previous build and a repeat of the trial both completed capture at a 119.88 Hz target with one worker. They averaged 110.41 and 99.31 submissions/s, respectively, after gameplay returned. Both matched the 1,644 images before handoff and accepted live input on the established tick. The worker reported no unavailable source timestamps in either trial. The trial stays private while the two-core pacing difference is investigated.
+
+#### Dock-to-Heliport handoff on two available cores
+
+Two 1× replays restricted the game, pose worker and compositor to one logical processor on each of two physical i5-11400 cores. The worker policy selected one midpoint renderer, and the compositor targeted 119.88 Hz offscreen. Both used a Direct3D 11 feature-level 10.0 worker and compositor on the local RTX 3060 Ti. The game producer used Direct3D 11 feature level 10.0 in the first replay and OpenGL in the second.
+
+| Game producer | Dock draws/s | Heliport draws/s | Heliport interval p95 | Slowest game-speed sample |
+| --- | ---: | ---: | ---: | ---: |
+| Direct3D 11 | 119.88 | 119.88 | 8.78 ms | 96.21% |
+| OpenGL | 119.61 | 119.88 | 8.80 ms | 73.68% |
+
+Both producers restarted capture one original after Heliport appeared, completed both command streams and submitted all 2,400 originals. The longest cutscene gap remained about 1.29 seconds. Direct3D recorded zero game-speed samples below 95%. OpenGL recorded six, including five during the cut and one during Heliport startup. In the five cut samples, tracked framebuffer readback occupied 5–32 ms of each 251–267 ms observation window. Command capture was inactive at those points. The traces leave most of the elapsed time in those windows unattributed.
+
+Direct3D matched all 2,400 original image hashes from the six-core Direct3D run and replayed all 7,675 polls. OpenGL and Direct3D matched all 576 sampled player states, both room ticks, all 7,610 polls that OpenGL reached and 67.461 aligned seconds of DSP audio. Across backends, 1,106 of 2,400 original hashes matched. All ten common sampled midpoint hashes matched. Both shut down with native dispatch and zero interpreter fallback. Older physical hardware and display delivery for these runs remain unverified.
+
+#### Original framebuffer differences across Direct3D and OpenGL
+
+A repeat of the two-core replay sampled 20 originals at identical guest ticks across the Dock, elevator cutscene and Heliport. Both producers supplied 512 × 448 packed YUV with identical stride. The replay again matched 1,106 of 2,400 full-frame hashes. In the 20 byte-level comparisons, 11 frames matched exactly and 1,151 of the 1,181 differing source bytes were one level apart. For the remaining sample differences, the largest luminance and chroma deltas were seven and two levels, respectively.
+
+Decoding the samples with the compositor's color conversion gave 1,497 differing pixels out of 4,587,520, about 0.033%. Three pixels differed by more than eight levels in any RGB channel, with a maximum difference of ten. The samples establish the size of the pixel differences in this replay. Higher internal scales and other scenes need separate image checks.
+
+#### OpenGL shader cache during the elevator cutscene
+
+The OpenGL pixel-audit replay used a cache from the pursuit route. An asynchronous shader compiler thread used about 141 ms of CPU in the sampled interval around the largest speed dip. A repeat used the completed shader cache from the same Dock-to-Heliport route. Both used the same runner, renderer settings, controller replay and two-core affinity limit. The specialized shader cache grew from 1.31 to 2.73 MB in the first replay and stayed at 2.73 MB in the repeat.
+
+Recorded CPU time in the game's shader compiler workers fell from 500 to 109 ms across the replay. The lowest game-speed sample rose from 75.62% to 97.64%. The three samples below 95% during the cut no longer occurred in the repeat. Both matched all 2,400 original hashes, all 20 sampled original frame buffers, 576 player samples, the room ticks, common controller polls and 67.845 aligned seconds of DSP audio. Both recorded native dispatch and zero interpreter fallback. This comparison verifies a warmed route on the local GPU. First-visit performance still needs work.
+
+#### Lowering OpenGL shader worker CPU priority
+
+The private Windows runner tested ordinary and below-normal priority for the game's OpenGL shader workers. Windows confirmed the requested priority on each worker. Both pairs used the same 1× replay, two-core affinity, one pose worker and a shader cache from the pursuit route. The second pair ran in reverse order and used distinct GLSL source line numbers to exercise compilation again.
+
+In the first pair the normal-priority run held at least 98.43% game speed. The lower-priority run fell to 53.58% during Heliport startup, after the cut. The SDL hotplug thread used substantial CPU during that cluster. In the source-line pair, lowering priority raised the minimum from 80.21% to 94.72% and reduced cut samples below 95% from three to one. Recorded shader-worker CPU time fell from 437.5 to 187.5 ms in that pair. The largest cutscene draw gap stayed about 1.29 seconds, and Heliport averaged 119.66–119.88 offscreen draws/s across all four runs.
+
+Within each pair, all 2,400 original images, 576 player-state samples, room ticks, shared input polls and at least 67.525 aligned seconds of DSP audio matched. All four recorded native dispatch with zero interpreter fallback. The different timing results across the two pairs leave the priority change experimental.
+
+#### OpenGL shader synchronization and the program cache lock
+
+A private trial released the program cache mutex before the shader worker called `glFinish`. It reacquired the mutex before publishing the program and reused an existing entry if another context had published first. The required GPU synchronization stayed in both builds. The two 1× two-core replays used distinct GLSL source line numbers to exercise compilation and the same pursuit-route shader cache seed.
+
+Both recorded 24 worker synchronizations. The longest took about 238 ms with the original mutex scope and 240 ms with the shorter scope. None of the 176 measured rendering-thread cache lookups in either replay waited a millisecond. The lowest game-speed sample rose from 77.61% to 82.37%, while the number of samples below 95% rose from two to three and the longest cutscene draw gap stayed near 1.29 seconds. Heliport averaged about 119.88 offscreen draws/s in both. All 2,400 original image hashes, 576 player samples, shared polls and 67.845 aligned seconds of DSP audio matched. The measured lookup waits do not explain this slowdown, and the mutex change stays in the private prototype.
+
+#### Using only ubershaders on OpenGL during the elevator route
+
+The same 1× two-core replay used OpenGL's existing exclusive ubershader mode. The normal-priority hybrid control and the exclusive run started from the same pursuit-route shader cache. Both kept the original program cache locking. The hybrid run recorded 24 shader worker GPU synchronizations and grew its specialized shader cache from 1.31 to 2.74 MB. The exclusive run recorded zero compiler synchronizations and its specialized cache stayed at 1.31 MB. Recorded shader-worker CPU time fell from 500 to 125 ms.
+
+The lowest game-speed sample rose from 77.61% to 94.34%. The two samples below 95% in the hybrid control became one in the exclusive run. After returning to Heliport, the single worker maintained 119.68 offscreen draws/s. The 1.29-second cutscene draw gap recurred in both cases. Both matched all 2,400 original images, 576 sampled player states, room ticks, common controller polls and 67.845 aligned seconds of DSP audio, with native dispatch and zero interpreter fallback. The exclusive replay consumed all 7,675 recorded input polls. This tests one partially seeded route on the local RTX 3060 Ti.
+
+At 2×, the repeat rendered 1,024 × 896 original images on the capture stream. Exclusive mode again recorded zero shader-worker GPU synchronizations compared with 24 in hybrid mode. The minimum speed rose from 73.97% to 88.55%, and samples below 95% rose from four to eight over the complete replay. Both sustained 119.87–119.88 offscreen draws/s in the measured Heliport gameplay window and matched all 2,400 original images, 576 sampled player states, room ticks, common controller polls and 67.685 aligned seconds of DSP audio. The Windows source build exposes exclusive ubershaders as an experimental OpenGL choice and retains Hybrid as the default. The mode's cost on older GPUs and at internal resolutions above 2× still needs measurement.
+
 #### Cargo Dock skipped draws and sustained speed
 
 The private runner now adds a FIFO marker from the game's draw-skip branch. An empty copy carrying that marker can preserve an already-ready pose history for one copy. It cannot build the initial two-pose history. A room change, cut or state load still clears readiness. Three forced-cadence Vulkan replays at 1× with the marker enabled detected 63 skipped copies each. Preserving readiness with the one-copy limit raised the number of changed-pose extra renders from 63 to 125–128 per replay on Vulkan and 126–128 on Direct3D 11. Player identity and horizontal endpoints matched. Input began on the same video field in all runs, with reported ticks varying by up to 16 guest cycles.
@@ -2270,15 +3303,21 @@ A separate matched pair started at the Heliport gameplay checkpoint and replayed
 
 #### Modeling refresh deadlines from offscreen captures
 
-The frame-readiness benchmark uses the native XFB guest ticks for the original timeline and places the two pose renders at one-third and two-thirds of each interval. It selects the nearest rendered pose for each refresh and uses the timestamp when the shared-image reader first observed it. The model reserves 0.75 ms ahead of each refresh for submission. A late image keeps the previous image on screen in the simulation. Full-image hashes count changes between consecutive images separately from missed input deadlines. The calculation models available frames and leaves DXGI scanout and input-to-display latency to the physical display benchmark.
+The frame-readiness benchmark uses the native XFB guest ticks for the original timeline and places the two pose renders at one-third and two-thirds of each interval. Use `--pose-count 1` for a trace with the original images in lane 0 and one render per interval in lane 1. The benchmark places that render at the midpoint. It selects the nearest rendered pose for each refresh and uses the timestamp when the shared-image reader first observed it. The model reserves 0.75 ms ahead of each refresh for submission. A late image keeps the previous image on screen in the simulation. Full-image hashes count changes between consecutive images separately from missed input deadlines. The calculation models available frames and leaves DXGI scanout and input-to-display latency to the physical display benchmark.
 
 Run `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --first-sequence 60 --refresh-hz 165 --buffer-ms 50` against a private compositor trace. Its records are `image,LANE,SEQUENCE,WIDTH,HEIGHT,STRIDE,HASH` and `ready,LANE,SEQUENCE,GUEST_TICK,SOURCE_US,OBSERVED_US`. The timestamps share a monotonic host clock. Lane 0 is the native image, and lanes 1 and 2 contain the two renders leading up to that source frame.
 
-The image audit counts source intervals with at least one pose image that differs from both neighboring native images. It also counts intervals where both pose images differ from the native images and from each other. This uses the full source interval even when the simulated refresh schedule selects only one of its poses. `--timing-only` omits the audit.
+Use `--refresh-hz 120000/1001` to match the 119.88 Hz target exactly. The benchmark accepts integer, decimal and fractional rates and uses integer arithmetic to select frames on the guest timeline.
+
+The image audit counts source intervals with at least one pose image that differs from both neighboring native images. It also counts intervals where both pose images differ from the native images and from each other. For a two-pose trace, `pose_pair_audit` reports how many full pairs were observed and how many produced matching images. `intervals_with_pose_matching_next_original` counts intervals where a pose matches only the following original, which could show that image early. The audit uses the full source interval even when the simulated refresh schedule selects only one of its poses. `--timing-only` omits the audit.
 
 Add `--timing-only` for a trace with readiness records alone. This measures missed input deadlines and the required buffer while leaving out image-change counts.
 
+Use `--min-distinct-pose-coverage 95` on a replay with continuous motion to require all configured intermediate images to differ from both neighboring original images and from one another in at least 95 percent of source intervals. The benchmark prints its measurements and exits with status 1 when the trace falls below the requested coverage. Select a threshold for the scene's expected motion and record image hashes for this check.
+
 Add `--attribute-misses` to identify whether each missed deadline came before the corresponding native framebuffer was produced, during the command and pose pipeline, or while the reader was waiting to observe an already-complete frame. A late native timestamp may reflect competition for CPU time, guest execution, graphics work or synchronization.
+
+Add `--report-source-gaps` to report the longest interval between native framebuffer publications and the interval with the greatest excess of wall time over guest time. With image hashes, it also reports the longest native interval with matching pictures and the longest with different pictures. The benchmark compares adjacent originals in the selected frame range, so a held picture can span several reported intervals.
 
 | Offscreen replay | Modeled buffer for every 165 Hz deadline | Buffer when the model starts at frame 60 | Image changes after frame 60 with all input ready |
 | --- | ---: | ---: | ---: |
@@ -2619,6 +3658,27 @@ Two opposite-order pairs completed the 960-frame route. The trial reduced estima
 
 All four runs matched 555 player samples, at least 26.93 aligned seconds of DSP audio and all 2,880 byte-sampled framebuffer checksums. Native copy timestamps differed by up to 8.36 ms between runs. The trial still spent 2.82–2.84 seconds in CPU lead waits over the late segment. It recovers part of the lost time and remains a private option while game speed, live presentation and more scenes are tested.
 
+A follow-up compared maximum check intervals of 8,000 and 16,000 guest cycles at the newer 2.4-million-cycle lead limit. Both kept the original check interval near the lead limit. Two opposite-order pairs used one midpoint worker, 1× offscreen Vulkan, one logical processor on each of two i5-11400 cores and the same scheduled CPU workload.
+
+| Dock measurement | 8,000 first, control → trial | 16,000 first, control → trial |
+| --- | ---: | ---: |
+| Estimated late synchronization checks | 650,176 → 442,496 | 585,984 → 444,864 |
+| Time waiting at the lead limit | 3.60 → 2.48 s | 2.83 → 2.34 s |
+| Late guest speed | 86.16% → 100.16% | 89.56% → 99.73% |
+| Late distinct offscreen images per second | 62.78 → 100.36 | 95.17 → 107.44 |
+| Longest late original-frame gap | 74.27 → 61.47 ms | 60.40 → 85.97 ms |
+
+All four matched all 960 player samples and guest ticks, with at least 34.69 seconds of exact aligned DSP audio. They stopped normally with native dispatch and zero interpreter fallback steps. Image hashes differed on two to 35 shared frames in each comparison, including two differences between controls. The longer interval reduced checks and recovered late throughput in both run orders. The reverse-order original-frame gap and windowed delivery still need investigation.
+
+An offscreen source-build check applied the 16,000-cycle ceiling to the current native runner with no midpoint rendering. Both variants explicitly enabled synchronized GPU operation and kept its ordinary 200,000-cycle lead limit. One 1× pair per scene used the Ocelot introduction on Vulkan and Tower A on Direct3D 11 with one logical processor on each of two i5-11400 cores.
+
+| Scene | Game speed, control → trial | CPU time per matched guest second, control → trial | Aligned DSP match |
+| --- | ---: | ---: | --- |
+| Ocelot | 83.38% → 80.41% | 1,647 → 1,690 ms | All 14.13 seconds |
+| Tower A | 97.51% → 95.13% | 1,654 → 1,737 ms | 2.46 contiguous seconds |
+
+Both trials retained approximately 59.9 new images per guest second. All four runs shut down normally with native dispatch and zero interpreter fallbacks. The longer interval used more CPU and sustained less game speed in both native pairs. The Ocelot audio matched, and the Tower A pair diverged. The trial stays private.
+
 #### Batching CPU wakeups after the GPU lead limit
 
 Four further offscreen runs kept the headroom-based check interval and alternated when the producer woke after reaching the same 200,000-cycle lead limit. The trial let the GPU retire another 8,192 guest cycles before waking the CPU. The worker could also wake the CPU when it drained its pending work. The CPU rechecked the lead after each signal.
@@ -2655,6 +3715,16 @@ The private FIFO decoder reports how many bytes it needs to finish a command at 
 
 In two opposite-order 960-frame synchronized Dock pairs, the trial skipped 3.53–3.82 million decoder calls, about 42% of the reads in each trial. Late game speed went from 84.60% to 81.67% in the first pair and from 78.09% to 80.02% in reverse order. The earlier segment ran slower in both trial runs. All four passed native shutdown checks and matched 555 player samples, at least 23.62 aligned seconds of DSP audio and all 2,880 byte-sampled framebuffer checksums. The private baseline keeps decoding at the normal FIFO cadence.
 
+A follow-up used the newer 2.4-million-cycle lead limit and one midpoint renderer at 1× offscreen Vulkan on the RTX 3060 Ti. Windows limited the producer, pose worker and compositor to one logical processor on each of two i5-11400 cores. The four replays used the same scheduled CPU workload and two opposite run orders. The trial skipped 4.50–4.52 million decoder calls, about 42% of its FIFO reads.
+
+| Late Dock measurement | Control first, control → trial | Trial first, control → trial |
+| --- | ---: | ---: |
+| Video-thread CPU time per guest second | 554 → 521 ms | 535 → 588 ms |
+| Longest gap between original frames | 52.09 → 64.34 ms | 41.17 → 39.01 ms |
+| Distinct offscreen images per second | 110.04 → 107.53 | 114.02 → 110.33 |
+
+The trials improved early guest speed from 98.22% to 99.65% and from 96.78% to 99.18%. The late sections stayed between 100.69% and 100.87%. Graphics queue drain wait time fell in both pairs, while the video-thread CPU result changed direction and late image delivery fell in both. All four matched the 960 sampled player states and at least 34.78 aligned seconds of DSP audio. All exited normally with native dispatch and zero interpreter fallbacks. Image hashes differed on two to five shared frames, including three differences between the controls. The trial stays private.
+
 #### Reducing indexed vertex ranges on the video thread
 
 The trial used four independent accumulators to find the minimum and maximum indices, keeping the original handling for skipped vertices and empty primitives. It matched the scalar result in 400 generated comparisons spanning both index widths, all-sentinel buffers, strides from 2 to 31 bytes and counts up to 65,535 vertices.
@@ -2662,6 +3732,1159 @@ The trial used four independent accumulators to find the minimum and maximum ind
 In the first full-pipeline pair, late Dock gameplay held 83.67% guest speed with the trial and 78.84% with the existing scan. The second control failed to supply all 960 frames before the capture deadline. In a fresh reverse-order pair, the trial held 80.75% and the existing scan held 87.60%. The reverse-order pair matched all 555 state samples and 26.55 aligned seconds of DSP audio. It matched all 960 native image hashes and 959 of 960 hashes in each extra render lane. The prototype retains the existing scan.
 
 An in-memory timing probe sampled 101,938 of 6,542,114 primitive batches in a synchronized capture-only repeat. The probe timed the complete indexed-read loop, including appending the range records. Extrapolating the recorded intervals gives about 0.47 seconds of batch work over 17.31 seconds. The sampling barriers are included in that estimate. The probe and its control matched all 555 player samples and 28.60 aligned seconds of DSP audio. The batch work accounts for only part of the roughly 1.6 seconds of additional late-segment wait time observed when command capture was enabled.
+
+#### Wider GPU lead with the independent Dock renderer
+
+The independent renderer runs the original guest draw schedule and generates new geometry in two host-side pose workers. The offscreen 1× Vulkan test kept the adaptive check interval at 8,000 cycles and compared maximum CPU leads of 200,000 and 1,600,000 guest cycles. These limits correspond to about 0.41 and 3.29 ms on the original 486 MHz guest clock. The private producer carried the model-owner tags and sampled the entire 960-field route. Both pose workers had to report changed matrices before a run qualified for the comparison.
+
+An initial test of the archived runner produced no changed poses. Those runs measured capture and synchronization overhead. The frame-readiness benchmark now supports a minimum distinct-pose coverage check. At a 95% threshold it rejected the archived capture and accepted all four geometry runs. Both workers changed matrices in 959 of 960 draws per run. The sampled images showed two distinct intermediate poses in 470 of 479 late source intervals in every run.
+
+| Measurement | 200,000-cycle lead | 1,600,000-cycle lead |
+| --- | ---: | ---: |
+| Guest speed, frames 60–479 | 86.86–88.16% | 100.55–100.89% |
+| Guest speed, frames 480–959 | 84.45–85.20% | 98.11–98.93% |
+| Late CPU wait at the lead limit | 3.02–3.03 s | 1.59–1.64 s |
+| Modeled late startup buffer at 165 Hz | 1,409–1,491 ms | 176–192 ms |
+
+Both opposite-order pairs completed the route, matched all 960 sampled player states and at least 31.94 aligned seconds of DSP audio, and exited normally with native dispatch. The two wider-lead runs matched all 2,880 sampled framebuffer checksums against each other. Compared with the first control, each matched 930 of 960 original checksums and 931 of 960 in each pose lane. The two controls differed on one sample per lane. The wider lead restored most guest speed and still changed some original frames. At a modeled 50 ms buffer, the two faster runs missed 516 and 938 late deadlines. The monitor output and older hardware remain unverified, so the wider lead stays in the private renderer.
+
+Two further pairs tested intermediate lead limits in opposite orders. At 800,000 cycles, late gameplay held 90.47–91.07% with an 811–875 ms modeled buffer. At 1,200,000 cycles, late gameplay held 93.72–94.05% with a 568–569 ms buffer. All four matched the 200,000-cycle reference on all 960 player samples and at least 31.87 aligned seconds of DSP audio. Both intermediate settings still differed on 28–30 native frame checksums and 29 checksums in each intermediate lane. The smaller increases gave up speed while leaving most of the sampled image differences in place.
+
+#### Image differences at wider GPU lead limits
+
+An instrumented 200,000-versus-1,600,000-cycle pair hashed every byte in the three frame lanes, captured selected native images, and traced graphics finish interrupts. Full native hashes differed on 226 of 960 frames, compared with 30 differences detected by the sampled hashes. Each pose lane differed on 215 frames. The game received one graphics finish interrupt per field throughout both routes. All 960 sampled player states and 31.39 aligned seconds of DSP audio matched.
+
+Ten of 13 selected 512 × 448 native images differed. Each differed in 2–55 two-pixel YUYV groups, and each changed component moved by one 8-bit level. The observed changes included localized spots in the floor and radar regions. For the sampled images with a captured neighboring field, comparing against the neighbor changed 1,396–34,027 groups. That distinguishes the small pixel changes in the selected frames from a one-frame shift or a repeated frame.
+
+A repeat compared every byte of all 960 native images per run. The same 226 frames differed. The largest change affected 61 two-pixel groups out of 114,688 in one frame. Across the route, 2,895 component bytes differed by one level, 25 by two, nine by three, and two by four. The two replays matched all 960 sampled player states and 34.01 aligned seconds of DSP audio. Each still received one graphics finish interrupt per field.
+
+With tracing and full-image auditing active, the two wider-lead runs held 99.99–100.00% late guest speed and needed 50–62 ms of modeled startup buffer at 165 Hz. The ordinary measurement runs needed 176–192 ms. The buffer estimates reflect different instrumented workloads and host timing. The byte audit bounds the image differences in this Dock route, and live monitor delivery remains a separate check.
+
+#### Windowed output with the wider Dock GPU lead
+
+Three live runs used the same 1,600,000-cycle lead, two Vulkan pose workers, and the Direct3D 11 compositor in a 368 × 297 window on the primary 2560 × 1440, 165 Hz output. The client used the high-resolution timer and started after eight source-frame sets were ready. Both workers changed matrices on 959 of 960 draws per run. All 960 sampled player states and at least 32.64 aligned seconds of DSP audio matched the offscreen reference. The producer used offscreen audio capture.
+
+| Presentation mode | Successful submissions/s | 95th-percentile submission interval | Missed input readiness deadlines | Median age at submission |
+| --- | ---: | ---: | ---: | ---: |
+| Timer with VSync off, first run | 165.05 | 6.57 ms | 0 | 208 ms |
+| Timer with VSync off, repeat | 160.20 | 6.82 ms | 29 | 103 ms |
+| Timer with VSync on | 165.04 | 6.64 ms | 0 | 210 ms |
+
+All three submitted 2,641 frames. In frames 480–959, guest speed held 99.99–100.01% and the submitted images changed at 163.50–163.51/s by sampled checksums. The 29 deadline misses were in frames 60–479, where the affected run held 92.84% guest speed. DXGI returned no display IDs, desktop duplication returned no image samples, and Windows denied the PresentMon trace at the current privilege level. These are application submission measurements. The frame age measures time from source production to submission and leaves physical display timing and input-to-display latency open.
+
+#### Dock compositor startup depth
+
+Two opposite-order windowed pairs compared waiting for source-frame set 4 or set 8 before starting, with the initial framebuffer at set 0. All four used the same 165 Hz timer, the wider GPU lead, and the same complete 960-field route with both geometry workers. Each run submitted 2,641 frames, including the 881 original frames selected by the 165 Hz schedule. The runs matched all 960 sampled player states and at least 34.17 aligned seconds of DSP audio against the offscreen reference.
+
+| Startup depth | Successful submissions/s | 95th-percentile submission interval | Missed readiness deadlines | Median source age at submission |
+| --- | ---: | ---: | ---: | ---: |
+| Eight source sets | 165.05 | 6.72–6.77 ms | 0 | 178–183 ms |
+| Four source sets | 158.40–159.76 | 7.50–12.37 ms | 129–192 | 70–71 ms |
+
+The four-set runs held 96.07–97.55% game speed in frames 60–479. The eight-set controls held 100.49–100.73% over that interval. Late guest speed stayed at 99.55–100.00% in all four. The shallower queue lowered source age at the cost of early game speed and submission pacing. Windows supplied no display timestamps in this comparison.
+
+#### Age-aware Dock compositor queue
+
+A private scheduler kept startup depth 8. It could skip one intermediate slot when the corresponding original image was already over 85 ms old, the next scheduled image was ready, and the original image two source sets ahead was ready. It then submitted at least four images before trying another skip. The age threshold controls when it can skip an intermediate image. The same binary ran the comparison with the rule enabled and disabled.
+
+| Measurement | Sequential schedule | Age-aware schedule |
+| --- | ---: | ---: |
+| Median source age at submission | 171–181 ms | 60–64 ms |
+| Successful submissions/s | 164.67–165.05 | 163.72–164.21 |
+| 95th-percentile submission interval | 6.74 ms | 7.04–7.21 ms |
+| Missed readiness deadlines | 0 and 16 | 84 and 110 |
+| Intermediate slots skipped | 0 | 18 and 26 |
+
+Both order-reversed pairs preserved exactly the 881 original-frame selections in the same order. All four matched all 960 sampled player states and at least 34.59 aligned seconds of DSP audio. With the rule enabled, early game speed was 100.33–100.80% and late game speed was 98.77–99.94%. All 84–110 missed readiness deadlines occurred in frames 480–959. The age-aware path held the early submission rate while reducing source age throughout the replay. The remaining late readiness misses leave it private. The timestamps describe submissions on the local system. Physical display delivery and behavior on older hardware remain open.
+
+#### Frame reserve and late pose availability
+
+Two opposite-order 165 Hz windowed pairs required either the original image or all three images two source sets ahead before skipping an intermediate slot. The age threshold and starting depth were 85 ms and set 8 in all four runs. Each preserved the same 881 original-frame selections. All matched all 960 sampled player states and at least 33.50 aligned seconds of DSP audio.
+
+| Reserve | Successful submissions/s | Missed readiness deadlines | Deadlines with the original image ready and its pose pending |
+| --- | ---: | ---: | ---: |
+| Original only | 160.74 and 164.15 | 186 and 48 | 153 and 47 |
+| All three images | 158.96 and 153.74 | 136 and 660 | 85 and 632 |
+
+Waiting for the complete reserve reduced missed deadlines in the first pair and increased them in reverse order. Across the four late segments, 472 of 484 misses occurred after the corresponding original image was ready. The test points toward reducing the amount of intermediate rendering work.
+
+Windows desktop capture returned valid frame markers for the reverse-order pair. In frames 480–959, the original-only reserve reached 165.01 observed IDs/s and 163.51 sampled image changes/s, with a 6.44 ms 95th-percentile display interval and 66.7 ms median source age at submission. Guest speed was 100.02% in that segment. The complete reserve reached 154.70 observed IDs/s and 153.29 image changes/s at 93.39% guest speed. The other pair returned no desktop samples. This establishes delivery of the extra images in one late Dock replay and leaves repeatable pacing across the route open.
+
+#### One Dock pose worker at a 119.88 Hz target
+
+The private runner can let one geometry worker consume the command ring. That worker renders one midpoint per original-frame interval. Two opposite-order windowed pairs used the 165 Hz display, a 119.88 Hz software target, and the wider GPU lead. The two-worker control still evaluated one-third and two-thirds poses and selected the two-thirds image at this target. All runs submitted 960 original frames and 959 pose frames in order. Sampled checksums distinguished 943 of the chosen midpoint images and 942 of the chosen two-thirds images from both adjacent original frames.
+
+| Measurement | Two workers | One worker |
+| --- | ---: | ---: |
+| Successful submissions/s | 109.62–109.73 | 112.39–112.90 |
+| Missed readiness deadlines | 696–817 | 531–634 |
+| Late desktop frame IDs/s | 107.64–110.59 | 110.28–111.36 |
+| Late guest speed | 89.65–92.06% | 92.00–92.69% |
+
+Every run matched all 960 sampled player states and at least 32.80 aligned seconds of DSP audio against the offscreen reference. One worker reduced missed deadlines in both orders. The late desktop rate and guest speed overlapped, and neither mode sustained the requested cadence. The pose fraction changed along with the worker count, so the comparison measures the whole single-midpoint mode.
+
+One offscreen pair, with full framebuffer hashing active, held 97.48% late guest speed with one worker and 88.92% with two. A 120 Hz model with 50 ms of buffering missed 565 and 724 of 959 late deadlines, respectively. The original frame was still pending for 533 and 716 of those misses. The new `--pose-count 1` benchmark check found distinct full-image midpoints in 473 of 479 late intervals. Both runs matched all 960 player samples and at least 32.70 aligned seconds of DSP audio. The offscreen pair still slowed with two workers, so the window alone cannot account for the slowdown.
+
+#### Cache batching with one Dock pose worker
+
+Two opposite-order offscreen pairs used the same private build and toggled the current CPU cache-batching setting in the native producer. The Vulkan producer kept the synchronized 1,600,000-cycle lead and the Vulkan pose worker rendered a single midpoint per interval. The runner reported batch activation in both enabled runs. A later audit of the saved affinity masks confirmed that the producer, worker and image reader could use all six cores of the i5-11400. The helper ignored the requested four-core limit.
+
+All four runs held 100.49–100.84% early game speed and 99.96–100.02% late game speed. In the 120 Hz model, each met all 839 early deadlines at a 50 ms buffer. The late segment missed two and three of 959 deadlines with Standard, and zero and one with batching. Late modeled startup buffering fell from 50.63 to 45.94 ms in the first pair and from 54.02 to 50.49 ms in reverse order. Over late fields 480–945, the emulated CPU thread used about 2–4% less CPU time per guest second with batching. Each run produced distinct midpoint checksums in 472 of 479 late intervals.
+
+All four runs matched the synchronized reference on 960 sampled player fields. Both pairs matched all 960 original and all 960 midpoint checksums and at least 34.69 seconds of aligned DSP audio. All four shut down normally with native dispatch and zero interpreter fallback steps. These results measure offscreen readiness. Live low-latency delivery and older hardware remain open.
+
+#### Live 119.88 Hz Dock delivery
+
+Two opposite-order pairs moved the single-pose replay to a 368 × 297 Direct3D 11 output window on the primary 165 Hz display. The saved affinity masks showed that all six i5-11400 cores were available to the Vulkan producer, Vulkan pose renderer and compositor. The compositor targeted 119.88 Hz and waited for source set eight before submitting. A separate Windows desktop-capture process recorded frame IDs.
+
+Every run submitted all 960 original frames and 959 midpoint frames in order. Midpoint checksums differed from both neighboring originals in 943 of 959 intervals in each replay. Desktop capture observed 119.36–119.87 frame IDs/s over source frames 60–479 and 119.88 IDs/s in frames 480–959 in all four runs. Joining the desktop IDs to source checksums measured 119.00–119.01 sampled image changes/s late in the route. The late desktop interval p95 was 12.41–12.79 ms. Guest speed over those segments was 99.07–101.02% and 99.99–100.02%, respectively. Batching reduced input-readiness misses from 73 to 16 over the full route in the first pair. Neither run in the reverse pair missed a readiness deadline. All misses occurred before frame 480. Median source age at submission ranged from 92–222 ms across the four runs.
+
+All four replays matched all 960 player samples and at least 34.43 seconds of aligned DSP audio against the synchronized offscreen reference. The first pair matched 958 of 960 sampled checksums in each render lane. The reverse pair matched all 960 checksums in both lanes. All four shut down normally with native dispatch and zero interpreter fallback steps. Desktop IDs establish delivery in this window on the local system. Source age is measured at submission and leaves input-to-display latency and older-hardware performance open.
+
+Two further pairs kept cache batching enabled and started after source set three or set eight. The source-age medians were 46.53 and 65.91 ms at set three and 53.92 and 57.77 ms at set eight. The smaller reserve missed more frame-readiness deadlines in both orders, with 196 and 272 misses against 127 and 236. Of 439 late-segment readiness misses across all four runs, 428 occurred while the original frame was ready and its pose was pending. All four submitted every original and midpoint in sequence.
+
+One eight-set replay diverged from the synchronized reference at field 187 and matched only 187 of 960 sampled player states. Position differed on 551 fields and life matched throughout. Its longest contiguous matching DSP interval was 9.46 seconds. The other three replays matched every player sample and at least 33.60 seconds of aligned DSP audio. The state difference also occurred with the larger startup reserve, so reducing the reserve alone cannot resolve the prototype's timing or stability issues.
+
+#### Live Dock GPU finish timing at two lead limits
+
+Two opposite-order pairs kept the live 119.88 Hz output, cache batching and eight-set reserve, with all six cores available. The private producer buffered the GPU finish trace in memory and dumped it after shutdown. Lowering the maximum GPU lead from 1,600,000 to 1,200,000 cycles moved the last delivered finish before field 187 from about 11.16 ms before the player sample to 11.98 ms before it, a 0.82 ms shift in both orders. Every complete sampled field received one finish in all four runs, and no finish was coalesced. All four matched the synchronized reference on all 960 player samples and at least 34.37 aligned seconds of DSP audio. Both pairs matched all 960 sampled frame hashes in each lane.
+
+The shorter lead held 95.59–97.84% game speed and 115.08–117.38 desktop frame IDs/s late in the route, with 209 and 244 missed readiness deadlines. The wider lead held 99.89–100.00% game speed and 119.87–119.88 desktop IDs/s, with zero late misses in both runs. Median source age for the full route was 28–52 ms with the shorter lead and 90–223 ms with the wider lead. The state divergence did not recur in the traced runs. The measurements give a stable finish-timing reference for field 187 and leave the trigger for the divergent run unresolved.
+
+#### Deterministic FIFO scheduling with one Dock pose worker
+
+Two opposite-order pairs used the same live 119.88 Hz compositor, cache batching and eight-set startup reserve, with all six cores available. The native producer alternated ordinary scheduling with the core's deterministic `fake-completion` mode, which schedules graphics finish interrupts as it preprocesses the FIFO on the CPU thread. In both deterministic runs, the finish immediately before player field 187 arrived 6.02 ms before the sample. In the ordinary runs it arrived 11.16 ms before the sample. The deterministic runs recorded one finish per complete sampled field. Each ordinary run had one early field without a finish. No run coalesced finishes.
+
+The deterministic runs held 90.14–90.29% gameplay speed in fields 480–959 and delivered 108.09–108.24 desktop frame IDs/s. Each missed 480 late input deadlines. The ordinary runs held 99.96–100.08% speed and delivered 119.76–119.98 desktop IDs/s, with zero and 12 late misses. In fields 480–945, deterministic CPU-thread work fell to about 0.69 CPU seconds per guest second and video-thread work to 0.41. The ordinary runs used about 0.81–0.82 and 0.80–0.81, respectively. The lower host CPU use accompanied slower guest execution.
+
+Both pairs matched all 960 sampled player states and at least 33.15 seconds of aligned DSP audio against the synchronized reference. Each cross-mode pair matched 927 of 960 sampled checksums in both image lanes. All four shut down normally with native dispatch and zero interpreter fallback steps. The prototype continues with ordinary synchronization because deterministic scheduling reduced both guest speed and display cadence in both pairs.
+
+Three diagnostic repeats measured deterministic synchronization waits of at least 0.25 ms. In the late segment, the producer spent 3.39–3.46 seconds across 480 FIFO waits in each run. The async-request queue recorded no waits above that threshold. In the call-site trace, all 480 late waits came from the command processor's read of the high half of its FIFO read pointer. This read stalls until the video thread drains pending work, then advances FIFO preprocessing on the CPU. The trace located a per-field dependency that persists even though deterministic preprocessing already publishes a readable FIFO position at complete command boundaries. All three traced runs matched the sampled player fields and at least 32.67 aligned seconds of DSP audio.
+
+A private runtime trial bypassed the drain for that one read in deterministic mode and still ran the same CPU preprocessing step before reading the pointer. The same executable ran two opposite-order pairs with the option on and off. Late game speed rose from 95.59% to 95.71% in the first pair and from 96.09% to 96.50% in reverse order. Late application submissions rose from 115.71 to 115.85/s and from 116.27 to 117.03/s. Readiness misses increased from 211 to 275 in the first pair and fell from 228 to 219 in reverse order. The desktop sampler returned no frame IDs in this comparison.
+
+All four runs matched the synchronized reference on all 960 sampled player states and at least 34.33 seconds of aligned DSP audio. Both pairs matched all 960 sampled checksums in each lane. All four shut down normally with native dispatch and zero interpreter fallback steps. The bypass remains private. The small speed gain leaves the recurring late throughput deficit and the broader correctness of a nonblocking register read open.
+
+#### Independent Dock rendering limited to four physical cores
+
+Two opposite-order 1× offscreen Vulkan pairs kept the wider GPU lead and alternated normal scheduling with a shared four-core limit. The native producer, both pose workers and the image reader all used the same eight logical processors from four physical cores of the i5-11400 in the restricted runs. The harness read back every process mask. The GPU was the local RTX 3060 Ti in all four runs.
+
+| Measurement | Normal scheduling | Four physical cores |
+| --- | ---: | ---: |
+| Guest speed, frames 60–479 | 100.16–100.47% | 94.28–97.55% |
+| Guest speed, frames 480–959 | 99.99–100.00% | 100.00% |
+| Modeled startup buffer at 165 Hz, frames 60–479 | 22–37 ms | 298–548 ms |
+| Modeled startup buffer at 165 Hz, frames 480–959 | 42–45 ms | 43–45 ms |
+
+Both pose workers changed matrices in 959 of 960 draws in every run. All four matched every sampled player state and at least 34.08 aligned seconds of DSP audio. The two normal runs matched all 2,880 sampled framebuffer checksums. The restricted runs differed from the first control on two or nine sample checksums in each lane. The late segments met all modeled deadlines with 50 ms of buffering, while the restricted early segments missed more than 1,100 deadlines each. Over frames 60–959, the native producer used about 1.8 logical CPUs in every run, and each pose worker used 0.28–0.36. Peak contention and the behavior of actual older processors and drivers remain unverified by this scheduling test.
+
+#### Verified four-core limit with one Dock pose worker
+
+The single-pose benchmark helper accepted the four-core setting without applying it. The saved Windows masks show all twelve logical processors in the earlier cache-batching, live single-pose and deterministic FIFO runs. The earlier two-worker four-core comparison used a separate limiter and retained the expected eight-processor masks. The repaired helper rejects unknown modes and verifies the applied mask for the producer, pose worker and compositor before capture.
+
+The repaired 1× Vulkan offscreen test kept the wider GPU lead and cache batching. Two runs gave all three processes the same four physical cores and held 99.45–100.47% guest speed in fields 60–479 and 96.15–98.74% in fields 480–959. Assigning three cores to the producer and the fourth to the pose worker and image reader reduced speed to 79.03% and 90.85% in the completed run. The other attempt drained both render lanes but timed out during producer shutdown. The completed runs matched all 960 sampled player states. The successful comparison across layouts matched 940 of 960 sampled checksums in each lane and 31.65 aligned seconds of DSP audio.
+
+Even using the source timestamps as the earliest possible frame availability, original images were pending for 1,408 of 1,427 late misses across the two shared-four-core runs at a modeled 50 ms reserve and 120 Hz target. Each run produced a distinct midpoint in 472 of 479 late intervals. The prototype keeps the cores shared. The test puts the focus on original-frame throughput when CPU headroom is limited.
+
+One live replay on the verified four shared cores submitted all 960 original frames and 959 midpoints. The primary display showed 101.00 sampled image changes/s over fields 60–479 at 85.55% guest speed and 112.93/s over fields 480–959 at 94.49% guest speed. The late display interval p95 was 13.41 ms. Median source age at submission was 13.59 ms. All 960 player samples and 32.52 aligned seconds of DSP audio matched the original-frame capture control. Native execution shut down normally. The 1× original-frame capture control on the same four cores held 100.00% late guest speed.
+
+#### Isolating the single-pose Dock cost on four cores
+
+The 1× Vulkan offscreen follow-up bracketed the pose-worker runs with command capture alone and with original-frame capture alone. Windows confirmed the same eight logical processors for every launched role. The command capture and pose-worker runs used the same 16-slot command ring. The capture-only runs reused slots without waiting for a pose reader.
+
+| Workload | Game speed, fields 60–479 | Game speed, fields 480–959 |
+| --- | ---: | ---: |
+| Original-frame capture | 99.35–100.37% | 99.99–100.00% |
+| Original frames and command capture | 100.00–101.28% | 99.74–99.99% |
+| Capture and one pose worker | 90.01–96.31% | 99.13–100.01% |
+
+Early FIFO flush waits rose from at most 0.12 ms for command capture alone to 0.54–1.24 seconds with the pose worker. Time resolving the 960-frame command stream overlapped across both workloads at approximately 4.4–4.6 seconds. All six native runs shut down normally with zero interpreter fallback steps and matched the control on all 960 player samples and at least 33.44 aligned seconds of DSP audio. The repeatable early slowdown appears when pose replay joins capture. The local four-core limit does not establish performance on the reported GTX 1060, GTX 1070 and Core i7-7700 systems.
+
+#### Scheduling the Dock pose worker after the original frame
+
+Two opposite-order live pairs kept the verified four shared physical cores, a 119.88 Hz compositor target and the eight-frame startup reserve. The same private pose runner either started replay when a command packet became available or waited until 7 ms after the producer timestamp. Packets already past that point started immediately. The delayed runs waited on 698 and 868 packets for about 1.95 ms each. No replay packets were dropped.
+
+| Measurement | Start at packet availability | Start at or after 7 ms |
+| --- | ---: | ---: |
+| Early game speed, fields 60–479 | 89.38–93.52% | 92.66–94.15% |
+| Late game speed, fields 480–959 | 93.15–94.70% | 84.10–92.37% |
+| Early distinct images/s on the primary display | 105.84–110.98 | 109.10–112.26 |
+| Late distinct images/s on the primary display | 110.38–112.86 | 100.12–110.24 |
+| Median pose completion age, late segment | 10.79–11.38 ms | 13.15–13.83 ms |
+
+Early gameplay and display cadence improved in both orders. Late gameplay slowed in both orders and the compositor missed a similar number of input deadlines over the full route. All four runs submitted every original and 959 extra renders in order, matched all 960 sampled player states and at least 32.67 aligned seconds of DSP audio against the original-frame control, and shut down with native dispatch and zero interpreter fallback steps. The private benchmark retains immediate scheduling for the full route.
+
+A follow-up tried correlating the producer's FIFO waits with the pose worker's replay intervals. Relinking the lighter producer probe stopped before playback. The existing detailed phase trace completed both offscreen runs, but reduced the command-capture control to 80.09% early and 74.36% late game speed and filled the 8,192-entry wait buffer. The resulting trace cannot locate the normal-speed contention window across the route.
+
+#### Reducing bookkeeping in the Dock pose worker
+
+The private pose worker tested decoding each fixed-size memory-update header with one bounds check and using a reciprocal calculated once per frame for exact replay timing. The decoder kept the same command and memory-update order. A standalone MSVC x64 check matched all 900,000 integer quotients against ordinary division, including maximum numerators and power-of-two divisors.
+
+Two opposite-order offscreen Vulkan pairs used the same executable and the four-physical-core limit. Late game speed held at 99.99–100.01% across all four runs. Early pose process CPU time fell from 278 to 259 ms per guest second in one pair and rose from 244 to 316 ms in reverse order. Late CPU cost also moved in opposite directions. The late pose-ready median stayed within 9.40–9.54 ms across both modes. At 120 Hz with a 50 ms model buffer, the optimized worker missed 49 and zero late deadlines, compared with zero and two with the standard worker. All four matched 960 sampled player states and at least 34.46 aligned seconds of DSP audio. The standard worker remains the performance baseline.
+
+A shared-stream check fed exactly the same live packets to both workers and used the midpoint pose for both. All 960 full-image hashes and all 960 replay timestamps matched, including bootstrap. The equal inputs distinguish replay correctness from frame differences across separate runs with independently captured inputs. Both workers completed the stream and the game shut down with native dispatch and zero interpreter fallback steps.
+
+#### Late intermediate frames at 119.88 Hz
+
+The private 1× Vulkan Dock renderer ran offscreen with one midpoint renderer. The game, midpoint renderer and consumer shared four physical cores with both logical processors available on each core. A timer-driven consumer read the live framebuffer stream and recorded selections without sending them to the monitor. Each run began when both renderers had reached source frame two. The consumer selected every original frame and could either wait for all midpoint images or skip optional images after their slots passed.
+
+The median late-route midpoint was published 10.67–10.87 ms after its corresponding original frame. A 119.88 Hz output slot is 8.34 ms. Waiting for every midpoint held 112.66–114.93 distinct image selections per second in the late route. Skipping at fixed deadlines lowered the median age of original images from 25.06–27.48 ms to 4.19–6.51 ms, with 57.08–73.12 distinct selections per second. Moving deadlines forward when an original missed its slot brought the rate to 77.38–79.41 selections per second and median original-image age to 7.68–9.49 ms. These comparisons use sampled framebuffer checksums and timer slots.
+
+Two further runs added one refresh of reserve whenever an original missed its deadline. The late route reached 50.46–61.73 distinct selections per second at 84.25–88.76% game speed. Host load was uncontrolled across the later runs. All eight replays selected all 960 original frames in order, matched all 960 sampled player states and at least 32.16 contiguous seconds of aligned DSP audio, and shut down normally with native dispatch. Waiting for every midpoint remains the private throughput baseline. The measured gap between original and midpoint publication is the target for the next renderer optimization.
+
+Use `python scripts/benchmark_frame_readiness.py PATH_TO_TRACE --pose-count 1 --refresh-hz 120000/1001 --first-sequence 480 --buffer-ms 35 --compare-delivery --preserve-originals` on a private midpoint readiness capture. It reserves a refresh for every original and reports original and pose submissions, skipped poses, distinct image changes per second, and median original-image age. It compares waiting for poses, skipping past fixed deadlines, and adjusting future deadlines after a delayed original. Monitor delivery still needs a live measurement.
+
+For a paced capture that deliberately omits poses, add `--allow-missing-poses`. The analysis keeps the refresh positions of those poses and reports unavailable refreshes separately from late frames. The startup buffer estimate applies to frames with readiness records. The minimum distinct pose coverage check still includes every original-frame interval in its denominator.
+
+Pass `--first-sequence` and `--last-sequence` together to measure one inclusive range of original frames in a capture. Use the same range for timing and distinct pose coverage so slower scene transitions cannot be averaged together with later gameplay.
+
+Use `--hold-original-gap-ms 50` to model a hold across original-frame intervals longer than 50 ms in guest time. The previous image stays on screen until the next original's guest timestamp. The image audit reports captured poses in held intervals separately, and only poses eligible for presentation count toward distinct-pose coverage. Missing-pose counts apply to eligible intervals. The coverage percentage uses all non-restore source intervals.
+
+A 119.88 Hz offscreen Vulkan Dock replay on two CPU cores submitted all 960 original images and 717 midpoint images. Over the analysis window starting at original frame 60, the trace omitted 216 of 899 midpoint images. The benchmark counted 216 unavailable refreshes and 74.64% distinct pose coverage. The replay matched all 960 player-state samples and 34.85 aligned seconds of DSP audio. It recorded availability when the paced consumer first observed each submitted frame. The model's deadline results describe those observations.
+
+#### Timed Dock consumption with overdue midpoints dropped
+
+Two opposite-order pairs used a live offscreen consumer with a Windows high-resolution timer targeting 119.88 Hz, one Vulkan midpoint worker, and three source sets of startup reserve. Windows verified that the producer, worker, and consumer shared four physical cores with eight logical processors on the local i5-11400. The consumer hashed each selected framebuffer when it reached the software deadline. Every run consumed all 960 original frames in order. The trial could skip an intermediate image if it missed its slot and continued to wait for any missing original.
+
+| Late route, fields 480–959 | Wait for every midpoint | Drop overdue midpoints |
+| --- | ---: | ---: |
+| Sustained guest speed | 99.10–99.22% | 95.10–96.45% |
+| Distinct images consumed per second | 118.39–118.45 | 57.00–72.49 |
+| 95th-percentile consumption interval | 9.31–13.92 ms | 20.68–22.21 ms |
+| Median original image age at consumption | 61.11–63.34 ms | 0.15–0.17 ms |
+
+Across the full route, the two controls consumed 944 intermediate images each that differed from both adjacent originals. The trials consumed 535 and eight. The worker rendered the full stream in all four runs and changed model matrices on 959 of 960 draws each time. The fixed deadline continued to drop poses when the producer fell behind its initial guest-clock schedule. The lower image age measures the shorter application queue. It does not measure input latency or monitor delivery. The private prototype retains the waiting policy because dropping poses consistently reduced late image throughput.
+
+All four replays matched the original-cadence reference on 960 player samples and at least 33.09 aligned seconds of DSP audio. They recorded native dispatch with zero interpreter fallbacks and shut down normally. Compared with the first control, 937–938 of the 960 original framebuffer hashes matched in the other three runs, including the second control.
+
+Two further runs relinked the private producer and midpoint worker against the Windows build that includes unused TEV selector normalization. They retained the capture and replay overlays, waited for every midpoint, and started with eight source sets. Both consumed all 960 originals and 959 midpoint images, 944 of which differed from both adjacent originals. Early in the route the consumer reached 109.71–114.15 distinct images/s at 93.75–97.42% game speed. Late in the route it reached 116.38–118.07 distinct images/s at 96.67–98.59% game speed, with a 30.17–44.38 ms median original-image queue age. Both runs matched all 960 reference player samples and at least 33.69 aligned seconds of DSP audio. These runs confirm the pipeline still works with the newer build and leave the cause of the early slowdown and monitor delivery open. The relink and startup reserve changed together.
+
+#### Omitting readbacks for expired Dock poses
+
+The paced consumer already marks a midpoint slot retired when it moves on without the image. A private worker checked that shared cursor before its first host readback for each replay packet. When the slot had retired, it still applied every memory update and executed the full graphics command stream. It omitted the extra GPU-to-CPU image readback and did not publish an image for that slot.
+
+Two opposite-order pairs used 1× offscreen Vulkan, one midpoint worker, 119.88 Hz pacing, and one logical processor on each of two i5-11400 cores. The trials omitted 233 and 121 readbacks. The worker executed all 960 packets in each run. The compositor submitted all 960 original images and used no pose whose readback was omitted.
+
+| Dock measurement | Control first, control → trial | Trial first, control → trial |
+| --- | ---: | ---: |
+| Early game speed | 87.42% → 98.89% | 68.14% → 98.69% |
+| Late game speed | 100.22% → 100.16% | 67.55% → 100.32% |
+| Late distinct offscreen images per second | 108.06 → 100.32 | 80.27 → 112.64 |
+| Time in graphics queue drain waits | 0.133 → 0.037 s | 9.928 → 0.020 s |
+
+The reverse-order control reproduced the sustained drain episode. Its 113,670 measured drains all came from the guest idle handler. Its video thread used 904 ms of CPU per late guest second. The bounded span trace filled during the early drains, before the selected decoder windows, so the measured spans do not locate the work inside those waits. The trials' longest late original-frame gaps still reached 87.94–99.39 ms.
+
+All runs matched all 960 sampled player-state values and shut down normally with native dispatch and zero interpreter fallbacks. Two samples in the slow control differed in time by up to 75 guest cycles. The slow control matched 28.42 aligned seconds of DSP audio and the other runs matched at least 34.81 seconds. The slow control also showed substantially more differences in shared original and midpoint image hashes. The worker avoids readbacks for images the consumer has already discarded. The two pairs leave its effect on sustained drain episodes and overall pacing unproven.
+
+#### Where Dock midpoint time goes
+
+Two more 1× Vulkan runs traced the same offscreen route with four shared physical cores and one midpoint worker. A third run used the same binary with tracing disabled. These runs drained every image. Host load varied, with game speed of 58.37% and 91.69% in the traced runs and 71.57% in the control over fields 480–945. The cost of tracing and timing on an idle host remain unmeasured.
+
+| Stage, fields 480–959 | Median across the traced runs |
+| --- | ---: |
+| Original framebuffer readback to worker acquiring commands | 5.40–7.44 ms |
+| Shared packet header decoding | Under 0.001 ms |
+| Graphics command replay through midpoint readback | 6.10–8.37 ms |
+| Midpoint readback to consumer observation | 0.14–0.20 ms |
+
+On every sixteenth field, the worker also timed the memory updates interleaved with graphics commands. Those copies took a median 0.04–0.06 ms. On the producer side, resolving dependencies and emitting updates took 4.64–6.53 seconds across the 959 shared packets. That accounts for 98% of the measured time inside the producer's packet-writing call. The replay interval includes any GPU wait inside the commands. Timing Vulkan staging and stream-buffer waits would distinguish GPU stalls from CPU work in command replay.
+
+All three runs drained 960 original and 960 midpoint images, matched all 960 player samples and at least 25.67 contiguous seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallback steps. The control and first trace matched all 960 full-image hashes in each lane. The control and second trace matched 938 hashes in each lane and 958 midpoint timestamps.
+
+Two follow-up runs sampled Vulkan fence and submission waits on every sixteenth field during replay. They used the same route and core limits, with the benchmark processes at below-normal priority. A separate gameplay window remained open. In the 30 sampled fields per late segment, the midpoint worker waited on one staging fence per field. Median staging waits were 0.82–0.84 ms and the 95th percentiles were 0.98–1.03 ms. The worker reached no stream-buffer fence waits in the sampled fields. Staging, other fences and submission waits together accounted for 14.25–14.89% of sampled late replay time.
+
+In the run that also timed the decoder, late samples spent a median 5.20 ms executing graphics commands, including the staging waits, and 0.24 ms servicing replay timing events. Reducing timing-event calls or removing the measured fence waits alone would leave most of the replay cost in place. Both runs drained 960 images in each lane, matched all 960 sampled player states and at least 33.79 aligned seconds of DSP audio, and recorded native dispatch with zero interpreter fallback steps. The runs matched each other on 940 of 960 full-image hashes per lane. Late game speed was 92.08–92.58% over fields 480–945. The trace covers offscreen work on the local i5-11400 and RTX 3060 Ti.
+
+A more detailed trace timed each graphics callback on every sixteenth frame. In the late segment, raster register writes (BP) accounted for 52.8% of measured decoder time, including any draws they flushed and the staging fence. Indexed transform loads accounted for 14.1%, vertex commands for 12.0% and direct transform writes for 3.8%. A sampled late frame had a median of 19,464 BP writes and 3,146 indexed transform loads. The instrumentation timed tens of thousands of short calls per sampled frame, adding overhead. These figures locate the larger scopes and include render and driver work they trigger.
+
+The first detailed run timed out in the private image collector. A rerun with a longer collector deadline drained 960 images per lane and finished with zero interpreter fallback steps. It recorded 949 player samples in order. All 949 state payloads matched their respective samples in the reference, with exact guest tick matches for 947. The audio matched for 17.23 aligned seconds. Use the lighter trace for throughput and full-duration timing comparisons.
+
+A private test targeted only writes that change the BP mask for the next register write. It allowed those writes to keep vertices queued until an ordinary draw-state change. Two comparisons gave both workers the same live packets and rendered the same 0.5 pose, then reversed the candidate and control lanes. Each pair matched all 960 full-image hashes and replay timestamps. The second run instrumented the changed-mask branch and observed zero visits in both workers, so the route did not exercise the proposed fast path. The optimization stays private. The larger BP cost still needs to be attributed to register handling, draw flushes and framebuffer copies.
+
+#### Reusing adjacent snapshot comparisons
+
+A private command recorder tried keeping one contiguous interval that was already equal to the immutable frame snapshot. It skipped reads contained in that interval and invalidated it after an overlapping immediate update. A synthetic test matched emitted updates and final memory against the ordinary resolver on 2.5 million reads. The replay also checked one in 256 skipped reads against the snapshot.
+
+Four order-reversed 960-frame Dock replays used 1× Vulkan, one midpoint worker and four shared i5-11400 cores. All matched the reference on 960 sampled player states and at least 34.65 aligned seconds of DSP audio. The trial skipped 3.52 million range lookups per replay and reduced exact comparisons from 25.79 million to 22.98 million. Resolving dependency data took 4.140–4.141 seconds in the trial and 4.034–4.137 seconds in the controls. Late midpoint availability stayed at 9.85–9.87 ms after the original image, compared with 9.84–9.88 ms for ordinary comparisons. All four late segments held 99.92–100.00% guest speed and kept the original guest clock.
+
+At a modeled 119.88 Hz and 35 ms reserve, the trial missed eight and 91 of 959 late refresh deadlines. The controls missed 33 and 88. When original images arrived on time, some misses occurred before the worker acquired the commands and others occurred during replay and readback. At 50 ms, misses ranged from zero to 51. The recorder keeps the ordinary comparisons. These measurements cover offscreen image delivery.
+
+#### Reusing joint decomposition in the Dock midpoint worker
+
+A private trial retained a matrix decomposition with each joint sample when the midpoint renderer could reuse it for the next interval. Two opposite-order comparisons fed the same 960 command packets to the two Vulkan lanes and used the same midpoint in both. The workers shared four physical cores with the native producer. Every replay timestamp and full-image checksum matched in both comparisons.
+
+Each control performed 872,042 decompositions. The trial performed 439,709 and reused 432,333. The reduction did not produce a repeatable CPU or readiness gain. Early worker CPU cost rose by about 2% in both comparisons. In the late segment it rose from 337 to 346 ms per guest second and fell from 361 to 356 in reverse order. Median time from the original image to midpoint observation changed from 11.47 to 11.61 ms and from 11.68 to 11.61 ms. Both producer runs matched all 960 reference player samples and at least 33.37 aligned seconds of DSP audio. The prototype keeps the existing decomposition path.
+
+#### Invalidating midpoint joint slots by generation
+
+A second private trial stamped each joint sample with the pose-history generation. A new frame or pose pass advanced the relevant generation. A joint initialized its cached output and normal data when first touched in that generation. Both workers used the same executable and switched between clearing the arrays and advancing the generation.
+
+In two same-packet, order-reversed comparisons, the trial replaced 1,865,468 eager joint-slot clears per replay with 126,472 generation advances. All 960 midpoint checksums and replay timestamps matched in both comparisons. Early worker CPU cost fell by 2.1% and 4.2% while late worker CPU cost rose by 5.2% and 1.6%. The late median time from original image to midpoint observation increased by 0.10–0.20 ms. Both replays used 1× offscreen Vulkan with four shared physical cores, matched all 960 original-cadence player samples and at least 33.34 seconds of aligned DSP audio, and shut down with native dispatch and zero interpreter fallbacks.
+
+Two opposite-order single-worker pairs held the same affinity and consumed each available image offscreen. The trial cut early worker CPU cost by 8.6–11.4%, and increased it late by 2.5–16.9%. Late game speed held at 100.00–100.65%. Across the early segment one trial held 100.00% and the other fell to 86.46%. In the slower run, the source intervals averaged 19.29 ms and 83 of 419 exceeded 20 ms. The longest was 37.07 ms. The median midpoint observation followed the original by 8.45 ms, compared with 8.34 ms in its control. The slow run built up delay across multiple original frames. The measurement does not establish which part of the producer accounted for the delay.
+
+All four single-worker replays consumed 960 images per lane, matched all 960 player samples and at least 33.47 aligned seconds of DSP audio, and exited normally with native dispatch. At a modeled 119.88 Hz schedule with 50 ms of buffering, the late segment missed 13 deadlines in one trial and zero in the other three runs. The prototype retains the existing history reset because late worker CPU cost increased in both run orders.
+
+#### Recurring original-frame stalls in the Dock
+
+Four offscreen 1× Vulkan replays shared four physical i5-11400 cores among the game, one midpoint worker, and the image reader. Two normal-priority processes added ten 90 ms bursts each on logical processors from distinct cores. Two opposite-order comparisons ran the game process at normal and below-normal priority. All four held 99.99–100.83% guest speed in the measured segments, matched all 960 player samples and their guest ticks, and matched at least 34.65 seconds of aligned DSP audio. Each drained both 960-image lanes and shut down with native dispatch and zero interpreter fallback steps. Three runs each differed from the first normal-priority run on 11 full-image checksums per lane. Those differences occurred before sequence 32, outside the measured pacing segments.
+
+The original images at sequences 285 and 676 arrived 28.59–31.20 ms after the previous original image in all four runs. The guest advanced 16.81–16.95 ms in those intervals. The CPU thread spent 12.12–13.83 ms waiting at the graphics lead limit, and the final XFB copy and readback scopes overlapped that wait for only 0.69–1.15 ms. No explicit FIFO flush wait reached the 100 μs sampling threshold. In a model of the late section at 119.88 Hz, a 35 ms buffer missed 2–3 of 959 deadlines at normal priority and 1–24 at below-normal priority. All four met every modeled deadline at 50 ms.
+
+Two further replays traced the video thread immediately around the slow images. The same two original-frame gaps remained at 28.56–29.61 ms, with one draw batch taking 10.89–11.51 ms within each gap. At sequence 757 the original-frame gap was 22.78–23.33 ms, while all measured draw batches together accounted for less than 0.29 ms. All 960 player samples and at least 34.75 seconds of aligned DSP audio matched in both runs. The scope durations describe elapsed time on the video thread.
+
+Two nested draw traces placed 10.91–11.09 ms of each slow batch inside the texture load call. No draw-pipeline lookup, graphics-pipeline creation, or draw submission scope reached the 100 μs threshold in the traced windows. Both runs matched all 960 player samples and at least 34.72 seconds of aligned DSP audio.
+
+Tracing the texture load placed 11.66–14.92 ms inside the experimental frame recorder's call that captures the texture bytes for replay. The parent texture lookup added at most 0.01 ms per slow call. Allocation of a graphics texture, texture decoding, and upload to Vulkan all stayed below 100 μs in these windows. Both replays matched all 960 player samples and at least 34.75 seconds of aligned DSP audio. The stall is in the private independent-rendering prototype's capture path.
+
+Two further traces found the recorder growing its existing 68,952,417-byte snapshot buffer to 103,428,625 bytes at both stalls. The triggering reads requested 2,048 and 88,704 bytes. The growth and insertion took 11.39–22.64 ms across the four events. Both replays matched all 960 sampled player states and at least 33.31 seconds of aligned DSP audio.
+
+#### Reusing texture snapshots in the Dock recorder
+
+A private trial reuses previously captured bytes when the texture address, length, and complete byte comparison match within the same frame. Each read keeps its own command position and replay order. The cache expires at the next frame and leaves explicit snapshots and dynamic updates on their existing paths.
+
+Two opposite-order pairs ran the same build with reuse on and off under the same four-core 1× Vulkan workload. The controls copied 42.50 GiB of snapshot data per route and retained up to 70.03 MiB of snapshot data in one frame. The trial reused 38.60 GiB and copied 3.91 GiB per route, and its peak retained data was 4.89 MiB. These totals measure the immediate snapshots in the recorder, including repeated reads.
+
+| Measurement | Reuse off | Reuse on |
+| --- | ---: | ---: |
+| Sequence 285 original-frame gap | 36.52–42.21 ms | 20.57–23.49 ms |
+| Sequence 676 original-frame gap | 32.60–33.47 ms | 19.62–20.01 ms |
+| Sequence 757 original-frame gap | 23.27–24.19 ms | 23.95–25.15 ms |
+| Late guest speed | 98.469–99.985% | 98.999–99.282% |
+| Late modeled deadlines missed at 119.88 Hz, 50 ms buffer | 532–743 of 959 | 381–750 of 959 |
+
+The two trials and the first control matched all 960 original and 960 midpoint image hashes. The other control differed at the same 44 sequences in both lanes, all before sequence 137. All four matched the 960 reference player samples and their guest ticks, matched at least 33.82 seconds of aligned DSP audio, and shut down with native dispatch and zero interpreter fallback steps. The guest timestamps sampled separately at original-image publication differed by up to 10.12 ms across paired runs. The two 12.45–18.61 ms texture-recorder calls fell below 100 μs in both trials. Timing at sequence 757 and sustained delivery at 119.88 Hz remain open.
+
+#### Timed delivery with texture snapshot reuse
+
+Two new opposite-order pairs used the same 1× Vulkan producer and midpoint worker, with four shared physical cores and the same scheduled CPU bursts. The timer targeted 119.88 Hz offscreen, waited for both lanes to reach eight source sets at startup, and consumed all 960 original and 959 midpoint images. The replay kept the recorder's detailed tracing off. Snapshot reuse still brought the two recurring source gaps down from 32.31–40.95 ms to 19.98–26.80 ms.
+
+Both controls and one trial delivered about 119.13 distinct images/s in the late route and recorded no missing inputs during software delivery. Their median late original-image ages ranged from 190 to 231 ms. The other trial slowed to 83.91% game speed in the early route, with 98.40 distinct images/s and 357 early readiness misses. It recovered to 98.40% game speed and 117.08 distinct images/s late, with 218 readiness misses and a 20.94 ms median late age. The faster trial matched the second control's 1,919 image hashes. The slower trial differed on 103 images in each lane, all before sequence 354. All four matched the 960 player samples and at least 33.05 seconds of aligned DSP audio and recorded zero interpreter fallback steps.
+
+Over the early source interval, the video thread used about 755–765 ms of CPU time per guest second in the controls and about 823–855 in the two trials. The snapshot worker's CPU cost fell from about 267–305 to 192–200 ms per guest second. Copying fewer bytes reduced the snapshot worker cost in both orders. Sustained pacing remained variable, and the timer's frame-age measurements cover the application queue.
+
+#### Rescheduling the timer after a delayed original frame
+
+The next two opposite-order pairs kept snapshot reuse, started with three sets, and allowed the offscreen consumer to skip overdue midpoint slots. Both versions kept at least one full target interval between consumed images. The trial shifted future deadlines after an original image landed at least one target interval late. The controls delivered 880 of 959 midpoints and the trials delivered 924 and 959. Late throughput stayed at 114.07–114.29 distinct images/s across all four runs.
+
+The trials shifted the schedule 76–79 times, for a cumulative delay of 667–698 ms. Late median original-image age rose from 182–188 ms to about 417 ms. Late guest speed fell from about 100% to 95.97–96.08%. One trial matched every image it shared with both controls. The other differed on 22 original images and up to 13 shared midpoints, all before sequence 32. All four consumed every original in order, matched all 960 sampled player states and at least 34.33 aligned seconds of DSP audio, and shut down normally with native dispatch. Moving the deadline recovered some midpoint slots while leaving the consumer's elapsed interval too long.
+
+#### Keeping the offscreen timer on cadence after a late wake
+
+Two opposite-order pairs used the same offscreen build, snapshot reuse, three-set start, 119.88 Hz target, and controlled CPU bursts. Both versions could move their deadlines after an original arrived at least one target interval late. The trial allowed the next software submission to keep its scheduled time if it was at least half a target interval after the previous submission. The controls required a full interval between submissions, which let timer overshoot accumulate.
+
+Both trials consumed all 960 originals and 959 midpoints without a readiness miss or a deadline shift. They delivered 118.59 distinct images/s during the early route and 119.13 late. Late game speed held at 100.00–100.06%. The median late original-image age was 120–214 ms. The late 95th-percentile consumption interval was 8.73–8.75 ms, and the individual intervals ranged from 4.52 to 16.27 ms. These are software timer and queue measurements. Monitor scanout and interactive responsiveness remain open.
+
+The full-interval controls delivered 113.68–114.20 distinct images/s late, shifted their deadlines by a cumulative 811–1,213 ms, and held 96.48–96.60% late game speed. Their median late original-image age was 340–402 ms. All four runs matched all 960 player-state samples and at least 28.93 seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks. The two trials differed on seven original and seven midpoint image hashes, all before sequence 17. All four agreed on matched image hashes after sequence 136. The shorter minimum interval is the next offscreen baseline for diagnosing startup queue age.
+
+#### Starting offscreen delivery before the midpoint worker catches up
+
+The private consumer can start when the original lane is ready and let the midpoint worker join at the first available slot. Two opposite-order pairs kept the same three-set startup reserve, half-interval timing guard, texture snapshot reuse and controlled CPU load. The controls required both lanes to reach sequence three before starting. The trials started as soon as the original lane reached sequence three.
+
+The first original reached the offscreen consumer in 76.24–76.40 ms in the trials and 143.54–157.70 ms in the controls. The midpoint worker published its initial image 127.67–137.73 ms after the first original was produced. The trials skipped five and six midpoint slots before sequence 60 and consumed every later midpoint and all 960 originals. They both delivered about 119.13 distinct images/s late at about 100% game speed, with median late original-image ages of 108.25–142.98 ms. The controls delivered the same late throughput, with median late ages of 91.56 and 209.38 ms. Starting with originals consistently improved the first image's queue age. Late queue age varied with run order.
+
+The trials matched every image they shared with the first control. The second control differed from that control on 22 originals and 11 shared midpoints before sequence 32. All four matched 960 player-state samples and at least 29.57 seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks.
+
+#### Startup reserve under controlled CPU load
+
+With the failed benchmark process gone, two opposite-order pairs compared starting after original sequence three or eight. Both settings waited only on the original lane at startup and kept the same timer, CPU affinity, and planned bursts of competing work. The three-set start reached the offscreen consumer in 72.35–75.13 ms from the first original. The eight-set start took 162.93–166.57 ms.
+
+The eight-set reserve kept all midpoints through sequence 479 and reached 101.81–108.33 distinct images/s late with 91.77–123.33 ms median late original-image age. The three-set reserve reached 79.51–88.69 distinct images/s late with median age of 6.18–19.19 ms. Late game speed held at 96.57–97.52% across all four runs. The larger reserve reduced late misses while source production still ran below the original clock rate. Every run consumed all 960 originals, matched 960 sampled player states and at least 34.85 aligned seconds of DSP audio, and agreed on all shared image hashes. All four recorded native dispatch and zero interpreter fallbacks and shut down normally.
+
+#### Scheduling offscreen output from original-frame timestamps
+
+The next trial scheduled each original for 40 ms after the producer timestamp. It scheduled the midpoint halfway between the adjacent original timestamps with the same allowance. The half-interval minimum still prevented the consumer from sending a burst of frames after a late wake. Both settings kept original-first startup at depth three, with the same four-core affinity and workload.
+
+| Late route, sequences 480–959 | Fixed timer schedule | Original-frame timestamps |
+| --- | ---: | ---: |
+| Distinct images consumed per second | 90.84–102.05 | 114.55–115.45 |
+| Midpoint slots skipped | 127–223 | 0–2 |
+| 95th-percentile consumption interval | 17.60–17.86 ms | 10.01–10.31 ms |
+| Maximum original-image age | 101.92–102.34 ms | 49.51–51.88 ms |
+| Sustained game speed | 98.35–98.60% | 96.36–96.89% |
+
+The trial's median late original-image age was 40.34–40.35 ms. The controls measured 25.66 ms and 45.58 ms. Both trials carried all original frames and consumed 950–952 of the 959 intermediate renders across the route. All four runs matched every shared image hash, the complete set of 960 sampled player states, and at least 34.78 seconds of aligned DSP audio. They shut down normally with native dispatch and zero interpreter fallbacks.
+
+Using the source timestamps kept most midpoints available at their deadlines across both run orders. Guest production still slowed under load in both trials. The following windowed comparison measures the same scheduling policy at the desktop.
+
+#### Source-timestamp pacing in a Windows window
+
+Two opposite-order pairs moved the 119.88 Hz Dock prototype into a small non-activating window on the 2560×1440, 165 Hz primary display. The original and midpoint renders used 1× Vulkan. A Direct3D 11 flip-model swap chain submitted the resulting images with VSync on. The runs shared the same four physical cores and scheduled CPU bursts. This first set used the recorder with texture snapshot reuse disabled.
+
+Windows desktop duplication read a numbered marker on each captured image. The marker associated desktop updates with the image checksums recorded before the compositor added its marker. DXGI reported a similar late display rate in each run, within 0.13 FPS of the desktop measurement. No Present call reported occlusion.
+
+| Late route, sequences 480–959 | Fixed timer schedule | Original-frame timestamps |
+| --- | ---: | ---: |
+| Distinct images observed on the desktop per second | 66.37–74.85 | 111.25–113.88 |
+| Midpoint images observed on the desktop | 72–157 | 478–479 |
+| 95th-percentile interval between marked desktop updates | 19.40–23.70 ms | 12.86–12.87 ms |
+| Median age of an original image at desktop update | 7.19–7.65 ms | 45.16–45.43 ms |
+| 95th-percentile age of an original image at desktop update | 79.18–99.45 ms | 48.14–48.39 ms |
+| Sustained game speed | 93.52–95.58% | 93.45–95.76% |
+
+Each run submitted all 960 original images to the window. All four matched the 960 reference player samples and at least 34.62 seconds of aligned DSP audio. They shut down normally with native dispatch and zero interpreter fallback steps. The trials matched their paired controls on all shared image hashes except 23 original images through sequence 336 in the reverse-order pair. Both orders agreed on shared late image hashes.
+
+Two further opposite-order pairs enabled texture snapshot reuse in both the control and trial. Captured copies dropped from 42.50 to 3.91 GiB per route, and the recurring source gaps at sequences 285 and 676 fell from 33.87–38.41 ms to 19.90–22.52 ms across the two sets of window runs. With reuse enabled, the trials reached 116.27–116.35 distinct desktop images/s in sequences 60–479 and 110.55–112.04 late. The controls reached 65.26–71.20 late. The trials held 92.90–94.10% late game speed, compared with 94.39–95.67% in the controls. The desktop sampler observed 479 late midpoint images in each trial. All four matched the 960 player samples and at least 34.81 aligned DSP seconds. Differences between paired shared image hashes occurred only through sequence 21. All four shut down normally with zero interpreter fallbacks.
+
+The timestamps made delivery steadier and preserved more midpoint renders. Across the four timestamp-paced trials, production still ran at 92.34–95.15% game speed over sequences 540–959, after the last scheduled CPU burst. The desktop timing measures when Windows updated the presented image. Controller-to-display latency, normal-size windows, other routes, and physical older GPUs need separate measurements.
+
+#### Isolating the cost of producing additional Dock frames
+
+The follow-up used the same 1× Vulkan native producer and Dock input replay. The offscreen consumer released each image as soon as it arrived. The three workload levels were original-image delivery alone, delivery with the graphics command recorder enabled, and delivery with the recorder and midpoint renderer active. Recorder runs had texture snapshot reuse enabled. All levels used the same four-core affinity and scheduled CPU bursts.
+
+| Late route, sequences 480–959 | Original images only | With recorder | With recorder and midpoint renderer |
+| --- | ---: | ---: | ---: |
+| Sustained game speed | 100.00–100.02% | 98.62–100.00% | 94.27–96.88% |
+| 95th-percentile original-frame interval | 18.04–18.65 ms | 19.26–20.07 ms | 20.39–20.95 ms |
+| Original process CPU per guest second, sampled after sequence 540 | 1,443–1,447 ms | 1,861–1,900 ms | 1,944–2,053 ms |
+
+Both test orders showed higher CPU cost with recording. The producer's video thread went from 606–615 to 836–861 ms per guest second, and the snapshot worker used another 178–200 ms. With the midpoint worker active, the midpoint process used 324–347 ms per guest second. The producer's video thread then used 870–912 ms. The combined path slowed the game in both orders even with immediate offscreen consumption.
+
+All six runs delivered 960 original images, matched all 960 sampled player states and their ticks, and matched at least 34.78 aligned DSP seconds against the reference. Both midpoint runs changed matrices on 959 of 960 draws. Original-frame publication ticks varied across runs. All six shut down normally with native dispatch and zero interpreter fallback steps. The CPU measurements isolate work in this prototype on the local Windows system. Performance on the reported older hardware remains unverified.
+
+#### Avoiding invalidations for unchanged immediate reads
+
+A private recorder trial held the snapshot worker's cache entries when an immediate read matched the existing replay bytes. It still expired affected entries before changing any replay bytes. Two opposite-order pairs used the same 1× Vulkan producer, texture snapshot reuse, one midpoint worker, and four shared physical cores with scheduled CPU bursts. The consumer drained both lanes immediately.
+
+The trial cut invalidations from 1.98 million to 0.61 million per route. Both variants still did 161,151 page comparisons and 25.79 million exact range comparisons. The worker spent 3.49–3.52 seconds resolving dependencies in the trials and 3.47–3.55 seconds in the controls. Late guest speed was 95.33–95.48% in the trials and 97.25–98.69% in the controls. The number of invalidations fell without reducing the measured comparison work. The prototype keeps the existing invalidation policy.
+
+All four runs drained both 960-image lanes, matched the 960 reference player samples and at least 34.88 aligned DSP seconds, and shut down normally with zero interpreter fallback steps. The reverse-order control and first trial matched all 1,920 full-image hashes. Differences among the other comparisons occurred through sequence 286 and appeared in both original and midpoint images.
+
+#### Reusing exact comparisons for recorded texture bytes
+
+The snapshot worker can remember that a particular range in its replay copy of guest memory matches an immutable texture snapshot in the current packet. A write to any page covered by that range invalidates the cached match. A dedicated audit compared all 775,472 cache hits byte for byte and completed the route without a mismatch. Each timed trial avoided comparing 38.13 GiB of repeated texture bytes over the route.
+
+Two opposite-order pairs used the same 1× Vulkan workload with one midpoint worker and four shared cores. Both variants kept the unchanged-read invalidation policy from the preceding trial. The timed runs disabled the extra audit comparisons.
+
+| Measurement | Ordinary comparisons | Reused verified comparisons |
+| --- | ---: | ---: |
+| Dependency resolution per replay | 3.51–3.52 s | 1.84–1.86 s |
+| Snapshot-worker CPU time per guest second after sequence 540 | 246–266 ms | 148–165 ms |
+| Median late midpoint availability after its original | 9.33–9.38 ms | 7.43 ms |
+| 95th-percentile late midpoint availability | 11.61–12.30 ms | 9.86–10.05 ms |
+| Early game speed, sequences 60–479 | 100.42–100.83% | 79.10–80.30% |
+| Late game speed, sequences 480–959 | 96.52–98.51% | 95.08–96.14% |
+
+The early graphics queue drain waits totaled 2.29–3.00 seconds in the unaudited trials. They stayed below 1 ms in both controls and the trial that rechecked every cache hit. All five runs drained both 960-image lanes, matched the 960 sampled player states and at least 34.08 seconds of aligned DSP audio, and shut down normally with zero interpreter fallback steps. All paired late image hashes matched. Earlier differences appeared in both original and midpoint images. The improvement in midpoint readiness comes with a game-speed regression under this load. The ordinary comparison path remains the private benchmark baseline.
+
+A follow-up pair ran the recorder with the midpoint process disabled. Dependency resolution fell from 3.62 to 1.89 seconds. Early game speed was 98.00% with reuse and 100.01% in the control. Early graphics queue drain waits totaled less than 1 ms in each run. Late game speed was 95.19% and 96.44%, respectively. Both matched every original-image hash, the 960 sampled player states and at least 34.81 aligned DSP seconds, with zero interpreter fallbacks. The multi-second waits recurred only in the trials that ran faster comparisons and the midpoint renderer together. The exact scheduling interaction remains open.
+
+#### Rechecking verified textures after a memory write
+
+A private trial reused a verified texture match while the snapshot worker's copy of guest memory remained unchanged. After a write, it still checked the covered pages and recorded a new verification only if none of them had changed. Two opposite-order pairs used 1× Vulkan, one midpoint renderer, four shared Core i5-11400 cores and controlled CPU bursts. The offscreen compositor kept its 119.88 Hz schedule and 40 ms allowance.
+
+The trial reused 417,136 texture verifications per replay. Page checks fell from 10,716,257 to 6,822,070, and exact byte comparisons remained at 25,013,463. Dependency resolution took 1.856–1.893 seconds in the trials and 1.906–1.917 seconds in the controls. A separate audit compared all 775,472 cached texture matches byte for byte and found no mismatch.
+
+Both pairs held about 100% game speed late and submitted 118.99–119.12 distinct images per second offscreen. The longest late interval between original frames was 31.23–41.99 ms in the trials and 24.64–27.72 ms in the controls. All five runs matched all 960 sampled player states and at least 34.75 aligned seconds of DSP audio. Each exited normally with native dispatch and zero interpreter fallback steps. One timed trial differed at frame 893 on both render lanes. The other three timed runs agreed on all shared image hashes. The private benchmark retains the existing page checks.
+
+A separate trace of the existing path captured the recurring gap at original frame 757. The interval was 23.65 ms in wall time and 17.88 ms in guest time. The longest measured graphics FIFO processing pass occupied 15.84 ms of that interval. Its nested framebuffer readback took 1.45 ms, and the measured draw scopes across the interval totaled 0.51 ms. The emulation thread spent 1.79 ms waiting at the graphics lead limit, overlapping the FIFO pass. The replay matched all 960 sampled player states and 34.88 aligned seconds of DSP audio, and shut down with native dispatch and zero interpreter fallbacks. Late traced game speed was 97.78%.
+
+#### Video-thread CPU work during the Dock frame gaps
+
+Two private 1× Vulkan Dock replays used the existing four-core affinity and scheduled CPU bursts, with offscreen output paced at 119.88 Hz. The probe read Windows video-thread cycle counts at the boundaries of FIFO processing passes around three selected original frames. The pass drains 32-byte FIFO gathers and includes command decoding, command-processor status updates, and any asynchronous video requests it serves. The Windows thread-time samples advanced in 15.625 ms steps on this host, which was too coarse for these passes. Over comparable intervals on a producer core, a busy loop recorded a median 2.321 million cycles per wall millisecond and sleeping recorded 0.009 million. The cycle rates compare activity on the local host. [Windows cycle counter](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-querythreadcycletime)
+
+| Original frame | Wall gap between frames | Longest overlapping FIFO pass | Video-thread cycles in that pass | FIFO gathers in that pass |
+| --- | --- | --- | --- | --- |
+| 285 | 21.57–24.39 ms | 15.65–16.84 ms | 38.13–38.50 million | 6,184 |
+| 676 | 17.41–17.54 ms | 10.30–10.31 ms | 24.77–24.94 million | 5,872 |
+| 757 | 23.53–23.57 ms | 13.75–13.84 ms | 31.72–32.26 million | 5,824 |
+
+Across the nine measured passes longer than 4 ms in each replay, the video thread recorded 2.348 and 2.404 million cycles per wall millisecond. The rates were close to the busy-loop control. Near frame 757, the preceding pass read 6,394 gathers in 6.73–6.91 ms. The slower pass read fewer gathers and included 1.41–1.47 ms of framebuffer readback and 0.41–0.52 ms of draw work.
+
+Both replays held 99.96–100.03% game speed late and submitted about 119 distinct images per second offscreen. Each matched all 960 sampled player states and at least 34.81 aligned seconds of DSP audio. Both shut down normally with native dispatch and zero interpreter fallback steps. The runs agreed on 1,898 of 1,908 shared image hashes, with the last difference at startup frame 31. The probes stayed in the private diagnostic build.
+
+#### Where the Dock FIFO processing time goes
+
+Two further offscreen replays split the same passes into FIFO data preparation, command decoding and its callbacks, command-processor bookkeeping, and asynchronous request handling. One timed each 32-byte gather in the selected passes. The second sampled approximately one gather in sixteen using a hash of the gather index. Both kept the same 1× Vulkan profile, four-core affinity and CPU bursts.
+
+| Original frame | Complete FIFO pass | Decoder and callbacks | Prepare data | Update status and sync | Serve video requests |
+| --- | --- | --- | --- | --- | --- |
+| 285 | 12.55 ms | 11.54 ms | 0.25 ms | 0.45 ms | 0.15 ms |
+| 676 | 14.72 ms | 13.75 ms | 0.27 ms | 0.38 ms | 0.17 ms |
+| 757 | 16.87 ms | 15.68 ms | 0.22 ms | 0.66 ms | 0.16 ms |
+
+The table uses the longest overlapping pass during the full per-gather trace. The decoder and callbacks accounted for 40.97 of 44.13 ms across those three passes. The sparse replay also put that scope first in all three. Extrapolating the sparse timings overestimated the full pass at frame 285 because individual commands vary substantially in cost. Its frame 757 producer gap was 24.13 ms, compared with 27.08 ms with full tracing and about 23.5 ms with only the cycle probe.
+
+Both replays held 100.00–100.01% late game speed and submitted about 119 distinct images per second offscreen. Each matched all 960 sampled player states and at least 34.81 aligned seconds of DSP audio and shut down with native dispatch and zero interpreter fallback steps. They matched 1,880 of 1,909 shared image hashes, with all differences through startup frame 24.
+
+A third replay timed display-list calls, framebuffer-copy commands, and the command-buffer flush at the end of each gather decode. The display-list measurement includes the commands executed from the list and any recording done during that execution.
+
+| Original frame | Complete FIFO pass | Display lists | Framebuffer-copy commands | End-of-gather flushes |
+| --- | --- | --- | --- | --- |
+| 285 | 13.37 ms | 8.82 ms across 620 lists | 1.27 ms | 0.18 ms |
+| 676 | 10.55 ms | 6.64 ms across 566 lists | 1.17 ms | 0.15 ms |
+| 757 | 15.96 ms | 10.06 ms across 728 lists | 2.32 ms | 0.18 ms |
+
+At frame 757 the producer gap was 23.69 ms. Display lists ran in 3.91 ms in the preceding pass, which processed 545 lists. The longest single display-list call in the slower pass was 0.33 ms. The larger cost accumulated across many lists, making their command mix and recording work the next target for profiling. The replay held 100.08% late game speed, matched all 960 player samples and 34.88 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallback steps. The probes stayed private.
+
+A separate trace measured three callbacks within the display lists. Across the longest passes at frames 285, 676 and 757, indexed transform loads and their capture took 10.76 ms, compared with 3.12 ms for vertex loading and 2.95 ms for vertex dependency capture. These callbacks accounted for 16.83 ms of the 31.44 ms spent in the display lists. The transform measurement includes address resolution, loading, transform-state updates, and any recording of the bytes read. The per-callback probes added work, so these timings identify the larger measured operations within the lists. This replay held 99.99% late game speed, matched all 960 player samples and 34.78 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks.
+
+#### Retaining the vertex loader after identical register writes
+
+The candidate kept the existing vertex-loader cache entry when the guest rewrote the exact same vertex descriptor or vertex attribute value. It still executed each register write, charged the original guest cycles, refreshed array pointers, and ran the existing transform-state consistency checks. Two opposite-order pairs used the same offscreen 1× Vulkan Dock profile and measured the video thread at the three selected FIFO passes.
+
+| Pair | Cycles across the selected passes, control → candidate | Longest late gap between original frames, control → candidate |
+| --- | --- | --- |
+| Control first | 91.28 → 90.20 million (−1.2%) | 29.94 → 29.25 ms |
+| Candidate first | 89.10 → 95.76 million (+7.5%) | 23.31 → 32.03 ms |
+
+All four held 100.00–100.04% game speed in the late route and submitted about 119 distinct images per second offscreen. Each matched all 960 sampled player states and at least 34.75 aligned seconds of DSP audio. All shared image differences were in the first 19 frames, and differences also occurred between the controls. Native dispatch completed with zero interpreter fallbacks. The candidate stays private because the CPU saving did not repeat and the longest gap increased in reverse order.
+
+A separate audit counted 557,964 identical register writes. Of these, 543,496 would have marked at least one clean cache entry dirty. Several writes can occur before the next draw, so this count does not measure avoided loader lookups. The audit matched all 960 player samples and 34.85 aligned seconds of DSP audio.
+
+#### Reusing indexed transform reads until an overlapping write
+
+The private recorder retained the first read of each exact transform range in the immutable frame snapshot. A write invalidated prior reads on the pages it touched. At frame handoff and for addresses outside the tracked memory region, the recorder expired the whole cache. The existing command order, recorded bytes for nonredundant reads, and separate texture reuse remained in place. A compiled model exercised 1.5 million operations, including overlapping writes, page crossings and version-counter wrap, and agreed with the baseline on every emitted update. It checked 76,160 skipped reads.
+
+Two opposite-order 1× Vulkan Dock pairs each omitted 1,751,340 repeated dependencies and reduced exact snapshot comparisons from 25,013,463 to about 23.26 million. Copied snapshot bytes were identical between the runs, at 1.005 GiB each.
+
+| Pair | Total snapshot resolution, control → trial | Late game speed, control → trial | Longest late original-frame gap, control → trial |
+| --- | --- | --- | --- |
+| Control first | 2.081 → 1.764 s | 98.73 → 71.16% | 28.14 → 33.99 ms |
+| Trial first | 2.056 → 1.814 s | 95.33 → 100.05% | 39.79 → 23.91 ms |
+
+The slower trial matched the 960 sampled gameplay values, with two sample timestamps differing by 75 guest cycles. It matched 30.46 aligned seconds of DSP audio against the original-cadence reference and 1,414 of 1,875 shared image hashes against its control. Both runs in the reverse pair matched all 960 complete samples and at least 34.85 aligned seconds of DSP audio against the reference. They agreed on 1,893 of 1,897 shared image hashes, with the last difference at startup frame 12. Each run supplied 960 original frames and shut down normally with native dispatch and zero interpreter fallbacks. The worker saving repeated. End-to-end timing and image agreement still varied enough to keep the change private.
+
+A separate replay tagged all 1,751,340 reads the trial would skip. At each command position, the worker compared the entire range in the replay shadow against the frame snapshot before skipping the update. Every byte matched. That replay matched all 960 complete player samples and 34.14 aligned seconds of DSP audio. It ran at 76.07% in the early segment and 100.00% late. The audit establishes that the skipped updates were redundant in that replay. The variation in frame delivery remains unresolved.
+
+#### Keeping the polling grace period after a graphics queue drain
+
+The slow indexed-read trial spent 8.50 seconds waiting across 114,193 FIFO drains in the two captured intervals. The measured caller was the guest CPU idle handler. The other three timed runs spent 0.52–3.93 ms in those waits. The slow trial also used 1,005 ms of late video-thread CPU time per guest second, compared with 707 ms in the reverse-order trial. These measurements separate the additional waiting and video-thread work from the faster snapshot resolver.
+
+A private trial kept the existing requirement that the graphics queue drain before the guest continues. It removed the request that the video thread sleep immediately after this wait, letting the existing 125 μs polling policy decide when to sleep. The change applied only to the synchronized FIFO profile with reduced polling enabled. A threaded test using this same queue implementation retired 40,000 work items per run with both policies. The wait elapsed time changed from 27.78 to 20.74 ms in the first pair and from 26.70 to 28.55 ms in the reverse pair.
+
+Two opposite-order offscreen 1× Vulkan Dock pairs used indexed-read reuse in all runs and shared four physical cores. The earlier long drain wait did not recur in any of the four runs, which spent less than 1 ms in measured drains. Late game speed ranged from 99.32 to 100.02%. The longest late original frame interval went from 23.83 to 24.33 ms in the first pair and from 62.38 to 41.41 ms in reverse order. All four matched every complete player sample and at least 34.81 aligned seconds of DSP audio. They agreed on their shared image hashes after startup frame 4 and exited normally with native dispatch and zero interpreter fallbacks.
+
+A further pair limited the producer, pose worker and compositor to one logical processor on each of two i5-11400 cores. With the existing wait, guest speed was 97.13% early and 100.57% late. With the polling grace retained, it was 100.32% early and 100.01% late. Measured drains occupied 21.67 and 21.18 ms, while lead-limit waits occupied 1.89 and 1.76 seconds. The two runs delivered 113.77 and 114.54 distinct offscreen images per late second. They matched all 960 complete player samples and 34.88 aligned seconds of DSP audio each against the reference. Two of their 1,562 shared image hashes differed, both on the original lane. The trial stays private. The imposed CPU limit reduced frame supply without reproducing the sustained idle drain episode.
+
+#### Skipping repeated work after the queue drains
+
+A private follow-up skipped the vertex flush and framebuffer peek-cache refresh on repeated empty polling passes. It still serviced asynchronous requests, updated command processor status, and completed any outstanding graphics work before releasing the guest. The two opposite-order pairs used 1× offscreen Vulkan, one midpoint worker, and one logical processor on each of two physical i5-11400 cores. All four used the existing drain wait and the same scheduled CPU workload.
+
+| Late Dock measurement | Control first, control → trial | Trial first, control → trial |
+| --- | ---: | ---: |
+| Video-thread CPU time per guest second | 549 → 602 ms | 562 → 565 ms |
+| Longest gap between original frames | 59.44 → 93.89 ms | 82.98 → 93.21 ms |
+| Distinct offscreen images per second | 108.15 → 109.50 | 113.02 → 109.19 |
+
+The trials skipped 212,132 and 272,144 empty passes. Across the measured route intervals, graphics drains took 33–86 ms per replay while CPU lead-limit waits took 1.83–2.23 seconds. All four held 100.00–101.26% guest speed during the late section, matched all 960 player samples and at least 34.78 aligned seconds of DSP audio, and exited normally with zero interpreter fallback steps. Image hashes differed on one to four shared frames in each comparison, including three differences between the controls. Skipping the empty passes did not reduce measured video-thread CPU time, and the largest original-frame gap grew in both orders. The trial stays private.
+
+#### Queue depth during the guest-idle waits
+
+A follow-up sampled one in 32 guest-idle waits to cover the route without filling the trace buffer. In the slower control, the runtime waited 0.793 seconds across 7,678 calls. Of 241 samples, 217 started with more than eight 32-byte gathers pending and ended with the graphics read pointer advanced. They accounted for 95.9% of the sampled wait time. The queue still had pending work on exit in samples that accounted for 91.7% of the measured time. The samples establish that most of this wait occurred with actual FIFO work pending. They cover a shorter episode than the earlier runs with several seconds of sustained drains.
+
+The same two-core Dock profile compared retaining the polling grace against the existing wait in opposite orders. The trial changed total graphics drain time from 0.793 to 0.057 seconds in the first pair and from 0.052 to 0.090 seconds in reverse order. All four still spent 2.40–2.79 seconds waiting at the CPU lead limit. Late video-thread CPU cost fell from 672 to 647 ms per guest second and from 666 to 593 ms. Late game speed moved from 89.40% to 88.18% and from 87.34% to 90.46%. The tests used the same scheduled CPU bursts. Actual background scheduling varied across runs.
+
+All four completed the 960-frame route, matched every player-state sample and its guest tick, and matched at least 33.57 aligned seconds of DSP audio. All exited normally with native dispatch and zero interpreter fallbacks. Shared image hash differences also occurred between controls. The higher cost of waiting at the CPU lead limit and the variation in sustained speed leave the polling change private.
+
+#### Delaying the start of Dock midpoint replay
+
+Two opposite-order pairs enabled verified texture comparisons in both configurations. The trial started a midpoint packet at least 4 ms after its original packet's timestamp. The control started as soon as the packet was ready. Both used the same four-core allocation, scheduled CPU bursts, and an offscreen consumer that drained both lanes immediately.
+
+| Measurement | Start when ready | Start at or after 4 ms |
+| --- | ---: | ---: |
+| Median late midpoint availability | 7.46–7.74 ms | 9.77–9.80 ms |
+| Early guest speed | 79.22% and 97.65% | 97.34% and 97.54% |
+| Late guest speed | 90.80% and 95.97% | 92.11% and 92.50% |
+
+The reverse-order immediate-start control reproduced 2.86 seconds of early graphics queue drain waits. The other control and both trials spent less than 1 ms in those waits. The logged return address resolved to `CoreTimingManager::Idle` in the producer executable. All four drained both 960-image lanes, matched the sampled player states and at least 34.37 aligned DSP seconds, and shut down normally with zero interpreter fallbacks. The two delayed runs agreed on 1,918 of 1,920 full-image hashes and differed only at sequence 4. The delay avoided the early stall in this pair of trials and did not establish a late game-speed improvement.
+
+#### Reserving a core for the independent renderer
+
+Two more opposite-order pairs used immediate midpoint replay with the faster texture comparisons. The controls let each process use four shared physical cores. The trials gave three cores to the producer and reserved the fourth for the midpoint renderer and image reader. Windows confirmed all three process masks, and the scheduled competing workload used the same two logical processors in every run.
+
+Late game speed was 93.22–96.58% on shared cores. The two reserved-core runs held 79.50% and 96.83%. The slower trial spent 3.93 seconds in early graphics queue drains and 2.95 seconds in late drains. These waits came from `CoreTimingManager::Idle`. The other three runs each spent less than 3 ms in those drains. The trial's median late midpoint was available in 7.10–7.20 ms, compared with 7.21–7.59 ms on shared cores.
+
+The slower run matched all sampled player-state values. Two of the 960 sample timestamps differed, and original and midpoint image hashes differed through sequence 775. It matched 31.84 aligned DSP seconds. The other three matched all sampled states and their ticks and at least 34.75 aligned DSP seconds. All four drained both 960-image lanes and shut down normally with zero interpreter fallbacks. Restricting the producer to three cores did not reliably protect the game clock. The benchmark keeps shared cores.
+
+#### Direct3D 11 as the Dock midpoint renderer
+
+Two opposite-order pairs kept the original renderer on Vulkan and changed only the midpoint process between Vulkan and Direct3D 11. Both midpoint backends used warmed caches, a 4 ms minimum start age, and the same four shared cores. The original-side texture comparison optimization was enabled throughout.
+
+| Measurement | Vulkan midpoint | Direct3D 11 midpoint |
+| --- | ---: | ---: |
+| Early game speed | 87.43% and 100.41% | 100.70% and 100.81% |
+| Late game speed | 95.33–95.72% | 96.74–97.49% |
+| Median late midpoint availability | 9.66–9.70 ms | 9.56–9.58 ms |
+| Midpoint process CPU per guest second after sequence 540 | 325–365 ms | 402–445 ms |
+
+One Vulkan run reproduced a 1.43-second early graphics queue drain. The other Vulkan run and both Direct3D 11 runs spent less than 1 ms in early drains. The 4 ms delay therefore did not eliminate the stall in repeated Vulkan runs. Both Direct3D 11 runs matched every original and midpoint image hash with each other. Cross-backend midpoint hashes differed on 950–955 of 960 images. This comparison did not grade those pixel differences. All four matched the 960 sampled player states and at least 34.85 aligned DSP seconds and shut down normally with zero interpreter fallbacks. Direct3D 11 remains a candidate for the extra renderer. The test covers one offscreen route on the local GPU.
+
+#### Increasing the CPU lead for Dock rendering
+
+Two opposite-order pairs kept the midpoint renderer on Vulkan and compared limits of 1.6 million and 2.4 million cycles on the CPU's lead over the graphics queue. Both kept the 4 ms minimum midpoint start age, verified texture comparisons, four shared physical cores and scheduled CPU bursts. Both allowed the CPU to wait for graphics completion on guest idle.
+
+| Measurement | 1.6 million cycles | 2.4 million cycles |
+| --- | ---: | ---: |
+| Early game speed | 97.59–97.98% | 99.93–99.96% |
+| Late game speed | 94.18–97.60% | 100.06–100.10% |
+| Late time waiting at the CPU lead limit | 1.56–1.63 s | 0.27–0.32 s |
+| 95th-percentile late original-frame interval | 20.59–22.37 ms | 19.52–19.58 ms |
+| Median late midpoint availability | 9.55–9.65 ms | 9.40–9.51 ms |
+
+All four delivered one graphics finish interrupt per sampled field, without coalescing. The finish closest to player sample 187 arrived about 11.16 ms before the sample in both controls and 9.51 ms before it in both trials. Original-image publication ticks also moved. All runs still agreed on the 960 sampled player states and their ticks, all 1,920 original and midpoint hashes, and at least 34.85 aligned DSP seconds. They shut down normally with native dispatch and zero interpreter fallbacks. This result qualifies the wider lead for further private testing. The interrupt timing shift needs coverage in other scenes and modes.
+
+#### Wider CPU lead on the 165 Hz display
+
+Two more opposite-order pairs used the same lead settings in the small Windows compositor window. Both variants scheduled from original-frame timestamps at a target of 119.88 Hz and used the same 40 ms allowance. The tests retained the four-core limit and the 4 ms minimum midpoint start age.
+
+| Measurement | 1.6 million cycles | 2.4 million cycles |
+| --- | ---: | ---: |
+| Early game speed, sequences 60–479 | 91.11–93.70% | 99.90–100.06% |
+| Late game speed, sequences 480–959 | 90.20–90.80% | 94.47–99.99% |
+| Late distinct images observed on the desktop per second | 107.37–108.03 | 114.01–118.89 |
+| 95th-percentile late interval between desktop updates | 12.97–13.01 ms | 12.91–13.01 ms |
+| Median age of a late original at desktop update | 45.26–45.41 ms | 45.54–45.83 ms |
+| Longest observed gap between marked desktop updates | 29.95–30.45 ms | 71.70–187.06 ms |
+
+Both trials improved sustained output. The reverse-order trial had several long gaps in original-frame production near sequences 478–496. It also spent about 50 ms uploading, drawing and presenting original 478. It recovered to 100.98% measured game speed across sequences 540–959. The window trace did not identify which graphics or host scheduling work caused the outliers.
+
+The desktop sampler observed all 480 late originals in each run, and no Present reported occlusion. All four matched the 960 sampled player states and at least 34.88 aligned DSP seconds. Shared image hashes agreed after sequence 31, and the wider-lead trials differed on one common original at sequence 4. Both trials delivered one graphics finish per sampled field with the same shift seen offscreen. One control had no finish in field 24. All four shut down normally with zero interpreter fallbacks. The results leave interactive responsiveness, occasional long gaps, other scenes and physical older hardware open.
+
+#### Timing uploads in the high-refresh compositor
+
+The Dock prototype split the compositor's CPU time into uploading the source image, setting up and submitting the draw, and calling DXGI Present. The comparison used the same 119.88 Hz schedule, 40 ms source allowance, Vulkan producer and geometry worker, a 2.4-million-cycle CPU lead, and the 165 Hz primary display. The trial mapped a dynamic Direct3D 11 texture with write-discard and copied each image row using the returned pitch. The existing path used `UpdateSubresource`. [Microsoft Direct3D 11 texture updates](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-resources-textures-how-to-fill-manually)
+
+The two opposite-order pairs reached 119.13–119.23 distinct late desktop images per second at about 100% game speed. The desktop sampler saw all 480 late originals and all 480 late midpoint images in every run. Of those midpoint images, 474 differed from both adjacent originals. Median late upload time was 0.028–0.029 ms with `UpdateSubresource` and 0.036–0.037 ms with the dynamic texture. `Present` accounted for most of each measured submission's elapsed time, with medians of 0.241–0.267 ms. Both upload paths had late desktop interval p95 values between 12.43 and 12.64 ms. The prototype keeps `UpdateSubresource`.
+
+One control had a 24.64 ms desktop gap between adjacent images with no intervening submission. DXGI independently measured 24.24 ms across four refreshes. The two submissions began 8.23 ms apart, and both upload calls took 0.029 ms. The other three runs had no late desktop gap above 13.54 ms. The earlier 187 ms outlier did not recur in these runs. All four matched all 960 player-state samples and at least 34.81 aligned seconds of DSP audio, and shut down normally with zero interpreter fallback steps. All matched the submitted image hashes from sequence 137 onward. The early image differences also occurred between the two controls.
+
+A separate dynamic-texture replay read back 18 sampled YUYV uploads from GPU memory. Every row matched the compositor input byte for byte, and the replay completed at original game speed with matching player states and DSP audio. The readback checks were disabled in the timed pairs.
+
+#### Frame-latency waits with source-timestamp pacing
+
+A windowed Direct3D 11 trial waited for a slot on a waitable swap chain after the 119.88 Hz source deadline and image availability checks. It allowed one queued present and retained the same 40 ms source allowance, four-core workload, Dock replay, and 165 Hz primary display as the upload comparison. The existing control continued to use the source deadline alone. The trial measured each slot wait separately from the texture upload, draw, and Present call. [DXGI frame-latency waitable object](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_3/nf-dxgi1_3-idxgiswapchain2-getframelatencywaitableobject)
+
+In the late route, the trial's DXGI waits had a median of 2 μs and stayed below 0.41 ms in both runs. The largest confirmed display gaps were 24.24 ms and 18.18 ms. The submissions that ended those gaps had reached the slot wait 9.42 ms and 7.02 ms after their source-based deadlines. Each DXGI wait took at most 3 μs. The image was available when the compositor checked for it in both cases. The trace places these delays before the DXGI wait.
+
+The trial delivered 118.88–119.22 distinct late desktop images per second, with 119.13–119.21 in the controls. Both controls' longest confirmed late DXGI gap was 12.12 ms. Trial waits before the late segment sometimes exceeded one refresh and reached 15.08 ms. Both trials and both controls held original game speed late, matched all 960 sampled player states and at least 34.81 aligned seconds of DSP audio, and exited with normal native shutdown and zero interpreter fallback steps. The prototype keeps timer-only pacing while the earlier submission delays remain unresolved.
+
+#### Windows compositor thread scheduling
+
+The Dock prototype timed the compositor's high-resolution timer wake, image waits, DXGI statistics calls, window message handling, and the image hash before submission. The private trial registered only the compositor thread with Windows' Multimedia Class Scheduler Service under the Games task. Both choices kept the timer-only policy, the 119.88 Hz source schedule and 40 ms allowance, and four shared physical i5-11400 cores. [Microsoft Multimedia Class Scheduler Service](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service)
+
+The desktop sampler could not recognize the window markers in this test set. Frame statistics covered only a subset of submissions. The comparison uses application timestamps to measure wakeups and submissions.
+
+Both orders reduced the worst late timer wake delay, from 5.06 to 1.03 ms and from 9.32 to 0.68 ms. Worst lateness at submission fell from 5.10 to 1.07 ms and from 9.38 to 0.74 ms. Both controls had three late submissions at least 2 ms after their deadlines, and both trials had zero. The 95th-percentile timer wake delay remained 0.52–0.54 ms across all four runs. The worst delay in each control closely matched its late timer wake. A separate control frame spent 3.58 ms hashing and logging before submission, after its timer woke only 0.53 ms late.
+
+The trials held original game speed late and submitted about 119.15 distinct images per second. Controls reached 99.09–100.00% late game speed and submitted 117.55–119.12 distinct images per second. All four completed the route, matched all 960 sampled player states and at least 34.78 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallback steps. The compositor scheduling trial is ready for a visible-window comparison with desktop frame markers.
+
+#### Visible-window compositor scheduling
+
+Two opposite-order pairs repeated the 119.88 Hz Dock replay on four shared physical cores of the Core i5-11400, with the RTX 3060 Ti and 2560 × 1440 desktop at 165 Hz. The 1× Vulkan producer and midpoint renderer fed a small Direct3D 11 window. A temporary topmost window kept the markers visible and preserved keyboard focus when shown. The desktop sampler matched at least 99.8% of observations to submitted frame markers in all four runs.
+
+| Late replay measurement | Control A | Scheduled A | Scheduled B | Control B |
+| --- | ---: | ---: | ---: | ---: |
+| Worst compositor timer wake delay (ms) | 13.99 | 1.00 | 0.83 | 1.10 |
+| Guest speed relative to original | 100.01% | 95.15% | 100.01% | 100.04% |
+| Distinct desktop images per second | 118.77 | 112.53 | 119.20 | 119.14 |
+| Longest gap between new desktop frame markers (ms) | 54.69 | 49.00 | 14.19 | 14.18 |
+| Desktop marker gaps over 15 ms | 3 | 19 | 0 | 0 |
+
+DXGI statistics confirmed a 54.55 ms gap in Control A and a 36.37 ms gap in Scheduled A. The latter spanned a 44.45 ms gap between originals at the producer. Scheduled A also spent up to 9.55 ms waiting for an original image after the timer woke. The 95th-percentile wake delay stayed between 0.52 and 0.54 ms in all runs. The CPU burst workers received different amounts of processor time in the four runs, so the slowdown in Scheduled A cannot be attributed to the scheduler change alone.
+
+All four runs matched 960 sampled player states and at least 34.65 seconds of aligned DSP audio, and shut down normally with zero interpreter fallback steps. Shared frame hashes matched after field 136. The first pair matched all 1,875 shared images, and the second pair differed on 82 early images. Shorter worst-case wakes did not yield a repeatable improvement in desktop pacing. The private prototype keeps ordinary scheduling while producer stalls are investigated.
+
+#### Wider CPU lead in Heliport gameplay
+
+Two opposite-order pairs compared the 1.6 and 2.4 million-cycle limits in a Heliport gameplay replay. Both variants used 1× offscreen Vulkan, four shared physical cores, one midpoint renderer with a 4 ms minimum start age, and the same input sequence and scheduled CPU bursts. All four held roughly 100% game speed. Late original-frame intervals were 17.51–17.63 ms at the 95th percentile, and late midpoint images were available in 7.45–7.54 ms at the median.
+
+All four replays matched 555 sampled player states at the same ticks, 1,920 original and midpoint image hashes, and at least 36.09 seconds of aligned DSP audio. Each midpoint renderer reported changed matrices in 953 of 960 draws. At player sample 60, the last graphics finish arrived 12.28 ms before the sample at the shorter lead and 10.64 ms before it at the wider lead. One wider-lead run had a single field without a finish at field 15. No run recorded a coalesced finish. All four shut down normally with zero interpreter fallbacks. Heliport gameplay held full speed with either setting.
+
+#### Graphics scheduling after the pre-elevator checkpoint restore
+
+The synchronized, separate-thread Vulkan prototype restored the pre-elevator Dock checkpoint and processed the recorded input with both lead limits. At both limits, the guest clock and vertical blank events advanced and the render counter stayed at the restored value. No original images reached the capture trigger. Both processes shut down normally with zero interpreter fallbacks.
+
+A deterministic FIFO comparison started the midpoint renderer closer to capture so its bootstrap wait covered the first packet. The replay passed through the elevator cutscene and entered Heliport. It drained both 960-image lanes and changed geometry matrices on 79 midpoint draws. None of the last 480 midpoint images differed from both adjacent originals. Early game speed was 99.45%, with a 263.76 ms maximum original-frame interval. Late game speed was 100.01%. This verifies transport through the transition with the earlier scheduling mode. The CPU lead change remains unverified through this checkpoint.
+
+Removing capture and midpoint rendering reproduced the zero-render interval in both the private producer and the source-built runner with separate threads and ordinary scheduling. Disabling `SyncGPU` also reproduced it in both. The source-built shared-thread and separate-thread deterministic runs processed the same shortened input and drew 699 and 695 frames, respectively, in their 18-second measurement windows. Those shorter controls cover the checkpoint restore and elevator approach. This isolates a restore problem in the tested ordinary separate-thread path. A natural playthrough through the scene uses a different entry path and needs its own check.
+
+#### Restoring an orphaned command processor interrupt flag
+
+The pre-elevator state restored a command processor interrupt-waiting flag without a corresponding `CPInterrupt` in the timing queue. Separate-thread ordinary FIFO then accumulated 178,272 bytes of graphics commands while its read pointer stayed fixed. A paired source-built trace confirmed that clearing this orphaned flag restored rendering. The control produced zero frames in the measurement window, and the repaired run produced 703 at a median of 100% game speed.
+
+The source patch checks for the missing event after all state components have been restored and before the video thread resumes. Normal queued interrupts remain scheduled. The final source change restored the checkpoint and reached Heliport in two separate-thread Vulkan runs at 1×, one at each lead limit. Both completed the 3,000-field input sequence and shut down normally with native dispatch and zero interpreter fallbacks. Median game speed was 100.00% at 1.6 million cycles and 99.99% at 2.4 million cycles. Both had a roughly 1.27-second maximum interval between new renders during the route. The two aligned DSP tracks shared 35.04 continuous exact seconds and differed in three short sections. The wider lead still needs validation for the audio difference with extra rendering active.
+
+The final Direct3D 11 source build also restored the checkpoint at 1× with separate threads and produced 694 frames during the 18-second approach replay. It completed the 660-field input and shut down normally with zero interpreter fallbacks. This test covers the restore and approach on the local GPU. Physical older GPUs and the full Direct3D 11 transition remain open.
+
+The independent Vulkan midpoint renderer then completed the same offscreen transition at both lead limits with the repair in place. Both runs entered Heliport at the same guest tick, matched all 201 sampled player states and all 1,920 original and midpoint frame hashes. Each changed geometry in 79 of 960 midpoint draws. The wider lead held 92.90% early game speed versus 93.33% at the shorter limit, and both reached 100.00% late. The aligned DSP tracks differed in 143 sample frames within one 4.7 ms interval. Both shut down normally with zero interpreter fallbacks. These runs verify the repaired transition with the independent renderer and leave full-speed pacing during the early part of the route open.
+
+#### Transition shader cache warmth
+
+Two opposite-order pairs kept the 2.4 million-cycle lead, offscreen 1× Vulkan, four shared cores, and one midpoint renderer. The controls started with the original shader cache seeds. The trials used both the producer and midpoint caches from a completed elevator-to-Heliport replay. Both trial caches ended at the same sizes as their seeds.
+
+Early game speed was 94.65–94.68% in the controls and 94.61–94.96% with the warmer caches. Both variants reached 100.00% late. The longest gap recurred at original sequence 443 and took 140.45–144.85 ms in the controls and 139.61–139.88 ms in the trials. About 93.1 ms of guest time elapsed between the two original frames. No scheduled competing CPU burst overlapped that gap. Cache warmth left most of the transition slowdown in place.
+
+All four replays reached Heliport at the same guest tick and matched every original and midpoint image hash, the player-state values at all matching ticks, and 67.46 continuous seconds of aligned DSP audio. Three early player sample timestamps differed in some comparisons. All four shut down normally with zero interpreter fallbacks.
+
+#### Tracing recurring gaps through the transition
+
+Two focused traces used the warmed caches and the same four-core Vulkan profile. One retained the scheduled competing CPU bursts. The other omitted them. The original-image gaps recurred in both runs, including a 69.62–69.74 ms gap at sequence 280 and a 141.11–142.32 ms gap at sequence 443. The latter covered roughly 93.1 ms of guest time. Its graphics queue drain waits occupied 11.92–12.63 ms, and its measured XFB readback occupied 1.94–2.08 ms. No timed pipeline creation span reached 0.50 ms of overlap across the measured windows.
+
+Over the early guest interval as a whole, CPU idle calls spent 1.33–1.36 seconds waiting for the graphics queue to drain. Waiting at the CPU lead limit accounted for about 41 ms. Disabling the scheduled bursts raised early game speed from 94.03% to 95.21%, and both runs held full game speed late. Both matched 201 sampled player states, every original and midpoint image hash, and 67.55 continuous seconds of aligned DSP audio. Both shut down normally with zero interpreter fallbacks. The longer gaps persisted without the competing workload, while the traced graphics scopes covered only part of each gap.
+
+A follow-up kept the original-frame recorder active and disabled the midpoint renderer, using the same warmed caches, processor affinity, and CPU lead limit without the scheduled workload. The longest gap fell from 141.11 to 138.63 ms at frame 443, with about 93.14 ms of guest time in both runs. The gap at frame 280 grew from 69.62 to 70.84 ms. Early game speed rose from 95.21% to 95.34%, and early graphics-queue drain time fell from 1.33 to 1.31 seconds. Both runs held full game speed late. All 960 original image hashes and 198 same-tick player state samples matched, along with 67.69 continuous seconds of aligned DSP audio. The largest stalls persisted without the midpoint renderer.
+
+#### Elevator transition without command recording
+
+Two Vulkan comparisons kept original-frame readback and hashing active and disabled the experimental GX command recorder. Both used the same warmed shader profile, a four-physical-core affinity limit and the 2.4-million-cycle CPU lead limit. Over the same early guest interval, the command-recording runs held 95.34–95.46% game speed. The direct image runs held 100.00–100.01%, and their 95th-percentile frame interval fell to 18.65–18.72 ms from 23.83–24.06 ms. Both modes held full game speed late and reached Heliport with zero interpreter fallback steps.
+
+Early graphics-queue drains fell from 7,460–7,522 calls and 1.31–1.32 seconds with command capture to 1,448–1,459 calls and 0.38–0.39 seconds without it. All traced drains came from the guest idle path. The longest image gap still took 134.12–140.95 ms without command capture, compared with 138.63–144.80 ms with it. Both modes went about 93.15 ms of guest time between images at that point. A second recurring gap near the same guest tick lasted 69.76–72.36 ms without capture and 69.99–70.84 ms with it.
+
+The two command-recording runs matched all 960 image hashes and 67.69 aligned seconds of DSP audio. The direct image runs matched all 959 overlapping images and 68.07 aligned seconds of DSP audio. Across modes, the first 443 image hashes matched after aligning their start. The two modes then diverged in frame cadence, and two same-tick player samples differed in the tracked actor word. The longest matching DSP interval between modes was 41.31 seconds. Disabling command recording reduces sustained overhead in this replay. The image and audio differences, and the long gaps that remain in both modes, still need to be understood before changing the high-refresh path.
+
+A follow-up sampled the Windows threads during a direct-image run at approximately 2.6 ms intervals. During the 135.81 ms gap, the emulation thread was running in 45 of 54 samples and waiting in nine. The video thread was running in 16 of 54. During the 70.29 ms gap, the emulation thread was running in 24 of 28 samples while the video thread was waiting in 27. The sampler recorded no Ready states for either thread during those two gaps. The replays with and without the sampler matched 33.41 contiguous seconds of aligned DSP audio and differed elsewhere, so the snapshots describe the sampled run. The emulation thread was active through much of both gaps, and the active work still needs attribution to specific guest tasks or runtime functions.
+
+#### Intermediate images through the elevator cutscene
+
+A private four-core comparison on the i5-11400 and RTX 3060 Ti captured the end of the elevator cutscene and the entry to Heliport. Both replays used 1× offscreen Vulkan and warmed caches with no scheduled competing workload. The control captured original frames only. The independent renderer run started its worker earlier to resolve a graphics warm-up timeout in the first attempt. Both completed the replay with native dispatch and zero interpreter fallback steps.
+
+The independent renderer produced a distinct intermediate image in 68 of 129 captured cutscene intervals and 2 of the next 830 intervals. At the five largest sampled picture changes in the cutscene, each intermediate luma grid matched the following original. Three of those five changes involved a uniform picture at one or both ends. Camera-cut verification still needs a camera marker or a visual check alongside the sampled images.
+
+Over the cutscene window, a 119.88 Hz readiness model with 50 ms of reserve missed 172 of 273 refresh deadlines. Of those misses, 168 were waiting for original frames. The measured 95th-percentile interval between original images was 30.82 ms in the original-frame control and 52.06 ms with command recording and the independent renderer. Across the two runs, 508 of 960 original image hashes matched by capture order, and the longest contiguous DSP audio match was 31.21 seconds after alignment. This comparison measures the combined effect of command recording and independent rendering. The high-refresh trial remains private.
+
+An earlier capture started just before the cutscene. The eight-entry command queue filled at source frame 26 when recording began before the worker was ready. Preparing the worker before launching the producer let both lanes drain all 960 images. Within the cutscene, 481 of 952 source intervals produced a distinct intermediate image. With the same 119.88 Hz model and 50 ms reserve, 234 of 3,048 modeled refreshes missed their deadlines, including 184 while waiting for original frames. Both runs had a gap between original images that spanned about 1.29 seconds of guest time and 1.25–1.28 seconds of wall time. Both reached Heliport with native dispatch and zero interpreter fallback steps. The longest contiguous DSP audio match was 31.84 seconds after alignment.
+
+#### Separating command capture from midpoint rendering
+
+Two recorder-only replays used the same early and late cutscene windows at 1× offscreen Vulkan. Each matched all 960 original image hashes against the corresponding recording-plus-rendering run. Their aligned DSP audio was identical across 66.89 seconds early and 65.70 seconds late. The early original-frame-only control matched the recorder-only run for 31.81 contiguous DSP seconds after alignment.
+
+In the late cutscene, the two recording modes ran at 54–55% of the original game clock with detailed tracing enabled. The image-only control held 84%. Original-frame intervals at the 95th percentile were 30.82 ms for the image-only control, 48.59 ms for command capture, and 52.06 ms with the midpoint renderer. The GPU queue drains accumulated 375 ms in the control and 1,414–1,434 ms in the other two replays. The drains overlap graphics-thread work.
+
+With detailed tracing disabled, the late window ran at 90.08% with image capture, 75.77% with command capture and 76.94% with the midpoint worker. The image-only and midpoint runs matched 67.53 aligned DSP seconds exactly. The recorder-only and midpoint runs matched 32.61 contiguous seconds. The slower recorder path persisted without detailed tracing, and DSP alignment varied across replay repeats.
+
+One follow-up doubled the private GPU synchronization interval limit from 8,000 to 16,000 guest cycles between two 8,000-cycle midpoint controls. The wider limit reduced route-wide synchronization checks by about 5%, down to 4.26 million from 4.49–4.50 million. Late-cutscene speed fell to 71.00% from 76.17–76.94%. The trial matched all 960 original image hashes against the second control. DSP differences occurred between the two controls as well. All three reached Heliport and shut down with native dispatch and zero interpreter fallback steps. The private cutscene test keeps the 8,000-cycle limit.
+
+Modeling a hold for original-frame intervals exceeding 50 ms reduced the early cutscene's modeled misses from 234 to 104 at 119.88 Hz with 50 ms of reserve. Misses waiting for originals fell from 184 to 58. The model held the previous picture through the 1.29-second guest interval. In the late cutscene, misses fell from 172 to 162, and approximately two seconds of modeled startup reserve were still required to meet every deadline. These are offscreen timing models.
+
+#### Comparing repeated texture snapshots in the elevator recorder
+
+The private recorder reused about 7.92 GB of immediate texture data over the elevator-to-Heliport route. It checked the byte content before each reuse. A trial performed the same equality check with SSE2 for full 64-byte blocks and the existing comparison for the tail. A standalone check detected a mutation at every byte position for lengths through 259 bytes and 31 offset combinations. For equal buffers from 4 KiB to 6 MiB, the trial reduced comparison time by 15–35% on warm buffers and 5–9% when rotating over two 24 MiB buffers on the i5-11400.
+
+The first pair used command capture at 1× offscreen Vulkan with warm caches, lighter tracing, and four physical cores. The trial and control reused and copied the same byte counts, matched all 960 original image hashes, matched all 67.33 aligned seconds of overlapping DSP audio, and shut down with native dispatch and zero interpreter fallback steps. Late cutscene speed rose from 74.47% to 78.39%. The 95th-percentile interval between original images rose from 29.88 to 34.16 ms.
+
+The trial ran first in a second pair with the midpoint renderer active. Late cutscene speed rose from 74.37% to 77.18%, and the 95th-percentile original-frame interval fell from 31.92 to 30.14 ms. Both workers changed geometry in 79 of 960 draws. The pair matched 508 image hashes per lane by capture order and 20.11 contiguous seconds of aligned DSP audio. Each run matched all 1,920 original and midpoint image hashes from a different earlier run with the existing comparator. The image differences reproduced an existing replay variation.
+
+An audit replay ran both comparators on each eligible texture lookup. All 173,151 comparisons agreed and both lanes drained all 960 frames. The trial stays private while cutscene pacing and repeatable audio remain open.
+
+#### Locating the elevator replay audio difference
+
+Six earlier replays applied their first controller input on the same guest tick. Matching their DSP dumps against a timestamped capture found an offset change of 480 stereo sample frames during the cutscene. That is 14.99 ms at the captured sample rate. The matching regions regained the earlier offset later in the scene.
+
+A private trace recorded the guest tick, source address, remaining blocks, and 32 PCM bytes for each audio DMA event. Two offscreen Vulkan runs with the 8,000-cycle GPU synchronization limit matched all 269,503 DMA blocks in their overlap, all 960 original image hashes, and 67.46 aligned DSP seconds. A third replay with a 16,000-cycle limit reproduced the earlier audio difference. All 269,719 paired reads used matching addresses and block counts. The maximum timestamp difference was 339 guest cycles, and 75,241 blocks contained different PCM bytes. The first changed block occurred about 6.44 seconds after the first controller input and one video field after the wider run entered the cutscene. The measured difference was already present when the DMA callback read guest memory.
+
+Another pair reproduced the same result. The 8,000-cycle run matched all 269,719 overlapping DMA blocks against the first control. The 16,000-cycle run changed PCM in the same 75,241 blocks at the same guest ticks. The first difference occurred before the midpoint worker's launch threshold.
+
+A trace of the active high-level DSP mixer compared 681 incoming mailbox values across a 1.13-second window around cutscene entry. The values matched throughout. All 21 mailbox writes within 18.52 ms of the first changed DMA block matched at the same guest ticks. This pair reproduced the longer PCM difference with 75,261 affected blocks and an onset one DMA buffer earlier. Both replays reached Heliport and shut down with native dispatch and zero interpreter fallback steps.
+
+#### Voice parameters during the elevator cutscene
+
+The earlier command-level probe linked the standard AX mixer object. After correcting the link input, two full traces captured 227 mixer calls apiece and agreed on all executed command lists, voice data, and PCM in the traced window. A narrower probe copied voice data for offline analysis around the first affected buffers. The narrow pair executed the same command lists on the same guest ticks in all 18 calls and used the same output addresses. Four active voices arrived at the first differing call with different mixing flags, channel gains, and gain ramps. One run held equal left and right levels for those voices. The other applied different left and right gains and nonzero ramps. All four voices had zero queued subframe updates in both runs.
+
+Against the matching full-trace control, the narrow wider-interval replay wrote the first differing DMA payload about 5.21 ms before the DMA read. Each DMA payload matched the bytes already written by its mixer. Audio also differed between two replays using the 8,000-cycle limit. The capture identifies the affected voice parameters at the mixer input. The guest-side timing that sets those parameters remains open.
+
+#### Writes to an affected elevator voice
+
+A private Windows data watchpoint followed one left-channel gain across seven mixer calls. Each call had one native guest copy into the DSP voice block and one write-back from the mixer. The watched writes in the two replays occurred within six guest cycles of one another. The first changed gain appeared in the mixer write-back at the same guest tick in both runs. One run held the gain at 16,613 and the other reached 23,173. The next native copy supplied 23,197 in the latter run. The control matched all 269,775 shared DMA blocks against the earlier reference. The paired replay differed in 75,261 blocks and reached Heliport normally.
+
+Disassembly and a follow-up watch linked the native copy to the guest voice staging block. The follow-up captured six writes to the staging gain. In its first changed buffer, the mixer again wrote 23,173. The game then stored 23,197 in the staging block about 0.10 ms after the mix and copied 23,197 into the DSP block on the next pass. The trace follows one channel through the feedback path. The updates that choose the voice's pan and ramp before the first changed mix remain open.
+
+#### Scheduling the elevator gain ramp
+
+The next watchpoint pair traced the same voice's left-channel ramp through 15 staging writes, DSP input copies, and mixer write-backs per replay. Both applied a ramp of 41 gain units per sample for one 160-frame audio buffer. The game staged that ramp one approximately 5 ms buffer earlier at the wider GPU polling interval. The copy and mixer write-back ticks matched at the first divergent ramp. The pair differed across 40 consecutive DMA blocks, about 10 ms of PCM. This measures one timing difference at cutscene entry. Earlier captures also showed longer audio differences.
+
+An original-frame replay at the 8,000-cycle limit matched all 45 ramp writes and their guest ticks against the earlier-ramp replay with the midpoint renderer. It staged a gain change from 16,613 to 23,197 and used a ramp of 41 for the next 160 samples. The original-frame run and the later-ramp replay differed across the same first 40 DMA blocks and again after entering Heliport. Both ramp timings have now occurred at the 8,000-cycle limit. The earlier timing also occurs on the original-frame path.
+
+#### Holding original frames in the timed cutscene compositor
+
+A private 119.88 Hz offscreen pair ran the live Vulkan producer, midpoint worker, and timed compositor through the early elevator cutscene. Both runs used a 40 ms presentation reserve. The trial held the preceding original across all six gaps longer than 50 ms of guest time. The control skipped four of those slots and submitted repeated pictures in the other two. The longest original-frame interval remained about 1.28 seconds in wall time, matching the roughly 1.29-second guest interval.
+
+Both runs submitted all 960 originals and 479 distinct intermediate images. Readiness misses fell from nine to six. The median age of an original frame at submission was 40.35 ms in the control and 40.34 ms in the trial. All 960 original image hashes matched by capture order, as did 68.07 seconds of aligned DSP audio. Both runs reached Heliport and shut down with native dispatch and zero interpreter fallback steps. This comparison measures timed software submissions in one offscreen pair.
+
+A Windows pair ran the same 119.88 Hz scheduler in a 240×185 D3D11 output window on a 2560×1440 display at 165 Hz. Desktop capture saw every submitted frame in the common interval from originals 60 through 840, including 781 originals per run and 476 distinct intermediate images in the control versus 479 with the hold rule. The control displayed the following original about 24 and 30 ms early in two of the six long gaps. The trial kept the preceding original visible across all six gaps. The longest hold lasted 1.28 seconds, and both runs delivered about 69 frame IDs and 50 image changes per wall-clock second over the common interval.
+
+All 960 original image hashes matched by capture order, and both runs reached Heliport and shut down with zero interpreter fallback steps. The desktop-sampled pair matched 98.11% of aligned DSP bytes, with 38.59 seconds of contiguous matching audio. A separate windowed pair with an obscured frame marker matched its full 67.85-second DSP overlap. The two control captures also differed in DSP output. Audio timing and camera cuts outside these long gaps remain open.
+
+#### Deferring copies of the next original during short cutscene intervals
+
+The early elevator capture contained 170 intervals between originals 60 and 840 where an intermediate image matched only the following original. In a desktop-sampled run with the long-gap hold already enabled, 167 such copies appeared in intervals of 50 ms or less. The six largest short-interval changes in the luma capture all had intermediate images identical to the following original. Desktop capture saw two of those changes about 30 and 20 ms before the originals' presentation slots.
+
+A private compositor trial compared each eligible pose byte for byte with the following original, including its image layout. When the pose matched the following original and differed from the preceding original, the compositor skipped that submission. With the same long-gap rule enabled in both runs, the control submitted 289 such copies. The trial deferred 275 copies at matching source positions and submitted zero. It retained all 467 distinct intermediate images from the control and submitted 12 more. Both runs submitted the same 960 original image hashes in order, reached Heliport with zero interpreter fallback, and matched their full 66.57-second aligned DSP overlap.
+
+The first trial's desktop capture lost access to the output window. A retest on the 165 Hz display captured every submitted frame ID over originals 60 through 840. It confirmed 166 deferrals and zero early copies, compared with 167 early copies in the earlier desktop-sampled control. The retest displayed all 781 originals and 477 distinct intermediate renders. Their hashes matched the corresponding renders in the control. Two additional control renders were absent from the retest submissions and fell outside the deferral rule. Over the 22.57-second interval, desktop frame IDs fell from 1,554 to 1,370 while distinct image changes stayed near 50 per second.
+
+The retest submitted all 960 matching original hashes, reached Heliport with zero interpreter fallback and matched 67.62 aligned DSP seconds against the compositor's control run.
+
+#### Preserving the original timing of elevator camera cuts
+
+A read-only trace sampled the camera basis and position at the guest's draw dispatcher. It captured 1,241 view samples at a median interval of 16.83 ms. The trace run matched all 960 original and 960 intermediate image hashes against the earlier capture and matched 65.22 aligned seconds of DSP audio. Six short intervals with distinct midpoint images had large camera changes 2.53–12.74 ms before the following original. At each, the midpoint already showed the following camera view.
+
+A private compositor trial flagged a change above 0.25 in any camera basis component or above 128 guest units on any position axis. The producer passed the game-clock timestamps to the compositor, which held the preceding original when a change fell between two source images. Both runs recorded the same 16 mapped intervals. The trial held all 16, including the six cuts where the control submitted a distinct midpoint. All 960 original image hashes matched. The runs shared 465 identical distinct intermediate images outside the holds. Seven other control midpoints were absent from the trial, and one appeared only in the trial. Both runs reached Heliport with zero interpreter fallback and matched their full 66.92-second aligned DSP overlap.
+
+The windowed attempt logged the same 16 holds at submission. The desktop marker was obscured, leaving display verification open. Use `--camera-cut-ticks PATH_TO_TICKS` with `scripts/benchmark_frame_readiness.py` to model the hold at different refresh rates from a private capture. The file contains one cut's decimal guest-clock tick per line.
+
+#### Omitting midpoint readbacks at cutscene holds
+
+The original-frame producer published each guest timestamp before making its graphics packet available to the midpoint worker. This let the worker recognize the same long gaps and camera cuts as the compositor before capturing an image. The worker still applied the packet's memory updates and ran the full graphics command stream.
+
+In a paired 1× offscreen Vulkan replay, the trial omitted 22 output readbacks, covering all 16 camera holds and all six long gaps. Both workers executed and rendered all 960 packets. Every one of the 938 retained midpoint images matched the control's full image hash, including images the compositor passed over. Both runs submitted identical original images and reached Heliport with zero interpreter fallback. The aligned DSP overlap matched for 67.56 seconds.
+
+Worker replay and capture time summed to 75.35 ms in the control and 73.35 ms in the trial over the 22 held packets. Timing also varied across retained packets. This pair establishes image parity when the readbacks are skipped and leaves the end-to-end speed effect open.
+
+#### Dropping expired cutscene midpoints
+
+After a late timer wake, a ready midpoint could still enter the submission path. The compositor then waited its minimum interval before submitting the next original. The private trial checks the host clock immediately before scheduling the midpoint and drops it when the next original is already due or too close to leave that interval.
+
+In paired 1× offscreen Vulkan replays, the compositor deliberately paused at four ready, distinct midpoints until their following originals were overdue. Once the pause ended, the control took 4.45–4.72 ms to submit those originals. The trial took 0.03–0.10 ms and skipped all four expired midpoints. It also discarded eight naturally expired midpoints. Both replays submitted 960 originals, reached Heliport at 100% median game speed and reported zero interpreter fallback steps.
+
+The two game captures started one original apart. All 959 overlapping original image hashes matched after alignment, and both runs held the same six long gaps. The DSP tracks matched for 30.66 contiguous seconds and differed elsewhere. Visible-monitor behavior remains unverified for this trial.
+
+A separate 119.88 Hz compositor test fed both runs the same generated image stream and source timestamps. All 960 original images and guest timestamps matched, and both runs held the same scripted camera cut and long gap. The control submitted all four expired midpoints and took a median 4.52 ms to submit the following original after detecting the delay. The cutoff skipped all four and took 0.002 ms.
+
+#### JIT compilation during the elevator transition
+
+Two native Windows Vulkan replays sampled host instructions on cores outside the four-core replay limit. The roughly 71 ms gap showed the emulation thread in memory writes routed through the runtime, with the video thread waiting. The roughly 140 ms gap showed JIT analysis and code generation in both runs. Host suspension and timer jitter made these instruction samples unevenly spaced, so they identified functions for direct timing.
+
+The timed JIT entry point handled 3,050 blocks from the main game module during the longest gap in each of two replays. The calls occupied 63.32–64.74 ms of the 144.01–147.17 ms interval. Of those entries, 3,049 had no earlier compile in the trace since the last cache clear. The last clear occurred during checkpoint restoration, before the transition. The JIT work recurred with warm Vulkan shader caches, both with and without experimental GX command recording. There were no JIT compilation calls during the shorter recurring gap, which used about 30.26 ms of guest time in both runs. Both replays reached Heliport with zero interpreter fallback steps. Their longest aligned DSP match was 41.24 seconds, consistent with the audio timing difference seen between the recording modes.
+
+A third Vulkan replay timed the same 3,050 compilations at 74.36 ms within a 163.34 ms gap. It also looked for writes translated to graphics or MMIO addresses around the shorter gap. The trace recorded none in the selected interval. The earlier instruction samples were in a write routine that also handles ordinary memory, so the shorter gap remains unattributed.
+
+On the same Windows runner, a Direct3D 11 replay without command recording reached the same room and repeated both gaps. The 3,050 compilations occupied 65.37 ms of the 154.23 ms gap. The shorter gap lasted 85.01 ms and had no JIT compilation. The Direct3D 11 run held 98.81% early game speed and 100.01% late, and it shut down normally with zero interpreter fallback steps. The two backends matched 41.24 contiguous seconds of aligned DSP audio, with differences elsewhere. This Direct3D 11 profile started without a scene-specific shader cache. The compile burst occurred on both backends on the local RTX 3060 Ti.
+
+One Vulkan replay timed the compiler phases within the same 3,050-block burst. Code generation accounted for 53.49 ms of the 70.55 ms in the JIT entry point. Block analysis took 7.20 ms and block finalization took 7.05 ms. The full gap lasted 155.24 ms. Compared with the Vulkan run without phase probes, the first 443 images matched. Image cadence, a tracked actor word at two sample ticks, and DSP alignment then differed. The phase breakdown measures the captured compile burst and points to code generation as the main cost to address.
+
+#### Warming elevator JIT blocks before use
+
+A private Vulkan runner recorded the demand compile entries for the long elevator gap. The profile stored each entry's CPU feature flags and a short instruction signature. Test replays checked those fields and the current address translation before compiling the entries in small batches during earlier ordinary JIT calls. The trial skipped register-value specialization in the warmed blocks. The profile and the instrumented runtime stayed local.
+
+Two controls left all 3,050 compile calls in the gap, which took 136.75–138.96 ms. The two warm-up replays compiled 3,049–3,050 profile entries earlier. They recorded zero or one demand compilation in the gap and shortened it to 97.65–97.84 ms. All four runs reached Heliport and shut down normally with zero interpreter fallback steps. About 93.14 ms of guest time elapsed between the images in every run. Earlier compilation occupied about 75 ms in each warm-up replay, across 193–194 guest video fields. The longest batch of timed compile calls was 0.66 ms. The shorter hitch remained near 80 ms.
+
+The controls matched all 960 images, all 201 sampled player states and 67.94 seconds of aligned DSP audio. Both warm-up runs changed image cadence and audio alignment. Their longest contiguous DSP matches against the controls were 10.52 and 41.21 seconds. One paired comparison matched all 194 common-tick player samples. The other differed at two ticks in the tracked actor word. The hitch was shorter in both warm-up runs. The trial remains private while the timing differences are open.
+
+A follow-up required at least 1.2 ms of clock headroom before starting another warm-up block. It compiled 659 entries ahead of the transition across 44 guest fields. The gap took 124.56 ms and still included 2,391 demand compile calls. The run reached Heliport. It differed from the control in image cadence and in the same tracked actor word at two sample ticks, and matched 33.32 contiguous seconds of aligned DSP audio. This deadline check limited how much work could move earlier and did not restore timing parity.
+
+#### Link-time optimization of the Windows JIT
+
+A private Windows build enabled MSVC link-time optimization for seven translation units covering JIT compilation, register caching, instruction analysis, constant propagation, and x64 emission. The build kept demand compilation, the target instruction set, and guest timing settings. Two Vulkan runs replayed the elevator with warm shader caches, the same four-core affinity limit, and no GX command recording. A fresh control used the same settings and the ordinary optimized MSVC objects.
+
+The link-time optimized runs took 141.27–149.15 ms in the long gap, with 61.61–64.60 ms in demand compilation across 3,050–3,051 calls. The control took 140.49 ms, with 62.63 ms in 3,050 calls. The shorter gap took 80.76–82.12 ms versus 83.28 ms. Process CPU use over the wider measured route was 511–542 ms per guest second versus 516 ms in the control. All three runs reached Heliport and exited normally with zero interpreter fallback steps. The longest DSP matches against the control were 33.38 and 41.21 seconds. Both comparisons differed in image cadence and in the tracked actor word at two sampled ticks. The trial produced no repeatable compile-time or frame-pacing improvement.
+
+#### Register transaction tracking during elevator JIT compilation
+
+A private Windows trial used a bitset to track pending guest register-cache transactions in the x64 code generator. Commit and revert visited only the marked registers, and compiler forks saved and restored the bitset with the register state. Two opposite-order pairs ran the Disc 1 elevator route on offscreen Vulkan with warm shaders, separate video and CPU threads, Standard cache handling, and one logical processor on each of two i5-11400 cores.
+
+Across the four runs, about 3,050 JIT blocks compiled during the transition. The trial spent 58.78–59.28 ms compiling those blocks, compared with 61.39–62.55 ms in the controls. Code generation accounted for 45.12–45.49 ms in the trial and 47.57–48.39 ms in the controls. The worst vertical blank interval across each replay ranged from 60.48 to 113.04 ms in the trial and 56.32 to 104.63 ms in the controls. All four completed the input sequence and shut down normally with native dispatch and zero interpreter fallback steps. The controller sequence started on different guest fields. The longest aligned DSP match between the two controls was 5.18 seconds, within the 5.18–5.21 second range of the trial comparisons.
+
+The follow-up used the first guest field after a fixed guest-clock target for controller input in both runs. Both compiled the same 3,053 transition blocks in the same order. The trial reduced transition compilation from 65.04 to 59.52 ms (8.5%) and code generation from 50.85 to 45.52 ms. The two runs had identical exit screenshots during the codec call and exactly matched 63.11 seconds of overlapping DSP audio with zero alignment shift. Both held 100.23% sustained game speed and completed with native dispatch and zero interpreter fallbacks. The longest replay-wide interval between emulated video fields rose from 56.23 to 66.00 ms. That trial stayed private while the frame-pacing effect was unresolved.
+
+The later comparison kept the shipped register-location optimization in both variants and replayed recorded controller polls through the Heliport handoff. Two opposite-order pairs ran at Direct3D 11 feature level 10.0 with one high-refresh worker on two physical i5-11400 cores. Both pairs compared the same 3,049 compile entries in the longest source gap. Compile time fell from 58.65–58.86 ms to 55.98–56.20 ms. The source gap fell from 138.58–139.53 ms to 135.96–137.20 ms, with 93.01 ms of guest time across that interval in each run. Post-arrival output stayed near 114 draws/s offscreen. The 95th-percentile original submission interval increased by 0.23–0.55 ms.
+
+Both pairs matched all 960 original image hashes and at least 67.87 aligned seconds of DSP audio. The Heliport arrival tick and all controller polls consumed by each run matched the recording. Across the pairs, 934–937 framebuffer timestamps matched by sequence. Every run shut down with native dispatch and zero interpreter fallback. The optimization reduces compilation work during the restore hitch. The gap still spans several display refreshes.
+
+The standard runner was relinked with the changed objects and ran nine-second headless checks at 1×. It covered the Disc 1 Ocelot checkpoint on Vulkan and the Disc 2 pursuit checkpoint on Direct3D 11 and OpenGL. Both variants advanced gameplay and drew new frames at the original guest clock, and all six runs shut down with native dispatch and zero interpreter fallback. The source patch also applied cleanly to both the pinned checkout and a checkout with the earlier register-location patch applied. A second application left each checkout identical to its first result.
+
+#### Single-mask register-cache transactions
+
+A follow-up kept the pending x64 register transactions in one bit mask. Commit cleared the mask, revert visited the marked registers, and compiler forks saved and restored the mask with cached register state. A Windows control and trial replayed the elevator at 1× offscreen Vulkan, starting controller input on the same guest field with warm shaders and the original game clock.
+
+Both compiled 3,054 blocks during the transition. The matching address sequence covered 3,052 blocks. Measured wall time inside the compiler went from 74.42 to 76.18 ms, while time in code generation stayed near 58 ms. Process CPU time over 59.64 matched guest seconds fell from 650 to 639 ms per guest second. The replay-wide 95th-percentile VBlank interval was about 17.3 ms in both runs, and the longest intervals were 65.88 and 65.62 ms. Both advanced the same number of frames per guest second, completed the controller sequence and exited with native dispatch and zero interpreter fallback steps. The screenshots differed, and the DSP comparison matched 41.31 contiguous aligned seconds with variation elsewhere.
+
+The same control executable replayed the route again from the same input field. This run compiled 3,053 transition blocks in 68.10 ms and recorded a 126.20 ms maximum VBlank interval. Its screenshot differed from the first control, and the two controls matched 10.58 contiguous aligned DSP seconds. This repeat establishes variability even with the fixed input field. The single-mask trial was dropped after measuring a longer compile burst than either control.
+
+#### Reusing JIT code range nodes
+
+When the JIT uses the front of a free code range, the runtime reuses its nodes in the address and size indexes. The remaining range keeps its position in address order and is reinserted under its new size. In a Windows microbenchmark, 210,000 trims allocated 420,140 nodes in the control and 140 in the trial, including the same 140 initial allocations. A randomized comparison matched the address and size order after all 250,000 insert and erase operations in optimized and iterator-checked Windows builds.
+
+Two opposite-order pairs replayed the recorded Dock-to-Heliport input through the 144 Hz offscreen prototype. All four used the same six physical i5-11400 cores, RTX 3060 Ti, Direct3D 11 feature level 10.0 and 1× internal scale. The pairs compiled the same 3,049 blocks at the same game ticks in the post-arrival gap.
+
+| Replay order | Compilation in the gap, control → trial | Source-frame gap, control → trial |
+| --- | ---: | ---: |
+| Control first | 65.84 → 61.62 ms | 151.88 → 144.92 ms |
+| Trial first | 64.66 → 61.31 ms | 148.95 → 144.43 ms |
+
+All four matched the 2,400 original hashes, shared audited extra images, 576 sampled player states, 7,675 controller polls and at least 68.13 aligned seconds of DSP audio against the export-budget reference. They shut down normally with native dispatch and zero interpreter fallbacks. These measurements cover the checkpoint replay. The post-arrival gap still spans multiple refreshes.
+
+The standard Windows runner rebuilt from 40 verified pinned checkouts and passed nine-second 1× headless checks on Vulkan with the Disc 1 Ocelot checkpoint and on Direct3D 11 and OpenGL with the Disc 2 pursuit checkpoint. All three used the original 486 MHz clock, sustained 99.39–99.57% guest speed and shut down with native dispatch and zero interpreter fallback. The two pursuit checks still recorded long render holds while video fields advanced, with maximum frame intervals of 2.43 seconds on Direct3D 11 and 3.01 seconds on OpenGL. This checks the standard runner at original cadence. Older physical hardware and fullscreen high refresh remain open.
+
+#### Reusing JIT register locations across blocks
+
+The x64 JIT computes the PowerPC register memory operands when it constructs the integer and floating-point caches. Starting a block resets each entry with its existing operand. Stores also use that operand. The previous reset called the virtual address lookup 64 times per block. A Windows microbenchmark timed five samples of 300,000 integer and floating-point reset pairs after one warm-up. Median thread cycles per pair fell from 1,151 to 961, and wall time fell from 459 to 385 ns.
+
+Two Vulkan pairs replayed the Disc 1 elevator transition with warm shaders, two physical i5-11400 cores, and controller input beginning on the same guest field. The ordinary FIFO pair ran the control first. The deterministic FIFO pair ran the patch first.
+
+| GPU scheduling | Transition compile time | Full traced compile time |
+| --- | ---: | ---: |
+| Ordinary | 90.45 → 75.52 ms | 519.28 → 528.99 ms |
+| Deterministic | 101.47 → 77.94 ms | 534.68 → 469.45 ms |
+
+The deterministic pair compiled the same 3,053 transition blocks and all 17,198 traced blocks in the same order at identical guest ticks. Its full aligned DSP overlap matched for 63.05 seconds. The ordinary pair matched 28.42 contiguous seconds. End-of-route screenshots differed within both pairs. Game speed was 99.15–99.79% in the ordinary pair and 92.60–100.23% in the deterministic pair. All four completed with native dispatch and zero interpreter fallback steps. Host pacing varied enough that the replay-wide speed figures cannot isolate the effect of the register change. The reset microbenchmark measures its direct CPU saving.
+
+The uninstrumented Windows source build replayed the Ocelot introduction on Vulkan and the Disc 2 pursuit on Direct3D 11 at 1×. Both completed at the original 486 MHz guest clock setting with native dispatch and zero interpreter fallback steps. The short smoke runs sustained 94.20% and 85.35% game speed respectively. Sustained pacing on older physical hardware remains open.
+
+#### Deterministic FIFO as an elevator audio reference
+
+Two 1× offscreen Vulkan replays used the same Windows control executable, save, shader cache, two-core affinity and guest input field as the ordinary-FIFO controls. The trial used the runtime's deterministic `fake-completion` GPU scheduling mode with separate CPU and video threads. Both trial runs matched the entire 62.89-second aligned DSP overlap. The ordinary controls matched 10.58 contiguous aligned seconds. A comparison across scheduling modes matched 27.98 contiguous seconds, with differences elsewhere. The end-of-route screenshots differed within both settings. The deterministic runs established a repeatable audio reference for this pair.
+
+The deterministic runs sustained 99.13–100.19% guest speed. Over 59.63 matched guest seconds they used 528–543 ms of process CPU per guest second, versus 647–650 ms in the ordinary controls. All four drew about 41.7 original images per guest second. The deterministic runs measured 19.53–20.13 ms at the 95th percentile for VBlank, versus about 17.30 ms in the ordinary controls. The longest intervals were 77.25–150.15 ms and 65.88–126.20 ms, respectively. Both modes completed the route with native dispatch and zero interpreter fallback steps.
+
+A separate private pair used deterministic scheduling to compare command capture alone with capture and the midpoint renderer. The pair matched all 960 original image hashes in order and the entire 67.97-second aligned DSP overlap. Guest timestamps were identical for 954 originals and within 0.24 ms for the remaining six. Both reached Heliport with 100% median guest speed, zero samples below 95% and zero interpreter fallback steps.
+
+The midpoint worker replayed all 960 packets and changed geometry matrices in 497 draws. The timed compositor submitted 960 originals and 647 midpoints offscreen. Of the midpoints it submitted, 477 differed from both neighboring original images. It held the preceding original across six long gaps and dropped nine expired midpoints. The result covers this deterministic gameplay-to-cutscene replay on the local PC.
+
+#### Deterministic elevator frames on the 165 Hz display
+
+The initial visible run used a 240 × 185 compositor window on the primary 2560 × 1440 display at 165 Hz. Desktop capture recorded all 781 originals and all 457 distinct intermediate images in the interval spanning originals 60 through 840. The capture missed the opening and closing originals because it began after the first submission and stopped at its fixed time limit. The follow-up waited for the desktop capture to initialize before starting the replay and sampled through the compositor's last frame. The window remained out of the foreground in both valid runs.
+
+The full desktop capture observed all 1,610 submitted frame IDs, including all 960 originals and all 479 intermediate images that differed from both neighboring originals. Over 25.52 seconds, the display showed 63.05 frame IDs and 49.18 distinct image changes per second. The longest interval was 1.29 seconds during an original-frame hold. DXGI's frame-statistics polling observed 1,218 submitted IDs in the same run, while the desktop marker identified every submitted ID.
+
+Compared with the offscreen capture-only reference, the full visible run matched all 960 original image hashes and 68.07 aligned seconds of DSP audio. The guest timestamps matched exactly for 956 originals. The other four differed by no more than 0.173 ms. The run reached Heliport at 100% median game speed with zero samples below 95%, zero interpreter fallback steps and normal shutdown.
+
+#### Elevator midpoint frames with the ordinary GPU scheduler
+
+The Windows diagnostic used ordinary separate-thread Vulkan scheduling, GPU synchronization off, and Standard cache handling. A capture-only control and two runs with the midpoint worker reached Heliport at 100% median game speed with zero interpreter fallback. Both worker runs matched all 960 original image hashes and submitted 477–478 distinct intermediate images. The guest timestamps on the original images matched exactly for 828–888 originals. Their largest differences were 12.19–14.13 ms. All three had zero samples below 95% game speed during the 960-image interval. Slow samples elsewhere fell after that capture interval.
+
+The primary-monitor run matched the full 66.41-second aligned DSP overlap against the capture-only control. The secondary-monitor run matched 41.24 contiguous seconds, with differences elsewhere. The focus guard hid both probe windows when it detected overlap with the foreground application. Desktop delivery remains unverified under ordinary scheduling.
+
+A second capture-only run matched all 960 original image hashes and the entire 62.22-second aligned DSP overlap against the first control. It recorded 43 of 118 speed samples below 95% during the capture interval, compared with zero of 102 in the first. Its original guest timestamps matched for 899 of 960 images, with a maximum difference of 11.20 ms. Its DSP audio also matched the full overlap with the primary-monitor run, and matched 41.24 contiguous seconds with the secondary-monitor run. This repeat demonstrates timing variability with capture alone. The secondary audio difference remains unattributed.
+
+#### Pacing elevator frames from guest timestamps
+
+The private offscreen compositor projected each original frame's deadline from the previous deadline and the elapsed game time. It constrained that projection to a window after the producer's publication timestamp. On a previously recorded slow replay, a schedule tied to the opening guest timestamp would have fallen behind frame availability by up to 5.51 seconds. The projection window let deadlines follow the producer through delays. Each independent midpoint draw kept the existing cutoff that reserves time for the following original.
+
+The Windows replays used warm caches, ordinary Vulkan GPU scheduling, the Standard cache setting and a 119.88 Hz compositor timer. The control targeted 40 ms after publication. The two trials allowed the game clock to advance that deadline by up to 20 ms or one nominal refresh interval (8.34 ms).
+
+| Schedule | Original interval error p95 / max | Median original publication-to-submission time | Distinct extra renders | Missing input at deadline |
+| --- | ---: | ---: | ---: | ---: |
+| Publication only | 7.15 / 45.40 ms | 40.33 ms | 476 | 7 |
+| Guest time, up to 20 ms earlier | 1.30 / 95.46 ms | 33.74 ms | 411 | 78 |
+| Guest time, up to one refresh earlier | 2.81 / 27.52 ms | 35.82 ms | 476 | 8 |
+
+Interval error is the absolute difference between the interval separating consecutive original submissions and the elapsed time on the guest clock for those same images. The one-refresh trial and control each submitted 476 images that differed from both adjacent originals. Of those, 473 matched at the same sequences. Across all submissions, including the midpoint lane, the p95 interval was 20.40 ms in the one-refresh trial and 19.22 ms in the control.
+
+All three runs submitted all 960 original images in the same order, with matching hashes and the same six long-gap holds. Both trials matched their entire aligned DSP overlap with the control, covering 67.97 and 68.16 seconds respectively. The three replays reached Heliport at 100% median game speed with zero interpreter fallback steps. During the capture, the control and one-refresh trial had zero speed samples below 95%. The 20 ms trial had two. These measurements cover one offscreen run per setting. Monitor presentation remains unverified for this scheduler.
+
+#### Guest-clock pacing during Heliport gameplay
+
+Two opposite-order Windows pairs replayed the same Heliport movement inputs with the elevator test's ordinary Vulkan scheduling, warm caches, and independent midpoint renderer. The private offscreen compositor used the 119.88 Hz timer and compared the 40 ms publication deadline with the one-refresh guest-clock advance. All four submitted 960 originals, matched all 555 sampled player states at the same guest ticks and ran at 100% median game speed. Each pair matched its full aligned DSP overlap, at least 35.90 seconds. All four completed the route and exited normally with zero interpreter fallback steps.
+
+| Replay order | Original interval error median / p95, control → trial | Median original publication-to-submission time, control → trial | Distinct extra renders, control → trial | Offscreen submissions/s, control → trial |
+| --- | ---: | ---: | ---: | ---: |
+| Publication first | 0.91 / 4.26 → 0.17 / 0.45 ms | 40.36 → 39.08 ms | 919 → 945 | 117.59 → 119.16 |
+| Guest clock first | 0.76 / 2.92 → 0.20 / 3.65 ms | 40.36 → 38.53 ms | 940 → 935 | 118.81 → 117.83 |
+
+The player state and DSP results held across both run orders. Original image hashes matched at 938 and 932 sequences in the two pairs. The two unmodified controls matched at 937 sequences, and original frame timestamps also varied between repeats. The trial reduced typical original timing error and publication-to-submission time in both orders. Tail latency varied. The longest all-submission interval fell from 105.49 to 19.22 ms in the first pair and rose from 34.12 to 84.56 ms in reverse. These are offscreen results from the local i5-11400 and RTX 3060 Ti. Physical display timing and behavior on older hardware remain open.
+
+#### Keeping the original frames at 165 Hz
+
+Two independent Vulkan workers rendered poses at one-third and two-thirds of each original Heliport frame interval. The previous 165 Hz scheduler selected the image nearest each timer slot. The trial reserved one slot for every original frame and used elapsed guest time to decide how many extra slots fit in each interval. On intervals with room for one extra frame, it selected the two-thirds pose. The original deadline followed guest time, up to one 165 Hz interval ahead of the 40 ms publication deadline.
+
+| Offscreen schedule | Original images submitted | Changed images/s | Median original publication-to-submission time | All-submission interval p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Nearest timer slot | 881 | 162.70 | 85.38 ms | 6.35 ms |
+| Preserve every original | 960 | 161.20 | 38.92 ms | 10.78 ms |
+| Preserve originals and skip unused readbacks | 960 | 161.36 | 38.96 ms | 10.80 ms |
+
+The first trial submitted 1,615 extra images distinct from their adjacent originals and from each other within the same interval. Both runs held 100% median game speed, matched 555 player-state samples at identical guest ticks and matched 36 seconds of aligned DSP audio. Of the 881 originals observed in both runs, 833 matched by full-image hash.
+
+The follow-up gave the workers the same guest timestamps and slot rule as the compositor. The workers replayed the graphics commands and bypassed all 248 readbacks for poses outside the slot budget. The run again submitted 1,615 distinct extras, matched all 555 player-state samples and 36 seconds of aligned DSP audio, and matched 918 of 960 original image hashes against the first trial. Readiness misses fell from 36 to 29. The two workers used approximately 7.52 CPU seconds during 15.76 seconds of capture, versus 7.24 during 15.87 seconds in the first trial. One run per setting establishes the readbacks avoided. It leaves the effect on worker CPU cost and pacing open.
+
+All three runs used ordinary Vulkan GPU scheduling at 1× and completed with zero interpreter fallback steps. These tests exercised software submission on Windows. Display timing and older-hardware performance remain open.
+
+#### Aligning submissions to fixed 165 Hz slots
+
+The compositor trial aligned the projected original deadlines to a 165 Hz timer grid. It reserved a separate slot for each original and placed its two available poses on intervening slots. Replaying publication timestamps from the continuous control estimated 161.62 distinct images/s at 6.06 ms p95 spacing with a 40 ms source allowance. Replaying timestamps from the slower grid run estimated 139.69 images/s. Adding one refresh of reserve raised that estimate to 143.78 images/s.
+
+The first live grid run submitted all 960 originals and missed 536 pose readiness deadlines. Game speed reached 72.36% at the median. The producer completed the route and shut down normally. The harness stopped the workers before they finished processing all packets, so this run did not pass the full comparison.
+
+The grid repeat completed both geometry streams. Compared with the continuous schedule, it submitted the same 960 originals. Changed-image output fell from 160.49 to 128.99 images/s, and p95 submission spacing rose from 10.87 to 17.77 ms. During capture, one of 59 game-speed samples fell below 95% in the control and 24 of 61 in the repeat. Median original age at submission fell from 39.18 to 37.15 ms. The repeat matched the control on all 555 player-state samples at the same guest ticks, 899 original image hashes and 34.75 aligned seconds of DSP audio. Both completed the route and shut down normally with native dispatch and zero interpreter fallback steps. The grid trial fell short of the 165 Hz pacing target in both runs.
+
+#### Heliport fixed slots with one refresh of extra reserve
+
+The offscreen prototype tested an optional 46.06 ms reserve against its 40 ms reference. The trial also anchored the first slot to startup readiness if its planned time had already passed. Both runs used the same Heliport input, 1× Vulkan rendering, two independent pose renderers and the 165 Hz software grid. The extra-reserve run went first.
+
+| Reserve | Originals submitted | Distinct extra images | Image changes/s | Submission interval p95 | Median original age at submission |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 40.00 ms | 960 | 1,628 | 162.15 | 6.36 ms | 37.28 ms |
+| 46.06 ms | 960 | 1,607 | 161.05 | 6.46 ms | 43.32 ms |
+
+Both runs submitted the originals in order, matched all 555 sampled player states and matched 35.91 aligned seconds of DSP audio. They matched 928 original images by full hash. Neither sampled game speed below 95% during capture. Both completed the route with native dispatch and zero interpreter fallback steps. Six reference submissions and ten trial submissions were at least one target refresh interval late. The extra reserve added 6.04 ms to median original age in this pair.
+
+A separate 40 ms repeat submitted all 960 originals and produced 121.39 changed images/s, with 17.98 ms p95 submission spacing and 23 of 62 capture speed samples below 95%. This repeat shows that near-target software pacing still depends on producer and worker delivery. The primary display reported 2560 × 1440 at 165 Hz. The visible test found no placement clear of the foreground application and exited before presenting. The measurements above cover offscreen submissions.
+
+#### Heliport output on the 165 Hz display
+
+The 40 ms schedule next ran in a 240 × 185 window on the primary 2560 × 1440 display at 165 Hz. The non-activating probe submitted all 960 originals and 1,594 distinct independently rendered poses. Desktop Duplication observed 2,501 submission IDs in order over 15.97 seconds, or 156.54 distinct images/s, with a 12.03 ms p95 interval. It saw 938 originals and 1,563 poses. DXGI frame statistics independently reported one more original. Every original absent from the desktop samples fell across a capture that accumulated multiple desktop updates, leaving full display coverage unverified.
+
+The Desktop Duplication sampler initially read the two ID bytes in reverse order. Reversing those bytes in the captured records gave the counts above. The updated sampler decodes the BGRA pixels directly and queues crop readbacks so acquisition can continue while the GPU finishes earlier copies. A follow-up identified 596 images before the probe hid to avoid the foreground application. It recorded zero full staging-ring events. Another repeat hid the probe as the first frame arrived and yielded no desktop IDs. [Direct3D nonblocking maps](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_map_flag)
+
+The full desktop run matched 555 player-state samples at identical guest ticks, 951 of 960 original image hashes and 36.10 seconds of aligned DSP audio against the offscreen reference. The median game speed during capture was 100%, with one of 58 samples below 95%. The game completed the route with native dispatch and zero interpreter fallbacks. The test covers this scene on the local PC.
+
+#### Submission delays during Heliport pacing
+
+The longest desktop capture interval was 98.44 ms between consecutive submission IDs with one accumulated desktop update. The second submission began 118.40 ms after its planned deadline and took 3.19 ms to update, draw and present. The source timestamp preceded the deadline by 38.18 ms. That timestamp records when the producer captured the image. The producer copied it to shared memory and committed it separately, so the timestamp alone leaves image readiness at the deadline unknown.
+
+The private compositor traced its original-image wait, timer wake, message pump, image hash and submission. Two opposite-order pairs of offscreen Windows replays used the 40 ms reserve and the same 165 Hz scheduling settings. The trial registered only the compositor thread with the Windows Games multimedia scheduling class. Every replay submitted all 960 originals. [Microsoft Multimedia Class Scheduler Service](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service)
+
+| Run order | Compositor scheduling | Distinct extra renders | Changed images/s | Submission interval p95 | Longest interval | Longest timer wake overrun |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary first | Ordinary | 1,578 | 158.66 | 6.52 ms | 122.12 ms | 37.16 ms |
+| Ordinary first | Windows Games | 1,624 | 159.16 | 6.35 ms | 30.64 ms | 0.93 ms |
+| Windows Games first | Windows Games | 1,588 | 159.53 | 6.36 ms | 42.33 ms | 1.06 ms |
+| Windows Games first | Ordinary | 1,604 | 157.82 | 6.54 ms | 119.12 ms | 92.94 ms |
+
+Ordinary scheduling produced a 42.98 ms gap in the first pair and a 98.60 ms gap in the reverse pair with the next images already readable at least 5.60 ms ahead of their deadlines. The timer returned 37.16 ms and 92.94 ms late, respectively. The two longest ordinary intervals approached 120 ms and each crossed a dropped pose. The original images were available when the compositor next checked, and the recorded scopes leave the exact cause open. The reverse-order Games run's longest interval spanned 42.42 ms on the planned grid and ended within 0.54 ms of the deadline. Every recorded Games submission started within one refresh of its adjusted deadline.
+
+Both pairs matched all 555 sampled player states. They matched 914 and 928 of 960 original image hashes and 35.87 and 35.81 aligned seconds of DSP audio, respectively. All four replays held 100% median guest speed and shut down normally with native dispatch and zero interpreter fallbacks. In the first pair, one of 58 capture samples fell below 95% with ordinary scheduling and three of 59 did so with Games scheduling. Neither mode fell below 95% in the reverse pair. The primary display preflight found no clear corner for the test window. Display delivery with this scheduling change remains unverified.
+
+#### Timer overruns in dropped pose slots
+
+The expanded compositor trace measured all 2,878 scheduling attempts per Heliport replay, including slots dropped before submission. With ordinary thread scheduling and the existing trace output, the longest offscreen submission gap was 124.72 ms. A timer wait inside a subsequently dropped pose slot returned 121.63 ms after its deadline. The next original was already readable when the compositor reached it and was submitted 0.05 ms later.
+
+A second ordinary-scheduling run used a 1 MiB output buffer. The longest measured submission logging call fell from 7.83 ms to 0.12 ms, while a timer in a dropped pose slot still returned 114.81 ms late and produced a 119.57 ms submission gap. Guest speed fell below 95% in 22 of 65 capture samples with ordinary logging and in two of 60 with buffered logging, so the difference in image throughput across these runs also includes differences in source timing. Both runs submitted all 960 originals, matched all 555 player-state samples and 32.80 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks.
+
+With the same output buffer and Windows Games scheduling enabled for the compositor thread, the worst timer return overrun across submitted and dropped slots was 0.99 ms. The run submitted all 960 originals and 1,593 independent poses at 159.78 changed images/s with 6.37 ms p95 submission spacing. In the longest gap of 54.87 ms, the scheduler waited 19.02 ms for the next original to become readable. Around that gap, consecutive original source timestamps were 50.85–51.38 ms apart across only 14.02–18.38 ms of guest progress. This puts source delivery on the critical path once compositor wake overruns are smaller. The buffered pair matched all 555 player-state samples, 885 original image hashes and 35.84 aligned seconds of DSP audio. Both ran at 100% median guest speed and shut down normally with native dispatch and zero interpreter fallbacks. The foreground application occupied the primary display's test positions, so the comparison ran offscreen.
+
+#### Waking the compositor ahead of its deadline
+
+The private compositor trial requests the high-resolution Windows timer 300 μs before a submission deadline and finishes the bounded remaining wait against the monotonic clock. Both modes keep the same 165 Hz software grid, 40 ms reserve, buffered logs and Windows Games scheduling. [Windows high-resolution waitable timer](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)
+
+| Run order | Deadline timer p95 wake error / p95 submission interval / longest interval | Early wake p95 wake error / p95 submission interval / longest interval |
+| --- | ---: | ---: |
+| Deadline timer first | 0.561 / 6.411 / 24.402 ms | 0.259 / 6.298 / 18.295 ms |
+| Early wake first | 0.548 / 6.360 / 18.331 ms | 0.261 / 6.306 / 18.072 ms |
+
+Both pairs submitted all 960 originals and 1,665–1,668 independently rendered poses at 164.22–164.51 software submissions/s. The early wake used 16.62 ms of compositor CPU per wall second, compared with 5.87–8.81 ms in the controls. Both pairs matched all 555 movement samples and at least 36.03 aligned seconds of DSP audio. They matched 954 and 960 original image hashes and completed with native dispatch and zero interpreter fallback steps. The active test desktop exposed one 1600 × 900 display at 60 Hz and had no clear test-window placement. These comparisons measure offscreen submission timing. The early wake remains optional pending a high-refresh display test.
+
+#### Using an earlier Heliport pose when the later pose misses its slot
+
+The private Heliport compositor can use either of two independently rendered poses when the 165 Hz grid leaves one extra slot between originals. It prefers the later pose. If that pose is unavailable at the deadline, it uses the earlier pose from the same graphics packet if it is ready and there is enough time before the scheduled original. The compositor keeps the original slots on the same guest-clock schedule.
+
+In an offscreen test, the reader deliberately hid selected later poses while both Vulkan workers continued rendering. The number of eligible holes depended on each run's original-frame grid. The original policy left all 11 affected slots empty. The earlier-pose policy filled all 16 affected slots in its run. Fifteen of those images differed from both adjacent originals. All substitutions were submitted between their corresponding originals, and both runs preserved all 960 originals. Offscreen submission rates were 163.02 and 164.34 images/s. The 95th-percentile original submission delay was 0.28 and 0.30 ms, respectively. Each run completed with native dispatch and zero interpreter fallback. They matched all 555 sampled player states and 36.00 aligned seconds of DSP audio.
+
+With fault injection disabled, the control and trial submitted all 960 originals at 164.41 and 164.29 total images/s. The trial never needed the earlier pose. Both runs matched 555 player-state samples and 36.06 aligned seconds of DSP audio and exited normally with zero interpreter fallback. The trial stays private. The desktop exposed a single 60 Hz display, so these runs measured offscreen timing and did not cover the elevator transition.
+
+#### Original-frame delivery on three CPU cores
+
+A Heliport diagnostic traced the original producer's video FIFO phases, thread cycles, framebuffer copies and JIT compilation. With the four-physical-core profile it submitted 161.10 changed images/s and the longest interval between source timestamps was 24.52 ms. The same build limited to one logical processor on each of three physical cores submitted 160.81 changed images/s. Its longest source gap was 81.95 ms across 19.22 ms of guest progress.
+
+A video FIFO decode pass occupied 45.65 ms of the longer gap and used 23.69 million thread cycles over the full 45.96 ms pass. By comparison, the dominant decode pass in the four-core run's longest source gap used 22.19 million thread cycles in 9.86 ms. The emulation thread spent 6.49 ms of the longer gap waiting on the FIFO, overlapping the decode pass. The measured readback accounted for 0.79 ms and no JIT compilation overlapped the interval. The trace locates much of the delay inside the decode pass. It leaves waiting and CPU scheduling within that pass unresolved.
+
+Both runs advanced all 960 originals, matched all 555 sampled player states and matched 36.03 aligned seconds of DSP audio. The runs began their image captures one frame apart. Aligning by that offset matched 911 of 959 original image hashes. Both shut down normally with native dispatch and zero interpreter fallbacks. The processor limit applies to the local i5-11400.
+
+A follow-up registered the producer's video thread with Windows Games scheduling, keeping the compositor registration and the three-core limit. The producer confirmed registration. Compared with the three-core run using ordinary video-thread scheduling, throughput fell from 160.81 to 113.30 changed images/s. Source gaps over 50 ms increased from one to 35, and the longest reached 496.32 ms. Guest speed fell below 95% in 26 of 75 capture samples, compared with one of 59. In the longest gap, the compositor spent 462.00 ms waiting for the next original, and its timer overruns stayed within 8.25 ms. Only the last 45.78 ms of that gap overlapped the final measured FIFO decode pass.
+
+The follow-up kept all 960 originals, matched all 555 player-state samples and 31.40 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks. It was one offscreen trial. The video thread keeps ordinary scheduling in the prototype.
+
+#### CPU affinity for Heliport pose workers
+
+The production trace runner tested process affinity on the same three physical i5-11400 cores, with one logical processor per core. The video producer used ordinary thread scheduling and the compositor used Windows Games scheduling. The dedicated layout gave the producer two cores and placed both pose workers and the compositor on the third. The shared layout let all four processes use the same three cores. A third layout let the producer and compositor use all three while both pose workers were limited to two. The benchmark read back the actual Windows process masks before assessing each capture.
+
+| Process affinity | Changed images/s | Submission interval p95 | Longest source gap | Source gaps over 50 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Two cores exclusively for the producer | 146.89 | 12.10 ms | 69.60 ms | 6 |
+| Three shared cores | 135.06 | 12.32 ms | 128.74 ms | 9 |
+| One core clear of pose workers | 155.83 | 6.50 ms | 67.39 ms | 1 |
+
+All three runs submitted all 960 originals, matched the shared run on all 555 sampled player states and at least 31.75 aligned seconds of DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks. Same-index original hashes matched the shared run for 570 images in the dedicated layout and 594 with one core clear. Ten of 60 speed samples fell below 95% in the dedicated layout, 19 of 64 in this shared run and one of 58 with one core clear. The earlier shared three-core run reached 160.81 changed images/s, with one of 59 speed samples below 95%. Keeping one core clear of pose workers is a private test candidate pending repeat runs and physical display verification.
+
+#### Elevator comparison with the standard cache setting
+
+The same Windows Vulkan replay used the launcher’s Standard cache setting with hybrid execution, warm graphics caches, and no command recording. The previous hybrid control used the launcher’s opt-in cache batching setting. The Standard run used 698 ms of process CPU per guest second over the matched route interval, compared with 516 ms with batching. Its recurring gaps took 87.22 and 155.59 ms, compared with 83.28 and 140.49 ms in the batched control. Both reached Heliport with zero interpreter fallback steps. The comparison matched the first 443 image hashes and 41.31 contiguous seconds of aligned DSP audio. The same tracked actor word differed at two sampled ticks. The shorter gap persisted with both cache settings. This was one comparison on the i5-11400 with the runner limited to four physical cores.
+
+Two JIT-only control runs kept the same runner, backend, warm shader cache and affinity. They used 452–461 ms of process CPU per guest second, versus 516 ms in the batched hybrid control. The image gap nearest the shorter hybrid stall lasted about 51 ms and spanned approximately 52.55 ms of guest time. Hybrid execution spent 83.28 ms there across 30.26 ms of guest time. The JIT-only runs also reproduced a long gap near the same part of the transition, taking 104.86–114.81 ms and spanning about 94.55 guest ms. Neither JIT-only gap contained demand compilation. The two JIT-only runs reached Heliport, matched all 960 image hashes against each other, and matched 68.04 aligned seconds of DSP audio. Against the hybrid control, image cadence differed and the longest DSP matches were 17.33–17.36 seconds. The comparison identifies a shorter host delay with JIT-only execution in this route and leaves the timing differences between CPU modes open.
+
+Two separate hybrid runs probed the generic runtime write handler. One traced a narrow guest-clock window, and the other sampled one in 1,024 calls over a wider window. Neither captured write events, so neither verified the earlier host instruction samples in that routine. The narrow-window run matched all 960 image hashes and 67.94 aligned seconds of DSP audio against the batched hybrid control. The two gaps lasted 196.52 and 81.61 ms, each spanning the same 30.26 ms of guest time. The source of the excess host delay remains open.
+
+#### Machine-state checks in native memory hooks
+
+A private Windows build used the CPU core's existing state reference to check the machine-state register directly in the native memory hooks. MSVC inlined the unchanged case. The changed case still updates the register and calls the same runtime notification. Both builds used the Standard cache setting at 1× offscreen Vulkan with the process limited to one logical processor on each of two physical cores. Tower A on Disc 2 and the Ocelot fight on Disc 1 each ran in two opposite-order pairs.
+
+In Tower A, process CPU use went from 1,430 to 1,441 ms per guest second in one order and from 1,449 to 1,412 in the other. Emulation-thread time moved from 795 to 798 and from 794 to 784 ms per guest second. Both pairs matched at least 17.74 aligned seconds of DSP audio. In Ocelot, process CPU use fell by 0.71–1.45%. Each pair differed on 289 DSP sample frames. The values matched the alternate audio already seen in the earlier texture hash comparison, including its unmodified controls. All eight runs completed their windows at 98.94–101.19% sustained game speed and exited normally with native dispatch and zero interpreter fallback steps. The patch remains private because savings were small and varied with the run order.
+
+#### Trimming queued midpoints during offscreen delivery
+
+Two opposite-order pairs started with original frames and used the same 119.88 Hz timer and three-set reserve. The trial set a 55 ms queue-age threshold. When a midpoint slot was due and both lanes had the required future images, the consumer could use the slot for the next original and advance future deadlines by one refresh period. It preserved all 960 originals.
+
+The first control finished before an aborted run left a headless producer active on the same cores. The remaining queue, refill, and consumer comparisons below include that uncontrolled load. Their relative pacing results need isolated reruns.
+
+The trials intentionally skipped three and four midpoint slots to advance the schedule. They subsequently delivered 69.86–71.32 distinct images/s at 95.64–95.67% game speed late, with 366–379 skipped midpoint slots in that segment and under 0.6 ms of median late original-image age. The two controls ranged from 56.79 to 119.14 distinct images/s and from 94.81 to 100.07% late game speed. The slower control also ran out of ready midpoints. The low-throughput runs spent the rest of the route repeatedly waiting for originals. All four matched the sampled player states and at least 29.09 seconds of aligned DSP audio. The trials and slower control matched every image they shared.
+
+#### Restoring a small reserve after a late original
+
+Two more opposite-order pairs kept the 55 ms queue-age threshold and the same startup conditions. The trials postponed the schedule by 25 ms after an original missed its slot, in addition to accounting for its measured delay. They rebuilt the reserve 22 and 27 times. Late delivery improved from 68.79–76.54 distinct images/s in the paired controls to 84.64–85.64 in the trials. Median late original-image age rose from 0.17–2.00 ms to 17.90–18.24 ms, and game speed fell from 94.83–94.93% to 93.87–94.17%.
+
+All four delivered 960 originals in order and matched all 960 reference player samples and at least 28.90 seconds of aligned DSP audio. The trials and second control matched every image they shared. The first control differed at 22 original sequences before sequence 32. This refill policy still fell short of original game speed and sustained high-refresh output. The private baseline uses original-first startup with the half-interval guard.
+
+#### Separating timed consumption from original-frame production
+
+Two opposite-order pairs used the same 1× Vulkan producer, snapshot reuse and midpoint worker on four shared physical cores with controlled CPU bursts. The same offscreen consumer alternated between timed original-first output at 119.88 Hz and consuming each image as soon as it became available. Both immediate-consumption runs received all 960 images from each lane. The timed runs retained every original and consumed 278 and 433 midpoint images.
+
+Late guest speed was 94.95–97.85% with timed output and 93.76–97.18% with immediate consumption. The faster policy changed with run order. The original-frame handoff scope, which includes publishing the framebuffer and enqueueing its graphics commands, accounted for 112–116 ms across each late segment. No individual call reached 2 ms during either measured segment. Late CPU-thread waits at the graphics lead limit accounted for 452–479 ms. The Windows video thread used 851–886 ms of CPU time per guest second late. Taking the timer out of the path left the slowdown and the longer original-frame gaps reproducible.
+
+All four matched the sampled player states and at least 28.80 seconds of aligned DSP audio, and shut down normally with native dispatch and zero interpreter fallbacks. The second immediate-consumption run agreed on every image it shared with the first timed run. The other two runs differed from that reference only on startup frames through sequence 31.
+
+#### Sampling the game and video threads in the Dock
+
+Two immediate-consumption replays used the same four-core 1× Vulkan profile and controlled CPU bursts. A Windows sampler ran on the remaining cores, recorded both thread states and briefly suspended a thread for its instruction pointer when Windows reported it running. Samples arrived at approximately 13 ms intervals. Both runs drained all 960 images per lane. Late game speed was 95.88–95.98%.
+
+A later process audit found a headless producer left running after the failed queue benchmark. It shared the benchmark's CPU affinity and was active throughout these captures and the following 80 μs comparison. These measurements include that additional load.
+
+The blocking loop, FIFO loop body and command-processor status update accounted for 147–156 of 499 late running video-thread samples per run. Across the captures, the most frequent single instruction address was the branch immediately after the blocking loop's locked compare-and-exchange on the sleep flag. The two threads were running in most samples around original-frame gaps over 21 ms. The sampler locates code executing near those gaps. It also introduces brief interruptions, and instruction-pointer counts measure sampled residency.
+
+Both runs matched the 960 original-cadence player samples and at least 28.26 seconds of aligned DSP audio. They agreed on 1,832 of 1,920 image hashes, with all differences through sequence 136. Both shut down normally with native dispatch and zero interpreter fallbacks.
+
+#### Shorter idle polling in the Dock prototype
+
+Two opposite-order pairs used the same build and immediately consumed both render lanes. The trial shortened the video thread's idle polling grace period from 125 μs to 80 μs. The 80 μs trials held 67.66–94.46% game speed early and 87.54–96.08% late, compared with 92.69–98.25% early and 88.20–94.28% late in the controls.
+
+During original fields 60–479, the trials spent 0.28 and 2.39 seconds waiting for a FIFO drain, compared with at most 0.13 ms in the controls. The return addresses placed the recorded drain calls in the emulated CPU idle path. All four drained 960 images per lane, matched the 960 sampled player states and at least 23.62 seconds of aligned DSP audio, and exited normally with native dispatch and zero interpreter fallbacks. One trial differed from the first control on 218 image hashes across both lanes through sequence 462. The private Dock prototype keeps its 125 μs grace period.
+
+#### Avoiding a locked instruction when the video thread keeps polling
+
+The trial reads the sleep flag before attempting to clear it with a locked compare-and-exchange. A cleared flag leaves the loop polling as before. The build kept the 125 μs grace period. The first control ran partly alongside the leftover producer and held 87.13% late game speed. The leftover process exited through its automation stop command. The harness now requests that shutdown on error and can terminate the benchmark wrapper and its child processes together. A Windows process-tree test verified the fallback cleanup.
+
+After excluding the overlapping control and repeating that order, the two opposite-order controls held 98.08% and 99.34% late game speed. The trial runs held 90.39% and 98.36%. The video thread used 823–825 ms of CPU per guest second in the controls and 817–925 ms in the trials. All four drained both 960-image lanes and matched the sampled player states and at least 34.75 seconds of aligned DSP audio with normal native shutdown. One control differed on 36 image hashes across both lanes through sequence 27. The other three runs matched all 1,920 hashes. The trial yielded no repeatable CPU saving and stays outside the prototype baseline.
+
+#### Texture-only copies in the Dock pose worker
+
+Two Vulkan workers replayed the same 960 command packets at the same midpoint fraction. One worker used texture-only XFB copies. Its median time from original image to observed midpoint fell from 10.59 to 9.94 ms over the late route, and all 960 replay timestamps matched. The original worker published 960 distinct image hashes. The texture-only worker published the same hash for all 960 images despite reaching the same geometry commands. The image channel reads the XFB bytes from guest memory, so it needs a GPU texture source before it can use texture-only copies. Both lanes drained and the original game process completed the route and shut down normally.
+
+A follow-up added a private RGBA path from the cached Vulkan XFB texture to the offscreen image consumer. The two workers replayed the same 960 packets at the same pose fraction with 1× resolution and a shared four-core affinity. Each published 960 distinct 512×448 images at matching guest ticks. Across 53,760 luma samples from 60 matched pairs, the GPU image and the guest-memory YUYV reference had 0.991 correlation and a mean absolute difference of 1.05 on an 8-bit scale. The game completed the replay with native dispatch and zero interpreter fallback steps.
+
+The synchronous GPU readback took a median 11.47 ms from the original image to the observed midpoint over the last 480 frames, compared with 11.18 ms for the guest-memory path. The 95th percentiles were 15.47 and 14.85 ms. These measurements include two concurrent pose workers and offscreen image transport.
+
+Two further runs reversed the order of the Vulkan workers while comparing a reusable mapped staging buffer with a fresh staging allocation and CPU-side copy on each image. All 960 RGBA hashes and replay ticks agreed in each run. The reusable buffer took 11.43–11.56 ms at the median and 16.29–16.88 ms at the 95th percentile. Fresh allocation measured 11.50–11.76 ms and 16.33–16.38 ms respectively. Removing the allocation and CPU-side copy did not consistently improve readiness. Both variants still waited for the GPU before reading the mapped image.
+
+All three runs matched 960 player-state samples and their guest ticks against the original-cadence reference. After alignment, all overlapping DSP audio bytes matched, covering 33.32–34.21 seconds of continuous audio.
+
+#### Waiting at the end of the Dock replay packet
+
+The private deferred variant queued the RGBA copy before the normal headless Vulkan submission, processed the rest of the replay packet, then waited for the staging buffer before publication. Two runs swapped the synchronous and deferred workers. All 960 image hashes and guest ticks matched in each run. The late samples showed about 0.10 ms of CPU work between queuing the copy and waiting. The deferred worker still spent a median 0.88–1.24 ms inside the staging wait, compared with 0.85–0.91 ms synchronously. The median time from original image to observed midpoint was 11.40–11.57 ms deferred and 11.28–11.34 ms synchronous. The late guest clock ran at 93.10–93.61% with both pose workers active on four shared cores.
+
+With one pose worker on the same affinity, the deferred run's late guest clock was 97.12%, compared with 95.12% for the synchronous run. The median time from original image to observed midpoint fell from 10.73 to 10.57 ms. Both runs matched all 960 original and midpoint image hashes, 960 sampled player states and the full aligned DSP overlap with the original-cadence reference, at least 34.27 seconds. A modeled 119.88 Hz schedule with a 35 ms starting buffer missed 705 of 959 late refresh inputs deferred and 795 synchronous. Late original images accounted for most misses in both runs. The GPU readback remains a private experiment.
+
+The guest-memory YUYV control used the same build, replay and affinity. It held 100.00% late guest speed, reached the consumer in 9.19 ms at the median and missed two of the 959 modeled late refresh inputs with a 35 ms buffer. It matched the same player-state reference and 34.82 contiguous seconds of DSP audio. The private Dock benchmark continues to use the guest-memory path for timing measurements. The refresh model uses offscreen readiness timestamps.
+
+#### Draw flushes and framebuffer copies during Dock replay
+
+A lighter probe timed draw flushes and framebuffer copies on every sixteenth frame, with one midpoint worker at 1× Vulkan on four physical cores. In the 30 late-route samples, 128,079 of 596,235 raster writes (21.5%) reached the renderer's state-update path. The others returned on the existing no-change check. Flushes with queued vertices took a median 1.10 ms per sampled field and accounted for 22.2% of late decoder time. The eight framebuffer copy commands per sampled field took a median 1.14 ms and accounted for another 23.2%. These timings use disjoint scopes. Sampled texture invalidation and palette operations accounted for less than 1%.
+
+The run drained both 960-image lanes and matched all 960 player samples, including guest ticks, and 33.25 contiguous seconds of DSP audio against the original-cadence capture. Native execution exited normally with zero interpreter fallback steps. These measurements isolate the costs in this offscreen replay. They leave monitor delivery and the performance of older devices open.
+
+Two same-packet comparisons deferred the raster command's shader-manager lookups until after the existing unchanged-register check. One worker used the trial and one used the baseline, with the same midpoint fraction in both lanes. Their roles were reversed for the second comparison. Late median replay time was 6.01 ms in both trials, compared with 6.09 and 6.22 ms in their controls. The 95th percentiles were 9.23 and 9.62 ms versus 9.30 and 9.90 ms. Both pairs matched all 960 full-image hashes, replay timestamps and sampled command counts between workers. These are replay timings with both workers active.
+
+Two opposite-order single-worker pairs used the same four physical cores at 1× offscreen Vulkan. The trial's late median replay time was 5.91 and 5.69 ms, versus 5.56 and 5.45 ms for the controls. The full midpoint delay reached 11.44–11.50 ms at the median in the trial, versus 11.06–11.16 ms. The producer reached 87.10–92.49% late game speed in the trials and 86.08–93.58% in the controls. Both trials and the first control matched all 960 player samples and at least 33.12 aligned seconds of DSP audio. The second control first differed in an actor word at field 848, where an earlier shorter synchronization window also had a difference. It later differed in position or simulation coordinates and matched the reference for 15.60 contiguous seconds of audio. Its producer logged 780 ms of late FIFO flush waits. There is no per-field finish trace for this run. All four drained both 960-image render lanes and recorded zero interpreter fallback steps. The single-worker results leave the lookup change outside the private Dock baseline.
+
+Two subsequent baseline runs enabled the buffered GPU finish trace in the producer. Both delivered one graphics finish in every complete sampled field. The finish preceding field 848 arrived 10.96 ms before the sample in each run. Both runs matched all 960 player samples and at least 31.14 contiguous seconds of aligned DSP audio, even though late game speed was 78.47–82.35%. The field 848 divergence remains intermittent. These runs show that a lower sustained guest rate alone did not reproduce it.
+
+The same lookup change was tested at original cadence on Windows, without the pose renderer or its probes. Each scene ran two pairs in opposite orders at 1×, with one logical processor on each of two physical cores. Process CPU time is measured over the guest-clock interval shared by all four runs for that scene.
+
+| Scene and backend | Control CPU ms per guest second | Trial CPU ms per guest second | Control game speed | Trial game speed |
+| --- | ---: | ---: | ---: | ---: |
+| Tower A, Vulkan | 1,582–1,665 | 1,512–1,734 | 98.08–100.44% | 90.36–99.50% |
+| Ocelot, Direct3D 11 | 1,245–1,637 | 1,173–1,267 | 98.78–100.12% | 99.52–99.93% |
+
+All four pairs matched their full aligned DSP overlap, with at least 18.41 contiguous seconds per pair. All eight runs recorded native dispatch, zero interpreter fallback steps and normal shutdown. The Tower A comparison showed no repeatable reduction in CPU use. The lowest game speed occurred in a trial, so the lookup change stays private.
 
 #### Released runtime baseline for the older-PC reports
 
@@ -2679,6 +4902,12 @@ A private runner masked the core's optional SSE3, SSE4, AVX, FMA and BMI feature
 
 The pinned zlib-ng detector previously selected its AVX paths from CPUID feature bits alone. Its patch now checks operating-system register support before selecting AVX2 or AVX-512 code. Ten simulated feature combinations verified the dispatch flags, including missing OSXSAVE, incomplete register state and incomplete AVX-512 support. Three 256 KiB compression round trips with the rebuilt Windows library matched the original input and CRC32. The patched detector compiled with MSVC and bundled Clang. A source-built Windows runner then booted both prepared discs offscreen at original game speed, recorded native dispatch with zero interpreter fallbacks and exited normally. [Upstream zlib-ng feature detector](https://github.com/zlib-ng/zlib-ng/blob/develop/arch/x86/x86_features.c)
 
+#### Windows package instruction audit
+
+The dev.285 audit disassembled x64 functions listed in the PE unwind tables for the launcher, runner, disc tool and recompiler, plus the bundled Python, CMake, Ninja and Clang toolchain binaries used by Easy Setup. It identified AVX instructions in several tools. The inspected launcher comparison routed to an SSE2 path when its dispatch flag was clear. The inspected DolRecomp routine branched around its AVX2 instructions when the runtime ISA level was below 5. The scanned Clang driver, linker and LLVM libraries contained no decoded AVX instructions. The reported Core i7-7700 supports AVX2. The audit covers instructions in the scanned ranges and selected dispatch branches. Whole-process execution with CPU features unavailable and performance on the reported machines remain unverified. [Intel Core i7-7700 specifications](https://www.intel.com/content/www/us/en/products/sku/97128/intel-core-i77700-processor-8m-cache-up-to-4-20-ghz/specifications.html) · [iced-x86 1.21.0](https://pypi.org/project/iced-x86/1.21.0/)
+
+The generated boot module's unwind ranges covered 99.8% of executable bytes. They contained two `TZCNT` instructions, both in the mingw-w64 relocation helpers. Each path excludes a zero input and overwrites the flags before using them. On earlier CPUs the encoding executes as `BSF`, which returns the same bit index for those inputs. An isolated test copy used explicit `BSF` at both sites. The packaged runner booted both discs offscreen in Vulkan with the original module and with that copy. Each boot reached at least 240 presentation callbacks, ran with the original guest clock configuration and shut down with native dispatch and zero counted interpreter fallback steps. The test used the local i5-11400 and retained the original package and prepared module. [Intel instruction reference](https://cdrdv2-public.intel.com/782151/253667-sdm-vol-2b.pdf#page=715)
+
 #### Profiling the Tower A native dispatch loop
 
 On packaged dev.77 at 1× Vulkan, a 10-second instruction-pointer sample in Tower A placed 278 of 640 hybrid samples in the runner and 150 in the generated native module. A separately linked diagnostic runner with a matching symbol map repeated the capture. Of 637 samples, 98 landed in the native execution loop, 25 in the instruction fallback hook and 17 in state synchronization. The most frequent instruction address in the run loop was the branch that checks for a dispatch trace. Samples include the time the busiest thread spent waiting.
@@ -2686,6 +4915,253 @@ On packaged dev.77 at 1× Vulkan, a 10-second instruction-pointer sample in Towe
 The diagnostic trial selected a specialized loop once at entry when tracing, lockstep and dispatch sampling were disabled. In two order-reversed 1× Vulkan pairs over 20.74 matched guest seconds, CPU cost went from 1,443 to 1,607 ms per guest second and from 1,347 to 1,436 in the reversed pair. One trial recorded nine samples below 95% game speed, and the other three runs recorded zero. All four completed normally. The profile located a frequently executed branch, while removing it increased CPU cost in both pairs. The regular loop remains the baseline.
 
 A second trial kept the original loop structure, moved the exit checks ahead of the address lookup, removed a redundant program-counter write for fixed modules, and used 32-bit timebase arithmetic when the total fit. Over 17.03 matched guest seconds, CPU cost went from 1,405 to 1,448 ms per guest second in one pair and from 1,444 to 1,411 in reverse order. All four runs held 99.19–100.55% game speed and exited normally. Both loop trials stay private because neither produced a repeatable CPU saving.
+
+#### Caching native dispatch readiness by instruction address
+
+A private fixed-address module trial kept one byte per guest instruction word to record whether native code was ready. Verification set the bytes for an eligible chunk, and invalidation cleared them. Audit runs in Tower A and Ocelot compared every checked lookup with the existing chunk-state path and found no differences. The trial allocated 100,496 bytes for the tested module.
+
+Two opposite-order pairs per scene used 1× offscreen Vulkan with two logical processors on separate i5-11400 cores. In Ocelot, process CPU cost fell 0.75–3.33% and time on the game CPU thread fell 3.0–4.9%. In Tower A, process CPU cost rose 0.12–2.99%. The slower trial held 97.63% game speed while the two controls held 99.91–100.33%. All four pairs matched the full aligned DSP audio. The readiness table stays private because it regressed the more CPU-intensive Tower A checkpoint.
+
+#### Reusing cache state in native instruction fallback
+
+A second private trial retained the fallback JIT's block-cache pointer for the life of the CPU core and read the cache-batching settings during initialization. It kept the existing cache invalidation and cycle charges. With cache batching disabled at 1× offscreen Vulkan, process CPU use fell by 0.38% and 9.11% in Tower A and by 0.81% and 2.72% in Ocelot across the opposite-order pairs. On the game CPU thread alone, one run per scene used more CPU while the other used less. With cache batching enabled in Tower A, the trial used 0.78–1.48% more process CPU. The twelve runs held 99.16–100.83% game speed and each pair matched its full aligned DSP recording. These tests used two logical processors on distinct physical cores.
+
+Two more Tower A pairs used the Null renderer and one logical processor. Over 13.93 matched guest seconds, the trial used 0.38–0.84% more process CPU. Game speed held at 99.41–100.35% across all four runs, and both pairs matched their full aligned DSP recording. All sixteen runs shut down normally with native dispatch and zero interpreter fallback steps. The trial stays private because the isolated CPU measurements showed no saving. Physical older hardware remains unverified.
+
+#### JIT entry for experimental boot profiles
+
+Two 1× offscreen Vulkan pairs per scene compared the staged Windows runner with and without a private profile for vector math and a byte-copy routine. The existing runner still single-stepped an instruction when native code entered a requested range. The profile runs recorded 23.44 million interpreter fallback steps in Tower A and 22.60 million in Ocelot over each full session, including startup. Both default pairs recorded zero. This made the experiment a mixture of JIT execution and interpreter fallback.
+
+The private runner sends entries into boot-profile ranges directly to the existing fallback JIT. It retains the original behavior for the default boot profile and explicit fallback-range overrides. The benchmark now reports interpreter fallback steps separately from instruction fallback calls so the two can be distinguished in later comparisons.
+
+With the same private profile and the rebuilt runner, two opposite-order 1× offscreen Vulkan pairs per scene used fresh profiles and separate CPU and video threads. All eight replays held 99.39–100.77% of the original guest clock, retained native dispatch, recorded zero interpreter fallback steps, and shut down normally.
+
+| Scene | Common guest time | Default CPU ms per guest second | Profile CPU ms per guest second | Reduction in each pair |
+| --- | ---: | ---: | ---: | ---: |
+| Tower A | 17.92 s | 1,368–1,371 | 1,297–1,326 | 3.3–5.2% |
+| Ocelot | 17.85 s | 937–951 | 829–833 | 11.1–12.8% |
+
+Tower A DSP output matched within the two default runs and within the two profile runs after alignment. Across the modes, it matched for only about 2.1 contiguous seconds in each pair. Ocelot matched at least 11.86 contiguous seconds and about 99.95% of the aligned bytes. These comparisons cover the local i5-11400 and RTX 3060 Ti. The combined routing profile stays private while the audio differences are isolated.
+
+A separate Tower A trial sent just the three-instruction bodies of four data-cache loops to the JIT. Across 17.93 matched guest seconds, CPU cost fell from 1,362 to 1,345 ms per guest second in the first pair and from 1,379 to 1,374 in reverse order. Each pair matched at least 21.64 aligned seconds of DSP output sample for sample. All four runs held 99.58–99.66% game speed, recorded native dispatch and zero interpreter fallback steps, and shut down normally. The reduced number of instruction fallback calls saved at most 1.3% process CPU in this scene.
+
+A vector-only profile, with the byte-copy range removed, matched at least 17.58 aligned seconds of Tower A DSP output in both pairs. Over 13.90 matched guest seconds, CPU cost rose from 1,381 to 1,388 ms per guest second in the first pair and fell from 1,355 to 1,335 in reverse order. Both candidate runs held 100.24–100.36% game speed with zero interpreter fallback steps and shut down normally. The repeatable CPU gains and audio difference in the combined profile did not recur in this Tower A sample.
+
+The same vector-only profile reduced Ocelot CPU cost from 977 to 884 ms per guest second in the first pair and from 984 to 917 in reverse order. All four runs held 100.12–100.36% game speed and exited with native dispatch and zero interpreter fallback steps. The reverse pair matched the full 17.74-second aligned DSP overlap. The first pair matched 9.88 contiguous seconds and about 99.98% of the aligned bytes. That small difference also appeared when comparing the two profile runs.
+
+A 12-second Tower A pass with the staged runner sampled one site per 4,096 native dispatches. About 74% of samples landed at the first instruction after a data-cache invalidate, within a loop missed by the earlier four-loop trial. The pass sustained 98.32% game speed with zero interpreter fallback steps and exited normally.
+
+Routing just that three-instruction loop to the JIT reduced Tower A process CPU cost from 1,423 to 1,037 ms per guest second in the first pair and from 1,381 to 1,017 in reverse order. The 26.3–27.1% reductions cover 17.92 matched guest seconds at 1× offscreen Vulkan. The candidate runs held 99.47–99.48% game speed and matched the full aligned DSP overlap in each pair, at least 21.67 seconds. Native dispatch stayed active throughout the trial. The two candidate sessions each logged about 5.5 million instruction fallback calls, compared with about 159 million in the controls, and all four logged zero interpreter fallback steps. The existing x64 JIT checks its own block-validity map when skipping a cache invalidation. Native code needs its own invalidation check before this loop is eligible for the release profile.
+
+#### Native batching of the Tower A cache-invalidation loop
+
+The private native trial verifies the loop's instructions and processes consecutive lines together within the current CPU timing slice. The native module and fallback JIT keep their existing invalidation checks. The batch stops before an address translation boundary or a line covered by native or cached JIT code, and preserves the cycle charges for the skipped loop iterations.
+
+In two opposite-order 1× offscreen Vulkan pairs over 17.90 matched guest seconds, CPU cost fell from 1,393 to 1,061 ms per guest second in the first pair and from 1,388 to 1,029 in reverse order. The candidate executed about 58 million native dispatches per session, compared with about 206 million in the controls, while retaining the count of guest instruction fallback calls. The candidates held 99.56–99.65% game speed with zero interpreter fallback steps and matched the full aligned DSP overlap in both pairs, at least 21.58 seconds.
+
+Two more opposite-order pairs used 1× offscreen Direct3D 11, a shared starting shader cache and a limit of two physical cores with four logical processors. Over 17.93 matched guest seconds, CPU cost fell from 1,458 to 1,216 ms per guest second in the first pair and from 1,401 to 1,054 in reverse order. The candidates held 99.38–100.76% game speed. All four draws advanced at 59.83 frames per guest second, all four runs exited normally with native dispatch and zero interpreter fallback steps, and each pair matched the full aligned DSP overlap of at least 21.58 seconds. These tests cover Tower A on the local i5-11400 and RTX 3060 Ti. Broader gameplay, windowed pacing and older hardware remain open.
+
+In Ocelot at 1× offscreen Vulkan, the same batch ran in both candidate sessions. CPU cost changed from 900 to 914 ms per guest second in the first pair and from 905 to 897 in reverse order over 11.83 matched guest seconds. Both candidates ran at 100.12% game speed, exited with native dispatch and zero interpreter fallback steps, and matched the full aligned DSP overlap of at least 15.60 seconds. A separate scalar model matched the batching limit in 50,000 cases spanning page and address wrap boundaries, native code bounds, JIT cache occupancy and cycle budgets.
+
+The source build exposes **CPU cache batching** as an opt-in RecompLauncher setting. The staged Play command booted Disc 2 and ran the Tower A checkpoint with the default configuration, with batching enabled, and after returning to Standard. The runner reported activation only during the enabled launch. All three advanced guest time and video and shut down with native dispatch and zero interpreter fallback steps.
+
+Two more opposite-order Tower A pairs used the staged runner at 1× in a Direct3D 11 window. Over 22.99 matched guest seconds, CPU cost fell from 1,524 to 1,185 ms per guest second in the first pair and from 1,481 to 1,165 in reverse order. All four held 99.98–100.20% game speed. Candidate render interval p95 was 16.73–16.80 ms versus 16.72–16.87 ms in the controls. Candidate maximum vertical blank intervals were 17.16–17.17 ms versus 19.60–22.33 ms. Both pairs matched the full aligned DSP overlap of at least 26.63 seconds. These are render and guest video timing measurements on the local i5-11400 and RTX 3060 Ti.
+
+#### Cache batching at Heliport and in the Raven fight
+
+The staged Windows runner compared standard and batched cache handling in opposite orders on a Heliport gameplay checkpoint and the active Vulcan Raven fight. All runs used 1× offscreen Vulkan with the same shader-cache seed and one logical processor on each of two physical i5-11400 cores. The runtime reported activation in all four batched runs. Across both scenes, all eight runs held 99.09–100.95% game speed and shut down with native dispatch and zero interpreter fallback steps.
+
+| Scene | Standard CPU ms per guest second, first and second order | Batched CPU ms per guest second, first and second order |
+| --- | ---: | ---: |
+| Heliport | 1,142 and 1,124 | 1,105 and 1,134 |
+| Vulcan Raven fight | 1,095 and 1,127 | 1,240 and 1,132 |
+
+Heliport matched the full aligned DSP overlap in both pairs, with at least 19.53 contiguous seconds. Raven audio matched for 4.47–4.60 contiguous seconds across all six pairings, including the two standard runs compared with each other. The later Raven audio varies between runs under the same setting, so this checkpoint does not establish audio parity for either option. The CPU result supports retaining cache batching as an opt-in setting. Physical older-hardware results remain open.
+
+A separate Raven dispatch sample covered startup and a 10-second replay under the same CPU limit. The current batchable invalidate loop accounted for 879 of approximately 8,869 native dispatch samples. An adjacent data-cache flush loop accounted for 791 more. The two loops use the same increment-and-branch shape, and the runtime currently batches the invalidate loop. The profile measures dispatch frequency, with about 98.3% sustained game speed during the replay. It gives the flush loop a specific follow-up without changing the default setting.
+
+Two further pairs used the staged source runtime and enabled the existing invalidate batching in every run. The trial also batched the adjacent flush loop after checking its exact instruction and branch sequence. Both trials reached that path. Native dispatches fell from about 47.7 million to 43.0–43.2 million per session, with every run holding 100.13–100.23% sustained game speed. Process CPU cost went from 1,097 to 1,107 ms per guest second in the first pair and from 1,118 to 1,105 ms in reverse order. One trial matched both controls across the full DSP overlap. The other matched about 12.5 contiguous seconds and then differed. The narrower flush-loop change stays private while CPU savings and audio parity remain unverified.
+
+#### OpenGL cache batching and GPU scheduling
+
+In two 1× windowed Tower A pairs, the unguarded OpenGL build used 13.3–16.2% less process CPU with batching and matched the aligned DSP audio sample for sample. Despite the CPU saving, batching reduced sustained game speed to 91.8–96.0% versus 99.7–99.8% in the controls. Both batched runs dipped to 57.4% and recorded 7–10 render intervals above 50 ms. Neither control recorded a render gap over 50 ms.
+
+Repeating the OpenGL comparison with `SyncGPU = True` in all four profiles kept the batched runs at 99.37–99.70% game speed. The controls held 99.79–99.87%. Batching cut process CPU use by 26.3–28.2% against those synchronized controls, and both pairs matched at least 23.65 seconds of aligned DSP. One batched run recorded a 53.25 ms render interval. The four-run measurement does not compare display scanout or establish performance on older graphics cards. The first pacing guard enabled batching only with synchronized GPU scheduling and kept the player's scheduling preference.
+
+The guarded Windows package repeated both run orders with default OpenGL scheduling. Batching stayed inactive in the two runs that requested it. All four held 100.25–100.46% sustained game speed. The windowed render interval peaked at 33.62 ms, and both pairs matched the full aligned DSP overlap of at least 18.48 seconds. All four advanced guest time and frames and shut down normally with native dispatch and zero interpreter fallback steps.
+
+Two shorter synchronized OpenGL pairs with the same package verified both settings and retained full-rate rendering. The enabled runs held 98.47–98.92% game speed, with no render interval over 35 ms. Their aligned DSP streams matched each other and the second Standard run for at least 10.58 seconds. The first Standard run differed from all three. All four exited normally with native dispatch and zero interpreter fallback steps.
+
+#### Smaller batches with ordinary OpenGL scheduling
+
+An eight-line limit includes the first cache operation and up to seven additional lines. It applies when the experimental setting is enabled with ordinary OpenGL scheduling. The existing checks on timing, native coverage, address translation and fallback JIT coverage still constrain the batch.
+
+At 4× in windowed Tower A, the limit reduced process CPU time by 12.5–14.7% over 15.87 matched guest seconds in two opposite-order pairs. At 1×, total CPU use improved in two pairs and rose in two. Windows thread timing in the second 1× comparison measured 6.9–18.0% less CPU time on the emulated CPU thread. Video-thread time varied enough to change the total result.
+
+All twelve runs started from the same warmed shader cache and used ordinary asynchronous scheduling with a two-logical-processor limit on separate i5-11400 cores. Game speed stayed between 99.02% and 100.95%, the longest render interval was 34.63 ms and each comparison matched at least 15.60 seconds of aligned DSP audio. All twelve shut down normally with native dispatch and zero interpreter fallback steps. The smaller batch remains experimental and still needs testing on older CPUs, GPUs and drivers.
+
+The Windows source build repeated both settings in the Disc 1 Ocelot encounter at 1× under the same CPU limit. All four replays held 99.17–100.83% game speed, and the longest render interval was 27.02 ms. CPU cost fell by 1.3% and 19.2% across the two orders over 13.91 matched guest seconds. Both pairs matched at least 17.32 seconds of aligned DSP audio. All four runs shut down normally with native dispatch and zero interpreter fallback steps. A patch-application check produced identical source files when adding both cache patches together and when starting with the earlier scheduling guard already applied.
+
+#### Command-processor write pointer
+
+A private build computed the next command-processor write pointer once per 32-byte gather and reused it for the linked CPU-interface register. The emulation thread owns the register writes, and state restores run with execution stopped. The Windows assembly removed the locked update of the write pointer and retained the atomic update that publishes the FIFO byte count to the video thread.
+
+With one logical processor on each of two i5-11400 cores and an RTX 3060 Ti, the offscreen 1× Vulkan Ocelot trial reduced process CPU cost by 4.0% in one order and increased it by 1.9% in reverse. At 4× offscreen Direct3D 11 in Tower A, CPU use fell by 6.3% in one pair and differed by less than 0.1% in reverse. All eight runs held 99.55–100.57% sustained game speed, recorded native dispatch with zero interpreter fallbacks and exited normally. Both Tower A pairs matched the full 24.65-second aligned DSP overlap. Both Ocelot candidate replays matched the same original run throughout their aligned audio overlaps, while the other original run differed briefly from all three. The candidate also passed 12 offscreen Vulkan Dock pause, restore and resume cycles.
+
+Two further Tower A pairs sampled the emulation and video threads over 20.92 matched guest seconds. The emulation thread used 1.1% and 3.8% fewer CPU cycles in the two orders. Its reported CPU time rose by 0.8% in one order and fell by 5.7% in reverse. Whole-process CPU time also moved in opposite directions. Both candidate runs held 100.52–100.68% game speed, their longest VBlank intervals were 38.29–41.76 ms, and both pairs matched the full 24.65-second aligned DSP overlap. The source build uses the single-write update. Verification of a whole-game speedup and older hardware remains open.
+
+#### Reduced FIFO writes in the original-cadence build
+
+The staged dev.84 runner replayed the same Tower A checkpoint at 4× in windowed OpenGL and Direct3D 11. Windows pinned the runner to two logical processors on distinct cores of the i5-11400. Separate CPU and video threads used ordinary asynchronous scheduling. Both orders used fresh profiles, the same shader-cache seed within a backend, and standard CPU cache handling and video polling.
+
+| Backend | Standard writes, CPU ms per guest second | Reduced writes, CPU ms per guest second | Longest render interval, standard and reduced |
+| --- | ---: | ---: | ---: |
+| OpenGL | 1,386 and 1,169 | 1,185 and 1,467 | 44.51 ms and 33.38 ms |
+| Direct3D 11 | 1,492 and 1,520 | 1,424 and 1,352 | 41.20 ms and 229.19 ms |
+
+Each backend shared 13.90 guest seconds across its four samples. The Direct3D 11 pairs used 4.6% and 11.1% less CPU with reduced writes. OpenGL improved in the first order and worsened in reverse. All eight runs held 98.94–101.07% sustained guest speed and matched their paired DSP audio for at least 17.48 aligned seconds. Each recorded native dispatch with zero interpreter fallbacks and shut down normally. One reduced-write Direct3D 11 run had a 229.43 ms vertical blank interval alongside the 229.19 ms render gap. The cause and behavior on older hardware remain open, so reduced writes remain opt-in.
+
+Four longer Direct3D 11 runs repeated the 4× windowed Tower A comparison with the same packaged runner and two-core limit. Over 23.97 matched guest seconds, reduced writes saved 6.5% and 7.8% process CPU in opposite run orders. All four held 99.70–100.12% game speed. The longest render and vertical blank intervals were 40.55 ms and 40.28 ms, respectively. Both pairs matched about 27.5 seconds of aligned DSP audio.
+
+Four more runs with a private diagnostic build captured `Present`, staging texture maps, FIFO flushes and Windows thread snapshots. The longest render and vertical blank intervals were 41.27 ms and 27.60 ms. The longest measured staging map was 13.23 ms, the longest `Present` was 10.04 ms and the longest FIFO flush was 8.21 ms. Summing calls of at least 1 ms within each gameplay window, staging maps took 881–939 ms with Standard and 92–104 ms with Reduced. FIFO flushes took 1.38–1.64 s with Standard and 4.32–4.41 s with Reduced. These are elapsed times from separate threads and can overlap. Both pairs matched about 27.5 seconds of aligned DSP audio. All eight repeat runs shut down normally with native dispatch and zero interpreter fallback steps. The original 229 ms gap still needs a trace from a run that reproduces it.
+
+Two more opposite-order pairs at 1× OpenGL kept FIFO writes at Standard and compared the 80 μs reduced polling option against Standard. Over 14.01 matched guest seconds, reduced polling saved 3.6% and 1.3% process CPU. All four held 100.00–101.43% sustained guest speed, recorded zero speed samples below 95%, and matched at least 17.42 aligned seconds of DSP audio in both pairs. The longest render intervals were 34.63 ms with Standard and 41.24 ms with reduced polling. These observations cover Tower A on the local i5-11400 and RTX 3060 Ti under the imposed two-processor limit.
+
+#### Opening and Escape Route replays
+
+With the guarded package, four Disc 1 power-on samples used fresh profiles at 1× offscreen Vulkan and reached the opening sequence without restoring a state. Both enabled launches activated batching. All four recorded 43.84 new frames per guest second over 15.72 matched seconds, held 99.08–100.64% game speed and exited with native dispatch and zero interpreter fallback steps. Both pairs matched at least 19.47 seconds of aligned DSP. Process CPU savings in this sample ranged from about 0.6% to 5.0%.
+
+Two more pairs used the Disc 2 Escape Route checkpoint at 1× offscreen Vulkan. Batching lowered process CPU cost by 5.1–8.3% over 15.92 matched guest seconds. All four held 99.29–100.63% game speed, advanced at least 59.94 new frames per guest second, avoided video pauses of two seconds or longer, and shut down with native dispatch and zero interpreter fallback steps. The two batched runs matched 19.79 seconds of aligned DSP sample for sample. Both Standard runs differed from each other and from the batched runs. The cause of that variation and the remaining route through the ending still need verification.
+
+#### Tower A on two logical processors
+
+Windows restricted the guarded, staged runner to one logical processor on each of two physical i5-11400 cores. These runs used offscreen rendering, separate CPU and video threads and the local RTX 3060 Ti. The two scale pairs kept cache batching enabled and started from the same Direct3D 11 shader cache. The 1× runs held 99.63–99.83% game speed. At 4×, one run held 99.73% and the other held 92.79%, with six samples below 95% late in the replay and a minimum of 18.5%. The aligned guest DSP output matched sample for sample for at least 19.27 seconds in each pair.
+
+Two further 4× Direct3D 11 pairs compared Standard and Batched cache handling. Batching lowered process CPU by 23.0–24.0% over 16.93 matched guest seconds. All four runs held 99.33–99.73% game speed with no samples below 95%. A separate 4× comparison at the same affinity with batching enabled used about 5% less process CPU on Vulkan than on Direct3D 11. The four runs held 99.44–99.82% game speed with no samples below 95%. Both comparisons matched at least 20.68 seconds of aligned DSP in every pair. The isolated 4× slowdown did not recur in these two comparisons. Actual older CPU and GPU performance still needs hardware verification.
+
+Four 25-second instrumented Direct3D 11 runs repeated the scale comparison. The trace measured readback staging texture maps taking at least 1 ms. Within the gameplay measurement windows, those calls accounted for 19–29 ms per 4× run and 0–5.5 ms per 1× run. All four sustained 99.92–100.65% game speed, and both pairs matched at least 28.58 aligned seconds of DSP audio. The trace measured normal runs and did not reproduce the intermittent slowdown, so the source of that slowdown remains open.
+
+Two 4× windowed Direct3D 11 pairs with the same CPU limit and cache batching enabled compared standard FIFO and polling behavior against both reduced options together. The two options reduced process CPU cost by 5.3–7.4% over 16.97 matched guest seconds. All four replays held 99.44–100.12% game speed, had no render intervals above 50 ms, and matched the full aligned DSP overlap of at least 20.46 seconds in both pairs. The comparison measures the two options together.
+
+With the same settings in Ocelot, both reduced options lowered process CPU cost by 1.8–9.6% over 16.90 matched guest seconds. All four runs held 99.43–100.70% game speed. The longest render interval was 23.26 ms in the two reduced runs and 63.58 ms in the controls. The first pair matched 20.49 seconds of aligned DSP output. In reverse order, the Standard run had a short difference from the other three runs, which also appeared when comparing the two Standard runs. Both reduced runs matched each other for 20.59 seconds. The launcher keeps the options independently selectable while broader gameplay and hardware coverage remain open.
+
+#### Direct3D 11 readbacks and CPU contention
+
+Five 32-second offscreen Tower A traces used the dev.135 code, two logical processors on distinct i5-11400 cores and the RTX 3060 Ti. The two 4× runs without added load held 99.91–100.17% game speed and had longest VBlank intervals of 30.48–40.52 ms. Direct3D 11 staging scopes of at least 0.75 ms accounted for 1.06–1.08 seconds per run. The corresponding 1× sample spent 29.50 ms in those scopes and recorded 83.80 and 79.15 ms VBlank gaps. The staging scopes overlapped those two gaps by zero and 0.75 ms. The emulation thread was ready to run in 19 of 32 and 16 of 27 snapshots taken during the respective gaps.
+
+Two further replays ran with a bounded burst of competing CPU work on each restricted processor. The longest VBlank intervals were 47.76 ms at 4× and 56.77 ms at 1×. In total, 21 of 22 gaps of at least 35 ms overlapped a burst. These traces place part of the pacing cost in host CPU scheduling at both scales. The earlier gaps above 100 ms and performance on physical GTX 1060 and 1070 systems remain open.
+
+#### CPU-saving settings under contention
+
+Eight 4× offscreen Direct3D 11 Tower A runs used the source-built Windows runner, a warm shader cache, two logical processors on distinct i5-11400 cores, and 16 bursts of competing CPU work per processor. The trials enabled cache batching and reduced video polling independently and together. Each setting was tested in both run orders. CPU time is normalized to the same 21.91 seconds of guest progress in all eight runs.
+
+| Settings | Process CPU time per guest second | Sustained game speed | 95th-percentile VBlank interval | Longest VBlank interval |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 1,268–1,334 ms | 99.90–100.35% | 17.50–19.94 ms | 43.71–45.10 ms |
+| Reduced polling | 1,186–1,280 ms | 99.82–100.35% | 17.80–19.60 ms | 45.38–46.28 ms |
+| Cache batching | 992–1,029 ms | 99.96–100.19% | 17.30–17.43 ms | 54.03–69.82 ms |
+| Both | 923–943 ms | 99.28–99.67% | 17.34–17.36 ms | 43.02–51.58 ms |
+
+Cache batching saved 21.8–22.8% process CPU by itself. Combining both settings saved 25.6–30.8%. All eight runs recorded normal shutdown, native dispatch, and zero interpreter fallback steps. Each single-setting pair matched at least 25.57 aligned seconds of DSP audio. One combined replay matched its control for 25.64 seconds. The other matched 99.51% of aligned bytes and 15.12 contiguous seconds. The existing settings remain experimental with the standard defaults.
+
+#### FIFO write cursor trial
+
+A private trial used the ordinary decoder's ownership of the FIFO write cursor to replace a locked atomic increment with a release store. MSVC generated an ordinary store in the revised path. In two opposite-order 4× Direct3D 11 Tower A pairs, process CPU cost rose from 1,309 to 1,310 ms per guest second and fell from 1,331 to 1,291 in the reverse pair. Video-thread cycle counts rose 0.5% and fell 6.9%. Both pairs matched at least 19.63 aligned seconds of DSP audio. The trial stays private while the CPU saving varies by run order.
+
+A separate copy probe checked a bounded MEM1 fast path for 32-byte FIFO reads. It took the direct path for 2,681,427 reads with ordinary scheduling and 2,660,491 with deterministic scheduling. All 1,305 sampled lookups matched the normal address lookup.
+
+#### Direct MEM1 copies for FIFO reads
+
+The private trial inlined the 32-byte FIFO copy when the full address range fell in MEM1 and used the normal memory lookup elsewhere. The Windows compiler emitted two unaligned 16-byte loads and stores for the direct path. Two opposite-order offscreen Direct3D 11 pairs replayed Tower A at 4×, using one logical processor on each of two physical i5-11400 cores and the same warm shader cache.
+
+Over 20.87 matched guest seconds, the direct path increased process CPU use by 2.71% and 7.16%. Video-thread cost rose from about 585 ms per guest second to 618–639 ms. The original path's longest VBlank gaps were 32.81 and 42.90 ms, and the direct path's were 39.30 and 92.40 ms. All four sustained 99.09–100.52% guest speed, recorded native dispatch with zero interpreter fallbacks, and shut down normally. Both pairs matched at least 24.68 seconds of aligned DSP audio. The runtime retains the normal FIFO memory lookup.
+
+The headless producer left by the Dock harness overlapped one of the two logical processors used in these comparisons. The CPU and pacing results include that load.
+
+#### FIFO watermark status lookup
+
+A ten-second instruction-pointer capture targeted the named Direct3D 11 video thread after loading Tower A and warming up at 4×. Of 626 samples, 386 were in `ntdll.dll` and 200 in the runner. The runner samples included 93 in the FIFO loop and its idle loop, 35 in command-processor status updates, and three across the guest-memory copy and address lookup routines. The sampled replay used two logical processors on separate i5-11400 cores with cache batching enabled and ordinary video polling. The capture includes wait time.
+
+A private build moved the reduced-watermark-stores setting lookup out of the command-processor status function and into the video loop. It still evaluates watermark transitions and interrupt conditions on each original call and retains the synchronized and deterministic paths. The compiled status function lost the settings initialization and its lookup of the FIFO manager on the normal path. Two opposite-order pairs at 4× offscreen Direct3D 11 used the same two-core limit, enabled cache batching and kept standard watermark stores and polling. Across 18.02 matched guest seconds, process CPU rose from 998 to 1,016 ms per guest second in the first pair and from 979 to 1,015 ms in reverse order. Video-thread cycle counts rose 4.8% and 5.8%. All four held 99.84–100.86% guest speed, recorded native dispatch with zero interpreter fallback and matched at least 21.71 seconds of aligned DSP audio per pair. The rewrite stays private.
+
+#### Scanning no-op padding in the graphics FIFO
+
+A private Windows build tried reading eight bytes at a time while scanning consecutive GX no-op commands. It kept the byte scan for the tail and preserved the decoder's command boundaries and cycle charges. The exact scan code matched the byte-by-byte reference in 263,680 compiled checks spanning all first-command positions in buffers up to 512 bytes. The checks placed each buffer against both ends of an accessible page, with protected pages on either side.
+
+An instrumented run through startup and the Tower A checkpoint counted 323,706 no-op runs, of which 92.9% had at least eight bytes after the first opcode. The equivalent Ocelot run counted 220,215 runs, of which 86.2% met that condition. These counts measure how frequently the proposed scan could skip a full word during each session.
+
+Two opposite-order Tower A pairs used 4× offscreen Direct3D 11, a shared warm shader cache, separate CPU and video threads, and one logical processor on each of two physical i5-11400 cores. Over 17.97 shared guest seconds, the trial lowered process CPU time by 3.1% in one order and raised it by 0.7% in reverse. Video-thread CPU time changed from 594 to 568 ms per guest second in the first pair and from 595 to 598 in reverse. The longest emulated video-field intervals were 22.29–29.69 ms in the trial and 22.74–24.28 ms in the controls. Both pairs matched the full aligned DSP overlap of at least 21.67 seconds.
+
+Two opposite-order 1× offscreen Vulkan pairs in Ocelot used the same CPU limit and a warm shader cache. Process CPU time rose by 2.2% and 4.1% over 17.87 shared guest seconds. Video-thread CPU time rose from 362 to 379 and from 357 to 385 ms per guest second. Both trial runs matched the same control throughout their aligned DSP overlaps, and the other control differed briefly from all three. Across both scenes, every run held 99.48–100.86% sustained game speed, recorded native dispatch with zero interpreter fallback steps, and exited normally. The scan stays private because it did not improve CPU use consistently.
+
+#### FIFO polling after passes without decoded commands
+
+A private asynchronous FIFO trial kept the existing 80 μs reduced-polling grace period when the decoder had made progress. The first idle iteration could otherwise request sleep through the existing event mechanism. Synchronized and deterministic FIFO kept their previous policy. The instrumented runner recorded about 1.84–1.93 million immediate sleep requests over each Tower A session. These counters measure requests and do not establish that every request entered a sleep.
+
+In two opposite-order 4× offscreen Direct3D 11 Tower A pairs, both profiles enabled the existing cache batching and reduced polling options. Windows restricted the process to one logical processor on each of two i5-11400 cores. Over 15.87 matched guest seconds, CPU time fell from 1,008 to 892 ms per guest second and from 1,017 to 900 in reverse order. Video-thread cycle counts fell 27.3–28.0%. The trials held 99.39–99.91% game speed and matched the full aligned DSP overlap in each pair, at least 19.63 seconds. The 95th-percentile VBlank interval stayed within 0.05 ms of the matching control. Maximum VBlank intervals increased from 20.11 to 36.91 ms and from 38.40 to 47.64 ms. The reverse-order trial also recorded a 54.97 ms render interval, compared with 41.80 ms in its control.
+
+Two opposite-order 1× Vulkan Ocelot pairs used the same CPU limit and settings. Process CPU fell 3.6–5.2%, and video-thread cycle counts fell 15.2–24.5%. The trials held 97.94–99.29% game speed. The slower trial recorded a 347.78 ms VBlank gap. Its control peaked at 27.36 ms. Both trial DSP recordings matched one of the two controls throughout their aligned overlaps. The other control differed briefly from all three. The immediate sleep policy stays private because its pacing regressed.
+
+A second variant gave passes without decoded commands a 20 μs grace period. In two opposite-order 4× Direct3D 11 Tower A pairs, this lowered process CPU by 4.7–6.0% and video-thread cycles by 12.1–13.3% over 15.92 matched guest seconds. The trials held 99.39–99.61% game speed. The longest trial render interval was 42.68 ms, compared with 42.12 ms across the controls. The trial maximum VBlank intervals were 41.67 and 24.18 ms, versus 36.91 and 31.49 ms for their controls. Both pairs matched at least 19.63 seconds of aligned DSP audio throughout their overlap. The tests used the local hardware with a two-core affinity limit.
+
+At 1× offscreen Vulkan in Ocelot, the 20 μs variant lowered CPU time 3.6% and 2.1% in the two run orders. Both pairs matched at least 19.41 seconds of aligned DSP audio. One trial recorded a 254.95 ms VBlank gap and one control recorded a 332.26 ms gap. The other two runs peaked below 19 ms. The frame interval logs and thread snapshots leave the causes of those stalls unresolved, and the runtime retains its existing reduced-polling policy.
+
+The immediate variant in Vulkan and the 20 μs variant in OpenGL each passed 12 Cargo Dock pause, restore and resume cycles. Both runs advanced 60 or more frames at original speed after every resume, recorded native dispatch with zero interpreter fallback steps and shut down normally.
+
+#### Locating long Ocelot video-field gaps
+
+Four 32-second 1× offscreen Vulkan traces compared the 20 μs and 80 μs polling variants in opposite orders. All four held 99.70–100.17% game speed. Both pairs matched their complete aligned DSP overlap, at least 35.36 seconds. The known in-game hold lasted about 492–494 ms between new renders in every run. The separate 145.32 and 235.68 ms VBlank gaps both occurred in the shorter-grace runs. FIFO drain waits overlapped 142.51 and 228.20 ms, and the observed framebuffer-copy commands took 141.89 and 225.55 ms. Nearly all of each copy command elapsed before the texture-cache copy returned. No measured Vulkan fence or submission wait covered either long interval.
+
+The emulation thread was waiting in 57 of 58 and 91 of 94 snapshots during those two gaps. The video thread was running in 51 of 58 and 81 of 94 snapshots. In contrast, during the 51.69 ms gap in the slower control, the emulation thread was ready to run in 12 of 15 snapshots and spent only 1.69 ms in the measured FIFO wait. The snapshots distinguish these cases and leave exact wait durations to the runtime timestamps. [Windows CPU thread states](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/cpu-analysis)
+
+Four follow-up traces timestamped both ends of the video request and broke down the framebuffer copy. Across 2,118–2,141 requests per run, the median queue delay was 0.021–0.043 ms. The median framebuffer lookup was 0.027–0.028 ms, with no lookup longer than 0.70 ms. One short-grace run had a 159.94 ms VBlank gap, including 147.00 ms setting up the framebuffer copy to guest memory. No measured shader compilation or staging readback accounted for that copy. In the same run, two other gaps of 343.92 and 227.51 ms overlapped 332.11 and 222.54 ms of asynchronous video event processing. An 80 μs control also spent 158.88 ms processing events during a 163.85 ms gap. These longer spans began after the request reached the video thread. All four replays completed with native dispatch and zero interpreter fallback steps. The paired audio was identical across 35.36 seconds in one order and through 25.93 contiguous seconds in the other.
+
+With per-frame file logging disabled, two replays still recorded VBlank gaps of 285.49 and 452.06 ms. The first spent 274.59 ms recycling a Vulkan command buffer during offscreen submission. The second spent 447.99 ms in the same recycle path during a copy to guest memory. Splitting the recycle path by API call then measured a 146.07 ms `vkResetCommandPool` call during a 157.26 ms field gap. The offscreen control grew to 492 descriptor pools in one frame slot because its end-of-frame submission did not advance Vulkan's frame resources. [Vulkan command pool recycling](https://docs.vulkan.org/samples/latest/samples/performance/command_buffer_usage/README.html)
+
+The Windows source build advances the Vulkan frame resources on each new offscreen frame, using the backend's existing fence-protected descriptor management. In two opposite-order private comparisons, both previous runs grew to 492–495 descriptor pools in a frame slot, while both updated runs used one pool per slot. Both pairs matched their full aligned DSP overlap, at least 35.46 seconds. The updated runs held 98.87–99.86% game speed, and the controls held 99.76–100.07%. A 395.37 ms command-pool reset still occurred in one updated run. Descriptor reuse corrects resource growth. The separate command-pool reset stalls remain open.
+
+The regular Windows build replayed the Disc 1 Ocelot and Disc 2 Tower A checkpoints using offscreen Vulkan. It ran at 98.25% and 100.33% sustained guest speed, respectively, with native dispatch, zero interpreter fallback steps and normal shutdown. Ocelot still recorded a 418.02 ms VBlank gap. The source audit reproduced the applied patch set from all 40 pinned checkouts.
+
+A separate private comparison used Vulkan's implicit per-command-buffer reset after fence completion. Both run orders used the new descriptor-pool rotation and kept one descriptor pool per frame slot. The new reset path peaked at 4.75–5.68 ms per `vkBeginCommandBuffer` call. The existing pool resets peaked at 3.99–4.98 ms. The largest VBlank gaps were 21.23–27.09 ms in the trials and 19.59–19.66 ms in the controls. The long stalls did not recur in any of the four runs. The reverse pair matched 35.84 seconds of aligned DSP output throughout its overlap. The first pair matched 25.90 contiguous seconds, and its control differed from the other control by about the same amount. The production runtime retains pool reset pending a comparison that reproduces the outlier. [Vulkan command buffer lifecycle](https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html)
+
+Two more order-reversed Ocelot pairs ran at 1× with the same two-core affinity and 16 scheduled bursts of competing CPU work per processor. Per-frame file logging was disabled. Guest speed held at 99.81–100.02%. Both controls logged 12 VBlank gaps longer than 50 ms and the per-buffer runs logged 12 and 14. All 50 long gaps overlapped the competing workload. The longest field gap outside the load was 27.27 ms. Whole-pool reset peaked at 32.72–36.88 ms, and the per-buffer begin calls peaked at 22.74–37.18 ms. Both methods saw fence waits of about 33 ms. Process CPU time fell from 633 to 607 ms per guest second in the first pair and rose from 589 to 597 ms in reverse order. Both pairs matched their full aligned DSP overlap, at least 35.65 seconds. This comparison reproduces long field gaps under CPU contention with both reset methods. It leaves the earlier 395 ms command-pool reset outlier unverified under matched load.
+
+Two opposite-order 4× Tower A pairs used the same test. The controls had 16 gaps over 50 ms each and the per-buffer runs had 12 and 17. Peak intervals were 127.13–141.14 ms in the controls and 129.87–151.29 ms in the trials. Of 61 long gaps, 60 overlapped the competing load. The exception was a 55.27 ms gap in a control. Process CPU time fell by 0.2% and 1.6% with per-buffer reset. Both pairs matched at least 35.59 seconds of aligned DSP audio. All eight loaded replays across the two scenes shut down normally with native dispatch and zero interpreter fallback steps. These offscreen replays support retaining the existing reset method. They do not establish performance on physical older hardware.
+
+#### Direct Vulkan submission under CPU contention
+
+Two order-reversed 1× Ocelot pairs compared the existing Vulkan submission worker with submitting directly from the video thread. All used whole-pool reset, the new descriptor-pool rotation, and 16 bursts of competing work on each of two logical processors. Trace thread IDs confirmed the queue submission moved to the video thread. With the worker off, process CPU time rose from 694 to 701 ms per guest second in one order and fell from 700 to 691 in the other. The direct runs peaked at 131.17–134.59 ms between VBlanks, compared with 132.17–138.71 ms in the controls. They recorded 13 and 16 gaps over 50 ms versus 15 and 17 in the controls. The worker waits measured at most 5.36 ms and were absent with direct submission. One pair matched the full 25.74-second aligned DSP overlap. The other direct run matched 25.71 seconds of an earlier control, including the 289 sample frames that differed from its paired control.
+
+Two more order-reversed pairs used 4× Tower A. The direct runs recorded 15–16 gaps over 50 ms versus 12 in each worker run. Peak intervals were 133.56 and 151.70 ms, versus 149.41 and 137.36 ms in their respective controls. One worker wait lasted 104.95 ms. A separate direct run took 93.93 ms to reset a command pool outside the scheduled CPU load. Process CPU time fell from 938 to 922 ms per guest second in the first pair and rose from 906 to 931 in reverse order. Both pairs matched their full aligned DSP overlap, at least 25.55 seconds. All eight replays on the local i5-11400 and RTX 3060 Ti held 98.68–100.12% guest speed, recorded native dispatch with zero interpreter fallback steps, and shut down normally. The runtime keeps threaded submission. The comparison covers offscreen rendering.
+
+#### Raising both emulation and video thread priorities
+
+Two opposite-order pairs per checkpoint used the same Windows source runner and default game settings. Windows limited it to one logical processor on each of two i5-11400 cores. Two normal-priority workers each ran 16 scheduled 150 ms CPU bursts during playback. The trial raised only the emulation and video threads one priority level. The sampler verified both priority changes, and the Vulkan submission worker kept its normal priority.
+
+| Checkpoint and backend | Normal priority, longest VBlank interval | Raised priority, longest VBlank interval | Raised priority, sustained game speed |
+| --- | ---: | ---: | ---: |
+| Tower A, 4× Direct3D 11 | 46.72–47.63 ms | 30.01–30.47 ms | 99.47–99.69% |
+| Ocelot, 1× Vulkan | 91.29–102.07 ms | 55.72–384.63 ms | 93.17–100.12% |
+
+Tower A used 1.3–5.6% less process CPU per guest second with raised priority. Ocelot used 6.1% more in one order and 0.5% less in the other. The slower raised-priority Vulkan run recorded 19 VBlank intervals above 50 ms, versus 12 in its control. The reverse pair recorded one interval above 50 ms with raised priority and 15 with normal priority. The workers ran for fixed wall-clock windows and received different amounts of CPU time across the comparisons. All eight replays completed with native dispatch, zero interpreter fallbacks and normal shutdown. Every pair matched its full aligned DSP overlap, at least 22.95 seconds. The runtime retains normal priority on both backends.
+
+#### Direct3D 11 occlusion query allocation
+
+The runtime now creates occlusion query objects as the ring needs them. A diagnostic Tower A boot counted 512 calls to create query objects in the previous runner and zero in the updated runner with the game's normal settings. The aligned DSP output matched for 11.57 seconds. With queries enabled for a diagnostic run, the updated runner completed 321,080 Begin/End pairs and kept polling pending results. A failed creation and failures in both query-read paths each stopped further queries after one error, continued rendering at original pace and shut down normally. The blocking read keeps retrying while Direct3D returns `S_FALSE`. [Direct3D 11 query return values](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata)
+
+The regular Windows build restored the Disc 1 Ocelot and Disc 2 Tower A checkpoints in separate Direct3D 11 runs. They held 99.09% and 99.48% of normal game speed, recorded native dispatch and zero interpreter fallback steps, and exited normally.
+
+#### Wider native cache batches
+
+A private trial scanned up to 256 lines of the fallback cache bitmap per batch while retaining the timing, address mapping and native coverage limits. A scalar scan matched the wider bitmap scan in 100,000 generated cases. With the same two-logical-processor limit in Tower A, the wider scan reduced CPU cost by 0.7–1.3% across two 4× windowed Direct3D 11 pairs. Two 1× offscreen Vulkan pairs saved 0.3% and 4.1%. Across all eight runs, game speed stayed between 99.54% and 100.91%, and every pair matched at least 20.46 seconds of aligned DSP audio. All recorded native dispatch with zero interpreter fallback steps. The source build keeps its one-word bitmap scan.
+
+#### Reusing address translation in a native cache batch
+
+A private trial reused the first cache line's physical address for the next line when both were in the same PowerPC block address translation (BAT) mapping. Crossing a mapping boundary or starting without a BAT translation still used the existing lookup. An address model matched the separate translation in 212,992 cases, including mapping and address-space boundaries.
+
+Two opposite-order pairs per backend used the dev.217 runtime as the baseline for 1× offscreen Tower A. All runs enabled cache batching, used separate CPU and video threads and warm shaders, and limited the runner to two logical processors on distinct Core i5-11400 cores. The GPU was an RTX 3060 Ti. In Vulkan, the trial raised CPU use per guest second by 0.6–0.9%. Direct3D 11 rose by 1.5–5.9%. One Direct3D 11 trial sustained 96.49% game speed and recorded a 260.48 ms vertical blank interval. The other seven runs held 99.30–100.85% game speed.
+
+All eight runs completed with native dispatch, zero interpreter fallback steps and normal shutdown. The four pairs matched the full aligned DSP overlap, with at least 18.95 contiguous seconds per pair. The existing translation stays in the source build.
 
 #### Packaged Tower A threading at 1×
 
@@ -2710,6 +5186,18 @@ In the windowed Ocelot fight at 1× Vulkan, two opposite-order pairs used the sa
 A JIT-only Vulkan replay of the same checkpoint at 1× recorded one 494 ms render interval while vertical blank intervals stayed below 18 ms. It held 100.26% guest speed, recorded no speed samples below 95%, and exited normally. Its DSP waveform differed for most of the replay. The render gap also occurs without native dispatch or reduced polling. Its source remains unverified.
 
 A native Direct3D 11 replay of the checkpoint reproduced a 482.68 ms render interval at 100.34% game speed and matched 27.59 seconds of aligned DSP audio with the native Vulkan control. A second Vulkan run allowed duplicate framebuffer presentations. It recorded 60.06 presentation callbacks per second while drawing 58.90 new frames per second. The 483.54 ms new-frame gap remained, and all 28 extra calls occurred around the gap. One sampled span advanced 12 presentation callbacks over 0.20 guest seconds with no new image. Both runs exited normally with native dispatch and zero interpreter fallbacks. The runtime continued submitting the previous image during the gap. The source of the repeated framebuffer content remains unverified.
+
+A buffered trace then sampled framebuffer copy commands and the display interface's image selection on 35-second offscreen replays at 1×. The native Vulkan and Direct3D 11 replays began the hold at guest second 431.124. They reused the same nonblank framebuffer for 28 and 29 consecutive video fields, respectively. The Vulkan JIT-only replay did the same for 30 fields beginning at guest second 431.224. Direct3D 11 went 478 ms between framebuffer copy commands, and Vulkan JIT went 482 ms. The game supplied no new framebuffer during most of those holds. All three replays held 99.74–100.26% sustained game speed. The native Vulkan run also recorded a 236 ms host interval between consecutive video fields during the hold. That extra wall-clock hitch did not recur in the other two runs and still needs separate attribution.
+
+Five further offscreen native Vulkan runs recorded calls of at least 0.75 ms in draw flushes, framebuffer copies and fetches, FIFO synchronization, and Vulkan pipeline creation and submission. The repeated-frame hold remained, and the transition from the last duplicate to the next new image took 16.04–23.07 ms. The 236 ms hitch did not recur. The largest intervals between consecutive video fields elsewhere in the five runs were 58.38–89.99 ms. The longest overlapped a 4.12 ms XFB copy, including 3.76 ms waiting on the Vulkan submission worker. The trace did not account for most of that interval.
+
+On two physical cores of the i5-11400 and the RTX 3060 Ti, seeding two isolated profiles from an earlier run of the same fight cut time to the first frame from 5.51–6.45 to 4.51–4.76 seconds. The cache from a different scene had four Vulkan pipeline creations of at least 0.75 ms on the video thread during each measured fight, totaling 13.48–22.64 ms per run. The same-fight cache had none above that threshold. The largest video-field intervals still spanned 75.22–79.63 ms with the same-fight cache, versus 58.38–58.48 ms with the other cache. All five replays held 99.41–99.80% sustained game speed and exited normally with native dispatch and zero interpreter fallback steps. One same-fight cache replay matched the full 38.75-second aligned DSP overlap with its comparison run. The other matched 28.78 contiguous seconds and differed briefly. Shader cache reuse improved startup in these runs, while the longest gameplay stalls still need host scheduling and CPU-thread attribution.
+
+The follow-up recorded when the emulation thread queued each video field, when the video thread took it, and when framebuffer lookup completed. Windows thread-state samples arrived about every 2.54 ms. With one logical processor on each of two physical cores, the normal-priority replays' largest video-thread gaps were 87.74 and 104.67 ms. The emulation thread took 85.49 and 104.67 ms between requests and was Ready in 27 of 29 and 36 of 41 snapshots around those gaps. Once queued, the late requests reached the video thread within 0.96 ms. Most of the delay occurred before the video thread received the field, while the emulation thread was often runnable. The snapshots leave the exact scheduling delay unmeasured. [Windows CPU scheduling states](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/cpu-analysis)
+
+In the two order-reversed comparisons, raising only the emulation thread to above-normal priority yielded worst video-thread gaps of 31.68 and 112.41 ms. In the second run, the emulation thread was Ready in 39 of 45 snapshots around the worst gap. Across both normal and raised replays, maximum emulated VBlank intervals were 51.66 and 95.05 ms at normal priority and 30.56 and 114.04 ms at raised priority. The separate four-core run peaked at 30.98 ms between emulated VBlanks. All five held 99.79–100.31% sustained game speed and shut down normally with native dispatch and zero interpreter fallbacks. Both priority pairs matched 28.90 contiguous seconds of DSP audio and differed briefly. Thread priority showed no repeatable pacing gain under this local CPU limit.
+
+Offscreen runs now process the performance samples on the video thread, where windowed runs already processed them for the overlay. This enables the existing timing logs and the benchmark's new VBlank limit without a visible window. An offscreen Vulkan fight replay held 100.06% game speed and logged a 482.46 ms render gap and a 39.56 ms maximum VBlank interval. It passed a 180 ms VBlank limit. A second run correctly exited with a failing benchmark result when a 1 ms test limit was set and its longest measured VBlank interval was 20.39 ms. Direct3D 11 also wrote both logs in an eight-second offscreen replay, which held 99.10% game speed and recorded one VBlank interval of 135.77 ms. Windows OpenGL requires a window in this build. Both runners exited before native execution with that backend offscreen.
 
 With both profiles using reduced polling, the staged Windows runner's 125 μs grace period was compared with a 50 μs build compiled against the same FIFO header and linked to the same runtime libraries. In two opposite-order windowed Ocelot pairs, the shorter wait reduced process CPU cost from 930 to 873 ms per guest second and from 925 to 867 in reverse order. Video-thread CPU cost fell from 306–314 to 276–278 ms per guest second over 22.96 matched guest seconds. All four replays held 99.54–100.48% game speed and exited normally with native dispatch and zero interpreter fallbacks. The first pair matched 16.82 contiguous seconds of DSP audio, and the first 125 μs control had the same difference against the other 125 μs control. The reverse pair matched the full 26.67-second aligned overlap.
 
@@ -2745,6 +5233,398 @@ A second private build kept the startup wait and compared D3D compiler optimizat
 
 A buffered trace on a fresh level-3 launch recorded 108 successful shader compilations before the first advancing frame. Translation to HLSL totaled 4.24 seconds across worker threads. Calls to the Direct3D compiler totaled 242.99 seconds across those threads, including 231.20 seconds for 72 pixel shaders. These per-call elapsed times overlap. At least one compiler call was active for 26.83 wall-clock seconds of the 27.52 seconds from the first recorded call to the first advancing frame. The longest individual compiler call lasted 8.19 seconds. The launch reached its first frame in 32.00 seconds, recorded native dispatch and shut down normally. This trace identifies pixel shader compilation as the largest measured cold-start cost on this configuration.
 
+Two opposite-order pairs limited an up-to-date Windows runner to one logical processor on each of two physical cores. Each used a fresh shader cache and restored Tower A at 1× offscreen Direct3D 11. With automatic shader precompiler threads, the first advancing frame arrived at 48.16 and 47.16 seconds. With exactly two workers, it arrived at 48.42 and 47.92 seconds in the corresponding pairs. All four held 97.36–101.38% sustained game speed and matched their paired DSP audio for at least 15.09 contiguous seconds, with normal native shutdown and zero interpreter fallback steps. Capping the workers to the imposed CPU limit showed no startup gain. These are local, CPU-constrained runs on the i5-11400.
+
+Two more opposite-order pairs changed only the order of pixel ubershader work. The trial prioritized shaders with more texture coordinate generators. At 1× offscreen on the same two-core limit, the first advancing frame took 39.14 and 47.45 seconds, compared with 38.88 and 45.91 in the respective controls. All 54 cached pixel ubershaders matched their paired controls byte for byte. The trials and controls held 99.62–101.78% sustained game speed, matched at least 13.68 aligned seconds of DSP audio per pair, and shut down normally with native dispatch and zero interpreter fallbacks. The runtime keeps its existing compile order.
+
+#### Generating generic Direct3D shaders before packaging
+
+A private helper initialized the pinned Direct3D 11 renderer in an empty profile without opening a game. It generated three generic Shader Model 5.0 caches. The cache headers and all 81 keyed shader binaries matched the corresponding files from a cold dev.231 Tower A run byte for byte. The renderer-only set contained 54 pixel, nine vertex and 18 geometry shaders. The private trials copied just these files into each new profile's shader cache directory. The game-specific shader and pipeline caches started empty.
+
+The exact dev.231 runner replayed Tower A at 1× offscreen with one logical processor on each of two i5-11400 cores and the same RTX 3060 Ti. Across two empty-cache controls and two generic-cache trials, time to the first advancing frame dropped from 36.88–42.12 to 4.76–4.77 seconds. The seeded runs held 99.30–100.83% game speed and drew 59.45–60.37 frames per second. They matched at least 17.68 aligned seconds of DSP audio against the original cold run. The earlier test copied the files one directory above the renderer's cache path. Those runs did not load the seed and are excluded from the comparison.
+
+The same three caches reached the Disc 1 Ocelot introduction in 4.52 seconds and sustained 100.12% game speed. All three seeded runs recorded native dispatch and zero interpreter fallbacks and exited normally. These measurements cover one Direct3D feature level and shader configuration.
+
+The Windows package builder can now generate the generic caches with `--seed-d3d-shaders`. The loader seeds a missing file only when its normal shader-model and renderer-configuration cache name matches a packaged file. The staged dev.233 runner picked up all three files automatically in an empty profile and reached the first advancing Tower A frame in 4.53 seconds. It sustained 99.16% game speed and matched 15.66 aligned seconds of DSP audio against the cold dev.231 reference. The same runner with deliberately mismatched seed filenames compiled the required shaders normally, reached the first frame in 36.91 seconds and held 99.85% game speed. A second Direct3D 11 launch preserved all three existing generic caches byte for byte. An OpenGL launch used its ordinary cache. All four launches shut down normally with native dispatch and zero interpreter fallback steps.
+
+#### Direct3D shader startup failure handling
+
+The renderer now handles a failed Direct3D compile with no diagnostic buffer and a successful return with no bytecode. It uses bounded diagnostic text for the error dialog and local shader log, with unique log names for parallel compiler failures. [Direct3D compiler outputs](https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile)
+
+An injected failure with no diagnostics previously caused an access violation in the compiler dialog path. With the diagnostic access fixed, the boot aborted cleanly and initially returned success. The runtime now reports a boot failure when the core exits during initialization. Both injected conditions returned runner exit code 1 and saved a shader diagnostic with zero native dispatches. The packaged Play entry point surfaced the failed launch as code 25 and recorded the runner's message in its local log. A separate cold Direct3D 11 launch cancelled before native execution exited with code 0. The production build also booted Disc 1 offscreen with Vulkan and OpenGL and replayed Disc 2 Tower A on Direct3D 11. All three recorded native dispatch with zero interpreter fallback steps and shut down normally.
+
+#### GPU texture decoding in the Ocelot encounter
+
+The same Windows runner replayed the Disc 1 Ocelot checkpoint at 1× in two opposite-order pairs per backend. Windows limited the runner to one logical processor on each of two i5-11400 cores. The Vulkan and Direct3D 11 replays used the same RTX 3060 Ti, original guest timing and a common starting shader cache within each backend. Each GPU trial recorded 166 successful decodes covering 4,480,736 source bytes during the full session. The controls used CPU decoding.
+
+| Backend | Process CPU change with GPU decoding, by run order | Longest render gap, CPU and GPU decoding |
+| --- | ---: | ---: |
+| Vulkan | +2.00% and +0.50% | 37.05 ms and 36.64 ms |
+| Direct3D 11 | −1.15% and +7.28% | 47.10 ms and 70.67 ms |
+
+Each backend shared about 15.9 guest seconds across its four samples. All eight runs sustained 99.29–99.70% guest speed, recorded no speed samples below 95%, and shut down normally with native dispatch and zero interpreter fallback steps. Both Direct3D 11 pairs matched their full aligned DSP overlap. Both Vulkan pairs differed on the same 289 audio frames within a roughly 15 ms interval. The Vulkan runs matched within each decoder configuration. The cause of the brief DSP difference remains open. CPU decoding remains the default given the CPU measurements, the Direct3D pacing regression in one run and the Vulkan audio difference. These tests exercise this checkpoint on a CPU-constrained modern PC. Physical older adapters remain unverified.
+
+#### Direct3D 11 feature level 10.0
+
+A private Windows build requested only feature level 10.0 when creating the Direct3D 11 device. The runner confirmed the negotiated level. With fresh shader caches, 1× offscreen runs reached the Disc 1 opening and replayed Disc 2 Tower A. Both held about 102% sustained game speed over their eight-second samples and shut down with native dispatch and zero interpreter fallback steps. The first advancing frames appeared after 24.06 and 21.86 seconds respectively.
+
+At 4×, the same runner restored the Heliport and opened the Codec with scripted input. The level-10.0 and level-11.0 devices produced byte-identical screenshots of the dark green backdrop. Both runs shut down normally with native dispatch and zero interpreter fallback steps. These checks used the RTX 3060 Ti with its current Windows driver and exercise the lower feature-level device and shader path. Physical older adapters and their drivers remain unverified.
+
+#### Sharing specialized pixel shaders across unused TEV selectors
+
+Specialized pixel shader keys now record a color or alpha constant selector only when that channel uses a Konst input. Existing shader and pipeline cache entries use the same rule when loaded. The renderer retains existing cache files. A native check covered 139,264 combiner argument combinations and verified both selector values and all other key bits.
+
+Two opposite-order 1× Direct3D 11 Ocelot pairs started with the same legacy pipeline UID list and an empty shader binary cache. The renderer generated 33 specialized pixel shader entries instead of 37 in both orders. That file fell from 203,432 to 169,308 bytes. Across all 33 canonical keys, the executable DXBC instructions and shader input and output signatures matched. The first frame arrived in 33.86–34.14 seconds versus 34.09 seconds in both controls. This reduced shader compilation work and cache size, with startup times within 0.23 seconds of the controls.
+
+A Direct3D 11 pair with the older binary cache seeded reached the first frame in 4.28 seconds in both runs. A Vulkan pair with its older binary cache reached the first frame in 4.01–4.02 seconds. The specialized pixel shader files remained byte-identical through both cache reuse tests. All eight replays reached the checkpoint near original game speed and shut down normally with native dispatch and zero interpreter fallback steps. Two pairs matched their full aligned DSP recordings. The other two reproduced the known Ocelot variants, with each recording matching an earlier control across its full overlap.
+
+The regular Windows build passed the pinned source audit and restored Disc 2 Tower A on Direct3D 11 and OpenGL at 98.84% and 101.23% game speed. From a shared Disc 1 Codec save, the Direct3D 11 screenshot matched the baseline byte for byte. The two matched Vulkan comparisons differed at 272 and 338 pixels by one 8-bit channel level at most. The two baseline Vulkan captures differed at 1,279 pixels by at most the same amount. The captures use original-cadence rendering on the local RTX 3060 Ti.
+
+#### Direct3D 11 shader cache across feature levels
+
+A Windows diagnostic build forced the Direct3D 11 device to negotiate feature level 10.1 or 10.0 on the same adapter. The original 1× offscreen Tower A run saved 111 Shader Model 4.1 binaries in five files. A subsequent 10.0 run seeded with those files regenerated 111 Shader Model 4.0 binaries and appended them to the same five files. The existing renderer settings produced identical cache names at the two feature levels.
+
+The updated build keys Direct3D 11 shader binaries by shader model for feature levels 10.0 and 10.1. Existing Shader Model 5 cache names retain their format. Profiles with untagged Shader Model 4 files compile the correctly tagged variant on first use.
+
+The updated runner started with the older mixed files, ran at feature level 10.1, switched to 10.0, and then repeated both with their caches populated. Parsing the Direct3D binaries confirmed that all five tagged files per shader model contained only the matching bytecode. Both tagged sets remained byte-identical across the warm repeats, and the legacy mixed files stayed byte-identical throughout. The first runs took 23.91–24.00 seconds to advance their first frame. The warm 10.0 and 10.1 launches took 4.52 and 4.50 seconds. An 11.0 control reused the untagged Shader Model 5 cache and took 4.52 seconds. All five runs advanced the checkpoint and exited normally with native dispatch and zero interpreter fallback steps. The standard source build also advanced the Disc 1 opening offscreen with Direct3D 11 in 4.55 seconds with a seeded cache. It used native dispatch and exited normally. The tests exercised negotiated feature levels on the RTX 3060 Ti. Older devices and drivers still need direct verification.
+
+#### Direct3D 11 default adapter recovery
+
+A Windows diagnostic build requested an unavailable DXGI adapter during device creation and both startup capability checks. The old runner passed a null adapter with an incompatible driver type. The multisampling and logic-op probes and the game device all returned `E_INVALIDARG`, and the game never booted. The updated build uses the Windows default hardware adapter when the explicit adapter cannot be found. Adapter enumeration also stops on a failed query. [Direct3D 11 device creation contract](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-d3d11createdevice)
+
+The capability probes and device creation succeeded with both the unavailable index and a valid explicit adapter on the RTX 3060 Ti. The first advancing frames appeared after 4.56 and 4.51 seconds with a warm cache. A separate fallback run requested the Direct3D debug layer. Windows reported that the SDK debug layer was unavailable, and the runner retried successfully with the regular driver. All three fixed runs advanced the Disc 2 Tower A checkpoint and shut down normally with native dispatch and zero interpreter fallback steps. The regular Windows source build advanced the Disc 1 opening offscreen and passed the same shutdown checks.
+
+#### Vulkan startup with older device API versions
+
+A private Windows runner capped the device's reported version at Vulkan 1.0 or 1.1 while the current loader created a 1.2 instance. For 1.0 it also cleared the newer memory entry points. The diagnostic rejected the old runner's Vulkan 1.2 allocator request against the simulated 1.1 device before allocation. Vulkan Memory Allocator requires a version supported by both the active instance and the physical device. [Allocator version contract](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/struct_vma_allocator_create_info.html)
+
+The fixed runtime caps device queries and memory allocation to the supported version. The Vulkan 1.0 path uses core memory allocation without the optional memory-budget query. Two Vulkan 1.0 runs and one Vulkan 1.1 run restored the same 1× offscreen Tower A checkpoint, rendered 59.01–61.18 frames/s at 98.45–102.35% of the original guest tick rate, and exited normally with native dispatch and zero interpreter fallback steps. The Vulkan 1.0 run seeded with a newer shader cache reached its first advancing frame in 5.08 seconds. The warm Vulkan 1.0 and 1.1 runs took 4.02 and 4.27 seconds. Requesting a real Vulkan 1.0 instance on the 1.4-capable adapter also reached the Disc 1 opening with the 1.0 allocator. The standard source build advanced Tower A at 61.01 FPS with a median guest speed of 100% and exited normally.
+
+Before adding a cache variant, both diagnostic device versions wrote different SPIR-V versions into identically named files. The fixed Vulkan 1.0 path wrote 95 SPIR-V 1.0 shaders to five tagged files and kept the five seeded SPIR-V 1.3 shader files byte-identical. The tagged shader files remained byte-identical after a warm Vulkan 1.0 replay and a switch to Vulkan 1.1. These checks model the older API paths on the local RTX 3060 Ti. Startup and performance on actual GTX 1060 and 1070 systems and older drivers remain open.
+
+#### Recovering Vulkan presentation after a failed swapchain replacement
+
+A Windows diagnostic returned `VK_ERROR_OUT_OF_DATE_KHR` during image acquisition and rejected the next swapchain creation. With the exclusive-fullscreen options present, the old runner passed the same retired swapchain into its fallback attempt and stopped advancing presentation. Vulkan retires an old swapchain on a replacement attempt even when creation fails. [Vulkan swapchain lifetime](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainCreateInfoKHR.html)
+
+The updated runner releases the retired handle before retrying. It clears incomplete backbuffers and resumes acquisition once a replacement is ready. With the rejection injected in the exclusive path, it immediately created a regular swapchain. With the rejection injected in the regular path, it created a replacement on the next frame. Both windowed Tower A replays reached the checkpoint and drew about 60.9 frames/s during sampling, with a 100% median game speed and clean native shutdown.
+
+The standard source build passed the seven startup and window-mode checks. A separate live replay advanced at least 25 presentations with each of the 900 × 617 windowed, 2560 × 1440 fullscreen and restored windowed swapchains. Both diagnostics and live checks ran on the RTX 3060 Ti. The original fullscreen report on the player's configuration remains open.
+
+#### Vulkan presentation semaphores across swapchain sizes
+
+A Windows diagnostic requested more swapchain images during fullscreen and windowed transitions. The driver grew the swapchain from three images to four. The old runner retained three presentation semaphores. A second diagnostic grew the swapchain to six real driver images and temporarily held the first three. A bounds check stopped the old runner when the driver returned image index 3, before the runner indexed its three-entry table.
+
+The updated runner creates a presentation semaphore for each image in the replacement swapchain. It drains the submission worker and presentation queue before freeing the previous table. Both six-image diagnostic runs presented image index 3 and advanced through fullscreen and back to windowed mode, including with early resource submission enabled. An injected allocation failure after two entries freed both, rebuilt the table and resumed presentation. The standard source build also presented at all three stages of the windowed → 2560 × 1440 fullscreen → windowed transition. A separate offscreen Tower A replay rendered 59.03 FPS at 100% median guest speed and exited cleanly with native dispatch. These tests ran on the local RTX 3060 Ti. [Vulkan presentation semaphore guidance](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html)
+
+#### Recovering a lost Vulkan window surface
+
+The Windows runtime now rebuilds a lost Vulkan surface using the same native window handle and resumes presentation once a new swapchain is available. It releases the previous swapchain and its presentation resources before destroying the surface. A temporary failure to create the new surface leaves the game able to retry on the next frame. [Vulkan surface lifetime](https://docs.vulkan.org/spec/latest/chapters/VK_KHR_surface/wsi.html)
+
+A native Windows diagnostic injected surface loss during image acquisition, queue presentation and a surface-capabilities query on the local RTX 3060 Ti. It rejected the first two attempts to create a replacement after the acquisition error. A second replay also injected presentation loss while a resize notification was pending. Each lost surface was destroyed after its last swapchain. Presentation resumed with the 1536 × 871 client extent through all replacements, and the driver accepted at least 200 presents per replay. The tests used a hidden window and the Disc 2 pursuit checkpoint at 1×. The standard source build replayed the same checkpoint with the same extent. All runs held original guest speed, reported zero interpreter fallback steps and shut down normally. The first diagnostic and the standard run matched 3.97 contiguous aligned seconds of DSP audio, with differences elsewhere. The reported player fullscreen setup remains unverified.
+
+#### Recovering Direct3D 11 backbuffers after resize
+
+When Direct3D 11 loses the backbuffer during a resize, the renderer now skips drawing and presenting until it can rebuild the backbuffer from the existing swapchain. It releases the previous backbuffer bindings before resizing and only updates the presentation size after the replacement is ready.
+
+A Windows diagnostic sent resize notifications to the test window and injected an out-of-memory result from DXGI's `GetBuffer` call. The control terminated with an access violation after the first failure. The corrected build recovered after two consecutive failures at present 30 and one at present 110, then logged its 200th successful DXGI present. The fault-injected run advanced at 63.99% sustained game speed. The uninstrumented source build ran the Disc 2 opening at 99.69% sustained game speed with a median of 59.22 rendered frames per second. Both corrected runs used the original guest clock setting, recorded native dispatch with zero interpreter fallback steps and exited normally. These tests used the RTX 3060 Ti and 1× internal resolution. Device removal and the reported older hardware remain unverified.
+
+After one injected `ResizeBuffers` failure, the control still used a 1536×871 backbuffer in a 1632×935 client at present 200. The updated Direct3D 11 renderer retries after 100 ms and can keep drawing using the available buffer. It recovered after two failures and matched the client at present 200. The control, patched diagnostic and uninstrumented build all rendered frames and exited normally with native dispatch and zero interpreter fallback. Sustained pacing and physical older GPUs remain unverified.
+
+#### Windows game-clock waits
+
+Instruction-pointer samples from offscreen Vulkan runs found the precision timer on the game CPU thread in Tower A and Ocelot. The existing Windows timer woke early and kept the thread active for up to 1,020 microseconds before each deadline. The revised runtime spins for up to 200 microseconds for game-clock and video presentation waits when Windows creates a high-resolution timer. The guest clock and target deadlines use the same calculations. The normal Windows timer keeps the longer spin interval. [Windows high-resolution timer documentation](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)
+
+Each 1× windowed comparison ran both orders on two logical processors on distinct cores of the i5-11400, with the same cache seed, standard asynchronous video scheduling, and CPU cache batching on. The CPU numbers cover the common guest-clock interval across all four runs of each configuration.
+
+| Checkpoint and backend | Process CPU use saved across the two pairs | Original game speed with the shorter spin | 95th-percentile render interval with the shorter spin |
+| --- | ---: | ---: | ---: |
+| Tower A, Vulkan | 5.5–6.0% | 100.03–100.13% | 17.74–17.87 ms |
+| Ocelot, Vulkan | 3.6–6.7% | 100.03–100.12% | 17.88–17.93 ms |
+| Tower A, Direct3D 11 | 7.2–9.5% | 99.84–100.03% | 17.59–18.26 ms |
+
+All six pairs matched their full aligned DSP audio overlap. All twelve replays shut down normally after native dispatch with zero interpreter fallback steps. The longest render gap in a shorter-spin run was 67.65 ms in Vulkan Tower A. The two controls for that checkpoint peaked at 34.22 and 40.74 ms. These measurements use runtime render events on the local RTX 3060 Ti. Physical GTX 1060 and 1070 systems and display scanout timing remain unverified.
+
+Two more pairs compared the staged Windows source build with the previous source build in 1× OpenGL Tower A, with CPU cache batching disabled. Both updated runs held 99.84–100.58% game speed and peaked at 38.57 ms between renders. The two controls held 78.00% and 100.21%, and the slower control had a 398.37 ms gap. The CPU saving against the full-speed control was 2.6%. Both pairs matched their full aligned DSP overlap. The wide variation between controls leaves the cause of the slow run open.
+
+The Windows wait now checks that the timer was armed before blocking. A private diagnostic opened a high-resolution timer without permission to arm it and observed Windows return `ERROR_ACCESS_DENIED`. The runner used the standard sleep path and completed Ocelot at 98.46% game speed. Forcing only the high-resolution timer unavailable let the ordinary timer complete the same scene at 100.28%. Forcing both timers unavailable exercised the sleep path at 100.78%. All three used offscreen Vulkan and shut down normally after native dispatch. [Windows timer return values](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setwaitabletimerex)
+
+Two 35-second Ocelot pairs used the staged source runners with CPU cache batching disabled. Both updated runs held 100.12% game speed, and both controls also held roughly original speed. Each run had one gap of roughly half a second between new renders. The controls peaked at 483.60–483.72 ms and the updated runs at 486.69–493.15 ms. One updated run matched both controls for the full 38.69-second aligned DSP overlap. The other differed on 289 sample frames in a roughly 15 ms interval and matched an earlier Vulkan control's audio there. Both known variants occurred with the updated runner. [Earlier audio comparison](PERFORMANCE.md#gpu-texture-decoding-in-the-ocelot-encounter)
+
+#### Longer Windows high-resolution timer waits
+
+A diagnostic build compared the existing 0.95 ms limit on each timer arm with letting the high-resolution timer wait until the existing 200 μs spin margin. Both modes ran the same executable at the original guest clock. The tests used warm shaders, offscreen output, separate CPU and video threads and one logical processor on each of two physical i5-11400 cores with an RTX 3060 Ti. At shutdown, the CPU thread reported about 2.6–6.8 timer arms per timed call with the cap and one per timed call with the longer wait.
+
+| Replay and order | Process CPU ms per guest second, control → trial | Sustained guest speed, control → trial | VBlank 95th percentile, control → trial | Maximum VBlank interval, control → trial |
+| --- | ---: | ---: | ---: | ---: |
+| Tower A 4× Direct3D 11, control first | 1,549 → 1,599 | 100.25% → 100.00% | 19.14 → 19.49 ms | 45.08 → 40.99 ms |
+| Tower A 4× Direct3D 11, trial first | 1,479 → 1,602 | 100.63% → 99.36% | 18.27 → 19.92 ms | 38.48 → 43.32 ms |
+| Pursuit 1× Vulkan, control first | 1,006 → 832 | 99.48% → 100.12% | 27.57 → 18.82 ms | 119.88 → 36.81 ms |
+| Pursuit 1× Vulkan, trial first | 826 → 784 | 99.99% → 99.60% | 17.31 → 17.07 ms | 70.22 → 32.89 ms |
+| Tower A 4× Vulkan, control first | 2,119 → 1,686 | 58.41% → 90.53% | 79.70 → 28.58 ms | 278.72 → 113.09 ms |
+| Tower A 4× Vulkan, trial first | 1,616 → 1,385 | 91.17% → 86.33% | 26.70 → 40.04 ms | 298.97 → 174.74 ms |
+
+The CPU comparisons cover 7.19–12.88 matched guest seconds per scene and backend. Each Tower A pair matched its entire aligned DSP overlap of at least 10.93 seconds. In the pursuit, controls themselves differed in draw counts and DSP output, with aligned audio matching for 1.57 contiguous seconds between controls and 1.57–1.73 seconds in the trial comparisons. All twelve replays used native dispatch with zero interpreter fallback steps and shut down normally. The longer wait saved CPU time in the Vulkan runs and cost 3.2–8.4% more in Direct3D 11. The slower control and opposite speed changes in Vulkan Tower A leave the pacing effect unresolved. The longer wait stays a diagnostic option.
+
+#### OpenGL staging and Tower A frame gaps
+
+Three private windowed Tower A traces used the i5-11400 and RTX 3060 Ti, with the process pinned to one logical processor on each of two physical cores. In the warm 1× and 4× traces, OpenGL buffer swaps occupied 6.97 and 6.90 seconds of each 18-second sample. The CPU spent 4.40 and 3.10 seconds in sampled waits for the graphics queue. Sampled framebuffer copies to guest memory took 0.52 and 0.80 seconds. The scopes can overlap. No sampled shader links of 0.2 ms or longer occurred during warm gameplay. An empty emulator shader cache added 107 sampled links totaling 1.21 seconds before the measurement window. Sustained guest speed was 98.75–100.58% across the three traces.
+
+A 4× trial deferred persistent readback submission until the client waited for the fence. Its traced run shortened the longest render gap from 44.17 to 29.55 ms. The untraced trial ran at 100.86% speed in one order and 73.58% in the other. One completed control ran at 92.88%. The reverse-order control was stopped while the PC was in use. The submission trial stays private, and the cause of the player-reported slowdown remains open. [OpenGL fence wait behavior](https://github.com/KhronosGroup/OpenGL-Refpages/blob/main/gl4/glClientWaitSync.xml)
+
+The staging recovery change handles a missing fence or a failed wait by finishing queued OpenGL work before the CPU accesses the persistent mapping. A compiled test with simulated OpenGL calls exercised the normal signaled states, timeout, failed wait, missing fence, nonpersistent mapping and repeat flush. The old staging path exposed a pending copy after the failed wait. A separate native test used a hidden one-pixel WGL context on the RTX 3060 Ti. It verified the exact readback color after a successful fence, a driver-returned `GL_WAIT_FAILED`, and a missing fence. The Windows source build passed.
+
+If the initial persistent mapping fails, the staging allocator releases the first buffer and tries a fresh streaming buffer. The selected storage mode belongs to each buffer, so other staging buffers can keep using persistent mappings. A native WGL test rejected a persistent map and an immutable allocation separately and verified the exact readback pixels in both streaming fallbacks. It also exercised a failed streaming allocation and the capability path without persistent staging. [OpenGL immutable buffer storage](https://github.com/KhronosGroup/OpenGL-Registry/blob/main/extensions/ARB/ARB_buffer_storage.txt)
+
+Four short Tower A replays used a private hidden WGL surface. The fault-injection runs recovered from 51 rejected maps, exercised 51 streaming buffers with persistent staging disabled, or recovered from 17 failed fence waits. All advanced native gameplay and exited normally. Sustained guest speed was 98.88–101.78% including the control. Each run matched the control over its full aligned DSP overlap. This covers the local RTX 3060 Ti driver and simulates missing capabilities and failed calls. Physical older hardware and windowed display timing remain open.
+
+#### On-screen font upload recovery
+
+The shared on-screen renderer now checks that a font staging texture was allocated and mapped before writing to it. On failure it releases the staging allocation and uploads the complete font atlas through the same texture-loading path used at creation. A successful update copies each rectangle in one call using the atlas row pitch.
+
+A Windows diagnostic changed two noncontiguous rectangles in the 512 × 128 font atlas and read back every pixel. OpenGL matched the expected pixels after an ordinary partial upload and after injected allocation and mapping failures on the second rectangle. Direct3D 11 also matched after an injected allocation failure. Each windowed Tower A replay advanced gameplay and shut down normally with zero interpreter fallback steps. The source build without diagnostics completed a separate 10-second OpenGL replay. These tests simulate resource failures on the local RTX 3060 Ti. Driver behavior on older GPUs remains open.
+
+#### Reusing overlapping framebuffer copies
+
+After a deferred framebuffer copy reached guest RAM, the texture cache calculated updated hashes for each overlapping XFB. It assigned those hashes to the texture that had just finished copying. The update now goes to the overlapping texture whose memory was hashed, so both entries describe the bytes they cover.
+
+A native Direct3D diagnostic wrote two synthetic XFBs that shared two rows. The control copied the correct bytes, left both cache hashes stale, and missed the cached texture on the next lookup. The fixed Direct3D, Vulkan and OpenGL runs kept the same bytes, updated both hashes and reused the cached texture. Clean source-built runners also completed the offscreen Ocelot checkpoint on all three backends at the original clock, with native dispatch and zero interpreter fallback. At 4× Direct3D 11, the Heliport Codec capture matched all 4,182,528 pixels from the previous build.
+
+#### Direct3D 11 staging rectangle copies
+
+The Direct3D 11 backend now passes an explicit source box for partial staging copies. The previous path could request the entire source when the rectangle filled only the destination, as can happen when capturing a cropped frame. The whole-subresource path remains available for matched rectangles, including depth readback. The bounds checks use the dimensions of the selected mip. [Direct3D 11 copy requirements](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-copysubresourceregion)
+
+A Windows diagnostic used the actual renderer to copy a patterned 4 × 4 region between 8 × 8 and 4 × 4 textures in both directions. The old runner returned incorrect pixels for both cropped copies. The corrected runner matched every expected pixel, including full depth and mip readbacks and offset copies involving a nonzero mip and array layer. The same six checks passed at feature levels 10.0, 10.1 and 11.0 on the local RTX 3060 Ti. The two lower feature levels were requested explicitly. Both Disc 2 pursuit replays completed at 99.12–100.46% sustained game speed with native dispatch and zero interpreter fallbacks. Physical older GPUs remain untested for this change.
+
+The uninstrumented build and the packaged control both reached the Ocelot checkpoint and advanced at 59.94 renders per guest second over 5.31 matched guest seconds with all 12 logical processors available. Sustained speed varied across runs. The two-core comparison fell short of its matched-time target, and the all-processor pair reached 73.06% game speed with the patch and 96.08% in the control. Diagnostic replays counted 643 staging readbacks in Ocelot and 757 in the pursuit. The old and new rules produced identical copy arguments for all of them. These replays leave sustained Ocelot performance open.
+
+#### Direct3D 11 texel uploads on older drivers
+
+The renderer checks the active device's optional `MapNoOverwriteOnDynamicBufferSRV` capability. If the driver reports that it lacks the capability or the query fails, each texel upload starts at the beginning of a discarded buffer allocation. With the capability present, later uploads still append while space remains. Paletted uploads align the cursor to both element sizes so a prior odd-sized upload cannot shift the shader's palette lookup by one byte. [Direct3D 11 driver capabilities](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_feature_data_d3d11_options)
+
+A Windows diagnostic ran the regular upload methods and read back the texel buffer on an RTX 3060 Ti. The device's reported capability exercised the append path at feature level 11.0. At feature level 10.0, an injected false capability and a separate rejected capability query both exercised the discard path. All three checks matched the bytes for an initial upload, an odd-offset paletted upload, and an upload that wraps the stream. The append test also verified that the earlier bytes survived the paletted upload. All three diagnostic runners and the plain source build then advanced the Ocelot checkpoint offscreen and shut down normally at the original clock setting with native dispatch and zero interpreter fallback steps. The checks simulate the capability limits on a current driver.
+
+#### Framebuffer copy allocation recovery
+
+If the graphics backend cannot allocate the cached framebuffer copy in VRAM, the runtime completes earlier copies and writes the current copy directly to guest RAM. If it cannot allocate a new readback buffer while earlier copies still own buffers, it completes those copies in order and reuses a buffer. The normal allocation and deferred copy paths remain in use when resources are available.
+
+A native Vulkan Tower A replay handled 16 injected VRAM-copy allocation failures by writing the copies to RAM. A separate replay with deferred RAM copies enabled handled 16 injected staging allocation failures by reclaiming a buffer each time. Both completed their windows and exited normally with zero interpreter fallback steps. A Heliport replay also handled 16 VRAM allocation failures after checkpoint restore and opened the Codec. The captures were taken at different frame boundaries, so that replay verifies progress through the Codec rather than exact image parity. The tests simulated allocation failure on the local RTX 3060 Ti.
+
+A Direct3D 11 Tower A replay handled 16 injected staging allocation failures with deferred RAM copies enabled. The diagnostic verified the strided guest RAM rows against a compact staging readback on 128 copies. The replay completed with native dispatch and zero interpreter fallback steps.
+
+#### Display framebuffer allocation recovery
+
+The texture cache now returns an empty result when it cannot allocate the display framebuffer texture. The presenter clears the missing image's rectangle and identity, and waits for the next usable framebuffer. The same handling applies when the framebuffer address is unavailable.
+
+A Windows fault-injection runner replayed Disc 2 Tower A at 1× offscreen on Vulkan, Direct3D 11, and OpenGL. Each run injected 12 failures in the RAM-backed display texture allocation path and found a usable cached frame after every failure. The runs held 100.29–100.68% sustained game speed, recorded zero interpreter fallback steps, and shut down normally with native dispatch. The longest interval between emulated video fields across the three runs was 20.96 ms.
+
+The Windows runner built from the production patch without fault instrumentation completed the Disc 1 Ocelot replay on Vulkan and the Disc 2 Tower A replay on Direct3D 11 and OpenGL. All three completed their nine-second offscreen windows at 98.08–100.86% sustained game speed, with no speed samples below 95%, and shut down normally with native dispatch and zero interpreter fallback steps.
+
+#### Dev.208 backend and resolution comparison
+
+The packaged Windows runner replayed Tower A for 18 seconds at 1× and 4× on Direct3D 11, OpenGL, and Vulkan. Two opposite-order pairs per backend used warm shader caches, Standard cache handling, standard FIFO writes, and separate CPU and video threads. Windows restricted the process to one logical processor on each of two physical i5-11400 cores. The RTX 3060 Ti rendered offscreen.
+
+| Backend | 1× game speed | 4× game speed | 1× CPU ms per guest second | 4× CPU ms per guest second | Longest vertical blank interval at 1× / 4× |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct3D 11 | 100.50–100.58% | 100.68–100.76% | 1,341–1,377 | 1,371–1,373 | 28.30 / 27.51 ms |
+| OpenGL | 99.47–100.58% | 100.58–100.67% | 1,324–1,337 | 1,304–1,359 | 34.29 / 23.90 ms |
+| Vulkan | 99.38–100.31% | 99.47% | 1,249–1,326 | 1,304–1,341 | 31.38 / 76.64 ms |
+
+All twelve runs completed their windows and shut down normally with native dispatch and zero interpreter fallback steps. One 4× Vulkan run recorded a speed sample below 95%, and the other eleven runs recorded none. Direct3D 11 and Vulkan matched the full aligned DSP overlap in both scale comparisons. Three OpenGL runs, including both 4× runs, matched throughout their aligned overlaps. The second 1× run differed from all three and matched at most 2.24 contiguous seconds. The audio variation also appeared between runs at the same resolution. These measurements cover the local offscreen replay, with visible presentation and physical older hardware outside the comparison.
+
+A separate 4× OpenGL comparison used the same CPU limit and ran both cache settings in opposite orders. Opt-in cache batching reduced process CPU time per guest second by 14.8–16.1% over 17.851 shared guest seconds. Aligned DSP samples matched throughout the 21.677-second overlap in both pairs. No run sampled speed below 95%, and peak intervals between emulated video fields decreased from 26.16–27.75 ms to 19.67–25.42 ms. Sustained game speed was 98.92–99.20% with batching and 99.75–100.67% with Standard. The result covers one checkpoint with warm shaders.
+
+#### Dev.217 Ocelot introduction comparison
+
+The released dev.77 package and the staged dev.217 package each replayed the same Disc 1 checkpoint in Ocelot's introduction twice, in opposite order. Both used their own locally prepared native module, 1× offscreen Vulkan, separate CPU and video threads, and a shared starting shader cache. Windows limited both runners to one logical processor on each of two physical Core i5-11400 cores. The GPU was an RTX 3060 Ti. CPU time covers 19.54 seconds of guest progress common to all four replays.
+
+| Run order | Dev.77 game speed | Dev.217 game speed | Dev.77 CPU ms per guest second | Dev.217 CPU ms per guest second |
+| --- | ---: | ---: | ---: | ---: |
+| Dev.77 first | 77.87% | 99.20% | 1,699 | 1,465 |
+| Dev.217 first | 99.39% | 100.25% | 1,496 | 1,447 |
+
+Both pairs used less CPU time with dev.217, by 13.8% and 3.3%. Dev.217 recorded 4–6 of 101 game-speed samples below 95%, compared with 6 and 33 for dev.77. The new package's longest intervals between emulated video fields were 31.65 and 42.72 ms. Dev.77 did not emit the offscreen interval logs. The slow dev.77 run occurred once, so its size does not establish a repeatable speed gain.
+
+All four runs completed their 25-second measurement windows, shut down normally with native dispatch and zero interpreter fallback steps, and matched the full aligned DSP audio overlap in every comparison. Each opposite-order pair matched at least 22.89 contiguous seconds. The test compares complete packages on the local PC. It leaves the contribution of individual changes and performance on the reported older hardware open.
+
+#### Dev.234 final-pursuit backend comparison
+
+The staged Windows package replayed the Disc 2 checkpoint after the second gate with the original 486 MHz guest clock, 1× offscreen rendering, separate CPU and video threads, and warmed shader caches. Each backend ran Standard and Batched cache handling in both orders. The runner was limited to one logical processor on each of two physical Core i5-11400 cores, with an RTX 3060 Ti. CPU cost covers 18.20 seconds of guest progress common to all eight replays.
+
+| Backend | CPU ms per guest second | Sustained game speed | 95th-percentile VBlank interval | Longest VBlank interval |
+| --- | ---: | ---: | ---: | ---: |
+| Vulkan | 1,137–1,211 | 91.15–94.14% | 26.47–29.72 ms | 97.01–207.73 ms |
+| Direct3D 11 | 1,008–1,051 | 98.95–100.12% | 18.74–20.11 ms | 60.19–96.20 ms |
+
+Batching increased Vulkan process CPU cost by 2.1–2.4% in the two pairs. In Direct3D 11 it lowered cost by 1.0% in the first pair and raised it by 3.8% in reverse over 19.85 shared guest seconds. The two most frequent sites in the Vulkan dispatch sample came from the adjacent cache invalidate and flush loops. The current batching path covers the invalidate loop. These samples measure dispatch frequency, and the CPU cost still needs attribution to each loop.
+
+All eight runs recorded native dispatch with zero interpreter fallback steps and shut down normally. The two Vulkan batched runs matched their full aligned DSP overlap of 22.13 seconds. Standard repeats differed on both backends. One Direct3D 11 pair matched 23.53 aligned seconds and the other matched 16.88 contiguous seconds. The launcher now points players to Direct3D 11 when Vulkan runs slowly or has fullscreen problems. The measured speed advantage covers this offscreen checkpoint on the local PC.
+
+#### Adjacent cache-flush loop batching
+
+A private Windows build extended the existing opt-in cache batching to the adjacent data-cache flush loop. It recognized the exact three-instruction loop and reused the existing checks for guest timing, address translation and native or JIT code coverage. It used the shortcut only with data-cache emulation disabled.
+
+Two opposite-order Direct3D 11 pairs replayed the final pursuit at 1× offscreen with separate CPU and video threads on two physical i5-11400 cores. The control used the current source build with the experimental invalidate batching enabled. Both trials confirmed successful batches in the flush loop.
+
+| Run order | Control CPU ms per guest second | Trial CPU ms per guest second | Control longest VBlank | Trial longest VBlank |
+| --- | ---: | ---: | ---: | ---: |
+| Control first | 909.4 | 924.1 | 84.50 ms | 37.46 ms |
+| Trial first | 966.8 | 943.0 | 43.27 ms | 37.44 ms |
+
+The four runs shared 14.96 measured guest seconds and held 99.79–100.90% sustained game speed. VBlank p95 stayed within 17.25–17.35 ms. Every run shut down normally with native dispatch and zero interpreter fallback steps. The paired DSP streams matched for 3.87 and 1.66 contiguous seconds. The two controls also differed, matching for 1.70 contiguous seconds. The flush extension stays private because CPU cost moved in opposite directions and this replay could not establish audio equivalence.
+
+#### Final-pursuit thread time under CPU contention
+
+Four more dev.234 replays used Standard cache handling, the warmed shaders and the same two-core affinity. With no added workload, Vulkan held 99.37–100.20% game speed and Direct3D 11 held 99.54–100.12%. Across the same guest interval, Vulkan used 966–1,077 ms of process CPU per guest second and Direct3D 11 used 991–1,010 ms. The Vulkan submission thread used about 6 ms per guest second. The earlier slowdown varied between replays of the same backend and settings.
+
+Two more order-reversed pairs added 16 scheduled 150 ms CPU bursts per pinned processor. The runner and both workload processes ran at below-normal Windows priority. The workload processes received 0.78–2.16 seconds of actual CPU time each. Vulkan held 64.71–90.23% game speed, and Direct3D 11 held 62.35–86.90%. The first backend in each pair ran faster than the second.
+
+The slow Vulkan run recorded a 2.05-second VBlank interval. In the surrounding 3.43-second window, the guest advanced 0.22 seconds and the runner used 0.31 CPU seconds. The Windows System log recorded zero events from the checked display providers during that run, and the runner exited normally. The counters establish low CPU progress during the slowdown. Thread waits and host scheduling still need to be separated.
+
+All eight runs used native dispatch and recorded zero interpreter fallback steps. The Vulkan repeats without added load matched 23.44 seconds of aligned DSP audio. Under the scheduled workload, the longest contiguous aligned matches were 3.90 seconds on Vulkan and 3.81 seconds on Direct3D 11.
+
+#### Windows thread states during the pursuit
+
+Four further 1× offscreen Vulkan runs used the same two physical cores. The game and workload processes ran at the same priority within each run. The below-normal and normal priorities ran in opposite orders. Each workload process delivered 1.41–1.50 CPU seconds in 16 bounded bursts. Below-normal replays held 98.37–98.96% guest speed with maximum VBlank intervals of 76.74–99.86 ms. Normal-priority replays held 97.37–99.13% with maxima of 113.56–145.43 ms.
+
+During one 254 ms sample interval in the slower normal-priority run, the guest advanced 67 ms. Windows recorded the emulation thread ready in 21 of 31 snapshots, running in seven and waiting in three. The Vulkan submission thread was waiting in all 31 snapshots. A slow interval in a below-normal run showed the emulation thread running in 20 of 30 snapshots. The longest VBlank interval in this series was 145.43 ms. The earlier 2.05-second interval remains unattributed.
+
+Two opposite-order pairs at normal process priority compared Default and Reduced video polling with the same bounded workload. Default polling held 95.98–98.30% guest speed, with maximum VBlank intervals of 105.34–146.96 ms. Reduced held 42.13–71.04%, with maxima of 259.90–306.50 ms. Over 5.82 matched guest seconds, CPU cost fell from 790 to 674 ms per guest second in one pair and rose from 814 to 1,177 in reverse order. The workload received 0.64–1.50 seconds of CPU per core across these runs. That variation limits attribution of the slowdown to the polling change alone.
+
+In the slowest Reduced run, the guest advanced 1.15 seconds across a 5.93-second window. The emulation thread was ready in 212 of 419 snapshots, and the video thread was ready in 221. The Vulkan submission thread was waiting in 386 snapshots. The two Reduced runs matched 9.30 contiguous seconds of aligned DSP audio, and the two Default runs matched 3.81 seconds. All four replays exited normally with native dispatch and zero interpreter fallback. The launcher setting now explains when to return to Default polling after trying Reduced.
+
+#### Exact no-work checks in the video loop
+
+A diagnostic runner skipped calls to pull queued video requests, flush vertices and refresh the framebuffer peek cache only when each routine's existing checks would return without doing work. Both variants used the same executable, original game clock and standard wakeup policy. Two opposite-order pairs per scene shared warmed shaders and ran offscreen on an RTX 3060 Ti with one logical processor on each of two i5-11400 cores. Tower A ran at 4× on Direct3D 11 below normal priority. The Disc 2 pursuit ran at 1× on Vulkan with normal priority and no added CPU workload.
+
+| Replay and order | Process CPU ms per guest second, control → trial | Sustained guest speed, control → trial | Maximum VBlank interval, control → trial |
+| --- | ---: | ---: | ---: |
+| Tower A, control first | 1,601 → 1,933 | 99.47% → 99.38% | 93.23 → 69.01 ms |
+| Tower A, trial first | 1,939 → 1,658 | 48.68% → 97.16% | 615.57 → 98.29 ms |
+| Pursuit, control first | 434 → 491 | 97.30% → 88.44% | 72.19 → 118.88 ms |
+| Pursuit, trial first | 477 → 870 | 67.45% → 20.17% | 438.23 → 1,197.08 ms |
+
+The CPU figures cover 8.81 matched guest seconds in Tower A and 2.10 in the pursuit. Tower A matched the entire aligned DSP overlap in both pairs, with at least 12.02 seconds of audio. The pursuit controls matched 16.50 aligned seconds. The trial-first pair matched 6.01 seconds, and the control-first pair matched 1.76 contiguous seconds. All eight replays exited normally with native dispatch and zero interpreter fallback steps. The slow controls show substantial run-to-run variability, and both Vulkan comparisons showed higher CPU cost and longer VBlank gaps with the trial. The optimization was dropped.
+
+#### Separate cores for the CPU and video threads
+
+Two opposite-order pairs replayed the Disc 2 pursuit at 1× offscreen Vulkan on the same installed dev.234 runner and warmed shader cache. The process could use one logical processor on each of two physical i5-11400 cores. The control let Windows schedule both threads on either processor. The trial assigned one to the emulation thread and the other to the video thread after the checkpoint loaded. Windows confirmed both affinity masks before measurement. The game and the competing workload used normal priority. Each core received 16 bursts totaling 1.44–1.50 CPU seconds per run.
+
+| Run order | Process CPU ms per guest second, control → trial | Sustained guest speed, control → trial | VBlank 95th percentile, control → trial | Maximum VBlank interval, control → trial |
+| --- | ---: | ---: | ---: | ---: |
+| Control first | 1,147 → 1,128 | 95.89% → 90.00% | 30.48 → 37.52 ms | 116.69 → 114.63 ms |
+| Trial first | 990 → 905 | 100.49% → 100.65% | 20.52 → 23.73 ms | 99.40 → 68.36 ms |
+
+The CPU figures cover 19.87 matched guest seconds. In the slower trial, Windows sampled the emulation thread ready to run in 26.11% of snapshots during the workload, compared with 16.11% in its control. The reverse pair measured 14.04% and 15.05%. Each pair matched its full aligned DSP overlap, at least 23.59 seconds. Both placements reproduced the two audio sequences observed across run orders. All four exited normally at the original guest clock with native dispatch and zero interpreter fallback steps. Binding the threads to specific cores saved CPU time in both pairs. The higher 95th-percentile intervals and the slowdown in the first pair ruled it out for the release profile.
+
+#### Offscreen OpenGL pacing on Windows
+
+The source runner now gives WGL a hidden host window for its device context while selecting the offscreen rendering path. This removes window composition and buffer swaps from offscreen OpenGL measurements. Windows observed one hidden WGL window in every Tower A run and never sampled it visible or in the foreground.
+
+The preliminary hidden-window build still used desktop presentation. One of its two 4× replays slowed to 67.30% game speed with a 228.83 ms VBlank interval. With desktop presentation removed, two opposite-order pairs held 98.93–100.60% at 1× and 94.54–98.94% at 4×. Maximum VBlank intervals were 30.88–36.12 ms at 1× and 25.20–57.57 ms at 4×. All four used the same shader-cache seed, one logical processor on each of two i5-11400 cores and the local RTX 3060 Ti. All exited normally with native dispatch and zero interpreter fallbacks. One pair matched 17.65 seconds of aligned DSP audio sample for sample. The slower 4× run matched 10.20 contiguous seconds against its paired 1× control. The initial 67% slowdown did not recur in the offscreen renderer. Driver behavior in a visible window and performance on the reported older GPUs remain open.
+
+The same runner passed 12 offscreen OpenGL Dock pause, restore and resume cycles. Vulkan, Direct3D 11 and Null each completed a short Tower A replay, wrote timing logs and shut down normally with native dispatch and zero interpreter fallbacks.
+
+Two 20-second 4× Tower A replays captured buffered timings for OpenGL texture readback, staging waits, shader compilation and framebuffer copies. Both ran on the same two-core limit with the same shader-cache seed. Sustained game speed was 91.32% and 94.98%. Staging flushes of at least 0.75 ms accounted for 1.03 and 0.78 seconds of the respective samples and were largely inside framebuffer copies. The longest single staging flush took 31.70 ms. The longest VBlank intervals were 92.67 and 64.14 ms. Those intervals overlapped only 3.42 and 1.25 ms of measured staging flushes. The trace recorded no shader compilation or explicit staging submission spans of at least 0.75 ms during either sample. Readback accounted for part of the timing cost, and most of the longest intervals occurred outside those calls.
+
+Two opposite-order 4× pairs on the offscreen source runner compared the existing standard and reduced video-thread polling options. Reduced polling saved 5.3% and 1.2% process CPU time over the 15.87-second shared guest interval. Game speed stayed between 98.88% and 100.12% across all four runs. The reduced runs had longest VBlank intervals of 48.93 and 76.57 ms, compared with 36.65 and 52.20 ms with standard polling. The reverse pair matched 19.63 seconds of aligned DSP audio throughout its overlap. The first pair matched 10.20 contiguous seconds and differed elsewhere. The results support the CPU saving and leave standard polling as the default while the longer gaps and audio variation remain open.
+
+A separate trace sampled Windows thread state during the same 4× replay about every 2.54 ms. The two longest VBlank intervals took 86.46 and 77.09 ms. The emulation thread was ready to run in 19 of 25 and 25 of 31 snapshots around those intervals. The first interval overlapped 1.15 ms of measured staging flushes and the second had none above the 0.75 ms threshold. The run held 99.30% game speed and shut down normally with native dispatch and zero interpreter fallbacks. As in the Vulkan Ocelot trace, the samples place some of the delay in host scheduling under the imposed CPU limit. [Windows CPU scheduling states](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/cpu-analysis)
+
+#### OpenGL and Direct3D 11 in the final pursuit
+
+The installed Windows dev.265 runner restored the same Disc 2 checkpoint used in the earlier Vulkan and Direct3D comparisons. The warm runs used offscreen rendering, separate CPU and video threads, Standard cache handling, and one logical processor on each of two physical i5-11400 cores with an RTX 3060 Ti. The 1× backends ran in opposite orders with the warm 4× OpenGL replay between the pairs. All replays used the original guest clock, recorded native dispatch with zero interpreter fallback steps and shut down normally.
+
+| Backend and scale | Sustained guest speed | CPU ms per guest second | VBlank 95th percentile | Longest VBlank interval |
+| --- | ---: | ---: | ---: | ---: |
+| OpenGL 1×, OpenGL first | 84.99% | 1,124 | 38.94 ms | 459.36 ms |
+| Direct3D 11 1×, OpenGL first | 86.76% | 1,022 | 24.24 ms | 753.76 ms |
+| OpenGL 4× | 100.95% | 1,011 | 19.20 ms | 44.76 ms |
+| Direct3D 11 1×, Direct3D first | 88.39% | 1,117 | 32.72 ms | 261.83 ms |
+| OpenGL 1×, Direct3D first | 99.30% | 1,028 | 19.48 ms | 89.17 ms |
+
+CPU cost uses 15.22 matched guest seconds. A separate 4× OpenGL warm-up ran at 100.81% guest speed. During the slowest Direct3D replay, the guest advanced 0.20 seconds in a 2.53-second window and the process used 0.20 CPU seconds. OpenGL advanced 0.42 guest seconds and used 0.67 CPU seconds during a 1.77-second window in its slower run. The replays also contained a gap between new images of about 2.44 seconds even when VBlank kept advancing at original speed. The longer slowdowns involved the guest clock as well. The paired DSP comparisons matched 1.63–4.06 contiguous aligned seconds, with variation even between repeats using the same backend and scale.
+
+Two more Direct3D 11 replays sampled the emulation and video thread states at about 8.3 ms intervals. The two-processor run held 100.50% guest speed with a 50.48 ms longest VBlank interval. The run with all 12 logical processors available held 100.76% with a 50.76 ms longest interval. The earlier sustained stall did not recur, so its thread states and cause remain unknown. The OpenGL replays establish that this checkpoint runs on the local GPU at both scales. Measurements on the reported older hardware are still needed to guide backend selection.
+
+#### Dev.285 threading on Direct3D 11 and OpenGL
+
+The installed Windows dev.285 runner compared Shared thread and Separate threads in opposite orders on two checkpoints. Each run used 1× offscreen rendering, a common warm shader cache for that checkpoint, and the original 486 MHz guest clock. Windows limited the runner to one logical processor on each of two physical Core i5-11400 cores. The GPU was an RTX 3060 Ti.
+
+In the Disc 1 Ocelot introduction on Direct3D 11, Shared held 83.22–83.67% game speed and Separate held 91.43–97.82%. Shared used 1,212–1,216 ms of process CPU per guest second while Separate used 1,631–1,655 ms over 14.13 matched guest seconds. Maximum VBlank intervals were 118.00–131.60 ms on Shared and 83.13–93.85 ms on Separate. Each pair matched the full aligned DSP overlap, at least 17.9 seconds. All four completed with native dispatch, zero interpreter fallback steps and normal shutdown.
+
+In the Disc 2 final pursuit on OpenGL, Shared held 99.76–100.04% game speed and Separate held 98.64–100.21%. Over 17.62 matched guest seconds, Shared used 776–777 ms of process CPU per guest second and Separate used 1,019–1,056 ms. All four recorded a 2.44–3.01 second gap between new images. The longest VBlank intervals were 90.47–105.93 ms on Shared and 62.63–101.81 ms on Separate. Both Shared runs and one Separate run matched at least 21.6 aligned seconds of DSP audio. The other Separate run matched each for 3.87 contiguous seconds. All four completed with native dispatch, zero interpreter fallback steps and normal shutdown.
+
+A JIT-only control on the same OpenGL runner and checkpoint reproduced a 2.77-second gap between new renders with 100.67% game speed and a longest VBlank interval of 34.28 ms. A trace of emulated GX commands and video output then reproduced the hold in both modes. The video interface selected the same framebuffer for 144 consecutive fields with native execution and 165 fields with JIT. During the hold, GX completed 144 copies to a second framebuffer in the native replay. The JIT replay completed 164 copies to that second framebuffer and one to the selected address. Both presenters repeatedly received the same texture identity until the video interface switched to the second address. The trace places the hold at framebuffer selection while GX keeps copying frames. Whether the original console selects the same framebuffer during this interval remains open.
+
+A follow-up traced both halves of the top and bottom display address registers. The guest updated the addresses on consecutive fields before the hold. From the start of the hold, the next address write came after 3.00 guest seconds in the native run and 2.78 in the JIT run. Those writes selected the second framebuffer about 1.87 ms before the first new image. Both runs kept advancing guest video fields and held 100.35–100.95% game speed. This confirms that presentation followed the guest's register writes in these replays.
+
+An additional native replay completed 600 fields of controller input with firing and alternating aim. It held the old image for 145 fields, about 2.45 seconds, while copying each field to the second framebuffer. The game switched the display address 1.87 ms before the next image. The replay sustained 99.53% game speed with zero speed samples below 95%, zero interpreter fallback steps and a normal shutdown.
+
+These two checkpoints favor keeping Separate as the default and testing Shared where it can sustain original game speed. Both comparisons used a CPU limit on a newer PC. Performance on the reported older CPUs and GPUs remains open.
+
+#### Dev.300 packaged runtime at original timing
+
+The installed dev.285 and dev.300 Windows runners matched the executables in their respective ZIPs. Both restored the same Disc 1 Ocelot checkpoint using the same prepared data and native module. The 1× offscreen comparisons used opposite run orders, separate CPU and video threads, and identical starting shader caches within each backend. The host used an i5-11400 and RTX 3060 Ti. The replays used the original 486 MHz guest clock.
+
+With one logical processor on each of two physical cores, dev.300 on Vulkan used 1.8–3.2% less process CPU per guest second over 18.94 matched guest seconds. Its VBlank 95th percentile fell in both pairs, and the longest interval varied. Direct3D 11 process CPU cost changed by +0.8% and −1.9% over 18.59 matched guest seconds, while dev.300 ran slower in both pairs. All eight runs completed with native dispatch, zero interpreter fallback steps and normal shutdown. The full aligned guest DSP overlap matched in all within-backend comparisons, with at least 22.38 contiguous seconds.
+
+| Two-core run order | Dev.285 speed | Dev.300 speed | Dev.285 CPU ms per guest second | Dev.300 CPU ms per guest second | Dev.285 VBlank p95 / max | Dev.300 VBlank p95 / max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Vulkan, dev.285 first | 95.89% | 99.52% | 1,507 | 1,459 | 25.01 / 46.61 ms | 22.06 / 30.63 ms |
+| Vulkan, dev.300 first | 86.52% | 95.21% | 1,508 | 1,481 | 24.94 / 44.61 ms | 23.36 / 66.39 ms |
+| Direct3D 11, dev.285 first | 99.59% | 86.28% | 1,579 | 1,591 | 21.33 / 47.00 ms | 25.61 / 65.76 ms |
+| Direct3D 11, dev.300 first | 99.97% | 94.90% | 1,591 | 1,561 | 21.38 / 38.77 ms | 22.99 / 34.84 ms |
+
+With all 12 logical processors available for Direct3D 11, dev.300 held 98.99–99.44% speed and dev.285 held 97.92–99.14%. Dev.300 used 1.3–2.0% less process CPU over 21.60 matched guest seconds. The VBlank 95th percentile was 21.41–22.13 ms across both builds. The longest intervals were 31.02–36.95 ms on dev.300 and 39.65–58.67 ms on dev.285. All four runs shut down normally with native dispatch and zero interpreter fallback steps. Their full aligned DSP overlaps matched, with at least 25.35 contiguous seconds.
+
+Prior Ocelot instrumentation found identical staging copy arguments under both rectangle rules. The new replays reproduce the Direct3D 11 slowdown under the two-core restriction and leave its cause open. The CPU limit and local GPU provide a repeatable test case. Measurements on the reported older CPU and GPU combinations remain open. [Direct3D 11 copy tests](#direct3d-11-staging-rectangle-copies)
+
+#### Dev.317 recovery package pacing
+
+The installed dev.309 and dev.317 Windows executables matched their respective archives. Each comparison used the same prepared game data, checkpoint and starting shader cache, normal process priority and separate CPU and graphics threads. Windows limited both runners to one logical processor on each of two physical i5-11400 cores. All runs used the original 486 MHz guest clock and the local RTX 3060 Ti.
+
+In two opposite-order 1× Direct3D 11 Ocelot pairs, process CPU time per guest second rose by 3.0% in the first pair and fell by 0.6% in the reverse order over 16.92 matched guest seconds. The dev.317 runs sustained 99.63–100.61% game speed. Their VBlank p95 was 17.98–18.22 ms, compared with 18.30–18.46 ms on dev.309. Both pairs matched at least 20.53 aligned seconds of DSP audio. The results preserve original game timing in this checkpoint and leave the CPU-cost difference unresolved.
+
+Two opposite-order 4× OpenGL Tower A pairs compared 17.00 matched guest seconds. Process CPU time per guest second fell by 7.1% in the first pair and rose by 0.5% in the reverse order. Dev.317 sustained 100.22–100.41% game speed and its VBlank p95 was 16.97–17.20 ms. The longest interval fell from 59.63 to 17.76 ms in the first pair and rose from 22.67 to 23.21 ms in reverse. Both pairs matched at least 20.69 aligned seconds of DSP audio. None of the eight runs across both checkpoints sampled below 95% speed. All eight shut down normally with native dispatch and zero interpreter fallback steps. These short offscreen runs establish comparable package pacing at the original clock. Testing on the reported older hardware remains open.
+
+#### Direct3D 11 graphics queue waits
+
+The installed dev.300 runner replayed the same 1× Ocelot checkpoint and two-core limit at Normal and Below normal Windows process priority in opposite orders. The earlier package comparison used Below normal. At Normal, the replays held 96.26–98.31% game speed. At Below normal, they held 87.28–98.91%. The change in game speed from raising process priority depended on run order. The Windows sampler ran on other cores and recorded thread states about every 4.6 ms. In two-second windows below 90% speed, the emulation thread was waiting in 18.4–28.2% of snapshots, compared with 10.5–18.4% in windows at or above 95%. The fraction sampled ready was at most 6.4% in slow windows. The four replays matched their full aligned DSP overlaps of at least 22.89 seconds and shut down normally with native dispatch and zero interpreter fallback steps.
+
+A separate diagnostic runner linked from the dev.300 build measured individual waits of at least 250 μs. It reproduced slow windows at both process priorities. At Below normal, waits for the graphics FIFO to finish rose from 66 to 245 ms per wall second between the fast and slow windows. At Normal, they rose from 0.14 to 234 ms per wall second. Direct3D 11 staging maps stayed within 69–82 ms per wall second across the fast and slow windows. Time in the emulation throttle fell in both slow samples. This places the delay at the FIFO completion wait and leaves the source of the video-thread delay open. Both diagnostic replays used the original guest clock, matched 24.45 aligned seconds of DSP audio, and completed normally with zero interpreter fallback steps.
+
+The installed runner then compared Default and Reduced video polling at Normal priority in opposite orders. In the first pair, game speed fell from 99.44% to 87.80% with Reduced. In reverse order, Reduced reached 82.73% and Default reached 44.67%. During the latter replay, Windows sampled the emulation and video threads ready to run in 26.3% and 29.4% of snapshots. The same default setting in the faster run had 5.1% and 2.4% ready snapshots in its fast windows. This additional scheduling delay limits the polling comparison. The four runs still matched their full aligned DSP overlaps of at least 11.63 seconds and shut down normally with native dispatch and zero interpreter fallback steps.
+
+A private raster-register trial moved the guard for unchanged writes ahead of graphics state lookup. A compiled comparison matched 301,056 writes across all register addresses, including repeated writes with an active mask and registers that trigger an operation on every write. In two opposite-order 1× Direct3D 11 Ocelot pairs, the trial held 80.70–81.40% game speed while the dev.300 control held 97.26–98.99% on the same two-core limit. Video-thread cycles per guest second fell 6.2% in one pair and rose 4.2% in the other. All four completed natively and matched at least 20.71 aligned DSP seconds. The trial stays private.
+
+#### Inlining the empty video request check
+
+The video thread checks for asynchronous requests between graphics commands. The compiler can now inline the empty check and call the request handler only when work is queued. It still flushes pending draws before handling requests. A compiled Windows microbenchmark measured 79.6–80.7% fewer cycles per empty check in two run orders. The same test passed 257 ordered callbacks, including a blocking request, with each implementation.
+
+Two opposite-order 1× offscreen Direct3D 11 Ocelot pairs compared the source-built runner with dev.300 using the original clock and one logical processor on each of two physical i5-11400 cores. Across 16.50 matched guest seconds, measured video-thread cycles fell by 4.6% and 0.4%. Total process CPU cost fell 4.1% in one pair and rose 0.4% in the other. The candidate held 99.14–99.45% game speed, and the controls varied from 76.34% to 96.81%. Both pairs matched their full aligned DSP overlaps and shut down normally with native dispatch and zero interpreter fallback steps.
+
+Separate-thread Vulkan runs at 4× completed two Heliport checkpoint restores, Codec opens, screenshot requests, pauses and resumes per build. Each resume advanced at least eight presentation callbacks. Both builds showed the green Codec backdrop and shut down normally. Their captures were taken on different frames.
+
+An audit of the earlier 245 ms Heliport hitch found about 226 ms between the start of an ordinary guest draw and the video thread reaching its display copy. Extra renders were suspended around that gap. The empty-check change reduces recurring queue work. The cause of that long wait remains open. [Earlier Heliport pacing comparison](#spacing-extra-renders-after-missed-slots)
+
+#### Direct3D 11 geometry upload recovery
+
+The Direct3D 11 renderer now checks stream allocation and map results. A failed map clears the pending geometry bindings and leaves the stream cursor and selected buffer as they were. Indexed draws require an index buffer. Non-indexed draws with a vertex input layout require a vertex buffer. Fullscreen draws that generate their vertices in the shader can still run.
+
+A private Windows diagnostic rejected the second stream allocation and the runner exited with code 1 during graphics startup. Separate runs rejected one append map and one discard map. Each preserved the stream cursor and buffer selection, skipped the affected indexed submission and restored the bindings on the next successful upload. The production build and both map-failure trials completed the ten-second 1× offscreen Ocelot replay at the original 486 MHz guest clock. All three reached 100% median game speed, recorded zero interpreter fallback steps and exited normally. The failures were injected on an RTX 3060 Ti.
+
+#### Direct3D 11 game constant upload recovery
+
+The GX draw path now checks whether shader constants reached the GPU before it submits geometry. A failed vertex, geometry or pixel constant map leaves the affected constants marked for retry. A rejected custom constant buffer allocation preserves the existing buffer and capacity. The next draw can retry the required upload.
+
+Two private Windows fault tests each skipped a draw during the Ocelot replay. One injected a constant buffer map failure and observed a retry on the same buffer. The other rejected a custom buffer allocation, verified that the previous allocation remained available and let the next draw allocate and upload the new constants. The production build also completed the eight-second 1× offscreen Ocelot replay on Direct3D 11, Vulkan and OpenGL. All five runs reached 100% median game speed with native dispatch, zero interpreter fallback steps and normal shutdown.
+
+#### Direct3D 11 utility constant upload recovery
+
+Utility passes now receive the upload result before submitting a draw or consuming its output. A rejected VRAM framebuffer copy can use the RAM copy path. A rejected RAM copy leaves a successful VRAM copy usable. If neither copy succeeds, the failed operation leaves the previous cache entries and RAM contents available. GPU texture decoding can use the existing CPU fallback. Direct3D 11 also allocates a larger utility constant buffer for parameters that exceed the shared game vertex buffer.
+
+Private Windows diagnostics injected one map failure per test in the VRAM copy, RAM copy and GPU texture decode paths. They observed a synchronous RAM fallback, preservation of a valid VRAM copy and a CPU decode, respectively. A fourth test redirected an oversized upload to a buffer with verified capacity. All four diagnostics and the production build on Direct3D 11, Vulkan and OpenGL completed the nine-second 1× Ocelot replay with native dispatch, zero interpreter fallback steps and normal shutdown. The new and previous production builds each opened the Heliport Codec on Direct3D 11 at 4× with the green backdrop at 2,334 × 1,792. Those captures came from different animation frames.
+
 #### Tank Hangar display pacing under host load
 
 At 4× internal resolution, the updated private runner replayed the balcony in a 680 × 548 window on the 165 Hz display. The host was also running another game. Original cadence delivered 58.31 first-pixel-out events per second at 97.43% guest speed. The 75 Hz target delivered 59.93 at 96.46%, and the 90 Hz target delivered 59.15 at 96.28%. The adaptive run without a target delivered 56.59 at 91.59%. All runs completed the replay, matched 555 player samples and at least 9.68 aligned seconds of DSP audio. Windows loopback reported no packet discontinuity or gap above 2 ms. The 75 Hz run's longest display interval was 56.67 ms. The 90 Hz and unrestricted runs exceeded 103 ms.
@@ -2768,6 +5648,14 @@ The private Vulkan trial queues the ordinary immediate-XFB present before flushi
 The runs targeted 75 Hz while another game was active on the main display. The updated ordering rendered 68.15–68.79 frames/s at 97.15–98.67% guest speed. The original ordering rendered 61.19–65.88 at 96.84–98.01%. All four runs matched 555 player samples and at least 9.28 seconds of aligned DSP audio. The longest queue interval still reached 81.23 ms with the change. Driver timestamp coverage was 17–24%, so the rates measure renderer throughput.
 
 Both orderings replayed Start+A on the same guest video field at a Heliport checkpoint. The two captured Codec screens matched pixel for pixel and showed the dark green backdrop. Both boots recorded native dispatch and shut down normally.
+
+#### Guarded readback overlap on the current Vulkan runtime
+
+A Windows follow-up limited the reordered path to Immediate XFB when exactly one copy was pending and the cached display texture covered the requested frame. Completed RAM copies still preceded the next graphics command. Both choices used the same dev.208-based runner, warm shaders, 4× rendering, original game speed, separate CPU and video threads, and one logical processor on each of two i5-11400 cores. Every tested Immediate XFB copy in the selected scenes met the new condition.
+
+In the two opposite-order offscreen Tower A pairs, the mean readback flush fell from 1.030 to 1.000 ms and from 1.047 to 0.972 ms. Process CPU use fell 3.0–3.1% over 13.96 shared guest seconds. One trial drew 53.25 new images per second, compared with 57.09 in its control. Both ran near original game speed. The other pair drew 58.80 and 58.52 images per second respectively. One trial matched both controls' aligned DSP audio for at least 17.78 seconds. The other matched either control for 2.33 contiguous seconds.
+
+Two opposite-order Tank Hangar pairs ran in a window on the secondary display. The mean flush dropped from 0.941 to 0.774 ms and from 0.954 to 0.824 ms. Process CPU use rose 1.9% in one pair and fell 3.1% in reverse. One trial delivered 54.26 new images per guest second, with 59.94 in the other three runs. Both pairs matched the full aligned DSP overlap of at least 17.36 seconds. The reordered path stays private while draw cadence and Tower A audio parity remain unresolved.
 
 #### Fullscreen and window recovery with XFB readback overlap
 
@@ -2803,6 +5691,40 @@ A windowed Direct3D 11 hybrid pair on the 165 Hz display started the same input 
 Both windowed replays completed the route and exited normally. The trial sustained 99.75% guest speed and recorded four of 60 samples below 95%. The control sustained 99.72% with zero slow samples. Both entered the ordinary render callback 885 times in the matched window. The trial decoded 884 ordinary and 282 added copies and the control decoded 885 ordinary copies. Neither Windows audio stream reported a discontinuity or gap above 2 ms. Of 14.91 aligned DSP seconds, the streams differed for 4,778 sample frames within one second of the recording. The rest matched exactly.
 
 In reverse order, the candidate reached 74.90 observed display IDs per second from 1,108 of 1,139 submissions. The control reached 59.88 from 886 of 887 submissions. Both completed the route, recorded zero speed samples below 95%, and sustained 99.70–99.79% guest speed. The two streams matched sample for sample over 14.69 aligned seconds of DSP audio. Desktop capture was active only in the first pair, so the cause of its brief DSP difference remains unresolved.
+
+#### Adaptive Dock rendering with two logical processors
+
+The private runner combined the adaptive Dock renderer with the dev.84 CPU cache batching and 80 μs reduced video polling options. Windows restricted the process to one logical processor on each of two distinct physical cores of the i5-11400. The tests used 1× offscreen Direct3D 11 on the RTX 3060 Ti, separate CPU and video threads, deterministic FIFO and Immediate XFB. Deterministic FIFO bypasses the reduced FIFO writes path, so that optimization was outside this comparison.
+
+The original-cadence control drew 59.69 new framebuffers/s. In opposite-order pairs, the adaptive renderer drew 76.82 and 80.15 with the standard options, and 80.09 and 80.07 with batching and reduced polling enabled. All five runs started the 546-field input sequence on the same guest video field, completed it, and exited normally after executing native code with zero interpreter fallbacks. Sustained guest speed was 99.59–101.05%, with zero of 56 samples below 95% in each run.
+
+Across the scheduled route the original-cadence control decoded 546 ordinary copies. All four adaptive replays decoded 545 ordinary copies. The standard adaptive runs added 107 and 164 copies with changed indexed matrices, and the runs with both CPU options added 161 and 164. The aligned DSP audio matched sample for sample across both adaptive pairs for at least 16.65 seconds. It also matched the stock control against one optimized run over 16.75 seconds. The captured DTK audio was silent in each comparison.
+
+The 95th-percentile time between offscreen framebuffer consumption events rose from 17.16 ms at original cadence to 24.56–24.95 ms with adaptive draws. Process CPU cost was 912–920 ms per guest second with the standard adaptive profile and 922–939 ms with both options. The options did not produce a repeatable throughput gain. The small reductions in the 95th percentile came with a longer maximum gap in both orders. These measurements are limited to the replay and the imposed CPU budget. Display delivery and behavior on the reported older systems remain open.
+
+Two further 1× pairs enabled a single option per run. Reduced polling alone drew 79.22–80.93 new framebuffers/s and used 897–913 ms of CPU per guest second. Cache batching alone drew 80.70–81.09 and used 916–974 ms per guest second. Reduced polling produced fewer added copies in the matched route in both pairs, so the CPU figures include the change in rendering work. All four replays completed the route with no speed samples below 95%, and the pairs matched at least 16.75 seconds of aligned DSP audio.
+
+At 4×, two opposite-order pairs compared original cadence with the adaptive renderer and both CPU options. Original cadence drew 59.77–59.84 new framebuffers/s, and the adaptive runs drew 77.43–80.96. All four held 99.66–99.85% sustained guest speed, completed the route with no samples below 95%, and exited normally. The pairs matched at least 16.68 seconds of DSP audio. The adaptive runs raised the 95th-percentile offscreen consumption interval from 17.28–17.33 ms to 24.67–25.01 ms. The adaptive comparison kept the extra draws and both CPU options together, so it measures the combined profile at 4×. The pacing gap makes the cadence of extra draws a priority before trying higher targets.
+
+A separate 4× pair sampled guest player state during each field of the same route. Both runs matched player identity, position, simulation coordinates and health for all 546 fields. Comparing by field ordinal accounted for up to 190 cycles of sample skew. An actor word previously observed changing in the added render callback differed on 142 of the 546 fields. The pair matched 16.75 aligned seconds of DSP audio and completed the route. The actor difference leaves full guest-state parity open for this renderer.
+
+#### Isolating the added Dock callback
+
+Six more 4× offscreen Direct3D 11 runs used the same two-processor limit and enabled the CPU options in every profile. Original-cadence controls at the start and end matched every sampled value across all 546 input fields. All runs finished the route at 99.43–99.85% sustained guest speed, recorded no speed samples below 95%, and matched at least 16.78 aligned seconds of DSP audio against the first control.
+
+| Trial | Offscreen framebuffers/s | 95th-percentile consumption interval | Fields with a changed actor word |
+| --- | ---: | ---: | ---: |
+| Original cadence | 59.70–59.77 | 17.39–17.44 ms | 0 |
+| Adaptive extra callback before original draw | 80.79 | 24.72 ms | 153 |
+| Adaptive extra callback with actor word restoration | 78.70 | 24.86 ms | 125 |
+| Original draw first with actor word restoration | 79.61 | 25.80 ms | 139 |
+| Added copies with the extra guest draw bypassed | 94.53 | 17.00 ms | 0 |
+
+All 417 actor-word differences came one field after an added draw with changed indexed matrices. Identity, positions, simulation coordinates and health matched across all modes. At the callback boundary, the trace saw the word change from zero to one in the two extra-first variants and confirmed restoration in the guarded run. The reordered variant had no sampled inner-callback change and still produced differences at the following field boundaries.
+
+Bypassing the extra guest draw kept all 546 ordinary copies and submitted 252 extra copies without changed indexed matrices. That diagnostic matched all 546 player samples and 16.81 aligned seconds of DSP audio. Its framebuffer rate measures copies of existing work. The result isolates the effect of executing the extra guest draw in this replay and supports generating new geometry on the host graphics path while keeping guest draw callbacks on their original schedule.
+
+A follow-up moved the input sequence to the existing callback trace window. In the first traced extra-draw field, the original-first variant finished the game's ordinary draw 11.28 ms into the field. The extra draw extended the enclosing callback to 2.27 ms into the next field. The next field reached the game's draw decision and skipped its ordinary draw. The extra-first variant also returned 2.27 ms into the next field and skipped that draw. The copy-only control returned at 11.28 ms in the original field and ran the following ordinary draw. It again matched all 546 player samples against original cadence. This distinguishes the scheduling side effect from the word write inside the added callback.
 
 #### Remaining validation
 

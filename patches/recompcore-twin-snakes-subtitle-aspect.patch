@@ -1,0 +1,115 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+index f652364..5749da1 100644
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -112,37 +112,65 @@ bool IsTwinSnakesRadarBorder(VertexShaderManager& shader, const PortableVertexDe
+          std::abs(bounds->bottom - 133.25f) < tolerance;
+ }
+ 
+-bool IsTwinSnakesCutsceneCredit(VertexShaderManager& shader, const PortableVertexDeclaration& format,
+-                               const u8* end, u32 count)
++bool IsTwinSnakesCutsceneOverlay(VertexShaderManager& shader,
++                                const PortableVertexDeclaration& format, const u8* end, u32 count)
+ {
+-  // The credits use a single textured quad after the paired letterbox bars.
+-  if (!VertexLoaderManager::SawTwinSnakesCutsceneMask() || count != 4 ||
+-      bpmem.blendmode.hex != 0x0004a9 || bpmem.zmode.hex != 0x00000f ||
++  if (!VertexLoaderManager::SawTwinSnakesCutsceneMask() || bpmem.zmode.hex != 0x00000f ||
+       bpmem.scissorTL.hex != 0x156156 || bpmem.scissorBR.hex != 0x355315 ||
+       bpmem.genMode.numtexgens != 1 || bpmem.genMode.numtevstages != 0)
+     return false;
+ 
+-  // Leave full-frame fades and effects in the original widescreen viewport.
++  // Credits use a single quad. Subtitles use four offset outline quads and one text quad.
++  const bool credit = bpmem.blendmode.hex == 0x0004a9 && count == 4;
++  const bool subtitle = bpmem.blendmode.hex == 0x0004ad && (count == 4 || count == 16);
++  if (!credit && !subtitle)
++    return false;
++
+   const auto bounds = GetTwinSnakesDrawBounds(shader, format, end, count);
+-  return bounds && bounds->left > 0.f && bounds->right < 512.f &&
+-         bounds->top > 0.f && bounds->bottom < 448.f &&
+-         bounds->left < bounds->right && bounds->top < bounds->bottom;
++  if (!bounds || bounds->top <= 0.f || bounds->bottom >= 448.f ||
++      bounds->left >= bounds->right || bounds->top >= bounds->bottom)
++    return false;
++
++  // The subtitle bitmap can extend past the guest scissor, which clips its padding.
++  if (subtitle)
++  {
++    return bounds->top >= 352.f && bounds->left < 512.f && bounds->right > 0.f &&
++           bounds->right - bounds->left <= 512.f;
++  }
++  return bounds->left > 0.f && bounds->right < 512.f;
+ }
+ 
+-void SetTwinSnakesOverlayViewport(float anchor_x, bool clip_radar, float scale)
++enum class OverlayScissor
++{
++  Unchanged,
++  Radar,
++  Cutscene
++};
++
++void SetTwinSnakesOverlayViewport(float anchor_x, OverlayScissor scissor, float scale)
+ {
+   auto viewport = xfmem.viewport;
+   auto clip_left = bpmem.scissorTL;
++  auto clip_right = bpmem.scissorBR;
+   const float anchor = anchor_x + bpmem.scissorOffset.x * 2;
+   viewport.xOrig = anchor + (viewport.xOrig - anchor) * scale;
+   viewport.wd *= scale;
+-  if (clip_radar)
++  if (scissor == OverlayScissor::Radar)
+   {
+     const u32 exclusive_right = bpmem.scissorBR.x.Value() + 1;
+     const auto scaled_width = static_cast<u32>(std::round((exclusive_right - clip_left.x.Value()) * scale));
+     clip_left.x = exclusive_right - scaled_width;
+   }
+-  BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), clip_left, bpmem.scissorBR,
++  else if (scissor == OverlayScissor::Cutscene)
++  {
++    const float left_edge = anchor + (clip_left.x.Value() - anchor) * scale;
++    const float right_edge = anchor + (clip_right.x.Value() + 1 - anchor) * scale;
++    const auto left = static_cast<u32>(std::round(left_edge));
++    const auto right = static_cast<u32>(std::round(right_edge));
++    clip_left.x = left;
++    clip_right.x = std::max(left + 1, right) - 1;
++  }
++  BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), clip_left, clip_right,
+                                     bpmem.scissorOffset, viewport);
+ }
+ }  // namespace
+@@ -779,19 +807,25 @@ void VertexManagerBase::Flush()
+         const bool radar_border =
+             can_adjust_overlay && !radar_contents &&
+             IsTwinSnakesRadarBorder(vertex_shader_manager, declaration, m_cur_buffer_pointer, vertices);
+-        const bool cutscene_credit =
++        const bool cutscene_overlay =
+             can_adjust_overlay && !radar_contents && !radar_border &&
+-            IsTwinSnakesCutsceneCredit(vertex_shader_manager, declaration, m_cur_buffer_pointer,
+-                                      vertices);
++            IsTwinSnakesCutsceneOverlay(vertex_shader_manager, declaration, m_cur_buffer_pointer,
++                                        vertices);
+         if (radar_contents || radar_border)
+-          SetTwinSnakesOverlayViewport(496.f, radar_contents, overlay_scale);
+-        else if (cutscene_credit)
+-          SetTwinSnakesOverlayViewport(256.f, false, overlay_scale);
++        {
++          SetTwinSnakesOverlayViewport(496.f, radar_contents ? OverlayScissor::Radar :
++                                                            OverlayScissor::Unchanged,
++                                      overlay_scale);
++        }
++        else if (cutscene_overlay)
++        {
++          SetTwinSnakesOverlayViewport(256.f, OverlayScissor::Cutscene, overlay_scale);
++        }
+ 
+         RenderDrawCall(pixel_shader_manager, geometry_shader_manager, custom_pixel_shader_contents,
+                        custom_pixel_shader_uniforms, m_current_primitive_type, pipeline_object);
+ 
+-        if (radar_contents || radar_border || cutscene_credit)
++        if (radar_contents || radar_border || cutscene_overlay)
+         {
+           BPFunctions::SetScissorAndViewport(g_framebuffer_manager.get(), bpmem.scissorTL,
+                                             bpmem.scissorBR, bpmem.scissorOffset, xfmem.viewport);

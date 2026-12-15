@@ -1,0 +1,14 @@
+diff --git a/Source/Core/DolphinTool/DolphinTool.exe.manifest b/Source/Core/DolphinTool/DolphinTool.exe.manifest
+--- a/Source/Core/DolphinTool/DolphinTool.exe.manifest
++++ b/Source/Core/DolphinTool/DolphinTool.exe.manifest
+@@ -25,3 +25,8 @@
+   </application>
+ </compatibility>
+-</assembly>
+\ No newline at end of file
++<application xmlns="urn:schemas-microsoft-com:asm.v3">
++  <windowsSettings>
++    <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
++  </windowsSettings>
++</application>
++</assembly>

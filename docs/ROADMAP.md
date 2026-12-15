@@ -1,18 +1,22 @@
 # Release gates
 
-Work through the gates in order. Runtime fixes and installer tests can overlap once they can use the same pinned build. [STATUS.md](STATUS.md) tracks the latest evidence.
+## Stable Windows releases
 
-Use the existing checkpoints to reproduce and fix runtime faults during stabilization. If a story route stalls on gameplay inputs, keep its last verified card save and return to the route during the continuous playthrough gate.
+Qualify the exact Windows x64 ZIP at the original 486 MHz guest clock with both USA revision 0 discs. Record the archive hash, test machine, settings, checkpoint results, limitations and supported configurations in [STATUS.md](STATUS.md). Keep the public runtime free of game content and include the matching source, notices and checksums.
+
+A release needs a working installation and update path, native execution, usable controls, save integrity, representative play on both discs, the story handoff and the ending checks below. Block on reproducible crashes, hangs, lost saves, broken controls or installation, material visual regressions, or sustained timing or audio failures on a supported configuration. Investigate failed tests and retain the results, including runs under resource contention.
+
+For baseline timing, repeat Ocelot and Tower A at 1× with normal priority, standard CPU settings, audio enabled and no competing builds. Use the existing 97–103% speed check alongside frame gaps, audio continuity and observed gameplay. Evaluate each backend separately. Document slowdowns under heavy load and at higher render scales. Do not promise performance on untested hardware.
+
+For unchanged components, cite the relevant previous regression tests and repeat the affected paths when dependencies or behavior change. Keep optional modes isolated until their own checks pass. Track broader hardware, controller and launcher coverage below even after a stable release.
 
 | Order | Work | Exit evidence |
 | --- | --- | --- |
-| Now | Stabilize the Windows runtime at original timing. Use the Ocelot introduction and Tower A to measure sustained CPU cost, then replay the affected gameplay and dialogue checkpoints with normal audio. Investigate intermittent long gaps and the earlier guest CPU fault. | Repeatable speed and pacing results on both discs, with crash and timing findings resolved for the release profile. |
-| Now | Investigate reported slowdown on GTX 1060 and GTX 1070 graphics cards and CPUs around the Core i7-7700. Compare 1× and higher internal scales, graphics backends, and CPU/video threading at original cadence. | Reproduce and fix the slowdowns, then verify game speed, frame pacing and audio on representative older hardware. |
-| Next | Validate a complete playthrough and test the installer in RecompLauncher on a clean Windows account. | A full run through both discs, persistent saves across the disc swap and restart, controller reconnect, and install, update and repair inside RecompLauncher. |
-| First stable release | Stage the verified build and check the portable package and release assets. | Completed gameplay and install gates, clean source and license audit, and recorded compatibility limits. |
+| Stable | Verify the package using sections 1–3. | Published test record and supported configurations, with no unresolved core regression on those configurations. |
+| Compatibility | Investigate reported slowdowns on GTX 1060 and GTX 1070 graphics cards and CPUs around the Core i7-7700. Compare scales, backends and threading. | Game speed, frame pacing and audio measured on representative older hardware before claiming support. |
 | Display update | Finish monitor-native output and validate higher internal resolution. | Matching aspect ratio, HUD, movie and effect behavior across the supported display settings. |
 | Frame-rate update | Unlock independent scene rendering for gameplay and real-time cutscenes. | Repeatable comparisons show original simulation, script and audio timing with new renders above the original cadence. |
-| PC graphics follow-ups | Evaluate Reflex and then DLSS Super Resolution or DLAA once the renderer can supply their inputs. | Measured latency or image-quality results on supported hardware. |
+| PC graphics follow-ups | Evaluate NVIDIA Reflex with On + Boost once presentation pacing is stable. Prepare shared temporal inputs for FSR 3.1 upscaling, then evaluate DLSS Super Resolution and DLAA. | Measured latency, GPU cost and image quality on supported hardware. |
 
 ## 1. Reproducible bring-up
 
@@ -23,20 +27,23 @@ Use the existing checkpoints to reproduce and fix runtime faults during stabiliz
 
 ## 2. Gameplay compatibility
 
-- Verify controls, rumble, analog inputs, menus, loading and room transitions.
-- Verify that a controller connected before startup works on port 1 without setup, and that disconnecting and reconnecting it after boot restores input.
+- Verify movement, action buttons, analog input, menus, loading and room transitions. Check that keyboard fallback works without a gamepad.
+- Verify port 1 assignment and saved mappings. Track physical reconnect, vibration and device-specific behavior separately for each controller family. Only claim hardware behavior that was tested.
 - Verify codec conversations, movies, music and sound effects against the original timing.
 - Verify memory-card creation, save/load, process restart and update persistence.
-- Verify both discs, the disc transition, boss encounters and a complete playthrough.
-- Investigate crashes and rendering errors before calling a release stable.
+- Boot both discs and play representative checkpoints on each, including a boss encounter and a scripted transition.
+- Start on Disc 1 at the story door, trigger the game's Disc 2 mount, resume gameplay and write a new memory-card save. Restart the package and resume movement from that save with Disc 2 mounted.
+- Start from a late Disc 2 checkpoint, clear the final encounter and reach the score screen after the ending and credits. Write a cleared-game save and confirm the next launch recognizes it.
+- Replay the known crash, slowdown and rendering regressions on the release profile. Record original game speed, pacing and audio in the affected checkpoints.
+- Track a continuous two-disc playthrough as optional follow-up coverage.
 
 ## 3. Easy installation
 
 - One portable executable for setup and play, with a standalone file picker.
 - RecompLauncher named inputs for both discs, visible setup progress and useful failure messages.
-- Test the packaged release on a clean Windows account without developer tools.
+- Test with a fresh player profile, isolated user directories and only Windows system tools on PATH, or on a clean Windows account without developer tools. Record which environment was used.
 - Test cancellation, paths with spaces and non-ASCII characters, interrupted builds and retries.
-- Validate installation and settings inside RecompLauncher, including Big Picture.
+- Validate the RecompLauncher manifest, installer component, setup and Play commands, settings, upgrade and repair. Check the desktop and Big Picture interfaces when those flows change. Record separate-account and full UI coverage separately from component tests.
 - Publish only open-source tooling and runtime files, with required license/source notices.
 
 ## 4. Display improvements
@@ -50,26 +57,31 @@ Use the existing checkpoints to reproduce and fix runtime faults during stabiliz
 
 ## 5. Frame-rate work
 
-Read-only timing traces can run alongside baseline testing. The first private prototype should render the Dock at 120 Hz while keeping the original simulation schedule. Use the same checkpoint and input for the original and candidate runs, then extend the test to an in-engine dialogue scene. Before exposing the mode, verify the stable playthrough and display gates above.
+Read-only timing traces can run alongside baseline testing. The private prototype renders independent poses in the Dock and player-controlled Heliport while keeping the original simulation schedule. The Heliport preview has a full 40-second windowed measurement on the 165 Hz monitor. The Disc 2 pursuit preview restores input and extra renders after a cutscene, reuses its command slots, and runs until the window closes. The previews still use route-specific transition rules. Extend those paths across longer gameplay and more room loads, and use matched checkpoints and inputs to validate fullscreen, variable refresh, real-time cutscenes and more hardware. Before exposing the mode, verify the gameplay compatibility and display gates above. [Heliport display measurements](PERFORMANCE.md#forty-second-live-heliport-checkpoint) and [continuous pursuit measurements](PURSUIT-PLAYTEST.md#continuous-pursuit-playtest)
 
 - Trace gameplay updates, animation, physics, camera transforms, input sampling and decoder frame timing using replays at the original game speed.
 - Prototype direct rendering from camera and animation evaluated at the presentation cadence. Compare gameplay state, script timing, and audio against the original run.
 - Verify that additional draws leave authoritative gameplay state unchanged and produce a new scene render. Compare matched guest simulation ticks and report repeated presentations separately.
 - Include real-time cutscenes. Compare camera cuts, animation cues and dialogue timing with the original. Preserve source cadence and audio sync for prerecorded footage before evaluating optional smoothing.
 - Keep the original frame-rate mode available.
-- Test fixed 60/120/144/165 Hz and variable refresh at monitor-native output without changing game speed or audio timing. The first prototype tops out at one extra scene render per guest video field. Higher targets require an independent render schedule.
+- Test fixed 60/120/144/165 Hz and variable refresh at monitor-native output without changing game speed or audio timing. The 120 Hz profile uses one midpoint render, and the 165 Hz profile schedules one-third and two-thirds poses independently. Measure distinct monitor pictures and submission gaps for each profile.
 - Expose an unlocked option in RecompLauncher only after those tests pass.
 - Validate that world simulation, game timers, DSP/audio mixing, dialogue and movies advance at the same rate with the cap removed. Report simulation ticks, scene renders, repeated presents and video playback cadence separately.
 
 ## 6. Optional PC graphics features
 
-- Evaluate Reflex after presentation pacing is stable. Record input, simulation, submission and present markers and measure input-to-present latency with the feature on and off on supported hardware.
-- Evaluate DLSS Super Resolution and DLAA if the renderer can supply scene color before the HUD, depth, motion vectors, jitter and frame history resets. Check camera cuts, HUD, movies and effects for ghosting. Keep a baseline display path for other GPUs.
+The [graphics integration audit](GRAPHICS-INTEGRATION.md) records the capture points, missing frame inputs and timing evidence for this work.
+
+- After presentation pacing is stable, evaluate NVIDIA Reflex Low Latency and expose **Off**, **On** and **On + Boost** on supported GPU, driver and renderer combinations. Use **Off** by default and check that the baseline presentation path works on unsupported systems. [NVIDIA Reflex integration guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideReflex.md)
+- Compare the three Reflex modes at original game timing in CPU-bound and GPU-bound scenes. Record input, simulation, submission and present markers. Measure input-to-present latency, frame pacing, GPU clocks and power to document the trade-off of **On + Boost**. Check fullscreen and variable refresh before exposing the setting. [NVIDIA Reflex verification checklist](https://developer.nvidia.com/rtx/streamline/get-started)
+- After monitor-native output is validated, build shared temporal inputs for both upscalers. Capture scene color before compositing the HUD, expose depth and motion vectors for the camera and moving objects, and track jitter and history resets across camera cuts and room loads. Keep native scaling and FXAA available on the baseline graphics path. [AMD FSR 3.1 upscaler guide](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-upscaler/) and [NVIDIA DLSS integration guide](https://github.com/NVIDIA-RTX/Streamline/blob/main/docs/ProgrammingGuideDLSS.md)
+- Prototype FSR 3.1 upscaling first, then use the same renderer inputs to evaluate DLSS Super Resolution and DLAA. Compare GPU frame time and image quality against native output with FXAA. Check characters, effects, camera cuts, the HUD, and prerecorded movies at each supported aspect ratio.
+- Evaluate optional FSR 3.1 Frame Generation after baseline presentation and the independent native high-refresh mode are validated. Measure its effect on latency and pacing, and verify that generated frames preserve HUD placement and original gameplay timing. [AMD FSR 3.1 frame generation guide](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-interpolation/)
 
 ## 7. Other platforms and extras
 
-- Add Discord Rich Presence with an on/off setting in both standalone setup and RecompLauncher.
-- Add in-game button prompt presets for Xbox, PlayStation, Nintendo and GameCube controllers. Select a preset from the detected controller and let players override it in standalone setup or RecompLauncher.
+- Verify the Discord Rich Presence toggle against the desktop client using the project’s registered Application ID.
+- Check Xbox, PlayStation, Nintendo and GameCube prompts on physical controllers, including reconnects and saved bindings. Built-in replacements cover four standalone face-button prompts. The title, idle Codec, pause-map and memory-card hints follow supported Xbox, PlayStation and keyboard bindings. Check the remaining prompts embedded in larger textures.
 - Add a RecompLauncher option to skip the intro movie. Verify that the game reaches the intended menu and plays the subsequent story sequences normally.
 
 - Add RecompLauncher achievement support after the core release work, once gameplay events are reliable. Verify that unlocks appear in RecompLauncher and that reloading a save or replaying an event does not award them twice. [Recomp Achievements integration guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#achievements)

@@ -1,0 +1,77 @@
+diff --git a/tools/moderngekko_run.cpp b/tools/moderngekko_run.cpp
+--- a/tools/moderngekko_run.cpp
++++ b/tools/moderngekko_run.cpp
+@@ -6,6 +6,17 @@
+ #include "netplay_session.hpp"
+ 
+ #include "Common/StringUtil.h"
++
++#if defined(_WIN32)
++#include "Common/Config/Config.h"
++#include "Common/FileUtil.h"
++#include "Common/WindowSystemInfo.h"
++#include "Core/Config/GraphicsSettings.h"
++#include "Core/Config/MainSettings.h"
++#include "UICommon/UICommon.h"
++#include "VideoCommon/VideoBackendBase.h"
++#include "VideoCommon/VideoConfig.h"
++#endif
+ 
+ #include <charconv>
+ #include <chrono>
+@@ -41,6 +52,39 @@
+ volatile std::sig_atomic_t s_stop_requested = 0;
+ 
+ void HandleStopSignal(int) { s_stop_requested = 1; }
++
++#if defined(_WIN32)
++int GenerateD3DShaderCache(const char *directory) {
++  std::error_code error;
++  if (!std::filesystem::create_directory(StringToPath(directory), error)) {
++    std::cerr << "Pass a new directory for the shader cache profile.\n";
++    return 2;
++  }
++
++  UICommon::SetUserDirectory(directory);
++  if (!File::CreateFullPath(File::GetUserPath(D_SHADERCACHE_IDX)))
++    return 2;
++  UICommon::Init();
++  Config::SetBase(Config::MAIN_GFX_BACKEND, std::string("D3D"));
++  Config::SetBase(Config::GFX_SHADER_COMPILATION_MODE,
++                  ShaderCompilationMode::AsynchronousUberShaders);
++  Config::SetBase(Config::GFX_WAIT_FOR_SHADERS_BEFORE_STARTING, true);
++  Config::SetBase(Config::GFX_SHADER_CACHE, true);
++  Config::SetBase(Config::GFX_EFB_SCALE, 1);
++  g_Config.Refresh();
++  UpdateActiveConfig();
++  VideoBackendBase::ActivateBackend("D3D");
++  const bool initialized = g_video_backend &&
++                           g_video_backend->GetConfigName() == "D3D" &&
++                           g_video_backend->Initialize(WindowSystemInfo{});
++  if (initialized)
++    g_video_backend->Shutdown();
++  UICommon::Shutdown();
++  if (!initialized)
++    std::cerr << "Could not initialize Direct3D 11 for shader cache generation.\n";
++  return initialized ? 0 : 1;
++}
++#endif
+ 
+ void Usage() {
+   std::cerr << "usage: " MODERNGEKKO_RUNNER_NAME
+@@ -539,6 +583,15 @@
+ 
+ int main(int argc, char **argv) {
+   try {
++#if defined(_WIN32)
++    if (argc > 1 && std::string_view(argv[1]) == "--generate-d3d-shader-cache") {
++      if (argc != 3) {
++        std::cerr << "Usage: moderngekko-run --generate-d3d-shader-cache <new profile directory>\n";
++        return 2;
++      }
++      return GenerateD3DShaderCache(argv[2]);
++    }
++#endif
+     PinProcessToLargestCache(argc, argv);
+     return RunMain(argc, argv);
+   } catch (const std::exception &error) {

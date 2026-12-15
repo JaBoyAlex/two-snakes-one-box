@@ -1,0 +1,303 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.h b/Source/Core/VideoCommon/VertexManagerBase.h
+--- a/Source/Core/VideoCommon/VertexManagerBase.h
++++ b/Source/Core/VideoCommon/VertexManagerBase.h
+@@ -183,7 +183,7 @@
+                             u32* out_base_vertex, u32* out_base_index);
+ 
+   // Uploads uniform buffers for GX draws.
+-  virtual void UploadUniforms();
++  virtual bool UploadUniforms();
+ 
+   // Issues the draw call for the current batch in the backend.
+   virtual void DrawCurrentBatch(u32 base_index, u32 num_indices, u32 base_vertex);
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -356,8 +356,9 @@
+   g_gfx->DrawIndexed(base_index, num_indices, base_vertex);
+ }
+ 
+-void VertexManagerBase::UploadUniforms()
+-{
++bool VertexManagerBase::UploadUniforms()
++{
++  return true;
+ }
+ 
+ void VertexManagerBase::InvalidateConstants()
+@@ -1069,7 +1070,8 @@
+     pixel_shader_manager.custom_constants_dirty = true;
+   }
+   pixel_shader_manager.custom_constants = custom_pixel_shader_uniforms;
+-  UploadUniforms();
++  if (!UploadUniforms())
++    return;
+ 
+   g_gfx->SetPipeline(current_pipeline);
+ 
+diff --git a/Source/Core/VideoBackends/D3D/D3DVertexManager.h b/Source/Core/VideoBackends/D3D/D3DVertexManager.h
+--- a/Source/Core/VideoBackends/D3D/D3DVertexManager.h
++++ b/Source/Core/VideoBackends/D3D/D3DVertexManager.h
+@@ -51,7 +51,7 @@
+   void ResetBuffer(u32 vertex_stride) override;
+   void CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_indices, u32* out_base_vertex,
+                     u32* out_base_index) override;
+-  void UploadUniforms() override;
++  bool UploadUniforms() override;
+ 
+ private:
+   static constexpr u32 BUFFER_COUNT = 2;
+@@ -69,7 +69,7 @@
+   ComPtr<ID3D11Buffer> m_pixel_constant_buffer = nullptr;
+ 
+   ComPtr<ID3D11Buffer> m_custom_constant_buffer = nullptr;
+-  std::size_t m_last_custom_buffer_size = 0;
++  u32 m_custom_constant_buffer_size = 0;
+ 
+   ComPtr<ID3D11Buffer> m_texel_buffer = nullptr;
+   std::array<ComPtr<ID3D11ShaderResourceView>, NUM_TEXEL_BUFFER_FORMATS> m_texel_buffer_views;
+diff --git a/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp b/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp
+@@ -4,6 +4,7 @@
+ #include "VideoBackends/D3D/D3DVertexManager.h"
+ 
+ #include <algorithm>
++#include <cstring>
+ 
+ #include <d3d11_4.h>
+ 
+@@ -48,14 +49,26 @@
+   return cbuf;
+ }
+ 
+-static void UpdateConstantBuffer(ID3D11Buffer* const buffer, const void* data, u32 data_size)
+-{
+-  D3D11_MAPPED_SUBRESOURCE map;
+-  D3D::context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &map);
+-  memcpy(map.pData, data, data_size);
++static void WriteMappedConstantBuffer(ID3D11Buffer* buffer, void* destination, const void* data,
++                                      u32 size)
++{
++  std::memcpy(destination, data, size);
+   D3D::context->Unmap(buffer, 0);
+-
+-  ADDSTAT(g_stats.this_frame.bytes_uniform_streamed, data_size);
++  ADDSTAT(g_stats.this_frame.bytes_uniform_streamed, size);
++}
++
++static bool TryUpdateConstantBuffer(ID3D11Buffer* buffer, const void* data, u32 size)
++{
++  D3D11_MAPPED_SUBRESOURCE map{};
++  const HRESULT hr = D3D::context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &map);
++  if (FAILED(hr))
++  {
++    ERROR_LOG_FMT(VIDEO, "Failed to map game constant buffer: {}", DX11HRWrap(hr));
++    return false;
++  }
++
++  WriteMappedConstantBuffer(buffer, map.pData, data, size);
++  return true;
+ }
+ 
+ static ComPtr<ID3D11ShaderResourceView>
+@@ -135,7 +148,9 @@
+ {
+   // Just use the one buffer for all three.
+   InvalidateConstants();
+-  UpdateConstantBuffer(m_vertex_constant_buffer.Get(), uniforms, uniforms_size);
++  D3D11_MAPPED_SUBRESOURCE map;
++  D3D::context->Map(m_vertex_constant_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map);
++  WriteMappedConstantBuffer(m_vertex_constant_buffer.Get(), map.pData, uniforms, uniforms_size);
+   D3D::stateman->SetVertexConstants(m_vertex_constant_buffer.Get());
+   D3D::stateman->SetGeometryConstants(m_vertex_constant_buffer.Get());
+   D3D::stateman->SetPixelConstants(m_vertex_constant_buffer.Get());
+@@ -280,45 +295,52 @@
+   D3D::stateman->SetIndexBuffer(buffer);
+ }
+ 
+-void VertexManager::UploadUniforms()
++bool VertexManager::UploadUniforms()
+ {
+   auto& system = Core::System::GetInstance();
+ 
+   auto& vertex_shader_manager = system.GetVertexShaderManager();
+   if (vertex_shader_manager.dirty)
+   {
+-    UpdateConstantBuffer(m_vertex_constant_buffer.Get(), &vertex_shader_manager.constants,
+-                         sizeof(VertexShaderConstants));
++    if (!TryUpdateConstantBuffer(m_vertex_constant_buffer.Get(), &vertex_shader_manager.constants,
++                                 sizeof(VertexShaderConstants)))
++      return false;
+     vertex_shader_manager.dirty = false;
+   }
+ 
+   auto& geometry_shader_manager = system.GetGeometryShaderManager();
+   if (geometry_shader_manager.dirty)
+   {
+-    UpdateConstantBuffer(m_geometry_constant_buffer.Get(), &geometry_shader_manager.constants,
+-                         sizeof(GeometryShaderConstants));
++    if (!TryUpdateConstantBuffer(m_geometry_constant_buffer.Get(), &geometry_shader_manager.constants,
++                                 sizeof(GeometryShaderConstants)))
++      return false;
+     geometry_shader_manager.dirty = false;
+   }
+ 
+   auto& pixel_shader_manager = system.GetPixelShaderManager();
+   if (pixel_shader_manager.dirty)
+   {
+-    UpdateConstantBuffer(m_pixel_constant_buffer.Get(), &pixel_shader_manager.constants,
+-                         sizeof(PixelShaderConstants));
++    if (!TryUpdateConstantBuffer(m_pixel_constant_buffer.Get(), &pixel_shader_manager.constants,
++                                 sizeof(PixelShaderConstants)))
++      return false;
+     pixel_shader_manager.dirty = false;
+   }
+ 
+   if (pixel_shader_manager.custom_constants_dirty)
+   {
+-    if (m_last_custom_buffer_size < pixel_shader_manager.custom_constants.size())
++    const auto uniforms = pixel_shader_manager.custom_constants;
++    const auto size = static_cast<u32>(uniforms.size());
++    if (size > m_custom_constant_buffer_size)
+     {
+-      m_custom_constant_buffer =
+-          AllocateConstantBuffer(static_cast<u32>(pixel_shader_manager.custom_constants.size()));
++      auto buffer = AllocateConstantBuffer(size);
++      if (!buffer)
++        return false;
++      m_custom_constant_buffer = std::move(buffer);
++      m_custom_constant_buffer_size = size;
+     }
+-    UpdateConstantBuffer(m_custom_constant_buffer.Get(),
+-                         pixel_shader_manager.custom_constants.data(),
+-                         static_cast<u32>(pixel_shader_manager.custom_constants.size()));
+-    m_last_custom_buffer_size = pixel_shader_manager.custom_constants.size();
++
++    if (size != 0 && !TryUpdateConstantBuffer(m_custom_constant_buffer.Get(), uniforms.data(), size))
++      return false;
+     pixel_shader_manager.custom_constants_dirty = false;
+   }
+ 
+@@ -328,5 +350,6 @@
+   D3D::stateman->SetVertexConstants(m_vertex_constant_buffer.Get());
+   D3D::stateman->SetGeometryConstants(m_geometry_constant_buffer.Get());
+   D3D::stateman->SetCustomConstants(m_custom_constant_buffer.Get());
++  return true;
+ }
+ }  // namespace DX11
+diff --git a/Source/Core/VideoBackends/D3D12/D3D12VertexManager.h b/Source/Core/VideoBackends/D3D12/D3D12VertexManager.h
+--- a/Source/Core/VideoBackends/D3D12/D3D12VertexManager.h
++++ b/Source/Core/VideoBackends/D3D12/D3D12VertexManager.h
+@@ -30,7 +30,7 @@
+   void ResetBuffer(u32 vertex_stride) override;
+   void CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_indices, u32* out_base_vertex,
+                     u32* out_base_index) override;
+-  void UploadUniforms() override;
++  bool UploadUniforms() override;
+ 
+   void UpdateVertexShaderConstants();
+   void UpdateGeometryShaderConstants();
+diff --git a/Source/Core/VideoBackends/D3D12/D3D12VertexManager.cpp b/Source/Core/VideoBackends/D3D12/D3D12VertexManager.cpp
+--- a/Source/Core/VideoBackends/D3D12/D3D12VertexManager.cpp
++++ b/Source/Core/VideoBackends/D3D12/D3D12VertexManager.cpp
+@@ -136,12 +136,13 @@
+                                      m_index_stream_buffer.GetSize(), DXGI_FORMAT_R16_UINT);
+ }
+ 
+-void VertexManager::UploadUniforms()
++bool VertexManager::UploadUniforms()
+ {
+   UpdateVertexShaderConstants();
+   UpdateGeometryShaderConstants();
+   UpdatePixelShaderConstants();
+   UpdateCustomShaderConstants();
++  return true;
+ }
+ 
+ void VertexManager::UpdateVertexShaderConstants()
+diff --git a/Source/Core/VideoBackends/Metal/MTLVertexManager.h b/Source/Core/VideoBackends/Metal/MTLVertexManager.h
+--- a/Source/Core/VideoBackends/Metal/MTLVertexManager.h
++++ b/Source/Core/VideoBackends/Metal/MTLVertexManager.h
+@@ -25,7 +25,7 @@
+   void ResetBuffer(u32 vertex_stride) override;
+   void CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_indices, u32* out_base_vertex,
+                     u32* out_base_index) override;
+-  void UploadUniforms() override;
++  bool UploadUniforms() override;
+ 
+ private:
+   u32 m_vertex_offset;
+diff --git a/Source/Core/VideoBackends/Metal/MTLVertexManager.mm b/Source/Core/VideoBackends/Metal/MTLVertexManager.mm
+--- a/Source/Core/VideoBackends/Metal/MTLVertexManager.mm
++++ b/Source/Core/VideoBackends/Metal/MTLVertexManager.mm
+@@ -89,7 +89,7 @@
+   *out_base_index = imap.gpu_offset / sizeof(u16);
+ }
+ 
+-void Metal::VertexManager::UploadUniforms()
++bool Metal::VertexManager::UploadUniforms()
+ {
+   auto& system = Core::System::GetInstance();
+   auto& vertex_shader_manager = system.GetVertexShaderManager();
+@@ -100,4 +100,5 @@
+   vertex_shader_manager.dirty = false;
+   geometry_shader_manager.dirty = false;
+   pixel_shader_manager.dirty = false;
++  return true;
+ }
+diff --git a/Source/Core/VideoBackends/OGL/OGLVertexManager.h b/Source/Core/VideoBackends/OGL/OGLVertexManager.h
+--- a/Source/Core/VideoBackends/OGL/OGLVertexManager.h
++++ b/Source/Core/VideoBackends/OGL/OGLVertexManager.h
+@@ -47,7 +47,7 @@
+   void ResetBuffer(u32 vertex_stride) override;
+   void CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_indices, u32* out_base_vertex,
+                     u32* out_base_index) override;
+-  void UploadUniforms() override;
++  bool UploadUniforms() override;
+ 
+ private:
+   std::unique_ptr<StreamBuffer> m_vertex_buffer;
+diff --git a/Source/Core/VideoBackends/OGL/OGLVertexManager.cpp b/Source/Core/VideoBackends/OGL/OGLVertexManager.cpp
+--- a/Source/Core/VideoBackends/OGL/OGLVertexManager.cpp
++++ b/Source/Core/VideoBackends/OGL/OGLVertexManager.cpp
+@@ -185,8 +185,9 @@
+   ADDSTAT(g_stats.this_frame.bytes_index_streamed, index_data_size);
+ }
+ 
+-void VertexManager::UploadUniforms()
++bool VertexManager::UploadUniforms()
+ {
+   ProgramShaderCache::UploadConstants();
++  return true;
+ }
+ }  // namespace OGL
+diff --git a/Source/Core/VideoBackends/Vulkan/VKVertexManager.h b/Source/Core/VideoBackends/Vulkan/VKVertexManager.h
+--- a/Source/Core/VideoBackends/Vulkan/VKVertexManager.h
++++ b/Source/Core/VideoBackends/Vulkan/VKVertexManager.h
+@@ -33,7 +33,7 @@
+   void ResetBuffer(u32 vertex_stride) override;
+   void CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_indices, u32* out_base_vertex,
+                     u32* out_base_index) override;
+-  void UploadUniforms() override;
++  bool UploadUniforms() override;
+ 
+   void DestroyTexelBufferViews();
+ 
+diff --git a/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp b/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp
+@@ -191,11 +191,12 @@
+                                               VK_INDEX_TYPE_UINT16);
+ }
+ 
+-void VertexManager::UploadUniforms()
++bool VertexManager::UploadUniforms()
+ {
+   UpdateVertexShaderConstants();
+   UpdateGeometryShaderConstants();
+   UpdatePixelShaderConstants();
++  return true;
+ }
+ 
+ void VertexManager::UpdateVertexShaderConstants()

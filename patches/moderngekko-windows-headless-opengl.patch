@@ -1,0 +1,20 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -734,8 +734,14 @@
+   if (impl->config.alternate_disc)
+     Config::SetBase(Config::MAIN_AUTO_DISC_CHANGE, true);
+ 
+-  if (impl->config.headless)
+-    impl->platform = Platform::CreateHeadlessPlatform();
++  if (impl->config.headless) {
++#ifdef _WIN32
++    if (impl->config.graphics.backend == "OGL")
++      impl->platform = Platform::CreateHeadlessOpenGLPlatform();
++    else
++#endif
++      impl->platform = Platform::CreateHeadlessPlatform();
++  }
+ #ifdef _WIN32
+   else
+     impl->platform = Platform::CreateWin32Platform();

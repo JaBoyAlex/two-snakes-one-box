@@ -1,0 +1,120 @@
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -32,4 +32,5 @@
+ void ResetRumble(int pad_num);
+ 
+ bool GetMicButton(int pad_num);
++bool IsPrimaryStickClickChordPressed();
+ }  // namespace Pad
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -163,6 +163,19 @@
+   static_cast<GCPad*>(s_config.GetController(pad_num))->SetOutput(0.0);
+ }
+ 
++bool IsPrimaryStickClickChordPressed()
++{
++  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++  const auto& mapping = s_config.GetController(0)->GetDefaultDevice();
++  const auto device = g_controller_interface.FindDevice(mapping);
++  if (!device || !device->IsValid())
++    return false;
++
++  const auto* left = device->FindInput("Thumb L");
++  const auto* right = device->FindInput("Thumb R");
++  return left && right && left->GetState() > 0.5 && right->GetState() > 0.5;
++}
++
+ bool GetMicButton(const int pad_num)
+ {
+   return static_cast<GCPad*>(s_config.GetController(pad_num))->GetMicButton();
+diff --git a/Source/Core/Core/HW/SI/SI.h b/Source/Core/Core/HW/SI/SI.h
+--- a/Source/Core/Core/HW/SI/SI.h
++++ b/Source/Core/Core/HW/SI/SI.h
+@@ -85,6 +85,7 @@
+   void GenerateSIInterrupt(SIInterruptType type);
+ 
+   void ChangeDeviceDeterministic(SIDevices device, int channel);
++  void PollTwinSnakesControllerPortChord();
+ 
+   void RegisterEvents();
+   void RunSIBuffer(u64 user_data, s64 cycles_late);
+@@ -245,6 +246,8 @@
+   USIStatusReg m_status_reg;
+   USIEXIClockCount m_exi_clock_count;
+   std::array<u8, BUFFER_SIZE> m_si_buffer{};
++  bool m_twin_snakes_port_chord_available = false;
++  bool m_twin_snakes_port_chord_down = true;
+ 
+   Core::System& m_system;
+ };
+diff --git a/Source/Core/Core/HW/SI/SI.cpp b/Source/Core/Core/HW/SI/SI.cpp
+--- a/Source/Core/Core/HW/SI/SI.cpp
++++ b/Source/Core/Core/HW/SI/SI.cpp
+@@ -4,8 +4,10 @@
+ #include "Core/HW/SI/SI.h"
+ 
+ #include <array>
++#include <cstdio>
+ #include <cstring>
+ #include <memory>
++#include <utility>
+ 
+ #if defined(_DEBUG)
+ #include <vector>
+@@ -31,6 +33,7 @@
+ #include "Core/NetPlay/NetPlayProto.h"
+ #include "Core/System.h"
+ 
++#include "InputCommon/ControlReference/ControlReference.h"
+ #include "InputCommon/ControllerInterface/ControllerInterface.h"
+ 
+ namespace SerialInterface
+@@ -314,6 +317,8 @@
+   // m_exi_clock_count.LOCK = 1;
+ 
+   m_si_buffer = {};
++  m_twin_snakes_port_chord_available = SConfig::GetInstance().GetGameID() == "GGSEA4";
++  m_twin_snakes_port_chord_down = true;
+ }
+ 
+ void SerialInterfaceManager::Shutdown()
+@@ -562,6 +567,28 @@
+   }
+ }
+ 
++void SerialInterfaceManager::PollTwinSnakesControllerPortChord()
++{
++  if (!m_twin_snakes_port_chord_available)
++    return;
++
++  // Sample the configured host controller even after its guest connection moves to port 4.
++  const bool pressed = Pad::IsPrimaryStickClickChordPressed();
++  const bool was_pressed = std::exchange(m_twin_snakes_port_chord_down, pressed);
++  if (!pressed || was_pressed || !ControlReference::GetInputGate())
++    return;
++
++  const int port = ToggleTwinSnakesControllerPort();
++  if (port == 0)
++  {
++    Core::DisplayMessage("Controller port switch unavailable", 2000);
++    return;
++  }
++
++  Core::DisplayMessage("Controller port " + std::to_string(port), 2000);
++  std::fprintf(stderr, "[input] Primary controller moved to port %d\n", port);
++}
++
+ void SerialInterfaceManager::UpdateDevices()
+ {
+   // Check for device change requests:
+@@ -584,6 +611,7 @@
+   // Typically 120hz but is variable
+   g_controller_interface.SetCurrentInputChannel(ciface::InputChannel::SerialInterface);
+   g_controller_interface.UpdateInput();
++  PollTwinSnakesControllerPortChord();
+ 
+   // Update channels and set the status bit if there's new data
+   for (u32 i = 0; i != MAX_SI_CHANNELS; ++i)

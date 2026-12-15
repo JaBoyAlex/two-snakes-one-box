@@ -1,0 +1,117 @@
+import io
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from check_display_capture import Capture, Submission, analyze, verify_capture
+
+
+class DisplayCaptureTests(unittest.TestCase):
+    def test_tied_capture_timestamps_count_once(self):
+        submissions = [
+            Submission(0, 0, 0),
+            Submission(1, 0, 9_000),
+            Submission(0, 1, 10_000),
+            Submission(1, 1, 19_000),
+            Submission(2, 1, 24_000),
+            Submission(0, 2, 30_000),
+        ]
+        capture = io.StringIO(
+            "qpc,qpc_hz,visible,rgb_hash,image_hash\n"
+            "0,1000,1,0100,a\n"
+            "10,1000,1,0200,unresolved\n"
+            "10,1000,1,0300,b\n"
+            "20,1000,1,0400,pose\n"
+            "21,1000,1,0400,pose\n"
+            "25,1000,1,0500,b\n"
+            "30,1000,1,0600,c\n"
+        )
+        observations, frequency = verify_capture(capture, submissions)
+        result = analyze(submissions, observations, frequency, [0, 4_860_000, 14_580_000])
+        self.assertEqual(result["verified_markers"], 6)
+        self.assertEqual(result["timestamps"], 5)
+        self.assertAlmostEqual(result["picture_changes_per_second"], 4 / 0.03)
+        self.assertAlmostEqual(result["guest_speed_percent"], 100)
+        self.assertEqual(result["supplemental_compared"], 2)
+        self.assertEqual(result["supplemental_different"], 1)
+
+    def test_rejects_a_prior_marker_reappearing(self):
+        submissions = [Submission(0, i, i * 1000) for i in range(3)]
+        capture = io.StringIO(
+            "qpc,qpc_hz,visible,rgb_hash,image_hash\n"
+            "1,1000,1,0100,a\n"
+            "2,1000,1,0200,b\n"
+            "3,1000,1,0100,a\n"
+        )
+        with self.assertRaisesRegex(ValueError, "moved backward"):
+            verify_capture(capture, submissions)
+
+    def test_reports_a_covered_marker_when_capture_has_no_observations(self):
+        capture = io.StringIO("qpc,qpc_hz,visible,rgb_hash,image_hash\n")
+        with self.assertRaisesRegex(ValueError, "covered the marker at fullscreen startup"):
+            verify_capture(capture, [], marker_covered_at_start=True)
+
+    def test_rejects_a_backward_timestamp(self):
+        submissions = [Submission(0, i, i * 1000) for i in range(3)]
+        captures = [Capture(1, 10, "a"), Capture(2, 9, "b"), Capture(3, 12, "c")]
+        with self.assertRaisesRegex(ValueError, "moved backward"):
+            analyze(submissions, captures, 1000, [0, 486_000, 972_000])
+
+    def test_resolves_wrapped_markers_when_capture_starts_late(self):
+        period = 1 << 16
+        submissions = [Submission(0, i, i * 6000) for i in range(period + 2)]
+        for first in (period - 1, period):
+            with self.subTest(first=first):
+                markers = range(first, first + 3)
+                rows = ["qpc,qpc_hz,visible,rgb_hash,image_hash\n"]
+                for marker in markers:
+                    low = marker % period
+                    token = ((low & 255) << 8) | (low >> 8)
+                    rows.append(f"{(marker - 1) * 6},1000,1,{token:04x},image-{marker}\n")
+                captures, _ = verify_capture(io.StringIO("".join(rows)), submissions)
+                self.assertEqual([capture.marker for capture in captures], list(markers))
+
+    def test_rejects_ambiguous_wrapped_marker(self):
+        submissions = [Submission(0, i, i) for i in range((1 << 16) + 1)]
+        capture = io.StringIO("qpc,qpc_hz,visible,rgb_hash,image_hash\n100,1000,1,0100,a\n")
+        with self.assertRaisesRegex(ValueError, "matches multiple submissions"):
+            verify_capture(capture, submissions)
+
+    def test_measures_one_phase_without_adjacent_frames(self):
+        submissions = [
+            Submission(0, 0, 0),
+            Submission(0, 1, 100_000),
+            Submission(1, 1, 105_000),
+            Submission(0, 2, 110_000),
+            Submission(0, 3, 120_000),
+            Submission(1, 3, 125_000),
+            Submission(0, 4, 240_000),
+        ]
+        captures = [Capture(marker, submission.host_us // 1000, f"picture-{marker}")
+                    for marker, submission in enumerate(submissions, 1)]
+        ticks = [frame * 4_860_000 for frame in range(5)]
+        result = analyze(submissions, captures, 1000, ticks, original_range=(1, 4))
+        self.assertEqual(result["verified_markers"], 5)
+        self.assertEqual(result["seconds"], 0.025)
+        self.assertAlmostEqual(result["guest_speed_percent"], 100)
+        self.assertEqual(result["supplemental_compared"], 1)
+        self.assertEqual(result["supplemental_different"], 1)
+
+        with self.assertRaisesRegex(ValueError, "within the source frame sequence"):
+            analyze(submissions, captures, 1000, ticks, original_range=(1, 6))
+
+    def test_reports_the_source_interval_for_the_longest_display_gap(self):
+        submissions = [Submission(0, i, host_ms * 1000) for i, host_ms in enumerate((0, 17, 230, 247))]
+        captures = [Capture(marker, submission.host_us // 1000, f"picture-{marker}")
+                    for marker, submission in enumerate(submissions, 1)]
+        source_ticks = [time * 486_000 for time in (0, 17, 217, 234)]
+        result = analyze(submissions, captures, 1000, source_ticks)
+        self.assertEqual(result["interval_max_ms"], 213)
+        self.assertEqual(result["interval_max_original_start"], 1)
+        self.assertEqual(result["interval_max_original_end"], 2)
+        self.assertEqual(result["interval_max_source_delta_ms"], 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

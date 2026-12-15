@@ -1,0 +1,79 @@
+diff --git a/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp b/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DVertexManager.cpp
+@@ -67,6 +67,22 @@
+   return true;
+ }
+ 
++static bool TryUpdateResizableConstantBuffer(ComPtr<ID3D11Buffer>& buffer, u32& buffer_size,
++                                             const void* data, u32 size)
++{
++  if (size <= buffer_size)
++    return size == 0 || TryUpdateConstantBuffer(buffer.Get(), data, size);
++
++  // Keep the buffer already referenced by the state manager until its replacement is ready.
++  auto replacement = AllocateConstantBuffer(size);
++  if (!replacement || !TryUpdateConstantBuffer(replacement.Get(), data, size))
++    return false;
++
++  buffer = std::move(replacement);
++  buffer_size = size;
++  return true;
++}
++
+ static ComPtr<ID3D11ShaderResourceView>
+ CreateTexelBufferView(ID3D11Buffer* buffer, TexelBufferFormat format, DXGI_FORMAT srv_format)
+ {
+@@ -148,23 +164,19 @@
+   ID3D11Buffer* buffer = m_vertex_constant_buffer.Get();
+   if (uniforms_size > sizeof(VertexShaderConstants))
+   {
+-    if (uniforms_size > m_utility_constant_buffer_size)
+-    {
+-      auto larger_buffer = AllocateConstantBuffer(uniforms_size);
+-      if (!larger_buffer)
+-        return false;
+-      m_utility_constant_buffer = std::move(larger_buffer);
+-      m_utility_constant_buffer_size = uniforms_size;
+-    }
++    if (!TryUpdateResizableConstantBuffer(m_utility_constant_buffer, m_utility_constant_buffer_size,
++                                          uniforms, uniforms_size))
++      return false;
+     buffer = m_utility_constant_buffer.Get();
+   }
+-
+-  if (!TryUpdateConstantBuffer(buffer, uniforms, uniforms_size))
+-    return false;
+-
+-  // Small utility uploads reuse the game vertex constants buffer.
+-  if (buffer == m_vertex_constant_buffer.Get())
++  else
++  {
++    if (!TryUpdateConstantBuffer(buffer, uniforms, uniforms_size))
++      return false;
++    // Small utility uploads reuse the game vertex constants buffer.
+     InvalidateConstants();
++  }
++
+   D3D::stateman->SetVertexConstants(buffer);
+   D3D::stateman->SetGeometryConstants(buffer);
+   D3D::stateman->SetPixelConstants(buffer);
+@@ -345,16 +357,8 @@
+   {
+     const auto uniforms = pixel_shader_manager.custom_constants;
+     const auto size = static_cast<u32>(uniforms.size());
+-    if (size > m_custom_constant_buffer_size)
+-    {
+-      auto buffer = AllocateConstantBuffer(size);
+-      if (!buffer)
+-        return false;
+-      m_custom_constant_buffer = std::move(buffer);
+-      m_custom_constant_buffer_size = size;
+-    }
+-
+-    if (size != 0 && !TryUpdateConstantBuffer(m_custom_constant_buffer.Get(), uniforms.data(), size))
++    if (!TryUpdateResizableConstantBuffer(m_custom_constant_buffer, m_custom_constant_buffer_size,
++                                          uniforms.data(), size))
+       return false;
+     pixel_shader_manager.custom_constants_dirty = false;
+   }

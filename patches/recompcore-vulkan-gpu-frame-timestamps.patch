@@ -1,0 +1,284 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+index 1f1fa7d..5dd0e7a 100644
+--- a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
++++ b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+@@ -14,12 +14,20 @@
+ #include "Common/Assert.h"
+ #include "Common/MsgHandler.h"
+ 
++#include "VideoBackends/Vulkan/StateTracker.h"
+ #include "VideoBackends/Vulkan/VulkanContext.h"
+ #include "VideoCommon/Constants.h"
+ #include "vulkan/vulkan_core.h"
+ 
++#include "FrameTimestamps.inc"
++
+ namespace Vulkan
+ {
++bool TryDrawTimedPostProcess(bool fxaa, u32 width, u32 height)
++{
++  return frame_timestamps.TryDrawPostProcess(fxaa, width, height);
++}
++
+ namespace
+ {
+ bool WaitForResourceSubmissionOnly()
+@@ -62,6 +70,7 @@ CommandBufferManager::~CommandBufferManager()
+     m_submit_thread.Shutdown();
+   }
+ 
++  frame_timestamps.Shutdown();
+   DestroyCommandBuffers();
+ }
+ 
+@@ -130,6 +139,7 @@ bool CommandBufferManager::CreateCommandBuffers()
+ 
+   // Activate the first command buffer. BeginCommandBuffer moves forward, so start with the last
+   m_current_cmd_buffer = static_cast<u32>(m_command_buffers.size()) - 1;
++  frame_timestamps.Initialize();
+   BeginCommandBuffer();
+   return true;
+ }
+@@ -376,6 +386,9 @@ void CommandBufferManager::SubmitCommandBuffer(bool submit_on_worker_thread,
+ {
+   // End the current command buffer.
+   CmdBufferResources& resources = GetCurrentCmdBufferResources();
++  frame_timestamps.End(m_current_cmd_buffer, resources.command_buffers[1], resources.fence_counter,
++                       resources.init_command_buffer_used, advance_to_next_frame,
++                       present_swap_chain != VK_NULL_HANDLE);
+   for (VkCommandBuffer command_buffer : resources.command_buffers)
+   {
+     VkResult res = vkEndCommandBuffer(command_buffer);
+@@ -580,6 +593,7 @@ void CommandBufferManager::BeginCommandBuffer()
+   // Wait for the GPU to finish with all resources for this command buffer.
+   if (resources.fence_counter > m_completed_fence_counter)
+     WaitForCommandBufferCompletion(next_buffer_index);
++  frame_timestamps.Collect(m_completed_fence_counter);
+ 
+   // Reset fence to unsignaled before starting.
+   VkResult res = vkResetFences(g_vulkan_context->GetDevice(), 1, &resources.fence);
+@@ -601,6 +615,8 @@ void CommandBufferManager::BeginCommandBuffer()
+       LOG_VULKAN_ERROR(res, "vkBeginCommandBuffer failed: ");
+   }
+ 
++  frame_timestamps.Begin(next_buffer_index, resources.command_buffers);
++
+   // Reset upload command buffer state
+   resources.init_command_buffer_used = false;
+   resources.semaphore_used = false;
+diff --git a/Source/Core/VideoBackends/Vulkan/FrameTimestamps.inc b/Source/Core/VideoBackends/Vulkan/FrameTimestamps.inc
+new file mode 100644
+index 0000000..b6872ee
+--- /dev/null
++++ b/Source/Core/VideoBackends/Vulkan/FrameTimestamps.inc
+@@ -0,0 +1,179 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include <cstdio>
++#include <vector>
++
++namespace Vulkan
++{
++namespace
++{
++// Trace the elapsed GPU span of each submitted batch. All pool and slot bookkeeping stays on the
++// recording thread. The submit worker only executes the already recorded timestamp commands.
++class FrameTimestamps
++{
++public:
++  void Initialize()
++  {
++    const char* enabled = std::getenv("TWIN_SNAKES_GPU_FRAME_TRACE");
++    if (!enabled || std::string_view(enabled) != "1")
++      return;
++
++    const auto physical_device = g_vulkan_context->GetPhysicalDevice();
++    const u32 queue = g_vulkan_context->GetGraphicsQueueFamilyIndex();
++    u32 count = 0;
++    vkGetPhysicalDeviceQueueFamilyProperties(physical_device, &count, nullptr);
++    std::vector<VkQueueFamilyProperties> queues(count);
++    vkGetPhysicalDeviceQueueFamilyProperties(physical_device, &count, queues.data());
++    m_bits = queue < count ? queues[queue].timestampValidBits : 0;
++    VkPhysicalDeviceProperties properties{};
++    vkGetPhysicalDeviceProperties(physical_device, &properties);
++    m_period_ns = properties.limits.timestampPeriod;
++    if (m_bits == 0 || m_period_ns <= 0)
++    {
++      std::fprintf(stderr, "[gpu batches] timestamps unavailable\n");
++      return;
++    }
++
++    const VkQueryPoolCreateInfo info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, nullptr, 0,
++                                     VK_QUERY_TYPE_TIMESTAMP,
++                                     static_cast<u32>(m_slots.size()) * QUERIES_PER_SLOT, 0};
++    const auto result = vkCreateQueryPool(g_vulkan_context->GetDevice(), &info, nullptr, &m_pool);
++    if (result != VK_SUCCESS)
++    {
++      m_pool = VK_NULL_HANDLE;
++      std::fprintf(stderr, "[gpu batches] query pool unavailable result=%d\n", result);
++      return;
++    }
++
++    std::fprintf(stderr, "[gpu batches] timestamp_bits=%u period_ns=%.9g\n", m_bits, m_period_ns);
++  }
++
++  void Begin(u32 slot, const std::array<VkCommandBuffer, 2>& commands)
++  {
++    if (!m_pool)
++      return;
++
++    m_recording_slot = slot;
++    const u32 first = slot * QUERIES_PER_SLOT;
++    vkCmdResetQueryPool(commands[0], m_pool, first, 1);
++    vkCmdWriteTimestamp(commands[0], VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m_pool, first);
++    vkCmdResetQueryPool(commands[1], m_pool, first + 1, QUERIES_PER_SLOT - 1);
++    vkCmdWriteTimestamp(commands[1], VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m_pool, first + 1);
++  }
++
++  bool TryDrawPostProcess(bool fxaa, u32 width, u32 height)
++  {
++    if (!m_pool || m_slots[m_recording_slot].shader)
++      return false;
++    // Bind before taking the slot. Resource allocation during Bind can submit the old batch.
++    if (!StateTracker::GetInstance()->Bind())
++      return true;
++
++    Sample& sample = m_slots[m_recording_slot];
++    sample.shader = fxaa ? "fxaa" : "native";
++    sample.width = width;
++    sample.height = height;
++    const auto draw = g_command_buffer_mgr->GetCurrentCommandBuffer();
++    const u32 first = m_recording_slot * QUERIES_PER_SLOT + BLIT_QUERY;
++    vkCmdWriteTimestamp(draw, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, m_pool, first);
++    vkCmdDraw(draw, 3, 1, 0, 0);
++    vkCmdWriteTimestamp(draw, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, m_pool, first + 1);
++    return true;
++  }
++
++  void End(u32 slot, VkCommandBuffer draw, u64 fence, bool uploads, bool frame_end, bool present)
++  {
++    if (!m_pool)
++      return;
++
++    vkCmdWriteTimestamp(draw, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, m_pool,
++                        slot * QUERIES_PER_SLOT + 2);
++    Sample& sample = m_slots[slot];
++    sample.fence = fence;
++    sample.uploads = uploads;
++    sample.frame_end = frame_end;
++    sample.present = present;
++  }
++
++  void Collect(u64 completed_fence)
++  {
++    if (!m_pool)
++      return;
++
++    for (u32 slot = 0; slot < m_slots.size(); ++slot)
++    {
++      auto& sample = m_slots[slot];
++      if (sample.fence == 0 || sample.fence > completed_fence)
++        continue;
++
++      u64 values[QUERIES_PER_SLOT]{};
++      const u32 used = sample.shader ? QUERIES_PER_SLOT : BLIT_QUERY;
++      const u32 skip = sample.uploads ? 0 : 1;
++      const auto result = vkGetQueryPoolResults(
++          g_vulkan_context->GetDevice(), m_pool, slot * QUERIES_PER_SLOT + skip,
++          used - skip, (used - skip) * sizeof(u64), values + skip, sizeof(u64),
++          VK_QUERY_RESULT_64_BIT);
++      if (result == VK_SUCCESS)
++      {
++        const u64 begin = values[skip];
++        const u64 end = values[2];
++        const u64 mask = UINT64_MAX >> (64 - m_bits);
++        const double elapsed_ns = static_cast<double>((end - begin) & mask) * m_period_ns;
++        std::fprintf(stderr, "[gpu batch] fence=%llu begin=%llu end=%llu ns=%.3f "
++                             "uploads=%d frame_end=%d present=%d\n",
++                     static_cast<unsigned long long>(sample.fence),
++                     static_cast<unsigned long long>(begin), static_cast<unsigned long long>(end),
++                     elapsed_ns, sample.uploads, sample.frame_end, sample.present);
++        if (sample.shader)
++        {
++          std::fprintf(stderr, "[gpu post-process] fence=%llu shader=%s size=%ux%u begin=%llu "
++                               "end=%llu\n",
++                       static_cast<unsigned long long>(sample.fence), sample.shader, sample.width,
++                       sample.height, static_cast<unsigned long long>(values[BLIT_QUERY]),
++                       static_cast<unsigned long long>(values[BLIT_QUERY + 1]));
++        }
++      }
++      else
++      {
++        std::fprintf(stderr, "[gpu batches] unavailable fence=%llu result=%d\n",
++                     static_cast<unsigned long long>(sample.fence), result);
++      }
++      sample = {};
++    }
++  }
++
++  void Shutdown()
++  {
++    if (!m_pool)
++      return;
++
++    // VKMain has already waited for device idle on this path.
++    Collect(UINT64_MAX);
++    vkDestroyQueryPool(g_vulkan_context->GetDevice(), m_pool, nullptr);
++    m_pool = VK_NULL_HANDLE;
++  }
++
++private:
++  static constexpr u32 BLIT_QUERY = 3;
++  static constexpr u32 QUERIES_PER_SLOT = BLIT_QUERY + 2;
++  struct Sample
++  {
++    u64 fence = 0;
++    bool uploads = false;
++    bool frame_end = false;
++    bool present = false;
++    const char* shader = nullptr;
++    u32 width = 0;
++    u32 height = 0;
++  };
++
++  VkQueryPool m_pool = VK_NULL_HANDLE;
++  u32 m_bits = 0;
++  u32 m_recording_slot = 0;
++  double m_period_ns = 0;
++  std::array<Sample, NUM_COMMAND_BUFFERS> m_slots{};
++};
++
++FrameTimestamps frame_timestamps;
++}  // namespace
++}  // namespace Vulkan
+diff --git a/Source/Core/VideoCommon/PostProcessing.cpp b/Source/Core/VideoCommon/PostProcessing.cpp
+index b3177cb..9534bbd 100644
+--- a/Source/Core/VideoCommon/PostProcessing.cpp
++++ b/Source/Core/VideoCommon/PostProcessing.cpp
+@@ -34,6 +34,11 @@
+ #include "VideoCommon/VideoCommon.h"
+ #include "VideoCommon/VideoConfig.h"
+ 
++namespace Vulkan
++{
++bool TryDrawTimedPostProcess(bool fxaa, u32 width, u32 height);
++}
++
+ namespace VideoCommon
+ {
+ static const Config::Info<bool> TWIN_SNAKES_CRT_GAMMA_CORRECTION{
+@@ -631,6 +636,14 @@ void PostProcessing::BlitFromTexture(const MathUtil::Rectangle<int>& dst,
+     g_gfx->SetViewportAndScissor(
+         g_gfx->ConvertFramebufferRectangle(dst, g_gfx->GetCurrentFramebuffer()));
+     g_gfx->SetPipeline(final_pipeline);
++    const auto& shader = m_config.GetShader();
++    if (g_backend_info.api_type == APIType::Vulkan && g_ActiveConfig.stereo_mode == StereoMode::Off &&
++        !needs_default_pipeline && (shader.empty() || shader == "FXAA") &&
++        dst.GetWidth() > 0 && dst.GetHeight() > 0 &&
++        Vulkan::TryDrawTimedPostProcess(shader == "FXAA", dst.GetWidth(), dst.GetHeight()))
++    {
++      return;
++    }
+     g_gfx->Draw(0, 3);
+   }
+ }

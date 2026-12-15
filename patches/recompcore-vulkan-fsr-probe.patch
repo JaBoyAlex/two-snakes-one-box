@@ -1,0 +1,3651 @@
+diff --git a/Source/Core/Core/Boot/BootManager.cpp b/Source/Core/Core/Boot/BootManager.cpp
+--- a/Source/Core/Core/Boot/BootManager.cpp
++++ b/Source/Core/Core/Boot/BootManager.cpp
+@@ -16,6 +16,8 @@
+ //                                      CBoot::EmulatedBS2_Wii() / GC() or Load_BS2()
+ 
+ #include "Core/Boot/BootManager.h"
++
++#include <cstdio>
+ 
+ #include <fmt/format.h>
+ 
+@@ -42,6 +44,8 @@
+ 
+ #include "DiscIO/Enums.h"
+ 
++#include "FsrProbeConfig.h"
++
+ namespace BootManager
+ {
+ // Boot the ISO or file
+@@ -156,6 +160,14 @@
+     }
+   }
+ 
++  if (FsrProbe::LivePresentation() && FsrProbe::SupportsDisc() &&
++      Config::Get(Config::MAIN_GFX_BACKEND) == "Vulkan" && Config::Get(Config::MAIN_CPU_THREAD) &&
++      !NetPlay::IsNetPlayRunning() && !movie.IsPlayingInput() && !movie.IsRecordingInput())
++  {
++    Config::SetCurrent(Config::MAIN_CPU_THREAD, false);
++    std::fputs("[temporal preview] CPU and video share one thread for this session\n", stderr);
++  }
++
+   system.Initialize();
+ 
+   Core::UpdateWantDeterminism(system, /*initial*/ true);
+diff --git a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKGfx.cpp
+@@ -2,6 +2,10 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/VKGfx.h"
++#include "GpuHud.h"
++
++#include <algorithm>
++#include <stdexcept>
+ 
+ #include <cstddef>
+ #include <cstdio>
+@@ -20,14 +24,46 @@
+ #include "VideoBackends/Vulkan/VKTexture.h"
+ #include "VideoBackends/Vulkan/VKVertexFormat.h"
+ 
++#include "VideoCommon/BoundingBox.h"
+ #include "VideoCommon/DriverDetails.h"
+ #include "VideoCommon/FramebufferManager.h"
+ #include "VideoCommon/Present.h"
++#include "VideoCommon/PerfQueryBase.h"
+ #include "VideoCommon/RenderState.h"
+ #include "VideoCommon/VideoConfig.h"
+ 
+ namespace Vulkan
+ {
++namespace
++{
++VkViewport last_native_viewport{};
++VkRect2D last_native_scissor{};
++
++bool SeedSceneFramebuffer(AbstractFramebuffer& original, AbstractFramebuffer& auxiliary)
++{
++  auto* source_color = static_cast<VKTexture*>(original.GetColorAttachment());
++  auto* source_depth = static_cast<VKTexture*>(original.GetDepthAttachment());
++  auto* target_color = static_cast<VKTexture*>(auxiliary.GetColorAttachment());
++  auto* target_depth = static_cast<VKTexture*>(auxiliary.GetDepthAttachment());
++  if (source_color->GetLayout() == VK_IMAGE_LAYOUT_UNDEFINED ||
++      source_depth->GetLayout() == VK_IMAGE_LAYOUT_UNDEFINED)
++    return false;
++  const auto bounds = original.GetRect();
++  target_color->CopyRectangleFromTexture(source_color, bounds, 0, 0, bounds, 0, 0);
++  const auto command_buffer = g_command_buffer_mgr->GetCurrentCommandBuffer();
++  const auto source_layout = source_depth->GetLayout();
++  source_depth->TransitionToLayout(command_buffer, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++  target_depth->TransitionToLayout(command_buffer, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++  const VkImageCopy region{{VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1}, {0, 0, 0},
++                           {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1}, {0, 0, 0},
++                           {original.GetWidth(), original.GetHeight(), 1}};
++  vkCmdCopyImage(command_buffer, source_depth->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++                 target_depth->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
++  source_depth->TransitionToLayout(command_buffer, source_layout);
++  return true;
++}
++}
++
+ VKGfx::VKGfx(std::unique_ptr<SwapChain> swap_chain, float backbuffer_scale)
+     : m_swap_chain(std::move(swap_chain)), m_backbuffer_scale(backbuffer_scale)
+ {
+@@ -102,6 +138,8 @@
+ void VKGfx::ClearRegion(const MathUtil::Rectangle<int>& target_rc, bool color_enable,
+                         bool alpha_enable, bool z_enable, u32 color, u32 z)
+ {
++  if (g_framebuffer_manager && m_current_framebuffer == g_framebuffer_manager->GetEFBFramebuffer())
++    TemporalCapture::InvalidateAuxiliaryScene("unmirrored EFB clear");
+   VkRect2D target_vk_rc = {
+       {target_rc.left, target_rc.top},
+       {static_cast<uint32_t>(target_rc.GetWidth()), static_cast<uint32_t>(target_rc.GetHeight())}};
+@@ -603,6 +641,7 @@
+     scissor.extent.height -= -scissor.offset.y;
+     scissor.offset.y = 0;
+   }
++  last_native_scissor = scissor;
+   StateTracker::GetInstance()->SetScissor(scissor);
+ }
+ 
+@@ -610,11 +649,14 @@
+                         float far_depth)
+ {
+   VkViewport viewport = {x, y, width, height, near_depth, far_depth};
++  last_native_viewport = viewport;
+   StateTracker::GetInstance()->SetViewport(viewport);
+ }
+ 
+ void VKGfx::Draw(u32 base_vertex, u32 num_vertices)
+ {
++  if (g_framebuffer_manager && m_current_framebuffer == g_framebuffer_manager->GetEFBFramebuffer())
++    TemporalCapture::InvalidateAuxiliaryScene("unmirrored non-indexed EFB draw");
+   if (!StateTracker::GetInstance()->Bind())
+     return;
+ 
+@@ -623,11 +665,101 @@
+ 
+ void VKGfx::DrawIndexed(u32 base_index, u32 num_indices, u32 base_vertex)
+ {
+-  if (!StateTracker::GetInstance()->Bind())
++  auto* tracker = StateTracker::GetInstance();
++  auto* original = m_current_framebuffer;
++  const auto* pipeline = tracker->GetPipeline();
++  AbstractFramebuffer* jittered = nullptr;
++  if (TemporalCapture::IsolatedJitterRequested() && g_framebuffer_manager &&
++      original == g_framebuffer_manager->GetEFBFramebuffer())
++  {
++    if (!pipeline || pipeline->GetUsage() == AbstractPipelineUsage::Utility || PerfQueryBase::ShouldEmulate() ||
++        (g_backend_info.bSupportsBBox && g_ActiveConfig.bBBoxEnable && g_bounding_box->IsEnabled()))
++    {
++      TemporalCapture::InvalidateAuxiliaryScene("unmirrored indexed EFB side effect");
++    }
++    else
++    {
++      bool seed = false;
++      jittered = TemporalCapture::AuxiliarySceneFramebuffer(seed);
++      if (seed && !SeedSceneFramebuffer(*original, *jittered))
++      {
++        TemporalCapture::InvalidateAuxiliaryScene("original EFB seed unavailable");
++        jittered = nullptr;
++      }
++    }
++  }
++  if (!tracker->Bind())
++  {
++    if (jittered)
++      TemporalCapture::InvalidateAuxiliaryScene("original GX bind failed");
++    return;
++  }
++  vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
++                   base_vertex, 0);
++  if (jittered)
++  {
++    SetFramebuffer(jittered);
++    BindAuxiliaryProjection(true);
++    TemporalCapture::SetGxFeedbackBindings(true);
++    if (tracker->Bind())
++    {
++      vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
++                       base_vertex, 0);
++      TemporalCapture::RecordAuxiliaryDraw();
++    }
++    else
++    {
++      TemporalCapture::InvalidateAuxiliaryScene("auxiliary GX bind failed");
++    }
++    TemporalCapture::SetGxFeedbackBindings(false);
++    BindAuxiliaryProjection(false);
++    SetFramebuffer(original);
++    return;
++  }
++  unsigned scale = 1;
++  auto* alternate = TemporalCapture::AlternateHudFramebuffer(scale);
++  if (!alternate || m_current_framebuffer != g_framebuffer_manager->GetEFBFramebuffer())
+     return;
+ 
++  if (g_backend_info.bSupportsBBox && g_ActiveConfig.bBBoxEnable && g_bounding_box->IsEnabled())
++    throw std::runtime_error("HUD mirroring would also repeat a guest bounding-box write");
++
++  auto viewport = last_native_viewport;
++  // Counter the additional pixel-center offset from scaling the GX viewport.
++  constexpr float correction = 7.0f / 12.0f - 0.5f;
++  const float shift = g_ActiveConfig.UseVertexRounding() ? 0.0f : (scale - 1) * correction;
++  viewport.x = viewport.x * scale + shift;
++  viewport.y = viewport.y * scale + shift;
++  viewport.width *= scale;
++  viewport.height *= scale;
++  auto scissor = last_native_scissor;
++  scissor.offset.x *= static_cast<s32>(scale);
++  scissor.offset.y *= static_cast<s32>(scale);
++  const u32 x = static_cast<u32>(scissor.offset.x);
++  const u32 y = static_cast<u32>(scissor.offset.y);
++  if (x >= alternate->GetWidth() || y >= alternate->GetHeight())
++    return;
++  scissor.extent.width = std::min(scissor.extent.width * scale, alternate->GetWidth() - x);
++  scissor.extent.height = std::min(scissor.extent.height * scale, alternate->GetHeight() - y);
++  if (!scissor.extent.width || !scissor.extent.height)
++    return;
++
++  SetFramebuffer(alternate);
++  tracker->SetViewport(viewport);
++  tracker->SetScissor(scissor);
++  TemporalCapture::SetGxFeedbackBindings(true);
++  if (!tracker->Bind())
++  {
++    TemporalCapture::SetGxFeedbackBindings(false);
++    throw std::runtime_error("Could not bind alternate game HUD draw");
++  }
+   vkCmdDrawIndexed(g_command_buffer_mgr->GetCurrentCommandBuffer(), num_indices, 1, base_index,
+                    base_vertex, 0);
++  TemporalCapture::SetGxFeedbackBindings(false);
++  TemporalCapture::RecordMirroredDraw();
++  SetFramebuffer(original);
++  tracker->SetViewport(last_native_viewport);
++  tracker->SetScissor(last_native_scissor);
+ }
+ 
+ void VKGfx::DispatchComputeShader(const AbstractShader* shader, u32 groupsize_x, u32 groupsize_y,
+diff --git a/Source/Core/VideoBackends/Vulkan/VKMain.cpp b/Source/Core/VideoBackends/Vulkan/VKMain.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKMain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKMain.cpp
+@@ -23,6 +23,10 @@
+ #include <objc/message.h>
+ #endif
+ 
++#include "FsrAudit.h"
++#include "GpuHud.h"
++#include "DisplayCopy.h"
++
+ namespace Vulkan
+ {
+ void VideoBackend::InitBackendInfo(const WindowSystemInfo& wsi)
+@@ -246,6 +250,9 @@
+   if (g_vulkan_context)
+     vkDeviceWaitIdle(g_vulkan_context->GetDevice());
+ 
++  TemporalCapture::DiscardGpuHud();
++  TemporalCapture::ResetDisplayCopy();
++  FsrAudit::Shutdown();
+   if (g_object_cache)
+     g_object_cache->Shutdown();
+ 
+diff --git a/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp b/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKVertexManager.cpp
+@@ -2,6 +2,12 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/VKVertexManager.h"
++#include "VideoCommon/VertexLoaderManager.h"
++#include "VulkanMotion.h"
++#include "FsrAudit.h"
++#include "GpuHud.h"
++
++#include <cstddef>
+ 
+ #include <algorithm>
+ 
+@@ -172,6 +178,13 @@
+ void VertexManager::CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_indices,
+                                  u32* out_base_vertex, u32* out_base_index)
+ {
++  if (VulkanMotion::gx_draw)
++  {
++    VulkanMotion::Observe(VertexLoaderManager::GetCurrentVertexFormat()->GetVertexDeclaration(),
++        m_vertex_stream_buffer->GetCurrentHostPointer(),
++        reinterpret_cast<const u16*>(m_index_stream_buffer->GetCurrentHostPointer()),
++        num_vertices, num_indices, m_current_primitive_type);
++  }
+   const u32 vertex_data_size = num_vertices * vertex_stride;
+   const u32 index_data_size = num_indices * sizeof(u16);
+ 
+@@ -199,20 +212,85 @@
+   return true;
+ }
+ 
++namespace
++{
++std::array<float, 2> last_uploaded_jitter{};
++VkBuffer projection_buffer = VK_NULL_HANDLE;
++u32 original_projection_offset = 0;
++u32 auxiliary_projection_offset = 0;
++
++u32 ProjectionSlotSize()
++{
++  return Common::AlignUp(static_cast<u32>(sizeof(VertexShaderConstants)),
++                        static_cast<u32>(g_vulkan_context->GetUniformBufferAlignment()));
++}
++
++void UploadProjection(void* destination, const VertexShaderConstants& uniforms,
++                      const std::array<float, 2>& offset)
++{
++  std::memcpy(destination, &uniforms, sizeof(uniforms));
++  if (offset != std::array<float, 2>{})
++  {
++    auto projection = uniforms.projection;
++    for (std::size_t i = 0; i < projection[0].size(); ++i)
++    {
++      projection[0][i] += offset[0] * projection[3][i];
++      projection[1][i] += offset[1] * projection[3][i];
++    }
++    std::memcpy(static_cast<u8*>(destination) + offsetof(VertexShaderConstants, projection),
++                &projection, sizeof(projection));
++  }
++}
++
++u32 StoreProjection(void* destination, VkBuffer buffer, u32 native_offset,
++                    const VertexShaderConstants& uniforms, const std::array<float, 2>& jitter)
++{
++  const bool isolate = TemporalCapture::IsolatedJitterRequested();
++  const bool shifted = isolate && jitter != std::array<float, 2>{};
++  UploadProjection(destination, uniforms, isolate ? std::array<float, 2>{} : jitter);
++  projection_buffer = buffer;
++  original_projection_offset = native_offset;
++  auxiliary_projection_offset = native_offset;
++  u32 size = sizeof(VertexShaderConstants);
++  if (shifted)
++  {
++    const u32 extra_offset = ProjectionSlotSize();
++    UploadProjection(static_cast<u8*>(destination) + extra_offset, uniforms, jitter);
++    auxiliary_projection_offset += extra_offset;
++    size += extra_offset;
++  }
++  last_uploaded_jitter = jitter;
++  return size;
++}
++}
++
++void BindAuxiliaryProjection(bool auxiliary)
++{
++  if (projection_buffer == VK_NULL_HANDLE || original_projection_offset == auxiliary_projection_offset)
++    return;
++  StateTracker::GetInstance()->SetGXUniformBuffer(
++      UBO_DESCRIPTOR_SET_BINDING_VS, projection_buffer,
++      auxiliary ? auxiliary_projection_offset : original_projection_offset,
++      sizeof(VertexShaderConstants));
++}
++
+ void VertexManager::UpdateVertexShaderConstants()
+ {
+   auto& system = Core::System::GetInstance();
+   auto& vertex_shader_manager = system.GetVertexShaderManager();
+ 
+-  if (!vertex_shader_manager.dirty || !ReserveConstantStorage())
++  const auto offset = FsrAudit::ProjectionJitter();
++  if ((!vertex_shader_manager.dirty && offset == last_uploaded_jitter) || !ReserveConstantStorage())
+     return;
+ 
+   StateTracker::GetInstance()->SetGXUniformBuffer(
+       UBO_DESCRIPTOR_SET_BINDING_VS, m_uniform_stream_buffer->GetBuffer(),
+       m_uniform_stream_buffer->GetCurrentOffset(), sizeof(VertexShaderConstants));
+-  std::memcpy(m_uniform_stream_buffer->GetCurrentHostPointer(), &vertex_shader_manager.constants,
+-              sizeof(VertexShaderConstants));
+-  m_uniform_stream_buffer->CommitMemory(sizeof(VertexShaderConstants));
++  const u32 size = StoreProjection(m_uniform_stream_buffer->GetCurrentHostPointer(),
++                                   m_uniform_stream_buffer->GetBuffer(),
++                                   m_uniform_stream_buffer->GetCurrentOffset(),
++                                   vertex_shader_manager.constants, offset);
++  m_uniform_stream_buffer->CommitMemory(size);
+   ADDSTAT(g_stats.this_frame.bytes_uniform_streamed, sizeof(VertexShaderConstants));
+   vertex_shader_manager.dirty = false;
+ }
+@@ -276,7 +354,8 @@
+   auto& pixel_shader_manager = system.GetPixelShaderManager();
+   const u32 custom_constants_size = static_cast<u32>(pixel_shader_manager.custom_constants.size());
+ 
+-  if (m_uniform_stream_buffer->ReserveMemory(m_uniform_buffer_reserve_size + custom_constants_size,
++  const u32 extra = TemporalCapture::IsolatedJitterRequested() ? ProjectionSlotSize() : 0;
++  if (m_uniform_stream_buffer->ReserveMemory(m_uniform_buffer_reserve_size + custom_constants_size + extra,
+                                              g_vulkan_context->GetUniformBufferAlignment()))
+   {
+     return true;
+@@ -304,8 +383,11 @@
+   const u32 pixel_constants_offset = 0;
+   const u32 vertex_constants_offset =
+       Common::AlignUp(pixel_constants_offset + sizeof(PixelShaderConstants), ub_alignment);
++  const auto jitter = FsrAudit::ProjectionJitter();
++  const u32 extra = TemporalCapture::IsolatedJitterRequested() && jitter != std::array<float, 2>{} ?
++                    ProjectionSlotSize() : 0;
+   const u32 geometry_constants_offset =
+-      Common::AlignUp(vertex_constants_offset + sizeof(VertexShaderConstants), ub_alignment);
++      Common::AlignUp(vertex_constants_offset + sizeof(VertexShaderConstants) + extra, ub_alignment);
+   const u32 custom_pixel_constants_offset =
+       Common::AlignUp(geometry_constants_offset + sizeof(GeometryShaderConstants), ub_alignment);
+   const u32 allocation_size = custom_pixel_constants_offset + custom_constants_size;
+@@ -346,8 +428,10 @@
+   // Copy the actual data in
+   std::memcpy(m_uniform_stream_buffer->GetCurrentHostPointer() + pixel_constants_offset,
+               &pixel_shader_manager.constants, sizeof(PixelShaderConstants));
+-  std::memcpy(m_uniform_stream_buffer->GetCurrentHostPointer() + vertex_constants_offset,
+-              &vertex_shader_manager.constants, sizeof(VertexShaderConstants));
++  StoreProjection(m_uniform_stream_buffer->GetCurrentHostPointer() + vertex_constants_offset,
++                  m_uniform_stream_buffer->GetBuffer(),
++                  m_uniform_stream_buffer->GetCurrentOffset() + vertex_constants_offset,
++                  vertex_shader_manager.constants, jitter);
+   std::memcpy(m_uniform_stream_buffer->GetCurrentHostPointer() + geometry_constants_offset,
+               &geometry_shader_manager.constants, sizeof(GeometryShaderConstants));
+   if (!pixel_shader_manager.custom_constants.empty())
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+--- a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+@@ -2,6 +2,10 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/VulkanContext.h"
++#include <cstdio>
++#include <cstdlib>
++#include "FsrProbeConfig.h"
++#include "dlss_probe_runtime.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -668,7 +672,7 @@
+ 
+ #ifdef SUPPORTS_VULKAN_EXCLUSIVE_FULLSCREEN
+   // VK_EXT_full_screen_exclusive
+-  if (AddExtension(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME, true))
++  if (enable_surface && AddExtension(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME, true))
+     INFO_LOG_FMT(VIDEO, "Using VK_EXT_full_screen_exclusive for exclusive fullscreen.");
+ #endif
+ 
+@@ -686,6 +690,7 @@
+         AddExtension(VK_EXT_DEPTH_RANGE_UNRESTRICTED_EXTENSION_NAME, false);
+   }
+ 
++  DlssProbe::SelectDevice(m_instance, m_physical_device, available_extension_list, m_device_extensions);
+   return true;
+ }
+ 
+@@ -817,6 +822,33 @@
+ 
+   VkPhysicalDeviceFeatures device_features = m_device_info.features();
+   device_info.pEnabledFeatures = &device_features;
++  VkPhysicalDeviceVulkan12Features feature12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
++  VkPhysicalDevice16BitStorageFeatures storage16{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES};
++  VkPhysicalDeviceFeatures2 supported{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
++  const auto get_features = reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(
++      vkGetInstanceProcAddr(m_instance, "vkGetPhysicalDeviceFeatures2"));
++  if ((FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_FSR")) && get_features &&
++      m_device_info.apiVersion >= VK_API_VERSION_1_2)
++  {
++    feature12.pNext = &storage16;
++    supported.pNext = &feature12;
++    get_features(m_physical_device, &supported);
++    const bool float16 = feature12.shaderFloat16;
++    const bool use_dlss_address = DlssProbe::DeviceReady() && feature12.bufferDeviceAddress;
++    feature12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
++    feature12.pNext = &storage16;
++    feature12.shaderFloat16 = float16;
++    feature12.bufferDeviceAddress = use_dlss_address;
++    device_info.pNext = &feature12;
++    device_features.shaderInt16 = supported.features.shaderInt16;
++    device_features.shaderStorageImageExtendedFormats = supported.features.shaderStorageImageExtendedFormats;
++    device_features.shaderStorageImageReadWithoutFormat = supported.features.shaderStorageImageReadWithoutFormat;
++    device_features.shaderStorageImageWriteWithoutFormat = supported.features.shaderStorageImageWriteWithoutFormat;
++    std::fprintf(stderr, "[fsr audit] Vulkan adapter=%s\n", m_device_info.deviceName);
++    std::fprintf(stderr, "[fsr audit] features float16=%u int16=%u storage formats=%u read=%u write=%u\n",
++                 feature12.shaderFloat16, device_features.shaderInt16, device_features.shaderStorageImageExtendedFormats,
++                 device_features.shaderStorageImageReadWithoutFormat, device_features.shaderStorageImageWriteWithoutFormat);
++  }
+ 
+   // Enable debug layer on debug builds
+   if (enable_validation_layer)
+diff --git a/Source/Core/VideoCommon/DisplayCopy.h b/Source/Core/VideoCommon/DisplayCopy.h
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/DisplayCopy.h
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#pragma once
++
++#include <filesystem>
++#include <memory>
++#include <optional>
++#include "VideoCommon/AbstractTexture.h"
++
++struct TCacheEntry;
++
++namespace TemporalCapture
++{
++struct DisplayCopy
++{
++  std::unique_ptr<AbstractTexture> composed;
++  std::filesystem::path directory;
++  unsigned frame = 0;
++  u32 address = 0;
++  u32 stride = 0;
++  u32 width = 0;
++  u32 height = 0;
++};
++
++bool DisplayCopyRequested();
++bool DisplayBlitRequested();
++bool NeedsDisplayBlit(const AbstractTexture& source);
++void CaptureDisplayBlit(const AbstractTexture& source, AbstractTexture& rendered);
++void ResetDisplayCopy();
++std::optional<DisplayCopy> TakeDisplayCopy(const TCacheEntry& entry);
++void RejectDisplayCopy(unsigned frame, const char* reason);
++void PublishDisplayCopy(const std::shared_ptr<TCacheEntry>& entry, DisplayCopy&& key,
++                        std::unique_ptr<AbstractTexture> alternate);
++const AbstractTexture* SelectDisplayCopy(const TCacheEntry* entry, u32 address, u32 width, u32 stride,
++                                        u32 height);
++}
+diff --git a/Source/Core/VideoCommon/DisplayFunctions.inc b/Source/Core/VideoCommon/DisplayFunctions.inc
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/DisplayFunctions.inc
+@@ -0,0 +1,134 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++bool DisplayCopyRequested()
++{
++  static const bool enabled = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_DISPLAY_COPY") != nullptr;
++  return enabled;
++}
++
++bool DisplayBlitRequested()
++{
++  static const bool enabled = !FsrProbe::LivePresentation() &&
++                              (FsrProbe::OutputDirectory() ||
++                               std::getenv("TSB_PRIVATE_DISPLAY_BLIT") != nullptr);
++  return enabled;
++}
++
++bool NeedsDisplayBlit(const AbstractTexture& source)
++{
++  if (!DisplayBlitRequested())
++    return false;
++  const auto& outputs = DisplayPass::outputs;
++  const auto entry = std::ranges::find_if(outputs, [&](const auto& item) {
++    return item.alternate.get() == &source;
++  });
++  return entry != outputs.end() && !entry->blit_captured;
++}
++
++void CaptureDisplayBlit(const AbstractTexture& source, AbstractTexture& rendered)
++{
++  auto& outputs = DisplayPass::outputs;
++  const auto entry = std::ranges::find_if(outputs, [&](const auto& item) {
++    return item.alternate.get() == &source;
++  });
++  if (entry == outputs.end() || entry->blit_captured)
++    throw std::runtime_error("Unexpected headless presentation source");
++  auto stage = DisplayPass::RecordReadback(rendered);
++  SaveTexture(*stage, entry->key.directory / (std::to_string(entry->key.frame) + "-presented-fsr.rgba"));
++  entry->blit_captured = true;
++  std::fprintf(stderr, "[GPU XFB] presenter blit frame=%u id=%llu size=%ux%u\n", entry->key.frame,
++               static_cast<unsigned long long>(entry->native_id), rendered.GetWidth(), rendered.GetHeight());
++}
++
++void ResetDisplayCopy()
++{
++  DisplayPass::pending.reset();
++  DisplayPass::outputs.clear();
++}
++
++std::optional<DisplayCopy> TakeDisplayCopy(const TCacheEntry& entry)
++{
++  if (!DisplayPass::pending)
++    return {};
++  auto pending = std::exchange(DisplayPass::pending, {});
++  if (pending->address != entry.addr || pending->stride != entry.memory_stride ||
++      pending->width != entry.native_width || pending->height != entry.native_height)
++  {
++    std::fprintf(stderr, "[GPU XFB] rejected copy metadata addr=%08x stride=%u %ux%u expected=%08x/%u/%ux%u\n",
++                 entry.addr, entry.memory_stride, entry.native_width, entry.native_height,
++                 pending->address, pending->stride, pending->width, pending->height);
++    return {};
++  }
++  return pending;
++}
++
++void RejectDisplayCopy(unsigned frame, const char* reason)
++{
++  std::fprintf(stderr, "[GPU XFB] using original frame=%u: %s\n", frame, reason);
++  VulkanMotion::Discard();
++  FsrAudit::Invalidate();
++}
++
++void PublishDisplayCopy(const std::shared_ptr<TCacheEntry>& entry, DisplayCopy&& key,
++                        std::unique_ptr<AbstractTexture> alternate)
++{
++  std::unique_ptr<AbstractStagingTexture> native_capture;
++  std::unique_ptr<AbstractStagingTexture> alt_capture;
++  if (!FsrProbe::LivePresentation())
++  {
++    native_capture = DisplayPass::RecordReadback(*entry->texture);
++    if (alternate)
++      alt_capture = DisplayPass::RecordReadback(*alternate);
++  }
++  key.composed.reset();
++  std::fprintf(stderr, "[GPU XFB] published frame=%u id=%llu addr=%08x stride=%u alternate=%d\n",
++               key.frame, static_cast<unsigned long long>(entry->id), key.address, key.stride,
++               alternate != nullptr);
++  auto& outputs = DisplayPass::outputs;
++  std::erase_if(outputs, [](const auto& publication) { return publication.entry.expired(); });
++  if (outputs.size() == DisplayPass::max_outputs)
++    outputs.pop_front();
++  outputs.push_back({std::move(key), entry->id, entry, std::move(alternate),
++                     std::move(native_capture), std::move(alt_capture)});
++}
++
++const AbstractTexture* SelectDisplayCopy(const TCacheEntry* entry, u32 address, u32 width, u32 stride,
++                                        u32 height)
++{
++  if (!entry)
++    return nullptr;
++  auto& outputs = DisplayPass::outputs;
++  const auto ready = std::ranges::find_if(outputs, [entry](const auto& publication) {
++    return publication.native_id == entry->id && publication.entry.lock().get() == entry;
++  });
++  if (ready == outputs.end())
++    return nullptr;
++  const auto& key = ready->key;
++  if (address != key.address || width != key.width || height != key.height || stride != key.stride)
++  {
++    std::fprintf(stderr, "[GPU XFB] presenter bypass frame=%u id=%llu dims=%ux%u stride=%u\n",
++                 key.frame, static_cast<unsigned long long>(entry ? entry->id : 0), width, height, stride);
++    return nullptr;
++  }
++  if (ready->native_capture)
++  {
++    const auto base = key.directory / std::to_string(key.frame);
++    SaveTexture(*ready->native_capture, base.string() + "-source-native-xfb.rgba");
++    ready->native_capture.reset();
++    if (ready->alternate_capture)
++    {
++      SaveTexture(*ready->alternate_capture, base.string() + "-source-fsr-xfb.rgba");
++      ready->alternate_capture.reset();
++    }
++  }
++  if (!ready->selected)
++  {
++    ready->selected = true;
++    std::fprintf(stderr, "[GPU XFB] presenter selected frame=%u id=%llu source=%s size=%ux%u\n",
++                 key.frame, static_cast<unsigned long long>(entry->id),
++                 ready->alternate ? "composed" : "native",
++                 ready->alternate ? ready->alternate->GetWidth() : entry->GetWidth(),
++                 ready->alternate ? ready->alternate->GetHeight() : entry->GetHeight());
++  }
++  return ready->alternate.get();
++}
+diff --git a/Source/Core/VideoCommon/DisplayState.inc b/Source/Core/VideoCommon/DisplayState.inc
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/DisplayState.inc
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++namespace DisplayPass
++{
++struct Publication
++{
++  DisplayCopy key;
++  u64 native_id;
++  std::weak_ptr<TCacheEntry> entry;
++  std::unique_ptr<AbstractTexture> alternate;
++  std::unique_ptr<AbstractStagingTexture> native_capture;
++  std::unique_ptr<AbstractStagingTexture> alternate_capture;
++  bool selected = false;
++  bool blit_captured = false;
++};
++
++std::optional<DisplayCopy> pending;
++std::deque<Publication> outputs;
++constexpr std::size_t max_outputs = 8;
++
++std::unique_ptr<AbstractStagingTexture> RecordReadback(AbstractTexture& source)
++{
++  auto staging = g_gfx->CreateStagingTexture(StagingTextureType::Readback, source.GetConfig());
++  if (!staging)
++    throw std::runtime_error("Could not allocate display copy readback");
++  staging->CopyFromTexture(&source);
++  return staging;
++}
++}
+diff --git a/Source/Core/VideoCommon/Episode.h b/Source/Core/VideoCommon/Episode.h
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/Episode.h
+@@ -0,0 +1,9 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#include "temporal_camera.h"
++#pragma once
++
++namespace TemporalCapture
++{
++void NotifyStateLoad();
++}
+diff --git a/Source/Core/VideoCommon/Episode.inc b/Source/Core/VideoCommon/Episode.inc
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/Episode.inc
+@@ -0,0 +1,117 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++namespace Episode
++{
++bool Guard();
++constexpr u32 stage_address = 0x805a1928;
++constexpr u32 view_address = 0x8059915c;
++constexpr std::array<u32, 12> view_fields{0x40, 0x44, 0x48, 0x50, 0x54, 0x58,
++                                          0x60, 0x64, 0x68, 0xb0, 0xb4, 0xb8};
++using View = std::array<float, view_fields.size()>;
++
++bool Trace()
++{
++  static const bool enabled = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_TRANSITION_TRACE") != nullptr;
++  return enabled;
++}
++
++struct Control
++{
++  twin_snakes::RoomTransition rooms;
++  std::array<char, 7> recorded_stage{};
++  std::optional<View> previous;
++  unsigned sequence = 0;
++  unsigned perspective = 0;
++  unsigned candidates = 0;
++  std::array<float, 6> last_projection{};
++};
++Control episode;
++
++std::string_view Stage()
++{
++  auto& memory = Core::System::GetInstance().GetMemory();
++  const auto* data = memory.GetPointerForRange(stage_address, 8);
++  if (!data || data[7] != 0)
++    return {};
++  const std::string_view name(reinterpret_cast<const char*>(data), 7);
++  if ((name.substr(0, 4) != "area" && name.substr(0, 4) != "demo") ||
++      name.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyz") != std::string_view::npos)
++    return {};
++  return name;
++}
++
++std::optional<View> ReadCamera()
++{
++  auto& memory = Core::System::GetInstance().GetMemory();
++  const auto* data = memory.GetPointerForRange(view_address, 0xbc);
++  if (!data)
++    return {};
++  View view{};
++  for (unsigned i = 0; i < view.size(); ++i)
++  {
++    const auto* word = data + view_fields[i];
++    const u32 bits = (u32(word[0]) << 24) | (u32(word[1]) << 16) | (u32(word[2]) << 8) | word[3];
++    view[i] = std::bit_cast<float>(bits);
++    if (!std::isfinite(view[i]))
++      return {};
++  }
++  for (unsigned i = 0; i < 9; i += 3)
++  {
++    const float length = std::hypot(view[i], view[i+1], view[i+2]);
++    if (length < 0.8f || length > 1.2f)
++      return {};
++  }
++  return view;
++}
++
++std::array<float, 2> Change(const View& previous, const View& current)
++{
++  float basis = 0;
++  for (unsigned i = 0; i < 9; ++i)
++    basis = std::max(basis, std::abs(current[i] - previous[i]));
++  return {basis, std::hypot(current[9]-previous[9], current[10]-previous[10],
++                            current[11]-previous[11])};
++}
++
++void ObserveDraw()
++{
++  if (!Trace() && !Guard())
++    return;
++  if (xfmem.projection.type == ProjectionType::Perspective)
++  {
++    ++episode.perspective;
++    episode.last_projection = xfmem.projection.rawProjection;
++  }
++  else if (episode.perspective && bpmem.scissorOffset.hex == 0x2acab &&
++           xfmem.viewport.wd == 256.0f && xfmem.viewport.ht == -224.0f &&
++           bpmem.scissorTL.hex == 0x2ce173 && bpmem.scissorBR.hex == 0x3451da)
++  {
++    ++episode.candidates;
++  }
++}
++
++void ObserveCopy()
++{
++  if (!Trace() && !Guard())
++    return;
++  const auto stage = Stage();
++  const auto tick = Core::System::GetInstance().GetCoreTiming().GetTicks();
++  const auto camera = ReadCamera();
++  const auto event = episode.rooms.Observe(stage);
++  const auto change = camera && episode.previous ? Change(*episode.previous, *camera) :
++                                                   std::array<float, 2>{};
++  if (camera)
++    episode.previous = camera;
++  else
++    episode.previous.reset();
++  const auto& p = episode.last_projection;
++  std::fprintf(stderr, "[transition audit] source=%u tick=%llu stage=%.*s event=%u camera=%d basis=%g distance=%g perspective=%u radar_candidates=%u size=%ux%u proj=%g/%g/%g/%g\n",
++               episode.sequence++, static_cast<unsigned long long>(tick),
++               static_cast<int>(stage.size()), stage.empty() ? "" : stage.data(),
++               static_cast<unsigned>(event), camera.has_value(), change[0], change[1],
++               episode.perspective, episode.candidates, static_cast<unsigned>(bpmem.copyTexSrcWH.x + 1),
++               static_cast<unsigned>(bpmem.copyTexSrcWH.y + 1), p[0], p[2], p[4], p[5]);
++  episode.perspective = 0;
++  episode.candidates = 0;
++}
++}
+diff --git a/Source/Core/VideoCommon/EpisodeGuard.inc b/Source/Core/VideoCommon/EpisodeGuard.inc
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/EpisodeGuard.inc
+@@ -0,0 +1,336 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++namespace Episode
++{
++using StageName = std::array<char, 7>;
++
++struct CameraSample
++{
++  View view;
++  u64 tick;
++};
++
++struct CameraStep
++{
++  std::array<double, 3> delta{};
++  double squared_distance = 0;
++  float basis = 0;
++  u64 period = 0;
++};
++
++enum class Overlay
++{
++  None,
++  PauseMap,
++  MantisBlackout,
++};
++
++struct Admission
++{
++  std::atomic<u64> generation = 0;
++  u64 observed_generation = 0;
++  StageName room{};
++  StageName start_room{};
++  std::optional<View> start_view;
++  std::optional<CameraSample> scene;
++  std::optional<CameraStep> motion;
++  std::array<float, 2> aspect_scale{};
++  u64 start_tick = 0;
++  unsigned room_samples = 0;
++  bool started = false;
++  bool admitted = false;
++  Overlay overlay = Overlay::None;
++  Overlay previous_overlay = Overlay::None;
++  const char* first_event = nullptr;
++};
++Admission admission;
++
++bool Guard()
++{
++  static const bool enabled = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_TRANSITION_GUARD") != nullptr;
++  return enabled && (FsrProbe::OutputDirectory() ? FsrProbe::SupportsGuest() :
++                                                   !Core::System::GetInstance().IsDualCoreMode());
++}
++
++StageName ReadStageName()
++{
++  StageName value{};
++  const auto stage = Stage();
++  if (!stage.empty())
++    std::copy(stage.begin(), stage.end(), value.begin());
++  return value;
++}
++
++std::array<float, 2> ReadAspectScale()
++{
++  return {g_ActiveConfig.fAspectRatioHackW, g_ActiveConfig.fAspectRatioHackH};
++}
++
++std::optional<u32> FullViewportHudBlend(const StageName& room)
++{
++  const std::string_view name(room.data(), room.size());
++  // The first Sniper Wolf fight starts with the jammed radar's standard overlay blend.
++  // Mantis's blackout uses a different blend and stays on the original path.
++  if (name == "area06b" || name == "area08a" || name == "area12b" || name == "area13a" ||
++      name == "area15a" || name == "area17a" || name == "area19a" || name == "area23a" ||
++      name == "area25a")
++    return 0x0004ad;
++  if (name == "area26a" || name == "area27b")
++    return 0x00310e;
++  return std::nullopt;
++}
++
++bool SupportedRoom(const StageName& room)
++{
++  const std::string_view name(room.data(), room.size());
++  return name == "area01a" || name == "area02a" || name == "area04a" ||
++         FullViewportHudBlend(room).has_value();
++}
++
++bool Cut(const std::optional<View>& previous, const std::optional<View>& current)
++{
++  if (!previous || !current)
++    return false;
++  const auto difference = Change(*previous, *current);
++  return difference[0] > 0.25f || difference[1] > 128.0f;
++}
++
++CameraStep MotionBetween(const CameraSample& previous, const CameraSample& current)
++{
++  CameraStep motion;
++  motion.period = current.tick > previous.tick ? current.tick - previous.tick : 0;
++  motion.basis = Change(previous.view, current.view)[0];
++  for (unsigned axis = 0; axis < motion.delta.size(); ++axis)
++  {
++    motion.delta[axis] = double(current.view[axis + 9]) - previous.view[axis + 9];
++    motion.squared_distance += motion.delta[axis] * motion.delta[axis];
++  }
++  return motion;
++}
++
++bool EasingRequested()
++{
++  static const bool enabled = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_CAMERA_EASING") != nullptr;
++  return enabled;
++}
++
++u64 FirstAuditTick()
++{
++  static const u64 value = [] {
++    const char* text = std::getenv("TSB_PRIVATE_CAMERA_ARM_TICK");
++    return text ? std::strtoull(text, nullptr, 10) : 0ull;
++  }();
++  return value;
++}
++
++unsigned RoomSamples()
++{
++  static const unsigned limit = [] {
++    const char* value = std::getenv("TSB_PRIVATE_ROOM_SAMPLES");
++    return value ? std::clamp(std::atoi(value), 3, 64) : 3;
++  }();
++  return limit;
++}
++
++void ResetHistory()
++{
++  HudPass::Finish(false);
++  JitterScene::active.reset();
++  probe.mirror_scene = false;
++  VulkanMotion::Discard();
++  FsrAudit::Invalidate();
++  ResetDisplayCopy();
++}
++
++void ObserveOverlay(Overlay overlay)
++{
++  if (admission.overlay != Overlay::None)
++    return;
++
++  admission.overlay = overlay;
++  if (admission.admitted)
++  {
++    admission.admitted = false;
++    ResetHistory();
++    FsrAudit::SetJitterFrame(probe.xfb_index, false);
++  }
++}
++
++void StartFrame()
++{
++  if (!Guard())
++    return;
++  const u64 generation = admission.generation.load(std::memory_order_acquire);
++  const bool restored = admission.observed_generation != generation;
++  if (admission.started && !restored)
++    return;
++
++  const auto room = ReadStageName();
++  const auto view = ReadCamera();
++  const bool changed = room != admission.room;
++  const auto aspect_scale = ReadAspectScale();
++  const bool projection_changed = admission.scene && aspect_scale != admission.aspect_scale;
++  const u64 tick = Core::System::GetInstance().GetCoreTiming().GetTicks();
++  const bool previous_scene = !restored && !changed && !projection_changed && view && admission.scene;
++  std::optional<CameraStep> step;
++  if (previous_scene)
++    step = MotionBetween(*admission.scene, {*view, tick});
++  const bool easing = EasingRequested() && SupportedRoom(room) && step && admission.motion &&
++                      twin_snakes::ContinuesTemporalCameraPan(
++                          {admission.motion->delta, admission.motion->basis, admission.motion->period},
++                          {step->delta, step->basis, step->period});
++  const bool cut = !restored && !changed && !projection_changed && !easing &&
++                   Cut(episode.previous, view);
++  if (step && (cut || easing || step->squared_distance > 128.0 * 128.0))
++    std::fprintf(stderr, "[camera continuity] source=%u period=%llu previous_period=%llu basis=%g distance=%g xyz=%g/%g/%g cut=%d pan=%d\n",
++                 episode.sequence, static_cast<unsigned long long>(step->period),
++                 static_cast<unsigned long long>(admission.motion ? admission.motion->period : 0),
++                 step->basis, std::sqrt(step->squared_distance), step->delta[0],
++                 step->delta[1], step->delta[2], cut, easing);
++  if (restored || changed || projection_changed || !view)
++  {
++    admission.scene.reset();
++    admission.motion.reset();
++  }
++  const char* event = restored ? "state-load" : changed ? "room-change" :
++                      projection_changed ? "projection-change" :
++                      cut ? "camera-cut" : !view ? "camera-unavailable" : nullptr;
++
++  if (event)
++  {
++    ResetHistory();
++    admission.room_samples = 0;
++    probe.found_perspective = false;
++    probe.invalidated = false;
++    probe.boundary = nullptr;
++    if (restored || projection_changed)
++      episode.previous.reset();
++  }
++  admission.observed_generation = generation;
++  admission.room = room;
++  admission.start_room = room;
++  admission.start_view = view;
++  admission.aspect_scale = aspect_scale;
++  admission.start_tick = tick;
++  admission.started = true;
++  admission.overlay = Overlay::None;
++  if (restored || changed)
++    admission.previous_overlay = Overlay::None;
++  // The overlay is recognized after world drawing. Keep original rendering until a frame
++  // confirms the overlay has cleared.
++  admission.admitted = admission.previous_overlay == Overlay::None && SupportedRoom(room) &&
++                       view.has_value() &&
++                       tick >= FirstAuditTick() &&
++                       (FsrProbe::LivePresentation() || admission.room_samples < RoomSamples()) &&
++                       probe.Enabled() && FsrAudit::Enabled();
++  admission.first_event = event;
++  // The first picture after a discontinuity still renders at guest pixel centers.
++  FsrAudit::SetJitterFrame(probe.xfb_index, admission.admitted && !event);
++  if (event)
++  {
++    std::fprintf(stderr, "[temporal guard] source=%u generation=%llu stage=%.7s reason=%s\n",
++                 episode.sequence, static_cast<unsigned long long>(generation), room.data(), event);
++  }
++}
++
++bool FrameCompatible()
++{
++  const auto current = ReadCamera();
++  return current && admission.start_view && ReadStageName() == admission.start_room &&
++         ReadAspectScale() == admission.aspect_scale && !Cut(admission.start_view, current);
++}
++
++void ObserveXfb(const UPE_Copy& copy)
++{
++  StartFrame();
++  const bool compatible = FrameCompatible();
++  const bool sized = bpmem.copyDestStride && static_cast<int>(bpmem.copyTexSrcXY.x) == native.left &&
++                     static_cast<int>(bpmem.copyTexSrcXY.y) == native.top &&
++                     static_cast<int>(bpmem.copyTexSrcWH.x) + 1 == native.GetWidth() &&
++                     static_cast<int>(bpmem.copyTexSrcWH.y) + 1 == native.GetHeight() && bpmem.dispcopyyscale == 256;
++  if (copy.copy_to_xfb)
++    DisplayPass::pending.reset();
++
++  const unsigned source = episode.sequence;
++  static const auto forced_rejection = [] {
++    const char* value = std::getenv("TSB_PRIVATE_REJECT_AFTER_CAPTURE");
++    return value ? std::strtoul(value, nullptr, 10) : std::numeric_limits<unsigned long>::max();
++  }();
++  const bool forced = source == forced_rejection && IsolatedJitterRequested() && HudPass::frame;
++  if (forced)
++    InvalidateAuxiliaryScene("test rejection after temporal dispatch");
++  const auto difference = ReadCamera();
++  const char* overlay_reason =
++      admission.overlay == Overlay::PauseMap ? "pause-map" :
++      admission.overlay == Overlay::MantisBlackout ? "mantis-blackout" :
++      admission.previous_overlay == Overlay::PauseMap ? "pause-map-exit" :
++      admission.previous_overlay == Overlay::MantisBlackout ? "mantis-blackout-exit" : nullptr;
++  const bool finish = admission.admitted && compatible && sized && probe.boundary &&
++                      !probe.invalidated && HudPass::frame;
++  const bool sampled_fallback = !finish && (overlay_reason || forced || std::getenv("TSB_PRIVATE_AUDIT_NATIVE") || admission.first_event || !compatible ||
++                                 Cut(episode.previous, difference) || source % 193 == 0);
++  const char* reason = overlay_reason ? overlay_reason :
++                       !compatible ? "mid-frame-change" : !sized ? "unsupported-copy" :
++                       !SupportedRoom(admission.start_room) ? "unsupported-stage" :
++                       !FsrAudit::Enabled() ? "temporal-disabled" :
++                       !probe.boundary ? "no-hud-boundary" :
++                       probe.invalidated ? "incomplete-scene" : "outside-audit-window";
++
++  if (JitterScene::active)
++    std::fprintf(stderr, "[isolated scene] source=%u mirrored draws=%u\n", source,
++                 JitterScene::active->draws);
++  if (finish)
++  {
++    auto composed = HudPass::Finish(true);
++    if (!composed || (!FsrProbe::LivePresentation() && !ExportScene("final")))
++      throw std::runtime_error("Could not audit the complete temporal frame");
++    DisplayPass::pending = DisplayCopy{std::move(composed), probe.directory, probe.xfb_index,
++                                       bpmem.copyTexDest << 5, bpmem.copyDestStride << 5,
++                                       static_cast<u32>(native.GetWidth()), static_cast<u32>(native.GetHeight())};
++    std::fprintf(stderr, "[temporal guard] source=%u stage=%.7s capture=%u admitted=1\n",
++                 source, admission.start_room.data(), probe.xfb_index);
++    ++admission.room_samples;
++    ++probe.xfb_index;
++    VulkanMotion::EndFrame(false);
++  }
++  else
++  {
++    HudPass::Finish(false);
++    VulkanMotion::Discard();
++    FsrAudit::Invalidate();
++    if (sized && sampled_fallback)
++    {
++      const unsigned audit_key = 10000 + source;
++      DisplayPass::pending = DisplayCopy{nullptr, probe.directory, audit_key, bpmem.copyTexDest << 5,
++                                         bpmem.copyDestStride << 5, static_cast<u32>(native.GetWidth()),
++                                         static_cast<u32>(native.GetHeight())};
++      std::fprintf(stderr, "[temporal guard] source=%u stage=%.7s capture=%u admitted=0 reason=%s\n",
++                   source, admission.start_room.data(), audit_key, reason);
++    }
++  }
++
++  if (overlay_reason)
++  {
++    admission.scene.reset();
++    admission.motion.reset();
++  }
++  else if (episode.perspective && admission.start_view)
++  {
++    CameraSample sample{*admission.start_view, admission.start_tick};
++    if (admission.scene)
++      admission.motion = MotionBetween(*admission.scene, sample);
++    admission.scene = sample;
++  }
++  JitterScene::active.reset();
++  probe.mirror_scene = false;
++  if (admission.overlay != Overlay::None || episode.perspective)
++    admission.previous_overlay = admission.overlay;
++  ObserveCopy();
++  admission.started = false;
++  admission.admitted = false;
++  probe.found_perspective = false;
++  probe.invalidated = false;
++  probe.boundary = nullptr;
++  FsrAudit::SetJitterFrame(probe.xfb_index, false);
++}
++}
+diff --git a/Source/Core/VideoCommon/FsrAudit.h b/Source/Core/VideoCommon/FsrAudit.h
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/FsrAudit.h
+@@ -0,0 +1,22 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#pragma once
++#include <array>
++#include <memory>
++class AbstractPipeline;
++class AbstractTexture;
++
++namespace FsrAudit
++{
++bool Enabled();
++void ObservePerspective();
++void SetJitterFrame(unsigned index, bool capture_active);
++std::array<float, 2> PixelJitter();
++std::array<float, 2> ProjectionJitter();
++struct RenderedScene;
++RenderedScene Dispatch(AbstractTexture& color, AbstractTexture& depth, AbstractTexture& motion,
++              const char* path, bool sliced_history);
++void RetainPipeline(std::unique_ptr<AbstractPipeline> pipeline);
++void Invalidate();
++void Shutdown();
++}
+diff --git a/Source/Core/VideoCommon/FsrAudit.inc b/Source/Core/VideoCommon/FsrAudit.inc
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/FsrAudit.inc
+@@ -0,0 +1,546 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#include "FsrAudit.h"
++#include "FsrProbeConfig.h"
++
++#include "Core/CoreTiming.h"
++#include "Core/HW/SystemTimers.h"
++
++#include <array>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <deque>
++#include <fstream>
++#include <limits>
++#include <stdexcept>
++#include <string>
++#include <string_view>
++#include <type_traits>
++#include <Windows.h>
++
++#include "VideoBackends/Vulkan/CommandBufferManager.h"
++#include "VideoBackends/Vulkan/StateTracker.h"
++#include "VideoBackends/Vulkan/VKGfx.h"
++#include "VideoBackends/Vulkan/VKTexture.h"
++#include "VideoBackends/Vulkan/VulkanContext.h"
++#include "VideoBackends/Vulkan/VulkanLoader.h"
++#include "dlss_probe_runtime.h"
++#include "VideoCommon/AbstractGfx.h"
++#include "VideoCommon/AbstractFramebuffer.h"
++#include "VideoCommon/AbstractPipeline.h"
++#include "VideoCommon/FramebufferManager.h"
++#include "VideoCommon/RenderState.h"
++#include "VideoCommon/ShaderCache.h"
++#include "VideoCommon/VertexManagerBase.h"
++#include "VideoCommon/AbstractStagingTexture.h"
++#include "VideoCommon/XFMemory.h"
++
++#include "ffx_api/ffx_upscale.h"
++#include "ffx_api/vk/ffx_api_vk.h"
++
++namespace FsrAudit
++{
++namespace
++{
++struct AuditState
++{
++  ffxContext context{};
++  ffxCreateBackendVKDesc backend{};
++  ffxCreateContextDescUpscale description{};
++  std::array<float, 6> perspective{};
++  Viewport viewport{};
++  bool first_or_reset = true;
++  u64 last_guest_tick = 0;
++  unsigned dispatches = 0;
++  unsigned jitter_index = 0;
++  u32 jitter_width = 0;
++  u32 jitter_cached_index = std::numeric_limits<unsigned>::max();
++  bool jitter_capture_active = true;
++  std::array<float, 2> jitter{};
++};
++
++AuditState state;
++std::deque<std::pair<u64, std::unique_ptr<AbstractPipeline>>> pending_pipelines;
++
++bool EnabledInternal()
++{
++  static const bool enabled = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_FSR") != nullptr;
++  return enabled && (!DlssProbe::Requested() || DlssProbe::DeviceReady());
++}
++
++void Check(ffxReturnCode_t code, const char* operation)
++{
++  if (code != FFX_API_RETURN_OK)
++  {
++    std::fprintf(stderr, "[fsr audit] %s returned %u\n", operation, static_cast<unsigned>(code));
++    std::fflush(stderr);
++    throw std::runtime_error(std::string(operation) + " returned FidelityFX error " +
++                             std::to_string(static_cast<unsigned>(code)));
++  }
++}
++
++void Message(uint32_t type, const wchar_t* message)
++{
++  std::fprintf(stderr, "[fsr audit] SDK message %u: %ls\n", type, message);
++}
++
++struct vkCmdDispatchTag { static constexpr char Name[] = "vkCmdDispatch"; };
++struct vkCmdDispatchIndirectTag { static constexpr char Name[] = "vkCmdDispatchIndirect"; };
++struct vkCmdPipelineBarrierTag { static constexpr char Name[] = "vkCmdPipelineBarrier"; };
++struct vkUpdateDescriptorSetsTag { static constexpr char Name[] = "vkUpdateDescriptorSets"; };
++struct vkCreateDescriptorPoolTag { static constexpr char Name[] = "vkCreateDescriptorPool"; };
++struct vkCreateSamplerTag { static constexpr char Name[] = "vkCreateSampler"; };
++struct vkCreateDescriptorSetLayoutTag { static constexpr char Name[] = "vkCreateDescriptorSetLayout"; };
++struct vkCreateBufferTag { static constexpr char Name[] = "vkCreateBuffer"; };
++struct vkCreateBufferViewTag { static constexpr char Name[] = "vkCreateBufferView"; };
++struct vkCreateImageTag { static constexpr char Name[] = "vkCreateImage"; };
++struct vkCreateImageViewTag { static constexpr char Name[] = "vkCreateImageView"; };
++struct vkCreateShaderModuleTag { static constexpr char Name[] = "vkCreateShaderModule"; };
++struct vkCreatePipelineLayoutTag { static constexpr char Name[] = "vkCreatePipelineLayout"; };
++struct vkCreateComputePipelinesTag { static constexpr char Name[] = "vkCreateComputePipelines"; };
++struct vkAllocateDescriptorSetsTag { static constexpr char Name[] = "vkAllocateDescriptorSets"; };
++struct vkFreeDescriptorSetsTag { static constexpr char Name[] = "vkFreeDescriptorSets"; };
++struct vkAllocateMemoryTag { static constexpr char Name[] = "vkAllocateMemory"; };
++struct vkMapMemoryTag { static constexpr char Name[] = "vkMapMemory"; };
++struct vkBindBufferMemoryTag { static constexpr char Name[] = "vkBindBufferMemory"; };
++struct vkBindImageMemoryTag { static constexpr char Name[] = "vkBindImageMemory"; };
++struct vkGetBufferMemoryRequirements2KHRTag { static constexpr char Name[] = "vkGetBufferMemoryRequirements2KHR"; };
++
++template <typename Name, typename Signature>
++struct Probe;
++
++template <typename Name, typename Result, typename... Args>
++struct Probe<Name, Result (VKAPI_PTR *)(Args...)>
++{
++  using Function = Result (VKAPI_PTR *)(Args...);
++  static inline Function original;
++
++  static VKAPI_ATTR Result VKAPI_CALL Call(Args... args)
++  {
++    std::fprintf(stderr, "[fsr audit] begin %s\n", Name::Name);
++    if constexpr (std::is_void_v<Result>)
++    {
++      if constexpr (std::is_same_v<Name, vkCmdDispatchTag> ||
++                    std::is_same_v<Name, vkCmdDispatchIndirectTag>)
++      {
++        static unsigned steps = 0;
++        const auto* max_steps = std::getenv("TSB_PRIVATE_FSR_MAX_COMPUTE");
++        if (max_steps && ++steps > std::strtoul(max_steps, nullptr, 10))
++          return;
++      }
++      original(args...);
++      std::fprintf(stderr, "[fsr audit] end %s\n", Name::Name);
++    }
++    else
++    {
++      const auto result = original(args...);
++      std::fprintf(stderr, "[fsr audit] end %s result=%d\n", Name::Name, result);
++      return result;
++    }
++  }
++
++  static PFN_vkVoidFunction Wrap(PFN_vkVoidFunction loaded)
++  {
++    original = reinterpret_cast<Function>(loaded);
++    return reinterpret_cast<PFN_vkVoidFunction>(&Call);
++  }
++};
++
++VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL ProbeDeviceProc(VkDevice device, const char* symbol)
++{
++  auto loaded = vkGetDeviceProcAddr(device, symbol);
++  if (!loaded && std::string_view(symbol) == "vkGetBufferMemoryRequirements2KHR")
++    loaded = vkGetDeviceProcAddr(device, "vkGetBufferMemoryRequirements2");
++  std::fprintf(stderr, "[fsr audit] VK %s=%p\n", symbol, reinterpret_cast<void*>(loaded));
++  if (loaded && std::string_view(symbol) == "vkCreateDescriptorPool")
++    return Probe<vkCreateDescriptorPoolTag, PFN_vkCreateDescriptorPool>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCreateSampler")
++    return Probe<vkCreateSamplerTag, PFN_vkCreateSampler>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCreateDescriptorSetLayout")
++    return Probe<vkCreateDescriptorSetLayoutTag, PFN_vkCreateDescriptorSetLayout>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCreateBuffer")
++    return Probe<vkCreateBufferTag, PFN_vkCreateBuffer>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCreateBufferView")
++    return Probe<vkCreateBufferViewTag, PFN_vkCreateBufferView>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCreateImage")
++    return Probe<vkCreateImageTag, PFN_vkCreateImage>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCreateImageView")
++    return Probe<vkCreateImageViewTag, PFN_vkCreateImageView>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCreateShaderModule")
++    return Probe<vkCreateShaderModuleTag, PFN_vkCreateShaderModule>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCreatePipelineLayout")
++    return Probe<vkCreatePipelineLayoutTag, PFN_vkCreatePipelineLayout>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCreateComputePipelines")
++    return Probe<vkCreateComputePipelinesTag, PFN_vkCreateComputePipelines>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkAllocateDescriptorSets")
++    return Probe<vkAllocateDescriptorSetsTag, PFN_vkAllocateDescriptorSets>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkFreeDescriptorSets")
++    return Probe<vkFreeDescriptorSetsTag, PFN_vkFreeDescriptorSets>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkAllocateMemory")
++    return Probe<vkAllocateMemoryTag, PFN_vkAllocateMemory>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkMapMemory")
++    return Probe<vkMapMemoryTag, PFN_vkMapMemory>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkBindBufferMemory")
++    return Probe<vkBindBufferMemoryTag, PFN_vkBindBufferMemory>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkBindImageMemory")
++    return Probe<vkBindImageMemoryTag, PFN_vkBindImageMemory>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkGetBufferMemoryRequirements2KHR")
++    return Probe<vkGetBufferMemoryRequirements2KHRTag, PFN_vkGetBufferMemoryRequirements2KHR>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCmdDispatch")
++    return Probe<vkCmdDispatchTag, PFN_vkCmdDispatch>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCmdDispatchIndirect")
++    return Probe<vkCmdDispatchIndirectTag, PFN_vkCmdDispatchIndirect>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkCmdPipelineBarrier")
++    return Probe<vkCmdPipelineBarrierTag, PFN_vkCmdPipelineBarrier>::Wrap(loaded);
++  if (loaded && std::string_view(symbol) == "vkUpdateDescriptorSets")
++    return Probe<vkUpdateDescriptorSetsTag, PFN_vkUpdateDescriptorSets>::Wrap(loaded);
++  return loaded;
++}
++LONG CALLBACK LogAccessViolation(EXCEPTION_POINTERS* exception)
++{
++  auto* record = exception->ExceptionRecord;
++  if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION)
++    return EXCEPTION_CONTINUE_SEARCH;
++  HMODULE module{};
++  wchar_t path[MAX_PATH]{};
++  GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                    reinterpret_cast<PCWSTR>(record->ExceptionAddress), &module);
++  if (module)
++    GetModuleFileNameW(module, path, MAX_PATH);
++  std::fprintf(stderr, "[fsr audit] exception ip=%p module=%ls offset=%zx mode=%zu addr=%p\n",
++               record->ExceptionAddress, path,
++               reinterpret_cast<size_t>(record->ExceptionAddress) - reinterpret_cast<size_t>(module),
++               static_cast<size_t>(record->ExceptionInformation[0]),
++               reinterpret_cast<void*>(record->ExceptionInformation[1]));
++  return EXCEPTION_CONTINUE_SEARCH;
++}
++
++void Create(u32 width, u32 height)
++{
++  if (state.context && state.description.maxRenderSize.width == width &&
++      state.description.maxRenderSize.height == height)
++  {
++    return;
++  }
++  Shutdown();
++  static const auto handler = AddVectoredExceptionHandler(0, LogAccessViolation);
++  (void)handler;
++  auto& vk = *Vulkan::g_vulkan_context;
++  if (FsrProbe::OutputDirectory())
++  {
++    const auto provider = GetModuleHandleW(L"amd_fidelityfx_vk.dll");
++    if (!provider || !GetProcAddress(provider, "ffxTsbVulkanProbeProviderV1"))
++      throw std::runtime_error("the Vulkan FSR probe requires its patched FidelityFX provider");
++  }
++  state.backend = {};
++  state.backend.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK;
++  state.backend.vkDevice = vk.GetDevice();
++  state.backend.vkPhysicalDevice = vk.GetPhysicalDevice();
++  state.backend.vkDeviceProcAddr = ProbeDeviceProc;
++  state.description = {};
++  state.description.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
++  state.description.header.pNext = &state.backend.header;
++  state.description.flags = FFX_UPSCALE_ENABLE_DEPTH_INFINITE |
++                            FFX_UPSCALE_ENABLE_AUTO_EXPOSURE |
++                            FFX_UPSCALE_ENABLE_DEBUG_CHECKING;
++  state.description.maxRenderSize = {width, height};
++  state.description.maxUpscaleSize = {width * 2, height * 2};
++  state.description.fpMessage = Message;
++  Check(ffxCreateContext(&state.context, &state.description.header, nullptr), "ffxCreateContext");
++  ffxQueryGetProviderVersion version{};
++  version.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
++  Check(ffxQuery(&state.context, &version.header), "ffxQueryGetProviderVersion");
++  std::fprintf(stderr, "[fsr audit] provider=%s render=%ux%u output=%ux%u\n",
++               version.versionName ? version.versionName : "(unknown)", width, height,
++               width * 2, height * 2);
++  state.first_or_reset = true;
++}
++
++FfxApiResource Resource(AbstractTexture& texture, bool output)
++{
++  auto& vk = static_cast<Vulkan::VKTexture&>(texture);
++  const auto& config = texture.GetConfig();
++  VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
++  info.imageType = VK_IMAGE_TYPE_2D;
++  info.format = vk.GetVkFormat();
++  info.extent = {texture.GetWidth(), texture.GetHeight(), 1};
++  info.mipLevels = texture.GetLevels();
++  info.arrayLayers = texture.GetLayers();
++  info.samples = VK_SAMPLE_COUNT_1_BIT;
++  info.tiling = VK_IMAGE_TILING_OPTIMAL;
++  info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
++               VK_IMAGE_USAGE_SAMPLED_BIT;
++  if (config.IsRenderTarget())
++    info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
++  if (config.IsComputeImage())
++    info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
++  const auto description = ffxApiGetImageResourceDescriptionVK(vk.GetImage(), info, 0);
++  const auto abstract_state = output ? FFX_API_RESOURCE_STATE_UNORDERED_ACCESS :
++                                       FFX_API_RESOURCE_STATE_COMPUTE_READ;
++  return ffxApiGetResourceVK(reinterpret_cast<void*>(vk.GetImage()), description, abstract_state);
++}
++
++struct DepthInput
++{
++  std::unique_ptr<AbstractTexture> texture;
++  std::unique_ptr<AbstractFramebuffer> target;
++};
++
++DepthInput NormalizeDepth(AbstractTexture& source, float scale)
++{
++  const TextureConfig config(source.GetWidth(), source.GetHeight(), 1, 1, 1, AbstractTextureFormat::R32F,
++                             AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray);
++  auto depth = g_gfx->CreateTexture(config, "Private normalized FSR depth");
++  if (!depth)
++    throw std::runtime_error("Could not allocate FSR depth conversion texture");
++  auto target = g_gfx->CreateFramebuffer(depth.get(), nullptr);
++  if (!target)
++    throw std::runtime_error("Could not allocate FSR depth conversion target");
++  constexpr std::string_view fs = R"(
++UBO_BINDING(std140, 1) uniform Scale { vec4 depthScale; };
++SAMPLER_BINDING(0) uniform sampler2DArray src;
++layout(location = 0) out vec4 value;
++void main() {
++  float z = texelFetch(src, ivec3(gl_FragCoord.xy, 0), 0).r;
++  value = vec4(clamp(z * depthScale.x, 0.0, 1.0));
++})";
++  auto shader = g_gfx->CreateShaderFromSource(ShaderStage::Pixel, fs, nullptr, "Private FSR depth conversion");
++  if (!shader)
++    throw std::runtime_error("Could not compile FSR depth conversion shader");
++  AbstractPipelineConfig pipeline_config{};
++  pipeline_config.vertex_shader = g_shader_cache->GetScreenQuadVertexShader();
++  pipeline_config.pixel_shader = shader.get();
++  pipeline_config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
++  pipeline_config.depth_state = RenderState::GetNoDepthTestingDepthState();
++  pipeline_config.blending_state = RenderState::GetNoBlendingBlendState();
++  pipeline_config.framebuffer_state = RenderState::GetColorFramebufferState(AbstractTextureFormat::R32F);
++  pipeline_config.usage = AbstractPipelineUsage::Utility;
++  auto pipeline = g_gfx->CreatePipeline(pipeline_config);
++  if (!pipeline)
++    throw std::runtime_error("Could not create FSR depth conversion pipeline");
++
++  g_gfx->BeginUtilityDrawing();
++  source.FinishedRendering();
++  const std::array<float, 4> coefficients{scale, 0, 0, 0};
++  if (!g_vertex_manager->UploadUtilityUniforms(coefficients.data(), sizeof(coefficients)))
++  {
++    g_gfx->EndUtilityDrawing();
++    throw std::runtime_error("Could not upload FSR depth conversion scale");
++  }
++  g_gfx->SetAndDiscardFramebuffer(target.get());
++  g_gfx->SetViewportAndScissor(depth->GetRect());
++  g_gfx->SetPipeline(pipeline.get());
++  g_gfx->SetTexture(0, &source);
++  g_gfx->SetSamplerState(0, RenderState::GetPointSamplerState());
++  g_gfx->Draw(0, 3);
++  g_gfx->EndUtilityDrawing();
++  RetainPipeline(std::move(pipeline));
++  return {std::move(depth), std::move(target)};
++}
++
++void Save(AbstractTexture& texture, const char* path)
++{
++  auto staging = g_gfx->CreateStagingTexture(StagingTextureType::Readback, texture.GetConfig());
++  if (!staging)
++    throw std::runtime_error("Unable to allocate FSR output staging");
++  staging->CopyFromTexture(&texture);
++  std::fprintf(stderr, "[fsr audit] submitting readback\n");
++  staging->Flush();
++  std::fprintf(stderr, "[fsr audit] readback submitted\n");
++  if (!staging->Map())
++    throw std::runtime_error("Unable to map FSR output staging");
++  std::ofstream output(path, std::ios::binary);
++  const auto stride = texture.GetWidth() * 8;
++  for (u32 row = 0; row < texture.GetHeight(); ++row)
++    output.write(staging->GetMappedPointer() + row * staging->GetMappedStride(), stride);
++  staging->Unmap();
++  if (!output)
++    throw std::runtime_error("Unable to save FSR RGBA16F");
++}
++}
++
++bool Enabled()
++{
++  return EnabledInternal();
++}
++
++void SetJitterFrame(unsigned index, bool capture_active)
++{
++  state.jitter_index = index;
++  state.jitter_capture_active = capture_active;
++}
++
++std::array<float, 2> PixelJitter()
++{
++  static const bool use_sdk_jitter = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_FSR_JITTER") != nullptr;
++  if (!use_sdk_jitter || !Enabled() || !state.jitter_capture_active ||
++      !g_framebuffer_manager || g_backend_info.api_type != APIType::Vulkan ||
++      g_framebuffer_manager->IsEFBMultisampled() || g_framebuffer_manager->IsEFBStereo())
++    return {};
++  const u32 width = g_framebuffer_manager->ConvertEFBRectangle({0, 0, 512, 448}).GetWidth();
++  if (state.jitter_cached_index != state.jitter_index || state.jitter_width != width)
++  {
++    int32_t phase_count = 0;
++    ffxQueryDescUpscaleGetJitterPhaseCount phase{};
++    phase.header.type = FFX_API_QUERY_DESC_TYPE_UPSCALE_GETJITTERPHASECOUNT;
++    phase.renderWidth = width;
++    phase.displayWidth = width * DlssProbe::OutputScale();
++    phase.pOutPhaseCount = &phase_count;
++    Check(ffxQuery(nullptr, &phase.header), "ffxQuery jitter phase count");
++    if (phase_count <= 0)
++      throw std::runtime_error("FSR returned an invalid phase count");
++    ffxQueryDescUpscaleGetJitterOffset offset{};
++    offset.header.type = FFX_API_QUERY_DESC_TYPE_UPSCALE_GETJITTEROFFSET;
++    offset.index = static_cast<int32_t>(state.jitter_index % static_cast<unsigned>(phase_count));
++    offset.phaseCount = phase_count;
++    offset.pOutX = &state.jitter[0];
++    offset.pOutY = &state.jitter[1];
++    Check(ffxQuery(nullptr, &offset.header), "ffxQuery jitter offset");
++    state.jitter_cached_index = state.jitter_index;
++    state.jitter_width = width;
++    std::fprintf(stderr, "[fsr audit] jitter phase=%d/%d pixels=(%g,%g)\n",
++                 offset.index, phase_count, state.jitter[0], state.jitter[1]);
++  }
++  return state.jitter;
++}
++
++std::array<float, 2> ProjectionJitter()
++{
++  const auto& viewport = xfmem.viewport;
++  if (!g_framebuffer_manager || xfmem.projection.type != ProjectionType::Perspective ||
++      viewport.wd <= 0.0f || viewport.ht >= 0.0f)
++    return {};
++  const auto jitter = PixelJitter();
++  return {jitter[0] / g_framebuffer_manager->EFBToScaledXf(viewport.wd),
++          -jitter[1] / g_framebuffer_manager->EFBToScaledYf(-viewport.ht)};
++}
++
++void ObservePerspective()
++{
++  if (Enabled())
++  {
++    state.perspective = xfmem.projection.rawProjection;
++    state.viewport = xfmem.viewport;
++  }
++}
++
++struct RenderedScene
++{
++  std::unique_ptr<AbstractTexture> output;
++  DepthInput normalized_depth;
++};
++
++RenderedScene Dispatch(AbstractTexture& color, AbstractTexture& depth, AbstractTexture& motion,
++              const char* path, bool sliced_history)
++{
++  if (!Enabled())
++    return {};
++  const auto width = color.GetWidth(), height = color.GetHeight();
++  if (depth.GetWidth() != width || depth.GetHeight() != height || motion.GetWidth() != width ||
++      motion.GetHeight() != height)
++    throw std::runtime_error("Expected identical input texture sizes");
++  const float limit = 1.0f - state.perspective[4];
++  const float near_plane = -state.perspective[5] / limit;
++  const float far_plane = std::numeric_limits<float>::max();
++  const float field_of_view = 2.0f * std::atan(1.0f / std::abs(state.perspective[2]));
++  std::fprintf(stderr, "[fsr audit] GX depth limit=%g near=%g fov=%g farZ=%g range=%g reversedRangeSupport=%d\n", limit, near_plane, field_of_view, state.viewport.farZ, state.viewport.zRange, g_backend_info.bSupportsReversedDepthRange);
++  if (!g_backend_info.bSupportsReversedDepthRange || state.viewport.farZ != 16777216.0f ||
++      state.viewport.zRange != 16777216.0f || !(near_plane > 0.0f && std::isfinite(near_plane) &&
++        limit >= 0.999f && limit <= 1.0f && field_of_view > 0.0f && field_of_view < 3.1416f))
++    throw std::runtime_error("Unsupported captured GX projection for FSR depth normalization");
++
++  const bool use_dlss = DlssProbe::Requested();
++  if (use_dlss && !DlssProbe::DeviceReady())
++    throw std::runtime_error("requested NVIDIA provider is unavailable on this device");
++  if (!use_dlss)
++    Create(width, height);
++
++  const u32 scale = DlssProbe::OutputScale();
++  auto normalized_depth = NormalizeDepth(depth, 1.0f / limit);
++  const TextureConfig output_config(width * scale, height * scale, 1, 1, 1, AbstractTextureFormat::RGBA16F,
++                                    AbstractTextureFlag_ComputeImage, AbstractTextureType::Texture_2D);
++  auto output = g_gfx->CreateTexture(output_config, "Private temporal scene output");
++  if (!output)
++    throw std::runtime_error("Unable to allocate temporal scene output");
++  Vulkan::StateTracker::GetInstance()->EndRenderPass();
++  const auto command = Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer();
++  const auto jitter = PixelJitter();
++  const bool reset = state.first_or_reset || sliced_history || std::getenv("TSB_PRIVATE_FSR_RESET_EVERY_FRAME");
++  if (use_dlss)
++  {
++    const Core::System& system = Core::System::GetInstance();
++    const auto guest_tick = system.GetCoreTiming().GetTicks();
++    const auto clock = system.GetSystemTimers().GetTicksPerSecond();
++    float elapsed_ms = 1000.0f / 60.0f;
++    if (!reset && clock && guest_tick > state.last_guest_tick)
++      elapsed_ms = 1000.0f * static_cast<float>(guest_tick - state.last_guest_tick) / clock;
++    DlssProbe::Evaluate(command, color, *normalized_depth.texture, motion, *output, jitter, elapsed_ms, reset);
++    state.last_guest_tick = guest_tick;
++  }
++  else
++  {
++    for (auto* input : {&color, normalized_depth.texture.get(), &motion})
++      static_cast<Vulkan::VKTexture*>(input)->TransitionToLayout(command, Vulkan::VKTexture::ComputeImageLayout::ReadOnly);
++    static_cast<Vulkan::VKTexture*>(output.get())->TransitionToLayout(
++        command, Vulkan::VKTexture::ComputeImageLayout::WriteOnly);
++
++    ffxDispatchDescUpscale dispatch{};
++    dispatch.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
++    dispatch.commandList = command;
++    dispatch.color = Resource(color, false);
++    dispatch.depth = Resource(*normalized_depth.texture, false);
++    dispatch.motionVectors = Resource(motion, false);
++    dispatch.output = Resource(*output, true);
++    dispatch.jitterOffset = {jitter[0], jitter[1]};
++    dispatch.motionVectorScale = {1.0f, 1.0f};
++    dispatch.renderSize = {width, height};
++    dispatch.upscaleSize = {width * scale, height * scale};
++    dispatch.frameTimeDelta = 1000.0f / 60.0f;
++    dispatch.preExposure = 1.0f;
++    dispatch.reset = reset;
++    dispatch.cameraNear = near_plane;
++    dispatch.cameraFar = far_plane;
++    dispatch.cameraFovAngleVertical = field_of_view;
++    dispatch.viewSpaceToMetersFactor = 1.0f;
++    Check(ffxDispatch(&state.context, &dispatch.header), "ffxDispatch");
++  }
++  state.first_or_reset = false;
++  if (path)
++    Save(*output, path);
++  std::fprintf(stderr, "[%s] dispatch=%u reset=%d output=%ux%u near=%.6g far=%.6g fov=%.6g jitter=(%g,%g)\n",
++               use_dlss ? "DLSS probe" : "fsr audit", state.dispatches++, reset, width * scale, height * scale, near_plane, far_plane, field_of_view,
++               jitter[0], jitter[1]);
++  return {std::move(output), std::move(normalized_depth)};
++}
++
++void RetainPipeline(std::unique_ptr<AbstractPipeline> pipeline)
++{
++  // These utility pipelines are recorded synchronously on the Vulkan graphics thread.
++  // Keep them until the command buffers that reference them finish executing.
++  auto& commands = *Vulkan::g_command_buffer_mgr;
++  const u64 completed = commands.GetCompletedFenceCounter();
++  while (!pending_pipelines.empty() && pending_pipelines.front().first <= completed)
++    pending_pipelines.pop_front();
++  pending_pipelines.emplace_back(commands.GetCurrentFenceCounter(), std::move(pipeline));
++}
++
++void Invalidate()
++{
++  state.first_or_reset = true;
++}
++
++void Shutdown()
++{
++  DlssProbe::Shutdown();
++  if (state.context || !pending_pipelines.empty())
++    Vulkan::VKGfx::GetInstance()->ExecuteCommandBuffer(false, true);
++  pending_pipelines.clear();
++  if (!state.context)
++    return;
++  const auto result = ffxDestroyContext(&state.context, nullptr);
++  std::fprintf(stderr, "[fsr audit] context destroy=%u\n", static_cast<unsigned>(result));
++  state.context = nullptr;
++  state.first_or_reset = true;
++}
++}
+diff --git a/Source/Core/VideoCommon/FsrProbeConfig.h b/Source/Core/VideoCommon/FsrProbeConfig.h
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/FsrProbeConfig.h
+@@ -0,0 +1,38 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#pragma once
++
++#include <cstdlib>
++#include <string_view>
++
++#include "Core/Config/ConfigManager.h"
++#include "Core/System.h"
++
++namespace FsrProbe
++{
++inline const char* OutputDirectory()
++{
++  static const auto* value = std::getenv("TWIN_SNAKES_FSR_PROBE_DIR");
++  return value && *value ? value : nullptr;
++}
++
++inline bool LivePresentation()
++{
++  static const bool live = [] {
++    const auto* value = std::getenv("TWIN_SNAKES_FSR_PROBE_LIVE");
++    return OutputDirectory() && value && std::string_view(value) == "1";
++  }();
++  return live;
++}
++
++inline bool SupportsDisc()
++{
++  const auto& config = SConfig::GetInstance();
++  return config.GetGameID() == "GGSEA4" && config.GetRevision() == 0;
++}
++
++inline bool SupportsGuest()
++{
++  return !Core::System::GetInstance().IsDualCoreMode() && SupportsDisc();
++}
++}
+diff --git a/Source/Core/VideoCommon/GpuHud.h b/Source/Core/VideoCommon/GpuHud.h
+new file mode 100644
+index 0000000..6578453
+--- /dev/null
++++ b/Source/Core/VideoCommon/GpuHud.h
+@@ -0,0 +1,31 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#pragma once
++
++#include <memory>
++class AbstractFramebuffer;
++class AbstractTexture;
++struct TCacheEntry;
++
++namespace Vulkan
++{
++void BindAuxiliaryProjection(bool auxiliary);
++}
++
++namespace TemporalCapture
++{
++AbstractFramebuffer* AlternateHudFramebuffer(unsigned& scale);
++void RecordMirroredDraw();
++void DiscardGpuHud();
++bool IsolatedJitterRequested();
++AbstractFramebuffer* AuxiliarySceneFramebuffer(bool& seed);
++void RecordAuxiliaryDraw();
++AbstractTexture* AuxiliaryFeedbackSource(bool depth);
++void RecordAuxiliaryFeedback(const std::shared_ptr<TCacheEntry>& original,
++                             std::unique_ptr<AbstractTexture> texture);
++void BeginGxFeedbackBindings();
++void TrackGxFeedbackBinding(unsigned slot, const TCacheEntry& bound);
++void SetGxFeedbackBindings(bool auxiliary);
++void InvalidateModifiedFeedback(const TCacheEntry& entry);
++void InvalidateAuxiliaryScene(const char* reason, bool require_mirroring = true);
++}
+diff --git a/Source/Core/VideoCommon/GpuHud.inc b/Source/Core/VideoCommon/GpuHud.inc
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/GpuHud.inc
+@@ -0,0 +1,154 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++namespace HudPass
++{
++struct Frame
++{
++  FsrAudit::RenderedScene result;
++  std::unique_ptr<AbstractTexture> native_color;
++  std::unique_ptr<AbstractTexture> native_depth;
++  std::unique_ptr<AbstractTexture> motion;
++  std::unique_ptr<AbstractTexture> color;
++  std::unique_ptr<AbstractTexture> depth;
++  std::unique_ptr<AbstractFramebuffer> framebuffer;
++  std::unique_ptr<AbstractStagingTexture> pre_color;
++  std::unique_ptr<AbstractStagingTexture> pre_depth;
++  unsigned scale = 1;
++  unsigned draws = 0;
++};
++
++std::unique_ptr<Frame> frame;
++
++bool Requested()
++{
++  static const bool enabled = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_GPU_HUD") != nullptr;
++  return enabled;
++}
++
++void Begin(FramebufferManager& manager, FsrAudit::RenderedScene result,
++           std::unique_ptr<AbstractTexture> native_color,
++           std::unique_ptr<AbstractTexture> native_depth,
++           std::unique_ptr<AbstractTexture> motion)
++{
++  const std::string_view boundary = probe.boundary ? probe.boundary : "";
++  if (frame || !result.output || native_color->GetWidth() != 512 || native_color->GetHeight() != 448 ||
++      FramebufferManager::GetEFBDepthFormat() != AbstractTextureFormat::D32F ||
++      (boundary != "radar" && boundary != "full-viewport-hud"))
++    throw std::runtime_error("Same-frame HUD composition requires a recognized 1x scene boundary");
++
++  auto curr = std::make_unique<Frame>();
++  curr->result = std::move(result);
++  curr->native_color = std::move(native_color);
++  curr->native_depth = std::move(native_depth);
++  curr->motion = std::move(motion);
++  const u32 w = curr->result.output->GetWidth();
++  const u32 h = curr->result.output->GetHeight();
++  curr->scale = w / curr->native_color->GetWidth();
++  if (curr->scale == 0 || w != curr->native_color->GetWidth() * curr->scale ||
++      h != curr->native_color->GetHeight() * curr->scale)
++    throw std::runtime_error("HUD replay requires a whole-number scene scale");
++  const TextureConfig color_config(w, h, 1, 1, 1, AbstractTextureFormat::RGBA8,
++                                   AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray);
++  const TextureConfig depth_config(w, h, 1, 1, 1, AbstractTextureFormat::D32F,
++                                   AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray);
++  curr->color = g_gfx->CreateTexture(color_config, "Private same-frame HUD color");
++  curr->depth = g_gfx->CreateTexture(depth_config, "Private same-frame HUD depth");
++  if (!curr->color || !curr->depth)
++    throw std::runtime_error("Could not allocate same-frame HUD resources");
++  curr->framebuffer = g_gfx->CreateFramebuffer(curr->color.get(), curr->depth.get());
++  if (!curr->framebuffer)
++    throw std::runtime_error("Could not allocate same-frame HUD framebuffer");
++
++  constexpr std::string_view fs = R"(
++SAMPLER_BINDING(0) uniform sampler2D fsrScene;
++SAMPLER_BINDING(1) uniform sampler2DArray nativeScene;
++SAMPLER_BINDING(2) uniform sampler2DArray nativeDepth;
++layout(location = 0) out vec4 value;
++void main() {
++  ivec2 px = ivec2(gl_FragCoord.xy);
++  ivec2 scale = textureSize(fsrScene, 0) / textureSize(nativeScene, 0).xy;
++  ivec3 src = ivec3(px / scale, 0);
++  value = vec4(texelFetch(fsrScene, px, 0).rgb, texelFetch(nativeScene, src, 0).a);
++  gl_FragDepth = texelFetch(nativeDepth, src, 0).r;
++})";
++  auto shader = g_gfx->CreateShaderFromSource(ShaderStage::Pixel, fs, nullptr, "Private same-frame HUD seeding");
++  if (!shader)
++    throw std::runtime_error("Could not compile same-frame HUD seeding");
++  AbstractPipelineConfig config{};
++  config.vertex_shader = g_shader_cache->GetScreenQuadVertexShader();
++  config.pixel_shader = shader.get();
++  config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
++  config.depth_state = RenderState::GetAlwaysWriteDepthState();
++  config.blending_state = RenderState::GetNoBlendingBlendState();
++  config.framebuffer_state = manager.GetEFBFramebufferState();
++  config.usage = AbstractPipelineUsage::Utility;
++  auto seed_pipeline = g_gfx->CreatePipeline(config);
++  if (!seed_pipeline)
++    throw std::runtime_error("Could not create same-frame HUD seeding pipeline");
++
++  g_gfx->BeginUtilityDrawing();
++  curr->result.output->FinishedRendering();
++  curr->native_color->FinishedRendering();
++  curr->native_depth->FinishedRendering();
++  g_gfx->SetAndDiscardFramebuffer(curr->framebuffer.get());
++  g_gfx->SetViewportAndScissor(curr->framebuffer->GetRect());
++  g_gfx->SetPipeline(seed_pipeline.get());
++  g_gfx->SetTexture(0, curr->result.output.get());
++  g_gfx->SetTexture(1, curr->native_color.get());
++  g_gfx->SetTexture(2, curr->native_depth.get());
++  for (u32 sampler = 0; sampler < 3; ++sampler)
++    g_gfx->SetSamplerState(sampler, RenderState::GetPointSamplerState());
++  g_gfx->Draw(0, 3);
++  g_gfx->EndUtilityDrawing();
++  FsrAudit::RetainPipeline(std::move(seed_pipeline));
++
++  if (!FsrProbe::LivePresentation())
++  {
++    // Record both snapshots now and map them only after the overlay has drawn.
++    curr->pre_color = g_gfx->CreateStagingTexture(StagingTextureType::Readback, color_config);
++    curr->pre_depth = g_gfx->CreateStagingTexture(StagingTextureType::Readback, depth_config);
++    if (!curr->pre_color || !curr->pre_depth)
++      throw std::runtime_error("Could not allocate seeded HUD readback");
++    curr->pre_color->CopyFromTexture(curr->color.get());
++    curr->pre_depth->CopyFromTexture(curr->depth.get());
++  }
++  frame = std::move(curr);
++  std::fprintf(stderr, "[GPU HUD] same-frame color, depth and alpha seeded; no readback yet\n");
++}
++
++std::unique_ptr<AbstractTexture> Finish(bool keep)
++{
++  if (!frame)
++    return {};
++  g_vertex_manager->Flush();
++  auto curr = std::move(frame);
++  if (!keep)
++  {
++    Vulkan::VKGfx::GetInstance()->ExecuteCommandBuffer(false, true);
++    return {};
++  }
++  if (!curr->draws)
++    throw std::runtime_error("No GX overlay draws reached the same-frame HUD target");
++  if (curr->pre_color)
++  {
++    auto final_color =
++        g_gfx->CreateStagingTexture(StagingTextureType::Readback, curr->color->GetConfig());
++    auto final_depth =
++        g_gfx->CreateStagingTexture(StagingTextureType::Readback, curr->depth->GetConfig());
++    if (!final_color || !final_depth)
++      throw std::runtime_error("Could not allocate completed HUD readback");
++    final_color->CopyFromTexture(curr->color.get());
++    final_depth->CopyFromTexture(curr->depth.get());
++
++    const auto prefix = std::to_string(probe.xfb_index);
++    SaveTexture(*curr->pre_color, probe.directory / (prefix + "-gpu-pre.rgba"));
++    SaveTexture(*curr->pre_depth, probe.directory / (prefix + "-gpu-pre.depth"));
++    SaveTexture(*final_color, probe.directory / (prefix + "-gpu-post.rgba"));
++    SaveTexture(*final_depth, probe.directory / (prefix + "-gpu-post.depth"));
++    FsrAudit::Save(*curr->result.output, (probe.directory / (prefix + "-before.fsr16")).string().c_str());
++  }
++  std::fprintf(stderr, "[GPU HUD] frame=%u mirrored indexed draws=%u size=%ux%u\n",
++               probe.xfb_index, curr->draws, curr->color->GetWidth(), curr->color->GetHeight());
++  return std::move(curr->color);
++}
++}
+diff --git a/Source/Core/VideoCommon/HudCapture.inc b/Source/Core/VideoCommon/HudCapture.inc
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/HudCapture.inc
+@@ -0,0 +1,60 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++void ComposeHudFixture(FramebufferManager& manager, const Rect& region,
++                       AbstractTexture& color, AbstractStagingTexture& readback,
++                       const std::string& name)
++{
++  const auto* folder = std::getenv("TSB_PRIVATE_HUD_SCENE_SOURCE");
++  if (!folder)
++    return;
++
++  const auto w = color.GetWidth();
++  const auto h = color.GetHeight();
++  if (w != 1024 || h != 896 || !probe.boundary || std::string_view(probe.boundary) != "radar")
++    throw std::runtime_error("HUD fixture requires the matched 2x Dock radar boundary");
++
++  const auto raw_path = std::filesystem::path(folder) / (name + ".fsr16");
++  std::ifstream raw(raw_path, std::ios::binary);
++  std::vector<u8> pixels(w * h * 8);
++  if (!raw.read(reinterpret_cast<char*>(pixels.data()), pixels.size()) || raw.peek() != EOF)
++    throw std::runtime_error("Scene fixture was missing or had an unexpected size");
++
++  const TextureConfig scene_format(w, h, 1, 1, 1, AbstractTextureFormat::RGBA16F, 0,
++                                   AbstractTextureType::Texture_2DArray);
++  auto scene = g_gfx->CreateTexture(scene_format, "Private composite scene");
++  if (!scene)
++    throw std::runtime_error("Could not create HUD fixture source texture");
++  scene->Load(0, w, h, w, pixels.data(), pixels.size());
++
++  AbstractPipelineConfig pipeline_config{};
++  pipeline_config.vertex_shader = g_shader_cache->GetTextureCopyVertexShader();
++  pipeline_config.pixel_shader = g_shader_cache->GetTextureCopyPixelShader();
++  pipeline_config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
++  pipeline_config.depth_state = RenderState::GetNoDepthTestingDepthState();
++  pipeline_config.blending_state = RenderState::GetNoBlendingBlendState();
++  pipeline_config.blending_state.alpha_update = false;
++  pipeline_config.framebuffer_state = manager.GetEFBFramebufferState();
++  pipeline_config.usage = AbstractPipelineUsage::Utility;
++  auto pipeline = g_gfx->CreatePipeline(pipeline_config);
++  if (!pipeline)
++    throw std::runtime_error("Could not create HUD fixture copy pipeline");
++
++  g_gfx->BeginUtilityDrawing();
++  scene->FinishedRendering();
++  constexpr std::array<float, 4> uv{0.0f, 0.0f, 1.0f, 1.0f};
++  if (!g_vertex_manager->UploadUtilityUniforms(uv.data(), sizeof(uv)))
++    throw std::runtime_error("Could not upload HUD fixture texture coordinates");
++  g_gfx->SetFramebuffer(manager.GetEFBFramebuffer());
++  g_gfx->SetViewportAndScissor(region);
++  g_gfx->SetPipeline(pipeline.get());
++  g_gfx->SetTexture(0, scene.get());
++  g_gfx->SetSamplerState(0, RenderState::GetPointSamplerState());
++  g_gfx->Draw(0, 3);
++  g_gfx->EndUtilityDrawing();
++
++  color.CopyRectangleFromTexture(manager.GetEFBColorTexture(), region, 0, 0, color.GetRect(), 0, 0);
++  readback.CopyFromTexture(&color);
++  SaveTexture(readback, probe.directory / (name + ".composite-input.rgba"));
++  std::fprintf(stderr, "[vulkan capture] HUD scene source for copy=%u transferred before guest draws\n",
++               probe.xfb_index);
++}
+diff --git a/Source/Core/VideoCommon/JitterScene.inc b/Source/Core/VideoCommon/JitterScene.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..32d373d9b4d6b7cc81fb39b9afe7770d243b1274
+--- /dev/null
++++ b/Source/Core/VideoCommon/JitterScene.inc
+@@ -0,0 +1,54 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++namespace JitterScene
++{
++struct Feedback
++{
++  std::shared_ptr<TCacheEntry> original;
++  std::unique_ptr<AbstractTexture> copy;
++};
++
++struct Binding
++{
++  const AbstractTexture* original{};
++  const AbstractTexture* alternate{};
++};
++
++struct Scene
++{
++  std::unique_ptr<AbstractTexture> color;
++  std::unique_ptr<AbstractTexture> depth;
++  std::unique_ptr<AbstractFramebuffer> framebuffer;
++  unsigned draws = 0;
++  bool pending_feedback = false;
++  std::vector<Feedback> feedback;
++  std::array<Binding, VideoCommon::MAX_PIXEL_SHADER_SAMPLERS> bindings{};
++};
++
++std::unique_ptr<Scene> active;
++
++AbstractFramebuffer* Get(FramebufferManager& manager, bool& seed)
++{
++  if (active)
++    return active->framebuffer.get();
++  const auto* color = manager.GetEFBColorTexture();
++  const auto* depth = manager.GetEFBDepthTexture();
++  if (!color || !depth || color->GetSamples() != 1 || color->GetLayers() != 1 ||
++      depth->GetSamples() != 1 || depth->GetLayers() != 1 ||
++      color->GetFormat() != AbstractTextureFormat::RGBA8 ||
++      depth->GetFormat() != AbstractTextureFormat::D32F)
++    return nullptr;
++
++  auto scene = std::make_unique<Scene>();
++  scene->color = g_gfx->CreateTexture(color->GetConfig(), "Private jittered GX scene color");
++  scene->depth = g_gfx->CreateTexture(depth->GetConfig(), "Private jittered GX scene depth");
++  if (!scene->color || !scene->depth)
++    return nullptr;
++  scene->framebuffer = g_gfx->CreateFramebuffer(scene->color.get(), scene->depth.get());
++  if (!scene->framebuffer)
++    return nullptr;
++  seed = true;
++  active = std::move(scene);
++  return active->framebuffer.get();
++}
++}
+diff --git a/Source/Core/VideoCommon/OpcodeDecoding.cpp b/Source/Core/VideoCommon/OpcodeDecoding.cpp
+--- a/Source/Core/VideoCommon/OpcodeDecoding.cpp
++++ b/Source/Core/VideoCommon/OpcodeDecoding.cpp
+@@ -29,6 +29,9 @@
+ #include "VideoCommon/VertexLoaderManager.h"
+ #include "VideoCommon/XFMemory.h"
+ #include "VideoCommon/XFStateManager.h"
++#include "VulkanMotion.inc"
++#include "FsrAudit.inc"
++#include "TemporalCapture.inc"
+ 
+ namespace OpcodeDecoder
+ {
+@@ -110,7 +113,9 @@
+     }
+     else
+     {
++      TemporalCapture::BeforeBP(command, value);
+       LoadBPReg(command, value, m_cycles);
++      TemporalCapture::AfterBP(command);
+       INCSTAT(g_stats.this_frame.num_bp_loads);
+     }
+   }
+@@ -126,6 +131,8 @@
+   OPCODE_CALLBACK(void OnPrimitiveCommand(OpcodeDecoder::Primitive primitive, u8 vat,
+                                           u32 vertex_size, u16 num_vertices, const u8* vertex_data))
+   {
++    if constexpr (!is_preprocess)
++      TemporalCapture::BeforePrimitive(num_vertices);
+     // load vertices
+     const u32 size = vertex_size * num_vertices;
+ 
+diff --git a/Source/Core/VideoCommon/PostProcessing.cpp b/Source/Core/VideoCommon/PostProcessing.cpp
+index 2547956..b3177cb 100644
+--- a/Source/Core/VideoCommon/PostProcessing.cpp
++++ b/Source/Core/VideoCommon/PostProcessing.cpp
+@@ -422,9 +422,10 @@ std::vector<std::string> PostProcessing::GetPassiveShaderList()
+   return GetShaders(PASSIVE_DIR DIR_SEP);
+ }
+ 
+-bool PostProcessing::Initialize(AbstractTextureFormat format)
++bool PostProcessing::Initialize(AbstractTextureFormat format, bool use_profile_shader)
+ {
+   m_framebuffer_format = format;
++  m_use_profile_shader = use_profile_shader;
+   // CompilePixelShader() must be run first if configuration options are used.
+   // Otherwise the UBO has a different member list between vertex and pixel
+   // shaders, which is a link error on some backends.
+@@ -458,6 +459,8 @@ void PostProcessing::RecompilePipeline()
+   m_default_pipeline.reset();
+   m_pipeline.reset();
+   CompilePipeline();
++  if (m_plain_blit && m_plain_blit->m_pipeline)
++    m_plain_blit->RecompilePipeline();
+ }
+ 
+ bool PostProcessing::IsColorCorrectionActive() const
+@@ -478,8 +481,24 @@ bool PostProcessing::NeedsIntermediaryBuffer() const
+ 
+ void PostProcessing::BlitFromTexture(const MathUtil::Rectangle<int>& dst,
+                                      const MathUtil::Rectangle<int>& src,
+-                                     const AbstractTexture* src_tex, int src_layer)
++                                     const AbstractTexture* src_tex, int src_layer,
++                                     bool use_profile_shader)
+ {
++  if (!use_profile_shader)
++  {
++    // Keep the default output color and scaling path for already filtered frames.
++    if (!m_plain_blit)
++    {
++      m_plain_blit = std::make_unique<PostProcessing>();
++      m_plain_blit->Initialize(g_gfx->GetCurrentFramebuffer()->GetColorFormat(), false);
++    }
++    if (m_plain_blit->m_pipeline)
++    {
++      m_plain_blit->BlitFromTexture(dst, src, src_tex, src_layer);
++      return;
++    }
++  }
++
+   if (g_gfx->GetCurrentFramebuffer()->GetColorFormat() != m_framebuffer_format)
+   {
+     m_framebuffer_format = g_gfx->GetCurrentFramebuffer()->GetColorFormat();
+@@ -1009,7 +1028,7 @@ bool PostProcessing::CompilePixelShader()
+     m_default_uniform_staging_buffer.resize(0);
+   }
+ 
+-  m_config.LoadShader(g_ActiveConfig.sPostProcessingShader);
++  m_config.LoadShader(m_use_profile_shader ? g_ActiveConfig.sPostProcessingShader : std::string{});
+   m_pixel_shader = g_gfx->CreateShaderFromSource(
+       ShaderStage::Pixel, GetHeader(true) + m_config.GetShaderCode() + GetFooter(),
+       m_config.GetShaderIncluder(),
+diff --git a/Source/Core/VideoCommon/PostProcessing.h b/Source/Core/VideoCommon/PostProcessing.h
+index 30a0cac..074f9cd 100644
+--- a/Source/Core/VideoCommon/PostProcessing.h
++++ b/Source/Core/VideoCommon/PostProcessing.h
+@@ -105,13 +105,14 @@ public:
+ 
+   PostProcessingConfiguration* GetConfig() { return &m_config; }
+ 
+-  bool Initialize(AbstractTextureFormat format);
++  bool Initialize(AbstractTextureFormat format, bool use_profile_shader = true);
+ 
+   void RecompileShader();
+   void RecompilePipeline();
+ 
+   void BlitFromTexture(const MathUtil::Rectangle<int>& dst, const MathUtil::Rectangle<int>& src,
+-                       const AbstractTexture* src_tex, int src_layer = -1);
++                       const AbstractTexture* src_tex, int src_layer = -1,
++                       bool use_profile_shader = true);
+ 
+   bool IsColorCorrectionActive() const;
+   bool NeedsIntermediaryBuffer() const;
+@@ -149,6 +150,9 @@ protected:
+   std::unique_ptr<AbstractPipeline> m_pipeline;
+   std::vector<u8> m_uniform_staging_buffer;
+ 
++  bool m_use_profile_shader = true;
++  std::unique_ptr<PostProcessing> m_plain_blit;
++
+   AbstractTextureFormat m_framebuffer_format = AbstractTextureFormat::Undefined;
+ };
+ }  // namespace VideoCommon
+diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+index eabd720..289745a 100644
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -2,6 +2,9 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/Present.h"
++#include "DisplayCopy.h"
++#include "VideoCommon/AbstractFramebuffer.h"
++#include <stdexcept>
+ 
+ #include "Common/ChunkFile.h"
+ #include "Core/Config/GraphicsSettings.h"
+@@ -13,7 +16,6 @@
+ 
+ #include "InputCommon/ControllerInterface/ControllerInterface.h"
+ 
+-#include "Present.h"
+ #include "VideoCommon/AbstractGfx.h"
+ #include "VideoCommon/FrameDumper.h"
+ #include "VideoCommon/FramebufferManager.h"
+@@ -133,6 +135,12 @@ bool Presenter::Initialize()
+     g_gfx->BindBackbuffer({{0.0f, 0.0f, 0.0f, 1.0f}});
+     g_gfx->PresentBackbuffer();
+   }
++  else if (TemporalCapture::DisplayBlitRequested())
++  {
++    m_post_processor = std::make_unique<VideoCommon::PostProcessing>();
++    if (!m_post_processor->Initialize(AbstractTextureFormat::RGBA8))
++      return false;
++  }
+ 
+   return true;
+ }
+@@ -907,15 +915,18 @@ void Presenter::RenderXFBToScreen(const MathUtil::Rectangle<int>& target_rc,
+                                   const AbstractTexture* source_texture,
+                                   const MathUtil::Rectangle<int>& source_rc)
+ {
++  // The original XFB is still the fallback for frames without a temporal composite.
++  const bool use_profile_shader = !m_xfb_entry || source_texture == m_xfb_entry->texture.get() ||
++                                  m_post_processor->GetConfig()->GetShader() != "FXAA";
+   if (g_ActiveConfig.stereo_mode == StereoMode::QuadBuffer &&
+       g_backend_info.bUsesExplictQuadBuffering)
+   {
+     // Quad-buffered stereo is annoying on GL.
+     g_gfx->SelectLeftBuffer();
+-    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 0);
++    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 0, use_profile_shader);
+ 
+     g_gfx->SelectRightBuffer();
+-    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 1);
++    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, 1, use_profile_shader);
+ 
+     g_gfx->SelectMainBuffer();
+   }
+@@ -924,23 +935,40 @@ void Presenter::RenderXFBToScreen(const MathUtil::Rectangle<int>& target_rc,
+   {
+     const auto [left_rc, right_rc] = ConvertStereoRectangle(target_rc);
+ 
+-    m_post_processor->BlitFromTexture(left_rc, source_rc, source_texture, 0);
+-    m_post_processor->BlitFromTexture(right_rc, source_rc, source_texture, 1);
++    m_post_processor->BlitFromTexture(left_rc, source_rc, source_texture, 0, use_profile_shader);
++    m_post_processor->BlitFromTexture(right_rc, source_rc, source_texture, 1, use_profile_shader);
+   }
+   // Every other case will be treated the same (stereo or not).
+   // If there's multiple source layers, they should all be copied.
+   else
+   {
+-    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture);
++    m_post_processor->BlitFromTexture(target_rc, source_rc, source_texture, -1, use_profile_shader);
+   }
+ }
+ 
+ void Presenter::Present(PresentInfo* present_info)
+ {
+   m_present_count++;
++  const auto* alternate = TemporalCapture::SelectDisplayCopy(
++      m_xfb_entry.get(), m_last_xfb_addr, m_last_xfb_width, m_last_xfb_stride, m_last_xfb_height);
+ 
+   if (g_gfx->IsHeadless())
+   {
++    if (alternate && TemporalCapture::NeedsDisplayBlit(*alternate))
++    {
++      const TextureConfig config(alternate->GetWidth(), alternate->GetHeight(), 1, 1, 1,
++                                 AbstractTextureFormat::RGBA8, AbstractTextureFlag_RenderTarget,
++                                 AbstractTextureType::Texture_2DArray);
++      auto rendered = g_gfx->CreateTexture(config, "Private headless presenter output");
++      auto framebuffer = rendered ? g_gfx->CreateFramebuffer(rendered.get(), nullptr) : nullptr;
++      if (!framebuffer || !m_post_processor)
++        throw std::runtime_error("Could not set up the headless presentation audit");
++      g_gfx->BeginUtilityDrawing();
++      g_gfx->SetAndDiscardFramebuffer(framebuffer.get());
++      RenderXFBToScreen(framebuffer->GetRect(), alternate, alternate->GetRect());
++      g_gfx->EndUtilityDrawing();
++      TemporalCapture::CaptureDisplayBlit(*alternate, *rendered);
++    }
+     // Vulkan can finish a frame without a swap chain. Advance its frame resources
+     // here to keep descriptor pools reusable during offscreen rendering.
+     if (g_backend_info.api_type == APIType::Vulkan && m_xfb_entry && present_info &&
+@@ -988,7 +1016,19 @@ void Presenter::Present(PresentInfo* present_info)
+     MathUtil::Rectangle<int> render_source_rc = AdjustForCustomCrop(m_xfb_rect);
+     AdjustRectanglesToFitBounds(&render_target_rc, &render_source_rc, m_backbuffer_width,
+                                 m_backbuffer_height);
+-    RenderXFBToScreen(render_target_rc, m_xfb_entry->texture.get(), render_source_rc);
++    if (alternate)
++    {
++      const auto sx = [&](int x) {
++        return x * static_cast<int>(alternate->GetWidth()) / static_cast<int>(m_xfb_entry->GetWidth());
++      };
++      const auto sy = [&](int y) {
++        return y * static_cast<int>(alternate->GetHeight()) / static_cast<int>(m_xfb_entry->GetHeight());
++      };
++      render_source_rc = {sx(render_source_rc.left), sy(render_source_rc.top),
++                          sx(render_source_rc.right), sy(render_source_rc.bottom)};
++    }
++    RenderXFBToScreen(render_target_rc, alternate ? alternate : m_xfb_entry->texture.get(),
++                      render_source_rc);
+   }
+ 
+   if (m_onscreen_ui)
+diff --git a/Source/Core/VideoCommon/TemporalCapture.inc b/Source/Core/VideoCommon/TemporalCapture.inc
+new file mode 100644
+index 0000000..6759b98
+--- /dev/null
++++ b/Source/Core/VideoCommon/TemporalCapture.inc
+@@ -0,0 +1,557 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#include "GpuHud.h"
++#include "Episode.h"
++#include <atomic>
++#include "room_transition.h"
++#include "Core/CoreTiming.h"
++#include "Core/HW/Memmap.h"
++#include "Core/System.h"
++#include "DisplayCopy.h"
++#include "VideoCommon/TextureCacheBase.h"
++#include <algorithm>
++#include <deque>
++#include <utility>
++
++#include <array>
++#include <cstdio>
++#include <cstdlib>
++#include <filesystem>
++#include <fstream>
++#include <memory>
++#include <stdexcept>
++#include <string_view>
++#include <vector>
++
++#include "VideoCommon/AbstractFramebuffer.h"
++#include "VideoCommon/AbstractGfx.h"
++#include "VideoCommon/AbstractPipeline.h"
++#include "VideoCommon/AbstractStagingTexture.h"
++#include "VideoCommon/AbstractTexture.h"
++#include "VideoCommon/FramebufferManager.h"
++#include "VideoCommon/RenderState.h"
++#include "VideoCommon/ShaderCache.h"
++#include "VideoCommon/VertexManagerBase.h"
++#include "VideoCommon/VideoConfig.h"
++
++namespace TemporalCapture
++{
++namespace
++{
++using Rect = MathUtil::Rectangle<int>;
++
++struct Probe
++{
++  Probe()
++  {
++    if (const auto* value = std::getenv("TSB_PRIVATE_PIXEL_DIR"))
++      directory = value;
++    if (const auto* value = std::getenv("TSB_PRIVATE_PIXEL_MODE"))
++      extract_scene = std::string_view(value) == "snapshot";
++    if (const auto* value = std::getenv("TSB_PRIVATE_PIXEL_LIMIT"))
++      max_copies = static_cast<unsigned>(std::strtoul(value, nullptr, 10));
++    if (const auto* value = FsrProbe::OutputDirectory())
++    {
++      directory = value;
++      extract_scene = true;
++      max_copies = 3;
++    }
++  }
++
++  bool Enabled() const
++  {
++    return !provider_failed && !directory.empty() && g_backend_info.api_type == APIType::Vulkan &&
++           (FsrProbe::LivePresentation() || xfb_index < max_copies);
++  }
++
++  std::filesystem::path directory;
++  unsigned max_copies = 2;
++  unsigned xfb_index = 0;
++  bool extract_scene = false;
++  bool provider_failed = false;
++  bool mirror_scene = false;
++  bool found_perspective = false;
++  bool invalidated = false;
++  const char* boundary = nullptr;
++};
++
++Probe probe;
++constexpr Rect native{0, 0, 512, 448};
++
++void SaveTexture(AbstractStagingTexture& staging, const std::filesystem::path& path)
++{
++  staging.Flush();
++  if (!staging.Map())
++    throw std::runtime_error("Could not map capture");
++  const auto row_bytes = staging.GetWidth() * 4;
++  const auto stride = staging.GetMappedStride();
++  const auto* pixels = staging.GetMappedPointer();
++  std::ofstream file(path, std::ios::binary);
++  for (unsigned row = 0; row < staging.GetHeight(); ++row)
++    file.write(pixels + row * stride, row_bytes);
++  staging.Unmap();
++  if (!file)
++    throw std::runtime_error("Could not save capture");
++}
++
++#include "HudCapture.inc"
++#include "GpuHud.inc"
++#include "JitterScene.inc"
++#include "Episode.inc"
++#include "DisplayState.inc"
++
++bool ExportScene(const char* phase)
++{
++  auto& manager = *g_framebuffer_manager;
++  if (manager.IsEFBMultisampled() || manager.IsEFBStereo())
++    return false;
++
++  const bool before_hud = std::string_view(phase) == "before";
++  const bool use_auxiliary = before_hud && IsolatedJitterRequested();
++  if (use_auxiliary && (!JitterScene::active || JitterScene::active->draws == 0))
++    return false;
++  const auto region = manager.ConvertEFBRectangle(native);
++  const auto width = static_cast<u32>(region.GetWidth());
++  const auto height = static_cast<u32>(region.GetHeight());
++  auto* live_color = use_auxiliary ? JitterScene::active->color.get() : manager.GetEFBColorTexture();
++  auto* live_depth = use_auxiliary ? JitterScene::active->depth.get() : manager.GetEFBDepthTexture();
++  const auto color_config = TextureConfig(width, height, 1, 1, 1, AbstractTextureFormat::RGBA8,
++                                          0, AbstractTextureType::Texture_2DArray);
++  const auto depth_config = TextureConfig(width, height, 1, 1, 1, AbstractTextureFormat::R32F,
++                                          AbstractTextureFlag_RenderTarget,
++                                          AbstractTextureType::Texture_2DArray);
++
++  auto color = g_gfx->CreateTexture(color_config, "Private pre-HUD scene color");
++  auto depth = g_gfx->CreateTexture(depth_config, "Private pre-HUD scene depth");
++  if (!color || !depth)
++    return false;
++  auto depth_target = g_gfx->CreateFramebuffer(depth.get(), nullptr);
++  if (!depth_target)
++    return false;
++
++  AbstractPipelineConfig config{};
++  config.vertex_shader = g_shader_cache->GetTextureCopyVertexShader();
++  config.pixel_shader = g_shader_cache->GetTextureCopyPixelShader();
++  config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
++  config.depth_state = RenderState::GetNoDepthTestingDepthState();
++  config.blending_state = RenderState::GetNoBlendingBlendState();
++  config.framebuffer_state = RenderState::GetColorFramebufferState(AbstractTextureFormat::R32F);
++  config.usage = AbstractPipelineUsage::Utility;
++  auto depth_copy = g_gfx->CreatePipeline(config);
++  if (!depth_copy)
++    return false;
++
++  g_gfx->BeginUtilityDrawing();
++  if (!use_auxiliary)
++    manager.FlushEFBPokes();
++  const auto destination = color->GetRect();
++  color->CopyRectangleFromTexture(live_color, region, 0, 0, destination, 0, 0);
++  live_depth->FinishedRendering();
++  const float ratio_x = 1.0f / live_depth->GetWidth();
++  const float ratio_y = 1.0f / live_depth->GetHeight();
++  const std::array<float, 4> uv{region.left * ratio_x, region.top * ratio_y,
++                                width * ratio_x, height * ratio_y};
++  if (!g_vertex_manager->UploadUtilityUniforms(uv.data(), sizeof(uv)))
++  {
++    g_gfx->EndUtilityDrawing();
++    return false;
++  }
++  g_gfx->SetAndDiscardFramebuffer(depth_target.get());
++  g_gfx->SetViewportAndScissor(destination);
++  g_gfx->SetPipeline(depth_copy.get());
++  g_gfx->SetTexture(0, live_depth);
++  g_gfx->SetSamplerState(0, RenderState::GetPointSamplerState());
++  g_gfx->Draw(0, 3);
++  g_gfx->EndUtilityDrawing();
++  FsrAudit::RetainPipeline(std::move(depth_copy));
++
++  const auto name = std::to_string(probe.xfb_index) + "-" + phase;
++  std::unique_ptr<AbstractStagingTexture> color_readback;
++  if (!FsrProbe::LivePresentation())
++  {
++    color_readback = g_gfx->CreateStagingTexture(StagingTextureType::Readback, color_config);
++    auto depth_readback = g_gfx->CreateStagingTexture(StagingTextureType::Readback, depth_config);
++    if (!color_readback || !depth_readback)
++      return false;
++    color_readback->CopyFromTexture(color.get());
++    depth_readback->CopyFromTexture(depth.get());
++    SaveTexture(*color_readback, probe.directory / (name + ".rgba"));
++    SaveTexture(*depth_readback, probe.directory / (name + ".depth"));
++  }
++  if (before_hud)
++  {
++    const auto motion_path = (probe.directory / (name + ".motion16")).string();
++    const auto* motion_destination = FsrProbe::LivePresentation() ? nullptr : motion_path.c_str();
++    auto motion = VulkanMotion::Capture(*depth, motion_destination);
++    if (motion)
++    {
++      if (HudPass::Requested())
++      {
++        auto result = FsrAudit::Dispatch(*color, *depth, *motion, nullptr, probe.xfb_index == 0);
++        HudPass::Begin(manager, std::move(result), std::move(color), std::move(depth), std::move(motion));
++      }
++      else
++      {
++        FsrAudit::Dispatch(*color, *depth, *motion, (probe.directory / (name + ".fsr16")).string().c_str(),
++                           probe.xfb_index == 0);
++      }
++    }
++  }
++  if (color && color_readback && before_hud)
++    ComposeHudFixture(manager, region, *color, *color_readback, name);
++  std::fprintf(stderr, "[vulkan capture] copy=%u phase=%s width=%u height=%u\n",
++               probe.xfb_index, phase, width, height);
++  return true;
++}
++
++bool SupportedViewport()
++{
++  return bpmem.scissorOffset.hex == 0x2acab && xfmem.viewport.wd == 256.0f &&
++         xfmem.viewport.ht == -224.0f && static_cast<u32>(xfmem.projection.type) == 1;
++}
++
++#include "EpisodeGuard.inc"
++}
++
++bool IsolatedJitterRequested()
++{
++  static const bool value = FsrProbe::OutputDirectory() || std::getenv("TSB_PRIVATE_ISOLATED_JITTER") != nullptr;
++  return value;
++}
++
++AbstractFramebuffer* AuxiliarySceneFramebuffer(bool& seed)
++{
++  if (!IsolatedJitterRequested() || !Episode::Guard() || !Episode::admission.admitted ||
++      !probe.mirror_scene || probe.invalidated || probe.boundary)
++    return nullptr;
++  auto* framebuffer = JitterScene::Get(*g_framebuffer_manager, seed);
++  if (!framebuffer)
++    InvalidateAuxiliaryScene("attachment unavailable");
++  return framebuffer;
++}
++
++void RecordAuxiliaryDraw()
++{
++  ++JitterScene::active->draws;
++}
++
++AbstractTexture* AuxiliaryFeedbackSource(bool depth)
++{
++  const auto& scene = JitterScene::active;
++  if (!scene || !scene->pending_feedback || probe.invalidated)
++    return nullptr;
++  return depth ? scene->depth.get() : scene->color.get();
++}
++
++void RecordAuxiliaryFeedback(const std::shared_ptr<TCacheEntry>& original,
++                             std::unique_ptr<AbstractTexture> texture)
++{
++  auto& scene = *JitterScene::active;
++  scene.feedback.push_back({original, std::move(texture)});
++  scene.pending_feedback = false;
++  std::fprintf(stderr, "[isolated scene] source=%u mirrored feedback copy=%zu\n",
++               Episode::episode.sequence, scene.feedback.size());
++}
++
++void BeginGxFeedbackBindings()
++{
++  if (JitterScene::active)
++    JitterScene::active->bindings.fill({});
++}
++
++void TrackGxFeedbackBinding(unsigned slot, const TCacheEntry& bound)
++{
++  auto* scene = JitterScene::active.get();
++  if (!scene || probe.invalidated || slot >= scene->bindings.size())
++    return;
++  for (const auto& feedback : scene->feedback)
++  {
++    if (feedback.original.get() == &bound)
++    {
++      scene->bindings[slot] = {bound.texture.get(), feedback.copy.get()};
++      return;
++    }
++  }
++  for (const auto& feedback : scene->feedback)
++  {
++    if (bound.OverlapsMemoryRange(feedback.original->addr, feedback.original->size_in_bytes))
++    {
++      InvalidateAuxiliaryScene("feedback sampled through a different texture entry");
++      return;
++    }
++  }
++}
++
++void SetGxFeedbackBindings(bool auxiliary)
++{
++  const auto* scene = JitterScene::active.get();
++  if (!scene)
++    return;
++  for (unsigned slot = 0; slot < scene->bindings.size(); ++slot)
++  {
++    const auto& binding = scene->bindings[slot];
++    if (binding.alternate)
++    {
++      g_gfx->SetTexture(slot, auxiliary ? binding.alternate : binding.original);
++      if (auxiliary)
++        std::fprintf(stderr, "[isolated scene] source=%u draw samples mirrored feedback\n",
++                     Episode::episode.sequence);
++    }
++  }
++}
++
++void InvalidateModifiedFeedback(const TCacheEntry& entry)
++{
++  const auto* scene = JitterScene::active.get();
++  if (scene && std::ranges::any_of(scene->feedback, [&](const auto& mirrored) {
++        return mirrored.original.get() == &entry;
++      }))
++  {
++    InvalidateAuxiliaryScene("graphics mod changed mirrored feedback material");
++  }
++}
++
++void InvalidateAuxiliaryScene(const char* reason, bool require_mirroring)
++{
++  if (!IsolatedJitterRequested() || !Episode::Guard() || !Episode::admission.admitted ||
++      (require_mirroring && !probe.mirror_scene) || probe.invalidated)
++    return;
++  probe.invalidated = true;
++  std::fprintf(stderr, "[isolated scene] rejected source=%u reason=%s\n", Episode::episode.sequence,
++               reason);
++}
++
++void NotifyStateLoad()
++{
++  Episode::admission.generation.fetch_add(1, std::memory_order_release);
++}
++
++AbstractFramebuffer* AlternateHudFramebuffer(unsigned& scale)
++{
++  if (!HudPass::frame)
++    return nullptr;
++  scale = HudPass::frame->scale;
++  return HudPass::frame->framebuffer.get();
++}
++
++void RecordMirroredDraw()
++{
++  ++HudPass::frame->draws;
++}
++
++void DiscardGpuHud()
++{
++  HudPass::Finish(false);
++  JitterScene::active.reset();
++  probe.mirror_scene = false;
++}
++
++#include "DisplayFunctions.inc"
++
++void BeforePrimitive(u16 count)
++{
++  if (FsrProbe::OutputDirectory() && !FsrProbe::SupportsGuest())
++    return;
++  if (count)
++  {
++    Episode::StartFrame();
++    Episode::ObserveDraw();
++    if (Episode::Guard() && count == 4 && SupportedViewport() &&
++        bpmem.scissorTL.hex == 0x156156 && bpmem.scissorBR.hex == 0x355315 &&
++        bpmem.zmode.hex == 0x00000f && bpmem.genMode.numtexgens == 1 &&
++        bpmem.genMode.numtevstages == 0)
++    {
++      const auto& image = bpmem.tex.GetUnit(0).texImage0;
++      // CI8 footer that prompts the player to close the pause map.
++      if (bpmem.blendmode.hex == 0x0004ad && image.width.Value() == 223 &&
++          image.height.Value() == 11 && image.format == TextureFormat::C8)
++      {
++        Episode::ObserveOverlay(Episode::Overlay::PauseMap);
++        return;
++      }
++      // Mantis's 160 by 50 video-channel label is drawn on top of the blackout.
++      const auto& room = Episode::admission.start_room;
++      if (bpmem.blendmode.hex == 0x00310e && image.width.Value() == 159 &&
++          image.height.Value() == 49 && image.format == TextureFormat::CMPR &&
++          std::string_view(room.data(), room.size()) == "area13a")
++      {
++        Episode::ObserveOverlay(Episode::Overlay::MantisBlackout);
++        return;
++      }
++    }
++  }
++  if (!probe.Enabled() || !probe.extract_scene || count == 0 ||
++      (Episode::Guard() && !Episode::admission.admitted))
++    return;
++  if (static_cast<u32>(xfmem.projection.type) == 0)
++  {
++    if (IsolatedJitterRequested() && !probe.mirror_scene && !probe.invalidated &&
++        !probe.boundary && bpmem.scissorOffset.hex == 0x2acab &&
++        xfmem.viewport.wd == 256.0f && xfmem.viewport.ht == -224.0f)
++    {
++      g_vertex_manager->Flush();
++      g_framebuffer_manager->FlushEFBPokes();
++      probe.mirror_scene = true;
++      std::fprintf(stderr, "[isolated scene] armed source=%u after %u perspective commands\n",
++                   Episode::episode.sequence, Episode::episode.perspective);
++    }
++    FsrAudit::ObservePerspective();
++    probe.found_perspective = true;
++    probe.invalidated |= probe.boundary != nullptr;
++    if (probe.invalidated)
++      DiscardGpuHud();
++    return;
++  }
++  if (!probe.found_perspective || probe.boundary || !SupportedViewport())
++    return;
++  const bool radar = bpmem.scissorTL.hex == 0x2ce173 && bpmem.scissorBR.hex == 0x3451da;
++  const bool late = bpmem.scissorTL.hex == 0x156156 && bpmem.scissorBR.hex == 0x355315 &&
++                    !bpmem.zmode.update_enable && bpmem.blendmode.color_update &&
++                    (!bpmem.zmode.test_enable || bpmem.zmode.func == CompareMode::Always);
++  const bool full_viewport_hud =
++      late && Episode::FullViewportHudBlend(Episode::admission.start_room) == bpmem.blendmode.hex &&
++      bpmem.genMode.numtexgens == 1 && bpmem.genMode.numtevstages == 0;
++  if (radar || full_viewport_hud || (late && !Episode::Guard()))
++  {
++    if (Episode::Guard() && !Episode::FrameCompatible())
++    {
++      probe.invalidated = true;
++      Episode::admission.admitted = false;
++      Episode::ResetHistory();
++      return;
++    }
++    if (IsolatedJitterRequested())
++    {
++      g_vertex_manager->Flush();
++      g_framebuffer_manager->FlushEFBPokes();
++      if (probe.invalidated)
++        return;
++    }
++    probe.boundary = radar ? "radar" : full_viewport_hud ? "full-viewport-hud" : "late";
++    try
++    {
++      if (!ExportScene("before"))
++      {
++        if (!IsolatedJitterRequested())
++          throw std::runtime_error("Pre-HUD capture was not available");
++        InvalidateAuxiliaryScene("scene export incomplete");
++      }
++    }
++    catch (const std::runtime_error& error)
++    {
++      if (!FsrProbe::OutputDirectory())
++        throw;
++      std::fprintf(stderr, "[FSR probe] optional scene disabled: %s\n", error.what());
++      probe.provider_failed = true;
++      probe.invalidated = true;
++      Episode::ResetHistory();
++    }
++  }
++}
++
++void AfterBP(u8 command)
++{
++  if (command == BPMEM_TRIGGER_EFB_COPY && JitterScene::active && JitterScene::active->pending_feedback)
++  {
++    JitterScene::active->pending_feedback = false;
++    InvalidateAuxiliaryScene("guest texture copy did not complete in VRAM");
++  }
++}
++
++void BeforeBP(u8 command, u32 value)
++{
++  if (command != BPMEM_TRIGGER_EFB_COPY || (FsrProbe::OutputDirectory() && !FsrProbe::SupportsGuest()))
++    return;
++  const UPE_Copy copy{.Hex = (bpmem.triggerEFBCopy.Hex & ~bpmem.bpMask) | (value & bpmem.bpMask)};
++  if (!copy.copy_to_xfb && IsolatedJitterRequested() && Episode::admission.admitted)
++  {
++    std::fprintf(stderr, "[isolated scene] source=%u texture copy=%ux%u at %u,%u clear=%d aux=%d\n",
++                 Episode::episode.sequence, static_cast<unsigned>(bpmem.copyTexSrcWH.x + 1),
++                 static_cast<unsigned>(bpmem.copyTexSrcWH.y + 1),
++                 static_cast<unsigned>(bpmem.copyTexSrcXY.x),
++                 static_cast<unsigned>(bpmem.copyTexSrcXY.y), static_cast<bool>(copy.clear),
++                 probe.mirror_scene);
++    if (probe.mirror_scene && !probe.invalidated)
++    {
++      auto* scene = JitterScene::active.get();
++      const auto& room = Episode::admission.start_room;
++      // Mantis builds textures in an unjittered orthographic region beside the scene.
++      if (scene && scene->feedback.empty() && !probe.boundary && !copy.clear && !copy.half_scale &&
++          std::string_view(room.data(), room.size()) == "area13a" &&
++          xfmem.projection.type == ProjectionType::Orthographic &&
++          bpmem.scissorTL.hex == 0x356156 && bpmem.scissorBR.hex == 0x395195 &&
++          static_cast<int>(bpmem.copyTexSrcXY.x) == native.right &&
++          static_cast<int>(bpmem.copyTexSrcXY.y) == native.top &&
++          bpmem.copyTexSrcWH.x == 63 && bpmem.copyTexSrcWH.y == 63)
++        return;
++      const auto format = copy.tp_realFormat();
++      const bool feedback = scene && !probe.boundary && !copy.clear && !copy.half_scale &&
++                            bpmem.copyTexSrcXY.x == 0 &&
++                            bpmem.copyTexSrcXY.y == 0 && static_cast<int>(bpmem.copyTexSrcWH.x) + 1 == native.GetWidth() &&
++                            static_cast<int>(bpmem.copyTexSrcWH.y) + 1 == native.GetHeight() &&
++                            (format == EFBCopyFormat::RGBA8 || format == EFBCopyFormat::RGB565);
++      if (feedback)
++        scene->pending_feedback = true;
++      else
++        InvalidateAuxiliaryScene("unsupported guest texture copy during auxiliary scene");
++    }
++  }
++  if (copy.copy_to_xfb && Episode::Guard())
++  {
++    Episode::ObserveXfb(copy);
++    return;
++  }
++  if (copy.copy_to_xfb)
++    Episode::ObserveCopy();
++  if (copy.copy_to_xfb && DisplayCopyRequested())
++    DisplayPass::pending.reset();
++  if (!probe.Enabled())
++    return;
++  if (!copy.copy_to_xfb)
++  {
++    probe.invalidated |= probe.boundary != nullptr;
++    if (probe.invalidated)
++      DiscardGpuHud();
++    return;
++  }
++  if (!bpmem.copyDestStride || static_cast<int>(bpmem.copyTexSrcXY.x) != native.left ||
++      static_cast<int>(bpmem.copyTexSrcXY.y) != native.top || static_cast<int>(bpmem.copyTexSrcWH.x) + 1 != native.GetWidth() ||
++      static_cast<int>(bpmem.copyTexSrcWH.y) + 1 != native.GetHeight() || bpmem.dispcopyyscale != 256)
++  {
++    probe.found_perspective = false;
++    probe.invalidated |= probe.boundary != nullptr;
++    if (probe.invalidated)
++      DiscardGpuHud();
++    return;
++  }
++  if (std::getenv("TSB_PRIVATE_LIVE_VULKAN") && (!probe.boundary || probe.invalidated))
++  {
++    VulkanMotion::Discard();
++    FsrAudit::Invalidate();
++    probe.found_perspective = false;
++    probe.invalidated = false;
++    probe.boundary = nullptr;
++    return;
++  }
++  auto composed = HudPass::Finish(!probe.invalidated);
++  if (DisplayCopyRequested() && !probe.invalidated)
++  {
++    DisplayPass::pending = DisplayCopy{std::move(composed), probe.directory, probe.xfb_index,
++                                       bpmem.copyTexDest << 5, bpmem.copyDestStride << 5,
++                                       static_cast<u32>(native.GetWidth()), static_cast<u32>(native.GetHeight())};
++  }
++  if (!ExportScene("final"))
++    throw std::runtime_error("Final EFB capture was not available");
++  std::fprintf(stderr, "[vulkan capture] frame=%u boundary=%s invalidated=%d reversed_range=%d\n",
++               probe.xfb_index, probe.boundary ? probe.boundary : "none", probe.invalidated,
++               g_backend_info.bSupportsReversedDepthRange);
++  VulkanMotion::EndFrame(probe.invalidated);
++  if (probe.invalidated)
++    FsrAudit::Invalidate();
++  ++probe.xfb_index;
++  FsrAudit::SetJitterFrame(probe.xfb_index, probe.Enabled());
++  probe.found_perspective = false;
++  probe.invalidated = false;
++  probe.boundary = nullptr;
++}
++}
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+index 116b9e3..2621e1f 100644
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -2,6 +2,12 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/TextureCacheBase.h"
++#include "DisplayCopy.h"
++
++#include <cstdio>
++#include <stdexcept>
++
++#include "GpuHud.h"
+ 
+ #include <algorithm>
+ #include <chrono>
+@@ -1101,12 +1107,14 @@ void TextureCacheBase::BindTextures(BitSet32 used_textures,
+ {
+   auto& system = Core::System::GetInstance();
+   auto& pixel_shader_manager = system.GetPixelShaderManager();
++  TemporalCapture::BeginGxFeedbackBindings();
+   for (u32 i = 0; i < m_bound_textures.size(); i++)
+   {
+     const RcTcacheEntry& tentry = m_bound_textures[i];
+     if (used_textures[i] && tentry)
+     {
+       g_gfx->SetTexture(i, tentry->texture.get());
++      TemporalCapture::TrackGxFeedbackBinding(i, *tentry);
+       pixel_shader_manager.SetTexDims(i, tentry->native_width, tentry->native_height);
+ 
+       auto& state = samplers[i];
+@@ -2386,6 +2394,8 @@ void TextureCacheBase::CopyRenderTargetToTexture(
+             action->AfterEFB(&efb);
+             if (efb.material)
+             {
++              // The auxiliary copy was encoded before the graphics mod applied its material.
++              TemporalCapture::InvalidateModifiedFeedback(*entry);
+               ApplyMaterialToCacheEntry(*efb.material, entry.get());
+             }
+           }
+@@ -2925,57 +2935,119 @@ bool TextureCacheBase::CopyEFBToCacheEntry(RcTcacheEntry& entry, bool is_depth_c
+       is_depth_copy ? g_framebuffer_manager->ResolveEFBDepthTexture(framebuffer_rect) :
+                       g_framebuffer_manager->ResolveEFBColorTexture(framebuffer_rect);
+ 
+-  g_gfx->BeginUtilityDrawing();
+-  src_texture->FinishedRendering();
++  const auto record_copy = [&](AbstractTexture& source, AbstractFramebuffer& target,
++                               const MathUtil::Rectangle<int>& source_rect, u32 source_width,
++                               u32 source_height, float row_step, bool sample_linear) {
++    g_gfx->BeginUtilityDrawing();
++    source.FinishedRendering();
+ 
+-  // Fill uniform buffer.
+-  struct Uniforms
+-  {
+-    float src_left, src_top, src_width, src_height;
+-    std::array<u32, 3> filter_coefficients;
+-    float gamma_rcp;
+-    float clamp_top;
+-    float clamp_bottom;
+-    float pixel_height;
+-    u32 padding;
+-  };
+-  Uniforms uniforms;
+-  const float rcp_efb_width = 1.0f / static_cast<float>(g_framebuffer_manager->GetEFBWidth());
+-  const u32 efb_height = g_framebuffer_manager->GetEFBHeight();
+-  const float rcp_efb_height = 1.0f / static_cast<float>(efb_height);
+-  uniforms.src_left = framebuffer_rect.left * rcp_efb_width;
+-  uniforms.src_top = framebuffer_rect.top * rcp_efb_height;
+-  uniforms.src_width = framebuffer_rect.GetWidth() * rcp_efb_width;
+-  uniforms.src_height = framebuffer_rect.GetHeight() * rcp_efb_height;
+-  uniforms.filter_coefficients = filter_coefficients;
+-  uniforms.gamma_rcp = 1.0f / gamma;
+-  //   NOTE: when the clamp bits aren't set, the hardware will happily read beyond the EFB,
+-  //         which returns random garbage from the empty bus (confirmed by hardware tests).
+-  //
+-  //         In our implementation, the garbage just so happens to be the top or bottom row.
+-  //         Statistically, that could happen.
+-  const u32 top_coord = clamp_top ? framebuffer_rect.top : 0;
+-  uniforms.clamp_top = (static_cast<float>(top_coord) + .5f) * rcp_efb_height;
+-  const u32 bottom_coord = (clamp_bottom ? framebuffer_rect.bottom : efb_height) - 1;
+-  uniforms.clamp_bottom = (static_cast<float>(bottom_coord) + .5f) * rcp_efb_height;
+-  uniforms.pixel_height = g_ActiveConfig.bCopyEFBScaled ? rcp_efb_height : 1.0f / EFB_HEIGHT;
+-  uniforms.padding = 0;
+-  if (!g_vertex_manager->UploadUtilityUniforms(&uniforms, sizeof(uniforms)))
+-  {
++    // Fill uniform buffer.
++    struct Uniforms
++    {
++      float src_left, src_top, src_width, src_height;
++      std::array<u32, 3> filter_coefficients;
++      float gamma_rcp;
++      float clamp_top;
++      float clamp_bottom;
++      float pixel_height;
++      u32 padding;
++    };
++    Uniforms uniforms;
++    const float rcp_efb_width = 1.0f / static_cast<float>(source_width);
++    const float rcp_efb_height = 1.0f / static_cast<float>(source_height);
++    uniforms.src_left = source_rect.left * rcp_efb_width;
++    uniforms.src_top = source_rect.top * rcp_efb_height;
++    uniforms.src_width = source_rect.GetWidth() * rcp_efb_width;
++    uniforms.src_height = source_rect.GetHeight() * rcp_efb_height;
++    uniforms.filter_coefficients = filter_coefficients;
++    uniforms.gamma_rcp = 1.0f / gamma;
++    //   NOTE: when the clamp bits aren't set, the hardware will happily read beyond the EFB,
++    //         which returns random garbage from the empty bus (confirmed by hardware tests).
++    //
++    //         In our implementation, the garbage just so happens to be the top or bottom row.
++    //         Statistically, that could happen.
++    const u32 top_coord = clamp_top ? source_rect.top : 0;
++    uniforms.clamp_top = (static_cast<float>(top_coord) + .5f) * rcp_efb_height;
++    const u32 bottom_coord = (clamp_bottom ? source_rect.bottom : source_height) - 1;
++    uniforms.clamp_bottom = (static_cast<float>(bottom_coord) + .5f) * rcp_efb_height;
++    uniforms.pixel_height = row_step;
++    uniforms.padding = 0;
++    if (!g_vertex_manager->UploadUtilityUniforms(&uniforms, sizeof(uniforms)))
++    {
++      g_gfx->EndUtilityDrawing();
++      return false;
++    }
++
++    // Use the copy pipeline to render the VRAM copy.
++    g_gfx->SetAndDiscardFramebuffer(&target);
++    g_gfx->SetViewportAndScissor(target.GetRect());
++    g_gfx->SetPipeline(copy_pipeline);
++    g_gfx->SetTexture(0, &source);
++    g_gfx->SetSamplerState(0, sample_linear ? RenderState::GetLinearSamplerState() :
++                                              RenderState::GetPointSamplerState());
++    g_gfx->Draw(0, 3);
+     g_gfx->EndUtilityDrawing();
+-    return false;
+-  }
++    return true;
++  };
+ 
+-  // Use the copy pipeline to render the VRAM copy.
+-  g_gfx->SetAndDiscardFramebuffer(entry->framebuffer.get());
+-  g_gfx->SetViewportAndScissor(entry->framebuffer->GetRect());
+-  g_gfx->SetPipeline(copy_pipeline);
+-  g_gfx->SetTexture(0, src_texture);
+-  g_gfx->SetSamplerState(0, linear_filter ? RenderState::GetLinearSamplerState() :
+-                                            RenderState::GetPointSamplerState());
+-  g_gfx->Draw(0, 3);
+-  g_gfx->EndUtilityDrawing();
++  const u32 native_height = g_framebuffer_manager->GetEFBHeight();
++  const float pixel_height = g_ActiveConfig.bCopyEFBScaled ? 1.0f / native_height : 1.0f / EFB_HEIGHT;
++  if (!record_copy(*src_texture, *entry->framebuffer, framebuffer_rect,
++                   g_framebuffer_manager->GetEFBWidth(), native_height, pixel_height, linear_filter))
++    return false;
+   entry->texture->FinishedRendering();
++
++  if (dst_format != EFBCopyFormat::XFB)
++  {
++    if (auto* feedback = TemporalCapture::AuxiliaryFeedbackSource(is_depth_copy))
++    {
++      auto mirror = g_gfx->CreateTexture(entry->texture->GetConfig(), "Private auxiliary EFB feedback");
++      auto target = mirror ? g_gfx->CreateFramebuffer(mirror.get(), nullptr) : nullptr;
++      if (target && record_copy(*feedback, *target, framebuffer_rect, feedback->GetWidth(),
++                                feedback->GetHeight(), pixel_height, linear_filter))
++      {
++        mirror->FinishedRendering();
++        TemporalCapture::RecordAuxiliaryFeedback(entry, std::move(mirror));
++      }
++    }
++    return true;
++  }
++  auto alternate_copy = TemporalCapture::TakeDisplayCopy(*entry);
++  if (!alternate_copy)
++    return true;
++  std::unique_ptr<AbstractTexture> alternate;
++  if (auto& composed = alternate_copy->composed)
++  {
++    const u32 width = composed->GetWidth();
++    const u32 height = composed->GetHeight();
++    const TextureConfig config(width, height, 1, 1, 1, AbstractTextureFormat::RGBA8,
++                               AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray);
++    alternate = g_gfx->CreateTexture(config, "Private filtered FSR display copy");
++    auto framebuffer = alternate ? g_gfx->CreateFramebuffer(alternate.get(), nullptr) : nullptr;
++    // The alternate source contains only the guest copy rectangle.
++    const u32 filter_height = g_ActiveConfig.bCopyEFBScaled ? height : alternate_copy->height;
++    const float line_step = 1.0f / filter_height;
++    const bool scale_filter =
++        linear_filter || width != alternate_copy->width || height != alternate_copy->height;
++    if (!framebuffer || !record_copy(*composed, *framebuffer, composed->GetRect(), width, height,
++                                     line_step, scale_filter))
++    {
++      // The original XFB was already copied. Keep it and reset the temporal inputs.
++      TemporalCapture::RejectDisplayCopy(alternate_copy->frame,
++                                         framebuffer ? "upscaled display filter unavailable" :
++                                                       "upscaled display target unavailable");
++      framebuffer.reset();
++      alternate.reset();
++    }
++    else
++    {
++      alternate->FinishedRendering();
++      std::fprintf(stderr, "[GPU XFB] filter frame=%u coeff=%u/%u/%u gamma=%g clamp=%d/%d row=%g\n",
++                   alternate_copy->frame, filter_coefficients[0], filter_coefficients[1],
++                   filter_coefficients[2], gamma, clamp_top, clamp_bottom, line_step);
++    }
++  }
++  TemporalCapture::PublishDisplayCopy(entry, std::move(*alternate_copy), std::move(alternate));
+   return true;
+ }
+ 
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/VertexManagerBase.h"
++#include "VulkanMotion.h"
+ 
+ #include <array>
+ #include <cmath>
+@@ -1077,9 +1078,11 @@
+   g_gfx->SetPipeline(current_pipeline);
+ 
+   u32 base_vertex, base_index;
++  VulkanMotion::gx_draw = true;
+   CommitBuffer(m_index_generator.GetNumVerts(),
+                VertexLoaderManager::GetCurrentVertexFormat()->GetVertexStride(),
+                m_index_generator.GetIndexLen(), &base_vertex, &base_index);
++  VulkanMotion::gx_draw = false;
+ 
+   if (g_backend_info.api_type != APIType::D3D && g_ActiveConfig.UseVSForLinePointExpand() &&
+       (primitive_type == PrimitiveType::Points || primitive_type == PrimitiveType::Lines))
+diff --git a/Source/Core/VideoCommon/VideoBackendBase.cpp b/Source/Core/VideoCommon/VideoBackendBase.cpp
+--- a/Source/Core/VideoCommon/VideoBackendBase.cpp
++++ b/Source/Core/VideoCommon/VideoBackendBase.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/VideoBackendBase.h"
++#include "Episode.h"
+ 
+ #include <algorithm>
+ #include <cstring>
+@@ -279,6 +280,8 @@
+ 
+ void VideoBackendBase::DoState(PointerWrap& p)
+ {
++  if (p.IsReadMode())
++    TemporalCapture::NotifyStateLoad();
+   auto& system = Core::System::GetInstance();
+   if (!system.IsDualCoreMode())
+   {
+diff --git a/Source/Core/VideoCommon/VulkanMotion.h b/Source/Core/VideoCommon/VulkanMotion.h
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/VulkanMotion.h
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#pragma once
++#include <memory>
++#include "Common/CommonTypes.h"
++#include "VideoCommon/RenderState.h"
++
++struct PortableVertexDeclaration;
++class AbstractTexture;
++
++namespace VulkanMotion
++{
++extern bool gx_draw;
++void Observe(const PortableVertexDeclaration& declaration, const u8* vertices,
++             const u16* indices, u32 vertex_count, u32 index_count, PrimitiveType primitive);
++std::unique_ptr<AbstractTexture> Capture(AbstractTexture& scene_depth, const char* destination);
++void EndFrame(bool rejected);
++}
+diff --git a/Source/Core/VideoCommon/VulkanMotion.inc b/Source/Core/VideoCommon/VulkanMotion.inc
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/VulkanMotion.inc
+@@ -0,0 +1,420 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#include "VulkanMotion.h"
++#include "FsrAudit.h"
++#include "FsrProbeConfig.h"
++#include <algorithm>
++#include <array>
++#include <bit>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <fstream>
++#include <stdexcept>
++#include <string_view>
++#include <unordered_map>
++#include <vector>
++
++#include "Core/System.h"
++#include "VideoCommon/AbstractFramebuffer.h"
++#include "VideoCommon/AbstractGfx.h"
++#include "VideoCommon/AbstractPipeline.h"
++#include "VideoCommon/AbstractShader.h"
++#include "VideoCommon/AbstractStagingTexture.h"
++#include "VideoCommon/AbstractTexture.h"
++#include "VideoCommon/BPFunctions.h"
++#include "VideoCommon/BPMemory.h"
++#include "VideoCommon/FramebufferManager.h"
++#include "VideoCommon/NativeVertexFormat.h"
++#include "VideoCommon/VertexLoaderManager.h"
++#include "VideoCommon/VertexManagerBase.h"
++#include "VideoCommon/VertexShaderManager.h"
++#include "VideoCommon/VideoConfig.h"
++#include "VideoCommon/XFMemory.h"
++
++namespace VulkanMotion
++{
++bool gx_draw = false;
++namespace
++{
++using Rect = MathUtil::Rectangle<int>;
++using Clip = std::array<float, 4>;
++
++struct Geometry
++{
++  u64 signature = 0;
++  std::vector<Clip> positions;
++  std::vector<std::array<u16, 3>> triangles;
++  Rect scissor;
++  CullMode cull = CullMode::None;
++};
++
++struct UtilityVertex
++{
++  Clip position;
++  std::array<float, 3> previous_pixel;
++};
++
++unsigned frame_index = 0;
++
++bool Active()
++{
++  static const auto enabled = [] {
++    const char* value = std::getenv("TSB_PRIVATE_PIXEL_MODE");
++    return (FsrProbe::OutputDirectory() || (value && std::string_view(value) == "snapshot")) &&
++           !std::getenv("TSB_PRIVATE_DISABLE_MOTION");
++  }();
++  static const unsigned limit = [] {
++    const char* value = std::getenv("TSB_PRIVATE_PIXEL_LIMIT");
++    return value ? static_cast<unsigned>(std::strtoul(value, nullptr, 10)) : FsrProbe::OutputDirectory() ? 3u : 2u;
++  }();
++  return enabled &&
++         (!FsrProbe::OutputDirectory() || (FsrProbe::SupportsGuest() && FsrAudit::Enabled())) &&
++         (FsrProbe::LivePresentation() || frame_index < limit) &&
++         g_backend_info.api_type == APIType::Vulkan && g_framebuffer_manager;
++}
++
++std::vector<Geometry> current;
++std::vector<Geometry> previous;
++bool sealed = false;
++std::array<u32, 12> audit{};
++constexpr size_t max_vertices = 8190;
++
++void AddTriangle(Geometry& batch, u16 a, u16 b, u16 c)
++{
++  if (a != b && b != c && a != c)
++    batch.triangles.push_back({a, b, c});
++}
++
++void PopulateTriangles(Geometry& batch, const u16* indices, u32 count, PrimitiveType primitive)
++{
++  if (primitive == PrimitiveType::Triangles)
++  {
++    for (u32 i = 2; i < count; i += 3)
++      AddTriangle(batch, indices[i-2], indices[i-1], indices[i]);
++  }
++  else
++  {
++    u32 start = 0;
++    for (u32 i = 0; i < count; ++i)
++    {
++      if (indices[i] == 0xffff)
++      {
++        start = i + 1;
++        continue;
++      }
++      if (i - start >= 2)
++      {
++        if ((i - start) & 1)
++          AddTriangle(batch, indices[i-1], indices[i-2], indices[i]);
++        else
++          AddTriangle(batch, indices[i-2], indices[i-1], indices[i]);
++      }
++    }
++  }
++}
++
++std::unordered_map<u64, const Geometry*> Unique(const std::vector<Geometry>& batches)
++{
++  std::unordered_map<u64, const Geometry*> result;
++  for (const auto& batch : batches)
++  {
++    if (const auto [entry, inserted] = result.try_emplace(batch.signature, &batch); !inserted)
++      entry->second = nullptr;
++  }
++  return result;
++}
++
++void Save(AbstractTexture& texture, const char* path)
++{
++  auto staging = g_gfx->CreateStagingTexture(StagingTextureType::Readback, texture.GetConfig());
++  if (!staging)
++    throw std::runtime_error("Could not allocate motion readback staging");
++  staging->CopyFromTexture(&texture);
++  staging->Flush();
++  if (!staging->Map())
++    throw std::runtime_error("Could not map motion readback");
++  const auto row_size = texture.GetWidth() * 8;
++  std::ofstream file(path, std::ios::binary);
++  for (u32 row = 0; row < texture.GetHeight(); ++row)
++    file.write(staging->GetMappedPointer() + row * staging->GetMappedStride(), row_size);
++  staging->Unmap();
++  if (!file)
++    throw std::runtime_error("Could not save motion readback");
++}
++}
++
++void Observe(const PortableVertexDeclaration& declaration, const u8* vertices,
++             const u16* indices, u32 vertex_count, u32 index_count, PrimitiveType primitive)
++{
++  if (!Active() || sealed)
++    return;
++  ++audit[0];
++  if (!vertex_count || !index_count ||
++      xfmem.projection.type != ProjectionType::Perspective ||
++      (primitive != PrimitiveType::Triangles && primitive != PrimitiveType::TriangleStrip))
++    return;
++  ++audit[1];
++  const auto& blend = bpmem.blendmode;
++  const bool surface_blend = (!blend.UseLogicOp() || blend.logic_mode == LogicOp::Copy) &&
++      !blend.subtract && (!blend.blend_enable ||
++      (blend.src_factor == SrcBlendFactor::One && blend.dst_factor == DstBlendFactor::Zero) ||
++      (blend.src_factor == SrcBlendFactor::SrcAlpha && blend.dst_factor == DstBlendFactor::InvSrcAlpha));
++  audit[2] += surface_blend;
++  audit[3] += blend.color_update;
++  audit[4] += bpmem.zmode.test_enable && bpmem.zmode.update_enable;
++  audit[5] += bpmem.alpha_test.TestResult() == AlphaTestResult::Pass;
++  audit[6] += !bpmem.genMode.zfreeze;
++  audit[7] += bpmem.ztex2.op == ZTexOp::Disabled;
++  audit[8] += declaration.position.type == ComponentFormat::Float;
++  if (!surface_blend || !blend.color_update || !bpmem.zmode.test_enable || !bpmem.zmode.update_enable ||
++      bpmem.alpha_test.TestResult() == AlphaTestResult::Fail || bpmem.genMode.zfreeze ||
++      bpmem.ztex2.op != ZTexOp::Disabled || declaration.position.type != ComponentFormat::Float)
++    return;
++  ++audit[9];
++
++  Geometry batch;
++  batch.cull = bpmem.genMode.cull_mode;
++  if (batch.cull == CullMode::All)
++    return;
++  PopulateTriangles(batch, indices, index_count, primitive);
++  if (batch.triangles.empty())
++    return;
++  ++audit[10];
++
++  auto& manager = *g_framebuffer_manager;
++  const auto scissor = BPFunctions::ComputeScissorRects(bpmem.scissorTL, bpmem.scissorBR,
++                                                       bpmem.scissorOffset, xfmem.viewport).Best();
++  batch.scissor = manager.ConvertEFBRectangle(scissor.rect);
++  const auto& viewport = xfmem.viewport;
++  if (viewport.wd <= 0.0f || viewport.ht >= 0.0f)
++    return;
++  const float center_x = manager.EFBToScaledXf(viewport.xOrig - scissor.x_off);
++  const float center_y = manager.EFBToScaledYf(viewport.yOrig - scissor.y_off);
++  const float width = manager.EFBToScaledXf(viewport.wd);
++  const float height = manager.EFBToScaledYf(-viewport.ht);
++  constexpr float depth_max = 16777215.0f / 16777216.0f;
++  float min_z = (viewport.farZ - viewport.zRange) / 16777216.0f;
++  float max_z = viewport.farZ / 16777216.0f;
++  if (!g_backend_info.bSupportsDepthClamp)
++  {
++    min_z = std::clamp(min_z, 0.0f, depth_max);
++    max_z = std::clamp(max_z, 0.0f, depth_max);
++  }
++  auto& vsm = Core::System::GetInstance().GetVertexShaderManager();
++  if (vsm.UseVertexDepthRange())
++  {
++    min_z = viewport.zRange < 0.0f ? depth_max : 0.0f;
++    max_z = viewport.zRange < 0.0f ? 0.0f : depth_max;
++  }
++  const auto& correction = vsm.constants.pixelcentercorrection;
++
++  u64 signature = 14695981039346656037ull;
++  const auto word = [&signature](u32 n) { signature = (signature ^ n) * 1099511628211ull; };
++  word(vertex_count);
++  word(index_count);
++  word(static_cast<u32>(primitive));
++  word(bpmem.genMode.hex);
++  word(bpmem.scissorTL.hex);
++  word(bpmem.scissorBR.hex);
++  word(bpmem.scissorOffset.hex);
++  word(std::bit_cast<u32>(viewport.xOrig));
++  word(std::bit_cast<u32>(viewport.yOrig));
++  word(std::bit_cast<u32>(viewport.wd));
++  word(std::bit_cast<u32>(viewport.ht));
++  for (u32 i = 0; i < index_count; ++i)
++    word(indices[i]);
++  batch.positions.reserve(vertex_count);
++
++  for (u32 i = 0; i < vertex_count; ++i)
++  {
++    const auto* vertex = vertices + i * declaration.stride;
++    const u32 mtx = declaration.posmtx.enable ? vertex[declaration.posmtx.offset] :
++                                               xfmem.MatrixIndexA.PosNormalMtxIdx.Value();
++    if (mtx > 61 || declaration.position.components < 2 || declaration.position.components > 3)
++      return;
++    std::array<float, 3> xyz{};
++    std::memcpy(xyz.data(), vertex + declaration.position.offset,
++                sizeof(float) * declaration.position.components);
++    word(mtx);
++    for (float coordinate : xyz)
++      word(std::bit_cast<u32>(coordinate));
++    for (const auto& uv : declaration.texcoords)
++    {
++      if (!uv.enable || uv.type != ComponentFormat::Float)
++        continue;
++      for (int component = 0; component < uv.components; ++component)
++      {
++        u32 value;
++        std::memcpy(&value, vertex + uv.offset + 4 * component, sizeof(value));
++        word(value);
++      }
++    }
++
++    Clip clip{};
++    vsm.TransformToClipSpace(xyz.data(), clip.data(), mtx);
++    if (!std::all_of(clip.begin(), clip.end(), [](float v) { return std::isfinite(v); }))
++      return;
++    const float new_z = clip[3] * correction[3] - clip[2] * correction[2];
++    clip[0] = center_x * clip[3] + width * (clip[0] - clip[3] * correction[0]);
++    clip[1] = center_y * clip[3] - height * (clip[1] - clip[3] * correction[1]);
++    clip[2] = max_z * clip[3] + (min_z - max_z) * new_z;
++    batch.positions.push_back(clip);
++  }
++  ++audit[11];
++  batch.signature = signature;
++  current.push_back(std::move(batch));
++}
++
++std::unique_ptr<AbstractTexture> Capture(AbstractTexture& scene_depth, const char* destination)
++{
++  if (!Active() || sealed)
++    return {};
++  sealed = true;
++  std::fprintf(stderr, "[gpu motion] draw diagnostic");
++  for (auto count : audit)
++    std::fprintf(stderr, " %u", count);
++  std::fprintf(stderr, "\n");
++  const auto width = scene_depth.GetWidth();
++  const auto height = scene_depth.GetHeight();
++  const TextureConfig format(width, height, 1, 1, 1, AbstractTextureFormat::RGBA16F,
++                             AbstractTextureFlag_RenderTarget, AbstractTextureType::Texture_2DArray);
++  auto image = g_gfx->CreateTexture(format, "Private Vulkan motion attachment");
++  if (!image)
++    throw std::runtime_error("Could not allocate motion texture");
++  auto target = g_gfx->CreateFramebuffer(image.get(), nullptr);
++  if (!target)
++    throw std::runtime_error("Could not allocate motion framebuffer");
++
++  static constexpr std::string_view vertex_source = R"(
++layout(location=0) in vec4 curr;
++layout(location=8) in vec3 prev;
++UBO_BINDING(std140, 1) uniform Size { vec4 extent; };
++layout(location=0) out vec3 previousPixel;
++void main() {
++  gl_Position = vec4((curr.xy + extent.zw * curr.w) * (2.0 / extent.xy) - curr.ww, curr.zw);
++  previousPixel = prev;
++})";
++  static constexpr std::string_view pixel_source = R"(
++SAMPLER_BINDING(0) uniform sampler2DArray samp0;
++UBO_BINDING(std140, 1) uniform Size { vec4 extent; };
++layout(location=0) in vec3 previousPixel;
++layout(location=0) out vec4 color;
++void main() {
++  float surface = texelFetch(samp0, ivec3(gl_FragCoord.xy, 0), 0).r;
++  if (abs(surface - gl_FragCoord.z) > 0.000001 || previousPixel.z <= 0.000001) discard;
++  vec2 motion = previousPixel.xy / previousPixel.z - (gl_FragCoord.xy - extent.zw);
++  color = vec4(motion, 1.0, 0.0);
++})";
++  auto vs = g_gfx->CreateShaderFromSource(ShaderStage::Vertex, vertex_source, nullptr, "Private motion vertex");
++  auto ps = g_gfx->CreateShaderFromSource(ShaderStage::Pixel, pixel_source, nullptr, "Private motion fragment");
++  if (!vs || !ps)
++    throw std::runtime_error("Could not compile motion shaders");
++
++  PortableVertexDeclaration layout{};
++  layout.stride = sizeof(UtilityVertex);
++  layout.position = {ComponentFormat::Float, 4, 0, true, false};
++  layout.texcoords[0] = {ComponentFormat::Float, 3, sizeof(Clip), true, false};
++  auto native_format = g_gfx->CreateNativeVertexFormat(layout);
++  AbstractPipelineConfig config{};
++  config.vertex_format = native_format.get();
++  config.vertex_shader = vs.get();
++  config.pixel_shader = ps.get();
++  config.rasterization_state = RenderState::GetNoCullRasterizationState(PrimitiveType::Triangles);
++  config.depth_state = RenderState::GetNoDepthTestingDepthState();
++  config.blending_state = RenderState::GetNoBlendingBlendState();
++  config.framebuffer_state = RenderState::GetColorFramebufferState(AbstractTextureFormat::RGBA16F);
++  config.usage = AbstractPipelineUsage::Utility;
++  std::array<std::unique_ptr<AbstractPipeline>, 3> pipelines;
++  for (unsigned i = 0; i < pipelines.size(); ++i)
++  {
++    config.rasterization_state.cull_mode = static_cast<CullMode>(i);
++    pipelines[i] = g_gfx->CreatePipeline(config);
++    if (!pipelines[i])
++      throw std::runtime_error("Could not create motion pipeline");
++  }
++
++  const auto old = Unique(previous);
++  const auto own = Unique(current);
++  const auto surface = image->GetRect();
++  const auto jitter = FsrAudit::PixelJitter();
++  const float size[] = {static_cast<float>(width), static_cast<float>(height), jitter[0], jitter[1]};
++  g_gfx->BeginUtilityDrawing();
++  scene_depth.FinishedRendering();
++  g_gfx->SetAndClearFramebuffer(target.get(), {0, 0, 0, 0}, 0);
++  g_gfx->SetViewportAndScissor(surface);
++  if (!g_vertex_manager->UploadUtilityUniforms(size, sizeof(size)))
++    throw std::runtime_error("Could not upload motion uniforms");
++  g_gfx->SetTexture(0, &scene_depth);
++  g_gfx->SetSamplerState(0, RenderState::GetPointSamplerState());
++  std::vector<UtilityVertex> draws;
++  draws.reserve(max_vertices);
++  unsigned matched = 0;
++  unsigned emitted = 0;
++
++  const auto flush = [&draws, &emitted] {
++    if (draws.empty())
++      return;
++    u32 vertex_offset, index_offset;
++    g_vertex_manager->UploadUtilityVertices(draws.data(), sizeof(UtilityVertex),
++        static_cast<u32>(draws.size()), nullptr, 0, &vertex_offset, &index_offset);
++    g_gfx->Draw(vertex_offset, static_cast<u32>(draws.size()));
++    emitted += static_cast<unsigned>(draws.size() / 3);
++    draws.clear();
++  };
++  for (const auto& current_batch : current)
++  {
++    const auto previous_batch = old.find(current_batch.signature);
++    if (!own.at(current_batch.signature) || previous_batch == old.end() || !previous_batch->second ||
++        current_batch.positions.size() != previous_batch->second->positions.size())
++      continue;
++    auto clip = current_batch.scissor;
++    clip.ClampUL(0, 0, width, height);
++    if (clip.GetWidth() <= 0 || clip.GetHeight() <= 0)
++      continue;
++    ++matched;
++    g_gfx->SetScissorRect(clip);
++    g_gfx->SetPipeline(pipelines[static_cast<unsigned>(current_batch.cull)].get());
++    for (const auto& triangle : current_batch.triangles)
++    {
++      const auto& before = previous_batch->second->positions;
++      if (before[triangle[0]][3] <= 0.00001f || before[triangle[1]][3] <= 0.00001f ||
++          before[triangle[2]][3] <= 0.00001f)
++        continue;
++      for (u16 index : triangle)
++        draws.push_back({current_batch.positions[index], {before[index][0], before[index][1], before[index][3]}});
++      if (draws.size() >= max_vertices)
++        flush();
++    }
++    flush();
++  }
++  g_gfx->EndUtilityDrawing();
++  for (auto& pipeline : pipelines)
++    FsrAudit::RetainPipeline(std::move(pipeline));
++  if (destination)
++    Save(*image, destination);
++  std::fprintf(stderr, "[gpu motion] candidates=%zu paired=%u triangles=%u width=%u height=%u\n",
++               current.size(), matched, emitted, width, height);
++  return image;
++}
++
++void Discard()
++{
++  current.clear();
++  previous.clear();
++  audit.fill(0);
++  sealed = false;
++}
++
++void EndFrame(bool rejected)
++{
++  if (!Active())
++    return;
++  previous = rejected || !sealed ? std::vector<Geometry>{} : std::move(current);
++  current.clear();
++  audit.fill(0);
++  sealed = false;
++  ++frame_index;
++}
++}
+diff --git a/Source/Core/VideoCommon/VertexShaderManager.cpp b/Source/Core/VideoCommon/VertexShaderManager.cpp
+index 6d69803..4bb96d4 100644
+--- a/Source/Core/VideoCommon/VertexShaderManager.cpp
++++ b/Source/Core/VideoCommon/VertexShaderManager.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "VideoCommon/VertexShaderManager.h"
+ 
++#include "GpuHud.h"
++
+ #include <array>
+ #include <cmath>
+ #include <cstring>
+@@ -418,6 +420,7 @@ void VertexShaderManager::SetConstants(std::span<const std::string> textures,
+     m_projection_graphics_mod_change = !projection_actions.empty();
+ 
+     auto corrected_matrix = LoadProjectionMatrix();
++    const auto guest_projection = corrected_matrix.data;
+ 
+     GraphicsModActionData::Projection projection{&corrected_matrix};
+     for (const auto& action : projection_actions)
+@@ -425,6 +428,13 @@ void VertexShaderManager::SetConstants(std::span<const std::string> textures,
+       action->OnProjection(&projection);
+     }
+ 
++    // Motion and jitter are calibrated from the guest's perspective projection.
++    if (xfmem.projection.type == ProjectionType::Perspective && !projection_actions.empty() &&
++        corrected_matrix.data != guest_projection)
++    {
++      TemporalCapture::InvalidateAuxiliaryScene("graphics mod changed perspective projection", false);
++    }
++
+     memcpy(constants.projection.data(), corrected_matrix.data.data(), 4 * sizeof(float4));
+     dirty = true;
+   }

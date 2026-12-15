@@ -1,0 +1,67 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+index a15754c..5d9c285 100644
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -203,16 +203,35 @@ std::optional<TwinSnakesHudPlacement> GetTwinSnakesGameplayHudAnchor(VertexShade
+                                                    const u8* end, u32 count, bool& pause_map_seen,
+                                                    std::optional<float>& inventory_anchor)
+ {
+-  const bool pause_border_batch = pause_map_seen && count == 44;
+-  if (VertexLoaderManager::SawTwinSnakesCutsceneMask() || count < 4 || count % 4 != 0 ||
+-      (count > 32 && !pause_border_batch && !inventory_anchor) ||
+-      bpmem.blendmode.hex != 0x0004ad || bpmem.zmode.hex != 0x00000f ||
++  if (VertexLoaderManager::SawTwinSnakesCutsceneMask() || bpmem.zmode.hex != 0x00000f ||
+       bpmem.scissorTL.hex != 0x156156 || bpmem.scissorBR.hex != 0x355315 ||
+       bpmem.genMode.numtexgens != 1 || bpmem.genMode.numtevstages != 0)
+     return std::nullopt;
+ 
++  const auto& texture = bpmem.tex.GetUnit(0).texImage0;
++  const u32 width = texture.width.Value() + 1;
++  const u32 height = texture.height.Value() + 1;
++  const u32 blend = bpmem.blendmode.hex;
++  const bool hud_blend = blend == 0x0004ad;
++  const bool quads = count >= 4 && count % 4 == 0;
++  const bool pause_border_batch = pause_map_seen && count == 44;
++  const bool standard_batch = hud_blend && quads &&
++                              (count <= 32 || pause_border_batch || inventory_anchor);
++  const bool boss_gauge = hud_blend && texture.format == TextureFormat::CMPR && width == 6 &&
++                         height == 10 && (count == 2 || standard_batch);
++  const bool boss_label = hud_blend && texture.format == TextureFormat::C4 && width == 320 &&
++                         height == 42 && quads && count <= 128;
++  const bool radar_message = hud_blend && texture.format == TextureFormat::C4 && count == 4 &&
++                             width == 120 && (height == 12 || height == 14);
++  const bool radar_decoration = texture.format == TextureFormat::RGBA8 && width == 8 &&
++                                height == 8 &&
++                                ((blend == 0x00310e && (count == 4 || count == 8)) ||
++                                 (blend == 0x00042d && count == 4));
++  if (!(standard_batch || boss_gauge || boss_label || radar_message || radar_decoration))
++    return std::nullopt;
++
+   const auto bounds = GetTwinSnakesDrawBounds(shader, format, end, count);
+-  if (!bounds || bounds->left > bounds->right || bounds->top >= bounds->bottom)
++  if (!bounds)
+     return std::nullopt;
+ 
+   const auto inside = [&](float left, float top, float right, float bottom) {
+@@ -221,9 +240,18 @@ std::optional<TwinSnakesHudPlacement> GetTwinSnakesGameplayHudAnchor(VertexShade
+            bounds->right <= right + tolerance && bounds->bottom <= bottom + tolerance;
+   };
+ 
+-  const auto& texture = bpmem.tex.GetUnit(0).texImage0;
+-  const u32 width = texture.width.Value() + 1;
+-  const u32 height = texture.height.Value() + 1;
++  // The boss gauge includes a horizontal rule and a separate row of name glyphs.
++  if (boss_gauge && inside(16.f, 48.f, 197.f, 70.f))
++    return TwinSnakesHudPlacement{0.f, count == 2};
++  if (boss_label && inside(18.f, 57.5f, 177.f, 70.5f))
++    return TwinSnakesHudPlacement{0.f};
++
++  // The jamming card sits at the same right edge as the normal radar.
++  if ((radar_message || radar_decoration) && inside(375.5f, 11.9f, 497.f, 43.5f))
++    return TwinSnakesHudPlacement{496.f, radar_decoration};
++
++  if (!standard_batch || bounds->left > bounds->right || bounds->top >= bounds->bottom)
++    return std::nullopt;
+ 
+   // The exit hint is drawn before the borders and labels on each pause-map frame.
+   if (count == 4 && texture.format == TextureFormat::C8 && width == 224 && height == 12 &&

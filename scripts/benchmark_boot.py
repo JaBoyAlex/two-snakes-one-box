@@ -1,10 +1,12 @@
 """Benchmark CPU modes, graphics backends, runners and modules in isolated profiles."""
 import argparse
 from bisect import bisect_left
+from contextlib import contextmanager
 import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import statistics
 import subprocess
@@ -12,11 +14,29 @@ import tempfile
 import time
 
 
+HOST_CPU_FIELDS = ('host_cpu_idle_ticks', 'host_cpu_total_ticks')
+STATE_GENERATION_FIELD = 'state_load_generation'
+DEFAULT_WARMUP_SECONDS = 3
+
+
 def log_size(path):
     try:
         return path.stat().st_size
     except FileNotFoundError:
         return 0
+
+
+def read_static_recomp_shutdown(path):
+    pattern = re.compile(rb'\[staticrecomp\] shutdown: native=(\d+) fallback=(\d+) '
+                         rb'native_exc=\d+ hook_fb=(\d+)\b')
+    counters = None
+    with path.open('rb') as log:
+        for line in log:
+            if match := pattern.search(line):
+                native, interpreter, instruction_hooks = map(int, match.groups())
+                counters = {'native_dispatches': native, 'interpreter_fallback_steps': interpreter,
+                            'instruction_fallback_calls': instruction_hooks}
+    return counters
 
 
 def summarize_intervals(path, start, end):
@@ -60,12 +80,36 @@ def summarize_counter_pauses(samples, counter):
     last_change = samples[0]
     longest = 0
     tail = 0
+    longest_span = None
     for sample in samples[1:]:
         if sample[counter] != last_change[counter]:
             last_change = sample
         tail = sample['seconds_since_boot'] - last_change['seconds_since_boot']
-        longest = max(longest, tail)
-    return {'longest_seconds': round(longest, 2), 'ending_seconds': round(tail, 2)}
+        if tail > longest:
+            longest = tail
+            longest_span = last_change, sample
+
+    summary = {'longest_seconds': round(longest, 2), 'ending_seconds': round(tail, 2)}
+    if longest_span is None:
+        return summary
+
+    start, end = longest_span
+    progress = {}
+    start_ticks, end_ticks = start.get('guest_ticks'), end.get('guest_ticks')
+    if start_ticks is not None and end_ticks is not None and end_ticks >= start_ticks:
+        progress['guest_ticks_advanced'] = end_ticks - start_ticks
+    start_cpu, end_cpu = start.get('process_cpu_seconds'), end.get('process_cpu_seconds')
+    if start_cpu is not None and end_cpu is not None and end_cpu >= start_cpu:
+        progress['process_cpu_seconds'] = round(end_cpu - start_cpu, 6)
+    if progress:
+        if 'host_clock_us' in start and 'host_clock_us' in end:
+            progress['host_clock_us'] = {'start': start['host_clock_us'], 'end': end['host_clock_us']}
+        summary['longest_span'] = progress
+    return summary
+
+
+def filetime_ticks(value):
+    return (value.dwHighDateTime << 32) | value.dwLowDateTime
 
 
 def process_cpu_seconds(pid):
@@ -85,24 +129,117 @@ def process_cpu_seconds(pid):
         if not kernel.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited),
                                       ctypes.byref(kernel_time), ctypes.byref(user_time)):
             return None
-        kernel_ticks = (kernel_time.dwHighDateTime << 32) | kernel_time.dwLowDateTime
-        user_ticks = (user_time.dwHighDateTime << 32) | user_time.dwLowDateTime
-        return (kernel_ticks + user_ticks) / 10_000_000
+        return (filetime_ticks(kernel_time) + filetime_ticks(user_time)) / 10_000_000
     finally:
         kernel.CloseHandle(handle)
+
+
+def windows_process_priority(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.windll.kernel32
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.GetPriorityClass.argtypes = [wintypes.HANDLE]
+    kernel.GetPriorityClass.restype = wintypes.DWORD
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        return {
+            subprocess.IDLE_PRIORITY_CLASS: 'idle',
+            subprocess.BELOW_NORMAL_PRIORITY_CLASS: 'below-normal',
+            subprocess.NORMAL_PRIORITY_CLASS: 'normal',
+            subprocess.ABOVE_NORMAL_PRIORITY_CLASS: 'above-normal',
+            subprocess.HIGH_PRIORITY_CLASS: 'high',
+            subprocess.REALTIME_PRIORITY_CLASS: 'realtime',
+        }.get(kernel.GetPriorityClass(handle))
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def host_cpu_sample():
+    import ctypes
+    from ctypes import wintypes
+
+    get_times = ctypes.windll.kernel32.GetSystemTimes
+    get_times.argtypes = [ctypes.POINTER(wintypes.FILETIME)] * 3
+    get_times.restype = wintypes.BOOL
+    idle, kernel, user = [wintypes.FILETIME() for _ in range(3)]
+    if not get_times(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+        return {}
+    return {'host_cpu_idle_ticks': filetime_ticks(idle),
+            'host_cpu_total_ticks': filetime_ticks(kernel) + filetime_ticks(user)}
+
+
+def host_cpu_busy_ratio(first, last):
+    if not all(field in first and field in last for field in HOST_CPU_FIELDS):
+        return None
+    idle = last['host_cpu_idle_ticks'] - first['host_cpu_idle_ticks']
+    total = last['host_cpu_total_ticks'] - first['host_cpu_total_ticks']
+    if total <= 0 or idle < 0 or idle > total:
+        return None
+    return round((total - idle) / total, 6)
+
+
+@contextmanager
+def benchmark_cpu_affinity(mask):
+    if mask is None:
+        yield
+        return
+
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.GetActiveProcessorGroupCount.argtypes = []
+    kernel.GetActiveProcessorGroupCount.restype = wintypes.WORD
+    kernel.GetCurrentProcess.argtypes = []
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    mask_pointer = ctypes.POINTER(ctypes.c_size_t)
+    kernel.GetProcessAffinityMask.argtypes = [wintypes.HANDLE, mask_pointer, mask_pointer]
+    kernel.GetProcessAffinityMask.restype = wintypes.BOOL
+    kernel.SetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
+    kernel.SetProcessAffinityMask.restype = wintypes.BOOL
+
+    if kernel.GetActiveProcessorGroupCount() != 1:
+        raise ValueError('--cpu-affinity requires a single Windows processor group')
+    process = kernel.GetCurrentProcess()
+    previous, system = ctypes.c_size_t(), ctypes.c_size_t()
+    if not kernel.GetProcessAffinityMask(process, ctypes.byref(previous), ctypes.byref(system)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if mask <= 0 or mask & previous.value != mask:
+        raise ValueError(f'CPU affinity mask {mask:#x} must be a nonzero subset of {previous.value:#x}')
+    if not kernel.SetProcessAffinityMask(process, mask):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        # Windows passes the mask to the child at creation, before runner startup.
+        yield
+    finally:
+        if not kernel.SetProcessAffinityMask(process, previous.value):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+
+def draw_counter_for_samples(samples):
+    return 'new_xfb_count' if all('new_xfb_count' in sample for sample in samples) else 'frame_count'
 
 
 def compare_aligned_cpu(runs):
     if len(runs) < 2:
         return None
+    draw_counter = draw_counter_for_samples(sample for run in runs.values() for sample in run['samples'])
     counters = (('process_cpu_seconds', 'cpu_ms_per_guest_second', 1000),
-                ('frame_count', 'drawn_frames_per_guest_second', 1),
+                (draw_counter, 'drawn_frames_per_guest_second', 1),
                 ('present_count', 'presents_per_guest_second', 1))
     fields = ('guest_ticks', *(counter for counter, _, _ in counters))
     series = {}
     clocks = set()
     for name, run in runs.items():
         samples = run['samples']
+        if len({sample.get(STATE_GENERATION_FIELD) for sample in samples}) > 1:
+            return None
         clocks.update(sample.get('throttle_clock_hz') for sample in samples)
         points = [sample for sample in samples if all(field in sample for field in fields)]
         if len(points) < 2 or any(right[field] < left[field]
@@ -117,6 +254,18 @@ def compare_aligned_cpu(runs):
     if not clock or clock < 0 or end <= start:
         return None
 
+    # Older reports may have CPU counters without a monotonic host timestamp.
+    host_field = 'host_clock_us'
+    host_times = [[point.get(host_field) for point in points] for points in series.values()]
+    has_host_time = all(all(isinstance(value, int) for value in times) and
+                        all(left < right for left, right in zip(times, times[1:]))
+                        for times in host_times)
+    value_fields = fields[1:] + ((host_field,) if has_host_time else ())
+    has_host_cpu = all(all(field in point for field in HOST_CPU_FIELDS)
+                       for points in series.values() for point in points)
+    if has_host_cpu:
+        value_fields += HOST_CPU_FIELDS
+
     def counters_at_tick(points, tick):
         index = bisect_left(points, tick, key=lambda point: point['guest_ticks'])
         right = points[index]
@@ -126,19 +275,33 @@ def compare_aligned_cpu(runs):
         left = points[index - 1]
         left_tick = left['guest_ticks']
         fraction = (tick - left_tick) / (right_tick - left_tick)
-        return {counter: left[counter] + (right[counter] - left[counter]) * fraction
-                for counter, _, _ in counters}
+        return {field: left[field] + (right[field] - left[field]) * fraction for field in value_fields}
 
     guest_seconds = (end - start) / clock
     result = {'guest_tick_range': {'start': start, 'end': end},
-              'guest_seconds': round(guest_seconds, 6)}
+              'guest_seconds': round(guest_seconds, 6), 'draw_counter': draw_counter}
     for _, metric, _ in counters:
         result[metric] = {}
+    if has_host_time:
+        result['sustained_guest_speed'] = {}
+        result['presents_per_host_second'] = {}
+    host_cpu_ratios = {}
     for name, points in series.items():
         first = counters_at_tick(points, start)
         last = counters_at_tick(points, end)
         for counter, metric, scale in counters:
             result[metric][name] = round((last[counter] - first[counter]) * scale / guest_seconds, 3)
+        if has_host_time:
+            host_seconds = (last[host_field] - first[host_field]) / 1_000_000
+            result['sustained_guest_speed'][name] = round(guest_seconds / host_seconds, 6)
+            result['presents_per_host_second'][name] = round(
+                (last['present_count'] - first['present_count']) / host_seconds, 3)
+        if has_host_cpu:
+            busy = host_cpu_busy_ratio(first, last)
+            if busy is not None:
+                host_cpu_ratios[name] = busy
+    if host_cpu_ratios:
+        result['host_cpu_busy_ratio'] = host_cpu_ratios
     return result
 
 
@@ -146,8 +309,9 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               *, dual_core=None, frame_times=False, internal_scale=1, fullscreen=False,
               alternate_disc=None, shader_cache_seed=None, xfb_copies=None, window_position=None,
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
-              min_new_frame_rate=None, vulkan_present_gap_ms=None, pad_sequence=None,
-              reduced_video_polling=None):
+              min_new_frame_rate=None, max_vblank_interval_ms=None, vulkan_present_gap_ms=None, pad_sequence=None,
+              reduced_video_polling=None, cache_batching=None, reduced_fifo_writes=None, cpu_affinity=None,
+              process_priority=None, warmup_seconds=DEFAULT_WARMUP_SECONDS):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -163,11 +327,13 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     (config / 'GCPadNew.ini').write_text(
         ''.join(f'[GCPad{port}]\nDevice = Replay/0/Unbound\n' for port in range(1, 5)),
         encoding='ascii')
-    dolphin_settings = '[Core]\n' if dual_core is not None or reduced_video_polling is not None else ''
-    if dual_core is not None:
-        dolphin_settings += f'CPUThread = {dual_core}\n'
-    if reduced_video_polling is not None:
-        dolphin_settings += f'TwinSnakesReducedVideoPolling = {reduced_video_polling}\n'
+    core_settings = {'CPUThread': dual_core, 'TwinSnakesReducedVideoPolling': reduced_video_polling,
+                     'TwinSnakesCacheBatching': cache_batching,
+                     'TwinSnakesReducedFifoWrites': reduced_fifo_writes}
+    if reduced_fifo_writes is not None:
+        core_settings.update({'GPUDeterminismMode': 'none', 'SyncGPU': False})
+    core_values = [f'{key} = {value}\n' for key, value in core_settings.items() if value is not None]
+    dolphin_settings = '[Core]\n' + ''.join(core_values) if core_values else ''
     if load_state:
         dolphin_settings += '[Interface]\nUsePanicHandlers = False\n'
     if windowed:
@@ -180,7 +346,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         (config / 'Dolphin.ini').write_text(dolphin_settings, encoding='ascii')
     interval_logs = {}
     graphics_settings = ''
-    if frame_times:
+    if frame_times or max_vblank_interval_ms is not None:
         logs = user / 'Logs'
         logs.mkdir()
         graphics_settings = '[Settings]\nLogRenderTimeToFile = True\n'
@@ -209,10 +375,18 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         command.append('--headless')
     checkpoint_command = 'load-checkpoint.txt'
     sequence_command = 'benchmark-pad-sequence.txt'
+    launch_options = {}
+    if process_priority is not None:
+        launch_options['creationflags'] = {
+            'normal': subprocess.NORMAL_PRIORITY_CLASS,
+            'below-normal': subprocess.BELOW_NORMAL_PRIORITY_CLASS,
+        }[process_priority]
+    active_priority = None
 
-    with (work / 'runtime.log').open('wb') as log:
+    log_path = work / 'runtime.log'
+    with log_path.open('wb') as log:
         start = time.monotonic()
-        process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
+        process = None
         booted_at = None
         began_sampling = None
         checkpoint_error = None
@@ -226,21 +400,28 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         completed = False
         forced_stop = False
         try:
-            while process.poll() is None and time.monotonic() - start < seconds + 90:
+            with benchmark_cpu_affinity(cpu_affinity):
+                process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env, **launch_options)
+            if os.name == 'nt' and (sample_cpu or process_priority is not None):
+                active_priority = windows_process_priority(process.pid)
+            while process.poll() is None and time.monotonic() - start < seconds + warmup_seconds + 90:
                 time.sleep(0.25)
                 try:
                     state = dict(line.split('=', 1) for line in (control / 'status.txt').read_text().splitlines() if '=' in line)
                     speed = float(state['speed'])
                     frame = int(state['frame_count'])
                     presents = int(state['present_count'])
+                    new_xfb_count = int(state['new_xfb_count']) if 'new_xfb_count' in state else None
                     guest_ticks = int(state['guest_ticks']) if 'guest_ticks' in state else None
                     throttle_clock = int(state['throttle_clock_hz']) if 'throttle_clock_hz' in state else None
+                    generation = int(state[STATE_GENERATION_FIELD]) if STATE_GENERATION_FIELD in state else None
                     if windowed:
                         vps = float(state['vps'])
                         fps = float(state['fps'])
                 except (OSError, ValueError, KeyError):
                     continue
                 now = time.monotonic()
+                host_clock_us = time.perf_counter_ns() // 1000
                 command_error = state.get('last_error', '')
                 if load_state and began_sampling is None:
                     if command_error.startswith(checkpoint_command + ':'):
@@ -264,34 +445,40 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     if load_state and state.get('last_command') != checkpoint_command:
                         continue
                     began_sampling = now
-                if now - began_sampling >= 3:
+                if now - began_sampling >= warmup_seconds:
                     if not samples:
-                        sample_start = now, frame, presents
+                        sample_start = now
                         interval_start = {name: log_size(path) for name, path in interval_logs.items()}
                         if pad_sequence is not None:
                             pending = control / 'benchmark-pad-sequence.tmp'
                             pending.write_text(pad_sequence, encoding='utf-8')
                             pending.rename(command_dir / sequence_command)
-                    sample_end = now, frame, presents
-                    sample = {'seconds_since_boot': round(now - booted_at, 2), 'speed': speed,
+                    sample_end = now
+                    sample = {'seconds_since_boot': round(now - booted_at, 2),
+                              'host_clock_us': host_clock_us, 'speed': speed,
                               'frame_count': frame, 'present_count': presents}
+                    if new_xfb_count is not None:
+                        sample['new_xfb_count'] = new_xfb_count
                     if guest_ticks is not None:
                         sample['guest_ticks'] = guest_ticks
                     if throttle_clock is not None:
                         sample['throttle_clock_hz'] = throttle_clock
+                    if generation is not None:
+                        sample[STATE_GENERATION_FIELD] = generation
                     if sample_cpu:
                         cpu_time = process_cpu_seconds(process.pid)
                         if cpu_time is not None:
                             sample['process_cpu_seconds'] = cpu_time
+                        sample.update(host_cpu_sample())
                     if windowed:
                         sample.update({'vps': vps, 'fps': fps})
                     samples.append(sample)
-                if now - began_sampling >= seconds + 3:
+                if now - began_sampling >= seconds + warmup_seconds:
                     interval_end = {name: log_size(path) for name, path in interval_logs.items()}
                     completed = True
                     break
         finally:
-            if process.poll() is None:
+            if process is not None and process.poll() is None:
                 command_file = control / 'stop.tmp'
                 command_file.write_text('command=stop\n', encoding='ascii')
                 command_file.rename(command_dir / 'stop.txt')
@@ -302,33 +489,53 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
                     process.terminate()
                     process.wait(timeout=5)
 
-    presentation_advanced = sample_start is not None and sample_end[2] > sample_start[2]
-    drawn_frames_advanced = sample_start is not None and sample_end[1] > sample_start[1]
+    presents = samples[-1]['present_count'] - samples[0]['present_count'] if samples else 0
+    presentation_advanced = presents > 0
+    draw_counter = draw_counter_for_samples(samples) if samples else 'frame_count'
+    drawn_frames_advanced = bool(samples) and samples[-1][draw_counter] > samples[0][draw_counter]
     replay_advanced = presentation_advanced and drawn_frames_advanced
     counter_pauses = {
-        'drawn_frames': summarize_counter_pauses(samples, 'frame_count'),
+        'drawn_frames': summarize_counter_pauses(samples, draw_counter),
         'presents': summarize_counter_pauses(samples, 'present_count'),
     } if samples else {}
     video_pause_exceeded = max_video_pause is not None and any(
         pause['longest_seconds'] >= max_video_pause for pause in counter_pauses.values())
+    generations = {sample.get(STATE_GENERATION_FIELD) for sample in samples}
+    crossed_state_load = len(generations) > 1
     summary = {'cpu': mode, 'graphics': backend, 'headless': not windowed, 'exit_code': process.returncode,
                'forced_stop': forced_stop,
                'presentation_advanced': presentation_advanced, 'drawn_frames_advanced': drawn_frames_advanced,
                'startup_seconds': round(booted_at - start, 2) if booted_at is not None else None,
-               'sample_count': len(samples), 'samples': samples,
+               'warmup_seconds': warmup_seconds, 'sample_count': len(samples), 'samples': samples,
                'internal_scale_requested': internal_scale, 'fullscreen_requested': fullscreen}
+    if generations - {None}:
+        summary['state_load_generations'] = sorted(generations - {None})
+        summary['state_load_generation_changed'] = crossed_state_load
+    if cpu_affinity is not None:
+        summary['cpu_affinity_mask'] = hex(cpu_affinity)
+    if process_priority is not None:
+        summary['requested_process_priority'] = process_priority
+    if active_priority is not None:
+        summary['active_process_priority'] = active_priority
+    if mode == 'aot':
+        summary['static_recomp_shutdown'] = read_static_recomp_shutdown(log_path)
     if max_video_pause is not None:
         summary.update(max_video_pause_seconds=max_video_pause, video_pause_exceeded=video_pause_exceeded)
     if samples:
+        host_busy = host_cpu_busy_ratio(samples[0], samples[-1])
+        if host_busy is not None:
+            summary['host_cpu_busy_ratio'] = host_busy
+        summary['draw_counter'] = draw_counter
         summary['counter_pauses'] = counter_pauses
         if 'guest_ticks' in samples[0] and 'guest_ticks' in samples[-1]:
             summary['guest_tick_range'] = {
                 'start': samples[0]['guest_ticks'], 'end': samples[-1]['guest_ticks'],
             }
-            elapsed = sample_end[0] - sample_start[0]
+            elapsed = sample_end - sample_start
             ticks = [sample.get('guest_ticks') for sample in samples]
-            if elapsed > 0 and all(previous is not None and current is not None and previous <= current
-                                   for previous, current in zip(ticks, ticks[1:])):
+            if elapsed > 0 and not crossed_state_load and all(
+                    previous is not None and current is not None and previous <= current
+                    for previous, current in zip(ticks, ticks[1:])):
                 summary['guest_ticks_per_host_second'] = round((ticks[-1] - ticks[0]) / elapsed)
         throttle_clocks = {sample['throttle_clock_hz'] for sample in samples if 'throttle_clock_hz' in sample}
         if throttle_clocks:
@@ -352,16 +559,15 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
             speed_check = 'passed' if minimum <= sustained_speed <= maximum else 'failed'
         summary['guest_speed_check'] = speed_check
     if len(samples) > 1:
-        elapsed = sample_end[0] - sample_start[0]
-        if elapsed > 0 and all(a['frame_count'] <= b['frame_count'] and a['present_count'] <= b['present_count']
+        elapsed = sample_end - sample_start
+        if elapsed > 0 and all(a[draw_counter] <= b[draw_counter] and a['present_count'] <= b['present_count']
                                for a, b in zip(samples, samples[1:])):
-            new_frames = sample_end[1] - sample_start[1]
-            presents = sample_end[2] - sample_start[2]
+            new_frames = samples[-1][draw_counter] - samples[0][draw_counter]
             summary['drawn_fps'] = round(new_frames / elapsed, 3)
             summary['presents_per_second'] = round(presents / elapsed, 3)
             if presents >= new_frames:
                 summary['estimated_repeat_presents'] = presents - new_frames
-            if min_new_frame_rate is not None:
+            if min_new_frame_rate is not None and not crossed_state_load:
                 summary['new_frame_rate_check'] = 'passed' if new_frames / elapsed >= min_new_frame_rate else 'failed'
     if min_new_frame_rate is not None:
         summary['min_new_frame_rate'] = min_new_frame_rate
@@ -370,11 +576,23 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['pad_sequence_completed'] = sequence_completed
         if not sequence_completed:
             summary['pad_sequence_error'] = sequence_error or 'The runtime did not finish the pad sequence during sampling'
-    completed = (completed and process.returncode == 0 and not forced_stop and
+    if interval_end:
+        summary['frame_intervals_ms'] = {
+            name: summarize_intervals(path, interval_start[name], interval_end[name])
+            for name, path in interval_logs.items()
+        }
+    if max_vblank_interval_ms is not None:
+        vblank = summary.get('frame_intervals_ms', {}).get('vblank')
+        summary['max_vblank_interval_ms'] = max_vblank_interval_ms
+        summary['vblank_interval_check'] = 'unavailable'
+        if vblank is not None:
+            summary['vblank_interval_check'] = 'passed' if vblank['maximum'] <= max_vblank_interval_ms else 'failed'
+    completed = (completed and process.returncode == 0 and not forced_stop and not crossed_state_load and
                  replay_advanced and not video_pause_exceeded and
                  (pad_sequence is None or sequence_completed) and
                  (not check_guest_speed or summary['guest_speed_check'] == 'passed') and
-                 (min_new_frame_rate is None or summary['new_frame_rate_check'] == 'passed'))
+                 (min_new_frame_rate is None or summary['new_frame_rate_check'] == 'passed') and
+                 (max_vblank_interval_ms is None or summary['vblank_interval_check'] == 'passed'))
     summary['completed'] = completed
     if load_state:
         summary['checkpoint_ready_seconds'] = round(began_sampling - start, 2) if began_sampling is not None else None
@@ -384,15 +602,17 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['dual_core_requested'] = dual_core
     if reduced_video_polling is not None:
         summary['reduced_video_polling_requested'] = reduced_video_polling
+    if reduced_fifo_writes is not None:
+        summary['reduced_fifo_writes_requested'] = reduced_fifo_writes
+    if cache_batching is not None:
+        summary['cache_batching_requested'] = cache_batching
+        with log_path.open('rb') as log:
+            summary['cache_batching_activated'] = any(b'[staticrecomp] CPU cache batching active' in line
+                                                      for line in log)
     if vulkan_present_gap_ms is not None:
         summary['vulkan_present_gap_ms_requested'] = vulkan_present_gap_ms
     if xfb_copies:
         summary['xfb_copies_requested'] = xfb_copies
-    if frame_times and interval_end:
-        summary['frame_intervals_ms'] = {
-            name: summarize_intervals(path, interval_start[name], interval_end[name])
-            for name, path in interval_logs.items()
-        }
     if replay_advanced:
         if windowed:
             summary.update({f'median_{key}': round(statistics.median(sample[key] for sample in samples), 3)
@@ -418,6 +638,10 @@ def main():
                             help='Compare shared and separate CPU/video threads in both run orders')
     comparison.add_argument('--compare-video-polling', action='store_true',
                             help='Compare standard and reduced video polling with separate threads in both run orders')
+    comparison.add_argument('--compare-fifo-writes', action='store_true',
+                            help='Compare standard and reduced FIFO writes with separate threads in both run orders')
+    comparison.add_argument('--compare-cache-batching', action='store_true',
+                            help='Compare standard and batched CPU cache operations in both run orders')
     comparison.add_argument('--compare-cpu', action='store_true',
                             help='Compare hybrid AOT and JIT-only in both run orders')
     comparison.add_argument('--compare-backend', choices=backends,
@@ -431,10 +655,16 @@ def main():
                         help='Submit a local pad_sequence command at the start of sampling')
     parser.add_argument('--dispatch-samples', action='store_true', help='Log the busiest native dispatch sites on shutdown')
     parser.add_argument('--process-cpu', action='store_true',
-                        help='Sample Windows process CPU time and compare matching guest clock intervals')
+                        help='Sample Windows process CPU time and host CPU load over matching guest clock intervals')
+    parser.add_argument('--cpu-affinity', type=lambda value: int(value, 0), metavar='MASK',
+                        help='Limit the Windows runner to a logical processor mask, such as 0x5')
+    parser.add_argument('--process-priority', choices=['normal', 'below-normal'],
+                        help='Set the Windows runner priority for this benchmark (default: inherit)')
     parser.add_argument('--output', type=Path,
                         help='Directory for isolated profiles and logs (default: system temporary directory)')
     parser.add_argument('--seconds', type=int, default=20)
+    parser.add_argument('--warmup-seconds', type=float, metavar='SECONDS', default=DEFAULT_WARMUP_SECONDS,
+                        help='Delay sampling after boot or checkpoint acknowledgement (default: %(default)s)')
     parser.add_argument('--max-video-pause', type=float, metavar='SECONDS',
                         help='Fail if new draws or presents stop advancing for this long during sampling')
     parser.add_argument('--min-guest-speed', type=float, metavar='RATIO',
@@ -443,6 +673,8 @@ def main():
                         help='Require a sustained guest tick rate no higher than this multiple of the throttle clock')
     parser.add_argument('--min-new-frame-rate', type=float, metavar='FPS',
                         help='Require this many new framebuffers per host second, excluding repeated presents')
+    parser.add_argument('--max-vblank-interval-ms', type=float, metavar='MS',
+                        help='Require measured emulated video field intervals no longer than this limit')
     threading = parser.add_mutually_exclusive_group()
     threading.add_argument('--dual-core', action='store_true', default=None,
                            help='Test separate CPU and video threads in the isolated profile')
@@ -450,7 +682,7 @@ def main():
                            help='Test a shared CPU and video thread in the isolated profile')
     parser.add_argument('--shader-cache-seed', type=Path, metavar='CACHE_DIR',
                         help='Copy a local Cache directory into every isolated profile before launch')
-    parser.add_argument('--frame-times', action='store_true', help='Record render and video update intervals in windowed mode')
+    parser.add_argument('--frame-times', action='store_true', help='Record render and emulated video field intervals')
     parser.add_argument('--vulkan-present-gap-ms', type=int, metavar='MS',
                         help='Request an experimental 1–16 ms minimum gap on the Vulkan submission worker')
     parser.add_argument('--xfb-copies', choices=('guest-memory', 'texture-only'),
@@ -472,6 +704,8 @@ def main():
     args = parser.parse_args()
     if not 5 <= args.seconds <= 300:
         parser.error('--seconds must be between 5 and 300')
+    if not math.isfinite(args.warmup_seconds) or args.warmup_seconds < 0:
+        parser.error('--warmup-seconds must be finite and non-negative')
     if args.max_video_pause is not None and not 0.5 <= args.max_video_pause <= args.seconds:
         parser.error('--max-video-pause must be between 0.5 and --seconds')
     if args.min_guest_speed is not None and not 0 < args.min_guest_speed <= 1:
@@ -482,6 +716,9 @@ def main():
     if args.min_new_frame_rate is not None and (
             not math.isfinite(args.min_new_frame_rate) or args.min_new_frame_rate <= 0):
         parser.error('--min-new-frame-rate must be finite and greater than 0')
+    if args.max_vblank_interval_ms is not None and (
+            not math.isfinite(args.max_vblank_interval_ms) or args.max_vblank_interval_ms <= 0):
+        parser.error('--max-vblank-interval-ms must be finite and greater than 0')
     if args.vulkan_present_gap_ms is not None:
         if not 1 <= args.vulkan_present_gap_ms <= 16:
             parser.error('--vulkan-present-gap-ms must be between 1 and 16')
@@ -497,10 +734,18 @@ def main():
         parser.error('--compare-threading requires a single CPU mode and no explicit thread override')
     if args.compare_video_polling and (args.dual_core is False or args.mode == 'both'):
         parser.error('--compare-video-polling requires separate threads and a single CPU mode')
+    if args.compare_fifo_writes and (args.dual_core is False or args.mode == 'both'):
+        parser.error('--compare-fifo-writes requires separate threads and a single CPU mode')
+    if args.compare_cache_batching and (args.mode not in (None, 'aot') or args.dispatch_samples):
+        parser.error('--compare-cache-batching requires AOT mode without dispatch sampling')
     if args.compare_cpu and args.mode not in (None, 'both'):
         parser.error('--compare-cpu uses both CPU modes')
     if args.process_cpu and os.name != 'nt':
         parser.error('--process-cpu is available on Windows')
+    if args.cpu_affinity is not None and (os.name != 'nt' or args.cpu_affinity <= 0):
+        parser.error('--cpu-affinity requires Windows and a positive processor mask')
+    if args.process_priority is not None and os.name != 'nt':
+        parser.error('--process-priority is available on Windows')
     backend = args.windowed or args.offscreen or 'Null'
     if args.compare_backend and (backend in ('Null', args.compare_backend) or args.mode == 'both'):
         parser.error('--compare-backend requires a different --windowed or --offscreen backend and a single CPU mode')
@@ -510,8 +755,6 @@ def main():
         if backend == 'Null' or args.mode == 'both':
             parser.error('--compare-scale requires a renderer and a single CPU mode')
     windowed = args.windowed is not None
-    if args.frame_times and not windowed:
-        parser.error('--frame-times requires --windowed')
     if args.fullscreen and not windowed:
         parser.error('--fullscreen requires --windowed')
     if args.window_position and not windowed:
@@ -549,6 +792,8 @@ def main():
     work = (output / str(time.time_ns()) if output else
             Path(tempfile.mkdtemp(prefix='TwinSnakesRecompBenchmark-')))
     polling_by_case = {}
+    batching_by_case = {}
+    fifo_writes_by_case = {}
     if args.compare_module or args.compare_runner:
         mode = args.mode or 'aot'
         candidate_module = args.compare_module.resolve(strict=True) if args.compare_module else module
@@ -563,12 +808,21 @@ def main():
                  ('separate-second', mode, runner, module, True, backend, args.internal_scale),
                  ('separate-first', mode, runner, module, True, backend, args.internal_scale),
                  ('shared-second', mode, runner, module, False, backend, args.internal_scale)]
-    elif args.compare_video_polling:
+    elif args.compare_video_polling or args.compare_fifo_writes:
         mode = args.mode or 'aot'
-        polling_by_case = {'standard-first': False, 'reduced-second': True,
+        reduced_by_case = {'standard-first': False, 'reduced-second': True,
                            'reduced-first': True, 'standard-second': False}
+        if args.compare_video_polling:
+            polling_by_case = reduced_by_case
+        else:
+            fifo_writes_by_case = reduced_by_case
         cases = [(label, mode, runner, module, True, backend, args.internal_scale)
-                 for label in polling_by_case]
+                 for label in reduced_by_case]
+    elif args.compare_cache_batching:
+        batching_by_case = {'standard-first': False, 'batched-second': True,
+                            'batched-first': True, 'standard-second': False}
+        cases = [(label, 'aot', runner, module, args.dual_core, backend, args.internal_scale)
+                 for label in batching_by_case]
     elif args.compare_cpu:
         cases = [(f'{mode}-{order}', mode, runner, module, args.dual_core, backend, args.internal_scale)
                  for mode, order in [('aot', 'first'), ('jit', 'second'),
@@ -599,8 +853,13 @@ def main():
                                   max_video_pause=args.max_video_pause, min_guest_speed=args.min_guest_speed,
                                   max_guest_speed=args.max_guest_speed,
                                   min_new_frame_rate=args.min_new_frame_rate,
+                                  max_vblank_interval_ms=args.max_vblank_interval_ms,
                                   vulkan_present_gap_ms=args.vulkan_present_gap_ms, pad_sequence=pad_sequence,
-                                  reduced_video_polling=polling_by_case.get(label)))
+                                  reduced_video_polling=polling_by_case.get(label),
+                                  cache_batching=batching_by_case.get(label),
+                                  reduced_fifo_writes=fifo_writes_by_case.get(label),
+                                  cpu_affinity=args.cpu_affinity, process_priority=args.process_priority,
+                                  warmup_seconds=args.warmup_seconds))
     if args.process_cpu and len(cases) > 1:
         runs = {case[0]: json.loads((work / case[0] / 'summary.json').read_text(encoding='utf-8'))
                 for case in cases}

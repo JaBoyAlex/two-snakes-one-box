@@ -1,0 +1,148 @@
+diff --git a/Source/Core/VideoBackends/Vulkan/VKMain.cpp b/Source/Core/VideoBackends/Vulkan/VKMain.cpp
+index 6338e52e3d..1619a2eab9 100644
+--- a/Source/Core/VideoBackends/Vulkan/VKMain.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKMain.cpp
+@@ -49,7 +49,7 @@ void VideoBackend::InitBackendInfo(const WindowSystemInfo& wsi)
+             device_index = 0;
+ 
+           VkPhysicalDevice gpu = gpu_list[device_index];
+-          VulkanContext::PhysicalDeviceInfo properties(gpu);
++          VulkanContext::PhysicalDeviceInfo properties(gpu, vk_api_version);
+           VulkanContext::PopulateBackendInfoFeatures(&g_backend_info, gpu, properties);
+           VulkanContext::PopulateBackendInfoMultisampleModes(&g_backend_info, gpu, properties);
+         }
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+index 641b54216c..3f88ba16f5 100644
+--- a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+@@ -28,7 +28,8 @@ static void InsertIntoChain(Chain* chain, Element* element)
+   chain->pNext = element;
+ }
+ 
+-VulkanContext::PhysicalDeviceInfo::PhysicalDeviceInfo(VkPhysicalDevice device)
++VulkanContext::PhysicalDeviceInfo::PhysicalDeviceInfo(VkPhysicalDevice device,
++                                                       u32 instance_api_version)
+ {
+   VkPhysicalDeviceFeatures features;
+   VkPhysicalDeviceProperties2 properties2;
+@@ -36,7 +37,9 @@ VulkanContext::PhysicalDeviceInfo::PhysicalDeviceInfo(VkPhysicalDevice device)
+ 
+   vkGetPhysicalDeviceProperties(device, &properties);
+   vkGetPhysicalDeviceFeatures(device, &features);
+-  apiVersion = vkGetPhysicalDeviceProperties2 ? properties.apiVersion : VK_API_VERSION_1_0;
++  apiVersion = vkGetPhysicalDeviceProperties2 ?
++                   std::min(instance_api_version, properties.apiVersion) :
++                   VK_API_VERSION_1_0;
+ 
+   if (apiVersion >= VK_API_VERSION_1_1)
+   {
+@@ -125,8 +128,10 @@ VkPhysicalDeviceFeatures VulkanContext::PhysicalDeviceInfo::features() const
+   return features;
+ }
+ 
+-VulkanContext::VulkanContext(VkInstance instance, VkPhysicalDevice physical_device)
+-    : m_instance(instance), m_physical_device(physical_device), m_device_info(physical_device)
++VulkanContext::VulkanContext(VkInstance instance, VkPhysicalDevice physical_device,
++                             u32 instance_api_version)
++    : m_instance(instance), m_physical_device(physical_device),
++      m_device_info(physical_device, instance_api_version)
+ {
+ }
+ 
+@@ -428,6 +433,7 @@ VulkanContext::GPUList VulkanContext::EnumerateGPUs(VkInstance instance)
+ void VulkanContext::PopulateBackendInfo(BackendInfo* backend_info)
+ {
+   backend_info->api_type = APIType::Vulkan;
++  backend_info->shader_cache_variant = {};
+   backend_info->bSupports3DVision = false;                  // D3D-exclusive.
+   backend_info->bSupportsEarlyZ = true;                     // Assumed support.
+   backend_info->bSupportsPrimitiveRestart = true;           // Assumed support.
+@@ -483,6 +489,8 @@ void VulkanContext::PopulateBackendInfoAdapters(BackendInfo* backend_info, const
+ void VulkanContext::PopulateBackendInfoFeatures(BackendInfo* backend_info, VkPhysicalDevice gpu,
+                                                 const PhysicalDeviceInfo& info)
+ {
++  // Cached SPIR-V 1.3 shaders cannot be used when subgroup operations are unavailable.
++  backend_info->shader_cache_variant = info.shaderSubgroupOperations ? "" : "spv10";
+   backend_info->MaxTextureSize = info.maxImageDimension2D;
+   backend_info->bUsesLowerLeftOrigin = false;
+   backend_info->bSupportsDualSourceBlend = info.dualSrcBlend;
+@@ -593,7 +601,7 @@ std::unique_ptr<VulkanContext> VulkanContext::Create(VkInstance instance, VkPhys
+                                                      bool enable_validation_layer,
+                                                      u32 vk_api_version)
+ {
+-  std::unique_ptr<VulkanContext> context = std::make_unique<VulkanContext>(instance, gpu);
++  auto context = std::make_unique<VulkanContext>(instance, gpu, vk_api_version);
+ 
+   // Initialize DriverDetails so that we can check for bugs to disable features if needed.
+   context->InitDriverDetails();
+@@ -603,8 +611,7 @@ std::unique_ptr<VulkanContext> VulkanContext::Create(VkInstance instance, VkPhys
+     context->EnableDebugUtils();
+ 
+   // Attempt to create the device.
+-  if (!context->CreateDevice(surface, enable_validation_layer) ||
+-      !context->CreateAllocator(vk_api_version))
++  if (!context->CreateDevice(surface, enable_validation_layer) || !context->CreateAllocator())
+   {
+     // Since we are destroying the instance, we're also responsible for destroying the surface.
+     if (surface != VK_NULL_HANDLE)
+@@ -665,8 +672,9 @@ bool VulkanContext::SelectDeviceExtensions(bool enable_surface)
+     INFO_LOG_FMT(VIDEO, "Using VK_EXT_full_screen_exclusive for exclusive fullscreen.");
+ #endif
+ 
+-  AddExtension(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME, false);
+-  AddExtension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME, false);
++  // The statically imported VMA functions only wire the core Vulkan 1.1 budget query.
++  if (m_device_info.apiVersion >= VK_API_VERSION_1_1 && vkGetPhysicalDeviceMemoryProperties2)
++    AddExtension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME, false);
+ 
+   if (!DriverDetails::HasBug(DriverDetails::BUG_BROKEN_DEPTH_CLAMP_CONTROL))
+   {
+@@ -837,7 +845,7 @@ bool VulkanContext::CreateDevice(VkSurfaceKHR surface, bool enable_validation_la
+   return true;
+ }
+ 
+-bool VulkanContext::CreateAllocator(u32 vk_api_version)
++bool VulkanContext::CreateAllocator()
+ {
+   VmaAllocatorCreateInfo allocator_info = {};
+   allocator_info.flags = VMA_ALLOCATOR_CREATE_EXTERNALLY_SYNCHRONIZED_BIT;
+@@ -849,7 +857,7 @@ bool VulkanContext::CreateAllocator(u32 vk_api_version)
+   allocator_info.pHeapSizeLimit = nullptr;
+   allocator_info.pVulkanFunctions = nullptr;
+   allocator_info.instance = m_instance;
+-  allocator_info.vulkanApiVersion = vk_api_version;
++  allocator_info.vulkanApiVersion = m_device_info.apiVersion;
+   allocator_info.pTypeExternalMemoryHandleTypes = nullptr;
+ 
+   if (SupportsDeviceExtension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))
+diff --git a/Source/Core/VideoBackends/Vulkan/VulkanContext.h b/Source/Core/VideoBackends/Vulkan/VulkanContext.h
+index f59c7421f4..3239283a07 100644
+--- a/Source/Core/VideoBackends/Vulkan/VulkanContext.h
++++ b/Source/Core/VideoBackends/Vulkan/VulkanContext.h
+@@ -21,7 +21,7 @@ public:
+   struct PhysicalDeviceInfo
+   {
+     PhysicalDeviceInfo(const PhysicalDeviceInfo&) = default;
+-    explicit PhysicalDeviceInfo(VkPhysicalDevice device);
++    PhysicalDeviceInfo(VkPhysicalDevice device, u32 instance_api_version);
+     VkPhysicalDeviceFeatures features() const;
+ 
+     char deviceName[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
+@@ -56,7 +56,7 @@ public:
+     bool shaderSubgroupOperations = false;
+   };
+ 
+-  VulkanContext(VkInstance instance, VkPhysicalDevice physical_device);
++  VulkanContext(VkInstance instance, VkPhysicalDevice physical_device, u32 instance_api_version);
+   ~VulkanContext();
+ 
+   // Determines if the Vulkan validation layer is available on the system.
+@@ -139,7 +139,7 @@ private:
+   void WarnMissingDeviceFeatures();
+   bool CreateDevice(VkSurfaceKHR surface, bool enable_validation_layer);
+   void InitDriverDetails();
+-  bool CreateAllocator(u32 vk_api_version);
++  bool CreateAllocator();
+ 
+   VkInstance m_instance = VK_NULL_HANDLE;
+   VkPhysicalDevice m_physical_device = VK_NULL_HANDLE;

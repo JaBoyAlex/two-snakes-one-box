@@ -1,0 +1,57 @@
+diff --git a/Source/Core/VideoCommon/BPStructs.cpp b/Source/Core/VideoCommon/BPStructs.cpp
+--- a/Source/Core/VideoCommon/BPStructs.cpp
++++ b/Source/Core/VideoCommon/BPStructs.cpp
+@@ -77,19 +77,6 @@
+   ----------------------------------------------------------------------------------------------------------------
+   */
+ 
+-  if (((s32*)&bpmem)[bp.address] == bp.newvalue)
+-  {
+-    if (!(bp.address == BPMEM_TRIGGER_EFB_COPY || bp.address == BPMEM_CLEARBBOX1 ||
+-          bp.address == BPMEM_CLEARBBOX2 || bp.address == BPMEM_SETDRAWDONE ||
+-          bp.address == BPMEM_PE_TOKEN_ID || bp.address == BPMEM_PE_TOKEN_INT_ID ||
+-          bp.address == BPMEM_LOADTLUT0 || bp.address == BPMEM_LOADTLUT1 ||
+-          bp.address == BPMEM_TEXINVALIDATE || bp.address == BPMEM_PRELOAD_MODE ||
+-          bp.address == BPMEM_CLEAR_PIXEL_PERF))
+-    {
+-      return;
+-    }
+-  }
+-
+   FlushPipeline();
+ 
+   ((u32*)&bpmem)[bp.address] = bp.newvalue;
+@@ -802,18 +789,28 @@
+ // Call browser: OpcodeDecoding.cpp RunCallback::OnBP()
+ void LoadBPReg(u8 reg, u32 value, int cycles_into_future)
+ {
+-  auto& system = Core::System::GetInstance();
+-
+   int oldval = ((u32*)&bpmem)[reg];
+   int newval = (oldval & ~bpmem.bpMask) | (value & bpmem.bpMask);
+-  int changes = (oldval ^ newval) & 0xFFFFFF;
+-
+-  BPCmd bp = {reg, changes, newval};
+ 
+   // Reset the mask register if we're not trying to set it ourselves.
+   if (reg != BPMEM_BP_MASK)
+     bpmem.bpMask = 0xFFFFFF;
+ 
++  if (oldval == newval)
++  {
++    if (!(reg == BPMEM_TRIGGER_EFB_COPY || reg == BPMEM_CLEARBBOX1 ||
++          reg == BPMEM_CLEARBBOX2 || reg == BPMEM_SETDRAWDONE ||
++          reg == BPMEM_PE_TOKEN_ID || reg == BPMEM_PE_TOKEN_INT_ID ||
++          reg == BPMEM_LOADTLUT0 || reg == BPMEM_LOADTLUT1 ||
++          reg == BPMEM_TEXINVALIDATE || reg == BPMEM_PRELOAD_MODE ||
++          reg == BPMEM_CLEAR_PIXEL_PERF))
++    {
++      return;
++    }
++  }
++
++  BPCmd bp = {reg, (oldval ^ newval) & 0xFFFFFF, newval};
++  auto& system = Core::System::GetInstance();
+   BPWritten(system.GetPixelShaderManager(), system.GetXFStateManager(),
+             system.GetGeometryShaderManager(), bp, cycles_into_future);
+ }

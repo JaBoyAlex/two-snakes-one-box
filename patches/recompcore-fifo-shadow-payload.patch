@@ -1,0 +1,14 @@
+diff --git a/Source/Core/Core/FifoPlayer/FifoRecorder.cpp b/Source/Core/Core/FifoPlayer/FifoRecorder.cpp
+--- a/Source/Core/Core/FifoPlayer/FifoRecorder.cpp
++++ b/Source/Core/Core/FifoPlayer/FifoRecorder.cpp
+@@ -374,8 +374,9 @@
+     memUpdate.address = address;
+     memUpdate.fifoPosition = (u32)(m_FifoData.size());
+     memUpdate.type = type;
+     memUpdate.data.resize(size);
+-    std::copy_n(newData, size, memUpdate.data.begin());
++    // The game can write live memory again after the copy into the recorder's shadow.
++    std::copy_n(curData, size, memUpdate.data.begin());
+ 
+     m_CurrentFrame.memoryUpdates.push_back(std::move(memUpdate));
+   }

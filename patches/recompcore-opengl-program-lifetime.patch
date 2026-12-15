@@ -1,0 +1,30 @@
+diff --git a/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp b/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp
+--- a/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp
++++ b/Source/Core/VideoBackends/OGL/ProgramShaderCache.cpp
+@@ -662,13 +662,18 @@
+ 
+ void ProgramShaderCache::ReleasePipelineProgram(PipelineProgram* prog)
+ {
+-  if (--prog->reference_count > 0)
+-    return;
+-
+-  prog->shader.Destroy();
++  std::unique_ptr<PipelineProgram> retired;
++  {
++    std::lock_guard guard{s_pipeline_program_lock};
++    if (--prog->reference_count > 0)
++      return;
++
++    const auto iter = s_pipeline_programs.find(prog->key);
++    ASSERT(iter != s_pipeline_programs.end() && prog == iter->second.get());
++    retired = std::move(iter->second);
++    s_pipeline_programs.erase(iter);
++  }
+ 
+-  std::lock_guard guard{s_pipeline_program_lock};
+-  const auto iter = s_pipeline_programs.find(prog->key);
+-  ASSERT(iter != s_pipeline_programs.end() && prog == iter->second.get());
+-  s_pipeline_programs.erase(iter);
++  // Other contexts can no longer acquire this program while the driver deletes it.
++  retired->shader.Destroy();
+ }

@@ -1,0 +1,232 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -327,9 +327,9 @@
+   s_prompt_binding_revision.fetch_add(1, std::memory_order_release);
+ }
+
+-void GenerateDynamicInputTextures()
+-{
+-  s_config.GenerateControllerTextures();
++std::vector<std::string> GenerateDynamicInputTextures()
++{
++  return s_config.GenerateControllerTextures();
+ }
+
+ bool IsInitialized()
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -4,6 +4,8 @@
+ #pragma once
+
+ #include <array>
++#include <string>
++#include <vector>
+
+ #include "Common/CommonTypes.h"
+ #include "Common/IniFile.h"
+@@ -24,7 +26,7 @@
+ void SetAutoGamepadEnabled(bool enabled);
+ void Initialize();
+ void LoadConfig();
+-void GenerateDynamicInputTextures();
++std::vector<std::string> GenerateDynamicInputTextures();
+ bool IsInitialized();
+
+ std::string PortOneConfigPath();
+diff --git a/Source/Core/InputCommon/DynamicInputTextureManager.cpp b/Source/Core/InputCommon/DynamicInputTextureManager.cpp
+--- a/Source/Core/InputCommon/DynamicInputTextureManager.cpp
++++ b/Source/Core/InputCommon/DynamicInputTextureManager.cpp
+@@ -3,6 +3,7 @@
+
+ #include "InputCommon/DynamicInputTextureManager.h"
+
++#include <mutex>
+ #include <set>
+
+ #include "Common/CommonPaths.h"
+@@ -38,8 +39,9 @@
+   }
+ }
+
+-void DynamicInputTextureManager::GenerateTextures(const Common::IniFile& file,
+-                                                  const std::vector<std::string>& controller_names)
++std::vector<std::string>
++DynamicInputTextureManager::GenerateTextures(const Common::IniFile& file,
++                                              const std::vector<std::string>& controller_names)
+ {
+   DynamicInputTextures::OutputDetails output;
+   for (const auto& configuration : m_configuration)
+@@ -48,6 +50,9 @@
+   }
+
+   const std::string& game_id = SConfig::GetInstance().GetGameID();
++  static std::mutex output_mutex;
++  const std::lock_guard lock(output_mutex);
++  std::vector<std::string> changed_paths;
+   for (const auto& [generated_folder_name, images] : output)
+   {
+     const auto hi_res_folder = File::GetUserPath(D_HIRESTEXTURES_IDX) + generated_folder_name;
+@@ -67,8 +72,21 @@
+
+     for (const auto& [image_name, image] : images)
+     {
+-      WriteImage(hi_res_folder + DIR_SEP + image_name, image);
++      const auto path = hi_res_folder + DIR_SEP + image_name;
++      const auto existing = LoadImage(path);
++      if (existing && existing->width == image.width && existing->height == image.height &&
++          existing->pixels == image.pixels)
++      {
++        continue;
++      }
++
++      const auto temporary = File::GetTempFilenameForAtomicWrite(path);
++      if (WriteImage(temporary, image) && File::Rename(temporary, path))
++        changed_paths.push_back(path);
++      else
++        File::Delete(temporary);
+     }
+   }
++  return changed_paths;
+ }
+ }  // namespace InputCommon
+diff --git a/Source/Core/InputCommon/DynamicInputTextureManager.h b/Source/Core/InputCommon/DynamicInputTextureManager.h
+--- a/Source/Core/InputCommon/DynamicInputTextureManager.h
++++ b/Source/Core/InputCommon/DynamicInputTextureManager.h
+@@ -20,8 +20,8 @@
+   DynamicInputTextureManager();
+   ~DynamicInputTextureManager();
+   void Load();
+-  void GenerateTextures(const Common::IniFile& file,
+-                        const std::vector<std::string>& controller_names);
++  std::vector<std::string> GenerateTextures(const Common::IniFile& file,
++                                            const std::vector<std::string>& controller_names);
+
+ private:
+   std::vector<DynamicInputTextures::Configuration> m_configuration;
+diff --git a/Source/Core/InputCommon/InputConfig.cpp b/Source/Core/InputCommon/InputConfig.cpp
+--- a/Source/Core/InputCommon/InputConfig.cpp
++++ b/Source/Core/InputCommon/InputConfig.cpp
+@@ -14,6 +14,7 @@
+ #include "Core/Core.h"
+ #include "Core/HW/Wiimote.h"
+ #include "InputCommon/ControllerEmu/ControllerEmu.h"
++#include "InputCommon/DynamicInputTextureManager.h"
+ #include "InputCommon/ControllerInterface/ControllerInterface.h"
+ #include "InputCommon/InputProfile.h"
+
+@@ -197,30 +198,31 @@
+                controller.name == "Keyboard Mouse"));  // Windows Keyboard/Mouse
+ }
+
+-void InputConfig::GenerateControllerTextures(const Common::IniFile& file)
+-{
+-  m_dynamic_input_tex_config_manager.Load();
+-
++std::vector<std::string> InputConfig::GenerateControllerTextures(const Common::IniFile& file)
++{
+   std::vector<std::string> controller_names;
+-  for (auto& controller : m_controllers)
+-  {
+-    controller_names.push_back(controller->GetName());
+-  }
+-
+-  m_dynamic_input_tex_config_manager.GenerateTextures(file, controller_names);
+-}
+-
+-void InputConfig::GenerateControllerTextures()
++  {
++    const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++    for (const auto& controller : m_controllers)
++      controller_names.push_back(controller->GetName());
++  }
++
++  InputCommon::DynamicInputTextureManager manager;
++  manager.Load();
++  return manager.GenerateTextures(file, controller_names);
++}
++
++std::vector<std::string> InputConfig::GenerateControllerTextures()
+ {
+   const std::string ini_filename = File::GetUserPath(D_CONFIG_IDX) + m_ini_name + ".ini";
+-
+   Common::IniFile inifile;
+   inifile.Load(ini_filename);
+
+-  for (auto& controller : m_controllers)
+-  {
+-    controller->SaveConfig(inifile.GetOrCreateSection(controller->GetName()));
+-  }
+-
+-  GenerateControllerTextures(inifile);
+-}
++  {
++    const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++    for (const auto& controller : m_controllers)
++      controller->SaveConfig(inifile.GetOrCreateSection(controller->GetName()));
++  }
++
++  return GenerateControllerTextures(inifile);
++}
+diff --git a/Source/Core/InputCommon/InputConfig.h b/Source/Core/InputCommon/InputConfig.h
+--- a/Source/Core/InputCommon/InputConfig.h
++++ b/Source/Core/InputCommon/InputConfig.h
+@@ -9,7 +9,6 @@
+ #include <vector>
+
+ #include "InputCommon/ControllerInterface/ControllerInterface.h"
+-#include "InputCommon/DynamicInputTextureManager.h"
+
+ namespace Common
+ {
+@@ -54,8 +53,8 @@
+   void RegisterHotplugCallback();
+   void UnregisterHotplugCallback();
+
+-  void GenerateControllerTextures(const Common::IniFile& file);
+-  void GenerateControllerTextures();
++  std::vector<std::string> GenerateControllerTextures(const Common::IniFile& file);
++  std::vector<std::string> GenerateControllerTextures();
+
+ private:
+   Common::EventHook m_hotplug_event_hook;
+@@ -64,5 +63,4 @@
+   const std::string m_gui_name;
+   const std::string m_profile_directory_name;
+   const std::string m_profile_key;
+-  InputCommon::DynamicInputTextureManager m_dynamic_input_tex_config_manager;
+ };
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -176,13 +176,19 @@
+     return PromptRefresh::None;
+
+   s_prompt_binding_revision = revision;
+-  if (s_prompt_bindings == Pad::GetActivePromptBindings())
++  const auto changed_textures = Pad::GenerateDynamicInputTextures();
++  auto& resources = Core::System::GetInstance().GetCustomResourceManager();
++  for (const auto& path : changed_textures)
++    resources.MarkAssetDirty(MakeTextureAssetId(path));
++
++  const bool dynamic_refresh = g_ActiveConfig.bHiresTextures && !changed_textures.empty();
++  if (!dynamic_refresh && s_prompt_bindings == Pad::GetActivePromptBindings())
+     return PromptRefresh::None;
+
+   const bool had_builtin = s_prompt_textures_loaded;
+   const bool had_pack = s_has_controller_prompt_pack;
+   Update(false);
+-  if (had_pack || s_has_controller_prompt_pack)
++  if (dynamic_refresh || had_pack || s_has_controller_prompt_pack)
+     return PromptRefresh::Pack;
+   if (had_builtin || s_prompt_textures_loaded)
+     return PromptRefresh::BuiltIn;
+@@ -248,7 +254,6 @@
+
+   if (game_id == "GGSEA4")
+   {
+-    s_prompt_binding_revision = Pad::GetPromptBindingRevision();
+     s_prompt_bindings = Pad::GetActivePromptBindings();
+     const std::string root = File::GetUserPath(D_LOAD_IDX) + "ControllerPrompts" DIR_SEP +
+                              s_prompt_bindings.family + DIR_SEP;

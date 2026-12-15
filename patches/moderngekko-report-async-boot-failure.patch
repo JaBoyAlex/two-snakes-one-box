@@ -1,0 +1,59 @@
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -660,7 +660,6 @@
+   std::string title;
+   std::unique_ptr<Platform> platform;
+   std::unique_ptr<ModManager> mods;
+-  Common::EventHook state_hook;
+   bool ui_initialized = false;
+   bool controllers_initialized = false;
+   bool booted = false;
+@@ -910,7 +909,6 @@
+     }
+     m_impl->automation_registered = false;
+   }
+-  m_impl->state_hook = {};
+   if (m_impl->controllers_initialized)
+     UICommon::ShutdownControllers();
+ #ifdef MODERNGEKKO_GAMECUBE_CONTROLLERS
+@@ -963,13 +961,20 @@
+             RuntimeError{RuntimeErrorCode::BootFailed,
+                          "Dolphin rejected the extracted disc"}};
+   }
+-  m_impl->state_hook =
+-      Core::AddOnStateChangedCallback([this](Core::State state) {
+-        if (state == Core::State::Uninitialized && m_impl->platform)
+-          m_impl->platform->Stop();
+-      });
++  std::atomic<Core::State> startup_state{Core::State::Starting};
++  auto state_hook = Core::AddOnStateChangedCallback([this, &startup_state](Core::State state) {
++    // The first transition out of Starting distinguishes boot failure from
++    // a later shutdown or a user stop while the core is starting.
++    if (state != Core::State::Starting) {
++      Core::State expected = Core::State::Starting;
++      startup_state.compare_exchange_strong(expected, state);
++    }
++    if (state == Core::State::Uninitialized && m_impl->platform)
++      m_impl->platform->Stop();
++  });
+   if (!BootManager::BootCore(Core::System::GetInstance(), std::move(boot),
+                              m_impl->platform->GetWindowSystemInfo())) {
++    state_hook.reset();
+     m_impl->running = false;
+     return {RuntimeExitReason::BootFailed,
+             RuntimeError{RuntimeErrorCode::BootFailed,
+@@ -1021,8 +1026,13 @@
+   StopAutomation();
+   Core::Stop(Core::System::GetInstance());
+   Core::Shutdown(Core::System::GetInstance());
++  state_hook.reset();
+   m_impl->booted = false;
+   m_impl->running = false;
++  if (startup_state.load() == Core::State::Uninitialized)
++    return {RuntimeExitReason::BootFailed,
++            RuntimeError{RuntimeErrorCode::BootFailed,
++                         "The core stopped before game startup completed"}};
+   return {};
+ }
+ 

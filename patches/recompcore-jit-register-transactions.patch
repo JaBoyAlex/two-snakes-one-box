@@ -1,0 +1,93 @@
+diff --git a/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp b/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
+--- a/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
++++ b/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
+@@ -209,13 +209,16 @@
+   contents = std::monostate{};
+ }
+ 
+-RCForkGuard::RCForkGuard(RegCache& rc_) : rc(&rc_), m_regs(rc_.m_regs), m_xregs(rc_.m_xregs)
++RCForkGuard::RCForkGuard(RegCache& rc_)
++    : rc(&rc_), m_regs(rc_.m_regs), m_xregs(rc_.m_xregs),
++      m_pending_reverts(rc_.m_pending_reverts)
+ {
+   ASSERT(!rc->IsAnyConstraintActive());
+ }
+ 
+ RCForkGuard::RCForkGuard(RCForkGuard&& other) noexcept
+-    : rc(other.rc), m_regs(other.m_regs), m_xregs(other.m_xregs)
++    : rc(other.rc), m_regs(other.m_regs), m_xregs(other.m_xregs),
++      m_pending_reverts(other.m_pending_reverts)
+ {
+   other.rc = nullptr;
+ }
+@@ -228,6 +231,7 @@
+   ASSERT(!rc->IsAnyConstraintActive());
+   rc->m_regs = m_regs;
+   rc->m_xregs = m_xregs;
++  rc->m_pending_reverts = m_pending_reverts;
+   rc = nullptr;
+ }
+ 
+@@ -238,6 +242,7 @@
+ void RegCache::Start()
+ {
+   m_xregs.fill({});
++  m_pending_reverts = {};
+   for (auto& reg : m_regs)
+     reg = PPCCachedReg{reg.GetDefaultLocation()};
+ }
+@@ -357,21 +362,17 @@
+ void RegCache::Revert()
+ {
+   ASSERT(IsAllUnlocked());
+-  for (auto& reg : m_regs)
+-  {
+-    if (reg.IsRevertable())
+-      reg.SetRevert();
+-  }
++  for (preg_t preg : m_pending_reverts)
++    m_regs[preg].SetRevert();
++  m_pending_reverts = {};
+ }
+ 
+ void RegCache::Commit()
+ {
+   ASSERT(IsAllUnlocked());
+-  for (auto& reg : m_regs)
+-  {
+-    if (reg.IsRevertable())
+-      reg.SetCommit();
+-  }
++  for (preg_t preg : m_pending_reverts)
++    m_regs[preg].SetCommit();
++  m_pending_reverts = {};
+ }
+ 
+ bool RegCache::IsAllUnlocked() const
+@@ -616,6 +617,7 @@
+     StoreFromRegister(preg, FlushMode::MaintainState);
+     do_bind();
+     m_regs[preg].SetRevertable();
++    m_pending_reverts[preg] = true;
+     return;
+   }
+ 
+diff --git a/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.h b/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.h
+--- a/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.h
++++ b/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.h
+@@ -114,6 +114,7 @@
+   RegCache* rc;
+   std::array<PPCCachedReg, 32> m_regs;
+   std::array<X64CachedReg, NUM_XREGS> m_xregs;
++  BitSet32 m_pending_reverts;
+ };
+ 
+ class RegCache
+@@ -230,5 +231,7 @@
+   std::array<PPCCachedReg, 32> m_regs;
+   std::array<X64CachedReg, NUM_XREGS> m_xregs;
+   std::array<RCConstraint, 32> m_constraints;
++  // Tracks the registers that need work when an instruction commits or reverts.
++  BitSet32 m_pending_reverts;
+   Gen::XEmitter* m_emitter = nullptr;
+ };

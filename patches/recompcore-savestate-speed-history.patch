@@ -1,0 +1,46 @@
+diff --git a/Source/Core/Core/CoreTiming.cpp b/Source/Core/Core/CoreTiming.cpp
+--- a/Source/Core/Core/CoreTiming.cpp
++++ b/Source/Core/Core/CoreTiming.cpp
+@@ -225,6 +225,7 @@ void CoreTimingManager::DoState(PointerWrap& p)
+     // The stave state has changed the time, so our previous Throttle targets are invalid.
+     // Especially when global_time goes down; So we create a fake throttle update.
+     ResetThrottle(m_globals.global_timer);
++    m_system.GetPerfMetrics().ResetSpeedHistory();
+   }
+ }
+
+diff --git a/Source/Core/VideoCommon/PerformanceMetrics.h b/Source/Core/VideoCommon/PerformanceMetrics.h
+--- a/Source/Core/VideoCommon/PerformanceMetrics.h
++++ b/Source/Core/VideoCommon/PerformanceMetrics.h
+@@ -32,6 +32,7 @@ public:
+   void CountVBlank();
+
+   // Call from CPU thread.
++  void ResetSpeedHistory();
+   void CountThrottleSleep(DT sleep);
+   void AdjustClockSpeed(s64 ticks, u32 new_ppc_clock, u32 old_ppc_clock);
+   void CountPerformanceMarker(s64 ticks, u32 ticks_per_second);
+diff --git a/Source/Core/VideoCommon/PerformanceMetrics.cpp b/Source/Core/VideoCommon/PerformanceMetrics.cpp
+--- a/Source/Core/VideoCommon/PerformanceMetrics.cpp
++++ b/Source/Core/VideoCommon/PerformanceMetrics.cpp
+@@ -30,13 +30,17 @@ void PerformanceMetrics::Reset()
+   m_fps_counter.Reset();
+   m_vps_counter.Reset();
+
++  ResetSpeedHistory();
++  m_frame_presentation_offset = DT{};
++}
++
++void PerformanceMetrics::ResetSpeedHistory()
++{
+   m_time_sleeping = DT::zero();
+-  m_samples = {};
++  m_samples.clear();
+
+   m_speed = 0;
+   m_max_speed = 0;
+-
+-  m_frame_presentation_offset = DT{};
+ }
+
+ void PerformanceMetrics::CountFrame()
