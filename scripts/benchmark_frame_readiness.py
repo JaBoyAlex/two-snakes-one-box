@@ -65,7 +65,7 @@ def hold_reason(previous_tick, tick, camera_cuts, hold_gap_ticks):
 
 def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
              allow_missing_poses=False, hold_gap_ticks=None, camera_cut_ticks=(),
-             restore_sequences=()):
+             restore_sequences=(), preserve_originals=False):
     """Select the closest pose in guest time, with holds across gaps and camera cuts."""
     subdivisions = pose_count + 1
     camera_cuts = sorted(camera_cut_ticks)
@@ -74,6 +74,7 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
     if not 0 <= first_sequence < last_sequence:
         raise ValueError('the evaluation needs at least two consecutive native frames')
     cadence = []
+    original_indices = []
     held_endpoints = set()
     previous = None
     timeline_tick = 0
@@ -103,12 +104,15 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
                 timeline_tick += interval
         except KeyError as error:
             raise ValueError(f'missing frame in lane {error.args[0][0]}, sequence {sequence}') from error
+        original_indices.append(len(cadence))
         cadence.append((subdivisions * timeline_tick, native))
         previous = native
 
     # Integer arithmetic keeps long captures and halfway selections reproducible.
     times = [tick * refresh_hz.numerator for tick, _ in cadence]
     target_step = subdivisions * guest_tick_hz * refresh_hz.denominator
+    if preserve_originals:
+        return schedule_reserved_originals(cadence, times, target_step, original_indices)
     result = []
     for target in range(times[0], times[-1] + 1, target_step):
         right = bisect_left(times, target)
@@ -119,6 +123,20 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
                 index = left
         result.append(cadence[index][1])
     return result
+
+
+def schedule_reserved_originals(cadence, times, target_step, original_indices):
+    selected = [cadence[0][1]]
+    for left, right in zip(original_indices, original_indices[1:]):
+        # Reserve the nearest slot for each original, after all earlier originals.
+        slot = max(len(selected), (times[right] + target_step // 2) // target_step)
+        for target in range(len(selected) * target_step, slot * target_step, target_step):
+            index = min(bisect_left(times, target, left, right), right - 1)
+            if index > left and target - times[index - 1] < times[index] - target:
+                index -= 1
+            selected.append(cadence[index][1])
+        selected.append(cadence[right][1])
+    return selected
 
 
 def evaluate(selected, refresh_hz, buffers_ms, margin_ms, *, native_frames=None):
@@ -338,6 +356,8 @@ def main():
                         help='compare long original-frame intervals in host and guest time, using image hashes when present')
     parser.add_argument('--compare-delivery', action='store_true',
                         help='model waiting for late poses versus skipping them while preserving selected originals')
+    parser.add_argument('--preserve-originals', action='store_true',
+                        help='reserve a refresh for every native frame before selecting supplemental poses')
     parser.add_argument('--refresh-hz', type=parse_refresh_hz, default=165,
                         help='output cadence as an integer, decimal, or ratio such as 120000/1001')
     parser.add_argument('--guest-tick-hz', type=int, default=486_000_000)
@@ -394,7 +414,7 @@ def main():
         selected = schedule(frames, args.first_sequence, args.refresh_hz, args.guest_tick_hz,
                             pose_count=args.pose_count, allow_missing_poses=args.allow_missing_poses,
                             hold_gap_ticks=hold_gap_ticks, camera_cut_ticks=camera_cut_ticks,
-                            restore_sequences=restore_sequences)
+                            restore_sequences=restore_sequences, preserve_originals=args.preserve_originals)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     native_frames = None
@@ -402,6 +422,10 @@ def main():
         native_frames = {seq: frame for (lane, seq), frame in frames.items() if lane == 0}
     result = evaluate(selected, args.refresh_hz, buffers, args.margin_ms,
                       native_frames=native_frames)
+    result['source_original_frames'] = sum(lane == 0 and sequence >= args.first_sequence
+                                           for lane, sequence in frames)
+    result['selected_original_frames'] = len({frame.sequence for frame in selected
+                                              if frame is not None and frame.lane == 0})
     if args.restore_sequences is not None:
         result['restored_native_sequences'] = sorted(sequence for sequence in restore_sequences
                                                     if sequence > args.first_sequence and (0, sequence) in frames)
