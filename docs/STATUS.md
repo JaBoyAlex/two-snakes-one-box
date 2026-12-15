@@ -2392,6 +2392,14 @@ Comparing the RGB buffers immediately before and after the HUD draws isolated th
 
 The capture checker matched three archived RTX Liquid steering composites between DLSS and DLAA at guest ticks 37,028,230,562 through 37,044,475,996. Each presented XFB matched its own post-HUD RGB. Including the earlier FSR run rejected the first tick, 37,028,230,620, even though the XFB ID matched. [Capture comparison instructions](GRAPHICS-INTEGRATION.md#comparing-exported-inputs-between-providers)
 
+### Matched Liquid motion and native cinematic checks
+
+The 32:9 RTX diagnostic replay queued eight neutral fields, 34 fields steering left and eight neutral fields on Disc 2 in `area26a`. One DLAA pass differed by 58 guest ticks and failed the exact comparison. A fresh DLAA run matched the FSR 3.1 and DLSS SR exports at ticks 37,028,230,620, 37,036,386,363 and 37,044,489,876 (XFB 17176, 17184 and 17192). All three modes supplied identical scene color, depth, motion and native XFB bytes. Each output matched its own post-HUD RGB with 16 mirrored draws per frame. The reset had no valid history. On the next two frames, projecting 179,894 and 177,829 moving samples reduced mean RGB error from 2.7096 and 2.9078 stationary to 0.9428 and 0.9756. Reversing motion raised error to 4.1174 and 4.3544. These frame-wide measurements include camera motion and do not isolate character silhouettes.
+
+FSR, DLSS and DLAA respectively recorded 62, 61 and 63 presents, 2,493,452, 2,496,985 and 2,360,088 native dispatches, zero interpreter fallback and 0, 0 and 1 code-verification mismatches at 486 MHz. The DLAA mismatch remains open. The synchronized sample establishes reproducible inputs on a retry, without guaranteeing deterministic boot timing.
+
+The Windows Play Dock-to-Heliport logs passed `--live --native-stage demo02a`. FSR, DLSS and DLAA had 1,016, 1,016 and 1,017 successful presentation ticks in the elevator cinematic, including six camera-cut ticks each. The second recorded visit had 266, 268 and 267 ticks, including one, one and two cuts respectively. Neither visit admitted temporal processing. Counts cover unique successful presents matched to audited guest ticks. They exclude cuts without a matching present and do not establish film image quality.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.

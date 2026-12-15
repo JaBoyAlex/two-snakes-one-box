@@ -99,6 +99,27 @@ class TemporalCaptureTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     motion_report(self.ref, frames)
 
+    def test_native_stage_requires_unique_present_in_each_visit_and_no_admission(self):
+        logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
+        for path in logs:
+            with path.open("a") as trace:
+                trace.write("""
+[transition audit] source=8 tick=120 stage=movie event=1 camera=1 size=1x1
+[temporal guard] source=8 generation=1 stage=movie reason=camera-cut
+""")
+        with redirect_stdout(StringIO()) as report:
+            compare_live(logs, native_stage="movie")
+            self.assertEqual(report.getvalue().count("presented_ticks=1 presented_cuts=1"), 2)
+            with self.assertRaisesRegex(ValueError, "temporal processing"):
+                compare_live(logs, native_stage="room")
+            with self.assertRaisesRegex(ValueError, "missing native stage"):
+                compare_live(logs, native_stage="other")
+            with logs[1].open("a") as trace:
+                trace.write("\n[transition audit] source=9 tick=130 stage=room event=1 camera=1 size=1x1")
+                trace.write("\n[transition audit] source=10 tick=140 stage=movie event=1 camera=1 size=1x1")
+            with self.assertRaisesRegex(ValueError, "movie visit 2"):
+                compare_live(logs, native_stage="movie")
+
     def test_live_cuts_must_reset_and_match_at_the_same_tick(self):
         logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
         for path in logs:

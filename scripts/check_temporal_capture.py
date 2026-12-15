@@ -1,6 +1,7 @@
 """Compare private Vulkan temporal captures at identical guest ticks and XFB IDs."""
 
 import argparse
+from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
 from math import isfinite
@@ -111,7 +112,36 @@ def surface(folder, index, suffix, pixels):
     return path.read_bytes()
 
 
-def read_capture(folder, *, live=False):
+def check_native_stage(path, stage, scene, guard, cuts, presents, matched):
+    """Require successful presents without temporal admission in each observed visit."""
+    counts = Counter(int(row[0]) for row in scene.values())
+    visits = []
+    active = False
+    for source, (tick, name, _, _) in sorted(scene.items()):
+        if name != stage:
+            active = False
+            continue
+        if source in guard:
+            raise ValueError(f"{path}: temporal processing in native stage {stage} at source {source}")
+        if not active:
+            visits.append({})
+            active = True
+        visits[-1][int(tick)] = source
+    if not visits:
+        raise ValueError(f"{path}: missing native stage {stage}")
+    by_tick = {}
+    for identifier, sample in presents.items():
+        by_tick.setdefault(sample.tick, []).append(identifier)
+    for number, visit in enumerate(visits, 1):
+        ticks = visit.keys() & by_tick.keys()
+        if not ticks or any(counts[t] != 1 or len(by_tick[t]) != 1 for t in ticks):
+            raise ValueError(f"{path}: missing or ambiguous native presents in {stage} visit {number}")
+        matched.extend(by_tick[t][0] for t in ticks)
+        print(f"{path.name}  native_stage={stage} visit={number} presented_ticks={len(ticks)} "
+              f"presented_cuts={sum(visit[t] in cuts for t in ticks)}")
+
+
+def read_capture(folder, *, live=False, native_stage=None):
     path = folder if live else folder / "runtime.log"
     text = path.read_text(encoding="utf-8", errors="replace")
     presents = {}
@@ -172,17 +202,19 @@ def read_capture(folder, *, live=False):
             inputs = {suffix: sha256(surface(folder, index, suffix, width * height)).digest()
                       for suffix in ("before.rgba", "before.depth", "before.motion16", "source-native-xfb.rgba")}
         frames.append(Frame(stage, tick, xfb, (width, height), int(reset), jitter, int(draws), inputs, source in cuts))
+    if native_stage:
+        check_native_stage(path, native_stage, scene, guard, cuts, presents, matched)
     require_continuous_playback(path, presents, matched)
     if any(a.tick >= b.tick for a, b in zip(frames, frames[1:])):
         raise ValueError(f"{folder}: expected increasing guest ticks")
     return frames
 
 
-def compare_live(paths, min_shared_cuts=0):
+def compare_live(paths, min_shared_cuts=0, native_stage=None):
     """Check presentation metadata only. Live previews do not export input surfaces."""
     runs = []
     for path in paths:
-        frames = read_capture(path, live=True)
+        frames = read_capture(path, live=True, native_stage=native_stage)
         runs.append({frame.tick: frame for frame in frames})
         print(f"{path.name}  composites={len(frames)} resets={sum(f.reset for f in frames)} "
               f"composed_cuts={sum(f.cut for f in frames)}")
@@ -227,12 +259,15 @@ def main():
     mode.add_argument("--live", action="store_true", help="compare presentation metadata from Windows Play log files")
     mode.add_argument("--motion", action="store_true", help="check depth and measure matched motion reprojection")
     parser.add_argument("--min-shared-cuts", type=int, help="require this many shared composed cuts with --live")
+    parser.add_argument("--native-stage", help="require a presented stage without temporal admission in each live log")
     args = parser.parse_args()
+    if args.native_stage is not None and (not args.live or not args.native_stage.strip()):
+        parser.error("--native-stage requires --live and a stage name")
     if args.min_shared_cuts is not None and (not args.live or args.min_shared_cuts < 1):
         parser.error("--min-shared-cuts requires --live and a positive count")
     try:
         if args.live:
-            compare_live([args.reference, *args.trial], args.min_shared_cuts or 0)
+            compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage)
             return
         frames = compare([args.reference, *args.trial])
         if args.motion:
