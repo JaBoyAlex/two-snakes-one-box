@@ -29,6 +29,7 @@ using twin_snakes::LatePoseRetryDeadline;
 using twin_snakes::NextDoubledOriginalSlot;
 using twin_snakes::NextOriginalSlot;
 using twin_snakes::PoseFitsBeforeOriginal;
+using twin_snakes::PoseFramePlan;
 using twin_snakes::PoseFrameSchedule;
 using twin_snakes::PoseGapExceedsLimit;
 using twin_snakes::ProjectOriginalDeadline;
@@ -72,6 +73,30 @@ static_assert(PoseGapExceedsLimit(27'567'572, true, 1));
 static_assert(!PoseGapExceedsLimit(27'567'572, true, 0));
 static_assert(!PoseGapExceedsLimit(29'160'000, true, 0));
 static_assert(PoseGapExceedsLimit(29'160'001, true, 0));
+
+constexpr bool RetryOnlyContinuousThreeFieldPoses()
+{
+  constexpr auto gap = 24'324'300ull;
+  using twin_snakes::CanRetryThreeFieldPose;
+  constexpr PoseFramePlan plan{100, 0};
+  if (!CanRetryThreeFieldPose(gap, plan, 2, 97, 0) ||
+      CanRetryThreeFieldPose(gap, plan, 2, 98, 0) ||
+      CanRetryThreeFieldPose(gap, plan, 2, 101, 0) ||
+      CanRetryThreeFieldPose(gap, plan, 1, 97, 0) ||
+      CanRetryThreeFieldPose(gap, plan, 2, 97, std::nullopt) ||
+      CanRetryThreeFieldPose(gap, plan, 2, 97, gap) ||
+      CanRetryThreeFieldPose(gap - 1, plan, 2, 97, 0) ||
+      CanRetryThreeFieldPose(gap + 1, plan, 2, 97, 0))
+    return false;
+  for (auto flag : {PoseFramePlan::ExtraLanes, PoseFramePlan::SlowGuest,
+                    PoseFramePlan::RepeatedOriginal, PoseFramePlan::LateInterval,
+                    PoseFramePlan::Midpoint})
+    if (CanRetryThreeFieldPose(gap, {100, flag}, 2, 97, 0))
+      return false;
+  return CanRetryThreeFieldPose(gap, {100, PoseFramePlan::ReducedPoseBudget}, 2, 97, 0);
+}
+
+static_assert(RetryOnlyContinuousThreeFieldPoses());
 
 static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 16'683, 0, false) == 55'683);
 static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 2'000, 0, false) == 53'939);

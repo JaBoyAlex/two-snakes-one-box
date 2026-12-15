@@ -56,6 +56,16 @@ A separate private run enabled the existing 60 ms trial limit in the pose worker
 
 With the larger limit, 32 intervals were blocked by room eligibility during speed holds and two by repeated-original checks. In the remaining seven, the worker logs showed eight 512x448 images at 5.840 to 13.103 ms before the next original target. The original targets were 60.605 to 72.726 ms apart. These timestamps leave less than the last third of each interval and do not prove GPU readiness. The compositor preserved all 4,239 originals. Keep the 50 ms default. The next useful measurement is the time spent before the worker publishes an image during the three-field sequence, especially when the original itself takes longer than 50.05 ms.
 
+### Retrying a late three-field pose in the private compositor
+
+The follow-up used the same 165.003 Hz grid, two workers, the private 60 ms gap experiment and all 12 logical processors. In 14 later-lane images from three-copy packets, the median source-to-worker delay was 10.68 ms and the median start-to-publication time was 14.56 ms. The median framebuffer flush took 1.35 ms. Over the preceding single-copy sample the later lane took 0.38 ms to start and 2.62 ms to publish. The traces include instrumentation overhead.
+
+The new eligibility check accepts only a later pose from exactly three NTSC fields with confirmed camera continuity and at least two spare refreshes between the scheduled pose and the original. Existing room, aspect, pressure and repeated-field checks remain active. Retrying one refresh later recovered zero of nine attempts. Using the existing final-refresh deadline and a nonblocking supplemental present recovered 11 of 14 in a separate run. Three missed that deadline and were dropped. All 41 three-field intervals occurred inside the cutscene.
+
+The final-refresh replay submitted all 4,232 originals in order on the producer's grid. The recovered presents started 5.589 to 5.926 ms before the next original target. Those originals started 0.194 to 0.435 ms after target. None of the 50 speed holds received extra draws. The replay matched all 6,071 input polls and had zero ordinary interpreter fallback, audio discontinuities, invalid timestamps or loopback gaps over 2 ms. Its 16.97-second cutscene sample averaged 125.72 offscreen submissions/s at 98.76% speed with an 85.00 ms maximum gap. The 23.99-second gameplay return averaged 163.35 at 100.00% with an 18.42 ms maximum gap.
+
+All 11 recovered 512x448 worker images had distinct checksums and matched the timing-instrumented replay at corresponding guest ticks. Four shared worker images differed in the one-refresh-later trial, where the stream restarted at original 1,189. The trials had different pressure histories. Check restart image parity before enabling this in a player build. These are offscreen results and do not establish physical display delivery or a consistent throughput gain. The public code includes the scheduling eligibility check and tests. The compositor trial and recorded inputs remain private.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.

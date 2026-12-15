@@ -43,6 +43,20 @@ struct PoseFramePlan
   }
 };
 
+// After room and aspect checks, only retry the later pose in an exact
+// three-field interval with known camera continuity. Require at least two
+// spare slots before the original. LatePoseRetryDeadline checks the clock.
+constexpr bool CanRetryThreeFieldPose(std::uint64_t gap_ticks, const PoseFramePlan& plan,
+                                     unsigned lane, std::uint64_t pose_slot,
+                                     std::optional<std::uint64_t> first_camera_cut)
+{
+  constexpr std::uint64_t ntsc_field_ticks = 8'108'100;
+  return gap_ticks == 3 * ntsc_field_ticks && first_camera_cut == 0 && lane == 2 &&
+         !plan.Excludes(lane) && !plan.UnderPressure() && !plan.HoldsRepeatedOriginal() &&
+         !plan.HoldsLateInterval() && !plan.UsesMidpoint() && pose_slot < plan.slot &&
+         plan.slot - pose_slot >= 3;
+}
+
 // One producer plans successive original frames. Workers and the presenter can use the same plan.
 class PoseFrameSchedule
 {
