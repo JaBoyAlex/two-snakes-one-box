@@ -49,6 +49,22 @@ class FrameReadinessTests(unittest.TestCase):
                          list(frames.values()))
         self.assertEqual(len(schedule(frames, 0, 120, 60_000, pose_count=1)), 2003)
 
+    def test_reserved_refreshes_keep_all_originals_in_order(self):
+        frames = {(0, 0): frame(0, 0, 0, 0, 'first')}
+        for sequence in range(1, 9):
+            for lane in range(3):
+                frames[lane, sequence] = frame(lane, sequence, sequence * 12, 0,
+                                               f'{lane}-{sequence}')
+        nearest = schedule(frames, 0, 165, 720)
+        reserved = schedule(frames, 0, 165, 720, preserve_originals=True, camera_cut_ticks=[60])
+        self.assertNotIn(frames[0, 2], nearest)
+        originals = list(dict.fromkeys(item.sequence for item in reserved if item.lane == 0))
+        self.assertEqual(originals, list(range(9)))
+        self.assertEqual(reserved[11:15], [frames[0, 4]] * 3 + [frames[0, 5]])
+        self.assertEqual(len(reserved), 23)
+        delivery = compare_delivery(reserved, 165, [0], 0)[0]['skip_late_poses']
+        self.assertEqual(delivery['native_submissions'], 9)
+
     def test_long_original_gap_holds_the_previous_frame_until_the_next_original(self):
         frames = {
             (0, 0): frame(0, 0, 0, 0, 'first'),
