@@ -833,6 +833,10 @@ def play(args, runtime, data, log):
             settings['requested_backend'] = 'Vulkan'
             temporal_report['requested_temporal_preview'] = explicit_preview
 
+        graphics_settings = performance_report.requested_graphics_settings(user / 'Config/GFX.ini')
+        if graphics_settings:
+            settings['requested_graphics_settings'] = graphics_settings
+
         core_settings = performance_report.requested_core_settings(user / 'Config/Dolphin.ini')
         if core_settings:
             settings['requested_core_settings'] = core_settings

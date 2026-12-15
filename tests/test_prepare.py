@@ -631,6 +631,25 @@ class PrepareTests(unittest.TestCase):
                     twin_snakes.play(args, data, data, io.StringIO())
                     self.assertEqual(run.call_args.kwargs['env'][variable], expected)
 
+    def test_graphics_report_recognizes_launcher_choices_and_never_exports_custom_strings(self):
+        read = twin_snakes.performance_report.requested_graphics_settings
+        path = self.root / 'GFX.ini'
+        self.assertEqual(read(path), {})
+        manifest = json.loads((twin_snakes.ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
+        choices = {item['id']: item['choices'] for item in manifest['settings'] if item.get('in') == 'graphics'}
+        for choice, expected in zip(choices['screen_fit'], ('preserve', 'stretch', '16:9', '21:9', '32:9'), strict=True):
+            lines = [key.split('/')[1] + '=' + value for key, value in choice['set'].items()]
+            path.write_text('[Settings]\n' + '\n'.join(lines) + '\n[Enhancements]\nPostProcessingShader=\n',
+                            encoding='utf-8-sig')
+            self.assertEqual(read(path), {'screen_fit': expected, 'anti_aliasing': 'off'})
+        path.write_text('[Settings]\nAspectRatio=5\nwideScreenHack=True\nCustomAspectRatioWidth=private\n'
+                        'CustomAspectRatioHeight=9\nEnableMods=True\nTwinSnakesCRTGammaCorrection=FALSE\n'
+                        '[Enhancements]\nPostProcessingShader=private/shader\n', encoding='utf-8')
+        self.assertEqual(read(path), {'graphics_mods': True, 'crt_gamma_correction': False})
+        for invalid in (b'no section', b'\xff'):
+            path.write_bytes(invalid)
+            self.assertEqual(read(path), {})
+
     def test_performance_report_is_opt_in_and_excludes_raw_status(self):
         data = self.root
         self.write_extraction(data / 'disc1')
@@ -669,6 +688,10 @@ class PrepareTests(unittest.TestCase):
                 encoding='utf-8')
             core_settings = data / 'user/Config/Dolphin.ini'
             core_settings.parent.mkdir()
+            (core_settings.parent / 'GFX.ini').write_text(
+                '[Settings]\nAspectRatio=5\nWideScreenHack=True\nCustomAspectRatioWidth=32\n'
+                'CustomAspectRatioHeight=9\nTwinSnakesFullHeightCutscenes=True\nHiresTextures=false\n'
+                f'EnableMods={data / "private"}\n[Enhancements]\nPostProcessingShader=FXAA\n', encoding='utf-8')
             core_settings.write_text('[Core]\nCPUThread = True\nSyncGPU = false\n'
                                      'TwinSnakesCacheBatching = TRUE\n'
                                      'TwinSnakesReducedVideoPolling = False\n'
@@ -702,6 +725,9 @@ class PrepareTests(unittest.TestCase):
             {'type': 'vulkan_swapchain', 'client_size': '1600x900', 'surface_size': 'application-selected',
              'min_surface_size': '1x1', 'max_surface_size': '8192x8192', 'swapchain_size': '1366x768', 'dpi': 144},
         ])
+        self.assertEqual(parsed['requested_graphics_settings'], {
+            'screen_fit': '32:9', 'anti_aliasing': 'FXAA', 'full_height_cutscenes': True, 'custom_textures': False,
+        })
         self.assertEqual(parsed['requested_core_settings'], {
             'separate_cpu_and_video_threads': True,
             'synchronize_gpu': False,

@@ -2470,6 +2470,12 @@ Windows Play also exercised the imported artwork on an RTX 3060 Ti with saved SD
 
 With 28 neutral fields before steering in the 32:9 Liquid replay, DLSS and DLAA matched for 12 consecutive composites from guest ticks 37,028,206,967 through 37,117,436,148. Both recorded 98 presents at 486 MHz. DLSS had 58 verified composites and 3,062,337 native dispatches. DLAA had 59 and 3,083,120. Both reported zero ordinary interpreter fallback, zero code-verification mismatches and no Vulkan validation warnings or errors. Later ticks diverged. The earlier eight-field FSR and DLAA pair matched for 37 consecutive composites. These are separate replay pairs. On the Dock route all three modes shared 236 consecutive composites between 109,654,450,177 and 111,559,884,539. No camera cut was shared by all three during that interval.
 
+### Graphics choices in opt-in performance reports
+
+The report distinguishes saved projection presets from stretch and preserve. On 325 existing private test profiles, it recognized 223 requests for 32:9 and 102 for 21:9. It identified 17 explicit FXAA choices and four explicit off choices, leaving the other 304 unspecified. These are configuration counts, not evidence of rendered aspect ratio or shader use. Tests cover all five launcher screen-fit choices and omission of custom shader strings.
+
+Packaged Windows Play with the updated launcher and earlier private binaries reported all six requested graphics choices, including FXAA and 32:9, when a blocked preview directory forced the saved DLSS request back to original rendering. Software Vulkan reached 15 presents and 348,118 native dispatches with zero ordinary interpreter fallback steps, zero validation warnings or errors and one code-verification mismatch. The saved launcher configuration and blocking file were unchanged. All 221 source tests, manifest validation and the 279-file publication check passed.
+
 ### Recovery when temporal preview storage is blocked
 
 Before the fix, placing a regular file at `logs/temporal-preview` caused WinError 183 before launch for all six combinations of Automatic or Vulkan with saved FSR, DLSS or DLAA. The regression tests now verify original rendering, unchanged configuration and file contents, and a clear error for explicit diagnostic requests. The opt-in report distinguishes missing providers, unsupported backends, preview setup, graphics startup and loader failures using fixed categories. A startup fallback does not retry an ordinary gameplay failure.
