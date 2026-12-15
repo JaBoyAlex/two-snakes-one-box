@@ -1034,13 +1034,24 @@ class DolphinInputTexturePackTests(unittest.TestCase):
     def test_windows_zip_imports_dynamic_input_images(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'Controls.zip'
+            config = self.configuration()
+            texture = config['output_textures'][self.OUTPUT]
+            texture['image'] = r'images\template.png'
+            config['output_textures']['tex1_1x1_5678_$_8.png'] = texture.copy()
+            texture['host_controls'] = {'': {'Y': r'buttons\X.png'}}
+            config['default_host_controls']['']['X'] = r'buttons\X.png'
             write_windows_zip(source, {
-                r'Controls\controls.json': json.dumps(self.configuration()),
-                r'Controls\template.png': self.PNG,
+                r'Controls\controls.json': json.dumps(config),
+                r'Controls\images\template.png': self.PNG,
                 r'Controls\buttons\X.png': self.PNG,
             })
             _, pack = dolphin_input_texture_pack.install(source, Path(folder) / 'profile')
             self.assertEqual((pack / 'buttons/X.png').read_bytes(), self.PNG)
+            installed = json.loads((pack / 'controls.json').read_text(encoding='utf-8'))
+            output = installed['output_textures'][self.OUTPUT]
+            self.assertEqual(output['image'], 'images/template.png')
+            self.assertEqual(output['host_controls']['']['Y'], 'buttons/X.png')
+            self.assertEqual(installed['default_host_controls']['']['X'], 'buttons/X.png')
 
     def write_source(self, archive, prefix, config):
         if prefix:

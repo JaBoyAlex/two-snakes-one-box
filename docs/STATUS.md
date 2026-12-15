@@ -2470,6 +2470,16 @@ Windows Play also exercised the imported artwork on an RTX 3060 Ti with saved SD
 
 With 28 neutral fields before steering in the 32:9 Liquid replay, DLSS and DLAA matched for 12 consecutive composites from guest ticks 37,028,206,967 through 37,117,436,148. Both recorded 98 presents at 486 MHz. DLSS had 58 verified composites and 3,062,337 native dispatches. DLAA had 59 and 3,083,120. Both reported zero ordinary interpreter fallback, zero code-verification mismatches and no Vulkan validation warnings or errors. Later ticks diverged. The earlier eight-field FSR and DLAA pair matched for 37 consecutive composites. These are separate replay pairs. On the Dock route all three modes shared 236 consecutive composites between 109,654,450,177 and 111,559,884,539. No camera cut was shared by all three during that interval.
 
+### Controller and temporal replay follow-up
+
+Windows Play detected the physical Ultimate 2C on XInput slot 0 again, assigned SDL port 1, generated all four Xbox face-button icons and showed A bound to GameCube A in F3 Controls. The run yielded to the stability worker after closing Controls, before the disconnect test.
+
+The 32:9 Disc 2 Liquid replay through packaged Play with automation matched 12 consecutive presented composites across DLSS, DLAA and FSR at guest ticks 37028206967 through 37117436148. All 58, 59 and 62 respective composites passed jitter and presentation checks. Stage, XFB, scene dimensions, HUD draw counts, cuts and resets matched in the shared interval. This covers the neutral lead-in before steering, with no shared camera cut. An earlier FSR sample with 68 dispatches and 67 composites failed validation and was excluded. The successful run shortened the final neutral input from 18 to 12 fields.
+
+### Portable paths for controller artwork
+
+The packaged Windows input texture importer previously preserved backslashes inside a single pack's JSON even after extracting its ZIP correctly. Importing the same Windows ZIP with the updated preview package wrote `buttons/X.png` and `images/template.png` and preserved both PNGs byte for byte. All 15 dynamic input tests passed, including default and per-texture host controls. This verifies the installed paths on Windows. A separate non-Windows runtime was not tested.
+
 ### Graphics choices in opt-in performance reports
 
 The report distinguishes saved projection presets from stretch and preserve. On 325 existing private test profiles, it recognized 223 requests for 32:9 and 102 for 21:9. It identified 17 explicit FXAA choices and four explicit off choices, leaving the other 304 unspecified. These are configuration counts, not evidence of rendered aspect ratio or shader use. Tests cover all five launcher screen-fit choices and omission of custom shader strings.
