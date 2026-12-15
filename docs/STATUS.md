@@ -1,5 +1,28 @@
 # Compatibility and validation
 
+## Windows v0.1.0 release decision
+
+Build 65889cc qualifies for Windows x64 at original timing with both USA revision 0 discs. The [package record](#windows-package-after-the-deterministic-display-list-fix) covers source and license checks, setup, dev.77 upgrade, repair, native boots, post-Raven Codec, the story disc change, save restart, final encounter, credits and cleared save. These were checkpoint runs. Earlier pending decisions below are historical.
+
+On an i5-11400 and RTX 3060 Ti, we tested the installed ZIP at 1x with separate CPU and video threads, a 486 MHz guest clock, normal process priority, all logical processors and Cubeb audio. Each backend ran Ocelot, Tower A, Tower A and Ocelot in that order for 24 seconds each.
+
+| Backend | Ocelot game speed | Tower A game speed | Longest vertical blank interval | Matching aligned DSP audio (Ocelot / Tower A) |
+| --- | --- | --- | --- | --- |
+| Vulkan | 99.92%, 100.12% | 99.77%, 100.19% | 41.622 ms | 27.417 / 27.614 s |
+| Direct3D 11 | 98.22%, 98.67% | 99.57%, 100.12% | 68.070 ms | 27.175 / 27.514 s |
+
+All eight exited cleanly with native dispatch, zero ordinary interpreter steps and some individual instruction fallback calls. Windows loopback reported no discontinuities. Three samples each had one capture gap over 2 ms. The first Direct3D Ocelot run had four intervals over 50 ms, and the other seven had none. Automatic selected Vulkan (123 new framebuffers) and recovered to Direct3D 11 when Vulkan was unavailable (128). Explicit Vulkan and invalid resolution errors stayed visible to the caller.
+
+Use 1x as the performance baseline. The longer below-normal-priority ending run averaged 92.21% under contention. Older GPUs and CPUs, high render scales and sustained heavy load need more coverage. OpenGL passed boot checks. Unlocked rendering remains experimental.
+
+Setup used isolated player folders and a Windows system PATH with bundled tools. The installer component and launch commands were tested on this package. Desktop and Big Picture evidence comes from RC 1. Controller coverage includes earlier SDL port 1 and keyboard checks, saved mappings and the player-confirmed Mantis port switch. A separate Windows account, physical reconnect and vibration on this ZIP remain unverified.
+
+### Development measurements after 65889cc
+
+The diagnostic counters in 7ff2a0f separate guest instructions from hook calls. Two 3x OpenGL Tower A comparisons avoided 91,318,703 of 108,797,858 and 89,425,042 of 106,570,820 calls. CPU milliseconds per guest second fell from 1938 to 1811 and 1914 to 1644. At 1x Direct3D 11 Ocelot rose from 2206 to 2301 and 1994 to 2043. Paired DSP samples matched for at least 15.315 seconds. Keep batching opt-in given the mixed cost and below-target speed under load.
+
+## Earlier validation
+
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
 
 | Area | Evidence |
@@ -3851,7 +3874,7 @@ The RecompLauncher release feed now includes RC 1 and its Windows ZIP. Its beta 
 
 ### Windows package after the deterministic display-list fix
 
-The private x64 ZIP from 65889cc has SHA-256 `47e83e0540a1e65c457399f279ebe4e0d25194c97d34ef0702c644637520684c`. All 199 source tests, the manifest, 40 pinned checkouts, 173 patched files, 276 source files, 45 runtime notices, both archive hashes and 10,397 indexed Windows files passed verification. RecompLauncher's installer component upgraded an isolated dev.77 installation in 139.30 seconds and preserved all four player fixtures. The installed launcher accepted both loose artwork formats and rejected the four unrelated game inputs.
+The v0.1.0 x64 ZIP from 65889cc has SHA-256 `47e83e0540a1e65c457399f279ebe4e0d25194c97d34ef0702c644637520684c`. All 199 source tests, the manifest, 40 pinned checkouts, 173 patched files, 276 source files, 45 runtime notices, both archive hashes and 10,397 indexed Windows files passed verification. RecompLauncher's installer component upgraded an isolated dev.77 installation in 139.30 seconds and preserved all four player fixtures. The installed launcher accepted both loose artwork formats and rejected the four unrelated game inputs.
 
 Easy Setup extracted both discs and compiled the native module with bundled tools in 217.81 seconds. Repeat setup took 3.27 seconds. Play detected a deliberately damaged Disc 2 cache file in 0.52 seconds. Repair took 9.80 seconds and preserved the module, profile and save. After repair, Play produced 120 new Disc 1 framebuffers on Direct3D 11, 123 on Vulkan and 126 on Disc 2 with OpenGL. Each boot used the 486 MHz guest clock, recorded native dispatch and shut down normally with zero ordinary interpreter fallback.
 
