@@ -294,6 +294,48 @@ class PackageWindowsTests(unittest.TestCase):
             package_windows.main()
         self.assertEqual(error.exception.code, 2)
 
+    def test_rejects_preview_manifest_drift_and_missing_staged_provider_files(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'probe'
+            (source / 'licenses').mkdir(parents=True)
+            files = package_windows.LOCAL_FSR_FILES + package_windows.LOCAL_DLSS_FILES
+            for name in files:
+                (source / name).write_text(name, encoding='ascii')
+            stage = root / 'stage'
+            stage.mkdir()
+            manifest = stage / 'recomplauncher.json'
+            original = (package_windows.ROOT / manifest.name).read_bytes()
+            manifest.write_bytes(original)
+            check_package_tree(stage)
+            package_windows.stage_local_temporal_preview(source, stage, files)
+            check_package_tree(stage, local_temporal_files=files)
+            valid = manifest.read_bytes()
+            for case in ('missing', 'duplicate', 'default', 'choice'):
+                config = json.loads(valid)
+                settings = config['settings']
+                preview, = [item for item in settings if item['id'] == 'temporal_mode']
+                if case == 'missing':
+                    settings.remove(preview)
+                elif case == 'duplicate':
+                    settings.append(preview)
+                elif case == 'default':
+                    preview['defaults']['temporal_mode'] = 'fsr'
+                else:
+                    preview['choices'].pop()
+                manifest.write_text(json.dumps(config), encoding='utf-8')
+                with self.subTest(case=case), self.assertRaisesRegex(SystemExit, 'Launcher temporal choices'):
+                    check_package_tree(stage, local_temporal_files=files)
+            manifest.write_bytes(valid)
+            (stage / 'runtime' / 'nvngx_dlss.dll').unlink()
+            with self.assertRaisesRegex(SystemExit, 'nvngx_dlss.dll'):
+                check_package_tree(stage, local_temporal_files=files)
+            standard = root / 'standard'
+            standard.mkdir()
+            (standard / manifest.name).write_bytes(valid)
+            with self.assertRaisesRegex(SystemExit, 'Standard packages'):
+                check_package_tree(standard)
+
     def test_checks_runtime_paths_again_in_the_package(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

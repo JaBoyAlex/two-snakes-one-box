@@ -2406,6 +2406,14 @@ The capture checker compared scene RGB means before temporal processing and imme
 
 A private incremental preview stage contained the optional binaries but lacked their launcher selection. Reapplying the packaging script's preview step in a separate stage restored the saved choices. The standard manifest remained unchanged. Windows Play with the saved FSR option reached `area26a` at 1152×324, with 54 presents and 38 successfully presented composites from guest tick 37,028,230,562 to 37,328,180,394. Each mirrored 16 HUD draws. The trace had one reset, 2,058,787 native dispatches, zero ordinary interpreter fallback and one code-verification mismatch. Its first tick differed from the synchronized diagnostics, so these surfaces cannot be treated as matching exports.
 
+### Preview package validation and 32:9 Windows Play
+
+The package tree check now verifies that stage-only temporal choices match installed providers and licenses, with Native selected by default. It rejected the earlier private preview that had provider binaries but no selector, then accepted the corrected 10,394-file preview and 10,388-file standard stage. The standard package exposes no experimental choices. Thirteen packaging tests passed, including stale, missing and duplicate settings, missing DLSS files and an incorrect default.
+
+On the pre-release private Vulkan build, the saved DLSS Super Resolution and DLAA choices reached the Disc 2 Liquid replay at 1152×324. DLSS recorded 54 presents, 38 verified composites and 2,061,434 native dispatches. DLAA recorded 55 presents, 37 verified composites and 1,971,514 native dispatches. Both reported zero interpreter fallback and one code-verification mismatch. Two earlier DLAA traces had an unmatched final dispatch at shutdown and failed the presentation check.
+
+FSR and DLAA matched all 37 shared successful composites from guest ticks 37,028,230,562 through 37,320,073,890 by stage, XFB, scene extent, HUD draws and resets. The DLSS run started 58 ticks later with no exact overlap. Dispatch offsets matched SDK phase records on all three runs. FSR and DLSS cycled through 32 phases at 1024×896 and DLAA through eight at 512×448. FSR and DLAA jitter differed on 24 of 37 shared frames as expected from those cycles. These Play logs establish presentation metadata, not pixel equivalence or validation of newer stability binaries.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.
