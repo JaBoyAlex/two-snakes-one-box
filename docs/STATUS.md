@@ -38,6 +38,18 @@ The first pair failed the terminal worker assertion. Both workers finished their
 
 The final packed run checked 48,647 sampled groups against scalar bounds without a mismatch. The cutscene window averaged 129.379 submissions/s at 99.962% speed with a 66.661 ms maximum submission gap. After the return, 2,477 extra renders accompanied 1,439 originals. The maximum submission gap was 24.328 ms. The two pairs disagree on throughput. Keep the scan experimental pending repeated comparisons with matching capture activity, original image checks and visible display measurements. These changes are outside v0.1.0.
 
+### Recording recovery under guest slowdown
+
+In the private high-refresh preview, an active recording can now recover between 93% and 98% game speed after the first 266.666 ms of guest time. The same window ends at 400 ms of host time. Speeds below 93% at the decision point still retire recording immediately. Extra draws stay suspended until the independent game-speed guard permits them. Original rendering deadlines and the 486 MHz clock are unchanged.
+
+Five hidden Vulkan replays on the i5-11400 matched 927 cutscene ticks and 1,439 gameplay ticks after the return. Two control runs using all 12 logical processors reached 124.27 and 125.30 submissions/s during gameplay at 97.46% and 99.34% speed. A control with four logical processors reached 125.82 at 97.50%. More available processors alone did not resolve the stalls.
+
+With the revised probe on all processors, the two runs reached 152.01 and 144.26 submissions/s at 99.59% and 99.19% speed. The first marginal decision happened outside the measured gameplay window. In that case speed recovered from 95.10% to 98.49% after another 108.92 ms and the stream survived. In the other run speed fell from 93.91% to 92.77% after 93.42 ms and recording stopped. These observations verify both decisions but do not attribute the throughput difference to the change.
+
+Both revised runs submitted every original in order, withheld extras on all 418 held originals, matched 6,071 input polls each and exited with zero ordinary interpreter fallback. Windows loopback reported no discontinuities, invalid timestamps or gaps over 2 ms. Seven native fixtures passed. Visible delivery remains unverified.
+
+The largest cutscene source gap in each replay spanned exactly three NTSC fields (24,324,300 guest ticks or 50.05 ms). The preview logged holds at this cadence, which exceeds the ordinary 50 ms pose cutoff. Check camera continuity and repeated-field evidence before extending coverage. The host also took up to 106.39 ms for these intervals, so the cutoff explains only part of the problem.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
