@@ -148,6 +148,40 @@ class TemporalCaptureTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "movie visit 2"):
                 compare_live(logs, native_stage="movie")
 
+    def test_jitter_queries_follow_output_scale_phase_and_centered_resets(self):
+        logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
+        for path, scale, count in zip(logs, (2, 1), (32, 8)):
+            size = f"{scale}x{scale}"
+            with path.open("a") as trace:
+                trace.write(f"""
+[transition audit] source=8 tick=120 stage=room event=0 camera=1 size=1x1
+[fsr audit] jitter phase=1/{count} pixels=(-0.25,0.166667)
+[DLSS probe] dispatch=1 reset=0 output={size} near=1 jitter=(-0.25,0.166667)
+[GPU HUD] frame=1 mirrored indexed draws=2 size={size}
+[temporal guard] source=8 stage=room capture=1 admitted=1
+[GPU XFB] presenter selected frame=1 id=45 source=composed size={size}
+""")
+        with redirect_stdout(StringIO()) as report:
+            compare_live(logs, check_jitter=True)
+            self.assertEqual(report.getvalue().count("centered_resets=1"), 2)
+            with patch.object(sys, "argv", ["check", "--live", "--check-jitter", str(logs[0])]):
+                main()
+            with patch.object(sys, "argv", ["check", "--live", "--check-jitter", "--min-shared-cuts",
+                                            "1", str(logs[0])]), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit):
+                    main()
+            original = logs[1].read_text()
+            for old, new, error in (
+                    ("phase=1/8", "phase=1/32", "wrong jitter phase"),
+                    ("phase=1/8", "phase=0/8", "wrong jitter phase"),
+                    ("jitter phase=", "missing phase=", "missing jitter query"),
+                    ("jitter=(-0.25", "jitter=(0.25", "jitter offset mismatch"),
+                    ("0.166667", "0.25", "jitter offset mismatch")):
+                with self.subTest(old=old, new=new):
+                    logs[1].write_text(original.replace(old, new))
+                    with self.assertRaisesRegex(ValueError, error):
+                        compare_live(logs, check_jitter=True)
+
     def test_live_cuts_must_reset_and_match_at_the_same_tick(self):
         logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
         for path in logs:

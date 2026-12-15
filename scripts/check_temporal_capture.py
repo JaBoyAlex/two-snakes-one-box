@@ -153,7 +153,54 @@ def check_scene_means(folder, index, scene, output_pixels, limit):
     print(report)
 
 
-def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None):
+def centered_halton(index, base):
+    offset = -0.5
+    weight = 1.0
+    while index:
+        index, digit = divmod(index, base)
+        weight /= base
+        offset += digit * weight
+    return offset
+
+
+def check_jitter_sequence(path, text, frames, selected):
+    """Check SDK queries against the following dispatch at that mode's render scale."""
+    pending = None
+    checked = centered = 0
+    periods = set()
+    events = re.finditer(
+        r"\[fsr audit\] jitter phase=(\d+)/(\d+) pixels=\(([^)]+)\)"
+        r"|\[(?:fsr audit|DLSS probe)\] dispatch=(\d+) reset=", text)
+    for event in events:
+        if event[4] is None:
+            pending = int(event[1]), int(event[2]), tuple(map(float, event[3].split(",")))
+            continue
+        index = int(event[4])
+        if index != checked + centered or index >= len(frames):
+            raise ValueError(f"{path}: unexpected jitter dispatch order at frame {index}")
+        frame = frames[index]
+        if pending is None and frame.reset and frame.jitter == (0, 0):
+            centered += 1
+            continue
+        if pending is None:
+            raise ValueError(f"{path}: missing jitter query for frame {index}")
+        phase, count, pixels = pending
+        pending = None
+        scale, remainder = divmod(int(selected[index][1]), frame.extent[0])
+        if remainder or scale not in (1, 2) or count != 8 * scale * scale or phase != index % count:
+            raise ValueError(f"{path}: wrong jitter phase {phase}/{count} at frame {index}")
+        # The SDK and dispatch both log six significant digits.
+        expected = (centered_halton(phase + 1, 2), centered_halton(phase + 1, 3))
+        if pixels != frame.jitter or any(abs(a - b) > 1e-6 for a, b in zip(expected, pixels)):
+            raise ValueError(f"{path}: jitter offset mismatch at frame {index}")
+        periods.add(count)
+        checked += 1
+    if not checked or checked + centered != len(frames):
+        raise ValueError(f"{path}: incomplete jitter evidence")
+    print(f"{path.name}  jitter_queries={checked} centered_resets={centered} periods={sorted(periods)}")
+
+
+def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, check_jitter=False):
     path = folder if live else folder / "runtime.log"
     text = path.read_text(encoding="utf-8", errors="replace")
     presents = {}
@@ -217,6 +264,8 @@ def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None):
             inputs = {suffix: sha256(surface(folder, index, suffix, width * height)).digest()
                       for suffix in ("before.rgba", "before.depth", "before.motion16", "source-native-xfb.rgba")}
         frames.append(Frame(stage, tick, xfb, (width, height), int(reset), jitter, int(draws), inputs, source in cuts))
+    if check_jitter:
+        check_jitter_sequence(path, text, frames, selected)
     if native_stage:
         check_native_stage(path, native_stage, scene, guard, cuts, presents, matched)
     require_continuous_playback(path, presents, matched)
@@ -225,14 +274,16 @@ def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None):
     return frames
 
 
-def compare_live(paths, min_shared_cuts=0, native_stage=None):
+def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False):
     """Check presentation metadata only. Live previews do not export input surfaces."""
     runs = []
     for path in paths:
-        frames = read_capture(path, live=True, native_stage=native_stage)
+        frames = read_capture(path, live=True, native_stage=native_stage, check_jitter=check_jitter)
         runs.append({frame.tick: frame for frame in frames})
         print(f"{path.name}  composites={len(frames)} resets={sum(f.reset for f in frames)} "
               f"composed_cuts={sum(f.cut for f in frames)}")
+    if len(runs) == 1:
+        return
     common = sorted(set.intersection(*(set(run) for run in runs)))
     if not common:
         raise ValueError("No shared guest ticks with presented composites")
@@ -249,10 +300,10 @@ def compare_live(paths, min_shared_cuts=0, native_stage=None):
           f"(shared_cuts={shared_cuts})")
 
 
-def compare(folders, max_mean_shift=None):
-    baseline = read_capture(folders[0], max_mean_shift=max_mean_shift)
+def compare(folders, max_mean_shift=None, check_jitter=False):
+    baseline = read_capture(folders[0], max_mean_shift=max_mean_shift, check_jitter=check_jitter)
     for folder in folders[1:]:
-        frames = read_capture(folder, max_mean_shift=max_mean_shift)
+        frames = read_capture(folder, max_mean_shift=max_mean_shift, check_jitter=check_jitter)
         if len(frames) != len(baseline):
             raise ValueError(f"{folder}: expected {len(baseline)} frames, found {len(frames)}")
         for index, (a, b) in enumerate(zip(baseline, frames)):
@@ -277,20 +328,22 @@ def main():
     parser.add_argument("--native-stage", help="require a presented stage without temporal admission in each live log")
     parser.add_argument("--max-mean-shift", type=float,
                         help="limit the absolute change in each scene channel mean before HUD (8-bit levels)")
+    parser.add_argument("--check-jitter", action="store_true",
+                        help="match SDK jitter phases and offsets to temporal dispatches at 1x or 2x")
     args = parser.parse_args()
-    if not args.trial and (args.live or args.max_mean_shift is None):
-        parser.error("provide a trial capture for comparison or use --max-mean-shift on one export")
+    if not args.trial and not args.check_jitter and (args.live or args.max_mean_shift is None):
+        parser.error("provide a trial capture or check one run with --check-jitter or --max-mean-shift")
     if args.live and args.max_mean_shift is not None:
         parser.error("--max-mean-shift requires exported surfaces")
     if args.native_stage is not None and (not args.live or not args.native_stage.strip()):
         parser.error("--native-stage requires --live and a stage name")
-    if args.min_shared_cuts is not None and (not args.live or args.min_shared_cuts < 1):
-        parser.error("--min-shared-cuts requires --live and a positive count")
+    if args.min_shared_cuts is not None and (not args.live or not args.trial or args.min_shared_cuts < 1):
+        parser.error("--min-shared-cuts requires --live, a trial and a positive count")
     try:
         if args.live:
-            compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage)
+            compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage, args.check_jitter)
             return
-        frames = compare([args.reference, *args.trial], args.max_mean_shift)
+        frames = compare([args.reference, *args.trial], args.max_mean_shift, args.check_jitter)
         if args.motion:
             motion_report(args.reference, frames)
     except (OSError, ValueError) as error:

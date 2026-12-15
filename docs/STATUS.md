@@ -2437,6 +2437,12 @@ On the pre-release private Vulkan build, the saved DLSS Super Resolution and DLA
 
 FSR and DLAA matched all 37 shared successful composites from guest ticks 37,028,230,562 through 37,320,073,890 by stage, XFB, scene extent, HUD draws and resets. The DLSS run started 58 ticks later with no exact overlap. Dispatch offsets matched SDK phase records on all three runs. FSR and DLSS cycled through 32 phases at 1024×896 and DLAA through eight at 512×448. FSR and DLAA jitter differed on 24 of 37 shared frames as expected from those cycles. These Play logs establish presentation metadata, not pixel equivalence or validation of newer stability binaries.
 
+### Jitter verification across camera transitions
+
+The Dock-to-Heliport Windows Play traces passed `--live --check-jitter --native-stage demo02a`. FSR and DLSS each supplied 447 verified offsets across 450 composites at 32 phases. DLAA supplied 450 across 453 composites at eight phases. The other three composites per run were centered resets. All 1,344 queried offsets agreed with the expected centered Halton sample and the provider dispatch. This checks the submitted values. It cannot establish that every projected object consumed the correct offset. All nine matched Liquid diagnostic frames and the 38 FSR, 38 DLSS and 37 DLAA Liquid Play composites also passed the per-run jitter check.
+
+After integration with `cbe378c`, Windows staging through `scripts/package_windows.py --stage-only` verified all 10,388 standard and 10,394 preview file hashes, both launcher manifests and the expected per-package mode visibility. The package checks reused earlier private native binaries. They do not qualify a rebuild of the new stability code or change the official release.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.
