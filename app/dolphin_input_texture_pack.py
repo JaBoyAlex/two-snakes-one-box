@@ -8,34 +8,71 @@ import tempfile
 from zipfile import BadZipFile
 
 from dolphin_texture_pack import (
-    GAME_ID, MANIFEST_LIMIT, REGION_FREE_ID, TexturePackError, loose_texture_location,
+    GAME_DIRECTORY_NAME, GAME_ID, MANIFEST_LIMIT, REGION_FREE_ID, TexturePackError, loose_texture_location,
     open_pack, pack_name, registered_roots, validate_member,
 )
 
 
-def is_pack_metadata(archive, entry, filename):
-    if filename.casefold() not in {'manifest.json', 'metadata.json'} or entry.file_size > MANIFEST_LIMIT:
-        return False
+def read_small_json(archive, entry):
+    if entry.file_size > MANIFEST_LIMIT:
+        return None
     with archive.open(entry) as stream:
         try:
-            spec = json.loads(stream.read().decode('utf-8-sig'))
+            return json.loads(stream.read().decode('utf-8-sig'))
         except (UnicodeError, ValueError):
-            return False
+            return None
+
+
+def is_pack_metadata(archive, entry, filename):
+    if filename.casefold() not in {'manifest.json', 'metadata.json'}:
+        return False
+    spec = read_small_json(archive, entry)
     configuration_fields = {'output_textures', 'default_host_controls', 'generated_folder_name',
                             'preserve_aspect_ratio', 'default_device', 'specification'}
     return isinstance(spec, dict) and configuration_fields.isdisjoint(spec)
 
 
+def loose_pack_members(archive, entries):
+    # Infer a layout only outside explicit Dolphin game folders and exports.
+    dolphin_folders = {'dynamicinputtextures', 'textures', 'graphicmods', 'controllerprompts'}
+    if any(GAME_DIRECTORY_NAME.fullmatch(part.upper()) for _, parts, _ in entries for part in parts[:-1]):
+        return []
+    roots = set()
+    for entry, parts, extension in entries:
+        if extension == '.json' and not any(part.casefold() in dolphin_folders for part in parts[:-1]):
+            spec = read_small_json(archive, entry)
+            if isinstance(spec, dict) and 'output_textures' in spec:
+                roots.add(parts[:-1])
+    if not roots:
+        return []
+    if len(roots) != 1:
+        raise TexturePackError('The selected files contain multiple loose Dynamic Input Textures packs. '
+                               'Import each pack separately.')
+    root, = roots
+    members = []
+    for entry, parts, extension in entries:
+        relative = parts[len(root):]
+        if parts[:len(root)] != root or not relative:
+            continue
+        if extension == '.json' and (len(relative) != 1 or is_pack_metadata(archive, entry, relative[0])):
+            continue
+        members.append((entry, parts, relative))
+    return members
+
+
 def pack_members(archive):
     registrations = registered_roots(archive, allow_direct_markers=True)
-    exports = {}
+    entries = []
     for entry in archive.infolist():
         if entry.is_dir():
             continue
-        parts = entry.orig_filename.split('/')
+        parts = tuple(entry.orig_filename.split('/'))
         extension = Path(parts[-1]).suffix.lower()
-        if extension not in {'.json', '.png'}:
-            continue
+        if extension in {'.json', '.png'}:
+            entries.append((entry, parts, extension))
+
+    exports = {}
+    for entry, parts, extension in entries:
         location = loose_texture_location(parts, registrations)
         if not location:
             continue
@@ -57,8 +94,10 @@ def pack_members(archive):
     configured = {(root, region) for (root, region), members in groups.items()
                   if any(relative[-1].lower().endswith('.json') for _, _, relative in members)}
     if not configured:
-        raise TexturePackError('Choose a folder or ZIP with Dynamic Input Textures JSON and PNG files in '
-                               'a GGSEA4, GGS or Dolphin gameids-registered folder.')
+        if not registrations and (loose := loose_pack_members(archive, entries)):
+            return [loose]
+        raise TexturePackError('Choose a folder or ZIP with Dynamic Input Textures JSON and PNG files together, '
+                               'in a GGSEA4 or GGS folder, or in a folder registered by a gameids marker.')
     if explicit:
         # A Dolphin export can include independent registered packs and a per-region folder.
         selected = [(root, region) for root, region in groups if (root, region) in configured

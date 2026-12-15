@@ -985,9 +985,63 @@ class DolphinInputTexturePackTests(unittest.TestCase):
         }
 
     def write_source(self, archive, prefix, config):
-        archive.writestr(f'{prefix}/controls.json', json.dumps(config))
-        archive.writestr(f'{prefix}/template.png', self.PNG)
-        archive.writestr(f'{prefix}/buttons/X.png', self.PNG)
+        if prefix:
+            prefix += '/'
+        archive.writestr(f'{prefix}controls.json', json.dumps(config))
+        archive.writestr(f'{prefix}template.png', self.PNG)
+        archive.writestr(f'{prefix}buttons/X.png', self.PNG)
+
+    def test_imports_unregistered_pack_at_the_root_or_inside_one_enclosing_folder(self):
+        for prefix in ('', 'Download/Controller artwork'):
+            with self.subTest(prefix=prefix), TemporaryDirectory() as folder:
+                root = Path(folder)
+                source = root / 'Controls.zip'
+                with ZipFile(source, 'w') as archive:
+                    if prefix:
+                        config = self.configuration()
+                        config['output_textures'][self.OUTPUT]['image'] = 'Textures/template.png'
+                        archive.writestr(f'{prefix}/controls.json', json.dumps(config))
+                        archive.writestr(f'{prefix}/Textures/template.png', self.PNG)
+                        archive.writestr(f'{prefix}/buttons/X.png', self.PNG)
+                    else:
+                        config = self.configuration()
+                        self.write_source(archive, prefix, config)
+                    metadata = f'{prefix}/manifest.json' if prefix else 'manifest.json'
+                    archive.writestr(metadata, '{"name": "Controls", "version": "1"}')
+                extracted = root / 'Controls'
+                with ZipFile(source) as archive:
+                    archive.extractall(extracted)
+
+                for index, pack in enumerate((source, extracted)):
+                    with self.subTest(pack=pack):
+                        _, destination = dolphin_input_texture_pack.install(pack, root / f'user{index}')
+                        self.assertFalse((destination / 'manifest.json').exists())
+                        spec = json.loads((destination / 'controls.json').read_bytes())
+                        self.assertEqual(spec['output_textures'], config['output_textures'])
+                        template = config['output_textures'][self.OUTPUT]['image']
+                        self.assertEqual((destination / template).read_bytes(), self.PNG)
+                        self.assertEqual((destination / 'buttons/X.png').read_bytes(), self.PNG)
+                        self.assertTrue((destination / 'gameids/GGSEA4.txt').is_file())
+
+    def test_loose_fallback_rejects_ambiguous_or_explicit_foreign_packs(self):
+        for mode, message in (('ambiguous', 'multiple loose'), ('foreign folder', 'with Dynamic Input Textures JSON'),
+                              ('foreign marker', 'with Dynamic Input Textures JSON')):
+            with self.subTest(mode=mode), TemporaryDirectory() as folder:
+                root = Path(folder)
+                source = root / 'Controls.zip'
+                with ZipFile(source, 'w') as archive:
+                    if mode == 'ambiguous':
+                        self.write_source(archive, 'First', self.configuration())
+                        self.write_source(archive, 'Second', self.configuration())
+                    elif mode == 'foreign folder':
+                        self.write_source(archive, 'GGSPA4', self.configuration())
+                    else:
+                        archive.writestr('gameids/GGSPA4.txt', '')
+                        self.write_source(archive, '', self.configuration())
+                user = root / 'user'
+                with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, message):
+                    dolphin_input_texture_pack.install(source, user)
+                self.assertFalse((user / 'Load').exists())
 
     def test_imports_an_extracted_game_input_texture_folder(self):
         with TemporaryDirectory() as folder:
