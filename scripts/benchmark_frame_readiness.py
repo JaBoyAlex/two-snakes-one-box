@@ -52,6 +52,17 @@ def read_frames(path, *, timing_only=False):
     return frames
 
 
+def hold_reason(previous_tick, tick, camera_cuts, hold_gap_ticks):
+    if previous_tick == tick:
+        return 'stationary_guest_intervals'
+    cut_index = bisect_right(camera_cuts, previous_tick)
+    if cut_index < len(camera_cuts) and camera_cuts[cut_index] <= tick:
+        return 'camera_cut_intervals'
+    if hold_gap_ticks is not None and tick - previous_tick > hold_gap_ticks:
+        return 'long_original_intervals'
+    return None
+
+
 def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
              allow_missing_poses=False, hold_gap_ticks=None, camera_cut_ticks=(),
              restore_sequences=()):
@@ -83,9 +94,7 @@ def schedule(frames, first_sequence, refresh_hz, guest_tick_hz, *, pose_count=2,
                 elif interval < 0:
                     raise ValueError(f'native guest timestamps must not go backward at frame {sequence}')
 
-                cut_index = bisect_right(camera_cuts, previous.guest_tick)
-                crosses_cut = cut_index < len(camera_cuts) and camera_cuts[cut_index] <= native.guest_tick
-                if restored or stationary or crosses_cut or (hold_gap_ticks is not None and interval > hold_gap_ticks):
+                if restored or hold_reason(previous.guest_tick, native.guest_tick, camera_cuts, hold_gap_ticks):
                     held_endpoints.add(len(cadence))
                 else:
                     for lane in range(1, subdivisions):
@@ -231,9 +240,11 @@ def compare_delivery(selected, refresh_hz, buffers_ms, margin_ms):
     return reports
 
 
-def audit_intermediate_images(frames, first_sequence, *, pose_count=2, restore_sequences=()):
+def audit_intermediate_images(frames, first_sequence, *, pose_count=2, restore_sequences=(),
+                              camera_cut_ticks=(), hold_gap_ticks=None):
     last_sequence = max(sequence for lane, sequence in frames if lane == 0)
     restores = set(restore_sequences)
+    camera_cuts = sorted(camera_cut_ticks)
     report = {
         'native_intervals': 0,
         'intervals_with_new_pose_images': 0,
@@ -247,14 +258,17 @@ def audit_intermediate_images(frames, first_sequence, *, pose_count=2, restore_s
         report['native_intervals'] += 1
         previous = frames[0, sequence - 1]
         current = frames[0, sequence]
-        if current.guest_tick == previous.guest_tick:
-            report['stationary_guest_intervals'] = report.get('stationary_guest_intervals', 0) + 1
+        observed_poses = [frames[lane, sequence].image_key for lane in range(1, pose_count + 1)
+                          if (lane, sequence) in frames]
+        held = hold_reason(previous.guest_tick, current.guest_tick, camera_cuts, hold_gap_ticks)
+        if held:
+            report[held] = report.get(held, 0) + 1
+            if observed_poses:
+                report['pose_records_during_holds'] = report.get('pose_records_during_holds', 0) + len(observed_poses)
             continue
         previous_image = previous.image_key
         next_image = current.image_key
         native_images = {previous_image, next_image}
-        observed_poses = [frames[lane, sequence].image_key for lane in range(1, pose_count + 1)
-                          if (lane, sequence) in frames]
         pose_images = set(observed_poses)
         if pair_audit is not None and len(observed_poses) == 2:
             pair_audit['observed_pairs'] += 1
@@ -396,16 +410,19 @@ def main():
                                                  restore_sequences=restore_sequences)
     if args.allow_missing_poses:
         last_sequence = max(sequence for lane, sequence in frames if lane == 0)
+        cuts = sorted(camera_cut_ticks)
         result.setdefault('unavailable_pose_refreshes', 0)
         result['missing_pose_frames'] = sum(
             (lane, sequence) not in frames for sequence in range(args.first_sequence + 1, last_sequence + 1)
-            if sequence not in restore_sequences
+            if sequence not in restore_sequences and not hold_reason(
+                frames[0, sequence - 1].guest_tick, frames[0, sequence].guest_tick, cuts, hold_gap_ticks)
             for lane in range(1, args.pose_count + 1))
     if args.compare_delivery:
         result['delivery'] = compare_delivery(selected, args.refresh_hz, buffers, args.margin_ms)
     if not args.timing_only:
         result['intermediate_image_audit'] = audit_intermediate_images(
-            frames, args.first_sequence, pose_count=args.pose_count, restore_sequences=restore_sequences)
+            frames, args.first_sequence, pose_count=args.pose_count, restore_sequences=restore_sequences,
+            camera_cut_ticks=camera_cut_ticks, hold_gap_ticks=hold_gap_ticks)
     print(json.dumps(result, indent=2), flush=True)
     if minimum_coverage is not None:
         audit = result['intermediate_image_audit']

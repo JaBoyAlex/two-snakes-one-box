@@ -300,6 +300,35 @@ class FrameReadinessTests(unittest.TestCase):
             self.assertEqual(invalid_refresh.returncode, 2)
             self.assertIn('expected a positive refresh rate', invalid_refresh.stderr)
 
+    def test_pose_coverage_does_not_credit_frames_across_explicit_holds(self):
+        script = Path(__file__).resolve().parents[1] / 'scripts/benchmark_frame_readiness.py'
+        with TemporaryDirectory() as temporary:
+            capture = Path(temporary) / 'holds.csv'
+            cuts = Path(temporary) / 'cuts.txt'
+            cuts.write_text('8\n', encoding='ascii')
+            rows = []
+            for sequence, tick in enumerate((0, 4, 8, 24, 28)):
+                for lane in ((0, 1) if sequence in (1, 2, 4) else (0,)):
+                    rows.extend((f'image,{lane},{sequence},2,1,4,{lane}-{sequence}\n',
+                                 f'ready,{lane},{sequence},{tick},{tick * 1000},{tick * 1000}\n'))
+            capture.write_text(''.join(rows), encoding='ascii')
+
+            result = subprocess.run(
+                [sys.executable, str(script), str(capture), '--pose-count', '1', '--guest-tick-hz', '1000',
+                 '--refresh-hz', '500', '--camera-cut-ticks', str(cuts), '--hold-original-gap-ms', '8',
+                 '--allow-missing-poses', '--min-distinct-pose-coverage', '75'],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('Distinct pose coverage was 50.00%', result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report['missing_pose_frames'], 0)
+            self.assertEqual(report['unavailable_pose_refreshes'], 0)
+            audit = report['intermediate_image_audit']
+            self.assertEqual(audit['camera_cut_intervals'], 1)
+            self.assertEqual(audit['long_original_intervals'], 1)
+            self.assertEqual(audit['pose_records_during_holds'], 1)
+            self.assertEqual(audit['intervals_with_new_pose_images'], 2)
+
     def test_timing_only_counts_misses_without_image_change_metrics(self):
         with TemporaryDirectory() as temporary:
             capture = Path(temporary) / 'timing.csv'

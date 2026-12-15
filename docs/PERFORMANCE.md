@@ -3938,7 +3938,7 @@ For a paced capture that deliberately omits poses, add `--allow-missing-poses`. 
 
 Pass `--first-sequence` and `--last-sequence` together to measure one inclusive range of original frames in a capture. Use the same range for timing and distinct pose coverage so slower scene transitions cannot be averaged together with later gameplay.
 
-Use `--hold-original-gap-ms 50` to model a hold across original-frame intervals longer than 50 ms in guest time. The preceding image stays on screen until the next original's guest timestamp. The model skips intermediate images in those intervals and keeps their capture records in the image audit.
+Use `--hold-original-gap-ms 50` to model a hold across original-frame intervals longer than 50 ms in guest time. The previous image stays on screen until the next original's guest timestamp. The image audit reports captured poses in held intervals separately, and only poses eligible for presentation count toward distinct-pose coverage. Missing-pose counts apply to eligible intervals. The coverage percentage uses all non-restore source intervals.
 
 A 119.88 Hz offscreen Vulkan Dock replay on two CPU cores submitted all 960 original images and 717 midpoint images. Over the analysis window starting at original frame 60, the trace omitted 216 of 899 midpoint images. The benchmark counted 216 unavailable refreshes and 74.64% distinct pose coverage. The replay matched all 960 player-state samples and 34.85 aligned seconds of DSP audio. It recorded availability when the paced consumer first observed each submitted frame. The model's deadline results describe those observations.
 
