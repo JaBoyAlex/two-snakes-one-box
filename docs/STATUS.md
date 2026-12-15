@@ -2443,6 +2443,21 @@ The Dock-to-Heliport Windows Play traces passed `--live --check-jitter --native-
 
 After integration with `cbe378c`, Windows staging through `scripts/package_windows.py --stage-only` verified all 10,388 standard and 10,394 preview file hashes, both launcher manifests and the expected per-package mode visibility. The package checks reused earlier private native binaries. They do not qualify a rebuild of the new stability code or change the official release.
 
+### Local motion during Disc 2 steering
+
+The three synchronized Liquid exports passed the jitter, one-level mean RGB shift and motion checks together. On frames 1 and 2 the checker compared each current sample with the preceding 512×448 scene using the jitter delta. Boxes are in input pixels as X, Y, width and height. Both stationary and projected columns give mean absolute RGB error in 8-bit levels for the same eligible samples.
+
+| Region | Frame | Box | Samples | Stationary | Projected | Reversed |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Left torso | 1 | 164,195,10,38 | 380 | 5.7230 | 2.1400 | 8.8593 |
+| Left torso | 2 | 164,195,10,38 | 380 | 4.5703 | 1.1518 | 8.3570 |
+| Right torso | 1 | 238,200,10,35 | 334 | 15.2630 | 3.3726 | 22.4704 |
+| Right torso | 2 | 235,200,10,35 | 349 | 15.3137 | 3.9214 | 23.5155 |
+| Nearby floor | 1 | 188,265,30,40 | 1,200 | 0.3314 | 0.2674 | 0.4345 |
+| Nearby floor | 2 | 188,265,30,40 | 1,200 | 0.3494 | 0.2735 | 0.4610 |
+
+Wider boxes around the fighters (157,163,30,163 and 224,183,41,107) also improved on both frames. HUD composition changed zero RGB pixels in those scaled boxes on every output, while changing 30,013 pixels per frame elsewhere for FSR and DLSS and 7,554 for DLAA. The hand-selected boxes can include background. These two frame pairs measure local input alignment during camera motion and do not establish long-term ghosting quality.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.

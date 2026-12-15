@@ -40,12 +40,26 @@ def projection_error(previous, current, width, offset, x, y):
     return total
 
 
-def measure_motion(previous, current, motion, extent, jitter_delta):
+def motion_samples(motion, extent, region):
+    if region is None:
+        yield from enumerate(iter_unpack("<4e", motion))
+        return
+    width, height = extent
+    x, y, w, h = region
+    if min(x, y) < 0 or min(w, h) < 1 or x + w > width or y + h > height:
+        raise ValueError(f"Invalid motion region {region} for {extent}")
+    # Restrict current samples only. Their previous positions can lie outside the box.
+    for row in range(y, y + h):
+        start = row * width + x
+        yield from enumerate(iter_unpack("<4e", motion[start * 8:(start + w) * 8]), start)
+
+
+def measure_motion(previous, current, motion, extent, jitter_delta, region=None):
     """Compare vectors with zero and reversed motion on an identical in-bounds mask."""
     width, height = extent
     valid = moving = 0
     errors = [0.0, 0.0, 0.0]
-    for pixel, (vx, vy, flag, _) in enumerate(iter_unpack("<4e", motion)):
+    for pixel, (vx, vy, flag, _) in motion_samples(motion, extent, region):
         if not (isfinite(vx) and isfinite(vy) and flag in (0, 1)):
             raise ValueError(f"Invalid motion sample at pixel {pixel}")
         if not flag:
@@ -69,7 +83,10 @@ def measure_motion(previous, current, motion, extent, jitter_delta):
     return valid, moving, means
 
 
-def motion_report(folder, frames):
+def motion_report(folder, frames, regions=()):
+    for index, *_ in regions:
+        if not 0 <= index < len(frames) or frames[index].reset:
+            raise ValueError(f"Motion region needs a non-reset frame, got {index}")
     # The inputs have already matched across runs, so sample the reference only.
     previous = None
     for index, frame in enumerate(frames):
@@ -91,6 +108,17 @@ def motion_report(folder, frames):
         if means:
             detail = f"RGB error stationary {means[0]:.4f}, projected {means[1]:.4f}, reversed {means[2]:.4f}"
         print(f"Tick {frame.tick} reset={frame.reset} valid={valid} moving={moving}  {detail}")
+        for target, *box in regions:
+            if target != index:
+                continue
+            count, eligible, errors = measure_motion(previous, current, motion, frame.extent, delta, box)
+            if not eligible:
+                raise ValueError(f"No eligible moving samples at frame {index} in {box}")
+            stationary, projected, reversed_error = errors
+            print(f"Frame {index} region={box} valid={count} moving={eligible} "
+                  f"RGB error stationary {stationary:.4f}, projected {projected:.4f}, reversed {reversed_error:.4f}")
+            if projected >= min(stationary, reversed_error):
+                raise ValueError(f"Motion did not improve alignment at frame {index} in {box}")
         previous = current
 
 
@@ -324,6 +352,9 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true", help="compare presentation metadata from Windows Play log files")
     mode.add_argument("--motion", action="store_true", help="check depth and measure matched motion reprojection")
+    parser.add_argument("--motion-region", nargs=5, type=int, action="append", default=[],
+                        metavar=("FRAME", "X", "Y", "WIDTH", "HEIGHT"),
+                        help="require better projected alignment in a moving input region (repeatable with --motion)")
     parser.add_argument("--min-shared-cuts", type=int, help="require this many shared composed cuts with --live")
     parser.add_argument("--native-stage", help="require a presented stage without temporal admission in each live log")
     parser.add_argument("--max-mean-shift", type=float,
@@ -331,8 +362,10 @@ def main():
     parser.add_argument("--check-jitter", action="store_true",
                         help="match SDK jitter phases and offsets to temporal dispatches at 1x or 2x")
     args = parser.parse_args()
-    if not args.trial and not args.check_jitter and (args.live or args.max_mean_shift is None):
-        parser.error("provide a trial capture or check one run with --check-jitter or --max-mean-shift")
+    if args.motion_region and not args.motion:
+        parser.error("--motion-region requires --motion")
+    if not args.trial and not args.motion and not args.check_jitter and (args.live or args.max_mean_shift is None):
+        parser.error("provide a trial capture or check one run with --motion, --check-jitter or --max-mean-shift")
     if args.live and args.max_mean_shift is not None:
         parser.error("--max-mean-shift requires exported surfaces")
     if args.native_stage is not None and (not args.live or not args.native_stage.strip()):
@@ -345,7 +378,7 @@ def main():
             return
         frames = compare([args.reference, *args.trial], args.max_mean_shift, args.check_jitter)
         if args.motion:
-            motion_report(args.reference, frames)
+            motion_report(args.reference, frames, args.motion_region)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     if not args.trial:

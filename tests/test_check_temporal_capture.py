@@ -1,4 +1,5 @@
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from struct import pack
@@ -112,6 +113,32 @@ class TemporalCaptureTests(unittest.TestCase):
             vectors[8 * pixel:8 * (pixel + 1)] = pack("<4e", 1, 0, 1, 0)
         self.assertEqual(measure_motion(prior, current, vectors, (7, 3), (0.5, 0)),
                          (2, 1, (10.0, 0.0, 20.0)))
+
+    def test_moving_regions_retain_full_scene_coordinates_and_reject_bad_alignment(self):
+        frame, = compare([self.ref, self.trial])
+        first = replace(frame, extent=(7, 3), jitter=(0.5, 0))
+        second = replace(frame, extent=(7, 3), reset=0, tick=120)
+        prior = bytes([c for _ in range(3) for x in range(7) for c in (10 * x,) * 4])
+        for index, color in enumerate((prior, bytes([45] * len(prior)))):
+            (self.ref / f"{index}-before.rgba").write_bytes(color)
+            (self.ref / f"{index}-before.depth").write_bytes(bytes(7 * 3 * 4))
+            (self.ref / f"{index}-before.motion16").write_bytes(bytes(7 * 3 * 8))
+        vectors = self.ref / "1-before.motion16"
+        box = (1, 3, 1, 1, 1)
+        with redirect_stdout(StringIO()) as report:
+            for vx, error in ((1, None), (-1, "did not improve"), (0, "No eligible")):
+                vectors.write_bytes(bytes(80) + pack("<4e", vx, 0, 1, 0) + bytes(80))
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        motion_report(self.ref, [first, second], [box])
+                else:
+                    motion_report(self.ref, [first, second], [box])
+                    self.assertIn("region=[3, 1, 1, 1] valid=1 moving=1", report.getvalue())
+                    self.assertIn("projected 0.0000", report.getvalue())
+            for region in ((0, 1, 1, 1, 1), (2, 1, 1, 1, 1), (1, -1, 0, 1, 1),
+                           (1, 1, 1, 0, 1), (1, 6, 2, 2, 1), (1, 6, 2, 1, 2)):
+                with self.subTest(region=region), self.assertRaisesRegex(ValueError, "[Mm]otion region"):
+                    motion_report(self.ref, [first, second], [region])
 
     def test_identical_invalid_inputs_are_not_valid_motion_evidence(self):
         for suffix, data, error in (
