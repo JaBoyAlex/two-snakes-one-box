@@ -1579,6 +1579,12 @@ The custom Start profiles displayed RB + A on Xbox and R1 + Cross on DualSense. 
 
 The default Xbox and DualSense footer assets and the Xbox A/B-remap asset matched the previous Windows build byte for byte. A compound right-click-or-X binding retained the original footer with 97.41% mask overlap against the earlier keyboard control. All ten Play runs reached 112–139 presents at the original clock and exited normally with zero ordinary interpreter fallback steps. The source suite, RecompLauncher manifest and 11,578-file private Windows package inventory passed.
 
+#### Mouse side buttons in the Codec
+
+In the standard Windows package, F3 changed the imported Enter + J shortcut to mouse buttons 4 and 5 for Start and A. The Heliport Codec footer changed 505 mask pixels at 583 x 448 and matched the generated M4 + M5 artwork with 0.861 correlation. Cancelling a middle and left button edit left the saved controls file unchanged. The prompt mask matched after Cancel and after restarting Play. Both the standard and preview standalone Controls dialogs saved the pair, discarded the second edit and restored the imported profile. Neither dialog changed the source profile, game INI or port 2 bindings.
+
+The first attempt missed the final restore screenshot when the automation command file could not be opened. A repeat of the save and cancel sequence reached 138 presents and 15,114,037 native dispatches on software Vulkan at 486 MHz, with zero ordinary interpreter fallback steps, one code-verification mismatch and no Vulkan validation warnings or errors. The replay used the binding menus and scripted guest input. Physical mouse side-button events remain untested.
+
 ### Pause-map exit prompts
 
 The Disc 1 Heliport and Disc 2 Tower A texture dumps identified the same 224 × 12 indexed exit hint. Windows Play now draws the current Start and GameCube B bindings on that hint. Wider text strokes and a larger face symbol keep the prompt readable in the centered map at 1× internal resolution.
