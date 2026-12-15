@@ -74,6 +74,16 @@ The experimental scheduler now holds supplemental images in exact three-field ga
 
 A separate forced restart at 1,189 landed in single-field timing. The guard held no images there and all 13 later three-field retries succeeded. The two runs submitted 4,235 and 4,222 originals respectively in source order with no audio discontinuities or loopback gaps over 2 ms. These are separate runs with different timing. The guard is tested in the private compositor only. Verify longer post-restart image comparisons and physical display pacing before enabling this path for players.
 
+### Deferring optional recording restarts in slow cutscenes
+
+The earlier 85 ms gap began at the source. From original 1,212 to 1,213, 50.05 ms of guest time took 83.23 ms to produce. The display scheduled an 84.85 ms interval and started the second present 0.86 ms after target. Starting a fresh recording requires a graphics snapshot. The private producer now waits for a shorter interval before reopening a cutscene stream when the previous original took at least three NTSC fields of guest time. This leaves active streams and initial capture alone.
+
+In the hidden Windows Vulkan preview at 165.003 Hz, the first trial postponed five retry opportunities and restarted at 1,233. Across 1,212–1,228, the same guest ticks took 810.93 ms versus 994.89 ms in the earlier run. Neither delivered extra images there. In another run, game speed pressure already prevented retrying until 1,285, so the new check never intervened.
+
+With a controlled recording pause before 1,189, the producer resumed at 1,233 instead of 1,189. Across 1,188–1,228, game speed was 99.68% versus 86.32% in the earlier forced-pause run. The longest gap between present calls fell from 78.13 to 60.80 ms. The tradeoff was zero extra images versus 14. The next 12 intervals received 12 extras versus zero. All 53 original texture hashes matched. The earlier comparison predates the render-history guard, and host load varied. These observations do not isolate a throughput gain.
+
+All three trials preserved 4,233, 4,229 and 4,230 originals respectively in order with zero audio discontinuities and no loopback gaps over 2 ms. Gameplay after the cutscene ranged from 117.74 to 161.53 submissions/s at 97.33–99.90% speed. Investigate recording pressure during gameplay separately. This policy remains experimental and does not validate physical monitor delivery.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
