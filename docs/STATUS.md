@@ -3835,6 +3835,14 @@ GitHub lists `v0.1.0-rc.1` publicly as a prerelease with its Windows archive, so
 
 The RecompLauncher release feed now includes RC 1 and its Windows ZIP. Its beta 68 Updates tab offers explicit version selection after installation. The GitHub README describes how to select RC 1 there and links to the standalone archive. [RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box)
 
+### Windows package after the deterministic display-list fix
+
+The private x64 ZIP from 65889cc has SHA-256 `47e83e0540a1e65c457399f279ebe4e0d25194c97d34ef0702c644637520684c`. All 199 source tests, the manifest, 40 pinned checkouts, 173 patched files, 276 source files, 45 runtime notices, both archive hashes and 10,397 indexed Windows files passed verification. RecompLauncher's installer component upgraded an isolated dev.77 installation in 139.30 seconds and preserved all four player fixtures. The installed launcher accepted both loose artwork formats and rejected the four unrelated game inputs.
+
+Easy Setup extracted both discs and compiled the native module with bundled tools in 217.81 seconds. Repeat setup took 3.27 seconds. Play detected a deliberately damaged Disc 2 cache file in 0.52 seconds. Repair took 9.80 seconds and preserved the module, profile and save. After repair, Play produced 120 new Disc 1 framebuffers on Direct3D 11, 123 on Vulkan and 126 on Disc 2 with OpenGL. Each boot used the 486 MHz guest clock, recorded native dispatch and shut down normally with zero ordinary interpreter fallback.
+
+These are boot checks on the existing Windows account. Gameplay and timing checks on this exact package, clean-account RecompLauncher and Big Picture validation, physical controller reconnect and representative older hardware remain open. [Release gates](ROADMAP.md)
+
 ### Windows update with loose controller artwork
 
 The private Windows x64 archive for 62ee316 passed all 197 source tests, the manifest schema, the 275-file publication check, both archive checksums and 45 notice checks. Against 1500e1d, only the input artwork importer and four documentation files changed in the indexed Windows payload. RecompLauncher beta 68's installer component upgraded an isolated dev.77 installation in 116.58 seconds, verified 10,397 package files and preserved four player files.
