@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from struct import pack
 import sys
@@ -5,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_temporal_capture import compare, measure_motion, motion_report
+from check_temporal_capture import compare, compare_live, measure_motion, motion_report
 
 
 def capture(folder, scale, tick=100):
@@ -96,3 +98,32 @@ class TemporalCaptureTests(unittest.TestCase):
                 frames = compare([self.ref, self.trial])
                 with self.assertRaisesRegex(ValueError, error):
                     motion_report(self.ref, frames)
+
+    def test_live_cuts_must_reset_and_match_at_the_same_tick(self):
+        logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
+        for path in logs:
+            for image in path.parent.glob("0-*"):
+                image.unlink()
+            size = "2x2" if path == logs[0] else "1x1"
+            with path.open("a") as trace:
+                trace.write(f"""
+[transition audit] source=8 tick=120 stage=room event=0 camera=1 size=1x1
+[temporal guard] source=8 generation=1 stage=room reason=camera-cut
+[fsr audit] dispatch=1 reset=1 output={size} near=1 jitter=(0,0)
+[GPU HUD] frame=1 mirrored indexed draws=2 size={size}
+[temporal guard] source=8 stage=room capture=1 admitted=1
+[GPU XFB] presenter selected frame=1 id=45 source=composed size={size}
+""")
+        with redirect_stdout(StringIO()) as report:
+            compare_live(logs, min_shared_cuts=1)
+            self.assertIn("shared_cuts=1", report.getvalue())
+            trial = logs[1].read_text()
+            for old, new, error in (
+                    ("dispatch=1 reset=1", "dispatch=1 reset=0", "missing history reset"),
+                    ("reason=camera-cut", "reason=room-change", "cut differs"),
+                    ("draws=2", "draws=3", "draws differs"),
+                    ("tick=120", "tick=121", "found 0")):
+                with self.subTest(old=old):
+                    logs[1].write_text(trial.replace(old, new))
+                    with self.assertRaisesRegex(ValueError, error):
+                        compare_live(logs, min_shared_cuts=1)

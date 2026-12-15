@@ -21,6 +21,7 @@ class Frame:
     jitter: tuple
     draws: int
     inputs: dict
+    cut: bool
 
 
 def projection_error(previous, current, width, offset, x, y):
@@ -110,8 +111,8 @@ def surface(folder, index, suffix, pixels):
     return path.read_bytes()
 
 
-def read_capture(folder):
-    path = folder / "runtime.log"
+def read_capture(folder, *, live=False):
+    path = folder if live else folder / "runtime.log"
     text = path.read_text(encoding="utf-8", errors="replace")
     presents = {}
     validate(path, windowed=True, require_driver=False, present_samples=presents)
@@ -133,6 +134,8 @@ def read_capture(folder):
     if len(sources) != len(guard) or sources.keys() != selected.keys():
         raise ValueError(f"{folder}: expected one admitted source per composite")
 
+    cuts = {int(source) for source in re.findall(
+        r"\[temporal guard\] source=(\d+)(?: generation=\d+)? stage=\S+ reason=camera-cut", text)}
     frames = []
     matched = []
     for index in sorted(selected):
@@ -149,6 +152,8 @@ def read_capture(folder):
         reset, extent, jitter = dispatch[index]
         if reset == "0" and (not index or source != sources[index - 1][0] + 1):
             raise ValueError(f"{folder}: nonconsecutive scene history at frame {index}")
+        if reset == "0" and (source in cuts or stage != frames[-1].stage):
+            raise ValueError(f"{folder}: missing history reset at camera cut or room change on frame {index}")
         jitter = tuple(map(float, jitter.split(",")))
         if len(jitter) != 2 or not all(map(isfinite, jitter)):
             raise ValueError(f"{folder}: invalid jitter for frame {index}")
@@ -157,18 +162,44 @@ def read_capture(folder):
             raise ValueError(f"{folder}: inconsistent HUD or output extent at frame {index}")
         if min(width, height, int(out_w), int(out_h)) <= 0:
             raise ValueError(f"{folder}: empty surface at frame {index}")
-        pixels = int(out_w) * int(out_h)
-        post = surface(folder, index, "gpu-post.rgba", pixels)
-        output = surface(folder, index, "source-fsr-xfb.rgba", pixels)
-        if any(post[c::4] != output[c::4] for c in range(3)):
-            raise ValueError(f"{folder}: post-HUD RGB differs from composed XFB at frame {index}")
-        inputs = {suffix: sha256(surface(folder, index, suffix, width * height)).digest()
-                  for suffix in ("before.rgba", "before.depth", "before.motion16", "source-native-xfb.rgba")}
-        frames.append(Frame(stage, tick, xfb, (width, height), int(reset), jitter, int(draws), inputs))
+        inputs = {}
+        if not live:
+            pixels = int(out_w) * int(out_h)
+            post = surface(folder, index, "gpu-post.rgba", pixels)
+            output = surface(folder, index, "source-fsr-xfb.rgba", pixels)
+            if any(post[c::4] != output[c::4] for c in range(3)):
+                raise ValueError(f"{folder}: post-HUD RGB differs from composed XFB at frame {index}")
+            inputs = {suffix: sha256(surface(folder, index, suffix, width * height)).digest()
+                      for suffix in ("before.rgba", "before.depth", "before.motion16", "source-native-xfb.rgba")}
+        frames.append(Frame(stage, tick, xfb, (width, height), int(reset), jitter, int(draws), inputs, source in cuts))
     require_continuous_playback(path, presents, matched)
     if any(a.tick >= b.tick for a, b in zip(frames, frames[1:])):
         raise ValueError(f"{folder}: expected increasing guest ticks")
     return frames
+
+
+def compare_live(paths, min_shared_cuts=0):
+    """Check presentation metadata only. Live previews do not export input surfaces."""
+    runs = []
+    for path in paths:
+        frames = read_capture(path, live=True)
+        runs.append({frame.tick: frame for frame in frames})
+        print(f"{path.name}  composites={len(frames)} resets={sum(f.reset for f in frames)} "
+              f"composed_cuts={sum(f.cut for f in frames)}")
+    common = sorted(set.intersection(*(set(run) for run in runs)))
+    if not common:
+        raise ValueError("No shared guest ticks with presented composites")
+    for tick in common:
+        reference = runs[0][tick]
+        for path, run in zip(paths[1:], runs[1:]):
+            for field in ("stage", "xfb", "extent", "draws", "reset", "cut"):
+                if getattr(reference, field) != getattr(run[tick], field):
+                    raise ValueError(f"{path}: {field} differs at tick {tick}")
+    shared_cuts = sum(runs[0][t].cut for t in common)
+    if shared_cuts < min_shared_cuts:
+        raise ValueError(f"Expected at least {min_shared_cuts} shared composed camera cuts, found {shared_cuts}")
+    print(f"{len(common)} shared presented ticks matched by stage, XFB, scene size, HUD draws, cuts and resets "
+          f"(shared_cuts={shared_cuts})")
 
 
 def compare(folders):
@@ -178,7 +209,7 @@ def compare(folders):
         if len(frames) != len(baseline):
             raise ValueError(f"{folder}: expected {len(baseline)} frames, found {len(frames)}")
         for index, (a, b) in enumerate(zip(baseline, frames)):
-            for field in ("tick", "xfb", "stage", "extent", "reset", "jitter", "draws"):
+            for field in ("tick", "xfb", "stage", "extent", "reset", "jitter", "draws", "cut"):
                 if getattr(a, field) != getattr(b, field):
                     raise ValueError(f"{folder}: {field} differs at frame {index} "
                                      f"({getattr(a, field)} vs {getattr(b, field)})")
@@ -192,9 +223,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("trial", nargs="+", type=Path)
-    parser.add_argument("--motion", action="store_true", help="check depth and measure matched motion reprojection")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--live", action="store_true", help="compare presentation metadata from Windows Play log files")
+    mode.add_argument("--motion", action="store_true", help="check depth and measure matched motion reprojection")
+    parser.add_argument("--min-shared-cuts", type=int, help="require this many shared composed cuts with --live")
     args = parser.parse_args()
+    if args.min_shared_cuts is not None and (not args.live or args.min_shared_cuts < 1):
+        parser.error("--min-shared-cuts requires --live and a positive count")
     try:
+        if args.live:
+            compare_live([args.reference, *args.trial], args.min_shared_cuts or 0)
+            return
         frames = compare([args.reference, *args.trial])
         if args.motion:
             motion_report(args.reference, frames)
