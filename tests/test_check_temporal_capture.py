@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_temporal_capture import compare, compare_live, main, measure_motion, motion_report
+from check_temporal_capture import check_scene_means, compare, compare_live, main, measure_motion, motion_report
 
 
 def capture(folder, scale, tick=100):
@@ -72,6 +72,32 @@ class TemporalCaptureTests(unittest.TestCase):
             for invalid in (float("nan"), float("inf"), -1, 256):
                 with self.assertRaisesRegex(ValueError, "finite mean shift"):
                     compare([self.ref, self.trial], max_mean_shift=invalid)
+
+    def test_local_shifts_can_cancel_across_the_frame(self):
+        scene = bytes([50, 40, 20, 255]) * 6
+        pre = self.ref / "0-gpu-pre.rgba"
+        # Three columns split into tiles one and two source pixels wide, scaled 2x.
+        row = bytes([70, 40, 20, 0]) * 2 + bytes([40, 40, 20, 0]) * 4
+        pre.write_bytes(row * 4)
+        with redirect_stdout(StringIO()):
+            check_scene_means(self.ref, 0, scene, (3, 2), (6, 4), 0, 1)
+            with self.assertRaisesRegex(ValueError, r"tile=\(0,0\).*20[.]00000.*exceeds"):
+                check_scene_means(self.ref, 0, scene, (3, 2), (6, 4), 19, 2)
+            check_scene_means(self.ref, 0, scene, (3, 2), (6, 4), 20, 2)
+            pre.write_bytes(row * 2 + bytes([50, 40, 20, 0]) * 10 + bytes([50, 40, 104, 0]) * 2)
+            with self.assertRaisesRegex(ValueError, r"tile=\(1,1\).*21[.]00000"):
+                check_scene_means(self.ref, 0, scene, (3, 2), (6, 4), 20, 2)
+        with self.assertRaisesRegex(ValueError, "uniform integer"):
+            check_scene_means(self.ref, 0, scene, (3, 2), (6, 2), 1, 2)
+
+    def test_mean_grid_needs_a_limit_and_nonempty_tiles(self):
+        for flags, code in ((["--mean-grid", "2"], 2),
+                            (["--mean-grid", "0", "--max-mean-shift", "1"], 2),
+                            (["--mean-grid", "2", "--max-mean-shift", "1"], 1)):
+            with patch.object(sys, "argv", ["check", *flags, str(self.ref)]), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, code)
 
     def test_equal_xfb_id_does_not_imply_equal_tick(self):
         capture(self.trial, 1, tick=101)

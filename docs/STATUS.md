@@ -2470,6 +2470,12 @@ Windows Play also exercised the imported artwork on an RTX 3060 Ti with saved SD
 
 With 28 neutral fields before steering in the 32:9 Liquid replay, DLSS and DLAA matched for 12 consecutive composites from guest ticks 37,028,206,967 through 37,117,436,148. Both recorded 98 presents at 486 MHz. DLSS had 58 verified composites and 3,062,337 native dispatches. DLAA had 59 and 3,083,120. Both reported zero ordinary interpreter fallback, zero code-verification mismatches and no Vulkan validation warnings or errors. Later ticks diverged. The earlier eight-field FSR and DLAA pair matched for 37 consecutive composites. These are separate replay pairs. On the Dock route all three modes shared 236 consecutive composites between 109,654,450,177 and 111,559,884,539. No camera cut was shared by all three during that interval.
 
+### Local brightness before HUD composition
+
+An 8 × 8 grid compared each unprocessed scene with its temporal output before the HUD. Each tile used the same input pixel boundaries at 1× or 2× output. The largest absolute change in an RGB channel mean on the three synchronized 32:9 Liquid frames was 0.58098 for FSR, 0.77944 for DLSS and 0.62472 for DLAA on a 0–255 scale. The checker confirmed matching ticks, scene, depth, vectors and original XFB across providers. Each post-HUD image matched its composed XFB in RGB.
+
+On five additional three-frame FSR exports, Mantis peaked at 0.75140, Tank at 1.50112, Liquid at 0.71701, Hind at 2.19266 and Wolf at 0.67780. Three of the 24 total frames exceeded the one-level diagnostic threshold, despite all 24 passing the whole-frame comparison. Recheck Tank frame 2 at tile (7,2) and Hind frames 1 and 2 at (4,2) and (4,6). A separate bilinear resampling of the scene at its logged jitter with edge clamping left the Tank and Hind peaks at 1.3899 and 2.1296. Local changes can include reconstruction and motion across tile boundaries. Longer visual comparisons are needed before attributing these changes to exposure or flicker.
+
 ### Controller and temporal replay follow-up
 
 Windows Play detected the physical Ultimate 2C on XInput slot 0 again, assigned SDL port 1, generated all four Xbox face-button icons and showed A bound to GameCube A in F3 Controls. The run yielded to the stability worker after closing Controls, before the disconnect test.

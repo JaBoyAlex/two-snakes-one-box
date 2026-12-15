@@ -169,14 +169,39 @@ def check_native_stage(path, stage, scene, guard, cuts, presents, matched):
               f"presented_cuts={sum(visit[t] in cuts for t in ticks)}")
 
 
-def check_scene_means(folder, index, scene, output_pixels, limit):
-    """Detect global channel shifts in display RGB before HUD composition."""
+def tile_means(image, stride, x0, y0, x1, y1):
+    count = (x1 - x0) * (y1 - y0)
+    return tuple(sum(sum(image[(row * stride + x0) * 4 + c:(row * stride + x1) * 4:4])
+                     for row in range(y0, y1)) / count for c in range(3))
+
+
+def check_scene_means(folder, index, scene, extent, output, limit, grid):
+    """Measure corresponding RGB regions before HUD composition at the provider's scale."""
     if not isfinite(limit) or not 0 <= limit <= 255:
         raise ValueError("Expected a finite mean shift limit between 0 and 255")
-    pre = surface(folder, index, "gpu-pre.rgba", output_pixels)
-    shifts = [sum(pre[c::4]) / output_pixels - sum(scene[c::4]) / (len(scene) // 4) for c in range(3)]
-    report = f"{folder.name} frame={index} pre-HUD mean RGB shift=" + ",".join(f"{x:+.5f}" for x in shifts)
-    if max(map(abs, shifts)) > limit:
+    width, height = extent
+    out_w, out_h = output
+    if not 1 <= grid <= min(width, height):
+        raise ValueError(f"Invalid mean grid {grid} for {extent}")
+    if grid > 1 and (out_w % width or out_h % height or out_w // width != out_h // height):
+        raise ValueError(f"Expected uniform integer scale for tile comparison: {extent} to {output}")
+    pre = surface(folder, index, "gpu-pre.rgba", out_w * out_h)
+    # Use the same source pixel edges in both images, including partial final tiles.
+    peak = -1
+    for row in range(grid):
+        for col in range(grid):
+            x0, x1 = col * width // grid, (col + 1) * width // grid
+            y0, y1 = row * height // grid, (row + 1) * height // grid
+            before = tile_means(scene, width, x0, y0, x1, y1)
+            after = tile_means(pre, out_w, x0 * out_w // width, y0 * out_h // height,
+                               x1 * out_w // width, y1 * out_h // height)
+            shifts = [a - b for a, b in zip(after, before)]
+            if max(map(abs, shifts)) > peak:
+                peak = max(map(abs, shifts))
+                region = f" tile=({col},{row}) grid={grid}" if grid > 1 else ""
+                report = f"{folder.name} frame={index}{region} pre-HUD mean RGB shift=" + ",".join(
+                    f"{x:+.5f}" for x in shifts)
+    if peak > limit:
         raise ValueError(f"{report} exceeds {limit}")
     print(report)
 
@@ -228,7 +253,7 @@ def check_jitter_sequence(path, text, frames, selected):
     print(f"{path.name}  jitter_queries={checked} centered_resets={centered} periods={sorted(periods)}")
 
 
-def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, check_jitter=False):
+def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, check_jitter=False, mean_grid=1):
     path = folder if live else folder / "runtime.log"
     text = path.read_text(encoding="utf-8", errors="replace")
     presents = {}
@@ -288,7 +313,8 @@ def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, 
                 raise ValueError(f"{folder}: post-HUD RGB differs from composed XFB at frame {index}")
             if max_mean_shift is not None:
                 scene_color = surface(folder, index, "before.rgba", width * height)
-                check_scene_means(folder, index, scene_color, pixels, max_mean_shift)
+                check_scene_means(folder, index, scene_color, (width, height), (int(out_w), int(out_h)),
+                                  max_mean_shift, mean_grid)
             inputs = {suffix: sha256(surface(folder, index, suffix, width * height)).digest()
                       for suffix in ("before.rgba", "before.depth", "before.motion16", "source-native-xfb.rgba")}
         frames.append(Frame(stage, tick, xfb, (width, height), int(reset), jitter, int(draws), inputs, source in cuts))
@@ -341,10 +367,13 @@ def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False
           f"(shared_cuts={shared_cuts})")
 
 
-def compare(folders, max_mean_shift=None, check_jitter=False):
-    baseline = read_capture(folders[0], max_mean_shift=max_mean_shift, check_jitter=check_jitter)
+def compare(folders, max_mean_shift=None, check_jitter=False, mean_grid=1):
+    def read(folder):
+        return read_capture(folder, max_mean_shift=max_mean_shift, check_jitter=check_jitter, mean_grid=mean_grid)
+
+    baseline = read(folders[0])
     for folder in folders[1:]:
-        frames = read_capture(folder, max_mean_shift=max_mean_shift, check_jitter=check_jitter)
+        frames = read(folder)
         if len(frames) != len(baseline):
             raise ValueError(f"{folder}: expected {len(baseline)} frames, found {len(frames)}")
         for index, (a, b) in enumerate(zip(baseline, frames)):
@@ -372,11 +401,14 @@ def main():
                         help="require this many matching consecutive composites in every live run")
     parser.add_argument("--min-shared-cuts", type=int, help="require this many shared composed cuts with --live")
     parser.add_argument("--native-stage", help="require a presented stage without temporal admission in each live log")
+    parser.add_argument("--mean-grid", type=int, help="apply --max-mean-shift to each cell in an N by N grid")
     parser.add_argument("--max-mean-shift", type=float,
                         help="limit the absolute change in each scene channel mean before HUD (8-bit levels)")
     parser.add_argument("--check-jitter", action="store_true",
                         help="match SDK jitter phases and offsets to temporal dispatches at 1x or 2x")
     args = parser.parse_args()
+    if args.mean_grid is not None and (args.max_mean_shift is None or args.mean_grid < 1):
+        parser.error("--mean-grid requires a positive count and --max-mean-shift")
     if args.motion_region and not args.motion:
         parser.error("--motion-region requires --motion")
     if not args.trial and not args.motion and not args.check_jitter and (args.live or args.max_mean_shift is None):
@@ -394,7 +426,7 @@ def main():
             compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage, args.check_jitter,
                          args.min_shared_run or 0)
             return
-        frames = compare([args.reference, *args.trial], args.max_mean_shift, args.check_jitter)
+        frames = compare([args.reference, *args.trial], args.max_mean_shift, args.check_jitter, args.mean_grid or 1)
         if args.motion:
             motion_report(args.reference, frames, args.motion_region)
     except (OSError, ValueError) as error:
