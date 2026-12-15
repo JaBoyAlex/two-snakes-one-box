@@ -2724,11 +2724,15 @@ The comparison sampled horizontal and vertical scene edges with a baseline luma 
 
 A separate run with the packaged Windows executable selected Microsoft Basic Render Driver. The game loaded the WARP rasterizer, honored the saved FXAA choice, switched Off and back On through the View menu, and retained FXAA in the profile. It reached 87 present callbacks and 1,900,055 native dispatches at the original clock, with zero ordinary interpreter fallback steps and one code-verification mismatch. These checks cover the legacy shader path and the packaged software renderer. FXAA cost on physical low-end GPUs remains unmeasured.
 
-### Community textures with FXAA on Direct3D
+### Community textures with FXAA outside Vulkan
 
 The staged Windows launcher imported the community pack's original **Snake MGS2.zip** into four separate profiles. Each profile installed all three PNGs unchanged. Play restored the same Disc 2 Tower A checkpoint on Microsoft WARP at Direct3D feature level 10.0, using a diagnostic runtime to read the final 1,152 × 324 backbuffer. The four profiles paired replacement textures off and on with FXAA off and on. They all recorded a successful DXGI present of XFB 16,441 at guest tick 38,842,756,524.
 
 FXAA preserved the guest framebuffer byte for byte with the pack off and again with it on. With FXAA on, enabling the pack changed 114 final RGB pixels by more than three levels, all within columns 556–600 and rows 99–234. With FXAA off it changed 118 pixels, of which 74 also changed with FXAA on. With the pack enabled, FXAA changed 45,457 final RGB pixels. Among the 1,957 sampled scene edges with a native luma difference of at least eight levels, it reduced the mean difference from 10.77 to 8.22. The four replays reached 75–80 present callbacks at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch each. This check used software WARP and sampled one frame per profile. [Author's pack](https://github.com/Solid-Snake-Plissken/mgstts-gchd-1/blob/82efc9c543e32d06e9c7df4adc241344b84e7be3/Snake%20MGS2.zip)
+
+Four OpenGL 4.6 replays with the RTX 3060 Ti and driver 621.47 matched the same XFB and guest tick at 756 × 324. WGL reported a successful swap for each capture. Enabling the pack changed 99 final RGB pixels by more than three levels with FXAA on, all within columns 353–400 and rows 97–229. It changed 104 pixels with FXAA off, with 62 pixels in common. With the pack enabled, FXAA changed 28,350 final RGB pixels and lowered the mean luma difference of 2,807 sampled edges from 11.14 to 8.45. The guest framebuffer matched byte for byte when only FXAA changed. The four replays reached 73–85 present callbacks at the original guest clock with zero ordinary interpreter fallback steps. The run with both features enabled reported one self-modifying-code verification mismatch.
+
+A separate Windows Play replay used the unmodified standard package runtime on OpenGL at 21:9 with the imported pack enabled. It restored Tower A, showed the saved FXAA setting in the View menu, switched it off and back on, and retained FXAA on exit. It reached 108 present callbacks at the original guest clock with zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
 
 ### FXAA and FSR settings in RecompLauncher
 
