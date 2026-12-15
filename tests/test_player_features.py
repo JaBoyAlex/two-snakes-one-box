@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 import uuid
 from unittest.mock import MagicMock, patch
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
 import discord_presence
@@ -220,6 +220,15 @@ class DiscordPresenceTests(unittest.TestCase):
         self.assertIsNone(json.loads(received[2][1])['args']['activity'])
 
 
+def write_windows_zip(path, entries):
+    with ZipFile(path, 'w') as archive:
+        for name, payload in entries.items():
+            # Force the on-disk separator even where ZipInfo normalizes names.
+            entry = ZipInfo(name)
+            entry.filename = name
+            archive.writestr(entry, payload, compress_type=ZIP_DEFLATED)
+
+
 class DolphinGraphicsModTests(unittest.TestCase):
     def write_graphics_zip(self, path, entries):
         with ZipFile(path, 'w', compression=ZIP_DEFLATED) as archive:
@@ -239,6 +248,16 @@ class DolphinGraphicsModTests(unittest.TestCase):
 
     def install(self, source, user):
         return dolphin_graphics_mod.install(source, user, twin_snakes.atomic_json)
+
+    def test_windows_zip_preserves_graphics_mod_assets(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Art.zip'
+            write_windows_zip(source, {
+                r'Art\metadata.json': json.dumps(self.metadata(asset='images/art.png')),
+                r'Art\images\art.png': b'art',
+            })
+            _, pack = self.install(source, Path(folder) / 'profile')
+            self.assertEqual((pack / 'images/art.png').read_bytes(), b'art')
 
     def test_imports_an_extracted_graphics_mod_with_its_assets(self):
         with TemporaryDirectory() as folder:
@@ -821,6 +840,34 @@ class DolphinTexturePackTests(unittest.TestCase):
                         'gameids/GGSEA4.txt': b'',
                     })
 
+    def test_windows_zip_uses_resource_pack_metadata_and_region(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Art.zip'
+            write_windows_zip(source, {
+                'Art\\': b'',
+                r'Art\manifest.json': json.dumps({'name': 'HUD', 'id': 'hud', 'version': '1', 'compressed': True}),
+                r'Art\textures/GGSEA4\tex1_hint.png': b'USA',
+                r'Art\textures\GGSPA4\tex1_hint.png': b'PAL',
+            })
+            name, pack = dolphin_texture_pack.install(source, Path(folder) / 'profile', prompt_family='xbox')
+            self.assertEqual(name, 'HUD')
+            self.assertEqual((pack / 'tex1_hint.png').read_bytes(), b'USA')
+            self.assertEqual(len(list(pack.rglob('*.png'))), 1)
+
+    def test_mixed_zip_separators_still_reject_unsafe_or_colliding_members(self):
+        for member, reason in ((r'GGSEA4\..\tex1_other.png', 'invalid file path'),
+                               (r'C:\GGSEA4\tex1_other.png', 'invalid file path'),
+                               (r'GGSEA4\tex1_hint.png', 'duplicate')):
+            with self.subTest(member=member), TemporaryDirectory() as folder:
+                source = Path(folder) / 'Art.zip'
+                entries = {member: b'other'}
+                if reason == 'duplicate':
+                    entries['GGSEA4/tex1_hint.png'] = b'USA'
+                write_windows_zip(source, entries)
+                with self.assertRaisesRegex(dolphin_texture_pack.TexturePackError, reason):
+                    dolphin_texture_pack.install(source, Path(folder) / 'profile')
+                self.assertFalse((Path(folder) / 'profile/Load').exists())
+
     def test_imports_flat_archive_of_dolphin_named_textures(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / 'Flat pack.zip'
@@ -983,6 +1030,17 @@ class DolphinInputTexturePackTests(unittest.TestCase):
                 },
             },
         }
+
+    def test_windows_zip_imports_dynamic_input_images(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            write_windows_zip(source, {
+                r'Controls\controls.json': json.dumps(self.configuration()),
+                r'Controls\template.png': self.PNG,
+                r'Controls\buttons\X.png': self.PNG,
+            })
+            _, pack = dolphin_input_texture_pack.install(source, Path(folder) / 'profile')
+            self.assertEqual((pack / 'buttons/X.png').read_bytes(), self.PNG)
 
     def write_source(self, archive, prefix, config):
         if prefix:

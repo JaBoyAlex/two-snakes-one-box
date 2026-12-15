@@ -2458,6 +2458,12 @@ The three synchronized Liquid exports passed the jitter, one-level mean RGB shif
 
 Wider boxes around the fighters (157,163,30,163 and 224,183,41,107) also improved on both frames. HUD composition changed zero RGB pixels in those scaled boxes on every output, while changing 30,013 pixels per frame elsewhere for FSR and DLSS and 7,554 for DLAA. The hand-selected boxes can include background. These two frame pairs measure local input alignment during camera motion and do not establish long-term ghosting quality.
 
+### Windows-style paths in Dolphin ZIP imports
+
+The packaged launcher returned code 21 for three compressed ZIP fixtures using Windows separators. The same inputs returned zero through `--import-texture-pack`, `--import-input-texture-pack` and `--import-graphics-mod` with the updated importer. The private profile contained all four expected PNGs byte for byte, the USA registration marker and a graphics-mod profile. The PAL replacement stayed out. This exercise checked import and registration only.
+
+The shared ZIP reader now interprets separators before layout discovery and validation. It opens the original entry so ZIP header checks still use the stored name. Unit cases cover a mixed-separator Resource Pack routed to Xbox prompts, a graphics mod with an asset, dynamic input textures, parent and drive paths and duplicate destinations. Loose folders retain their original path handling.
+
 ### Recovery when temporal preview storage is blocked
 
 Before the fix, placing a regular file at `logs/temporal-preview` caused WinError 183 before launch for all six combinations of Automatic or Vulkan with saved FSR, DLSS or DLAA. The regression tests now verify original rendering, unchanged configuration and file contents, and a clear error for explicit diagnostic requests. The opt-in report distinguishes missing providers, unsupported backends, preview setup, graphics startup and loader failures using fixed categories. A startup fallback does not retry an ordinary gameplay failure.

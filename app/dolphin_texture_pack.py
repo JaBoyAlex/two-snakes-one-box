@@ -1,5 +1,6 @@
 """Import Dolphin texture packs into the profile's existing texture loader."""
 from contextlib import contextmanager
+from copy import copy
 import json
 import ntpath
 import os
@@ -85,13 +86,40 @@ class FolderPack:
         return path.open('rb')
 
 
+class WindowsZipPack:
+    """Expose slash-separated paths but keep the original ZIP entries for reading."""
+
+    def __init__(self, archive):
+        self.archive = archive
+        self.entries = []
+        self.originals = {}
+        for entry in archive.infolist():
+            if '\\' in entry.orig_filename:
+                member = copy(entry)
+                member.orig_filename = entry.orig_filename.replace('\\', '/')
+                member.filename = member.orig_filename
+                self.originals[member] = entry
+                entry = member
+            self.entries.append(entry)
+
+    def infolist(self):
+        return self.entries
+
+    def open(self, entry):
+        # ZipFile checks the local header against the exact central directory name.
+        return self.archive.open(self.originals.get(entry, entry))
+
+
 @contextmanager
 def open_pack(path):
     if path.is_dir():
         yield FolderPack(path)
     else:
         with ZipFile(path) as archive:
-            yield archive
+            if any('\\' in entry.orig_filename for entry in archive.infolist()):
+                yield WindowsZipPack(archive)
+            else:
+                yield archive
 
 
 def pack_name(path, default):
