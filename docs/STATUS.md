@@ -2526,6 +2526,12 @@ Copies of the archived RTX logs also received generation tags at their recorded 
 
 All 153 source tests, the RecompLauncher manifest schema and the 262-file publication check passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. A dry-run merge against stability commit `900368c` passed 155 tests and applied 137 pinned renderer patches plus four optional Vulkan overlays.
 
+#### Detecting a rewind inside a matched tick range
+
+The Reflex, GPU batch, post-process and device telemetry comparisons all accepted a synthetic run with ticks 200, 100, 300 against a control with ticks 100, 200, 300. Both endpoints came from the same pass but tick 200 came from before the rewind. All four command paths now check every shared tick and reject this comparison.
+
+Rechecking archived Windows Play traces retained 30 shared post-load presents on software Vulkan. The RTX 3060 Ti device telemetry pair retained 138 shared Reflex Off presents and six complete queries per run. The completed native and FXAA pairs retained 36 matched presents per ratio for both GPU checks. Median paired FXAA draw cost increased by 0.075 ms at 2,520 x 1,080 and 0.042 ms at 2,304 x 648 relative to native scaling. These timing checks leave Reflex On and On + Boost gated on stable presentation pacing.
+
 ### Matching the Reflex trace to the telemetry GPU
 
 The optional Vulkan runner records its selected adapter's device UUID. The telemetry comparator verifies that identity against each capture before reporting clocks or power. A Windows fixture ran the production adapter-selection code against the installed Vulkan driver. The selected RTX 3060 Ti's UUID matched the NVIDIA query, with no logical device or swapchain created by the fixture.

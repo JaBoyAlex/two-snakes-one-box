@@ -158,6 +158,14 @@ class ReflexGpuTelemetryTests(unittest.TestCase):
                 align(runs, 100, 300)
             self.assertEqual(align(runs, 200, 300)[:3], (200, 300, 2))
 
+    def test_rejects_shared_tick_outside_the_host_measurement_window(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            runs = [self.create_run(root, "control", 0, [100, 200, 300]),
+                    self.create_run(root, "trial", 1000, [200, 100, 300])]
+            with self.assertRaisesRegex(ValueError, "guest clock reset"):
+                align(runs, 100, 300)
+
     def test_rejects_readings_from_different_adapters(self):
         with TemporaryDirectory() as work:
             root = Path(work)
