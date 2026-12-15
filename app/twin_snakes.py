@@ -43,6 +43,10 @@ class GraphicsStartupError(SetupError):
     pass
 
 
+class TemporalSetupError(SetupError):
+    pass
+
+
 class RuntimeLoaderError(SetupError):
     pass
 
@@ -694,6 +698,19 @@ def configure_presence(config, *, client_id, enabled):
         temporary.replace(config)
 
 
+def temporal_environment(data, runtime, preview, env):
+    if not (runtime / 'amd_fidelityfx_vk.dll').is_file():
+        raise TemporalSetupError('The temporal runtime is missing its FidelityFX Vulkan provider. '
+                                 'Build the preview as described in docs/BUILDING.md.')
+    output = data / 'logs/temporal-preview'
+    try:
+        output.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise TemporalSetupError(f'Cannot create the temporal preview directory. {exc}') from exc
+    return env | {'TWIN_SNAKES_FSR_PROBE_DIR': str(output), 'TWIN_SNAKES_FSR_PROBE_LIVE': '1',
+                  'TWIN_SNAKES_TEMPORAL_MODE': preview}
+
+
 def play(args, runtime, data, log):
     prepared = data / 'prepared.json'
     if not prepared.is_file():
@@ -724,20 +741,24 @@ def play(args, runtime, data, log):
     player_settings = read_player_settings(config_text)
     explicit_preview = getattr(args, 'temporal_preview', None)
     preview = explicit_preview
+    temporal_report = {}
     default_backend = read_player_settings(DEFAULT_PLAYER_CONFIG)['backend'].lower()
     backend = player_settings.get('backend', default_backend).lower()
     automatic_graphics = sys.platform == 'win32' and backend == 'auto'
     if preview is None and sys.platform == 'win32':
         requested = player_settings.get('temporal_mode', '').lower()
         if requested in {'fsr', 'dlss', 'dlaa'}:
+            temporal_report['requested_temporal_preview'] = requested
             required = ['moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll']
             if requested in {'dlss', 'dlaa'}:
                 required += ['tsb-dlss-probe.dll', 'nvngx_dlss.dll']
             if backend not in {'auto', 'vulkan'}:
+                temporal_report['temporal_startup_fallback'] = 'unsupported_backend'
                 log.write(f'Temporal preview {requested} requires Vulkan. Using original rendering.\n')
             elif all((runtime / name).is_file() for name in required):
                 preview = requested
             else:
+                temporal_report['temporal_startup_fallback'] = 'missing_provider'
                 log.write(f'Temporal preview {requested} is unavailable in this installation. '
                           'Using original rendering.\n')
     command = ['--game', data / entry['root'],
@@ -774,20 +795,18 @@ def play(args, runtime, data, log):
         arguments = [*command, '--status-dir', status_dir] if status_dir else command
         options = dict(code=25, runtime_diagnostics=True, presence_id=presence_id)
         if preview:
-            if not (runtime / 'amd_fidelityfx_vk.dll').is_file():
-                raise SetupError('The temporal runtime is missing its FidelityFX Vulkan provider. '
-                                 'Build the preview as described in docs/BUILDING.md.')
-            output = data / 'logs/temporal-preview'
-            output.mkdir(parents=True, exist_ok=True)
-            preview_env = env | {'TWIN_SNAKES_FSR_PROBE_DIR': str(output), 'TWIN_SNAKES_FSR_PROBE_LIVE': '1',
-                                 'TWIN_SNAKES_TEMPORAL_MODE': preview}
             try:
+                preview_env = temporal_environment(data, runtime, preview, env)
                 run_player([tool(runtime, 'moderngekko-fsr-probe'), *arguments, '--graphics', 'Vulkan'],
                            log, env=preview_env, automatic_graphics=False, **options)
                 return
-            except (GraphicsStartupError, RuntimeLoaderError) as exc:
+            except (GraphicsStartupError, RuntimeLoaderError, TemporalSetupError) as exc:
                 if explicit_preview:
                     raise
+                # Report only fixed categories. Setup exceptions can include private paths.
+                temporal_report['temporal_startup_fallback'] = (
+                    'preview_setup' if isinstance(exc, TemporalSetupError) else
+                    'runtime_loader' if isinstance(exc, RuntimeLoaderError) else 'graphics_startup')
                 log.write(f'Temporal preview {preview} could not start. {exc} Trying original rendering.\n')
                 log.flush()
         run_player([tool(runtime, 'moderngekko-run'), *arguments], log, env=env,
@@ -812,8 +831,7 @@ def play(args, runtime, data, log):
             return
         if explicit_preview:
             settings['requested_backend'] = 'Vulkan'
-        if preview:
-            settings['requested_temporal_preview'] = preview
+            temporal_report['requested_temporal_preview'] = explicit_preview
 
         core_settings = performance_report.requested_core_settings(user / 'Config/Dolphin.ini')
         if core_settings:
@@ -839,7 +857,8 @@ def play(args, runtime, data, log):
                         settings['display_events'] = events
                     atomic_json(data / 'logs/performance-report.json', {
                         'format': 1, 'boot_disc': args.boot_disc, 'exited_normally': completed,
-                        **settings, **performance_report.host_info(), **performance_report.summarize(samples),
+                        **settings, **temporal_report, **performance_report.host_info(),
+                        **performance_report.summarize(samples),
                     })
                 except OSError as exc:
                     log.write(f'Could not write performance report: {exc}\n')

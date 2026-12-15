@@ -2458,6 +2458,12 @@ The three synchronized Liquid exports passed the jitter, one-level mean RGB shif
 
 Wider boxes around the fighters (157,163,30,163 and 224,183,41,107) also improved on both frames. HUD composition changed zero RGB pixels in those scaled boxes on every output, while changing 30,013 pixels per frame elsewhere for FSR and DLSS and 7,554 for DLAA. The hand-selected boxes can include background. These two frame pairs measure local input alignment during camera motion and do not establish long-term ghosting quality.
 
+### Recovery when temporal preview storage is blocked
+
+Before the fix, placing a regular file at `logs/temporal-preview` caused WinError 183 before launch for all six combinations of Automatic or Vulkan with saved FSR, DLSS or DLAA. The regression tests now verify original rendering, unchanged configuration and file contents, and a clear error for explicit diagnostic requests. The opt-in report distinguishes missing providers, unsupported backends, preview setup, graphics startup and loader failures using fixed categories. A startup fallback does not retry an ordinary gameplay failure.
+
+Packaged Windows Play with DLSS saved, a blocked directory and software Vulkan (llvmpipe) reached 20 presents and 414,590 native dispatches, then exited normally. The report showed Vulkan, requested DLSS and `preview_setup` without the private path or error text. On the RTX 3060 Ti, the same failure exercised the original renderer in three 1152×324 Disc 2 Liquid replays through the packaged launcher with automation. FSR, DLSS and DLAA selections respectively reached 61, 60 and 68 presents and 2,674,673, 2,767,126 and 2,586,657 native dispatches. All four runs preserved the blocking file and saved settings, with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors and one code-verification mismatch each. The RTX logs contained no temporal composites. These checks used earlier private native binaries with the updated launcher script.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.

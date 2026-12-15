@@ -892,7 +892,7 @@ class PrepareTests(unittest.TestCase):
                 self.assertEqual((self.root / 'prepared.needs-repair.json').read_bytes(), original_record)
                 damaged.write_bytes(original)
 
-    def test_play_applies_saved_temporal_mode_or_falls_back(self):
+    def prepare_preview_profile(self):
         data = self.root
         self.write_extraction(data / 'disc1')
         (data / 'disc1.dll').write_bytes(b'linked output')
@@ -901,6 +901,84 @@ class PrepareTests(unittest.TestCase):
             {'root': 'disc1', 'dol': 'disc1/sys/main.dol', 'module': 'disc1.dll',
              'metadata': {'dol_sha256': self.disc.dol_sha256}},
         ]})
+        return data
+
+    def test_play_preserves_files_and_native_play_when_preview_directory_is_blocked(self):
+        data = self.prepare_preview_profile()
+        for name in ('moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll',
+                     'tsb-dlss-probe.dll', 'nvngx_dlss.dll'):
+            (data / name).touch()
+        blocked = data / 'logs/temporal-preview'
+        blocked.parent.mkdir()
+        blocked.write_bytes(b'keep this file')
+        config = data / 'user/config.ini'
+        config.parent.mkdir()
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
+                               automation_dir=None, temporal_preview=None)
+        with patch.object(twin_snakes.sys, 'platform', 'win32'), patch.object(twin_snakes, 'run') as run:
+            for mode in ('fsr', 'dlss', 'dlaa'):
+                for backend in ('Auto', 'Vulkan'):
+                    with self.subTest(mode=mode, backend=backend):
+                        saved = f'backend={backend}\ntemporal_mode={mode}\nanti_aliasing=fxaa\n'
+                        config.write_text(saved, encoding='ascii')
+                        run.reset_mock()
+                        log = io.StringIO()
+                        twin_snakes.play(args, data, data, log)
+                        run.assert_called_once()
+                        command = run.call_args.args[0]
+                        self.assertEqual(command[0].name, 'moderngekko-run')
+                        self.assertEqual('--graphics' in command, backend == 'Auto')
+                        self.assertIn('Trying original rendering', log.getvalue())
+                        self.assertEqual(config.read_text(encoding='ascii'), saved)
+                        self.assertEqual(blocked.read_bytes(), b'keep this file')
+            run.reset_mock()
+            args.temporal_preview = 'fsr'
+            with self.assertRaisesRegex(twin_snakes.SetupError, 'temporal preview directory'):
+                twin_snakes.play(args, data, data, io.StringIO())
+            run.assert_not_called()
+
+    def test_temporal_report_only_records_requested_modes_and_safe_startup_categories(self):
+        data = self.prepare_preview_profile()
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=False,
+                               automation_dir=None, temporal_preview=None)
+        config = data / 'user/config.ini'
+        config.parent.mkdir()
+        output = data / 'logs/performance-report.json'
+        output.parent.mkdir()
+        with (patch.object(twin_snakes, 'user_data_directory', return_value=data / 'profile'),
+              patch.object(twin_snakes.sys, 'platform', 'win32'),
+              patch.object(twin_snakes.performance_report, 'collect'),
+              patch.object(twin_snakes.performance_report, 'host_info', return_value={}),
+              patch.object(twin_snakes, 'run') as run):
+            for mode, backend, failure, reason in (
+                    ('private-value', 'Auto', None, None),
+                    ('dlss', 'D3D', None, 'unsupported_backend'),
+                    ('dlaa', 'Auto', None, 'missing_provider'),
+                    ('fsr', 'Auto', twin_snakes.RuntimeLoaderError, 'runtime_loader'),
+                    ('fsr', 'Auto', twin_snakes.GraphicsStartupError, 'graphics_startup'),
+                    ('fsr', 'Vulkan', None, None),
+                    ('fsr', 'Auto', None, 'preview_setup')):
+                with self.subTest(mode=mode, reason=reason):
+                    config.write_text(f'performance_report=true\nbackend={backend}\ntemporal_mode={mode}\n')
+                    if mode == 'fsr':
+                        (data / 'moderngekko-fsr-probe.exe').touch()
+                        (data / 'amd_fidelityfx_vk.dll').touch()
+                    if reason == 'preview_setup':
+                        blocked = output.parent / 'temporal-preview'
+                        if blocked.is_dir():
+                            blocked.rmdir()
+                        blocked.touch()
+                    run.side_effect = [failure('private-value'), None] if failure else None
+                    twin_snakes.play(args, data, data, io.StringIO())
+                    payload = output.read_text(encoding='utf-8')
+                    report = json.loads(payload)
+                    self.assertEqual(report.get('temporal_startup_fallback'), reason)
+                    self.assertEqual(report.get('requested_temporal_preview'), None if mode == 'private-value' else mode)
+                    self.assertNotIn('private-value', payload)
+                    self.assertNotIn(data.name, payload)
+
+    def test_play_applies_saved_temporal_mode_or_falls_back(self):
+        data = self.prepare_preview_profile()
         args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
                                automation_dir=None, temporal_preview=None)
         with (patch.object(twin_snakes, 'run') as run,
