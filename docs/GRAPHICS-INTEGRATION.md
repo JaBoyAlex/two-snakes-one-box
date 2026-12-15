@@ -223,6 +223,12 @@ A separate Dock run applied a scripted steering input through the game's automat
 
 The earlier Heliport steering run took the original display path for all 229 sampled frames because a full-size guest EFB texture copy interrupted the auxiliary scene. It completed with zero ordinary fallback steps or validation warnings or errors. The feedback fix below covers this copy pattern.
 
+#### Comparing exported inputs between providers
+
+Run `python scripts/check_temporal_capture.py REFERENCE TRIAL [TRIAL ...]` with private diagnostic capture folders. Each folder needs its own `runtime.log` with transition, HUD, provider and Reflex host records and the numbered surface exports from the same replay. Use a windowed trace with a single uninterrupted set of captures starting at index zero. The live preview skips these file exports.
+
+The checker matches each admitted scene to a successful Vulkan present by tick and XFB ID, verifies the composed XFB against that run's post-HUD RGB, then compares stage, dimensions, jitter, reset decisions, HUD draw counts and the bytes of the original XFB, scene color, depth and motion. DLAA can use a different output extent from the upscalers. The comparison checks input parity. Use the separate moving-region and camera-cut checks to evaluate history quality.
+
 #### Checking motion on the moving character
 
 In the RTX 3060 Ti Dock steering capture, the camera moved less than 0.001 guest units between the first two DLSS frames. A polygon inside Snake’s visible silhouette contained 3,587 valid vectors of at least 0.1 input pixels across 4,650 sampled pixels. Their median displacement was 2.68 input pixels. The adjacent floor and door sample contained 6,600 valid vectors and zero displacements at that threshold.

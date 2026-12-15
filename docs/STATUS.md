@@ -2386,6 +2386,8 @@ FSR 3.1 also captured the same three XFB IDs during steering at 1,152 × 324. Th
 
 Comparing the RGB buffers immediately before and after the HUD draws isolated the same 30,013 changed pixels on all six FSR and DLSS steering frames. The three DLAA masks each contained the same 7,554 pixels. Doubling each DLAA pixel along both axes gave 98.83% intersection over union with the 1,024 x 896 masks. The left panel bounds agreed exactly. The right panel started one row higher in the doubled DLAA mask and its other three edges agreed. This compares overlay placement independently of the underlying scene and steering phase.
 
+The capture checker matched three archived RTX Liquid steering composites between DLSS and DLAA at guest ticks 37,028,230,562 through 37,044,475,996. Each presented XFB matched its own post-HUD RGB. Including the earlier FSR run rejected the first tick, 37,028,230,620, even though the XFB ID matched. [Capture comparison instructions](GRAPHICS-INTEGRATION.md#comparing-exported-inputs-between-providers)
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.
