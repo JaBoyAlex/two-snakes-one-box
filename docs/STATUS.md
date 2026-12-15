@@ -3847,7 +3847,17 @@ The private x64 ZIP from 65889cc has SHA-256 `47e83e0540a1e65c457399f279ebe4e0d2
 
 Easy Setup extracted both discs and compiled the native module with bundled tools in 217.81 seconds. Repeat setup took 3.27 seconds. Play detected a deliberately damaged Disc 2 cache file in 0.52 seconds. Repair took 9.80 seconds and preserved the module, profile and save. After repair, Play produced 120 new Disc 1 framebuffers on Direct3D 11, 123 on Vulkan and 126 on Disc 2 with OpenGL. Each boot used the 486 MHz guest clock, recorded native dispatch and shut down normally with zero ordinary interpreter fallback.
 
-These are boot checks on the existing Windows account. Gameplay and timing checks on this exact package, clean-account RecompLauncher and Big Picture validation, physical controller reconnect and representative older hardware remain open. [Release gates](ROADMAP.md)
+The same installed ZIP at 1× Vulkan mounted Disc 2 automatically at the story door, retained the 29,340-byte file table and produced another 2,387 new framebuffers by Tower A. Mei Ling wrote a second 24,640-byte save. A fresh Play process mounted Disc 2, loaded that save and accepted steering at story progress 209. Both card files retained their exact bytes.
+
+The 3× Direct3D 11 post-Raven replay matched the opening and late Codec references and the warehouse return, then accepted steering. The distances were 0.79, 0.03 and 2.40 against the test limit of 15. The DSP capture matched 267 consecutive aligned seconds from f39b40a byte for byte. This silent replay checks guest audio samples, not speaker output.
+
+On Disc 2 at 1× Vulkan, scripted input cleared the final encounter from progress 345 to 347. Without a further state load, the ending and credits reached the score screen after 1,380.4 guest seconds. The game wrote a 24,640-byte cleared save after 1,394.84 guest seconds in 1,512.69 wall seconds (92.21% average at below-normal priority). A fresh Play process recognized the cleared save and reached the difficulty menu with 0.935 text overlap. Both saves survived. All five Play sessions shut down normally with native dispatch at the 486 MHz guest clock and zero ordinary interpreter fallback. These are targeted checkpoints.
+
+With normal priority and all logical processors, the initial 12-second Ocelot sample at 1× Direct3D 11 reached 82.46% speed and Tower A at 3× OpenGL reached 85.78%. Host CPU utilization averaged 72.05% and 80.07%. Maximum VBlank intervals were 47.40 and 36.51 ms. Both loopback tracks had nonzero audio and no discontinuities. Ocelot recorded one gap over 2 ms. Both failed the 97% speed criterion.
+
+Two opposite-order polling comparisons used the same installed runner, normal priority and all logical processors. Standard polling reached 98.88% and 93.62% in Ocelot and 99.99% in both Tower A samples. Reduced polling reached 98.33% and 92.50% in Ocelot and 98.48% and 95.97% in Tower A. Reduced polling saved 134–245 ms of process CPU per guest second in these pairs, but speed fell in all four comparisons. Five of eight samples met the speed target. The largest VBlank interval was 51.80 ms. Windows loopback recorded no discontinuities or invalid timestamps. Two reduced-polling samples each recorded one gap over 2 ms. Host CPU utilization ranged from 53.32% to 61.48%. The package retains standard polling by default.
+
+Sustained timing, clean-account RecompLauncher and Big Picture validation, physical controller reconnect and representative older hardware remain open. [Release gates](ROADMAP.md)
 
 ### Windows update with loose controller artwork
 
