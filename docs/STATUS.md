@@ -2464,6 +2464,12 @@ The packaged launcher returned code 21 for three compressed ZIP fixtures using W
 
 The shared ZIP reader now interprets separators before layout discovery and validation. It opens the original entry so ZIP header checks still use the stored name. Unit cases cover a mixed-separator Resource Pack routed to Xbox prompts, a graphics mod with an asset, dynamic input textures, parent and drive paths and duplicate destinations. Loose folders retain their original path handling.
 
+Windows Play also exercised the imported artwork on an RTX 3060 Ti with saved SDL profiles, Automatic prompts and distinct test patterns. Idle Codec captures scored 0.9459 for Xbox, 0.9735 for PlayStation and 0.9348 for the general pack with a keyboard profile. Scores measure intersection over union along the sampled strip. No alternate pattern scored above 0.4129. Each repeat matched its first capture byte for byte. Xbox and keyboard used the standard package. PlayStation used the FSR preview with 20 composed frames. All three reported zero ordinary interpreter fallback and one code-verification mismatch each. This checks rendering with configured profiles. Physical hotplug remains separate.
+
+### Consecutive Windows Play comparisons
+
+With 28 neutral fields before steering in the 32:9 Liquid replay, DLSS and DLAA matched for 12 consecutive composites from guest ticks 37,028,206,967 through 37,117,436,148. Both recorded 98 presents at 486 MHz. DLSS had 58 verified composites and 3,062,337 native dispatches. DLAA had 59 and 3,083,120. Both reported zero ordinary interpreter fallback, zero code-verification mismatches and no Vulkan validation warnings or errors. Later ticks diverged. The earlier eight-field FSR and DLAA pair matched for 37 consecutive composites. These are separate replay pairs. On the Dock route all three modes shared 236 consecutive composites between 109,654,450,177 and 111,559,884,539. No camera cut was shared by all three during that interval.
+
 ### Recovery when temporal preview storage is blocked
 
 Before the fix, placing a regular file at `logs/temporal-preview` caused WinError 183 before launch for all six combinations of Automatic or Vulkan with saved FSR, DLSS or DLAA. The regression tests now verify original rendering, unchanged configuration and file contents, and a clear error for explicit diagnostic requests. The opt-in report distinguishes missing providers, unsupported backends, preview setup, graphics startup and loader failures using fixed categories. A startup fallback does not retry an ordinary gameplay failure.

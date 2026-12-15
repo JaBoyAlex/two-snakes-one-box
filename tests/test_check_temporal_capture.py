@@ -209,6 +209,22 @@ class TemporalCaptureTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, error):
                         compare_live(logs, check_jitter=True)
 
+    def test_live_sequence_cannot_bridge_an_unmatched_composite_in_any_run(self):
+        logs = [self.ref, self.trial, self.ref]
+        template, = compare([self.ref, self.trial])
+        def sequence(*ticks):
+            return [replace(template, tick=t, xfb=t, reset=0) for t in ticks]
+
+        runs = [sequence(10, 20, 30, 40), sequence(10, 15, 20, 30, 40), sequence(10, 20, 30, 35, 40)]
+        for order in (runs, runs[::-1]):
+            with redirect_stdout(StringIO()) as report:
+                with patch("check_temporal_capture.read_capture", side_effect=order):
+                    compare_live(logs, min_shared_run=2)
+                self.assertIn("2 consecutive composites, ticks 20 to 30", report.getvalue())
+                with patch("check_temporal_capture.read_capture", side_effect=order):
+                    with self.assertRaisesRegex(ValueError, "consecutive shared composites, found 2"):
+                        compare_live(logs, min_shared_run=3)
+
     def test_live_cuts_must_reset_and_match_at_the_same_tick(self):
         logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
         for path in logs:

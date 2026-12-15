@@ -237,6 +237,8 @@ For scene brightness, run `python scripts/check_temporal_capture.py --max-mean-s
 
 To check cinematic fallback, run `python scripts/check_temporal_capture.py --live FIRST.log SECOND.log --native-stage demo02a`. Every recorded visit to that stage must have a successful present at a unique audited guest tick and no admitted temporal source. The per-visit report counts cuts with matching presents. The cross-run comparison still covers composed frames only.
 
+Add `--min-shared-run 12` to a live comparison to require at least 12 consecutive matching composites across every log. An extra composite in any run breaks the sequence. The report gives the first longest interval and the total matched ticks separately. This measures the order of successful composites. It does not count intervening native frames or measure scanout timing.
+
 For a live preview, use `python scripts/check_temporal_capture.py --live FIRST.log SECOND.log --min-shared-cuts 2` with Windows Play logs containing transition, provider, HUD and Reflex host records. This example requires two composed camera cuts at identical guest ticks. Omit the minimum to compare all shared composite ticks even when the cuts fall on different ticks. Each trace must cover one continuous playback segment, starting at dispatch zero. The report checks stage, XFB identity, scene dimensions, HUD draw counts and history resets. It excludes native fallback frames. Pixel comparisons require the exported surfaces above.
 
 #### Checking motion on the moving character

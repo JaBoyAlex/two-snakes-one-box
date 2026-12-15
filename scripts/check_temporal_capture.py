@@ -302,7 +302,7 @@ def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, 
     return frames
 
 
-def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False):
+def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False, min_shared_run=0):
     """Check presentation metadata only. Live previews do not export input surfaces."""
     runs = []
     for path in paths:
@@ -321,6 +321,19 @@ def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False
             for field in ("stage", "xfb", "extent", "draws", "reset", "cut"):
                 if getattr(reference, field) != getattr(run[tick], field):
                     raise ValueError(f"{path}: {field} differs at tick {tick}")
+    # A total intersection can include isolated matches separated by different frames.
+    positions = [{tick: i for i, tick in enumerate(run)} for run in runs]
+    start = best_start = best_end = 0
+    for i, tick in enumerate(common):
+        if i and any(pos[tick] != pos[common[i - 1]] + 1 for pos in positions):
+            start = i
+        if i - start > best_end - best_start:
+            best_start, best_end = start, i
+    longest = best_end - best_start + 1
+    print(f"Longest shared sequence: {longest} consecutive composites, "
+          f"ticks {common[best_start]} to {common[best_end]}")
+    if longest < min_shared_run:
+        raise ValueError(f"Expected {min_shared_run} consecutive shared composites, found {longest}")
     shared_cuts = sum(runs[0][t].cut for t in common)
     if shared_cuts < min_shared_cuts:
         raise ValueError(f"Expected at least {min_shared_cuts} shared composed camera cuts, found {shared_cuts}")
@@ -355,6 +368,8 @@ def main():
     parser.add_argument("--motion-region", nargs=5, type=int, action="append", default=[],
                         metavar=("FRAME", "X", "Y", "WIDTH", "HEIGHT"),
                         help="require better projected alignment in a moving input region (repeatable with --motion)")
+    parser.add_argument("--min-shared-run", type=int,
+                        help="require this many matching consecutive composites in every live run")
     parser.add_argument("--min-shared-cuts", type=int, help="require this many shared composed cuts with --live")
     parser.add_argument("--native-stage", help="require a presented stage without temporal admission in each live log")
     parser.add_argument("--max-mean-shift", type=float,
@@ -370,11 +385,14 @@ def main():
         parser.error("--max-mean-shift requires exported surfaces")
     if args.native_stage is not None and (not args.live or not args.native_stage.strip()):
         parser.error("--native-stage requires --live and a stage name")
+    if args.min_shared_run is not None and (not args.live or not args.trial or args.min_shared_run < 1):
+        parser.error("--min-shared-run requires --live, a trial and a positive count")
     if args.min_shared_cuts is not None and (not args.live or not args.trial or args.min_shared_cuts < 1):
         parser.error("--min-shared-cuts requires --live, a trial and a positive count")
     try:
         if args.live:
-            compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage, args.check_jitter)
+            compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage, args.check_jitter,
+                         args.min_shared_run or 0)
             return
         frames = compare([args.reference, *args.trial], args.max_mean_shift, args.check_jitter)
         if args.motion:
