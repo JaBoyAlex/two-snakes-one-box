@@ -84,6 +84,12 @@ With a controlled recording pause before 1,189, the producer resumed at 1,233 in
 
 All three trials preserved 4,233, 4,229 and 4,230 originals respectively in order with zero audio discontinuities and no loopback gaps over 2 ms. Gameplay after the cutscene ranged from 117.74 to 161.53 submissions/s at 97.33–99.90% speed. Investigate recording pressure during gameplay separately. This policy remains experimental and does not validate physical monitor delivery.
 
+### Gameplay restart costs
+
+Across 16 gameplay restarts after original 1,550 in four private replays, the median time to reset the recording shadow and start write tracking was 0.28 ms. The first two source intervals had medians of 23.87 and 41.08 ms. The second interval overlapped a median 30.97 ms of CPU flush work, including time also attributed to decoding. Shared snapshot publication overlapped that flush in 15 cases. These measurements cannot separate execution from waits.
+
+Two further runs requested periodic recording pauses during gameplay. The control and a 12 ms delay before the second worker replayed its first packet each had seven late restarts. Only original 3,157 restarted in both with identical guest ticks for the next 48 intervals. Those intervals took 812.99 ms in the control and 816.91 ms with the delay, with 67 and 69 extras. Across the unpaired restarts the median second worker output arrived 33.59 and 47.16 ms after the first source frame respectively. Keep the delay out. Both trials submitted all originals in order (4,230 and 4,233) with no loopback discontinuities or gaps over 2 ms. Next separate video-thread work from waits during that second interval.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
