@@ -5,6 +5,16 @@
 
 namespace twin_snakes
 {
+// A paused guest can repeat a tick. The host timestamp must always advance.
+// Do not use a gap beyond the speed guard's sampling horizon for pose history.
+constexpr bool FrameClockDiscontinuity(std::uint64_t source_us, std::uint64_t guest_ticks,
+                                       std::uint64_t previous_us, std::uint64_t previous_ticks)
+{
+  constexpr std::uint64_t max_gap_us = 2'000'000;
+  return source_us <= previous_us || guest_ticks < previous_ticks ||
+         source_us - previous_us > max_gap_us || guest_ticks - previous_ticks > max_gap_us * 486;
+}
+
 // Uses original-frame timestamps from the video thread to budget optional renders.
 class GuestSpeedGuard
 {
@@ -21,10 +31,8 @@ public:
                          std::uint64_t stall_excess_us = 0)
   {
     constexpr std::uint64_t guest_ticks_per_us = 486;
-    constexpr std::uint64_t max_gap_us = 2'000'000;
-    if (!m_has_anchor || restored_clock || source_us <= m_last_source_us ||
-        guest_ticks < m_last_guest_ticks || source_us - m_last_source_us > max_gap_us ||
-        guest_ticks - m_last_guest_ticks > max_gap_us * guest_ticks_per_us)
+    if (!m_has_anchor || restored_clock ||
+        FrameClockDiscontinuity(source_us, guest_ticks, m_last_source_us, m_last_guest_ticks))
     {
       StartWindow(source_us, guest_ticks);
       m_slow_windows = 0;
@@ -113,7 +121,7 @@ public:
       StartWindow(source_us, guest_ticks);
       return Decision::Measuring;
     }
-    if (source_us <= m_last_source_us || guest_ticks < m_last_guest_ticks)
+    if (FrameClockDiscontinuity(source_us, guest_ticks, m_last_source_us, m_last_guest_ticks))
     {
       m_active = false;
       return Decision::Retire;

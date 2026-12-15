@@ -3905,6 +3905,12 @@ Allowing both logical processors on each of the same physical cores brought stan
 
 A separate private trial added an x64 pause instruction inside the existing reduced-polling grace period. It kept the same event wakeup and timeout. With four logical processors on the same two cores, two opposite-order pairs matched 15.62 guest seconds. The first pair changed overall CPU cost by +0.4% and the reverse by −3.0%. The longest VBlank interval improved from 37.87 to 37.27 ms in the first pair and grew from 47.25 to 67.09 ms in reverse. Both pairs matched at least 15.81 seconds of aligned guest DSP audio byte for byte. The results leave the existing polling behavior and defaults in place. The earlier two-logical-processor trial also coincided with a system CPU spike. All these replays kept the 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback.
 
+### High-refresh clock gaps
+
+The optional pose planner and recording pressure probe now use the speed guard's clock limits. A host timestamp that fails to advance, a guest clock reversal or a jump beyond two seconds invalidates pose history. The planner keeps the original submission grid and drops extra poses across that boundary. A repeated guest tick with advancing host time still uses the stationary guest rules.
+
+Before the change, the Windows compile-time tests reproduced a forward jump being treated as recovery and three cases where the planner offered a pose across a clock gap. The revised code passed seven native fixtures. Across twelve recorded pursuit timelines (52,244 originals), the old and new planners chose identical original slots at 119.88, 144 and 165.003 Hz. Of 156,732 scheduling decisions, 102 withheld previously eligible extra poses. Every change fell on a clock discontinuity. These are offline scheduling results. Live pacing and display delivery remain unverified for this change.
+
 ### Optional renders during stationary guest time
 
 The high-refresh schedule now withholds extra poses when consecutive originals have the same guest tick. The speed guard counts a completed zero-progress window toward its sustained hold. An isolated wall-clock gap still resets the timing sample when it exceeds the clock discontinuity limit. The native fixtures covered the repeated tick, a two-window hold, and recovery after the guest regained normal speed. The previous and updated planners produced identical slots and flags for all 25,417 originals across six recorded 165 Hz pursuit timelines.

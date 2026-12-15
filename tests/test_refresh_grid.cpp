@@ -473,6 +473,29 @@ constexpr bool PublishesTheSelectedCopyBeforeThePhaseEnds()
 
 static_assert(PublishesTheSelectedCopyBeforeThePhaseEnds());
 
+constexpr bool SkipPosesAcrossClockJumps(bool protect, bool guest_jump)
+{
+  PoseFrameSchedule schedule({165'000, 40'000, false, false, protect});
+  constexpr auto field = 16'667ull;
+  schedule.Plan(0, 0, false);
+  const auto last = schedule.Plan(field, field * 486, false);
+  const auto host = field + (guest_jump ? field : 2'000'001);
+  const auto tick = field * 486 + (guest_jump ? 2'000'000 * 486ull + 1 : field * 486);
+  const auto jump = schedule.Plan(host, tick, false);
+  const auto next = schedule.Plan(host + field, tick + field * 486, false);
+  const auto deadline = ProjectOriginalDeadline(host + 40'000, 6'061, field + 40'000,
+                                                tick / 486, field, false);
+  return jump.slot == NextOriginalSlot(deadline, 40'000, 165'000, last.slot) &&
+         jump.Excludes(1) && jump.Excludes(2) &&
+         jump.HoldsLateInterval() == (protect && !guest_jump) &&
+         next.slot > jump.slot && !next.Excludes(2);
+}
+
+static_assert(SkipPosesAcrossClockJumps(false, true));
+static_assert(SkipPosesAcrossClockJumps(true, true));
+static_assert(SkipPosesAcrossClockJumps(false, false));
+static_assert(SkipPosesAcrossClockJumps(true, false));
+
 int main()
 {
   return 0;

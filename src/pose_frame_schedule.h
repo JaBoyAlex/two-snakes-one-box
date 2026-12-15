@@ -68,15 +68,20 @@ public:
     const auto rate = m_config.refresh_millihertz;
     const auto advance_us = std::min(m_config.reserve_us / 2, (RefreshUnits + rate - 1) / rate);
     const auto published_us = source_us + m_config.reserve_us;
-    const bool discontinuity = restored_clock || (m_started && tick < m_previous_tick);
+    // Keep original deadlines on the established grid. A long pause invalidates
+    // optional pose history without changing when the next original is due.
+    const bool reset_deadline = restored_clock || (m_started && tick < m_previous_tick);
+    const bool discontinuity =
+        restored_clock ||
+        (m_started && FrameClockDiscontinuity(source_us, tick, m_previous_source_us, m_previous_tick));
     const bool stationary = m_started && !discontinuity && tick == m_previous_tick;
     constexpr std::uint64_t cadence_tolerance_ticks = guest_ticks_per_us * 500;
-    const auto gap = m_started && !discontinuity ? tick - m_previous_tick : 0;
+    const auto elapsed_ticks = m_started && !reset_deadline ? tick - m_previous_tick : 0;
     const auto wall_gap_us = m_started && source_us > m_previous_source_us ?
                                  source_us - m_previous_source_us : 0;
-    const auto guest_gap_us = gap / guest_ticks_per_us;
+    const auto guest_gap_us = elapsed_ticks / guest_ticks_per_us;
     // An isolated host stall can consume the reserve without passing the sustained speed guard.
-    const bool late_interval = m_config.protect_guest_speed && m_config.reserve_us && !discontinuity &&
+    const bool late_interval = m_config.protect_guest_speed && m_config.reserve_us && !reset_deadline &&
                                wall_gap_us > guest_gap_us &&
                                wall_gap_us - guest_gap_us > m_config.reserve_us;
     // Duplicate video fields are ordinary at lower source cadences. Hold only a
@@ -95,12 +100,12 @@ public:
       const auto guest_us = tick / guest_ticks_per_us;
       const auto previous_guest_us = m_previous_tick / guest_ticks_per_us;
       projected_us = ProjectOriginalDeadline(published_us, advance_us, m_previous_projected_us,
-                                             guest_us, previous_guest_us, discontinuity);
+                                             guest_us, previous_guest_us, reset_deadline);
       if (m_config.single_pose && m_config.prefer_doubled)
       {
         slot = NextDoubledOriginalSlot(projected_us, published_us, advance_us, m_origin_us, rate,
                                        m_previous_slot,
-                                       discontinuity ? 0 : guest_us - previous_guest_us);
+                                       reset_deadline ? 0 : guest_us - previous_guest_us);
       }
       else
       {
@@ -138,6 +143,7 @@ public:
               PoseFramePlan::LateInterval;
 
     // Keep the known cadence through missed updates until two intervals establish a new one.
+    const auto gap = discontinuity ? 0 : elapsed_ticks;
     const auto cadence_change = std::max(gap, m_previous_gap) - std::min(gap, m_previous_gap);
     if (gap && m_previous_gap && cadence_change <= cadence_tolerance_ticks)
     {

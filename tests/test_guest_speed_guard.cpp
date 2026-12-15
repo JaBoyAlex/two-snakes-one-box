@@ -229,6 +229,18 @@ static_assert(RecordingDecisionAtSpeed(294'000) == ProbeDecision::KeepRecording)
 static_assert(RecordingDecisionAtSpeed(293'999) == ProbeDecision::Retire);
 static_assert(RecordingRetirementHandlesAClockDiscontinuity());
 
+constexpr bool RecordingRejectsForwardClockJumps()
+{
+  RecordingPressureProbe probe;
+  return probe.Observe(true, 0, 0) == ProbeDecision::Measuring &&
+         probe.Observe(true, 2'000'000, 2'000'000ull * 486) == ProbeDecision::KeepRecording &&
+         probe.Observe(true, 2'016'667, 4'000'000ull * 486 + 1) == ProbeDecision::Retire &&
+         probe.Observe(true, 3'000'000, 0) == ProbeDecision::Measuring &&
+         probe.Observe(true, 5'000'001, 2'000'000ull * 486) == ProbeDecision::Retire;
+}
+
+static_assert(RecordingRejectsForwardClockJumps());
+
 int main()
 {
   return 0;
