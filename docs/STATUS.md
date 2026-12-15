@@ -1555,6 +1555,10 @@ The optional Windows package used the saved FSR 3.1 choice through ordinary Play
 
 All 153 source tests, the RecompLauncher manifest schema and the 263-file publication check passed. The standard and optional Windows stages verified 10,387 and 10,393 indexed files. The dry-run merge against stability commit `e7615ef` passed 155 tests and applied 138 pinned renderer patches plus four optional Vulkan overlays.
 
+### Importing loose Dynamic Input Textures
+
+The previous Windows launcher returned exit code 21 when a Dynamic Input Textures ZIP had its JSON and PNGs at the archive root or inside an ordinary download folder. The updated standard and preview launchers each accepted those two ZIPs and the extracted folder through the packaged import command. Each of the six successful imports preserved all four fixture PNGs, kept the output texture definition, skipped the download manifest and installed a USA registration marker. The launcher executable ran under a temporary validation filename for the import-only checks. Source tests keep explicit game registrations authoritative and reject ambiguous loose downloads before publishing any assets. [Import instructions](BUILDING.md#local-mods-and-texture-packs)
+
 ### Controller labels with overridden game artwork
 
 The earlier Windows Controls dialog showed Cross and Circle on a virtual Xbox pad with PlayStation artwork selected. It showed A and B on a virtual DualSense with Xbox artwork selected. The rebuilt dialog showed the selected pad's own names in standalone Controls and in F3 during Windows Play. Both profiles saved the physical east button as GameCube A and the south button as GameCube B, and preserved the imported Dolphin profile and port 2 bindings.
