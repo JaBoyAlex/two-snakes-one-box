@@ -3803,6 +3803,12 @@ GitHub lists `v0.1.0-rc.1` publicly as a prerelease with its Windows archive, so
 
 The RecompLauncher release feed now includes RC 1 and its Windows ZIP. Its beta 68 Updates tab offers explicit version selection after installation. The GitHub README describes how to select RC 1 there and links to the standalone archive. [RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box)
 
+### Windows update with loose controller artwork
+
+The private Windows x64 archive for 62ee316 passed all 197 source tests, the manifest schema, the 275-file publication check, both archive checksums and 45 notice checks. Against 1500e1d, only the input artwork importer and four documentation files changed in the indexed Windows payload. RecompLauncher beta 68's installer component upgraded an isolated dev.77 installation in 116.58 seconds, verified 10,397 package files and preserved four player files.
+
+With only Windows system tools on PATH, the upgraded executable accepted a loose ZIP and its extracted folder, preserving both PNGs and registering the USA game. It rejected all four ZIP and folder cases named or marked for GMSE01 with exit 21 before writing a texture directory. The earlier 9be369b package accepted all four by mistake. The update ran on the existing Windows account. Clean-account launcher and Big Picture checks, physical controller reconnect and performance on representative older hardware remain open. [Release gates](ROADMAP.md)
+
 ### Integrated Windows candidate after the player-feature merge
 
 The private `f39b40a` archive matched 10,397 Windows file hashes. Its source companion matched all 275 allowlisted files and records 40 pinned checkout revisions. RecompLauncher beta 68 installed the archive in 53.34 seconds and updated a dev.77 installation in 103.61 seconds. The update kept the prepared record, settings and two card saves. With a system-only `PATH`, Easy Setup built the shared native module from both discs in 199.50 seconds. Repeat setup took 3.00 seconds. Setup repaired a deliberately damaged Disc 2 cache in 7.53 seconds with the module, settings, and fixture save preserved. The generated module's executable section matched the `f30b951` module byte for byte.
@@ -3878,6 +3884,8 @@ Deferring calls until the complete FIFO command arrived skipped about 14% of gat
 The SSE2 bounds scanner now groups five to seven adjacent indices in narrow vertex strides. The native fixture matched 125,628 scalar bounds, including guard-page cases. The final vector read uses the same reduction as earlier vertices and ends immediately after the last index. The tested tight layouts used about 4–43% fewer scan cycles in standalone comparisons on the i5-11400. Live impact and older physical hardware remain unverified. [Narrow vertex scan](PURSUIT-PLAYTEST.md#scanning-five-to-seven-indices-in-tightly-packed-vertices)
 
 The first live Vulkan audit exercised 1,025,214 combined groups and matched all 4,004 sampled groups against the original scalar bounds. It reached the gameplay return and timed out during extended playback under host load. It shut down with zero ordinary interpreter fallback. Matched frame delivery and pacing still need a completed replay.
+
+A shortened private Vulkan replay on a 165.003 Hz schedule compared narrow groups with the reference over the same 23.991 guest seconds after the cutscene. Both delivered all 1,439 original timestamps in order, matched 6,071 input polls and retired optional capture seven times. Narrow groups measured 94.389% game speed and 66.216 offscreen submissions/s versus 93.411% and 65.452 for the reference. The 95th percentile original gap was 25.697 versus 26.232 ms. Both runners finished, but the reference harness failed a later assertion and its audio capture missed part of the window. This partial pair establishes neither a repeatable gain nor physical display performance. The release package keeps original timing.
 
 ### Direct3D 11 rasterizer state comparison
 
