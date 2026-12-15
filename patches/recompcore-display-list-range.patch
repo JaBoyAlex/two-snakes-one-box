@@ -1,0 +1,28 @@
+diff --git a/Source/Core/VideoCommon/OpcodeDecoding.cpp b/Source/Core/VideoCommon/OpcodeDecoding.cpp
+--- a/Source/Core/VideoCommon/OpcodeDecoding.cpp
++++ b/Source/Core/VideoCommon/OpcodeDecoding.cpp
+@@ -159,10 +159,9 @@
+         auto& memory = system.GetMemory();
+         const u8* const start_address = memory.GetPointerForRange(address, size);
+ 
+-        system.GetFifo().PushFifoAuxBuffer(start_address, size);
+-
+         if (start_address != nullptr)
+         {
++          system.GetFifo().PushFifoAuxBuffer(start_address, size);
+           Run(start_address, size, *this);
+         }
+       }
+@@ -173,7 +172,11 @@
+         auto& fifo = system.GetFifo();
+         if (fifo.UseDeterministicGPUThread())
+         {
+-          start_address = static_cast<u8*>(fifo.PopFifoAuxBuffer(size));
++          // The physical map is fixed during FIFO processing. Skip the same invalid
++          // ranges as preprocessing without consuming the following snapshot.
++          start_address = system.GetMemory().GetPointerForRange(address, size) ?
++                              static_cast<const u8*>(fifo.PopFifoAuxBuffer(size)) :
++                              nullptr;
+         }
+         else
+         {

@@ -3561,6 +3561,24 @@ Publishing directly from tightly packed mapped staging pixels reduced median fet
 
 The guarded fullscreen repeat verified all 4,304 submission markers in 43.68 captured seconds on the 2,560 × 1,440 primary display. It reached 163.96 picture changes/s for 1.92 seconds before the cut and 93.28 picture changes/s at 95.92% game speed in the sampled gameplay after the return. The speed guard retired pose capture four times in that post-return interval. Sustained monitor-native high-refresh gameplay and physical older hardware remain open.
 
+### Display lists outside guest memory
+
+The deterministic graphics preprocessor previously passed a null source to a nonzero auxiliary FIFO copy before checking the range. A Windows fixture compiled the original callback and intercepted the invalid copy. With both passes checking the same fixed physical map, the fixture skipped unmapped, boundary-crossing and oversized reads between two valid lists. The consumer read the original four bytes after guest memory changed, with no extra bytes consumed. Ordinary decoding used the current bytes. This tests range handling, not exhaustion of the auxiliary buffer by large valid commands.
+
+An initial private trial moved the lookup ahead of the video mode check. Six Ocelot comparisons at 1× on an i5-11400 with an RTX 3060 Ti measured the following game speeds. The two-core limit allowed both logical processors of each core.
+
+| Video setting | Two cores, control → fix | All cores, control → fix |
+| --- | --- | --- |
+| OpenGL, default | 91.84% → 71.31% | 83.65% → 78.28% |
+| Direct3D 11, default | 94.76% → 89.93% | 79.15% → 85.85% |
+| OpenGL, deterministic | 79.44% → 81.18% | 86.39% → 87.82% |
+
+All twelve runs shut down normally with native dispatch at 486 MHz and zero ordinary interpreter fallback. The runs logged self-modifying code checks that temporarily used the JIT. Each pair matched at least 12.91 seconds of aligned DSP audio byte for byte. Windows loopback reported no discontinuities, with up to five gaps over 2 ms per run. Host CPU utilization varied from 45.9% to 73.8%. The display-list error was reproduced in isolation. These tests do not establish it as a cause of the Ocelot slowdown.
+
+A diagnostic executable switched between the initial trial and original code on ordinary OpenGL. It recorded 94.37% against 97.58% and 97.40% against 97.69% in reverse order. The final patch therefore leaves the ordinary branch unchanged and confines the checks to deterministic preprocessing and consumption. The compiled callback fixture passed again. The decoder matched the complete staged patch stack.
+
+In the final all-core deterministic OpenGL pair, the packaged control reached 72.68% speed and the revised Windows runner reached 75.81%. They matched 13.23 seconds of aligned DSP audio. The longest VBlank intervals measured 76.60 and 34.30 ms respectively. Both completed native shutdown at 486 MHz with zero ordinary interpreter fallback. Both missed the 97% target. This is a crash prevention change. The timing measurements do not establish a repeatable speedup.
+
 ### Indexed graphics loads from unavailable memory
 
 An indexed transform command now keeps the previous transform when its guest memory range is unavailable. The deterministic video path records the load's availability along with its payload so that the consumer can skip that command and still read the following FIFO records in order. Valid loads keep their original draw flush and transform invalidation order.
