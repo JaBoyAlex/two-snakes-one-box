@@ -2681,6 +2681,14 @@ The left equipment border measured 260 pixels in both FSR captures and 171 pixel
 
 A separate 32:9 DLAA replay entered fullscreen while Heliport gameplay was already using DLAA. The windowed segment selected ten composites before the switch. The fullscreen and restored window segments recorded nine and seven successful temporal presents. The five sessions used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one code-verification mismatch. These private-desktop runs verify Vulkan presentation and backbuffer geometry. Monitor scanout remains open.
 
+#### Fullscreen Heliport comparisons at both ultrawide ratios
+
+The staged Windows Play preview on the RTX 3060 Ti added 21:9 DLSS Super Resolution and DLAA and 32:9 FSR 3.1 to the preceding coverage. The in-game View command switched each window to 2,560 x 1,440 and back. Each replay recorded nine successful fullscreen temporal presents and seven after returning to the window. All three 10-bit captures matched XFB 118,601 at guest tick 148,289,150,128. The centered picture measured 2,560 x 1,097 at 21:9 and 2,560 x 720 at 32:9.
+
+Two state-load notifications accounted for the upper-left overlay on the new 32:9 FSR capture. Repeating FSR at both ratios with notifications disabled left zero lit pixels in the bars above the three-level RGB threshold, excluding two rows next to the picture. At each ratio, both lower HUD panels in FSR and DLAA matched the DLSS panel locations with zero horizontal or vertical displacement. The eight grayscale template correlations ranged from 0.95348 to 0.99955. The 32:9 DLSS and DLAA references came from the earlier packaged runs.
+
+Across the five new replays at 486 MHz, shutdown recorded 5,944,305 native dispatches, zero ordinary interpreter fallback steps and four code-verification mismatches. Vulkan validation recorded no warnings or errors. These measurements cover the swapchain on a 16:9 monitor. Physical ultrawide scanout remains unverified.
+
 ### Direct3D 11 and OpenGL ultrawide output
 
 The same staged Windows Play runtime tested Direct3D 11 and OpenGL on the RTX 3060 Ti at 1× internal resolution. Each session restored Heliport gameplay, opened and closed the Codec with GameCube Start + A, then restored a checkpoint before Baker's footage. Gameplay before and after the Codec and the real-time lead-in to the movie each filled the requested window. During the Codec, repeated captures used a 422 × 324 draw area and reproduced their hashes. The decoded movie matches kept the original 422 × 232 active picture.
