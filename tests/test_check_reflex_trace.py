@@ -324,6 +324,18 @@ class ReflexTraceTests(unittest.TestCase):
         _, samples = self.assert_trace(trial, windowed=True, require_driver=False)
         self.assertEqual(samples["Host successful original present spacing"], [100])
 
+    def test_shared_interior_tick_must_come_from_the_same_playback_as_both_endpoints(self):
+        def rows(ticks):
+            return [host_row(i, (100 * i + 30, 100 * i + 32), guest_tick=tick)
+                    for i, tick in enumerate(ticks, 1)]
+
+        for ticks in ([200, 100, 300], [100, 300, 200]):
+            with self.subTest(ticks=ticks):
+                with self.assertRaisesRegex(ValueError, "guest clock reset"):
+                    self.compare(rows([100, 200, 300]), rows(ticks))
+                # A tick absent from the other run is outside the comparison.
+                self.assertIn("2 matched successful present ticks", self.compare(rows([100, 300]), rows(ticks)))
+
     def test_comparison_rejects_a_clock_reset_from_a_legacy_trace(self):
         control = [host_row(1, (130, 132), guest_tick=100),
                    host_row(2, (230, 232), guest_tick=500)]

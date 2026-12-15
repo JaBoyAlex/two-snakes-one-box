@@ -264,7 +264,7 @@ def align(runs, first, last, *, expected_modes=None, mode_labels=None,
     aligned = []
     modes = []
     for (path, _), (trace, recording), wanted in zip(runs, captured, expected):
-        require_continuous_playback(path, trace[first], trace[last])
+        require_continuous_playback(path, trace, common)
         begin, end = trace[first].present_begin_us, trace[last].present_end_us
         if begin >= end:
             raise ValueError("The matched endpoints do not form a forward playback interval")

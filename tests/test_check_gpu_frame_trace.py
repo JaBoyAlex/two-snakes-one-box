@@ -103,6 +103,13 @@ class GpuFrameTraceTests(unittest.TestCase):
                 main([str(control), str(trial), "--guest-ticks", "10", "20", "--paired-deltas"])
             self.assertIn("2 matched successful present ticks", after_filter.getvalue())
 
+            write_trace(trial, [(20, 4), (10, 2), (30, 18)], "fxaa")
+            for flags in ([], ["--post-process"]):
+                with self.subTest(flags=flags):
+                    with self.assertRaises(SystemExit), redirect_stderr(StringIO()) as error:
+                        main([str(control), str(trial), "--guest-ticks", "10", "30", *flags])
+                    self.assertIn("guest clock reset", error.getvalue())
+
             write_trace(trial, [(10, 4), (25, 10), (20, 2), (30, 18)], "fxaa")
             with self.assertRaises(SystemExit), redirect_stderr(StringIO()) as error:
                 main([str(control), str(trial), "--guest-ticks", "10", "30"])

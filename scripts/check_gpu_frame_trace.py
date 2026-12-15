@@ -191,7 +191,7 @@ def main(argv=None):
             raise ValueError("The traces share no unique successful present ticks in the requested range")
         matched = sorted(common)
         for path, samples in zip(args.trace, results):
-            require_continuous_playback(path, samples[matched[0]], samples[matched[-1]])
+            require_continuous_playback(path, samples, matched)
         print(f"{len(common):,} matched successful present ticks within {first:,} to {last:,}")
         label = "GPU post-process draw" if args.post_process else "GPU batch span"
         measurements = []

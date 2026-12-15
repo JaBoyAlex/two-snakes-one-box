@@ -319,8 +319,10 @@ def mode_expectations(count, expected_modes):
     return expected_modes
 
 
-def require_continuous_playback(path, first_sample, last_sample):
-    if first_sample.playback_segment != last_sample.playback_segment:
+def require_continuous_playback(path, samples, matched_ticks):
+    # A rewind can put both guest-time endpoints in one segment while an
+    # intermediate tick came from an earlier or later pass through the scene.
+    if len({samples[tick].playback_segment for tick in matched_ticks}) > 1:
         raise ValueError(f"{path}: the matched playback interval crosses a save-state load or guest clock reset")
 
 
@@ -362,7 +364,7 @@ def compare_windowed(logs, first, last, require_driver=False, *, expected_modes=
         raise ValueError("The traces share no unique successful present ticks in the requested range")
     begin, end = min(common), max(common)
     for path, trace in zip(logs, traces):
-        require_continuous_playback(path, trace[begin], trace[end])
+        require_continuous_playback(path, trace, common)
     intervals = matched_intervals(traces, common)
     if require_driver and not intervals[DRIVER_MARKERS[0]]:
         raise ValueError("The traces share no driver timing reports on matched guest ticks")
