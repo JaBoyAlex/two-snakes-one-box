@@ -2400,6 +2400,12 @@ FSR, DLSS and DLAA respectively recorded 62, 61 and 63 presents, 2,493,452, 2,49
 
 The Windows Play Dock-to-Heliport logs passed `--live --native-stage demo02a`. FSR, DLSS and DLAA had 1,016, 1,016 and 1,017 successful presentation ticks in the elevator cinematic, including six camera-cut ticks each. The second recorded visit had 266, 268 and 267 ticks, including one, one and two cuts respectively. Neither visit admitted temporal processing. Counts cover unique successful presents matched to audited guest ticks. They exclude cuts without a matching present and do not establish film image quality.
 
+### Pre-HUD scene brightness and packaged steering
+
+The capture checker compared scene RGB means before temporal processing and immediately before HUD composition. At a one-level diagnostic tolerance, all 24 frames passed. Maximum absolute channel shifts on the three matched Liquid frames were 0.08962 for FSR, 0.08431 for DLSS and 0.09075 for DLAA on a 0–255 scale. Five additional three-frame FSR exports peaked at 0.21067 for Mantis, 0.30592 for Tank, 0.03941 for Liquid, 0.47372 for Hind and 0.05771 for Wolf. These measurements check global brightness only. Local exposure changes and flicker during abrupt transitions remain unverified.
+
+A private incremental preview stage contained the optional binaries but lacked their launcher selection. Reapplying the packaging script's preview step in a separate stage restored the saved choices. The standard manifest remained unchanged. Windows Play with the saved FSR option reached `area26a` at 1152×324, with 54 presents and 38 successfully presented composites from guest tick 37,028,230,562 to 37,328,180,394. Each mirrored 16 HUD draws. The trace had one reset, 2,058,787 native dispatches, zero ordinary interpreter fallback and one code-verification mismatch. Its first tick differed from the synchronized diagnostics, so these surfaces cannot be treated as matching exports.
+
 ### Temporal previews on default Windows profiles
 
 An explicit Vulkan preview of the supported local game now applies shared CPU and video threading in the current run layer. The regular runner keeps the profile's saved mode. In a 21:9 Windows Play comparison on llvmpipe, a profile with `CPUThread = True` reached 45 present callbacks and zero FSR composites with the previous probe. The updated probe accepted steering in the Heliport and reached 44 callbacks with 29 successful FSR composites and the saved `CPUThread = True` setting still present.

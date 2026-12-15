@@ -141,7 +141,19 @@ def check_native_stage(path, stage, scene, guard, cuts, presents, matched):
               f"presented_cuts={sum(visit[t] in cuts for t in ticks)}")
 
 
-def read_capture(folder, *, live=False, native_stage=None):
+def check_scene_means(folder, index, scene, output_pixels, limit):
+    """Detect global channel shifts in display RGB before HUD composition."""
+    if not isfinite(limit) or not 0 <= limit <= 255:
+        raise ValueError("Expected a finite mean shift limit between 0 and 255")
+    pre = surface(folder, index, "gpu-pre.rgba", output_pixels)
+    shifts = [sum(pre[c::4]) / output_pixels - sum(scene[c::4]) / (len(scene) // 4) for c in range(3)]
+    report = f"{folder.name} frame={index} pre-HUD mean RGB shift=" + ",".join(f"{x:+.5f}" for x in shifts)
+    if max(map(abs, shifts)) > limit:
+        raise ValueError(f"{report} exceeds {limit}")
+    print(report)
+
+
+def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None):
     path = folder if live else folder / "runtime.log"
     text = path.read_text(encoding="utf-8", errors="replace")
     presents = {}
@@ -199,6 +211,9 @@ def read_capture(folder, *, live=False, native_stage=None):
             output = surface(folder, index, "source-fsr-xfb.rgba", pixels)
             if any(post[c::4] != output[c::4] for c in range(3)):
                 raise ValueError(f"{folder}: post-HUD RGB differs from composed XFB at frame {index}")
+            if max_mean_shift is not None:
+                scene_color = surface(folder, index, "before.rgba", width * height)
+                check_scene_means(folder, index, scene_color, pixels, max_mean_shift)
             inputs = {suffix: sha256(surface(folder, index, suffix, width * height)).digest()
                       for suffix in ("before.rgba", "before.depth", "before.motion16", "source-native-xfb.rgba")}
         frames.append(Frame(stage, tick, xfb, (width, height), int(reset), jitter, int(draws), inputs, source in cuts))
@@ -234,10 +249,10 @@ def compare_live(paths, min_shared_cuts=0, native_stage=None):
           f"(shared_cuts={shared_cuts})")
 
 
-def compare(folders):
-    baseline = read_capture(folders[0])
+def compare(folders, max_mean_shift=None):
+    baseline = read_capture(folders[0], max_mean_shift=max_mean_shift)
     for folder in folders[1:]:
-        frames = read_capture(folder)
+        frames = read_capture(folder, max_mean_shift=max_mean_shift)
         if len(frames) != len(baseline):
             raise ValueError(f"{folder}: expected {len(baseline)} frames, found {len(frames)}")
         for index, (a, b) in enumerate(zip(baseline, frames)):
@@ -254,13 +269,19 @@ def compare(folders):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
-    parser.add_argument("trial", nargs="+", type=Path)
+    parser.add_argument("trial", nargs="*", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", action="store_true", help="compare presentation metadata from Windows Play log files")
     mode.add_argument("--motion", action="store_true", help="check depth and measure matched motion reprojection")
     parser.add_argument("--min-shared-cuts", type=int, help="require this many shared composed cuts with --live")
     parser.add_argument("--native-stage", help="require a presented stage without temporal admission in each live log")
+    parser.add_argument("--max-mean-shift", type=float,
+                        help="limit the absolute change in each scene channel mean before HUD (8-bit levels)")
     args = parser.parse_args()
+    if not args.trial and (args.live or args.max_mean_shift is None):
+        parser.error("provide a trial capture for comparison or use --max-mean-shift on one export")
+    if args.live and args.max_mean_shift is not None:
+        parser.error("--max-mean-shift requires exported surfaces")
     if args.native_stage is not None and (not args.live or not args.native_stage.strip()):
         parser.error("--native-stage requires --live and a stage name")
     if args.min_shared_cuts is not None and (not args.live or args.min_shared_cuts < 1):
@@ -269,11 +290,14 @@ def main():
         if args.live:
             compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage)
             return
-        frames = compare([args.reference, *args.trial])
+        frames = compare([args.reference, *args.trial], args.max_mean_shift)
         if args.motion:
             motion_report(args.reference, frames)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
+    if not args.trial:
+        print(f"{len(frames)} composites checked against their scene inputs and post-HUD RGB")
+        return
     print(f"{len(frames)} matched composites across {1 + len(args.trial)} captures, "
           f"guest ticks {frames[0].tick} to {frames[-1].tick}")
     print("Scene color, depth, motion and original XFB matched. Each composed XFB matched its post-HUD RGB.")

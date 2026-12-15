@@ -1,13 +1,14 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from struct import pack
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_temporal_capture import compare, compare_live, measure_motion, motion_report
+from check_temporal_capture import compare, compare_live, main, measure_motion, motion_report
 
 
 def capture(folder, scale, tick=100):
@@ -43,6 +44,33 @@ class TemporalCaptureTests(unittest.TestCase):
     def test_compares_inputs_at_different_output_scales_and_ignores_output_alpha(self):
         frame, = compare([self.ref, self.trial])
         self.assertEqual((frame.tick, frame.xfb, frame.draws), (100, 44, 2))
+
+    def test_single_export_reports_only_scene_checks_and_live_still_requires_trials(self):
+        (self.ref / "0-gpu-pre.rgba").write_bytes(bytes(16))
+        with patch.object(sys, "argv", ["check", "--max-mean-shift", "1", str(self.ref)]):
+            with redirect_stdout(StringIO()) as report:
+                main()
+            self.assertIn("checked against their scene inputs", report.getvalue())
+            self.assertNotIn("matched composites", report.getvalue())
+        for flags in ([], ["--live"], ["--live", "--max-mean-shift", "1", str(self.trial)]):
+            with patch.object(sys, "argv", ["check", *flags, str(self.ref)]), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_pre_hud_mean_shift_checks_all_modes_at_their_output_scale(self):
+        for folder, pixels in ((self.ref, 4), (self.trial, 1)):
+            (folder / "0-before.rgba").write_bytes(bytes([10, 20, 30, 255]))
+            (folder / "0-gpu-pre.rgba").write_bytes(bytes([10, 20, 30, 0]) * pixels)
+        with redirect_stdout(StringIO()) as report:
+            compare([self.ref, self.trial], max_mean_shift=0)
+            self.assertEqual(report.getvalue().count("pre-HUD mean RGB shift"), 2)
+            (self.trial / "0-gpu-pre.rgba").write_bytes(bytes([10, 18, 31, 0]))
+            with self.assertRaisesRegex(ValueError, "trial.*exceeds"):
+                compare([self.ref, self.trial], max_mean_shift=1)
+            for invalid in (float("nan"), float("inf"), -1, 256):
+                with self.assertRaisesRegex(ValueError, "finite mean shift"):
+                    compare([self.ref, self.trial], max_mean_shift=invalid)
 
     def test_equal_xfb_id_does_not_imply_equal_tick(self):
         capture(self.trial, 1, tick=101)
