@@ -3,7 +3,9 @@
 import argparse
 from dataclasses import dataclass
 from hashlib import sha256
+from math import isfinite
 from pathlib import Path
+from struct import iter_unpack
 import re
 
 from check_reflex_trace import HOST, require_continuous_playback, validate
@@ -16,9 +18,78 @@ class Frame:
     xfb: int
     extent: tuple
     reset: int
-    jitter: str
+    jitter: tuple
     draws: int
     inputs: dict
+
+
+def projection_error(previous, current, width, offset, x, y):
+    """Absolute RGB error sampling the previous scene at a subpixel position."""
+    ix, iy = int(x), int(y)
+    fx, fy = x - ix, y - iy
+    top = 4 * (iy * width + ix)
+    bottom = top + 4 * width
+    total = 0.0
+    for channel in range(3):
+        a, b = top + channel, bottom + channel
+        upper = previous[a] * (1 - fx) + previous[a + 4] * fx
+        lower = previous[b] * (1 - fx) + previous[b + 4] * fx
+        total += abs(current[offset + channel] - (upper * (1 - fy) + lower * fy))
+    return total
+
+
+def measure_motion(previous, current, motion, extent, jitter_delta):
+    """Compare vectors with zero and reversed motion on an identical in-bounds mask."""
+    width, height = extent
+    valid = moving = 0
+    errors = [0.0, 0.0, 0.0]
+    for pixel, (vx, vy, flag, _) in enumerate(iter_unpack("<4e", motion)):
+        if not (isfinite(vx) and isfinite(vy) and flag in (0, 1)):
+            raise ValueError(f"Invalid motion sample at pixel {pixel}")
+        if not flag:
+            continue
+        if previous is None:
+            raise ValueError(f"History vector on a reset frame at pixel {pixel}")
+        valid += 1
+        if vx * vx + vy * vy < 0.25 ** 2:
+            continue
+        y, x = divmod(pixel, width)
+        x += jitter_delta[0]
+        y += jitter_delta[1]
+        # Keep a two-vector margin for comparisons with the doubled-motion diagnostic.
+        if not (2 * abs(vx) <= x < width - 1 - 2 * abs(vx) and
+                2 * abs(vy) <= y < height - 1 - 2 * abs(vy)):
+            continue
+        moving += 1
+        for i, scale in enumerate((0, 1, -1)):
+            errors[i] += projection_error(previous, current, width, pixel * 4, x + scale * vx, y + scale * vy)
+    means = tuple(error / (3 * moving) for error in errors) if moving else ()
+    return valid, moving, means
+
+
+def motion_report(folder, frames):
+    # The inputs have already matched across runs, so sample the reference only.
+    previous = None
+    for index, frame in enumerate(frames):
+        pixels = frame.extent[0] * frame.extent[1]
+        current = surface(folder, index, "before.rgba", pixels)
+        motion = surface(folder, index, "before.motion16", pixels)
+        depth = surface(folder, index, "before.depth", pixels)
+        if any(not 0 <= z <= 1 for z, in iter_unpack("<f", depth)):
+            raise ValueError(f"Invalid scene depth at frame {index}")
+        if frame.reset:
+            previous = None
+            delta = (0, 0)
+        else:
+            if not index or frame.extent != frames[index - 1].extent or frame.stage != frames[index - 1].stage:
+                raise ValueError(f"No compatible history for frame {index}")
+            delta = tuple(a - b for a, b in zip(frames[index - 1].jitter, frame.jitter))
+        valid, moving, means = measure_motion(previous, current, motion, frame.extent, delta)
+        detail = "no eligible moving samples"
+        if means:
+            detail = f"RGB error stationary {means[0]:.4f}, projected {means[1]:.4f}, reversed {means[2]:.4f}"
+        print(f"Tick {frame.tick} reset={frame.reset} valid={valid} moving={moving}  {detail}")
+        previous = current
 
 
 def indexed(pattern, text):
@@ -76,6 +147,11 @@ def read_capture(folder):
             raise ValueError(f"{folder}: no unique successful present for frame {index} at tick {tick}")
         matched.append(host[xfb][0])
         reset, extent, jitter = dispatch[index]
+        if reset == "0" and (not index or source != sources[index - 1][0] + 1):
+            raise ValueError(f"{folder}: nonconsecutive scene history at frame {index}")
+        jitter = tuple(map(float, jitter.split(",")))
+        if len(jitter) != 2 or not all(map(isfinite, jitter)):
+            raise ValueError(f"{folder}: invalid jitter for frame {index}")
         draws, hud_extent = hud[index]
         if extent != f"{out_w}x{out_h}" or hud_extent != extent or not int(draws):
             raise ValueError(f"{folder}: inconsistent HUD or output extent at frame {index}")
@@ -116,9 +192,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("trial", nargs="+", type=Path)
+    parser.add_argument("--motion", action="store_true", help="check depth and measure matched motion reprojection")
     args = parser.parse_args()
     try:
         frames = compare([args.reference, *args.trial])
+        if args.motion:
+            motion_report(args.reference, frames)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(f"{len(frames)} matched composites across {1 + len(args.trial)} captures, "

@@ -1,10 +1,11 @@
 from pathlib import Path
+from struct import pack
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_temporal_capture import compare
+from check_temporal_capture import compare, measure_motion, motion_report
 
 
 def capture(folder, scale, tick=100):
@@ -71,3 +72,27 @@ class TemporalCaptureTests(unittest.TestCase):
                 log.write_text(original.replace(old, new))
                 with self.assertRaises(ValueError):
                     compare([self.ref, self.trial])
+
+    def test_subpixel_jitter_and_motion_use_the_same_interior_pixels(self):
+        # A horizontal ramp, with a half-pixel jitter offset and one pixel of motion.
+        prior = bytes([c for _ in range(3) for x in range(7) for c in (10 * x,) * 4])
+        current = bytes([45] * len(prior))
+        vectors = bytearray(7 * 3 * 8)
+        for pixel in (7, 10):
+            vectors[8 * pixel:8 * (pixel + 1)] = pack("<4e", 1, 0, 1, 0)
+        self.assertEqual(measure_motion(prior, current, vectors, (7, 3), (0.5, 0)),
+                         (2, 1, (10.0, 0.0, 20.0)))
+
+    def test_identical_invalid_inputs_are_not_valid_motion_evidence(self):
+        for suffix, data, error in (
+                ("before.motion16", pack("<4e", 1, 0, 1, 0), "reset frame"),
+                ("before.motion16", pack("<4e", float("inf"), 0, 0, 0), "Invalid motion"),
+                ("before.motion16", pack("<4e", 0, 0, 0.5, 0), "Invalid motion"),
+                ("before.depth", pack("<f", float("nan")), "Invalid scene depth"),
+                ("before.depth", pack("<f", 1.01), "Invalid scene depth")):
+            with self.subTest(data=data):
+                for folder in (self.ref, self.trial):
+                    (folder / f"0-{suffix}").write_bytes(data)
+                frames = compare([self.ref, self.trial])
+                with self.assertRaisesRegex(ValueError, error):
+                    motion_report(self.ref, frames)

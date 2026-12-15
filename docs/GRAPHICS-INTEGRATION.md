@@ -229,6 +229,8 @@ Run `python scripts/check_temporal_capture.py REFERENCE TRIAL [TRIAL ...]` with 
 
 The checker matches each admitted scene to a successful Vulkan present by tick and XFB ID, verifies the composed XFB against that run's post-HUD RGB, then compares stage, dimensions, jitter, reset decisions, HUD draw counts and the bytes of the original XFB, scene color, depth and motion. DLAA can use a different output extent from the upscalers. The comparison checks input parity. Use the separate moving-region and camera-cut checks to evaluate history quality.
 
+Add `--motion` to check normalized depth, finite motion components and the validity channel. Reset frames must have zero valid history samples. On retained frames the checker measures mean absolute error per RGB channel using the preceding scene, corrected for the difference in projection jitter. It samples both signs of the vector and a stationary control at the same pixels. Valid vectors must move at least 0.25 input pixels and leave the bilinear footprint in bounds with twice their displacement in either direction. The error values describe the shared input buffers. They do not score the final upscaled images.
+
 #### Checking motion on the moving character
 
 In the RTX 3060 Ti Dock steering capture, the camera moved less than 0.001 guest units between the first two DLSS frames. A polygon inside Snake’s visible silhouette contained 3,587 valid vectors of at least 0.1 input pixels across 4,650 sampled pixels. Their median displacement was 2.68 input pixels. The adjacent floor and door sample contained 6,600 valid vectors and zero displacements at that threshold.
