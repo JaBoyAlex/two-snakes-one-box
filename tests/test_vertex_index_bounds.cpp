@@ -22,7 +22,8 @@ void Check(bool condition, const char* description)
 std::uint64_t Compare(const std::uint8_t* data, unsigned stride, unsigned offset,
                       unsigned count, unsigned lanes)
 {
-  std::array<Bounds, 8> result{};
+  std::array<Bounds, 9> result{};
+  result[lanes] = {0x1234, 0xabcd};
   CapturedVertexIndices::ScanGroup(data, stride, offset, count, lanes, result.data());
   for (unsigned lane = 0; lane < lanes; ++lane)
   {
@@ -40,6 +41,7 @@ std::uint64_t Compare(const std::uint8_t* data, unsigned stride, unsigned offset
     }
     Check(result[lane].minimum == minimum && result[lane].maximum == maximum, "scalar bounds");
   }
+  Check(result[lanes].minimum == 0x1234 && result[lanes].maximum == 0xabcd, "output extent");
   return lanes;
 }
 
@@ -55,6 +57,15 @@ int main()
   Check(VirtualProtect(guarded + page_size, page_size, PAGE_NOACCESS, &old) != 0, "arm guard page");
   std::mt19937 rng(27);
   std::uint64_t compared = Compare(nullptr, 14, 1, 0, 6);
+  // Exercise every 16-bit value beside a skip, including both bias wrap points.
+  // Each active lane has just one real index, so both extrema must equal it.
+  for (unsigned index = 0; index <= 65535; ++index)
+  {
+    const auto hi = static_cast<std::uint8_t>(index >> 8);
+    const auto lo = static_cast<std::uint8_t>(index);
+    const std::uint8_t pair[] = {hi, lo, 255, 255, 255, 255, hi, lo};
+    compared += Compare(pair, 4, 0, 2, 2);
+  }
   for (unsigned lanes = 5; lanes <= 7; ++lanes)
   {
     for (const unsigned count : {1u, 2u, 4u})

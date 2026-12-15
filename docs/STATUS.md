@@ -21,6 +21,23 @@ Setup used isolated player folders and a Windows system PATH with bundled tools.
 
 The diagnostic counters in 7ff2a0f separate guest instructions from hook calls. Two 3x OpenGL Tower A comparisons avoided 91,318,703 of 108,797,858 and 89,425,042 of 106,570,820 calls. CPU milliseconds per guest second fell from 1938 to 1811 and 1914 to 1644. At 1x Direct3D 11 Ocelot rose from 2206 to 2301 and 1994 to 2043. Paired DSP samples matched for at least 15.315 seconds. Keep batching opt-in given the mixed cost and below-target speed under load.
 
+### Packed vertex bounds in the experimental renderer
+
+The Windows SSE2 scanner now computes the maximum with a wrapping bias and interleaves the two extrema before copying only the requested lanes. Seven native fixtures passed. The bounds fixture matched 256,700 scalar ranges, including every 16-bit value paired with a skipped index, and checked output extent. In an alternating MSVC /O2 microbenchmark with tightly packed indices, four lanes and twelve vertices took 10.82 ns per group versus 26.39 ns previously. Three lanes and 160 vertices took 154.50 versus 152.17 ns. These figures measure the scanner alone.
+
+We replayed the Vulkan pursuit sequence at 1x, original 486 MHz timing and a hidden 165.003 Hz output with two pose workers. All processes shared four logical CPUs (mask 0x55). The table covers the same 1,439 original ticks over 23.991 guest seconds after returning from the cutscene.
+
+| Run order | Scanner | Speed | Offscreen submissions/s | Longest original gap | Recording retirements |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Packed | 92.916% | 62.742 | 246.990 ms | 7 |
+| 2 | Previous | 99.170% | 127.938 | 50.403 ms | 3 |
+| 3 | Previous | 94.693% | 91.809 | 64.611 ms | 4 |
+| 4 | Packed | 99.991% | 163.173 | 38.501 ms | 0 |
+
+The first pair failed the terminal worker assertion. Both workers finished their last stream and timed out awaiting another. The private harness now services stream replacement requests while waiting for audio and process exit. Both reverse-order runs passed the original shutdown assertions with zero outstanding worker packets. Both replayed 6,071 controller polls without value mismatches, submitted every original in order, recorded zero ordinary interpreter fallback and had no Windows loopback discontinuities or gaps over 2 ms.
+
+The final packed run checked 48,647 sampled groups against scalar bounds without a mismatch. The cutscene window averaged 129.379 submissions/s at 99.962% speed with a 66.661 ms maximum submission gap. After the return, 2,477 extra renders accompanied 1,439 originals. The maximum submission gap was 24.328 ms. The two pairs disagree on throughput. Keep the scan experimental pending repeated comparisons with matching capture activity, original image checks and visible display measurements. These changes are outside v0.1.0.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
