@@ -1,0 +1,129 @@
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from struct import pack
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from check_temporal_capture import compare, compare_live, measure_motion, motion_report
+
+
+def capture(folder, scale, tick=100):
+    folder.mkdir(exist_ok=True)
+    size = f"{scale}x{scale}"
+    rows = [
+        f"[transition audit] source=7 tick={tick} stage=room event=0 camera=1 size=1x1",
+        "[temporal guard] source=7 stage=room capture=0 admitted=1",
+        f"[fsr audit] dispatch=0 reset=1 output={size} near=1 jitter=(0,0)",
+        f"[GPU HUD] frame=0 mirrored indexed draws=2 size={size}",
+        f"[GPU XFB] presenter selected frame=0 id=44 source=composed size={size}",
+        f"[reflex host] id=1 xfb=44 fence=1 guest_tick={tick} poll=1 poll_tick=5 poll_us=6 "
+        "copy_us=7 queue_us=8 submit=9/10 result=0 present=11/12 result=0",
+        "[reflex host] id=2 xfb=45 fence=2 guest_tick=120 poll=2 poll_tick=110 poll_us=15 "
+        "copy_us=17 queue_us=18 submit=19/20 result=0 present=21/22 result=0",
+    ]
+    (folder / "runtime.log").write_text("\n".join(rows), encoding="utf-8")
+    for suffix in ("before.rgba", "source-native-xfb.rgba", "before.depth", "before.motion16"):
+        (folder / f"0-{suffix}").write_bytes(bytes(8 if suffix.endswith("motion16") else 4))
+    (folder / "0-gpu-post.rgba").write_bytes(bytes([scale, 2, 3, 0]) * scale**2)
+    (folder / "0-source-fsr-xfb.rgba").write_bytes(bytes([scale, 2, 3, 255]) * scale**2)
+    return folder
+
+
+class TemporalCaptureTests(unittest.TestCase):
+    def setUp(self):
+        work = TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        root = Path(work.name)
+        self.ref = capture(root / "reference", 2)
+        self.trial = capture(root / "trial", 1)
+
+    def test_compares_inputs_at_different_output_scales_and_ignores_output_alpha(self):
+        frame, = compare([self.ref, self.trial])
+        self.assertEqual((frame.tick, frame.xfb, frame.draws), (100, 44, 2))
+
+    def test_equal_xfb_id_does_not_imply_equal_tick(self):
+        capture(self.trial, 1, tick=101)
+        with self.assertRaisesRegex(ValueError, "tick differs"):
+            compare([self.ref, self.trial])
+
+    def test_requires_all_input_bytes_and_post_hud_rgb(self):
+        for suffix in ("before.rgba", "before.depth", "before.motion16", "source-native-xfb.rgba",
+                       "source-fsr-xfb.rgba"):
+            with self.subTest(suffix=suffix):
+                path = self.trial / f"0-{suffix}"
+                original = path.read_bytes()
+                path.write_bytes(bytes([123]) + original[1:])
+                with self.assertRaisesRegex(ValueError, "differs"):
+                    compare([self.ref, self.trial])
+                path.write_bytes(original)
+        (self.trial / "0-before.motion16").write_bytes(bytes(4))
+        with self.assertRaisesRegex(ValueError, "Expected 8 bytes"):
+            compare([self.ref, self.trial])
+
+    def test_rejects_missing_or_mismatched_metadata(self):
+        log = self.trial / "runtime.log"
+        original = log.read_text()
+        for old, new in (("id=44", "id=45"), ("source=composed", "source=native"),
+                         ("admitted=1", "admitted=0"), ("draws=2", "draws=0"),
+                         ("jitter=(0,0)", "jitter=(0,1)"), ("reset=1", "reset=0"),
+                         ("present=11/12 result=0", "present=11/12 result=-1")):
+            with self.subTest(old=old):
+                log.write_text(original.replace(old, new))
+                with self.assertRaises(ValueError):
+                    compare([self.ref, self.trial])
+
+    def test_subpixel_jitter_and_motion_use_the_same_interior_pixels(self):
+        # A horizontal ramp, with a half-pixel jitter offset and one pixel of motion.
+        prior = bytes([c for _ in range(3) for x in range(7) for c in (10 * x,) * 4])
+        current = bytes([45] * len(prior))
+        vectors = bytearray(7 * 3 * 8)
+        for pixel in (7, 10):
+            vectors[8 * pixel:8 * (pixel + 1)] = pack("<4e", 1, 0, 1, 0)
+        self.assertEqual(measure_motion(prior, current, vectors, (7, 3), (0.5, 0)),
+                         (2, 1, (10.0, 0.0, 20.0)))
+
+    def test_identical_invalid_inputs_are_not_valid_motion_evidence(self):
+        for suffix, data, error in (
+                ("before.motion16", pack("<4e", 1, 0, 1, 0), "reset frame"),
+                ("before.motion16", pack("<4e", float("inf"), 0, 0, 0), "Invalid motion"),
+                ("before.motion16", pack("<4e", 0, 0, 0.5, 0), "Invalid motion"),
+                ("before.depth", pack("<f", float("nan")), "Invalid scene depth"),
+                ("before.depth", pack("<f", 1.01), "Invalid scene depth")):
+            with self.subTest(data=data):
+                for folder in (self.ref, self.trial):
+                    (folder / f"0-{suffix}").write_bytes(data)
+                frames = compare([self.ref, self.trial])
+                with self.assertRaisesRegex(ValueError, error):
+                    motion_report(self.ref, frames)
+
+    def test_live_cuts_must_reset_and_match_at_the_same_tick(self):
+        logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
+        for path in logs:
+            for image in path.parent.glob("0-*"):
+                image.unlink()
+            size = "2x2" if path == logs[0] else "1x1"
+            with path.open("a") as trace:
+                trace.write(f"""
+[transition audit] source=8 tick=120 stage=room event=0 camera=1 size=1x1
+[temporal guard] source=8 generation=1 stage=room reason=camera-cut
+[fsr audit] dispatch=1 reset=1 output={size} near=1 jitter=(0,0)
+[GPU HUD] frame=1 mirrored indexed draws=2 size={size}
+[temporal guard] source=8 stage=room capture=1 admitted=1
+[GPU XFB] presenter selected frame=1 id=45 source=composed size={size}
+""")
+        with redirect_stdout(StringIO()) as report:
+            compare_live(logs, min_shared_cuts=1)
+            self.assertIn("shared_cuts=1", report.getvalue())
+            trial = logs[1].read_text()
+            for old, new, error in (
+                    ("dispatch=1 reset=1", "dispatch=1 reset=0", "missing history reset"),
+                    ("reason=camera-cut", "reason=room-change", "cut differs"),
+                    ("draws=2", "draws=3", "draws differs"),
+                    ("tick=120", "tick=121", "found 0")):
+                with self.subTest(old=old):
+                    logs[1].write_text(trial.replace(old, new))
+                    with self.assertRaisesRegex(ValueError, error):
+                        compare_live(logs, min_shared_cuts=1)
