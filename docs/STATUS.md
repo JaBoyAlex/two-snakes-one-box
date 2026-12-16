@@ -2657,7 +2657,7 @@ All six completed with zero ordinary interpreter fallback steps and no Vulkan va
 
 At 1152x324 the capture-enabled preview matched 74 consecutive pursuit presentations across the 2x native control, FXAA, FSR, DLSS SR and DLAA. The controls used the diagnostic runtime override. Over 73 post-cut images per mode the TIME LEFT label measured 77–79 pixels and the digits 75–80. The measurement selected neutral gray columns with at least two qualifying pixels in each text row within the rightmost 150 pixels, excluding the outer 23 pixels. Every temporal capture had mirrored HUD draws. The five runs completed 115, 119, 111, 105 and 103 presents respectively with one final verification mismatch each, zero ordinary interpreter fallback and no Vulkan validation errors or warnings.
 
-Compared with the earlier 16-image sequence at the same ticks, 2x native, DLSS SR and DLAA changed only in the timer area. Outside the rightmost 28% of rows 30–61, FXAA changed 16 pixel samples by one level. FSR changed 64,133 samples, including 95 by at least three levels. The older FSR build also used a different frame interval. A matched timing control is needed before attributing the FSR difference to either change.
+Compared with the earlier 16-image sequence at the same ticks, 2x native, DLSS SR and DLAA changed only in the timer area. Outside the rightmost 28% of rows 30–61, FXAA changed 16 pixel samples by one level. FSR changed 64,133 samples, including 95 by at least three levels. The older FSR build also used a different frame interval. The follow-up below holds the guest frame interval constant.
 
 ### Optional Windows mods menu before Play
 
@@ -2666,6 +2666,25 @@ The Mods group now offers **Show mods menu before Play**, off by default. Intera
 The local standard and temporal preview stages passed 10,389 and 10,395 file checks and both launcher schemas. Starting each through its manifest with the On value saved in a separate profile opened the Win32 menu. Both packaged menus returned from the family chooser and a cancelled file picker, imported four synthetic ZIPs, routed the prompt artwork to PlayStation, rejected a duplicate, retained the installed files and left config.ini unchanged. Close exited successfully. The Play button in each stage reached an isolated test executable that simulated failed Vulkan startup followed by successful Direct3D fallback. This was a launcher handoff test. The menu runs used manifest setting values directly and did not render the imported fixtures in gameplay.
 
 All 233 source tests, the launcher schema and the 285-file publication check passed. The dry-run merge with b72d75f passed all 233 tests and the schema. Both stages matched the current application and manifest. The earlier countdown stages matched the application and manifest at 15b67a0. Their runtime file hashes matched the corresponding mods-menu stages exactly.
+
+### Countdown and FSR motion controls on RTX 3060 Ti
+
+With the same guest frame interval before and after the HUD fix, all 74 matched 32:9 FSR frames at 1152x324 were identical outside the countdown area. This rules out a repeat of the earlier widespread difference in this replay. It does not isolate the original cause.
+
+At 21:9 (756x324) the same comparison across 74 frames found no changes outside that area for 2x native, FSR, DLSS SR or DLAA. FXAA differed by one level in 31 pixel samples. Across the 73 post-cut frames in each mode, TIME LEFT measured 77-78 pixels wide and the digits measured 75-78. The five runs recorded 116, 108, 113, 105 and 115 successful presents respectively, each with seven transient self-modifying code messages and one final verification mismatch. No ordinary interpreter fallback or Vulkan validation warnings or errors were observed.
+
+A private Vulkan preview tested FSR 3.1 shading change scales on the Disc 2 pursuit. Each scale used the same 74 presentation ticks and two initial history resets. Scale 1 reproduced all 74 baseline PNG hashes at each aspect ratio. The table uses the 2x native reference and 8-bit RGB samples. For moving samples (maximum channel change at least 24), it counts how often the reconstructed color was closer to the previous reference than the current one by summed absolute error. For steady samples (change below 3), it counts changes of at least 6 in the reconstruction.
+
+| Output | Scale | Vehicle closer to previous | Vehicle steady changes | Driver steady changes |
+| --- | ---: | ---: | ---: | ---: |
+| 21:9 | 1 | 36.34% | 0.53% | 0.69% |
+| 21:9 | 8 | 22.00% | 0.28% | 0.80% |
+| 21:9 | 16 | 19.13% | 0.29% | 1.00% |
+| 32:9 | 1 | 43.93% | 0.65% | 0.83% |
+| 32:9 | 8 | 29.22% | 0.37% | 1.00% |
+| 32:9 | 16 | 25.19% | 0.38% | 1.32% |
+
+At height 324, the vehicle crop starts 245 pixels left of center on row 75 and measures 490x219. The driver crop starts 10 pixels right of center on row 163 and measures 60x70. Higher scales reduced the vehicle's previous-frame matches but increased changes on steady driver detail. These measurements alone cannot establish visible ghosting. The preview keeps the SDK default pending checks in other scenes.
 
 ### Guest time in the temporal preview
 
