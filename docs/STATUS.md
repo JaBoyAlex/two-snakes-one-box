@@ -13,7 +13,13 @@ Verified 10,397 indexed Windows files, 281 project source files, both checksums 
 
 The first isolated setup attempt was restricted to two logical CPUs. The harness stopped it after 330 seconds at step 104 of 106 without a compiler error. A clean profile using normal processor availability and the bundled tools completed Easy Setup in 163.84 seconds, extracting both USA revision 0 discs and compiling one native module. Repeat setup took 4.77 seconds. Play detected deliberate damage to the isolated Disc 2 cache in 0.77 seconds. Repair took 17.73 seconds and preserved the module, settings and save.
 
-The updated installation booted Disc 1 on Direct3D 11 and Vulkan and Disc 2 on OpenGL at 486 MHz. All three recorded at least 120 new framebuffers, zero ordinary interpreter fallback steps, a clean exit and unchanged save and module hashes. Story and release-profile timing checks remain pending. The v0.1.0 evidence below remains the public baseline.
+The updated installation booted Disc 1 on Direct3D 11 and Vulkan and Disc 2 on OpenGL at 486 MHz. All three recorded at least 120 new framebuffers, zero ordinary interpreter fallback steps, a clean exit and unchanged save and module hashes.
+
+The story door mounted Disc 2 automatically. The game read a 29,340-byte file table, advanced another 2,403 new framebuffers and reached story progress 209. Mei Ling wrote a new save. A fresh process mounted Disc 2, loaded the save and accepted movement. Both card files remained byte-identical across the reload.
+
+The post-Raven Codec replay passed the opening, late conversation and warehouse return checks at 5,951, 13,199 and 14,420 new framebuffers. Image distances were 0.78, 0.61 and 2.39. Warehouse movement scored 5.09 and the card stayed unchanged. After alignment, 266 seconds of DSP audio matched the v0.1.0 reference exactly. Neither story replay recorded ordinary interpreter fallback. These checks measure game progress and content under load. Timing is measured separately.
+
+Ending and release-profile timing checks remain pending.
 
 ## Windows v0.1.0 release decision
 
