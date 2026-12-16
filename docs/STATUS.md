@@ -1,5 +1,20 @@
 # Compatibility and validation
 
+## Windows v0.1.1 candidate
+
+The private candidate uses project revision 9a9fa3c and the standard runtime built from 7ff2a0f. The pinned dependencies, runtime build script and runtime patches match between these commits. The source companion records both revisions. The standard manifest defaults VSync to Off and excludes the experimental high-refresh and temporal rendering paths.
+
+| Archive | SHA-256 |
+| --- | --- |
+| Windows x64 | `4542b78cce71e84aec1d1006c4dd14c5a24cccf11144ee527ba3fea5197cb7ec` |
+| Source | `39f4e2eccb9409a75124655c44de0c7ab2325e6aa805afdbc560a8d503ffffbc` |
+
+Verified 10,397 indexed Windows files, 281 project source files, both checksums and 45 runtime notices. The RecompLauncher installer component used a local HTTP server and isolated Windows profiles. Fresh installation verified the digest and discovered Easy Setup. Updating from the published v0.1.0 ZIP replaced all indexed files and preserved four player files. Eight targeted Python tests against the freshly installed app passed, covering Windows ZIP imports and rejection of unsafe or conflicting paths, VSync choices, graphics reporting and preview fallback. These component checks do not establish public catalog delivery.
+
+The first isolated setup attempt was restricted to two logical CPUs. The harness stopped it after 330 seconds at step 104 of 106 without a compiler error. A clean profile using normal processor availability and the bundled tools completed Easy Setup in 163.84 seconds, extracting both USA revision 0 discs and compiling one native module. Repeat setup took 4.77 seconds. Play detected deliberate damage to the isolated Disc 2 cache in 0.77 seconds. Repair took 17.73 seconds and preserved the module, settings and save.
+
+The updated installation booted Disc 1 on Direct3D 11 and Vulkan and Disc 2 on OpenGL at 486 MHz. All three recorded at least 120 new framebuffers, zero ordinary interpreter fallback steps, a clean exit and unchanged save and module hashes. Story and release-profile timing checks remain pending. The v0.1.0 evidence below remains the public baseline.
+
 ## Windows v0.1.0 release decision
 
 Build 65889cc qualifies for Windows x64 at original timing with both USA revision 0 discs. The [package record](#windows-package-after-the-deterministic-display-list-fix) covers source and license checks, setup, dev.77 upgrade, repair, native boots, post-Raven Codec, the story disc change, save restart, final encounter, credits and cleared save. These were checkpoint runs. Earlier pending decisions below are historical.
