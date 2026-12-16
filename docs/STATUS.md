@@ -2632,6 +2632,14 @@ An isolated MSVC comparison ran the old and new placement functions with recorde
 
 The Windows runner built with the 148-patch Dolphin stack. The optional Vulkan preview also compiled. The local standard and preview packages passed 10,388 and 10,394 file checks, respectively, including all six preview inputs. Both launcher manifests passed the official schema and Play entry checks. The dry-run merge with stability revision 63c5fca passed the same source tests and manifest check. All 230 source tests, the launcher schema and the 284-file publication check passed. Live Play checks remain pending for both encounters at 16:9, 21:9 and 32:9, including the optional temporal preview.
 
+### Optional Windows mods menu before Play
+
+The Mods group now offers **Show mods menu before Play**, off by default. Interactive Windows Play can import Dolphin texture packs, family-specific controller artwork, Dynamic Input Textures and graphics mods into the selected installation without a command line. The picker accepts ZIPs. The existing import commands also accept folders. Importing retains the loading settings. Headless and automation runs skip the menu.
+
+The local standard and temporal preview stages passed 10,389 and 10,395 file checks and both launcher schemas. Starting each through its manifest with the On value saved in a separate profile opened the Win32 menu. Both packaged menus returned from the family chooser and a cancelled file picker, imported four synthetic ZIPs, routed the prompt artwork to PlayStation, rejected a duplicate, retained the installed files and left config.ini unchanged. Close exited successfully. The Play button in each stage reached an isolated test executable that simulated failed Vulkan startup followed by successful Direct3D fallback. This was a launcher handoff test. The menu runs used manifest setting values directly and did not render the imported fixtures in gameplay.
+
+All 233 source tests, the launcher schema and the 285-file publication check passed.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.

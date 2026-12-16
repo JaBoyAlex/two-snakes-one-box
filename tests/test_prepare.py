@@ -597,6 +597,40 @@ class PrepareTests(unittest.TestCase):
                     self.assertEqual(environment['TWIN_SNAKES_FSR_PROBE_LIVE'], '1')
                     self.assertTrue(Path(environment['TWIN_SNAKES_FSR_PROBE_DIR']).is_dir())
 
+    def test_mods_menu_only_opens_before_interactive_play_when_enabled(self):
+        data = self.root
+        self.write_extraction(data / 'disc1')
+        (data / 'disc1.dll').write_bytes(b'module')
+        (data / 'link.complete').touch()
+        twin_snakes.atomic_json(data / 'prepared.json', {'discs': [
+            {'root': 'disc1', 'dol': 'disc1/sys/main.dol', 'module': 'disc1.dll',
+             'metadata': {'dol_sha256': self.disc.dol_sha256}},
+        ]})
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True, automation_dir=None)
+        manifest = json.loads((twin_snakes.ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
+        option, = [s for s in manifest['settings'] if s['id'] == 'mods_menu']
+        self.assertEqual(option['in'], 'main')
+        self.assertEqual(option['defaults'], {'mods_menu': 'false'})
+        config = data / 'user/config.ini'
+        config.parent.mkdir(exist_ok=True)
+        with (patch.object(sys, 'platform', 'win32'), patch('mods_menu.show', return_value=False) as show,
+              patch.object(twin_snakes, 'run') as run):
+            for value, headless, automation, visible in (
+                ('false', False, None, False), ('true', True, None, False),
+                ('true', False, data / 'automation', False), ('true', False, None, True),
+            ):
+                args.headless, args.automation_dir = headless, automation
+                config.write_text(f'mods_menu={value}\nbackend=Vulkan\n', encoding='utf-8')
+                show.reset_mock()
+                run.reset_mock()
+                twin_snakes.play(args, data, data, io.StringIO())
+                self.assertEqual(show.called, visible)
+                self.assertEqual(run.called, not visible)
+            show.assert_called_once_with(config.parent, twin_snakes.pick_mod_zip, twin_snakes.install_mod)
+            show.return_value = True
+            twin_snakes.play(args, data, data, io.StringIO())
+            run.assert_called_once()
+
     def test_play_applies_the_vulkan_readback_wait_choice(self):
         data = self.root
         self.write_extraction(data / 'disc1')

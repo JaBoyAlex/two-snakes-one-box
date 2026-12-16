@@ -145,6 +145,36 @@ def pick_file(title, file_filter):
     return Path(filename.value)
 
 
+MOD_KINDS = {'texture': 'texture pack', 'input': 'input texture pack', 'graphics': 'graphics mod'}
+
+
+def pick_mod_zip(action):
+    kind = MOD_KINDS[action]
+    if os.name != 'nt':
+        raise SetupError(f"Pass a folder or ZIP path to --import-{kind.replace(' ', '-')}.")
+    try:
+        return pick_file(f'Select a Dolphin {kind}', f'Dolphin {kind} ZIPs\0*.zip\0\0')
+    except SetupError as exc:
+        if exc.code == 26:
+            return None
+        raise
+
+
+def install_mod(action, pack, user, family=None):
+    if action == 'graphics':
+        name, destination = dolphin_graphics_mod.install(pack, user, atomic_json)
+        setting = 'Dolphin graphics mods'
+    elif action == 'input':
+        name, destination = dolphin_input_texture_pack.install(pack, user)
+        setting = 'Dolphin texture packs'
+    elif action == 'texture':
+        name, destination = dolphin_texture_pack.install(pack, user, prompt_family=family)
+        setting = 'Dolphin texture packs'
+    else:
+        raise ValueError('Unknown mod type')
+    return f'Imported {name} into {destination}.', setting
+
+
 def pick_disc(number):
     return pick_file(f'Select Twin Snakes — Disc {number}',
                      'GameCube disc images\0*.iso;*.gcm;*.rvz;*.gcz\0\0')
@@ -739,6 +769,11 @@ def play(args, runtime, data, log):
         config.write_text(DEFAULT_PLAYER_CONFIG, encoding='utf-8')
     config_text = config.read_text(encoding='utf-8-sig', errors='replace')
     player_settings = read_player_settings(config_text)
+    if (sys.platform == 'win32' and not args.automation_dir and not args.headless
+            and player_settings.get('mods_menu', '').lower() in {'true', '1', 'on'}):
+        import mods_menu
+        if not mods_menu.show(user, pick_mod_zip, install_mod):
+            return
     explicit_preview = getattr(args, 'temporal_preview', None)
     preview = explicit_preview
     temporal_report = {}
@@ -914,16 +949,9 @@ def main():
     if args.prompt_family and args.import_texture_pack is None:
         parser.error('--prompt-family requires --import-texture-pack')
     configuring_presence = args.discord_application_id is not None or args.discord_presence is not None
-    import_options = (
-        (args.import_graphics_mod, 'graphics mod', 'Dolphin graphics mods',
-         lambda pack, user: dolphin_graphics_mod.install(pack, user, atomic_json)),
-        (args.import_input_texture_pack, 'input texture pack', 'Dolphin texture packs',
-         dolphin_input_texture_pack.install),
-        (args.import_texture_pack, 'texture pack', 'Dolphin texture packs',
-         lambda pack, user: dolphin_texture_pack.install(pack, user, prompt_family=args.prompt_family)),
-    )
-    content, kind, setting, install_content = next(
-        (option for option in import_options if option[0] is not None), import_options[-1])
+    imports = (('graphics', args.import_graphics_mod), ('input', args.import_input_texture_pack),
+               ('texture', args.import_texture_pack))
+    import_kind, content = next(((key, value) for key, value in imports if value is not None), (None, None))
     player_action = args.settings or args.user_content or content is not None
     if (configuring_presence or player_action) and (args.prepare or args.inspect):
         parser.error('Use player settings separately from disc setup and inspection')
@@ -943,23 +971,17 @@ def main():
                                    enabled=None if args.discord_presence is None else args.discord_presence == 'on')
                 return 0
             if content is not None:
-                if content:
-                    pack = Path(content).resolve()
-                elif os.name == 'nt':
-                    pack = pick_file(f'Select a Dolphin {kind}', f'Dolphin {kind} ZIPs\0*.zip\0\0')
-                else:
-                    raise SetupError(f"Pass a folder or ZIP path to --import-{kind.replace(' ', '-')}.")
+                pack = Path(content).resolve() if content else pick_mod_zip(import_kind)
+                if pack is None:
+                    return 26
                 try:
-                    name, destination = install_content(pack, data / 'user')
-                except (OSError, dolphin_graphics_mod.GraphicsModError,
-                        dolphin_texture_pack.TexturePackError) as exc:
+                    message, setting = install_mod(import_kind, pack, data / 'user', args.prompt_family)
+                except (OSError, ValueError) as exc:
                     raise SetupError(str(exc)) from exc
-                message = f'Imported {name} into {destination}.'
                 print(message, flush=True)
                 if not content:
-                    import ctypes
-                    message += f'\n\nEnable {setting} in the profile to use it.'
-                    ctypes.windll.user32.MessageBoxW(None, message, 'Twin Snakes Recomp', 0x40)
+                    import mods_menu
+                    mods_menu.imported(message, setting)
                 return 0
             if args.user_content:
                 if os.name != 'nt':

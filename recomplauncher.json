@@ -827,6 +827,30 @@
       ]
     },
     {
+      "id": "mods_menu",
+      "label": "Show mods menu before Play",
+      "group": "Mods",
+      "in": "main",
+      "help": "Choose Play or import Dolphin ZIPs for this installation. Turn this off to start the game directly.",
+      "defaults": {
+        "mods_menu": "false"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mods_menu": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mods_menu": "true"
+          }
+        }
+      ]
+    },
+    {
       "id": "discord_presence",
       "label": "Discord Rich Presence",
       "group": "Social",

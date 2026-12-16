@@ -17,6 +17,7 @@
   "app/dolphin_input_texture_pack.py",
   "app/dolphin_texture_pack.py",
   "app/discs.py",
+  "app/mods_menu.py",
   "app/performance_report.py",
   "app/rel_image.py",
   "app/twin_snakes.py",

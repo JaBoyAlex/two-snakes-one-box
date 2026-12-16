@@ -18,6 +18,7 @@ import dolphin_graphics_mod
 import dolphin_input_texture_pack
 import dolphin_texture_pack
 import twin_snakes
+import mods_menu
 
 
 class DiscordPresenceTests(unittest.TestCase):
@@ -1012,6 +1013,32 @@ class DolphinTexturePackTests(unittest.TestCase):
             self.assertEqual(list((user / 'Load').iterdir()), [user / 'Load/Textures'])
             self.assertFalse(list((user / 'Load/Textures').iterdir()))
             self.assertTrue(dolphin_texture_pack.install(source, user)[1].is_dir())
+
+
+class ModsMenuTests(unittest.TestCase):
+    def test_cancel_and_duplicate_return_to_menu(self):
+        with TemporaryDirectory() as directory:
+            user = Path(directory) / 'user'
+            pack = Path(directory) / 'Prompts.zip'
+            with ZipFile(pack, 'w') as archive:
+                archive.writestr('GGSEA4/tex1_art.png', b'fixture')
+            picker = MagicMock(side_effect=[None, pack, pack])
+            actions = ['prompts', None, 'texture', 'prompts', 'playstation',
+                       'prompts', 'playstation', 'play']
+            with patch.object(mods_menu, 'choose', side_effect=actions), patch.object(mods_menu, 'notify') as notify:
+                self.assertTrue(mods_menu.show(user, picker, twin_snakes.install_mod))
+            self.assertEqual(picker.call_count, 3)
+            self.assertEqual(notify.call_count, 2)
+            self.assertIn('already imported', notify.call_args.args[0])
+            self.assertTrue(notify.call_args.kwargs['error'])
+            installed = user / 'Load/ControllerPrompts/playstation/Dolphin - prompts/tex1_art.png'
+            self.assertEqual(installed.read_bytes(), b'fixture')
+            self.assertFalse((user / 'Load/Textures').exists())
+            self.assertFalse((user / 'config.ini').exists())
+
+    def test_close_does_not_import_or_start_play(self):
+        with patch.object(mods_menu, 'choose', return_value=None):
+            self.assertFalse(mods_menu.show(None, self.fail, self.fail))
 
 
 class DolphinInputTexturePackTests(unittest.TestCase):
