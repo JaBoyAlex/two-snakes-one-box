@@ -21,7 +21,30 @@ The post-Raven Codec replay passed the opening, late conversation and warehouse 
 
 The Disc 2 replay cleared the final encounter, played through the ending and credits and reached the score screen. The game wrote a 24,640-byte cleared save at 1,394.34 guest seconds. The ending took 1,529.16 wall seconds under concurrent load. A new process recognized the cleared save and preserved both card files. Both processes exited normally at 486 MHz with native dispatch and zero ordinary interpreter fallback steps.
 
-With League of Legends and Project Zomboid running at the start, Direct3D 11 at 1x measured 62.78% and 71.71% at Ocelot and 94.96% and 87.84% at Tower A. The longest vertical blank interval was 119.345 ms. Repeated DSP audio matched over 17.061 and 24.734 seconds after alignment. Vulkan measured 74.76% at Ocelot with League still running. All five completed samples missed the 97% minimum and recorded zero loopback discontinuities. The remaining trials were stopped during investigation of Windows notification sounds. Baseline timing without competing games remains pending.
+With two other games running at the start, Direct3D 11 at 1x measured 62.78% and 71.71% at Ocelot and 94.96% and 87.84% at Tower A. The longest vertical blank interval was 119.345 ms. Repeated DSP audio matched over 17.061 and 24.734 seconds after alignment. Vulkan measured 74.76% at Ocelot with another game still running. The remaining trials were stopped during investigation of Windows notification sounds.
+
+A Vulkan retry started between matches with other applications still busy. Ocelot measured 60.14% and 74.69%, Tower A measured 86.44% and 72.66%, and the longest interval was 174.653 ms. Another match started during the last sample. Aligned DSP audio matched for 16.556 and 21.250 seconds. All nine completed samples missed the 97% minimum and recorded zero loopback discontinuities. A comparison with the published v0.1.0 archive found identical shader keys and bytecode across all 243 entries in nine Direct3D caches. Five caches differed in entry order.
+
+### Windows 1x comparison under CPU contention
+
+We ran 24-second samples at normal priority on an i5-11400 and RTX 3060 Ti, with all logical processors available, separate CPU and video threads, Cubeb and the original 486 MHz clock. The sequence was Ocelot, Tower A, Tower A, Ocelot. Host CPU use varied during the series. The first v0.1.0 Vulkan attempt could not open the checkpoint command file and produced no samples. Its complete retry is shown below.
+
+| Build and backend | Ocelot speed | Tower A speed | Longest VBlank interval | Aligned DSP match in seconds, Ocelot / Tower A |
+| --- | --- | --- | --- | --- |
+| v0.1.0 Vulkan | 73.51%, 67.76% | 98.62%, 82.72% | 104.633 ms | 18.361 / 23.671 |
+| v0.1.1 Vulkan | 71.25%, 78.94% | 72.36%, 82.73% | 112.431 ms | 19.804 / 20.460 |
+| v0.1.0 Direct3D 11 | 49.44%, 59.93% | 62.46%, 74.96% | 195.370 ms | 13.675 / 17.691 |
+| v0.1.1 Direct3D 11 | 57.87%, 47.12% | 78.94%, 92.11% | 207.924 ms | 13.612 / 22.329 |
+| v0.1.1 OpenGL | 67.88%, 81.17% | 98.96%, 97.44% | 95.449 ms | 18.539 / 26.992 |
+
+All 20 samples exited normally with zero ordinary interpreter steps and zero reported Windows loopback discontinuities. Individual capture gaps remained. Matching audio over a common segment does not establish real-time playback. Over the same 19.903 guest seconds of the second Vulkan Tower A sample, the published build reached 82.824% at 76.84% host CPU use and the candidate reached 82.824% at 76.57% host CPU use. Both builds slow down under contention. The other samples do not establish a consistent performance advantage.
+
+Two additional Vulkan comparisons used the same installed candidate and reversed the order of the settings on the second pass. The comparisons below use overlapping guest ticks to measure the same portion of each replay.
+
+- Separate CPU and video threads reached 64.23–76.60% of original speed versus 60.60–66.73% with a shared thread. Separate threads ran faster in all four pairs and consumed 50.0–61.2% more process CPU time per guest second. Aligned DSP audio matched over 17.019–19.370 seconds. Keep separate threads as the default.
+- With separate threads, enabling reduced video polling and reduced FIFO writes together used 19.0–21.6% less process CPU time per guest second in the four pairs. Game speed improved in two pairs and fell in two. Aligned DSP audio matched over 18.927–24.712 seconds. These settings remain optional. Host load varied, and these trials cannot assign the saving to either setting individually.
+
+None of the 16 full threading and polling samples met the speed target. Baseline timing at lower host load remains pending.
 
 ## Windows v0.1.0 release decision
 
