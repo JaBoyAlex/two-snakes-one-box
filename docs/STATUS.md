@@ -2684,7 +2684,9 @@ A private Vulkan preview tested FSR 3.1 shading change scales on the Disc 2 purs
 | 32:9 | 8 | 29.22% | 0.37% | 1.00% |
 | 32:9 | 16 | 25.19% | 0.38% | 1.32% |
 
-At height 324, the vehicle crop starts 245 pixels left of center on row 75 and measures 490x219. The driver crop starts 10 pixels right of center on row 163 and measures 60x70. Higher scales reduced the vehicle's previous-frame matches but increased changes on steady driver detail. These measurements alone cannot establish visible ghosting. The preview keeps the SDK default pending checks in other scenes.
+At height 324, the vehicle crop starts 245 pixels left of center on row 75 and measures 490x219. The driver crop starts 10 pixels right of center on row 163 and measures 60x70. Higher scales reduced the vehicle's previous-frame matches but increased changes on steady driver detail. These measurements alone cannot establish visible ghosting. Across the 72 post-cut transitions, scale 16 reduced previous-frame matches in the vehicle crop on 72 transitions at 21:9 and 70 at 32:9. Steady changes increased in the driver crop on 62 and 63 transitions respectively. The preview keeps the SDK default pending checks in other scenes.
+
+All 233 tests passed both on the feature branch and on the dry-run merge with 0621f4e. Both passed the launcher schema and 285-file source inventory checks. The local stability branch at 84628c8 also merged cleanly in a dry run. Standard and preview packages matched source and passed all 10,389 and 10,395 file hashes respectively. The Tank and Hind comparison remains pending while the stability worker runs game tests.
 
 ### Guest time in the temporal preview
 
