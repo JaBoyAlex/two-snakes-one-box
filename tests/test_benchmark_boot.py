@@ -91,6 +91,19 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 self.assertEqual(summary['requested_process_priority'], priority)
                 self.assertEqual(summary['active_process_priority'], priority)
 
+    def test_cpu_shares_require_consistent_windows_counters(self):
+        first = dict(host_cpu_total_ticks=10, host_cpu_idle_ticks=2, process_cpu_seconds=1.0)
+        last = dict(host_cpu_total_ticks=40_000_010, host_cpu_idle_ticks=10_000_002,
+                    process_cpu_seconds=1.5)
+        busy = {'host_cpu_busy_ratio': 0.75}
+        self.assertEqual(benchmark_boot.host_cpu_ratios(first, last), busy)
+        self.assertEqual(benchmark_boot.host_cpu_ratios(first, last, single_group=True),
+                         dict(busy, runner_cpu_ratio=0.125, other_cpu_ratio=0.625))
+        for value in (0.5, 5.0, float('nan')):
+            self.assertEqual(benchmark_boot.host_cpu_ratios(
+                first, dict(last, process_cpu_seconds=value), single_group=True), busy)
+        self.assertEqual(benchmark_boot.host_cpu_ratios(last, first, single_group=True), {})
+
     def test_cpu_comparison_aligns_guest_time_across_replays(self):
         def run(points):
             return {'samples': [{'guest_ticks': tick, 'process_cpu_seconds': cpu,
@@ -131,6 +144,17 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 sample.update(host_cpu_idle_ticks=idle, host_cpu_total_ticks=total)
         with_load = benchmark_boot.compare_aligned_cpu(runs)
         self.assertEqual(with_load['host_cpu_busy_ratio'], {'reference': 0.7, 'candidate': 0.925})
+        self.assertNotIn('other_cpu_ratio', with_load)
+        for run_data in runs.values():
+            run_data['processor_groups'] = 1
+            for sample in run_data['samples']:
+                sample['host_cpu_total_ticks'] *= 1_000_000
+                sample['host_cpu_idle_ticks'] *= 1_000_000
+        split = benchmark_boot.compare_aligned_cpu(runs)
+        self.assertEqual(split['runner_cpu_ratio'], {'reference': 0.1, 'candidate': 0.0125})
+        self.assertEqual(split['other_cpu_ratio'], {'reference': 0.6, 'candidate': 0.9125})
+        runs['candidate']['processor_groups'] = 2
+        self.assertNotIn('runner_cpu_ratio', benchmark_boot.compare_aligned_cpu(runs))
         del runs['reference']['samples'][0]['host_cpu_idle_ticks']
         self.assertNotIn('host_cpu_busy_ratio', benchmark_boot.compare_aligned_cpu(runs))
 

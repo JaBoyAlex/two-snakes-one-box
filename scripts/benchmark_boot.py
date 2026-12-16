@@ -188,14 +188,23 @@ def host_cpu_sample():
             'host_cpu_total_ticks': filetime_ticks(kernel) + filetime_ticks(user)}
 
 
-def host_cpu_busy_ratio(first, last):
+def host_cpu_ratios(first, last, *, single_group=False):
     if not all(field in first and field in last for field in HOST_CPU_FIELDS):
-        return None
+        return {}
     idle = last['host_cpu_idle_ticks'] - first['host_cpu_idle_ticks']
     total = last['host_cpu_total_ticks'] - first['host_cpu_total_ticks']
     if total <= 0 or idle < 0 or idle > total:
-        return None
-    return round((total - idle) / total, 6)
+        return {}
+    busy = total - idle
+    ratios = {'host_cpu_busy_ratio': round(busy / total, 6)}
+    # GetProcessTimes covers the whole runner, while GetSystemTimes may
+    # cover just one processor group. Only subtract counters of equal scope.
+    if single_group and 'process_cpu_seconds' in first and 'process_cpu_seconds' in last:
+        runner = (last['process_cpu_seconds'] - first['process_cpu_seconds']) * 10_000_000
+        if 0 <= runner <= busy:
+            ratios['runner_cpu_ratio'] = round(runner / total, 6)
+            ratios['other_cpu_ratio'] = round((busy - runner) / total, 6)
+    return ratios
 
 
 @contextmanager
@@ -299,7 +308,7 @@ def compare_aligned_cpu(runs):
     if has_host_time:
         result['sustained_guest_speed'] = {}
         result['presents_per_host_second'] = {}
-    host_cpu_ratios = {}
+    single_group = all(run.get('processor_groups') == 1 for run in runs.values())
     for name, points in series.items():
         first = counters_at_tick(points, start)
         last = counters_at_tick(points, end)
@@ -311,11 +320,8 @@ def compare_aligned_cpu(runs):
             result['presents_per_host_second'][name] = round(
                 (last['present_count'] - first['present_count']) / host_seconds, 3)
         if has_host_cpu:
-            busy = host_cpu_busy_ratio(first, last)
-            if busy is not None:
-                host_cpu_ratios[name] = busy
-    if host_cpu_ratios:
-        result['host_cpu_busy_ratio'] = host_cpu_ratios
+            for metric, ratio in host_cpu_ratios(first, last, single_group=single_group).items():
+                result.setdefault(metric, {})[name] = ratio
     return result
 
 
@@ -536,9 +542,14 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     if max_video_pause is not None:
         summary.update(max_video_pause_seconds=max_video_pause, video_pause_exceeded=video_pause_exceeded)
     if samples:
-        host_busy = host_cpu_busy_ratio(samples[0], samples[-1])
-        if host_busy is not None:
-            summary['host_cpu_busy_ratio'] = host_busy
+        if sample_cpu and os.name == 'nt':
+            import ctypes
+            group_count = ctypes.windll.kernel32.GetActiveProcessorGroupCount
+            group_count.argtypes = []
+            group_count.restype = ctypes.c_ushort
+            summary['processor_groups'] = group_count()
+        summary.update(host_cpu_ratios(samples[0], samples[-1],
+                                       single_group=summary.get('processor_groups') == 1))
         summary['draw_counter'] = draw_counter
         summary['counter_pauses'] = counter_pauses
         if 'guest_ticks' in samples[0] and 'guest_ticks' in samples[-1]:
