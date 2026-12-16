@@ -1667,16 +1667,15 @@ new file mode 100644
 +  const auto command = Vulkan::g_command_buffer_mgr->GetCurrentCommandBuffer();
 +  const auto jitter = PixelJitter();
 +  const bool reset = state.first_or_reset || sliced_history || std::getenv("TSB_PRIVATE_FSR_RESET_EVERY_FRAME");
++  const Core::System& system = Core::System::GetInstance();
++  const auto guest_tick = system.GetCoreTiming().GetTicks();
++  const auto clock = system.GetSystemTimers().GetTicksPerSecond();
++  float elapsed_ms = 1000.0f / 60.0f;
++  if (!reset && clock && guest_tick > state.last_guest_tick)
++    elapsed_ms = 1000.0f * static_cast<float>(guest_tick - state.last_guest_tick) / clock;
 +  if (use_dlss)
 +  {
-+    const Core::System& system = Core::System::GetInstance();
-+    const auto guest_tick = system.GetCoreTiming().GetTicks();
-+    const auto clock = system.GetSystemTimers().GetTicksPerSecond();
-+    float elapsed_ms = 1000.0f / 60.0f;
-+    if (!reset && clock && guest_tick > state.last_guest_tick)
-+      elapsed_ms = 1000.0f * static_cast<float>(guest_tick - state.last_guest_tick) / clock;
 +    DlssProbe::Evaluate(command, color, *normalized_depth.texture, motion, *output, jitter, elapsed_ms, reset);
-+    state.last_guest_tick = guest_tick;
 +  }
 +  else
 +  {
@@ -1696,7 +1695,7 @@ new file mode 100644
 +    dispatch.motionVectorScale = {1.0f, 1.0f};
 +    dispatch.renderSize = {width, height};
 +    dispatch.upscaleSize = {width * scale, height * scale};
-+    dispatch.frameTimeDelta = 1000.0f / 60.0f;
++    dispatch.frameTimeDelta = elapsed_ms;
 +    dispatch.preExposure = 1.0f;
 +    dispatch.reset = reset;
 +    dispatch.cameraNear = near_plane;
@@ -1705,12 +1704,13 @@ new file mode 100644
 +    dispatch.viewSpaceToMetersFactor = 1.0f;
 +    Check(ffxDispatch(&state.context, &dispatch.header), "ffxDispatch");
 +  }
++  state.last_guest_tick = guest_tick;
 +  state.first_or_reset = false;
 +  if (path)
 +    Save(*output, path);
-+  std::fprintf(stderr, "[%s] dispatch=%u reset=%d output=%ux%u near=%.6g far=%.6g fov=%.6g jitter=(%g,%g)\n",
++  std::fprintf(stderr, "[%s] dispatch=%u reset=%d output=%ux%u near=%.6g far=%.6g fov=%.6g jitter=(%g,%g) dispatch_tick=%llu elapsed_ms=%.9g\n",
 +               use_dlss ? "DLSS probe" : "fsr audit", state.dispatches++, reset, width * scale, height * scale, near_plane, far_plane, field_of_view,
-+               jitter[0], jitter[1]);
++               jitter[0], jitter[1], static_cast<unsigned long long>(guest_tick), elapsed_ms);
 +  return {std::move(output), std::move(normalized_depth)};
 +}
 +

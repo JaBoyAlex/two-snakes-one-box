@@ -2,9 +2,9 @@
 
 import argparse
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
-from math import isfinite
+from math import isclose, isfinite
 from pathlib import Path
 from struct import iter_unpack
 import re
@@ -23,6 +23,8 @@ class Frame:
     draws: int
     inputs: dict
     cut: bool
+    dispatch_tick: int | None = None
+    elapsed_ms: float | None = None
 
 
 def projection_error(previous, current, width, offset, x, y):
@@ -253,6 +255,32 @@ def check_jitter_sequence(path, text, frames, selected):
     print(f"{path.name}  jitter_queries={checked} centered_resets={centered} periods={sorted(periods)}")
 
 
+def check_guest_intervals(path, text, frames):
+    """Validate the provider's milliseconds against the original 486 MHz GameCube clock."""
+    provider = r"\[(?:fsr audit|DLSS probe)\] dispatch=(\d+) [^\r\n]*?"
+    if not re.search(provider + r" (?:dispatch_tick|elapsed_ms)=", text):
+        return frames  # Earlier diagnostic builds did not record these fields.
+    rows = indexed(provider + r" dispatch_tick=(\d+) elapsed_ms=(\S+)", text)
+    if rows.keys() != set(range(len(frames))):
+        raise ValueError(f"{path}: incomplete provider frame intervals")
+    intervals = []
+    annotated = []
+    for index, frame in enumerate(frames):
+        tick, elapsed = int(rows[index][0]), float(rows[index][1])
+        # Provider evaluation happens before the HUD and the final display copy.
+        if tick > frame.tick or (index and tick <= frames[index - 1].tick):
+            raise ValueError(f"{path}: dispatch outside the source frame at index {index}")
+        expected = 1000 / 60 if frame.reset else (tick - int(rows[index - 1][0])) / 486000
+        if elapsed <= 0 or not isclose(elapsed, expected, rel_tol=2e-7, abs_tol=1e-6):
+            raise ValueError(f"{path}: frame {index} expected {expected:.9g} ms, found {elapsed:.9g} ms")
+        if not frame.reset:
+            intervals.append(elapsed)
+        annotated.append(replace(frame, dispatch_tick=tick, elapsed_ms=elapsed))
+    if intervals:
+        print(f"{path.name}  guest_intervals={len(intervals)} range_ms={min(intervals):.6f}..{max(intervals):.6f}")
+    return annotated
+
+
 def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, check_jitter=False, mean_grid=1):
     path = folder if live else folder / "runtime.log"
     text = path.read_text(encoding="utf-8", errors="replace")
@@ -318,6 +346,7 @@ def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, 
             inputs = {suffix: sha256(surface(folder, index, suffix, width * height)).digest()
                       for suffix in ("before.rgba", "before.depth", "before.motion16", "source-native-xfb.rgba")}
         frames.append(Frame(stage, tick, xfb, (width, height), int(reset), jitter, int(draws), inputs, source in cuts))
+    frames = check_guest_intervals(path, text, frames)
     if check_jitter:
         check_jitter_sequence(path, text, frames, selected)
     if native_stage:
@@ -328,11 +357,14 @@ def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, 
     return frames
 
 
-def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False, min_shared_run=0):
+def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False, min_shared_run=0,
+                 match_intervals=False):
     """Check presentation metadata only. Live previews do not export input surfaces."""
     runs = []
     for path in paths:
         frames = read_capture(path, live=True, native_stage=native_stage, check_jitter=check_jitter)
+        if match_intervals and not any(f.elapsed_ms is not None and not f.reset for f in frames):
+            raise ValueError(f"{path}: missing nonreset provider intervals")
         runs.append({frame.tick: frame for frame in frames})
         print(f"{path.name}  composites={len(frames)} resets={sum(f.reset for f in frames)} "
               f"composed_cuts={sum(f.cut for f in frames)}")
@@ -341,10 +373,13 @@ def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False
     common = sorted(set.intersection(*(set(run) for run in runs)))
     if not common:
         raise ValueError("No shared guest ticks with presented composites")
+    fields = ("stage", "xfb", "extent", "draws", "reset", "cut")
+    if match_intervals:
+        fields += ("dispatch_tick", "elapsed_ms")
     for tick in common:
         reference = runs[0][tick]
         for path, run in zip(paths[1:], runs[1:]):
-            for field in ("stage", "xfb", "extent", "draws", "reset", "cut"):
+            for field in fields:
                 if getattr(reference, field) != getattr(run[tick], field):
                     raise ValueError(f"{path}: {field} differs at tick {tick}")
     # A total intersection can include isolated matches separated by different frames.
@@ -360,6 +395,11 @@ def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False
           f"ticks {common[best_start]} to {common[best_end]}")
     if longest < min_shared_run:
         raise ValueError(f"Expected {min_shared_run} consecutive shared composites, found {longest}")
+    if match_intervals:
+        matched = sum(not runs[0][tick].reset for tick in common)
+        if not matched:
+            raise ValueError("No shared nonreset provider intervals")
+        print(f"{matched} shared nonreset provider intervals and dispatch ticks matched")
     shared_cuts = sum(runs[0][t].cut for t in common)
     if shared_cuts < min_shared_cuts:
         raise ValueError(f"Expected at least {min_shared_cuts} shared composed camera cuts, found {shared_cuts}")
@@ -397,6 +437,8 @@ def main():
     parser.add_argument("--motion-region", nargs=5, type=int, action="append", default=[],
                         metavar=("FRAME", "X", "Y", "WIDTH", "HEIGHT"),
                         help="require better projected alignment in a moving input region (repeatable with --motion)")
+    parser.add_argument("--match-intervals", action="store_true",
+                        help="require equal provider dispatch ticks and intervals at shared live frames")
     parser.add_argument("--min-shared-run", type=int,
                         help="require this many matching consecutive composites in every live run")
     parser.add_argument("--min-shared-cuts", type=int, help="require this many shared composed cuts with --live")
@@ -417,6 +459,8 @@ def main():
         parser.error("--max-mean-shift requires exported surfaces")
     if args.native_stage is not None and (not args.live or not args.native_stage.strip()):
         parser.error("--native-stage requires --live and a stage name")
+    if args.match_intervals and (not args.live or not args.trial):
+        parser.error("--match-intervals requires --live and a trial")
     if args.min_shared_run is not None and (not args.live or not args.trial or args.min_shared_run < 1):
         parser.error("--min-shared-run requires --live, a trial and a positive count")
     if args.min_shared_cuts is not None and (not args.live or not args.trial or args.min_shared_cuts < 1):
@@ -424,7 +468,7 @@ def main():
     try:
         if args.live:
             compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage, args.check_jitter,
-                         args.min_shared_run or 0)
+                         args.min_shared_run or 0, args.match_intervals)
             return
         frames = compare([args.reference, *args.trial], args.max_mean_shift, args.check_jitter, args.mean_grid or 1)
         if args.motion:

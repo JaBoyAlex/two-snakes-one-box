@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_temporal_capture import check_scene_means, compare, compare_live, main, measure_motion, motion_report
+from check_temporal_capture import check_guest_intervals, check_scene_means, compare, compare_live, main, measure_motion, motion_report
 
 
 def capture(folder, scale, tick=100):
@@ -250,6 +250,37 @@ class TemporalCaptureTests(unittest.TestCase):
                 with patch("check_temporal_capture.read_capture", side_effect=order):
                     with self.assertRaisesRegex(ValueError, "consecutive shared composites, found 2"):
                         compare_live(logs, min_shared_run=3)
+
+    def test_provider_intervals_use_guest_ticks_and_restart_at_cuts(self):
+        frame, = compare([self.ref, self.trial])
+        frames = [frame, replace(frame, tick=frame.tick + 9722000, reset=0),
+                  replace(frame, tick=frame.tick + 30000000, cut=True, reset=1)]
+        trace = ("[fsr audit] dispatch=0 reset=1 dispatch_tick=65 elapsed_ms=16.666666\n"
+                 "[fsr audit] dispatch=1 reset=0 dispatch_tick=9720065 elapsed_ms=20\n"
+                 "[DLSS probe] dispatch=2 reset=1 dispatch_tick=29999200 elapsed_ms=16.666666\n")
+        with redirect_stdout(StringIO()) as report:
+            check_guest_intervals(self.ref, trace, frames)
+            self.assertIn("guest_intervals=1 range_ms=20.000000", report.getvalue())
+        for value in ("16.666666", "nan", "inf", "0", "-20"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "frame 1 expected"):
+                check_guest_intervals(self.ref, trace.replace("=20", "=" + value), frames)
+        for invalid in ("99", "9722101"):
+            with self.assertRaisesRegex(ValueError, "outside the source frame"):
+                check_guest_intervals(self.ref, trace.replace("9720065", invalid), frames)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            check_guest_intervals(self.ref, trace.replace(" elapsed_ms=20", ""), frames)
+
+    def test_matching_present_ticks_can_hide_different_provider_times(self):
+        frame, = compare([self.ref, self.trial])
+        paths = [self.ref, self.trial]
+        sample = replace(frame, reset=0, dispatch_tick=95, elapsed_ms=17.5)
+        with redirect_stdout(StringIO()):
+            for changed, error in ((replace(sample, dispatch_tick=96), "dispatch_tick differs"),
+                                   (replace(sample, elapsed_ms=17.4), "elapsed_ms differs"),
+                                   (frame, "missing nonreset")):
+                with patch("check_temporal_capture.read_capture", side_effect=[[sample], [changed]]):
+                    with self.assertRaisesRegex(ValueError, error):
+                        compare_live(paths, match_intervals=True)
 
     def test_live_cuts_must_reset_and_match_at_the_same_tick(self):
         logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
