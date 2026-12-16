@@ -43,6 +43,31 @@ def check_package_tree(root, *, runtime=False, local_temporal_files=()):
                                    and relative.as_posix().casefold() not in local_runtime_paths)):
             raise SystemExit(f'Private file in package input: {relative.as_posix()}')
 
+    if not runtime and (local_temporal_files or (root / 'recomplauncher.json').is_file()):
+        check_temporal_settings(root, local_temporal_files)
+
+
+def check_temporal_settings(stage, files):
+    manifest = stage / 'recomplauncher.json'
+    if not manifest.is_file():
+        raise SystemExit('Missing launcher manifest for temporal preview.')
+    settings = json.loads(manifest.read_text(encoding='utf-8'))['settings']
+    preview = [item for item in settings if item['id'] == 'temporal_mode']
+    if not files:
+        if preview:
+            raise SystemExit('Standard packages must not advertise temporal previews.')
+        return
+    installed = local_temporal_files(stage / 'runtime')
+    if set(files) != set(installed):
+        raise SystemExit('Staged temporal files differ from the requested providers.')
+    modes = ['native', 'fsr']
+    if 'tsb-dlss-probe.dll' in installed:
+        modes.extend(['dlss', 'dlaa'])
+    if (len(preview) != 1 or preview[0].get('defaults') != {'temporal_mode': 'native'}
+            or [choice.get('set') for choice in preview[0].get('choices', [])]
+            != [{'temporal_mode': mode} for mode in modes]):
+        raise SystemExit('Launcher temporal choices or native default do not match the staged providers.')
+
 
 def local_temporal_files(source):
     files = LOCAL_FSR_FILES

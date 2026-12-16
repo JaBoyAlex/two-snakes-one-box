@@ -1,13 +1,15 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from struct import pack
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_temporal_capture import compare, compare_live, measure_motion, motion_report
+from check_temporal_capture import check_scene_means, compare, compare_live, main, measure_motion, motion_report
 
 
 def capture(folder, scale, tick=100):
@@ -43,6 +45,59 @@ class TemporalCaptureTests(unittest.TestCase):
     def test_compares_inputs_at_different_output_scales_and_ignores_output_alpha(self):
         frame, = compare([self.ref, self.trial])
         self.assertEqual((frame.tick, frame.xfb, frame.draws), (100, 44, 2))
+
+    def test_single_export_reports_only_scene_checks_and_live_still_requires_trials(self):
+        (self.ref / "0-gpu-pre.rgba").write_bytes(bytes(16))
+        with patch.object(sys, "argv", ["check", "--max-mean-shift", "1", str(self.ref)]):
+            with redirect_stdout(StringIO()) as report:
+                main()
+            self.assertIn("checked against their scene inputs", report.getvalue())
+            self.assertNotIn("matched composites", report.getvalue())
+        for flags in ([], ["--live"], ["--live", "--max-mean-shift", "1", str(self.trial)]):
+            with patch.object(sys, "argv", ["check", *flags, str(self.ref)]), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_pre_hud_mean_shift_checks_all_modes_at_their_output_scale(self):
+        for folder, pixels in ((self.ref, 4), (self.trial, 1)):
+            (folder / "0-before.rgba").write_bytes(bytes([10, 20, 30, 255]))
+            (folder / "0-gpu-pre.rgba").write_bytes(bytes([10, 20, 30, 0]) * pixels)
+        with redirect_stdout(StringIO()) as report:
+            compare([self.ref, self.trial], max_mean_shift=0)
+            self.assertEqual(report.getvalue().count("pre-HUD mean RGB shift"), 2)
+            (self.trial / "0-gpu-pre.rgba").write_bytes(bytes([10, 18, 31, 0]))
+            with self.assertRaisesRegex(ValueError, "trial.*exceeds"):
+                compare([self.ref, self.trial], max_mean_shift=1)
+            for invalid in (float("nan"), float("inf"), -1, 256):
+                with self.assertRaisesRegex(ValueError, "finite mean shift"):
+                    compare([self.ref, self.trial], max_mean_shift=invalid)
+
+    def test_local_shifts_can_cancel_across_the_frame(self):
+        scene = bytes([50, 40, 20, 255]) * 6
+        pre = self.ref / "0-gpu-pre.rgba"
+        # Three columns split into tiles one and two source pixels wide, scaled 2x.
+        row = bytes([70, 40, 20, 0]) * 2 + bytes([40, 40, 20, 0]) * 4
+        pre.write_bytes(row * 4)
+        with redirect_stdout(StringIO()):
+            check_scene_means(self.ref, 0, scene, (3, 2), (6, 4), 0, 1)
+            with self.assertRaisesRegex(ValueError, r"tile=\(0,0\).*20[.]00000.*exceeds"):
+                check_scene_means(self.ref, 0, scene, (3, 2), (6, 4), 19, 2)
+            check_scene_means(self.ref, 0, scene, (3, 2), (6, 4), 20, 2)
+            pre.write_bytes(row * 2 + bytes([50, 40, 20, 0]) * 10 + bytes([50, 40, 104, 0]) * 2)
+            with self.assertRaisesRegex(ValueError, r"tile=\(1,1\).*21[.]00000"):
+                check_scene_means(self.ref, 0, scene, (3, 2), (6, 4), 20, 2)
+        with self.assertRaisesRegex(ValueError, "uniform integer"):
+            check_scene_means(self.ref, 0, scene, (3, 2), (6, 2), 1, 2)
+
+    def test_mean_grid_needs_a_limit_and_nonempty_tiles(self):
+        for flags, code in ((["--mean-grid", "2"], 2),
+                            (["--mean-grid", "0", "--max-mean-shift", "1"], 2),
+                            (["--mean-grid", "2", "--max-mean-shift", "1"], 1)):
+            with patch.object(sys, "argv", ["check", *flags, str(self.ref)]), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, code)
 
     def test_equal_xfb_id_does_not_imply_equal_tick(self):
         capture(self.trial, 1, tick=101)
@@ -85,6 +140,32 @@ class TemporalCaptureTests(unittest.TestCase):
         self.assertEqual(measure_motion(prior, current, vectors, (7, 3), (0.5, 0)),
                          (2, 1, (10.0, 0.0, 20.0)))
 
+    def test_moving_regions_retain_full_scene_coordinates_and_reject_bad_alignment(self):
+        frame, = compare([self.ref, self.trial])
+        first = replace(frame, extent=(7, 3), jitter=(0.5, 0))
+        second = replace(frame, extent=(7, 3), reset=0, tick=120)
+        prior = bytes([c for _ in range(3) for x in range(7) for c in (10 * x,) * 4])
+        for index, color in enumerate((prior, bytes([45] * len(prior)))):
+            (self.ref / f"{index}-before.rgba").write_bytes(color)
+            (self.ref / f"{index}-before.depth").write_bytes(bytes(7 * 3 * 4))
+            (self.ref / f"{index}-before.motion16").write_bytes(bytes(7 * 3 * 8))
+        vectors = self.ref / "1-before.motion16"
+        box = (1, 3, 1, 1, 1)
+        with redirect_stdout(StringIO()) as report:
+            for vx, error in ((1, None), (-1, "did not improve"), (0, "No eligible")):
+                vectors.write_bytes(bytes(80) + pack("<4e", vx, 0, 1, 0) + bytes(80))
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        motion_report(self.ref, [first, second], [box])
+                else:
+                    motion_report(self.ref, [first, second], [box])
+                    self.assertIn("region=[3, 1, 1, 1] valid=1 moving=1", report.getvalue())
+                    self.assertIn("projected 0.0000", report.getvalue())
+            for region in ((0, 1, 1, 1, 1), (2, 1, 1, 1, 1), (1, -1, 0, 1, 1),
+                           (1, 1, 1, 0, 1), (1, 6, 2, 2, 1), (1, 6, 2, 1, 2)):
+                with self.subTest(region=region), self.assertRaisesRegex(ValueError, "[Mm]otion region"):
+                    motion_report(self.ref, [first, second], [region])
+
     def test_identical_invalid_inputs_are_not_valid_motion_evidence(self):
         for suffix, data, error in (
                 ("before.motion16", pack("<4e", 1, 0, 1, 0), "reset frame"),
@@ -98,6 +179,77 @@ class TemporalCaptureTests(unittest.TestCase):
                 frames = compare([self.ref, self.trial])
                 with self.assertRaisesRegex(ValueError, error):
                     motion_report(self.ref, frames)
+
+    def test_native_stage_requires_unique_present_in_each_visit_and_no_admission(self):
+        logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
+        for path in logs:
+            with path.open("a") as trace:
+                trace.write("""
+[transition audit] source=8 tick=120 stage=movie event=1 camera=1 size=1x1
+[temporal guard] source=8 generation=1 stage=movie reason=camera-cut
+""")
+        with redirect_stdout(StringIO()) as report:
+            compare_live(logs, native_stage="movie")
+            self.assertEqual(report.getvalue().count("presented_ticks=1 presented_cuts=1"), 2)
+            with self.assertRaisesRegex(ValueError, "temporal processing"):
+                compare_live(logs, native_stage="room")
+            with self.assertRaisesRegex(ValueError, "missing native stage"):
+                compare_live(logs, native_stage="other")
+            with logs[1].open("a") as trace:
+                trace.write("\n[transition audit] source=9 tick=130 stage=room event=1 camera=1 size=1x1")
+                trace.write("\n[transition audit] source=10 tick=140 stage=movie event=1 camera=1 size=1x1")
+            with self.assertRaisesRegex(ValueError, "movie visit 2"):
+                compare_live(logs, native_stage="movie")
+
+    def test_jitter_queries_follow_output_scale_phase_and_centered_resets(self):
+        logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
+        for path, scale, count in zip(logs, (2, 1), (32, 8)):
+            size = f"{scale}x{scale}"
+            with path.open("a") as trace:
+                trace.write(f"""
+[transition audit] source=8 tick=120 stage=room event=0 camera=1 size=1x1
+[fsr audit] jitter phase=1/{count} pixels=(-0.25,0.166667)
+[DLSS probe] dispatch=1 reset=0 output={size} near=1 jitter=(-0.25,0.166667)
+[GPU HUD] frame=1 mirrored indexed draws=2 size={size}
+[temporal guard] source=8 stage=room capture=1 admitted=1
+[GPU XFB] presenter selected frame=1 id=45 source=composed size={size}
+""")
+        with redirect_stdout(StringIO()) as report:
+            compare_live(logs, check_jitter=True)
+            self.assertEqual(report.getvalue().count("centered_resets=1"), 2)
+            with patch.object(sys, "argv", ["check", "--live", "--check-jitter", str(logs[0])]):
+                main()
+            with patch.object(sys, "argv", ["check", "--live", "--check-jitter", "--min-shared-cuts",
+                                            "1", str(logs[0])]), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit):
+                    main()
+            original = logs[1].read_text()
+            for old, new, error in (
+                    ("phase=1/8", "phase=1/32", "wrong jitter phase"),
+                    ("phase=1/8", "phase=0/8", "wrong jitter phase"),
+                    ("jitter phase=", "missing phase=", "missing jitter query"),
+                    ("jitter=(-0.25", "jitter=(0.25", "jitter offset mismatch"),
+                    ("0.166667", "0.25", "jitter offset mismatch")):
+                with self.subTest(old=old, new=new):
+                    logs[1].write_text(original.replace(old, new))
+                    with self.assertRaisesRegex(ValueError, error):
+                        compare_live(logs, check_jitter=True)
+
+    def test_live_sequence_cannot_bridge_an_unmatched_composite_in_any_run(self):
+        logs = [self.ref, self.trial, self.ref]
+        template, = compare([self.ref, self.trial])
+        def sequence(*ticks):
+            return [replace(template, tick=t, xfb=t, reset=0) for t in ticks]
+
+        runs = [sequence(10, 20, 30, 40), sequence(10, 15, 20, 30, 40), sequence(10, 20, 30, 35, 40)]
+        for order in (runs, runs[::-1]):
+            with redirect_stdout(StringIO()) as report:
+                with patch("check_temporal_capture.read_capture", side_effect=order):
+                    compare_live(logs, min_shared_run=2)
+                self.assertIn("2 consecutive composites, ticks 20 to 30", report.getvalue())
+                with patch("check_temporal_capture.read_capture", side_effect=order):
+                    with self.assertRaisesRegex(ValueError, "consecutive shared composites, found 2"):
+                        compare_live(logs, min_shared_run=3)
 
     def test_live_cuts_must_reset_and_match_at_the_same_tick(self):
         logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]

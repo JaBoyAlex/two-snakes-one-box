@@ -106,6 +106,44 @@ def display_events(log, start):
     return list(events)
 
 
+def requested_graphics_settings(path):
+    """Report only recognized launch settings, never a shader name or asset path."""
+    config = ConfigParser(interpolation=None, strict=False)
+    try:
+        config.read(path, encoding='utf-8-sig')
+    except (ConfigError, UnicodeError):
+        return {}
+    options = {}
+    vsync = config.get('Hardware', 'VSync', fallback='').lower()
+    if vsync in ('true', 'false'):
+        options['vsync'] = vsync == 'true'
+    shader = config.get('Enhancements', 'PostProcessingShader', fallback=None)
+    if shader is not None and shader.strip().lower() in ('', 'fxaa'):
+        options['anti_aliasing'] = 'FXAA' if shader.strip() else 'off'
+    if not config.has_section('Settings'):
+        return options
+
+    settings = config['Settings']
+    for key, name in (
+        ('TwinSnakesFullHeightCutscenes', 'full_height_cutscenes'),
+        ('TwinSnakesCRTGammaCorrection', 'crt_gamma_correction'),
+        ('HiresTextures', 'custom_textures'),
+        ('EnableMods', 'graphics_mods'),
+    ):
+        value = settings.get(key, '').lower()
+        if value in ('true', 'false'):
+            options[name] = value == 'true'
+    aspect = settings.get('AspectRatio')
+    wide = settings.get('wideScreenHack', '').lower()
+    if wide == 'false' and aspect in ('0', '3'):
+        options['screen_fit'] = 'preserve' if aspect == '0' else 'stretch'
+    elif wide == 'true' and aspect == '5':
+        width = settings.get('CustomAspectRatioWidth')
+        if width in ('16', '21', '32') and settings.get('CustomAspectRatioHeight') == '9':
+            options['screen_fit'] = f'{width}:9'
+    return options
+
+
 def requested_core_settings(path):
     config = ConfigParser(interpolation=None, strict=False)
     try:

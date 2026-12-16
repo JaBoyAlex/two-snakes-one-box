@@ -631,6 +631,40 @@ class PrepareTests(unittest.TestCase):
                     twin_snakes.play(args, data, data, io.StringIO())
                     self.assertEqual(run.call_args.kwargs['env'][variable], expected)
 
+    def test_vsync_uses_only_the_backend_hardware_switch(self):
+        manifest = json.loads((twin_snakes.ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
+        setting, = [item for item in manifest['settings'] if item['id'] == 'vsync']
+        self.assertEqual((setting['group'], setting['in']), ('Video', 'graphics'))
+        self.assertEqual(setting['defaults'], {'Hardware/VSync': 'False'})
+        path = self.root / 'GFX.ini'
+        read = twin_snakes.performance_report.requested_graphics_settings
+        for choice, expected in zip(setting['choices'], (False, True), strict=True):
+            self.assertEqual(choice['label'], 'On' if expected else 'Off')
+            self.assertEqual(choice['set'], {'Hardware/VSync': str(expected)})
+            path.write_text('[Hardware]\nVSync = ' + choice['set']['Hardware/VSync'], encoding='utf-8')
+            self.assertEqual(read(path), {'vsync': expected})
+        path.write_text('[Hardware]\nVSync = unknown\n[Settings]\nVSync = True', encoding='utf-8')
+        self.assertEqual(read(path), {})
+
+    def test_graphics_report_recognizes_launcher_choices_and_never_exports_custom_strings(self):
+        read = twin_snakes.performance_report.requested_graphics_settings
+        path = self.root / 'GFX.ini'
+        self.assertEqual(read(path), {})
+        manifest = json.loads((twin_snakes.ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
+        choices = {item['id']: item['choices'] for item in manifest['settings'] if item.get('in') == 'graphics'}
+        for choice, expected in zip(choices['screen_fit'], ('preserve', 'stretch', '16:9', '21:9', '32:9'), strict=True):
+            lines = [key.split('/')[1] + '=' + value for key, value in choice['set'].items()]
+            path.write_text('[Settings]\n' + '\n'.join(lines) + '\n[Enhancements]\nPostProcessingShader=\n',
+                            encoding='utf-8-sig')
+            self.assertEqual(read(path), {'screen_fit': expected, 'anti_aliasing': 'off'})
+        path.write_text('[Settings]\nAspectRatio=5\nwideScreenHack=True\nCustomAspectRatioWidth=private\n'
+                        'CustomAspectRatioHeight=9\nEnableMods=True\nTwinSnakesCRTGammaCorrection=FALSE\n'
+                        '[Enhancements]\nPostProcessingShader=private/shader\n', encoding='utf-8')
+        self.assertEqual(read(path), {'graphics_mods': True, 'crt_gamma_correction': False})
+        for invalid in (b'no section', b'\xff'):
+            path.write_bytes(invalid)
+            self.assertEqual(read(path), {})
+
     def test_performance_report_is_opt_in_and_excludes_raw_status(self):
         data = self.root
         self.write_extraction(data / 'disc1')
@@ -669,6 +703,10 @@ class PrepareTests(unittest.TestCase):
                 encoding='utf-8')
             core_settings = data / 'user/Config/Dolphin.ini'
             core_settings.parent.mkdir()
+            (core_settings.parent / 'GFX.ini').write_text(
+                '[Settings]\nAspectRatio=5\nWideScreenHack=True\nCustomAspectRatioWidth=32\n'
+                'CustomAspectRatioHeight=9\nTwinSnakesFullHeightCutscenes=True\nHiresTextures=false\n'
+                f'EnableMods={data / "private"}\n[Enhancements]\nPostProcessingShader=FXAA\n', encoding='utf-8')
             core_settings.write_text('[Core]\nCPUThread = True\nSyncGPU = false\n'
                                      'TwinSnakesCacheBatching = TRUE\n'
                                      'TwinSnakesReducedVideoPolling = False\n'
@@ -702,6 +740,9 @@ class PrepareTests(unittest.TestCase):
             {'type': 'vulkan_swapchain', 'client_size': '1600x900', 'surface_size': 'application-selected',
              'min_surface_size': '1x1', 'max_surface_size': '8192x8192', 'swapchain_size': '1366x768', 'dpi': 144},
         ])
+        self.assertEqual(parsed['requested_graphics_settings'], {
+            'screen_fit': '32:9', 'anti_aliasing': 'FXAA', 'full_height_cutscenes': True, 'custom_textures': False,
+        })
         self.assertEqual(parsed['requested_core_settings'], {
             'separate_cpu_and_video_threads': True,
             'synchronize_gpu': False,
@@ -892,7 +933,7 @@ class PrepareTests(unittest.TestCase):
                 self.assertEqual((self.root / 'prepared.needs-repair.json').read_bytes(), original_record)
                 damaged.write_bytes(original)
 
-    def test_play_applies_saved_temporal_mode_or_falls_back(self):
+    def prepare_preview_profile(self):
         data = self.root
         self.write_extraction(data / 'disc1')
         (data / 'disc1.dll').write_bytes(b'linked output')
@@ -901,6 +942,84 @@ class PrepareTests(unittest.TestCase):
             {'root': 'disc1', 'dol': 'disc1/sys/main.dol', 'module': 'disc1.dll',
              'metadata': {'dol_sha256': self.disc.dol_sha256}},
         ]})
+        return data
+
+    def test_play_preserves_files_and_native_play_when_preview_directory_is_blocked(self):
+        data = self.prepare_preview_profile()
+        for name in ('moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll',
+                     'tsb-dlss-probe.dll', 'nvngx_dlss.dll'):
+            (data / name).touch()
+        blocked = data / 'logs/temporal-preview'
+        blocked.parent.mkdir()
+        blocked.write_bytes(b'keep this file')
+        config = data / 'user/config.ini'
+        config.parent.mkdir()
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
+                               automation_dir=None, temporal_preview=None)
+        with patch.object(twin_snakes.sys, 'platform', 'win32'), patch.object(twin_snakes, 'run') as run:
+            for mode in ('fsr', 'dlss', 'dlaa'):
+                for backend in ('Auto', 'Vulkan'):
+                    with self.subTest(mode=mode, backend=backend):
+                        saved = f'backend={backend}\ntemporal_mode={mode}\nanti_aliasing=fxaa\n'
+                        config.write_text(saved, encoding='ascii')
+                        run.reset_mock()
+                        log = io.StringIO()
+                        twin_snakes.play(args, data, data, log)
+                        run.assert_called_once()
+                        command = run.call_args.args[0]
+                        self.assertEqual(command[0].name, 'moderngekko-run')
+                        self.assertEqual('--graphics' in command, backend == 'Auto')
+                        self.assertIn('Trying original rendering', log.getvalue())
+                        self.assertEqual(config.read_text(encoding='ascii'), saved)
+                        self.assertEqual(blocked.read_bytes(), b'keep this file')
+            run.reset_mock()
+            args.temporal_preview = 'fsr'
+            with self.assertRaisesRegex(twin_snakes.SetupError, 'temporal preview directory'):
+                twin_snakes.play(args, data, data, io.StringIO())
+            run.assert_not_called()
+
+    def test_temporal_report_only_records_requested_modes_and_safe_startup_categories(self):
+        data = self.prepare_preview_profile()
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=False,
+                               automation_dir=None, temporal_preview=None)
+        config = data / 'user/config.ini'
+        config.parent.mkdir()
+        output = data / 'logs/performance-report.json'
+        output.parent.mkdir()
+        with (patch.object(twin_snakes, 'user_data_directory', return_value=data / 'profile'),
+              patch.object(twin_snakes.sys, 'platform', 'win32'),
+              patch.object(twin_snakes.performance_report, 'collect'),
+              patch.object(twin_snakes.performance_report, 'host_info', return_value={}),
+              patch.object(twin_snakes, 'run') as run):
+            for mode, backend, failure, reason in (
+                    ('private-value', 'Auto', None, None),
+                    ('dlss', 'D3D', None, 'unsupported_backend'),
+                    ('dlaa', 'Auto', None, 'missing_provider'),
+                    ('fsr', 'Auto', twin_snakes.RuntimeLoaderError, 'runtime_loader'),
+                    ('fsr', 'Auto', twin_snakes.GraphicsStartupError, 'graphics_startup'),
+                    ('fsr', 'Vulkan', None, None),
+                    ('fsr', 'Auto', None, 'preview_setup')):
+                with self.subTest(mode=mode, reason=reason):
+                    config.write_text(f'performance_report=true\nbackend={backend}\ntemporal_mode={mode}\n')
+                    if mode == 'fsr':
+                        (data / 'moderngekko-fsr-probe.exe').touch()
+                        (data / 'amd_fidelityfx_vk.dll').touch()
+                    if reason == 'preview_setup':
+                        blocked = output.parent / 'temporal-preview'
+                        if blocked.is_dir():
+                            blocked.rmdir()
+                        blocked.touch()
+                    run.side_effect = [failure('private-value'), None] if failure else None
+                    twin_snakes.play(args, data, data, io.StringIO())
+                    payload = output.read_text(encoding='utf-8')
+                    report = json.loads(payload)
+                    self.assertEqual(report.get('temporal_startup_fallback'), reason)
+                    self.assertEqual(report.get('requested_temporal_preview'), None if mode == 'private-value' else mode)
+                    self.assertNotIn('private-value', payload)
+                    self.assertNotIn(data.name, payload)
+
+    def test_play_applies_saved_temporal_mode_or_falls_back(self):
+        data = self.prepare_preview_profile()
         args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
                                automation_dir=None, temporal_preview=None)
         with (patch.object(twin_snakes, 'run') as run,

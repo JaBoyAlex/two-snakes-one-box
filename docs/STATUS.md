@@ -118,6 +118,10 @@ A private Windows Vulkan run alternated grouped and individual release during 17
 
 All 4,236 originals arrived in order, all 6,071 input polls matched, and loopback had no discontinuities or gaps over 2 ms. Another game was running during this hidden test. Gameplay averaged 84.07% speed and 55.23 submissions/s after the cutscene. The cleanup timings measure only the release loop. Remeasure overall pacing on an idle machine before drawing throughput conclusions.
 
+### Player feature integration through bdb5332
+
+The integrated development branch passed 224 Python tests, eight Windows native fixtures, the RecompLauncher schema check and the public file allowlist. VSync is opt-in and defaults to off. The merged changes include Windows ZIP handling, optional graphics reporting, saved preview startup recovery and checks that packaged temporal options match installed providers. The standard package still excludes temporal previews. The merged source has not gone through release-package gameplay regression testing.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
@@ -2511,6 +2515,95 @@ FSR 3.1 also captured the same three XFB IDs during steering at 1,152 × 324. Th
 Comparing the RGB buffers immediately before and after the HUD draws isolated the same 30,013 changed pixels on all six FSR and DLSS steering frames. The three DLAA masks each contained the same 7,554 pixels. Doubling each DLAA pixel along both axes gave 98.83% intersection over union with the 1,024 x 896 masks. The left panel bounds agreed exactly. The right panel started one row higher in the doubled DLAA mask and its other three edges agreed. This compares overlay placement independently of the underlying scene and steering phase.
 
 The capture checker matched three archived RTX Liquid steering composites between DLSS and DLAA at guest ticks 37,028,230,562 through 37,044,475,996. Each presented XFB matched its own post-HUD RGB. Including the earlier FSR run rejected the first tick, 37,028,230,620, even though the XFB ID matched. [Capture comparison instructions](GRAPHICS-INTEGRATION.md#comparing-exported-inputs-between-providers)
+
+### Matched Liquid motion and native cinematic checks
+
+The 32:9 RTX diagnostic replay queued eight neutral fields, 34 fields steering left and eight neutral fields on Disc 2 in `area26a`. One DLAA pass differed by 58 guest ticks and failed the exact comparison. A fresh DLAA run matched the FSR 3.1 and DLSS SR exports at ticks 37,028,230,620, 37,036,386,363 and 37,044,489,876 (XFB 17176, 17184 and 17192). All three modes supplied identical scene color, depth, motion and native XFB bytes. Each output matched its own post-HUD RGB with 16 mirrored draws per frame. The reset had no valid history. On the next two frames, projecting 179,894 and 177,829 moving samples reduced mean RGB error from 2.7096 and 2.9078 stationary to 0.9428 and 0.9756. Reversing motion raised error to 4.1174 and 4.3544. These frame-wide measurements include camera motion and do not isolate character silhouettes.
+
+FSR, DLSS and DLAA respectively recorded 62, 61 and 63 presents, 2,493,452, 2,496,985 and 2,360,088 native dispatches, zero interpreter fallback and 0, 0 and 1 code-verification mismatches at 486 MHz. The DLAA mismatch remains open. The synchronized sample establishes reproducible inputs on a retry, without guaranteeing deterministic boot timing.
+
+The Windows Play Dock-to-Heliport logs passed `--live --native-stage demo02a`. FSR, DLSS and DLAA had 1,016, 1,016 and 1,017 successful presentation ticks in the elevator cinematic, including six camera-cut ticks each. The second recorded visit had 266, 268 and 267 ticks, including one, one and two cuts respectively. Neither visit admitted temporal processing. Counts cover unique successful presents matched to audited guest ticks. They exclude cuts without a matching present and do not establish film image quality.
+
+### Pre-HUD scene brightness and packaged steering
+
+The capture checker compared scene RGB means before temporal processing and immediately before HUD composition. At a one-level diagnostic tolerance, all 24 frames passed. Maximum absolute channel shifts on the three matched Liquid frames were 0.08962 for FSR, 0.08431 for DLSS and 0.09075 for DLAA on a 0–255 scale. Five additional three-frame FSR exports peaked at 0.21067 for Mantis, 0.30592 for Tank, 0.03941 for Liquid, 0.47372 for Hind and 0.05771 for Wolf. These measurements check global brightness only. Local exposure changes and flicker during abrupt transitions remain unverified.
+
+A private incremental preview stage contained the optional binaries but lacked their launcher selection. Reapplying the packaging script's preview step in a separate stage restored the saved choices. The standard manifest remained unchanged. Windows Play with the saved FSR option reached `area26a` at 1152×324, with 54 presents and 38 successfully presented composites from guest tick 37,028,230,562 to 37,328,180,394. Each mirrored 16 HUD draws. The trace had one reset, 2,058,787 native dispatches, zero ordinary interpreter fallback and one code-verification mismatch. Its first tick differed from the synchronized diagnostics, so these surfaces cannot be treated as matching exports.
+
+### Preview package validation and 32:9 Windows Play
+
+The package tree check now verifies that stage-only temporal choices match installed providers and licenses, with Native selected by default. It rejected the earlier private preview that had provider binaries but no selector, then accepted the corrected 10,394-file preview and 10,388-file standard stage. The standard package exposes no experimental choices. Thirteen packaging tests passed, including stale, missing and duplicate settings, missing DLSS files and an incorrect default.
+
+On the pre-release private Vulkan build, the saved DLSS Super Resolution and DLAA choices reached the Disc 2 Liquid replay at 1152×324. DLSS recorded 54 presents, 38 verified composites and 2,061,434 native dispatches. DLAA recorded 55 presents, 37 verified composites and 1,971,514 native dispatches. Both reported zero interpreter fallback and one code-verification mismatch. Two earlier DLAA traces had an unmatched final dispatch at shutdown and failed the presentation check.
+
+FSR and DLAA matched all 37 shared successful composites from guest ticks 37,028,230,562 through 37,320,073,890 by stage, XFB, scene extent, HUD draws and resets. The DLSS run started 58 ticks later with no exact overlap. Dispatch offsets matched SDK phase records on all three runs. FSR and DLSS cycled through 32 phases at 1024×896 and DLAA through eight at 512×448. FSR and DLAA jitter differed on 24 of 37 shared frames as expected from those cycles. These Play logs establish presentation metadata, not pixel equivalence or validation of newer stability binaries.
+
+### Jitter verification across camera transitions
+
+The Dock-to-Heliport Windows Play traces passed `--live --check-jitter --native-stage demo02a`. FSR and DLSS each supplied 447 verified offsets across 450 composites at 32 phases. DLAA supplied 450 across 453 composites at eight phases. The other three composites per run were centered resets. All 1,344 queried offsets agreed with the expected centered Halton sample and the provider dispatch. This checks the submitted values. It cannot establish that every projected object consumed the correct offset. All nine matched Liquid diagnostic frames and the 38 FSR, 38 DLSS and 37 DLAA Liquid Play composites also passed the per-run jitter check.
+
+After integration with `cbe378c`, Windows staging through `scripts/package_windows.py --stage-only` verified all 10,388 standard and 10,394 preview file hashes, both launcher manifests and the expected per-package mode visibility. The package checks reused earlier private native binaries. They do not qualify a rebuild of the new stability code or change the official release.
+
+### Local motion during Disc 2 steering
+
+The three synchronized Liquid exports passed the jitter, one-level mean RGB shift and motion checks together. On frames 1 and 2 the checker compared each current sample with the preceding 512×448 scene using the jitter delta. Boxes are in input pixels as X, Y, width and height. Both stationary and projected columns give mean absolute RGB error in 8-bit levels for the same eligible samples.
+
+| Region | Frame | Box | Samples | Stationary | Projected | Reversed |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Left torso | 1 | 164,195,10,38 | 380 | 5.7230 | 2.1400 | 8.8593 |
+| Left torso | 2 | 164,195,10,38 | 380 | 4.5703 | 1.1518 | 8.3570 |
+| Right torso | 1 | 238,200,10,35 | 334 | 15.2630 | 3.3726 | 22.4704 |
+| Right torso | 2 | 235,200,10,35 | 349 | 15.3137 | 3.9214 | 23.5155 |
+| Nearby floor | 1 | 188,265,30,40 | 1,200 | 0.3314 | 0.2674 | 0.4345 |
+| Nearby floor | 2 | 188,265,30,40 | 1,200 | 0.3494 | 0.2735 | 0.4610 |
+
+Wider boxes around the fighters (157,163,30,163 and 224,183,41,107) also improved on both frames. HUD composition changed zero RGB pixels in those scaled boxes on every output, while changing 30,013 pixels per frame elsewhere for FSR and DLSS and 7,554 for DLAA. The hand-selected boxes can include background. These two frame pairs measure local input alignment during camera motion and do not establish long-term ghosting quality.
+
+### Windows-style paths in Dolphin ZIP imports
+
+The packaged launcher returned code 21 for three compressed ZIP fixtures using Windows separators. The same inputs returned zero through `--import-texture-pack`, `--import-input-texture-pack` and `--import-graphics-mod` with the updated importer. The private profile contained all four expected PNGs byte for byte, the USA registration marker and a graphics-mod profile. The PAL replacement stayed out. This exercise checked import and registration only.
+
+The shared ZIP reader now interprets separators before layout discovery and validation. It opens the original entry so ZIP header checks still use the stored name. Unit cases cover a mixed-separator Resource Pack routed to Xbox prompts, a graphics mod with an asset, dynamic input textures, parent and drive paths and duplicate destinations. Loose folders retain their original path handling.
+
+Windows Play also exercised the imported artwork on an RTX 3060 Ti with saved SDL profiles, Automatic prompts and distinct test patterns. Idle Codec captures scored 0.9459 for Xbox, 0.9735 for PlayStation and 0.9348 for the general pack with a keyboard profile. Scores measure intersection over union along the sampled strip. No alternate pattern scored above 0.4129. Each repeat matched its first capture byte for byte. Xbox and keyboard used the standard package. PlayStation used the FSR preview with 20 composed frames. All three reported zero ordinary interpreter fallback and one code-verification mismatch each. This checks rendering with configured profiles. Physical hotplug remains separate.
+
+### Consecutive Windows Play comparisons
+
+With 28 neutral fields before steering in the 32:9 Liquid replay, DLSS and DLAA matched for 12 consecutive composites from guest ticks 37,028,206,967 through 37,117,436,148. Both recorded 98 presents at 486 MHz. DLSS had 58 verified composites and 3,062,337 native dispatches. DLAA had 59 and 3,083,120. Both reported zero ordinary interpreter fallback, zero code-verification mismatches and no Vulkan validation warnings or errors. Later ticks diverged. The earlier eight-field FSR and DLAA pair matched for 37 consecutive composites. These are separate replay pairs. On the Dock route all three modes shared 236 consecutive composites between 109,654,450,177 and 111,559,884,539. No camera cut was shared by all three during that interval.
+
+### VSync for fixed-refresh displays
+
+The Video setting writes only `Hardware/VSync` in `GFX.ini`, with Off as the existing default. A private Vulkan observation layer recorded successful swapchain creation during packaged Windows Play with saved launcher choices on an RTX 3060 Ti. The 32:9 Disc 2 Liquid FSR preview used Immediate with Off (100 presents, 62 composites) and FIFO with On (104 presents, 64 composites, two FIFO creations). The first 11 consecutive composites matched by guest tick, stage, XFB, scene size, HUD draws and resets. Both automated replays had zero ordinary interpreter fallback steps, zero code-verification mismatches and zero Vulkan validation warnings or errors.
+
+The standard software Vulkan package requested Off and still created a FIFO swapchain. It exited normally after 20 presents with 433,593 native dispatches, zero ordinary interpreter fallback and one code-verification mismatch. A separate llvmpipe observation showed FIFO as the only advertised mode before yielding to the stability worker. The opt-in report records the requested setting. These checks establish API selection, not physical tearing or input latency. Fixed-refresh monitor testing, Direct3D 11 and OpenGL runtime comparisons remain open.
+
+### Local brightness before HUD composition
+
+An 8 × 8 grid compared each unprocessed scene with its temporal output before the HUD. Each tile used the same input pixel boundaries at 1× or 2× output. The largest absolute change in an RGB channel mean on the three synchronized 32:9 Liquid frames was 0.58098 for FSR, 0.77944 for DLSS and 0.62472 for DLAA on a 0–255 scale. The checker confirmed matching ticks, scene, depth, vectors and original XFB across providers. Each post-HUD image matched its composed XFB in RGB.
+
+On five additional three-frame FSR exports, Mantis peaked at 0.75140, Tank at 1.50112, Liquid at 0.71701, Hind at 2.19266 and Wolf at 0.67780. Three of the 24 total frames exceeded the one-level diagnostic threshold, despite all 24 passing the whole-frame comparison. Recheck Tank frame 2 at tile (7,2) and Hind frames 1 and 2 at (4,2) and (4,6). A separate bilinear resampling of the scene at its logged jitter with edge clamping left the Tank and Hind peaks at 1.3899 and 2.1296. Local changes can include reconstruction and motion across tile boundaries. Longer visual comparisons are needed before attributing these changes to exposure or flicker.
+
+### Controller and temporal replay follow-up
+
+Windows Play detected the physical Ultimate 2C on XInput slot 0 again, assigned SDL port 1, generated all four Xbox face-button icons and showed A bound to GameCube A in F3 Controls. The run yielded to the stability worker after closing Controls, before the disconnect test.
+
+The 32:9 Disc 2 Liquid replay through packaged Play with automation matched 12 consecutive presented composites across DLSS, DLAA and FSR at guest ticks 37028206967 through 37117436148. All 58, 59 and 62 respective composites passed jitter and presentation checks. Stage, XFB, scene dimensions, HUD draw counts, cuts and resets matched in the shared interval. This covers the neutral lead-in before steering, with no shared camera cut. An earlier FSR sample with 68 dispatches and 67 composites failed validation and was excluded. The successful run shortened the final neutral input from 18 to 12 fields.
+
+### Portable paths for controller artwork
+
+The packaged Windows input texture importer previously preserved backslashes inside a single pack's JSON even after extracting its ZIP correctly. Importing the same Windows ZIP with the updated preview package wrote `buttons/X.png` and `images/template.png` and preserved both PNGs byte for byte. All 15 dynamic input tests passed, including default and per-texture host controls. This verifies the installed paths on Windows. A separate non-Windows runtime was not tested.
+
+### Graphics choices in opt-in performance reports
+
+The report distinguishes saved projection presets from stretch and preserve. On 325 existing private test profiles, it recognized 223 requests for 32:9 and 102 for 21:9. It identified 17 explicit FXAA choices and four explicit off choices, leaving the other 304 unspecified. These are configuration counts, not evidence of rendered aspect ratio or shader use. Tests cover all five launcher screen-fit choices and omission of custom shader strings.
+
+Packaged Windows Play with the updated launcher and earlier private binaries reported all six requested graphics choices, including FXAA and 32:9, when a blocked preview directory forced the saved DLSS request back to original rendering. Software Vulkan reached 15 presents and 348,118 native dispatches with zero ordinary interpreter fallback steps, zero validation warnings or errors and one code-verification mismatch. The saved launcher configuration and blocking file were unchanged. All 221 source tests, manifest validation and the 279-file publication check passed.
+
+### Recovery when temporal preview storage is blocked
+
+Before the fix, placing a regular file at `logs/temporal-preview` caused WinError 183 before launch for all six combinations of Automatic or Vulkan with saved FSR, DLSS or DLAA. The regression tests now verify original rendering, unchanged configuration and file contents, and a clear error for explicit diagnostic requests. The opt-in report distinguishes missing providers, unsupported backends, preview setup, graphics startup and loader failures using fixed categories. A startup fallback does not retry an ordinary gameplay failure.
+
+Packaged Windows Play with DLSS saved, a blocked directory and software Vulkan (llvmpipe) reached 20 presents and 414,590 native dispatches, then exited normally. The report showed Vulkan, requested DLSS and `preview_setup` without the private path or error text. On the RTX 3060 Ti, the same failure exercised the original renderer in three 1152×324 Disc 2 Liquid replays through the packaged launcher with automation. FSR, DLSS and DLAA selections respectively reached 61, 60 and 68 presents and 2,674,673, 2,767,126 and 2,586,657 native dispatches. All four runs preserved the blocking file and saved settings, with zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors and one code-verification mismatch each. The RTX logs contained no temporal composites. These checks used earlier private native binaries with the updated launcher script.
 
 ### Temporal previews on default Windows profiles
 

@@ -171,6 +171,7 @@ def prepare_configuration(path, assets, staged, generated_folder, output_names):
     textures = spec.get('output_textures')
     if not isinstance(textures, dict) or not textures:
         raise TexturePackError(f'Missing output_textures in {path.name}.')
+    prefix = f'{assets.name}/' if assets != staged else ''
     host_maps = []
     for filename, texture in textures.items():
         if not re.fullmatch(r'tex1_[A-Za-z0-9_$-]+\.png', filename):
@@ -183,8 +184,7 @@ def prepare_configuration(path, assets, staged, generated_folder, output_names):
             raise TexturePackError(f'Invalid texture definition in {path.name}.')
         width, height, relative = read_png_header(assets, texture.get('image'))
         check_regions(texture.get('emulated_controls'), width, height)
-        if assets != staged:
-            texture['image'] = f'{assets.name}/{relative}'
+        texture['image'] = prefix + relative
         if 'host_controls' in texture:
             host_maps.append(texture['host_controls'])
     if len(host_maps) < len(textures):
@@ -195,8 +195,7 @@ def prepare_configuration(path, assets, staged, generated_folder, output_names):
         for buttons in host.values():
             for button, image in buttons.items():
                 _, _, relative = read_png_header(assets, image)
-                if assets != staged:
-                    buttons[button] = f'{assets.name}/{relative}'
+                buttons[button] = prefix + relative
     spec['generated_folder_name'] = generated_folder
     path.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 

@@ -322,6 +322,30 @@
       ]
     },
     {
+      "id": "vsync",
+      "label": "VSync",
+      "group": "Video",
+      "in": "graphics",
+      "help": "Synchronize presentation with the display to reduce tearing on fixed-refresh screens. This can add input delay. Restart the game after changing this setting.",
+      "defaults": {
+        "Hardware/VSync": "False"
+      },
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Hardware/VSync": "False"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Hardware/VSync": "True"
+          }
+        }
+      ]
+    },
+    {
       "id": "anti_aliasing",
       "label": "Anti-aliasing",
       "group": "Video",
