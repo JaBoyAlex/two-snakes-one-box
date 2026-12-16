@@ -13,7 +13,15 @@ Verified 10,397 indexed Windows files, 281 project source files, both checksums 
 
 The first isolated setup attempt was restricted to two logical CPUs. The harness stopped it after 330 seconds at step 104 of 106 without a compiler error. A clean profile using normal processor availability and the bundled tools completed Easy Setup in 163.84 seconds, extracting both USA revision 0 discs and compiling one native module. Repeat setup took 4.77 seconds. Play detected deliberate damage to the isolated Disc 2 cache in 0.77 seconds. Repair took 17.73 seconds and preserved the module, settings and save.
 
-The updated installation booted Disc 1 on Direct3D 11 and Vulkan and Disc 2 on OpenGL at 486 MHz. All three recorded at least 120 new framebuffers, zero ordinary interpreter fallback steps, a clean exit and unchanged save and module hashes. Story and release-profile timing checks remain pending. The v0.1.0 evidence below remains the public baseline.
+The updated installation booted Disc 1 on Direct3D 11 and Vulkan and Disc 2 on OpenGL at 486 MHz. All three recorded at least 120 new framebuffers, zero ordinary interpreter fallback steps, a clean exit and unchanged save and module hashes.
+
+The story door mounted Disc 2 automatically. The game read a 29,340-byte file table, advanced another 2,403 new framebuffers and reached story progress 209. Mei Ling wrote a new save. A fresh process mounted Disc 2, loaded the save and accepted movement. Both card files remained byte-identical across the reload.
+
+The post-Raven Codec replay passed the opening, late conversation and warehouse return checks at 5,951, 13,199 and 14,420 new framebuffers. Image distances were 0.78, 0.61 and 2.39. Warehouse movement scored 5.09 and the card stayed unchanged. After alignment, 266 seconds of DSP audio matched the v0.1.0 reference exactly. Neither story replay recorded ordinary interpreter fallback. These checks measure game progress and content under load. Timing is measured separately.
+
+The Disc 2 replay cleared the final encounter, played through the ending and credits and reached the score screen. The game wrote a 24,640-byte cleared save at 1,394.34 guest seconds. The ending took 1,529.16 wall seconds under concurrent load. A new process recognized the cleared save and preserved both card files. Both processes exited normally at 486 MHz with native dispatch and zero ordinary interpreter fallback steps.
+
+With League of Legends and Project Zomboid running at the start, Direct3D 11 at 1x measured 62.78% and 71.71% at Ocelot and 94.96% and 87.84% at Tower A. The longest vertical blank interval was 119.345 ms. Repeated DSP audio matched over 17.061 and 24.734 seconds after alignment. Vulkan measured 74.76% at Ocelot with League still running. All five completed samples missed the 97% minimum and recorded zero loopback discontinuities. The remaining trials were stopped during investigation of Windows notification sounds. Baseline timing without competing games remains pending.
 
 ## Windows v0.1.0 release decision
 
