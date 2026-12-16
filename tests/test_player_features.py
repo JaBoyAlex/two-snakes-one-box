@@ -1016,6 +1016,24 @@ class DolphinTexturePackTests(unittest.TestCase):
 
 
 class ModsMenuTests(unittest.TestCase):
+    def test_folder_import_and_cancel(self):
+        with TemporaryDirectory() as tmp:
+            user = Path(tmp) / 'user'
+            pack = Path(tmp) / 'My buttons'
+            (pack / 'GGSEA4').mkdir(parents=True)
+            source = pack / 'GGSEA4/tex1_art.png'
+            source.write_bytes(b'fixture')
+            actions = ['folder', None, 'folder', 'texture', 'folder', 'prompts', 'xbox', 'play']
+            with (patch.object(mods_menu, 'choose', side_effect=actions),
+                  patch.object(mods_menu, 'pick_folder', side_effect=[None, pack]) as picker,
+                  patch.object(mods_menu, 'notify') as notify):
+                self.assertTrue(mods_menu.show(user, self.fail, twin_snakes.install_mod))
+            self.assertEqual(picker.call_count, 2)
+            notify.assert_called_once()
+            installed = user / 'Load/ControllerPrompts/xbox/Dolphin - my buttons/tex1_art.png'
+            self.assertEqual(installed.read_bytes(), source.read_bytes())
+            self.assertFalse((user / 'Load/Textures').exists())
+
     def test_cancel_and_duplicate_return_to_menu(self):
         with TemporaryDirectory() as directory:
             user = Path(directory) / 'user'

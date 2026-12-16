@@ -831,7 +831,7 @@
       "label": "Show mods menu before Play",
       "group": "Mods",
       "in": "main",
-      "help": "Choose Play or import Dolphin ZIPs for this installation. Turn this off to start the game directly.",
+      "help": "Choose Play or import Dolphin ZIPs or extracted folders for this installation. Turn this off to start the game directly.",
       "defaults": {
         "mods_menu": "false"
       },

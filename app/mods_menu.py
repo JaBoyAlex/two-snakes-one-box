@@ -1,5 +1,6 @@
 """Optional Win32 pre-game menu using standard, keyboard-accessible dialog controls."""
 
+from pathlib import Path
 import struct
 
 
@@ -72,19 +73,67 @@ def imported(message, setting):
     notify(f'{message}\n\nEnable {setting} in the profile to use it.')
 
 
+def pick_folder():
+    """Pick an extracted pack using the shell's folder tree and editable path."""
+    import ctypes
+    from ctypes import wintypes
+
+    class BrowseInfo(ctypes.Structure):
+        _fields_ = [('owner', wintypes.HWND), ('root', ctypes.c_void_p),
+                    ('display', wintypes.LPWSTR), ('title', wintypes.LPCWSTR),
+                    ('flags', wintypes.UINT), ('callback', ctypes.c_void_p),
+                    ('param', wintypes.LPARAM), ('image', ctypes.c_int)]
+
+    shell = ctypes.WinDLL('shell32')
+    shell.SHBrowseForFolderW.argtypes = (ctypes.POINTER(BrowseInfo),)
+    shell.SHBrowseForFolderW.restype = ctypes.c_void_p
+    shell.SHGetPathFromIDListEx.argtypes = (ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD)
+    shell.SHGetPathFromIDListEx.restype = wintypes.BOOL
+    ole = ctypes.OleDLL('ole32')
+    ole.CoInitializeEx.argtypes = (ctypes.c_void_p, wintypes.DWORD)
+    ole.CoUninitialize.restype = None
+    ole.CoTaskMemFree.argtypes = (ctypes.c_void_p,)
+    ole.CoTaskMemFree.restype = None
+    info = BrowseInfo()
+    info.display = ctypes.cast(ctypes.create_unicode_buffer(260), wintypes.LPWSTR)
+    info.title = 'Select the extracted Dolphin pack folder.'
+    # Filesystem folders, editable path, resizable dialog, no New Folder button.
+    info.flags = 0x01 | 0x10 | 0x40 | 0x200
+    ole.CoInitializeEx(None, 2)  # COINIT_APARTMENTTHREADED
+    try:
+        item = shell.SHBrowseForFolderW(ctypes.byref(info))
+        if not item:
+            return None
+        try:
+            path = ctypes.create_unicode_buffer(32768)
+            if not shell.SHGetPathFromIDListEx(item, path, len(path), 0) or not Path(path.value).is_dir():
+                raise ValueError('Select a folder on disk containing the extracted pack.')
+            return Path(path.value)
+        finally:
+            ole.CoTaskMemFree(item)
+    finally:
+        ole.CoUninitialize()
+
+
 def show(user, pick_zip, install):
-    choices = [('play', '&Play'), ('texture', 'Import &texture pack…'),
-               ('prompts', 'Import &controller prompts…'),
-               ('input', 'Import &Dynamic Input Textures…'),
-               ('graphics', 'Import &graphics mod…'), (None, 'Close')]
+    kinds = [('texture', '&Texture pack'), ('prompts', '&Controller prompts'),
+             ('input', '&Dynamic Input Textures'), ('graphics', '&Graphics mod')]
+    choices = [('play', '&Play'), *((key, label + ' ZIP\u2026') for key, label in kinds),
+               ('folder', 'Import from &folder\u2026'), (None, 'Close')]
     families = [('xbox', '&Xbox'), ('playstation', '&PlayStation'), ('nintendo', '&Nintendo'),
                 ('gamecube', '&GameCube'), ('keyboard', '&Keyboard'), (None, 'Back')]
     while True:
         action = choose('Two Snakes, One Box — Mods',
-                        'Import a Dolphin ZIP into this installation. Enable packs in Game Settings under Mods.',
+                        'Import a ZIP or extracted folder. Enable packs in Game Settings under Mods.',
                         choices)
         if action in ('play', None):
             return action == 'play'
+        folder = action == 'folder'
+        if folder:
+            action = choose('Import from folder', 'Which type of Dolphin pack is in the folder?',
+                            [*kinds, (None, 'Back')])
+            if not action:
+                continue
         family = None
         if action == 'prompts':
             family = choose('Controller prompts', 'Show this artwork when using these prompts.', families)
@@ -92,7 +141,7 @@ def show(user, pick_zip, install):
                 continue
             action = 'texture'
         try:
-            pack = pick_zip(action)
+            pack = pick_folder() if folder else pick_zip(action)
             if pack is None:
                 continue
             message, setting = install(action, pack, user, family)
