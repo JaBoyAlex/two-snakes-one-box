@@ -1,8 +1,14 @@
 # Compatibility and validation
 
-## Windows v0.1.1 candidate
+## Windows v0.1.1 release decision
 
-The private candidate uses project revision 9a9fa3c and the standard runtime built from 7ff2a0f. The pinned dependencies, runtime build script and runtime patches match between these commits. The source companion records both revisions. The standard manifest defaults VSync to Off and excludes the experimental high-refresh and temporal rendering paths.
+Windows x64 qualifies at original timing on the tested i5-11400 and RTX 3060 Ti with both USA revision 0 discs. Use 1x internal resolution, separate CPU and video threads, and Vulkan or Direct3D 11. OpenGL remains a compatibility option with boot and checkpoint coverage only. Heavy background load can cause sustained slowdowns, especially at Ocelot. Higher render scales and older hardware need more testing.
+
+The final Vulkan control ran Ocelot, Tower A, Tower A and Ocelot for 24 seconds each at 99.36%, 100.13%, 100.19% and 98.61% of original speed. The longest VBlank interval was 43.239 ms. The four Direct3D 11 samples in [extended testing](#extended-checkpoint-results) each ran for 60 seconds at 99.27–100.10%. These eight samples used normal priority, all logical processors, Cubeb and a 486 MHz guest clock. All eight recorded native dispatch, zero ordinary interpreter steps, clean exits and no loopback discontinuities or capture gaps over 2 ms. Vulkan DSP recordings matched for 27.302 and 27.683 seconds after alignment.
+
+The [v0.1.0 checks](#windows-v010-release-decision) cover unchanged controller mappings, input handling and automatic graphics fallback. Physical reconnect and rumble were not repeated on this ZIP. The new checks used isolated profiles and selected gameplay checkpoints. A separate Windows account, full launcher UI walkthrough and continuous playthrough remain unverified.
+
+The Windows ZIP uses project revision 9a9fa3c and the standard runtime built from 7ff2a0f. The pinned dependencies, runtime build script and runtime patches match between these commits. The source companion records both revisions. The standard manifest defaults VSync to Off and excludes the experimental high-refresh and temporal rendering paths.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -44,7 +50,34 @@ Two additional Vulkan comparisons used the same installed candidate and reversed
 - Separate CPU and video threads reached 64.23–76.60% of original speed versus 60.60–66.73% with a shared thread. Separate threads ran faster in all four pairs and consumed 50.0–61.2% more process CPU time per guest second. Aligned DSP audio matched over 17.019–19.370 seconds. Keep separate threads as the default.
 - With separate threads, enabling reduced video polling and reduced FIFO writes together used 19.0–21.6% less process CPU time per guest second in the four pairs. Game speed improved in two pairs and fell in two. Aligned DSP audio matched over 18.927–24.712 seconds. These settings remain optional. Host load varied, and these trials cannot assign the saving to either setting individually.
 
-None of the 16 full threading and polling samples met the speed target. Baseline timing at lower host load remains pending.
+None of the 16 full threading and polling samples met the speed target. In a separate 12-sample Vulkan comparison, each scene ran with default settings, reduced FIFO writes alone and reduced video polling alone, then in reverse order. Only the final Ocelot FIFO and default trials met the target (97.16% and 97.64%). Across the same portion of Ocelot, other CPU work accounted for 51–90% of total capacity on the first pass and 34–45% on the second. Neither option improved timing consistently enough to change the defaults.
+
+### Follow-up timing on the installed ZIP
+
+These 24-second samples used the same release settings. Every completed trial recorded a normal exit, zero ordinary interpreter fallback steps and zero Windows loopback discontinuities. An interrupted Vulkan run produced two complete samples and is shown separately.
+
+| Backend | Ocelot speed | Tower A speed | Longest VBlank interval |
+| --- | --- | --- | --- |
+| Vulkan | 99.37%, 95.05% | 99.92%, 100.27% | 72.706 ms |
+| Direct3D 11 | 74.46%, 89.49% | 96.47%, 100.06% | 107.899 ms |
+| Vulkan, interrupted | 90.73% | 98.89% | 83.154 ms |
+| Vulkan | 95.28%, 94.87% | 100.26%, 99.30% | 64.271 ms |
+| Direct3D 11 | 97.01%, 96.67% | 100.06%, 99.57% | 39.231 ms |
+
+The first Vulkan pair recorded 20.16% and 41.72% of total CPU capacity used outside the runner at Ocelot. Both later Vulkan Ocelot samples ran below 91% during their first six seconds. The final Direct3D 11 sequence had no capture gaps over 2 ms, but the second Ocelot result missed the speed target.
+
+### Extended checkpoint results
+
+The first 60-second Ocelot trials recorded 91.37% on Direct3D 11 and 99.44% on Vulkan. The external Windows loopback collector produced empty files, so neither trial qualified. With the collection window corrected, all eight 60-second samples below had nonzero audio, no reported Windows audio discontinuities, native dispatch and zero ordinary interpreter steps.
+
+| Backend | Ocelot speed | Tower A speed | Longest VBlank interval |
+| --- | --- | --- | --- |
+| Direct3D 11 | 99.27%, 99.60% | 100.10%, 99.85% | 35.436 ms |
+| Vulkan | 86.13%, 99.85% | 98.11%, 99.87% | 127.543 ms |
+
+Direct3D 11 recorded no capture gaps over 2 ms. The Ocelot DSP recordings matched over 63.615 seconds. The two Tower A recordings differed briefly between 10.39 and 10.70 seconds, then matched again through the rest of the 63.87-second overlap without a timing shift. In the affected second, RMS levels were 6,084.7 and 6,084.6 in 16-bit sample units. This was a waveform difference, with no detected dropout.
+
+On Vulkan, other work used 41.37% of host CPU capacity during the slower Ocelot sample and 17.15% during the faster one. The first Tower A sample had two intervals over 50 ms. Neither second sample had an interval over 37 ms. Aligned DSP recordings matched for 55.276 seconds at Ocelot and 62.411 seconds at Tower A.
 
 ## Windows v0.1.0 release decision
 
