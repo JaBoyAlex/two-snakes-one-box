@@ -106,6 +106,12 @@ The reusable Windows helper additionally requires the source mapping itself in t
 
 With verification off, the helper grouped 5,171 pages in 695 runs. No restarts aligned with the uninstrumented control. Two matched the earlier cycle-sampled control at every tick over 48 intervals. Second intervals fell from 33.47 to 27.80 ms and 37.65 to 22.49 ms. The corresponding 48-interval totals changed from 820.23 to 838.01 ms and 864.98 to 814.11 ms. All 4,238 originals arrived in order with no loopback gaps over 2 ms or discontinuities. Post-cutscene speed averaged 97.86% with 117.24 hidden submissions/s. The controls differ in instrumentation and the results do not establish a sustained speedup.
 
+### Recovering from interrupted page setup
+
+A writer can fault on a temporarily read-only view while the recorder holds its lock. If the second view fails or the final bytes differ, the writer may resume after the recorder has already restored access. The grouped helper now remembers every page it temporarily protected so the waiting writer can recognize the restored mapping. A failed single-page rollback checks for an already writable mapping and retries once. Persistent failure still terminates the experimental process to avoid continuing with an untracked read-only page.
+
+A Windows test triggered a real write fault in a second thread, failed setup on the next alias, and verified that the write resumed after rollback and appeared through both views. In a separate native Vulkan replay, each of 14 recording starts injected failure on the second view, bulk rollback and first page restore. All 14 recovered. Direct byte comparisons matched 147,961 range decisions. All 4,339 original submissions matched guest ticks in order, with no loopback discontinuities or gaps over 2 ms. The instrumented gameplay return ran at 91.26% speed with 64.33 hidden submissions/s. This stress test establishes recovery only.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.

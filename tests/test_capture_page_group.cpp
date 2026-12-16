@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <thread>
 
 namespace
 {
@@ -22,6 +23,30 @@ void Check(bool ok, const char* message)
     std::fprintf(stderr, "Failed: %s\n", message);
     std::abort();
   }
+}
+
+// Only the test writer can enter this handler. Hold the fault until the main
+// thread has rolled back the mapping and published its protection history.
+thread_local volatile std::uint8_t* write_target{};
+HANDLE fault_seen{};
+HANDLE rollback_done{};
+std::array<bool, 4> history{};
+
+LONG CALLBACK ResumeWriter(EXCEPTION_POINTERS* fault)
+{
+  const auto* record = fault->ExceptionRecord;
+  if (!write_target || record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION ||
+      record->NumberParameters < 2 || record->ExceptionInformation[0] != 1 ||
+      record->ExceptionInformation[1] != reinterpret_cast<std::uintptr_t>(write_target))
+    return EXCEPTION_CONTINUE_SEARCH;
+  SetEvent(fault_seen);
+  if (WaitForSingleObject(rollback_done, 5000) != WAIT_OBJECT_0 || !history[1])
+    return EXCEPTION_CONTINUE_SEARCH;
+  MEMORY_BASIC_INFORMATION info{};
+  const auto* address = const_cast<const std::uint8_t*>(write_target);
+  if (VirtualQuery(address, &info, sizeof(info)) != sizeof(info) || info.Protect != PAGE_READWRITE)
+    return EXCEPTION_CONTINUE_SEARCH;
+  return EXCEPTION_CONTINUE_EXECUTION;
 }
 
 DWORD Protection(const void* address)
@@ -46,16 +71,69 @@ int main()
   const View a{reinterpret_cast<std::uintptr_t>(source), 0, size};
   const View b{reinterpret_cast<std::uintptr_t>(other), 0, size};
   const std::array views{a, b};
+  constexpr std::array touched{false, true, true, false};
   auto protect = [&](const auto& ranges, unsigned first, unsigned count) {
-    return twin_snakes::ProtectCaptureGroup(ranges, source, shadow.data(), size, first, count);
+    return twin_snakes::ProtectCaptureGroup(ranges, source, shadow.data(), size, first, count,
+                                           history);
   };
   Check(!protect(views, 1, 1) && !protect(views, 3, 2) && !protect(views, ~0u, 2),
         "invalid ranges");
   Check(!protect(std::array{b}, 1, 2), "missing source mapping");
   Check(!protect(std::array{a, View{b.start, 0, 2 * page}}, 1, 2), "partial alias");
   Check(!protect(std::array{a, View{b.start + 1, 0, size}}, 1, 2), "misaligned alias");
+  std::array<bool, 2> short_history{};
+  Check(!twin_snakes::ProtectCaptureGroup(views, source, shadow.data(), size, 1, 2, short_history),
+        "missing history for last page");
+  Check(history == std::array<bool, 4>{}, "preflight leaves history intact");
+
+  // Fail the second alias, the bulk restore and the first single-page attempt.
+  // Use real Windows mappings for every successful call.
+  unsigned restores = 0;
+  auto transient_failure = [&](void* address, SIZE_T bytes, DWORD mode, DWORD* prior) -> BOOL {
+    if (mode == PAGE_READONLY && address == other + page)
+      return FALSE;
+    if (mode == PAGE_READWRITE && ++restores <= 2)
+      return FALSE;
+    return VirtualProtect(address, bytes, mode, prior);
+  };
+  Check(!twin_snakes::ProtectCaptureGroup(views, source, shadow.data(), size, 1, 2, history,
+                                         transient_failure), "partial setup");
+  Check(restores == 4 && history == touched, "retain partial protection history after retry");
+  Check(Protection(source + page) == PAGE_READWRITE &&
+        Protection(source + 2 * page) == PAGE_READWRITE, "transient rollback recovered");
+  history.fill(false);
+  fault_seen = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  rollback_done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  auto* handler = AddVectoredExceptionHandler(1, ResumeWriter);
+  Check(fault_seen && rollback_done && handler, "install writer test");
+  std::thread writer;
+  auto interrupted = [&](void* address, SIZE_T bytes, DWORD mode, DWORD* prior) -> BOOL {
+    if (mode == PAGE_READONLY && address == other + page)
+    {
+      writer = std::thread([&] {
+        write_target = source + page;
+        *write_target = 42;
+        write_target = nullptr;
+      });
+      Check(WaitForSingleObject(fault_seen, 5000) == WAIT_OBJECT_0, "writer reached protected alias");
+      return FALSE;
+    }
+    return VirtualProtect(address, bytes, mode, prior);
+  };
+  Check(!twin_snakes::ProtectCaptureGroup(views, source, shadow.data(), size, 1, 2, history,
+                                         interrupted), "rollback with waiting writer");
+  SetEvent(rollback_done);
+  writer.join();
+  Check(other[page] == 42, "waiting write reached both aliases");
+  Check(RemoveVectoredExceptionHandler(handler) != 0, "remove writer test handler");
+  CloseHandle(fault_seen);
+  CloseHandle(rollback_done);
+  history.fill(false);
+  source[page] = 0;
   other[3 * page - 1] = 1;
   Check(!protect(views, 1, 2), "changed final byte");
+  Check(history == touched, "retain rollback history for a waiting writer");
+  history.fill(false);
   for (auto* base : {source, other})
     for (unsigned i = 0; i < 4; ++i)
       Check(Protection(base + i * page) == PAGE_READWRITE, "rollback both aliases");
@@ -67,6 +145,7 @@ int main()
         Protection(other + 2 * page) == PAGE_READONLY, "preflight leaves protection intact");
   Check(VirtualProtect(other + 2 * page, page, PAGE_READWRITE, &prior), "restore split");
   Check(protect(views, 1, 2), "protect adjacent clean pages");
+  Check(history == touched, "retain successful protection history");
   for (auto* base : {source, other})
   {
     for (unsigned i = 0; i < 4; ++i)
