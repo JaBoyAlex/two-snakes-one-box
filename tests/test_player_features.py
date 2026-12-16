@@ -1036,6 +1036,23 @@ class ModsMenuTests(unittest.TestCase):
             self.assertFalse((user / 'Load/Textures').exists())
             self.assertFalse((user / 'config.ini').exists())
 
+    def test_menu_only_session_preserves_gameplay_logs(self):
+        with TemporaryDirectory() as tmp, patch.object(twin_snakes.time, 'time_ns', return_value=100):
+            logs = Path(tmp) / 'logs'
+            for index in range(5):
+                with twin_snakes.session_log(logs) as log:
+                    log.write(str(index))
+            before = {p: p.read_bytes() for p in logs.iterdir()}
+            self.assertEqual(len(before), 5)
+            with twin_snakes.session_log(logs):
+                pass
+            self.assertEqual({p: p.read_bytes() for p in logs.iterdir()}, before)
+            with self.assertRaises(RuntimeError):
+                with twin_snakes.session_log(logs) as log:
+                    log.write('error')
+                    raise RuntimeError
+            self.assertCountEqual([p.read_text() for p in logs.iterdir()], ['1', '2', '3', '4', 'error'])
+
     def test_close_does_not_import_or_start_play(self):
         with patch.object(mods_menu, 'choose', return_value=None):
             self.assertFalse(mods_menu.show(None, self.fail, self.fail))

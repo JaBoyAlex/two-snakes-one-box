@@ -2667,6 +2667,14 @@ The local standard and temporal preview stages passed 10,389 and 10,395 file che
 
 All 233 source tests, the launcher schema and the 285-file publication check passed. The dry-run merge with b72d75f passed all 233 tests and the schema. Both stages matched the current application and manifest. The earlier countdown stages matched the application and manifest at 15b67a0. Their runtime file hashes matched the corresponding mods-menu stages exactly.
 
+### Mods menu through RecompLauncher on Windows
+
+Both the standard package and the temporal preview opened the six-button menu after selecting Game Settings > Mods > Show mods menu before Play > On and clicking Play. Each started at Off. Back returned from the controller family chooser. After Close, Game Settings still showed On and a second Play opened the menu again. These four launches ended at the menu without entering gameplay.
+
+The first check exposed a zero-byte session log after Close. The launcher now waits until the session ends before rotating logs and discards empty logs. Both updated installations preserved all five pre-existing test logs byte for byte after two menu visits each. A regression test fixes the clock to one timestamp across consecutive sessions and verifies that a failed run with diagnostics still displaces the oldest log.
+
+All 234 source tests passed, along with the launcher schema, the 285-file publication check and the standard and preview package checks covering 10,389 and 10,395 files.
+
 ### Countdown and FSR motion controls on RTX 3060 Ti
 
 With the same guest frame interval before and after the HUD fix, all 74 matched 32:9 FSR frames at 1152x324 were identical outside the countdown area. This rules out a repeat of the earlier widespread difference in this replay. It does not isolate the original cause.

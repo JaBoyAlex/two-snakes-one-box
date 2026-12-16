@@ -903,6 +903,31 @@ def play(args, runtime, data, log):
                     log.write(f'Could not write performance report: {exc}\n')
 
 
+@contextmanager
+def session_log(logs):
+    logs.mkdir(exist_ok=True)
+    previous = sorted(logs.glob('session-*.log'))
+    stamp = time.time_ns()
+    # Multiple launches can share a Windows clock tick. Keep numeric names in order.
+    for old in reversed(previous):
+        suffix = old.stem.removeprefix('session-')
+        if suffix.isdecimal() and len(suffix) == len(str(stamp)):
+            stamp = max(stamp, int(suffix) + 1)
+            break
+    path = logs / f'session-{stamp}.log'
+    log = path.open('x', encoding='utf-8')
+    try:
+        with log:
+            yield log
+    finally:
+        # Leaving the Mods menu without playing must not displace gameplay logs.
+        if path.stat().st_size == 0:
+            path.unlink()
+        else:
+            for old in previous[:-4]:
+                old.unlink(missing_ok=True)
+
+
 def main():
     if os.environ.get('RECOMPLAUNCHER') == '1':
         # RecompLauncher reads the setup pipes as UTF-8, including filenames in progress messages.
@@ -990,11 +1015,7 @@ def main():
                 create_content_folders(user)
                 os.startfile(user)
                 return 0
-            logs = data / 'logs'
-            logs.mkdir(exist_ok=True)
-            for old in sorted(logs.glob('session-*.log'))[:-4]:
-                old.unlink()
-            with (logs / f'session-{time.time_ns()}.log').open('w', encoding='utf-8') as log:
+            with session_log(data / 'logs') as log:
                 if args.settings:
                     if os.name != 'nt':
                         raise SetupError('The controls menu is available on Windows.')
