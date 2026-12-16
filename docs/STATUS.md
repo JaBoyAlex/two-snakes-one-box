@@ -2571,6 +2571,25 @@ Windows Play also exercised the imported artwork on an RTX 3060 Ti with saved SD
 
 With 28 neutral fields before steering in the 32:9 Liquid replay, DLSS and DLAA matched for 12 consecutive composites from guest ticks 37,028,206,967 through 37,117,436,148. Both recorded 98 presents at 486 MHz. DLSS had 58 verified composites and 3,062,337 native dispatches. DLAA had 59 and 3,083,120. Both reported zero ordinary interpreter fallback, zero code-verification mismatches and no Vulkan validation warnings or errors. Later ticks diverged. The earlier eight-field FSR and DLAA pair matched for 37 consecutive composites. These are separate replay pairs. On the Dock route all three modes shared 236 consecutive composites between 109,654,450,177 and 111,559,884,539. No camera cut was shared by all three during that interval.
 
+### Matched motion after the pursuit camera cut
+
+The private Windows Play replay on an RTX 3060 Ti used 21:9, 756x324 output, VSync off and a capture-enabled Vulkan executable. The native 2x and FXAA controls used a runtime override with temporal processing disabled. Each row below matched all 74 native reference XFB IDs and guest ticks on consecutive successful presentations. The 10-bit swapchain captures were converted to 8-bit RGB PNGs. Excluding the transition into the cut left 72 comparisons over 1.2011 guest seconds from tick 166004741582 through 166588489578. FSR, DLSS and DLAA reset on the first frame and the cut and retained history thereafter. Each had HUD draws in every capture.
+
+The [comparison tool](GRAPHICS-INTEGRATION.md) measured a 490x219 vehicle crop at (133, 75). Of 4,472,983 steady reference samples, the first column counts trial changes of at least six levels. Of 19,383 moving samples, the second counts trial colors closer to the previous reference than the current one. The thresholds for steady and moving are respectively below three and at least 24 levels of maximum absolute channel change.
+
+| Mode | Steady samples changing | Moving samples closer to prior reference |
+| --- | ---: | ---: |
+| FXAA | 0.8472% | 12.0673% |
+| FSR | 0.5262% | 36.3411% |
+| DLSS SR | 0.2459% | 17.4792% |
+| DLAA | 0.2076% | 22.2618% |
+| FSR resetting every frame | 1.8185% | 10.8549% |
+| DLSS SR resetting every frame | 2.0392% | 10.4576% |
+
+The reset controls show a tradeoff between temporal stability and matching current motion. Spatial filtering can also affect these values. They cannot establish visible ghosting, perceived quality, frame rate or latency. Keep reset behavior unchanged pending further trials.
+
+All seven sessions reported zero ordinary interpreter fallback steps at shutdown and no Vulkan validation warnings or errors. Each logged six hash mismatches for the chunk starting at 0x800495E0 before the first PNG, none between the first and last PNGs, and zero or one afterward. The runtime reported temporary JIT fallback for these mismatches. These sessions do not establish exclusive native execution.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.

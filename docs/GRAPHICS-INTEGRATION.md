@@ -225,6 +225,16 @@ The earlier Heliport steering run took the original display path for all 229 sam
 
 #### Comparing exported inputs between providers
 
+For the [backbuffer capture](BUILDING.md#optional-vulkan-backbuffer-capture) workflow, install the optional analysis dependencies in an isolated environment with `python -m pip install Pillow==11.3.0 numpy==2.2.6`. Supply one private session log and its own directory of tick-named PNGs per run. For example, to exclude a cut between the first two frames and sample a vehicle in a 756x324 replay, run
+
+```text
+python scripts/compare_backbuffers.py --run ref.log ref-png --run trial.log trial-png --skip 1 --region 133 75 490 219
+```
+
+Use a higher-resolution native reference and repeat `--run` for additional trials. The tool checks consecutive successful host submissions and presentations and matching XFB IDs, ticks, sizes and source bit depths across runs. Use fresh capture directories because the log cannot authenticate PNG contents. Omit the region for full frames. Coordinates start at the upper left of the final image, including the HUD.
+
+The tool counts changes of at least six levels in any trial channel where every reference channel changes by less than three. For reference pixels changing by at least 24 levels in any channel it counts trial colors strictly closer to the previous reference than the current one by summed absolute RGB differences. Both measures use 8-bit PNG values. They describe stability and possible lag in the selected sample. Inspect motion and edge detail separately since spatial filtering alone can change both scores.
+
 Run `python scripts/check_temporal_capture.py REFERENCE TRIAL [TRIAL ...]` with private diagnostic capture folders. Each folder needs its own `runtime.log` with transition, HUD, provider and Reflex host records and the numbered surface exports from the same replay. Use a windowed trace with a single uninterrupted set of captures starting at index zero. The live preview skips these file exports.
 
 The checker matches each admitted scene to a successful Vulkan present by tick and XFB ID, verifies the composed XFB against that run's post-HUD RGB, then compares stage, dimensions, jitter, reset decisions, HUD draw counts and the bytes of the original XFB, scene color, depth and motion. DLAA can use a different output extent from the upscalers. The comparison checks input parity. Use the separate moving-region and camera-cut checks to evaluate history quality.
