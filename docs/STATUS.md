@@ -2605,6 +2605,23 @@ The reset controls show a tradeoff between temporal stability and matching curre
 
 All seven sessions reported zero ordinary interpreter fallback steps at shutdown and no Vulkan validation warnings or errors. Each logged six hash mismatches for the chunk starting at 0x800495E0 before the first PNG, none between the first and last PNGs, and zero or one afterward. The runtime reported temporary JIT fallback for these mismatches. These sessions do not establish exclusive native execution.
 
+### Pursuit HUD placement and tunnel motion at 21:9
+
+The same 73 post-cut frames were checked against 2x native at 756x324. The table gives the minimum intersection over union of each color mask across all frames. The final column gives the largest absolute difference in any bounding-box edge, in pixels, for life, alert and timer respectively.
+
+| Mode | Life | Alert | Timer | Maximum edge differences |
+| --- | ---: | ---: | ---: | --- |
+| FXAA | 84.84% | 91.09% | 80.74% | 3, 2, 1 |
+| FSR | 98.73% | 99.52% | 96.26% | 0, 0, 1 |
+| DLSS SR | 98.73% | 99.52% | 97.12% | 0, 0, 1 |
+| DLAA | 93.63% | 95.70% | 80.37% | 1, 0, 1 |
+
+All three masks remained present. Life used B > 38 and B minus R > 14 in (0, 15, 160, 20). Alert used R > 64 and R minus G > 35 in (620, 5, 130, 28). The timer used R >= 40 with adjacent RGB channels within three levels in (550, 34, 176, 23). Boxes are X, Y, width, height in 8-bit output pixels. These are bounds of colored features. Antialiasing and different internal resolutions can affect the mask. The checks do not verify individual glyphs or all HUD states.
+
+The right tunnel wall at (623, 72, 133, 194) had 16,754 moving samples and 738,312 steady samples by the same thresholds as the vehicle. The previous reference was closer for 13.3938% of moving FSR samples, 0.7819% with DLSS SR, 2.0353% with DLAA and 0.2447% with FXAA. Steady changes were 0.5568%, 0.1506%, 0.2292% and 0.3996% respectively. Check wall detail alongside character movement when testing FSR adjustments.
+
+The separate FSR shading-change experiment compiled and staged locally. Standard and experimental preview packages passed 10,388 and 10,394 file checks respectively, plus the launcher schema and Play entry checks. All 230 source tests and the 283-file publication check passed with stability revision b301f43. The experimental setting remains private pending replay comparisons.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
