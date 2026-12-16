@@ -151,7 +151,38 @@ int main()
     for (unsigned i = 0; i < 4; ++i)
       Check(Protection(base + i * page) == (i == 1 || i == 2 ? PAGE_READONLY : PAGE_READWRITE),
             "protect only requested pages");
-    Check(VirtualProtect(base + page, 2 * page, PAGE_READWRITE, &prior), "release");
+  }
+
+  using twin_snakes::RestoreCaptureGroup;
+  Check(!RestoreCaptureGroup(views, source, size, 1, 1) &&
+        !RestoreCaptureGroup(views, source, size, 3, 2) &&
+        !RestoreCaptureGroup(views, source, size, 1, ~0u), "invalid release ranges");
+  Check(!RestoreCaptureGroup(std::array{a, View{b.start, 0, 2 * page}}, source, size, 1, 2),
+        "partial release alias");
+  Check(!RestoreCaptureGroup(views, source, size, 0, 4), "reject mixed permissions");
+  Check(Protection(source + page) == PAGE_READONLY && Protection(other + page) == PAGE_READONLY,
+        "release preflight leaves aliases intact");
+  unsigned calls = 0;
+  auto release = [&](void* address, SIZE_T bytes, DWORD mode, DWORD* previous) -> BOOL {
+    ++calls;
+    Check(bytes == 2 * page && mode == PAGE_READWRITE, "one release per mapped view");
+    return VirtualProtect(address, bytes, mode, previous);
+  };
+  Check(RestoreCaptureGroup(views, source, size, 1, 2, release) && calls == 2, "group release");
+  Check(!RestoreCaptureGroup(views, source, size, 1, 2), "reject already writable pages");
+  Check(protect(views, 1, 2), "rearm before simulated release failure");
+  auto fail_second = [&](void* address, SIZE_T bytes, DWORD mode, DWORD* previous) -> BOOL {
+    return address != other + page && VirtualProtect(address, bytes, mode, previous);
+  };
+  Check(!RestoreCaptureGroup(views, source, size, 1, 2, fail_second), "signal partial release");
+  Check(Protection(source + page) == PAGE_READWRITE && Protection(other + page) == PAGE_READONLY,
+        "second alias still needs fallback");
+  for (auto* base : {source, other})
+  {
+    for (unsigned i = 1; i <= 2; ++i)
+      Check(VirtualProtect(base + i * page, page, PAGE_READWRITE, &prior), "single-page fallback");
+    for (unsigned i = 0; i < 4; ++i)
+      Check(Protection(base + i * page) == PAGE_READWRITE, "all pages writable after fallback");
     UnmapViewOfFile(base);
   }
   CloseHandle(mapping);

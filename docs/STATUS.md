@@ -112,6 +112,12 @@ A writer can fault on a temporarily read-only view while the recorder holds its 
 
 A Windows test triggered a real write fault in a second thread, failed setup on the next alias, and verified that the write resumed after rollback and appeared through both views. In a separate native Vulkan replay, each of 14 recording starts injected failure on the second view, bulk rollback and first page restore. All 14 recovered. Direct byte comparisons matched 147,961 range decisions. All 4,339 original submissions matched guest ticks in order, with no loopback discontinuities or gaps over 2 ms. The instrumented gameplay return ran at 91.26% speed with 64.33 hidden submissions/s. This stress test establishes recovery only.
 
+### Releasing recorder pages together
+
+A private Windows Vulkan run alternated grouped and individual release during 17 recorder shutdowns. At ten gameplay pauses with 715 protected pages each, five individual releases took a median 1.462 ms and five grouped releases took 0.281 ms. Grouping reduced the work per mapped view from 715 individual releases to 18 contiguous runs and eight single pages. All shutdowns accounted for every protected page, including pages previously restored on writes. The native fixture checks mixed permissions, partial overlaps and recovery after the second view fails. The caller must restore a failed group page by page.
+
+All 4,236 originals arrived in order, all 6,071 input polls matched, and loopback had no discontinuities or gaps over 2 ms. Another game was running during this hidden test. Gameplay averaged 84.07% speed and 55.23 submissions/s after the cutscene. The cleanup timings measure only the release loop. Remeasure overall pacing on an idle machine before drawing throughput conclusions.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.
