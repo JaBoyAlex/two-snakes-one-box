@@ -2630,7 +2630,7 @@ The gameplay HUD patch uses the existing alert anchor at guest X 496 for the cou
 
 An isolated MSVC comparison ran the old and new placement functions with recorded orthographic draw parameters, precomputed bounds and fresh selector state per draw. Of 14,034 draws in 18 logs, only 64 pursuit draws and 180 Liquid draws changed placement. These correspond to four draws per frame over 16 and 45 frames respectively. This test covers classification only. It cannot establish the rendered result or interaction with the rest of a frame.
 
-The Windows runner built with the 148-patch Dolphin stack. Its local standard package passed 10,388 file checks. All 230 source tests, the launcher schema and the 284-file publication check passed. Live Play checks remain pending for both encounters at 16:9, 21:9 and 32:9, including the optional temporal preview.
+The Windows runner built with the 148-patch Dolphin stack. The optional Vulkan preview also compiled. The local standard and preview packages passed 10,388 and 10,394 file checks, respectively, including all six preview inputs. Both launcher manifests passed the official schema and Play entry checks. The dry-run merge with stability revision 63c5fca passed the same source tests and manifest check. All 230 source tests, the launcher schema and the 284-file publication check passed. Live Play checks remain pending for both encounters at 16:9, 21:9 and 32:9, including the optional temporal preview.
 
 ### Guest time in the temporal preview
 
