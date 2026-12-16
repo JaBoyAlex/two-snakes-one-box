@@ -21,7 +21,11 @@ The post-Raven Codec replay passed the opening, late conversation and warehouse 
 
 The Disc 2 replay cleared the final encounter, played through the ending and credits and reached the score screen. The game wrote a 24,640-byte cleared save at 1,394.34 guest seconds. The ending took 1,529.16 wall seconds under concurrent load. A new process recognized the cleared save and preserved both card files. Both processes exited normally at 486 MHz with native dispatch and zero ordinary interpreter fallback steps.
 
-With League of Legends and Project Zomboid running at the start, Direct3D 11 at 1x measured 62.78% and 71.71% at Ocelot and 94.96% and 87.84% at Tower A. The longest vertical blank interval was 119.345 ms. Repeated DSP audio matched over 17.061 and 24.734 seconds after alignment. Vulkan measured 74.76% at Ocelot with League still running. All five completed samples missed the 97% minimum and recorded zero loopback discontinuities. The remaining trials were stopped during investigation of Windows notification sounds. Baseline timing without competing games remains pending.
+With two other games running at the start, Direct3D 11 at 1x measured 62.78% and 71.71% at Ocelot and 94.96% and 87.84% at Tower A. The longest vertical blank interval was 119.345 ms. Repeated DSP audio matched over 17.061 and 24.734 seconds after alignment. Vulkan measured 74.76% at Ocelot with another game still running. The remaining trials were stopped during investigation of Windows notification sounds.
+
+A Vulkan retry started between matches with other applications still busy. Ocelot measured 60.14% and 74.69%, Tower A measured 86.44% and 72.66%, and the longest interval was 174.653 ms. Another match started during the last sample. Aligned DSP audio matched for 16.556 and 21.250 seconds. All nine completed samples missed the 97% minimum and recorded zero loopback discontinuities. A comparison with the published v0.1.0 archive found identical shader keys and bytecode across all 243 entries in nine Direct3D caches. Five caches differed in entry order.
+
+Baseline timing without competing games remains pending.
 
 ## Windows v0.1.0 release decision
 
