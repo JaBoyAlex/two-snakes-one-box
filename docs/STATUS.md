@@ -2638,7 +2638,26 @@ The gameplay HUD patch uses the existing alert anchor at guest X 496 for the cou
 
 An isolated MSVC comparison ran the old and new placement functions with recorded orthographic draw parameters, precomputed bounds and fresh selector state per draw. Of 14,034 draws in 18 logs, only 64 pursuit draws and 180 Liquid draws changed placement. These correspond to four draws per frame over 16 and 45 frames respectively. This test covers classification only. It cannot establish the rendered result or interaction with the rest of a frame.
 
-The Windows runner built with the 148-patch Dolphin stack. The optional Vulkan preview also compiled. The local standard and preview packages passed 10,388 and 10,394 file checks, respectively, including all six preview inputs. Both launcher manifests passed the official schema and Play entry checks. The dry-run merge with stability revision 63c5fca passed the same source tests and manifest check. All 230 source tests, the launcher schema and the 284-file publication check passed. Live Play checks remain pending for both encounters at 16:9, 21:9 and 32:9, including the optional temporal preview.
+The Windows runner built with the 148-patch Dolphin stack. The optional Vulkan preview also compiled. The local standard and preview packages passed 10,388 and 10,394 file checks, respectively, including all six preview inputs. Both launcher manifests passed the official schema and Play entry checks. The dry-run merge with stability revision 63c5fca passed the same source tests and manifest check. All 230 source tests, the launcher schema and the 284-file publication check passed. The following checks used those two packages before the separate mods menu was added.
+
+#### Windows Play countdown checks on RTX 3060 Ti
+
+Six standard-package sessions used Vulkan and 2x internal resolution with three screenshots per run. At a common capture height of 896, the TIME LEFT label measured 215 pixels across all nine pursuit screenshots. Liquid measured 214, 216 and 216 pixels at 16:9, 21:9 and 32:9 respectively. The digits spanned 208–215 pixels. The checks used the largest cluster of neutral text columns in each row to exclude isolated highlights in the tunnel.
+
+| Scene | Capture size | Presents | Native dispatches | Final verification mismatches |
+| --- | --- | ---: | ---: | ---: |
+| Pursuit | 1593x896 | 38 | 3,666,504 | 0 |
+| Pursuit | 2091x896 | 42 | 3,908,855 | 1 |
+| Pursuit | 3186x896 | 28 | 3,673,090 | 0 |
+| Liquid | 1593x896 | 46 | 2,964,527 | 0 |
+| Liquid | 2091x896 | 50 | 3,355,871 | 0 |
+| Liquid | 3186x896 | 44 | 3,009,560 | 1 |
+
+All six completed with zero ordinary interpreter fallback steps and no Vulkan validation warnings or errors. Each log contained six or seven transient code hash mismatch messages. The shutdown counts alone do not establish exclusive native execution.
+
+At 1152x324 the capture-enabled preview matched 74 consecutive pursuit presentations across the 2x native control, FXAA, FSR, DLSS SR and DLAA. The controls used the diagnostic runtime override. Over 73 post-cut images per mode the TIME LEFT label measured 77–79 pixels and the digits 75–80. The measurement selected neutral gray columns with at least two qualifying pixels in each text row within the rightmost 150 pixels, excluding the outer 23 pixels. Every temporal capture had mirrored HUD draws. The five runs completed 115, 119, 111, 105 and 103 presents respectively with one final verification mismatch each, zero ordinary interpreter fallback and no Vulkan validation errors or warnings.
+
+Compared with the earlier 16-image sequence at the same ticks, 2x native, DLSS SR and DLAA changed only in the timer area. Outside the rightmost 28% of rows 30–61, FXAA changed 16 pixel samples by one level. FSR changed 64,133 samples, including 95 by at least three levels. The older FSR build also used a different frame interval. A matched timing control is needed before attributing the FSR difference to either change.
 
 ### Optional Windows mods menu before Play
 
@@ -2646,7 +2665,7 @@ The Mods group now offers **Show mods menu before Play**, off by default. Intera
 
 The local standard and temporal preview stages passed 10,389 and 10,395 file checks and both launcher schemas. Starting each through its manifest with the On value saved in a separate profile opened the Win32 menu. Both packaged menus returned from the family chooser and a cancelled file picker, imported four synthetic ZIPs, routed the prompt artwork to PlayStation, rejected a duplicate, retained the installed files and left config.ini unchanged. Close exited successfully. The Play button in each stage reached an isolated test executable that simulated failed Vulkan startup followed by successful Direct3D fallback. This was a launcher handoff test. The menu runs used manifest setting values directly and did not render the imported fixtures in gameplay.
 
-All 233 source tests, the launcher schema and the 285-file publication check passed.
+All 233 source tests, the launcher schema and the 285-file publication check passed. The dry-run merge with b72d75f passed all 233 tests and the schema. Both stages matched the current application and manifest. The earlier countdown stages matched the application and manifest at 15b67a0. Their runtime file hashes matched the corresponding mods-menu stages exactly.
 
 ### Guest time in the temporal preview
 
