@@ -2698,6 +2698,16 @@ The first check exposed a zero-byte session log after Close. The launcher now wa
 
 All 234 source tests passed, along with the launcher schema, the 285-file publication check and the standard and preview package checks covering 10,389 and 10,395 files.
 
+### Extracted Dolphin folders from the Windows Mods menu
+
+The seventh control adds **Import from folder** alongside the four ZIP choices. The selected pack type and optional controller family route through the same installers as the command line. The folder picker accepts a typed path. Cancelling the picker or going back returns to Mods.
+
+Both Windows packages imported four synthetic folders and four ZIPs each through packaged Play. Tests checked the texture and PlayStation PNG bytes, Dynamic Input Textures configuration, graphics mod registration, duplicate texture rejection, picker cancellation and unchanged loading settings. Each package also passed a separate RecompLauncher test from Game Settings > Mods > Show mods menu before Play > On through Play > Import from folder > Controller prompts > PlayStation. Both installed the fixture PNG byte for byte, returned to the menu on the next Play and retained five prior session logs unchanged. The checks ended before gameplay and do not verify the fixture's appearance in a rendered frame.
+
+All 235 tests, the launcher schema and the 285-file publication check passed. Both package trees passed their file checks (10,389 standard and 10,395 preview). Stability documentation through 8b65484 merged cleanly into the player branch.
+
+The private 21:9 Tank FSR pilot produced 82 successful composed presentations on the RTX 3060 Ti. The first 48 supplied the replay timestamps. The run reported 3,150,378 native dispatches, zero ordinary interpreter fallback, one verification mismatch and no Vulkan validation warnings or errors. Matched replay comparisons remain pending.
+
 ### Countdown and FSR motion controls on RTX 3060 Ti
 
 With the same guest frame interval before and after the HUD fix, all 74 matched 32:9 FSR frames at 1152x324 were identical outside the countdown area. This rules out a repeat of the earlier widespread difference in this replay. It does not isolate the original cause.
