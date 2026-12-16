@@ -21,6 +21,107 @@ Setup used isolated player folders and a Windows system PATH with bundled tools.
 
 The diagnostic counters in 7ff2a0f separate guest instructions from hook calls. Two 3x OpenGL Tower A comparisons avoided 91,318,703 of 108,797,858 and 89,425,042 of 106,570,820 calls. CPU milliseconds per guest second fell from 1938 to 1811 and 1914 to 1644. At 1x Direct3D 11 Ocelot rose from 2206 to 2301 and 1994 to 2043. Paired DSP samples matched for at least 15.315 seconds. Keep batching opt-in given the mixed cost and below-target speed under load.
 
+### Packed vertex bounds in the experimental renderer
+
+The Windows SSE2 scanner now computes the maximum with a wrapping bias and interleaves the two extrema before copying only the requested lanes. Seven native fixtures passed. The bounds fixture matched 256,700 scalar ranges, including every 16-bit value paired with a skipped index, and checked output extent. In an alternating MSVC /O2 microbenchmark with tightly packed indices, four lanes and twelve vertices took 10.82 ns per group versus 26.39 ns previously. Three lanes and 160 vertices took 154.50 versus 152.17 ns. These figures measure the scanner alone.
+
+We replayed the Vulkan pursuit sequence at 1x, original 486 MHz timing and a hidden 165.003 Hz output with two pose workers. All processes shared four logical CPUs (mask 0x55). The table covers the same 1,439 original ticks over 23.991 guest seconds after returning from the cutscene.
+
+| Run order | Scanner | Speed | Offscreen submissions/s | Longest original gap | Recording retirements |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Packed | 92.916% | 62.742 | 246.990 ms | 7 |
+| 2 | Previous | 99.170% | 127.938 | 50.403 ms | 3 |
+| 3 | Previous | 94.693% | 91.809 | 64.611 ms | 4 |
+| 4 | Packed | 99.991% | 163.173 | 38.501 ms | 0 |
+
+The first pair failed the terminal worker assertion. Both workers finished their last stream and timed out awaiting another. The private harness now services stream replacement requests while waiting for audio and process exit. Both reverse-order runs passed the original shutdown assertions with zero outstanding worker packets. Both replayed 6,071 controller polls without value mismatches, submitted every original in order, recorded zero ordinary interpreter fallback and had no Windows loopback discontinuities or gaps over 2 ms.
+
+The final packed run checked 48,647 sampled groups against scalar bounds without a mismatch. The cutscene window averaged 129.379 submissions/s at 99.962% speed with a 66.661 ms maximum submission gap. After the return, 2,477 extra renders accompanied 1,439 originals. The maximum submission gap was 24.328 ms. The two pairs disagree on throughput. Keep the scan experimental pending repeated comparisons with matching capture activity, original image checks and visible display measurements. These changes are outside v0.1.0.
+
+### Recording recovery under guest slowdown
+
+In the private high-refresh preview, an active recording can now recover between 93% and 98% game speed after the first 266.666 ms of guest time. The same window ends at 400 ms of host time. Speeds below 93% at the decision point still retire recording immediately. Extra draws stay suspended until the independent game-speed guard permits them. Original rendering deadlines and the 486 MHz clock are unchanged.
+
+Five hidden Vulkan replays on the i5-11400 matched 927 cutscene ticks and 1,439 gameplay ticks after the return. Two control runs using all 12 logical processors reached 124.27 and 125.30 submissions/s during gameplay at 97.46% and 99.34% speed. A control with four logical processors reached 125.82 at 97.50%. More available processors alone did not resolve the stalls.
+
+With the revised probe on all processors, the two runs reached 152.01 and 144.26 submissions/s at 99.59% and 99.19% speed. The first marginal decision happened outside the measured gameplay window. In that case speed recovered from 95.10% to 98.49% after another 108.92 ms and the stream survived. In the other run speed fell from 93.91% to 92.77% after 93.42 ms and recording stopped. These observations verify both decisions but do not attribute the throughput difference to the change.
+
+Both revised runs submitted every original in order, withheld extras on all 418 held originals, matched 6,071 input polls each and exited with zero ordinary interpreter fallback. Windows loopback reported no discontinuities, invalid timestamps or gaps over 2 ms. Seven native fixtures passed. Visible delivery remains unverified.
+
+The largest cutscene source gap in each replay spanned exactly three NTSC fields (24,324,300 guest ticks or 50.05 ms). The preview logged holds at this cadence, which exceeds the ordinary 50 ms pose cutoff. Check camera continuity and repeated-field evidence before extending coverage. The host also took up to 106.39 ms for these intervals, so the cutoff explains only part of the problem.
+
+### Three-field cutscene timing experiment
+
+A separate private run enabled the existing 60 ms trial limit in the pose workers and compositor with room, camera, aspect and scheduling checks still active. The test and both 50 ms controls encountered the same 41 three-field intervals, all inside the cutscene. None of the three runs submitted an extra frame in those intervals.
+
+With the larger limit, 32 intervals were blocked by room eligibility during speed holds and two by repeated-original checks. In the remaining seven, the worker logs showed eight 512x448 images at 5.840 to 13.103 ms before the next original target. The original targets were 60.605 to 72.726 ms apart. These timestamps leave less than the last third of each interval and do not prove GPU readiness. The compositor preserved all 4,239 originals. Keep the 50 ms default. The next useful measurement is the time spent before the worker publishes an image during the three-field sequence, especially when the original itself takes longer than 50.05 ms.
+
+### Retrying a late three-field pose in the private compositor
+
+The follow-up used the same 165.003 Hz grid, two workers, the private 60 ms gap experiment and all 12 logical processors. In 14 later-lane images from three-copy packets, the median source-to-worker delay was 10.68 ms and the median start-to-publication time was 14.56 ms. The median framebuffer flush took 1.35 ms. Over the preceding single-copy sample the later lane took 0.38 ms to start and 2.62 ms to publish. The traces include instrumentation overhead.
+
+The new eligibility check accepts only a later pose from exactly three NTSC fields with confirmed camera continuity and at least two spare refreshes between the scheduled pose and the original. Existing room, aspect, pressure and repeated-field checks remain active. Retrying one refresh later recovered zero of nine attempts. Using the existing final-refresh deadline and a nonblocking supplemental present recovered 11 of 14 in a separate run. Three missed that deadline and were dropped. All 41 three-field intervals occurred inside the cutscene.
+
+The final-refresh replay submitted all 4,232 originals in order on the producer's grid. The recovered presents started 5.589 to 5.926 ms before the next original target. Those originals started 0.194 to 0.435 ms after target. None of the 50 speed holds received extra draws. The replay matched all 6,071 input polls and had zero ordinary interpreter fallback, audio discontinuities, invalid timestamps or loopback gaps over 2 ms. Its 16.97-second cutscene sample averaged 125.72 offscreen submissions/s at 98.76% speed with an 85.00 ms maximum gap. The 23.99-second gameplay return averaged 163.35 at 100.00% with an 18.42 ms maximum gap.
+
+All 11 recovered 512x448 worker images had distinct checksums and matched the timing-instrumented replay at corresponding guest ticks. Four shared worker images differed in the one-refresh-later trial, where the stream restarted at original 1,189. The trials had different pressure histories. Check restart image parity before enabling this in a player build. These are offscreen results and do not establish physical display delivery or a consistent throughput gain. The public code includes the scheduling eligibility check and tests. The compositor trial and recorded inputs remain private.
+
+### Render history after recording restarts
+
+In two Windows Vulkan replays, all 53 original GPU texture hashes matched at the same guest ticks from original 1,178 through 1,230. The later worker's eight comparable images differed across recording histories. They covered the first four originals after restarts at 1,189 and 1,217. Across the three available raw images per restart, the largest absolute byte difference fell from 11 to 3 to 2 in both cases. The comparison did not establish when the images converge.
+
+The experimental scheduler now holds supplemental images in exact three-field gaps until four consecutive prior originals belong to the current recording. On a hidden 165.003 Hz run, a restart at 1,213 held both lanes through 1,216. Packet replay continued and retry eligibility returned at 1,217. Against an unguarded run with the same restart, all 53 original and 15 comparable worker image hashes matched. Five of 11 retries succeeded across the cutscene. Gameplay after the return averaged 156.79 submissions/s at 99.70% game speed. The cutscene still had an 85.05 ms maximum submission gap.
+
+A separate forced restart at 1,189 landed in single-field timing. The guard held no images there and all 13 later three-field retries succeeded. The two runs submitted 4,235 and 4,222 originals respectively in source order with no audio discontinuities or loopback gaps over 2 ms. These are separate runs with different timing. The guard is tested in the private compositor only. Verify longer post-restart image comparisons and physical display pacing before enabling this path for players.
+
+### Deferring optional recording restarts in slow cutscenes
+
+The earlier 85 ms gap began at the source. From original 1,212 to 1,213, 50.05 ms of guest time took 83.23 ms to produce. The display scheduled an 84.85 ms interval and started the second present 0.86 ms after target. Starting a fresh recording requires a graphics snapshot. The private producer now waits for a shorter interval before reopening a cutscene stream when the previous original took at least three NTSC fields of guest time. This leaves active streams and initial capture alone.
+
+In the hidden Windows Vulkan preview at 165.003 Hz, the first trial postponed five retry opportunities and restarted at 1,233. Across 1,212–1,228, the same guest ticks took 810.93 ms versus 994.89 ms in the earlier run. Neither delivered extra images there. In another run, game speed pressure already prevented retrying until 1,285, so the new check never intervened.
+
+With a controlled recording pause before 1,189, the producer resumed at 1,233 instead of 1,189. Across 1,188–1,228, game speed was 99.68% versus 86.32% in the earlier forced-pause run. The longest gap between present calls fell from 78.13 to 60.80 ms. The tradeoff was zero extra images versus 14. The next 12 intervals received 12 extras versus zero. All 53 original texture hashes matched. The earlier comparison predates the render-history guard, and host load varied. These observations do not isolate a throughput gain.
+
+All three trials preserved 4,233, 4,229 and 4,230 originals respectively in order with zero audio discontinuities and no loopback gaps over 2 ms. Gameplay after the cutscene ranged from 117.74 to 161.53 submissions/s at 97.33–99.90% speed. Investigate recording pressure during gameplay separately. This policy remains experimental and does not validate physical monitor delivery.
+
+### Gameplay restart costs
+
+Across 16 gameplay restarts after original 1,550 in four private replays, the median time to reset the recording shadow and start write tracking was 0.28 ms. The first two source intervals had medians of 23.87 and 41.08 ms. The second interval overlapped a median 30.97 ms of CPU flush work, including time also attributed to decoding. Shared snapshot publication overlapped that flush in 15 cases. These measurements cannot separate execution from waits.
+
+Two further runs requested periodic recording pauses during gameplay. The control and a 12 ms delay before the second worker replayed its first packet each had seven late restarts. Only original 3,157 restarted in both with identical guest ticks for the next 48 intervals. Those intervals took 812.99 ms in the control and 816.91 ms with the delay, with 67 and 69 extras. Across the unpaired restarts the median second worker output arrived 33.59 and 47.16 ms after the first source frame respectively. Keep the delay out. Both trials submitted all originals in order (4,230 and 4,233) with no loopback discontinuities or gaps over 2 ms. Next separate video-thread work from waits during that second interval.
+
+### Profiling the second gameplay interval
+
+A private Windows Vulkan replay sampled video-thread cycles over command decoding, splitting long passes every 1,024 gathers and retaining slices longer than 50 microseconds. Four scheduled restarts had full coverage. The median second interval was 34.80 ms, with 26.52 ms and 66.15 million thread cycles in sampled decoding. The next interval was 17.30 ms, with 7.90 ms and 18.42 million cycles. Gather counts were similar (2,749 and 2,734.5 medians). This indicates additional CPU work even though the main game thread was waiting for video. Thread cycles alone cannot quantify time spent blocked.
+
+A separate replay measured exclusive time inside the recorder. At five gameplay restarts, memory callbacks took 17.49–23.77 ms in the second interval versus 2.72–2.93 ms in the next. For example, 38,419 callbacks took 23.77 ms after original 2,517 and 38,475 took 2.74 ms after 2,518. The two profiling runs submitted 4,230 and 4,229 originals in order with no audio discontinuities or loopback gaps over 2 ms. Profiling adds overhead.
+
+### Grouping adjacent clean recorder pages
+
+A trial that limited setup to 96 pages per frame reduced the second source interval at two matching restarts but increased elapsed time over the first eight frames in both. We dropped that approach. The alternative groups clean pages already inside the requested range. It requires full writable mapped coverage of the group in every overlapping view, then compares the bytes again after making the views read-only. Partial overlaps and mismatches take the existing individual-page path. A failed rollback retries each page separately. If Windows also refuses that recovery, the experimental process terminates to avoid leaving an untracked read-only mapping.
+
+In the first grouped trial, three gameplay restarts shared all 48 original guest ticks with the individual-page control. Second intervals changed from 39.48 to 28.33 ms, 43.20 to 22.48 ms and 34.35 to 26.87 ms. Total elapsed time across the 48 intervals improved in two cases and regressed in one. These are source timings on a hidden Vulkan replay.
+
+The reusable Windows helper additionally requires the source mapping itself in the alias list. In its private replay we compared range decisions against live bytes during the first 12 captured frames per recording. All 135,341 checked decisions agreed. The recorder grouped 7,076 pages in 941 runs. All 4,226 originals arrived in order without an audio discontinuity or a loopback gap over 2 ms. The native fixture exercises two views of one mapping, mismatched data, partial aliases, mixed page permissions, rollback and neighboring pages. Recorder integration remains experimental.
+
+With verification off, the helper grouped 5,171 pages in 695 runs. No restarts aligned with the uninstrumented control. Two matched the earlier cycle-sampled control at every tick over 48 intervals. Second intervals fell from 33.47 to 27.80 ms and 37.65 to 22.49 ms. The corresponding 48-interval totals changed from 820.23 to 838.01 ms and 864.98 to 814.11 ms. All 4,238 originals arrived in order with no loopback gaps over 2 ms or discontinuities. Post-cutscene speed averaged 97.86% with 117.24 hidden submissions/s. The controls differ in instrumentation and the results do not establish a sustained speedup.
+
+### Recovering from interrupted page setup
+
+A writer can fault on a temporarily read-only view while the recorder holds its lock. If the second view fails or the final bytes differ, the writer may resume after the recorder has already restored access. The grouped helper now remembers every page it temporarily protected so the waiting writer can recognize the restored mapping. A failed single-page rollback checks for an already writable mapping and retries once. Persistent failure still terminates the experimental process to avoid continuing with an untracked read-only page.
+
+A Windows test triggered a real write fault in a second thread, failed setup on the next alias, and verified that the write resumed after rollback and appeared through both views. In a separate native Vulkan replay, each of 14 recording starts injected failure on the second view, bulk rollback and first page restore. All 14 recovered. Direct byte comparisons matched 147,961 range decisions. All 4,339 original submissions matched guest ticks in order, with no loopback discontinuities or gaps over 2 ms. The instrumented gameplay return ran at 91.26% speed with 64.33 hidden submissions/s. This stress test establishes recovery only.
+
+### Releasing recorder pages together
+
+A private Windows Vulkan run alternated grouped and individual release during 17 recorder shutdowns. At ten gameplay pauses with 715 protected pages each, five individual releases took a median 1.462 ms and five grouped releases took 0.281 ms. Grouping reduced the work per mapped view from 715 individual releases to 18 contiguous runs and eight single pages. All shutdowns accounted for every protected page, including pages previously restored on writes. The native fixture checks mixed permissions, partial overlaps and recovery after the second view fails. The caller must restore a failed group page by page.
+
+All 4,236 originals arrived in order, all 6,071 input polls matched, and loopback had no discontinuities or gaps over 2 ms. Another game was running during this hidden test. Gameplay averaged 84.07% speed and 55.23 submissions/s after the cutscene. The cleanup timings measure only the release loop. Remeasure overall pacing on an idle machine before drawing throughput conclusions.
+
+### Player feature integration through bdb5332
+
+The integrated development branch passed 224 Python tests, eight Windows native fixtures, the RecompLauncher schema check and the public file allowlist. VSync is opt-in and defaults to off. The merged changes include Windows ZIP handling, optional graphics reporting, saved preview startup recovery and checks that packaged temporal options match installed providers. The standard package still excludes temporal previews. The merged source has not gone through release-package gameplay regression testing.
+
 ## Earlier validation
 
 The Windows prototype reaches the title screen with a native boot module. The USA revision 0 idle fix restored normal speed in the early-boot benchmark. The local disc pair has been identified and hashed.

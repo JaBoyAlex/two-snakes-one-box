@@ -19,6 +19,9 @@ constexpr bool FrameClockDiscontinuity(std::uint64_t source_us, std::uint64_t gu
 class GuestSpeedGuard
 {
 public:
+  static constexpr unsigned slow_percent = 93;
+  static constexpr unsigned recovery_percent = 98;
+
   constexpr GuestSpeedGuard() = default;
   constexpr explicit GuestSpeedGuard(bool hold_on_start) : m_holding(hold_on_start) {}
 
@@ -57,14 +60,14 @@ public:
     // Repeated samples with no guest progress still count once the host window expires.
     if (m_holding)
     {
-      m_holding = guest_us * 100 < wall_us * 98;
+      m_holding = guest_us * 100 < wall_us * recovery_percent;
     }
     else
     {
-      m_slow_windows = guest_us * 100 < wall_us * 93 ? m_slow_windows + 1 : 0;
+      m_slow_windows = guest_us * 100 < wall_us * slow_percent ? m_slow_windows + 1 : 0;
       // One stall can explain a slow window. Keep counting the full wall time for sustained holds.
       m_stall_explains_slow_window =
-          m_slow_windows != 0 && guest_us * 100 >= wall_without_stall_us * 93;
+          m_slow_windows != 0 && guest_us * 100 >= wall_without_stall_us * slow_percent;
       if (m_slow_windows == 2)
       {
         m_holding = true;
@@ -137,9 +140,14 @@ public:
     if (guest_us < guest_window_us && wall_us < wall_window_us)
       return Decision::Measuring;
 
-    // Use the same 98% recovery threshold as GuestSpeedGuard.
-    if (guest_us < wall_us - wall_us / 50)
+    // A marginal window can recover while extra draws remain suspended.
+    // Keep the original anchor so the host deadline cannot slide forward.
+    if (guest_us * 100 < wall_us * GuestSpeedGuard::recovery_percent)
+    {
+      if (wall_us < wall_window_us && guest_us * 100 >= wall_us * GuestSpeedGuard::slow_percent)
+        return Decision::Measuring;
       return Decision::Retire;
+    }
 
     StartWindow(source_us, guest_ticks);
     return Decision::KeepRecording;

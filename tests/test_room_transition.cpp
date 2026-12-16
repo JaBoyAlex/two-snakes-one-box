@@ -9,6 +9,17 @@ static_assert(twin_snakes::PoseSnapshotQueueLimit(0, true) == 32);
 static_assert(twin_snakes::PoseSnapshotQueueLimit(63, true) == 32);
 static_assert(twin_snakes::PoseSnapshotQueueLimit(64, true) == 8);
 
+using twin_snakes::DeferCutsceneRestart;
+constexpr std::uint64_t field = 8'108'100;
+static_assert(!DeferCutsceneRestart(false, field, 4 * field));
+static_assert(!DeferCutsceneRestart(true, 0, 4 * field));
+static_assert(!DeferCutsceneRestart(true, 4 * field, field));
+static_assert(!DeferCutsceneRestart(true, field, field));
+static_assert(!DeferCutsceneRestart(true, field, 4 * field - 1));
+static_assert(DeferCutsceneRestart(true, field, 4 * field));
+static_assert(DeferCutsceneRestart(true, 4 * field, 8 * field));
+static_assert(!DeferCutsceneRestart(true, 8 * field, 9 * field));
+
 using twin_snakes::RoomTransition;
 using twin_snakes::PoseCaptureTransition;
 using Event = RoomTransition::Event;

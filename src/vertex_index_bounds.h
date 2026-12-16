@@ -18,16 +18,16 @@ void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsign
           unsigned lanes, Bounds* out, __m128i last = {})
 {
   const auto sign = _mm_set1_epi16(-32768);
-  const auto sentinel = _mm_set1_epi16(-1);
+  const auto max_bias = _mm_set1_epi16(-32767);
   auto low = _mm_set1_epi16(32767);
-  auto high = sign;
+  auto high = max_bias;
   const auto accumulate = [&](__m128i values) {
     const auto indices = _mm_or_si128(_mm_slli_epi16(values, 8), _mm_srli_epi16(values, 8));
     // A sign-bit bias maps unsigned ordering to SSE2's signed min and max.
-    // The skip index already acts as +32767 for min. Map it to -32768 for max.
-    const auto biased = _mm_xor_si128(indices, sign);
-    low = _mm_min_epi16(low, biased);
-    high = _mm_max_epi16(high, _mm_xor_si128(biased, _mm_cmpeq_epi16(values, sentinel)));
+    // For max, shift one further so 0xffff wraps below every valid index.
+    // Starting at biased zero preserves max = 0 when all vertices are skipped.
+    low = _mm_min_epi16(low, _mm_xor_si128(indices, sign));
+    high = _mm_max_epi16(high, _mm_add_epi16(indices, max_bias));
   };
   if constexpr (IncludeLast)
     accumulate(last);
@@ -58,12 +58,18 @@ void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsign
     }
     accumulate(values);
   }
-  std::uint16_t minima[8];
-  std::uint16_t maxima[8];
-  _mm_storeu_si128(reinterpret_cast<__m128i*>(minima), _mm_xor_si128(low, sign));
-  _mm_storeu_si128(reinterpret_cast<__m128i*>(maxima), _mm_xor_si128(high, sign));
-  for (unsigned i = 0; i < lanes; ++i)
-    out[i] = {minima[i], maxima[i]};
+  low = _mm_xor_si128(low, sign);
+  high = _mm_sub_epi16(high, max_bias);
+  static_assert(sizeof(Bounds) == 4);
+  const auto first = _mm_unpacklo_epi16(low, high);
+  if (lanes <= 4)
+  {
+    std::memcpy(out, &first, lanes * sizeof(Bounds));
+    return;
+  }
+  const auto second = _mm_unpackhi_epi16(low, high);
+  std::memcpy(out, &first, sizeof(first));
+  std::memcpy(out + 4, &second, (lanes - 4) * sizeof(Bounds));
 }
 
 // The caller supplies two to eight adjoining big-endian 16-bit indices per

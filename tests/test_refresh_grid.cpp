@@ -29,6 +29,7 @@ using twin_snakes::LatePoseRetryDeadline;
 using twin_snakes::NextDoubledOriginalSlot;
 using twin_snakes::NextOriginalSlot;
 using twin_snakes::PoseFitsBeforeOriginal;
+using twin_snakes::PoseFramePlan;
 using twin_snakes::PoseFrameSchedule;
 using twin_snakes::PoseGapExceedsLimit;
 using twin_snakes::ProjectOriginalDeadline;
@@ -72,6 +73,71 @@ static_assert(PoseGapExceedsLimit(27'567'572, true, 1));
 static_assert(!PoseGapExceedsLimit(27'567'572, true, 0));
 static_assert(!PoseGapExceedsLimit(29'160'000, true, 0));
 static_assert(PoseGapExceedsLimit(29'160'001, true, 0));
+
+constexpr bool RetryOnlyContinuousThreeFieldPoses()
+{
+  constexpr auto gap = 24'324'300ull;
+  using twin_snakes::CanRetryThreeFieldPose;
+  constexpr PoseFramePlan plan{100, 0};
+  if (!CanRetryThreeFieldPose(gap, plan, 2, 97, 0) ||
+      CanRetryThreeFieldPose(gap, plan, 2, 98, 0) ||
+      CanRetryThreeFieldPose(gap, plan, 2, 101, 0) ||
+      CanRetryThreeFieldPose(gap, plan, 1, 97, 0) ||
+      CanRetryThreeFieldPose(gap, plan, 2, 97, std::nullopt) ||
+      CanRetryThreeFieldPose(gap, plan, 2, 97, gap) ||
+      CanRetryThreeFieldPose(gap - 1, plan, 2, 97, 0) ||
+      CanRetryThreeFieldPose(gap + 1, plan, 2, 97, 0))
+    return false;
+  for (auto flag : {PoseFramePlan::ExtraLanes, PoseFramePlan::SlowGuest,
+                    PoseFramePlan::RepeatedOriginal, PoseFramePlan::LateInterval,
+                    PoseFramePlan::Midpoint})
+    if (CanRetryThreeFieldPose(gap, {100, flag}, 2, 97, 0))
+      return false;
+  return CanRetryThreeFieldPose(gap, {100, PoseFramePlan::ReducedPoseBudget}, 2, 97, 0);
+}
+
+static_assert(RetryOnlyContinuousThreeFieldPoses());
+
+constexpr bool ColdStreamHoldsOnlyThreeFieldImages()
+{
+  twin_snakes::PoseStreamHistory history;
+  constexpr auto gap = twin_snakes::ThreeFieldPoseTicks;
+  for (unsigned segment : {1u, 2u})
+  {
+    for (unsigned offset = 0; offset <= 5; ++offset)
+    {
+      history.Observe(segment, segment * 6 + offset, false);
+      if (history.Hold(gap) != (offset < 4) || history.Hold(gap / 3) ||
+          history.Hold(2 * gap / 3) || history.Hold(gap - 1) || history.Hold(gap + 1))
+        return false;
+    }
+  }
+  history.Observe(2, 18, true);
+  if (!history.Hold(gap))
+    return false;
+  for (unsigned i = 19; i <= 22; ++i)
+    history.Observe(2, i, false);
+  if (history.Hold(gap))
+    return false;
+  history.Observe(2, 24, false);
+  if (!history.Hold(gap))
+    return false;
+  for (unsigned restart : {28u, 10u})
+  {
+    for (unsigned i = 24; i <= 28; ++i)
+      history.Observe(2, i, false);
+    if (history.Hold(gap))
+      return false;
+    history.Observe(2, restart, false);
+    if (!history.Hold(gap))
+      return false;
+  }
+  for (unsigned i = 25; i <= 30; ++i)
+    history.Observe(0, i, false);
+  return history.Hold(gap);
+}
+
+static_assert(ColdStreamHoldsOnlyThreeFieldImages());
 
 static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 16'683, 0, false) == 55'683);
 static_assert(ProjectOriginalDeadline(60'000, 6'061, 39'000, 2'000, 0, false) == 53'939);

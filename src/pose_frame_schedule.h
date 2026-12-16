@@ -43,6 +43,49 @@ struct PoseFramePlan
   }
 };
 
+inline constexpr std::uint64_t ThreeFieldPoseTicks = 3 * 8'108'100ull;
+
+// A new recording starts without the old stream's render history. Let the
+// worker replay its packets, but keep cold three-field images off screen.
+// Observe each original once before deciding either supplemental lane.
+class PoseStreamHistory
+{
+public:
+  constexpr void Observe(std::uint32_t segment, std::uint32_t original, bool restored)
+  {
+    if (restored || !segment || segment != m_segment || original <= m_previous ||
+        original - m_previous != 1)
+      m_prior = 0;
+    else if (m_prior < 4)
+      ++m_prior;
+    m_segment = segment;
+    m_previous = original;
+  }
+
+  constexpr bool Hold(std::uint64_t gap_ticks) const
+  {
+    return gap_ticks == ThreeFieldPoseTicks && m_prior < 4;
+  }
+
+private:
+  std::uint32_t m_segment = 0;
+  std::uint32_t m_previous = 0;
+  unsigned m_prior = 0;
+};
+
+// After room and aspect checks, only retry the later pose in an exact
+// three-field interval with known camera continuity. Require at least two
+// spare slots before the original. LatePoseRetryDeadline checks the clock.
+constexpr bool CanRetryThreeFieldPose(std::uint64_t gap_ticks, const PoseFramePlan& plan,
+                                     unsigned lane, std::uint64_t pose_slot,
+                                     std::optional<std::uint64_t> first_camera_cut)
+{
+  return gap_ticks == ThreeFieldPoseTicks && first_camera_cut == 0 && lane == 2 &&
+         !plan.Excludes(lane) && !plan.UnderPressure() && !plan.HoldsRepeatedOriginal() &&
+         !plan.HoldsLateInterval() && !plan.UsesMidpoint() && pose_slot < plan.slot &&
+         plan.slot - pose_slot >= 3;
+}
+
 // One producer plans successive original frames. Workers and the presenter can use the same plan.
 class PoseFrameSchedule
 {

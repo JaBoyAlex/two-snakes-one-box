@@ -22,6 +22,17 @@ constexpr std::uint64_t PoseGapLimitTicks(bool camera_guard, bool count_ntsc_fie
   return 50 * ticks_per_ms;
 }
 
+// A restart needs a new graphics snapshot. Avoid charging that work to an
+// already slow three-field cutscene interval. Apply only to optional restarts,
+// never to initial recording, active streams or the original frame itself.
+constexpr bool DeferCutsceneRestart(bool eligible_cutscene, std::uint64_t previous_tick,
+                                    std::uint64_t guest_tick)
+{
+  constexpr auto three_fields = PoseGapLimitTicks(true, true, false);
+  return eligible_cutscene && previous_tick && guest_tick > previous_tick &&
+         guest_tick - previous_tick >= three_fields;
+}
+
 // The command ring can fill while a worker loads a scene's first snapshot.
 // The caller enables startup buffering only with a separate committed-page limit.
 constexpr std::size_t PoseSnapshotQueueLimit(std::uint32_t sequence, bool buffer_startup)

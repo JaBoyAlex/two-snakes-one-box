@@ -226,7 +226,47 @@ static_assert(RecordingSurvivesARecoveredHoldAtEitherCadence(33'334));
 static_assert(RecordingRetiresOnAnotherSlowWindow());
 static_assert(RecordingRetirementHasAHostDeadline());
 static_assert(RecordingDecisionAtSpeed(294'000) == ProbeDecision::KeepRecording);
-static_assert(RecordingDecisionAtSpeed(293'999) == ProbeDecision::Retire);
+static_assert(RecordingDecisionAtSpeed(293'999) == ProbeDecision::Measuring);
+static_assert(RecordingDecisionAtSpeed(279'000) == ProbeDecision::Measuring);
+static_assert(RecordingDecisionAtSpeed(278'999) == ProbeDecision::Retire);
+
+constexpr bool BorderlineRecordingWindow()
+{
+  RecordingPressureProbe probe;
+  probe.Observe(true, 0, 0);
+  if (probe.Observe(true, 300'000, 285'000 * 486ull) != ProbeDecision::Measuring ||
+      probe.Observe(true, 350'000, 343'000 * 486ull) != ProbeDecision::KeepRecording)
+    return false;
+
+  // A successful recovery starts a fresh window. Marginal speed cannot keep
+  // extending it, even if the guest continues making progress.
+  return probe.Observe(true, 650'000, (343'000 + 285'000) * 486ull) == ProbeDecision::Measuring &&
+         probe.Observe(true, 749'999, (343'000 + 380'000) * 486ull) == ProbeDecision::Measuring &&
+         probe.Observe(true, 750'000, (343'000 + 380'001) * 486ull) == ProbeDecision::Retire;
+}
+
+static_assert(BorderlineRecordingWindow());
+
+constexpr bool RecordingCatchesUpWithoutResumingDraws()
+{
+  // Model the pursuit replay at 59.94 Hz. After sixteen slow fields the
+  // recorder has seven faster fields to recover before the wall deadline.
+  RecordingPressureProbe probe;
+  twin_snakes::GuestSpeedGuard guard(true);
+  for (std::uint64_t field = 0; field <= 23; ++field)
+  {
+    const auto tick = field * 8'108'100;
+    const auto host = field <= 16 ? field * 17'544 : 16 * 17'544 + (field - 16) * 15'700;
+    if (!guard.Observe(host, tick, false))
+      return false;
+    const auto expected = field == 23 ? ProbeDecision::KeepRecording : ProbeDecision::Measuring;
+    if (probe.Observe(true, host, tick) != expected)
+      return false;
+  }
+  return true;
+}
+
+static_assert(RecordingCatchesUpWithoutResumingDraws());
 static_assert(RecordingRetirementHandlesAClockDiscontinuity());
 
 constexpr bool RecordingRejectsForwardClockJumps()

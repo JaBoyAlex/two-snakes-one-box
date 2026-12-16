@@ -14,6 +14,7 @@ target_link_libraries(TwinSnakes PRIVATE shell32)
 enable_testing()
 set(native_test_targets
   test_camera_cut_history
+  test_capture_page_group
   test_temporal_camera
   test_room_transition
   test_refresh_grid
@@ -27,6 +28,7 @@ foreach(test_target IN LISTS native_test_targets)
   set_tests_properties(${test_target} PROPERTIES TIMEOUT 60)
 endforeach()
 add_custom_target(native_tests DEPENDS ${native_test_targets})
+target_compile_definitions(test_capture_page_group PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_definitions(test_vertex_index_bounds PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 if(MSVC)
