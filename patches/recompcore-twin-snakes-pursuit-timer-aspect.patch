@@ -1,0 +1,35 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -230,6 +230,9 @@
+                                 ((blend == 0x00310e && (count == 4 || count == 8)) ||
+                                  (blend == 0x00042d && count == 4));
++  // The two countdown rows each exceed the ordinary HUD batch limit.
++  const bool countdown = hud_blend && texture.format == TextureFormat::C4 && width == 384 &&
++                         height == 48 && (count == 36 || count == 44);
+   if (!(standard_batch || boss_gauge || boss_label || ammo_strip || radar_message ||
+-        radar_decoration))
++        radar_decoration || countdown))
+     return std::nullopt;
+ 
+@@ -243,4 +246,20 @@
+            bounds->right <= right + tolerance && bounds->bottom <= bottom + tolerance;
+   };
++
++  // Liquid and the pursuit use the same TIME LEFT panel below the alert area.
++  // Anchor its background, divider and both text rows together.
++  if (countdown || (count == 4 && texture.format == TextureFormat::RGBA8 &&
++                    width == 8 && height == 8 && (hud_blend || blend == 0x00310e)))
++  {
++    const auto matches = [&](float left, float top, float right, float bottom) {
++      return std::abs(bounds->left - left) <= .125f && std::abs(bounds->right - right) <= .125f &&
++             std::abs(bounds->top - top) <= .125f && std::abs(bounds->bottom - bottom) <= .125f;
++    };
++    if ((count == 36 && matches(382.f, 46.5f, 477.f, 61.5f)) ||
++        (count == 44 && matches(382.f, 63.5f, 477.f, 78.5f)) ||
++        (count == 4 && hud_blend && matches(375.f, 45.5f, 496.f, 81.0833f)) ||
++        (count == 4 && !hud_blend && matches(381.f, 63.f, 486.f, 64.1667f)))
++      return TwinSnakesHudPlacement{496.f};
++  }
+ 
+   // The boss gauge includes a horizontal rule and a separate row of name glyphs.

@@ -2622,6 +2622,16 @@ The right tunnel wall at (623, 72, 133, 194) had 16,754 moving samples and 738,3
 
 The separate FSR shading-change experiment compiled and staged locally. Standard and experimental preview packages passed 10,388 and 10,394 file checks respectively, plus the launcher schema and Play entry checks. All 230 source tests and the 283-file publication check passed with stability revision b301f43. The experimental setting remains private pending replay comparisons.
 
+### Disc 2 countdown at different aspect ratios
+
+Before correction the TIME LEFT text measured 139 pixels wide at 756x324 and 212 pixels at 1152x324. The same width appeared on all 15 post-cut pursuit images at each ratio for 2x native, FXAA, FSR, DLSS SR and DLAA. The earlier same-ratio HUD comparisons could not detect this shared stretch.
+
+The gameplay HUD patch uses the existing alert anchor at guest X 496 for the countdown panel, horizontal divider, TIME LEFT label and remaining time. The text batches contain 36 and 44 vertices, exceeding the usual 32-vertex limit. The rule checks their C4 atlas dimensions, blend, count and row bounds. The background and divider have separate bounds and blend checks. Other large batches retain the existing rules.
+
+An isolated MSVC comparison ran the old and new placement functions with recorded orthographic draw parameters, precomputed bounds and fresh selector state per draw. Of 14,034 draws in 18 logs, only 64 pursuit draws and 180 Liquid draws changed placement. These correspond to four draws per frame over 16 and 45 frames respectively. This test covers classification only. It cannot establish the rendered result or interaction with the rest of a frame.
+
+The Windows runner built with the 148-patch Dolphin stack. Its local standard package passed 10,388 file checks. All 230 source tests, the launcher schema and the 284-file publication check passed. Live Play checks remain pending for both encounters at 16:9, 21:9 and 32:9, including the optional temporal preview.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.

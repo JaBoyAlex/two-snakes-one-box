@@ -103,6 +103,7 @@ PATCH_PREREQUISITES = {
     'recompcore-twin-snakes-keyboard-fallback.patch': ('recompcore-twin-snakes-card-prompts.patch',),
     'recompcore-twin-snakes-boss-hud-aspect.patch': ('recompcore-twin-snakes-gameplay-hud-aspect.patch',),
     'recompcore-twin-snakes-weapon-hud-aspect.patch': ('recompcore-twin-snakes-boss-hud-aspect.patch',),
+    'recompcore-twin-snakes-pursuit-timer-aspect.patch': ('recompcore-twin-snakes-weapon-hud-aspect.patch',),
     'recompcore-twin-snakes-movie-aspect.patch': ('recompcore-twin-snakes-briefing-aspect.patch',),
     'dolrecomp-windows-reproducible-link.patch': ('dolrecomp-windows-utf8-paths.patch',),
 }
@@ -344,6 +345,7 @@ def main():
             'recompcore-twin-snakes-gameplay-hud-aspect.patch',
             'recompcore-twin-snakes-boss-hud-aspect.patch',
             'recompcore-twin-snakes-weapon-hud-aspect.patch',
+            'recompcore-twin-snakes-pursuit-timer-aspect.patch',
             'recompcore-vulkan-win32-deferred-resize.patch',
         )),
         (source / 'vendor/dolphin/DolRecomp', (
