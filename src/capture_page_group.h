@@ -54,7 +54,7 @@ bool RestoreCaptureGroup(const Views& views, const std::uint8_t* source, std::ui
                          std::uint32_t first, std::uint32_t count, Protect protect = &VirtualProtect)
 {
   constexpr auto page_size = detail::capture_page_size;
-  if (!source || count < 2 || first >= ram_size / page_size || count > ram_size / page_size - first)
+  if (!source || !count || first >= ram_size / page_size || count > ram_size / page_size - first)
     return false;
 
   const auto bytes = count * page_size;
@@ -82,7 +82,7 @@ bool ProtectCaptureGroup(const Views& views, const std::uint8_t* source,
                          Protect protect = &VirtualProtect)
 {
   constexpr auto page_size = detail::capture_page_size;
-  if (!source || !shadow || count < 2 || count > 64 || first >= ram_size / page_size ||
+  if (!source || !shadow || !count || count > 64 || first >= ram_size / page_size ||
       count > ram_size / page_size - first || was_protected.size() < first + count)
     return false;
 
