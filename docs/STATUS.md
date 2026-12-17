@@ -2594,11 +2594,11 @@ The table shows the visible width of the second bar's fill in pixels. Windows pa
 | REX | 1083 | 396 | 395 |
 | Raven | 1083 | 396 | 396-397 |
 | Mantis introduction | 584 | 214 | 211 |
-| Tank control | pending | 396 | 395 |
+| Tank control | 395 | 396 | 395 |
 
-In these 17 successful runs the corrected fill started at x45-47, compared with x124-125 for the five stretched cases. All 51 screenshot hashes matched their capture records. The runs reached 31-60 presents before the screenshot sequence, with zero ordinary interpreter fallback, zero or one final code verification mismatch per run and no Vulkan validation warnings or errors. A separate Hind attempt timed out after the automation stop command failed to open. The repeat passed. The captures measure the sampled gauge states, without testing every damage level or alternate graphics backend.
+In these 18 successful runs the corrected fill started at x45-47, compared with x124-125 for the five stretched cases. All 54 screenshot hashes matched their capture records. The runs reached 31-60 presents before the screenshot sequence, with zero ordinary interpreter fallback, zero or one final code verification mismatch per run and no Vulkan validation warnings or errors. A separate Hind attempt timed out after the automation stop command failed to open. The repeat passed. The captures measure the sampled gauge states, without testing every damage level or alternate graphics backend.
 
-The regular and temporal Windows builds compiled with the 149-patch stack. The standard and preview stages passed their 10,389 and 10,395 file checks before the documentation split. The integration with ea68cf2 passed all 236 source tests, the launcher schema and the 287-file source inventory. The archive split keeps the original publication size limit intact.
+The regular and temporal Windows builds compiled with the 149-patch stack. With the linked Vulkan history included, the standard and preview stages passed all 10,390 and 10,396 file checks respectively. The dry-run merge with c937860 passed all 236 source tests, the launcher schema and the 287-file source inventory. The archive split keeps the original publication size limit intact.
 
 ### Tank and Hind FSR controls at 21:9
 
