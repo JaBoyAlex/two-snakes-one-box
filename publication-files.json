@@ -217,6 +217,7 @@
   "patches/recompcore-twin-snakes-keyboard-fallback.patch",
   "patches/recompcore-twin-snakes-keycap-prompts.patch",
   "patches/recompcore-twin-snakes-f3-pad-labels.patch",
+  "patches/recompcore-twin-snakes-auto-dialog-refresh.patch",
   "patches/recompcore-twin-snakes-cutscene-overlay-aspect.patch",
   "patches/recompcore-twin-snakes-subtitle-aspect.patch",
   "patches/recompcore-twin-snakes-briefing-aspect.patch",

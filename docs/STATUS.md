@@ -2537,6 +2537,18 @@ The live jitter and interval checker matched 20 consecutive composites by guest 
 
 The standard package also opened TwinSnakes.exe --settings without a game session. Fifteen labels per saved profile matched across the three controller types, including stick clicks, D-pad directions, menu buttons and raw axis names. Cancel left the profile text unchanged in all three runs.
 
+### Automatic device preview in Windows Controls
+
+The previous Play build switched to WASD and mouse after a virtual Xbox disconnect but the open F3 dialog still showed a disconnected Xbox and A. The previous standalone settings dialog also kept a disconnected Xbox mapping and LB after selecting Automatic device from a custom profile. The updated dialog builds a fresh preview when Automatic is selected or devices change. A manual assignment leaves Automatic so later device changes preserve pending edits.
+
+The updated standard package opened TwinSnakes.exe --settings with saved SDL Xbox, SDL DualSense and XInput profiles. All 45 initial binding labels matched. Selecting Automatic without a gamepad showed Keyboard Mouse and Click 0 for both WASD cases and X for Classic. Cancel left all three profile texts unchanged. The 153-patch stack applied, both Windows builds compiled and package checks verified 10,390 standard and 10,396 preview files. The staged merge with c905a1b passed 240 Python tests and the launcher schema check.
+
+### Saving Automatic and reconnecting during F3
+
+Two ordinary Windows Play runs switched saved custom mappings to Automatic in F3. Saving replaced the port 1 mapping with the automatic selection flags and preserved port 2. Reopening F3 showed Click 0 and Click 1 with WASD and mouse, or X and Z with Classic. The runtime generated all four matching keycaps in each case. These RTX 3060 Ti Vulkan runs reached 36 and 41 presents.
+
+A separate private SDL fixture kept F3 open while the active device changed from Xbox to keyboard to DualSense. The displayed A binding changed from A to Click 0 to Cross. Assigning R1 switched to Custom and retained R1 across disconnect and reconnect. Cancel discarded that edit. Reopening F3 showed Cross and the runtime generated the four PlayStation face icons. This run reached 32 presents. All three sessions logged native execution, zero ordinary fallback, one final verification mismatch each and no Vulkan validation warnings or errors. The fixture used virtual controllers. Physical reconnect testing remains open.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
