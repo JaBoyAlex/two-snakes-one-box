@@ -2,6 +2,7 @@
 import argparse
 from bisect import bisect_left
 from contextlib import contextmanager
+import hashlib
 import json
 import math
 import os
@@ -17,6 +18,20 @@ import time
 HOST_CPU_FIELDS = ('host_cpu_idle_ticks', 'host_cpu_total_ticks')
 STATE_GENERATION_FIELD = 'state_load_generation'
 DEFAULT_WARMUP_SECONDS = 3
+
+
+def verified_cache_ranges(data, prepared, disc):
+    if 'rel' in prepared.get('identity', {}):
+        return None
+    metadata = disc.get('metadata', {})
+    profiles = Path(__file__).resolve().parents[1] / 'supported-builds.json'
+    for profile in json.loads(profiles.read_text(encoding='utf-8'))['builds']:
+        if not all(metadata.get(key) == profile[key] for key in ('game_id', 'revision', 'dol_sha256')):
+            continue
+        dol = data / disc['root'] / 'sys/main.dol'
+        if dol.is_file() and hashlib.sha256(dol.read_bytes()).hexdigest() == profile['dol_sha256']:
+            return ','.join(profile.get('jit_cache_loop_ranges', ()))
+    return None
 
 
 def log_size(path):
@@ -339,7 +354,7 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
               sample_cpu=False, max_video_pause=None, min_guest_speed=None, max_guest_speed=None,
               min_new_frame_rate=None, max_vblank_interval_ms=None, vulkan_present_gap_ms=None, pad_sequence=None,
               reduced_video_polling=None, cache_batching=None, reduced_fifo_writes=None, cpu_affinity=None,
-              process_priority=None, warmup_seconds=DEFAULT_WARMUP_SECONDS):
+              process_priority=None, warmup_seconds=DEFAULT_WARMUP_SECONDS, cache_ranges=None):
     control = work / 'control'
     command_dir = control / 'commands'
     command_dir.mkdir(parents=True)
@@ -389,6 +404,8 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
     env.pop('STATICRECOMP_TRACE_FILE', None)
     env.pop('STATICRECOMP_FALLBACK_RANGES', None)
     env.pop('STATICRECOMP_PROFILE_FALLBACK_RANGES', None)
+    if cache_ranges:
+        env['STATICRECOMP_PROFILE_FALLBACK_RANGES'] = cache_ranges
     env.pop('TWIN_SNAKES_VULKAN_PRESENT_GAP_MS', None)
     if vulkan_present_gap_ms is not None:
         env['TWIN_SNAKES_VULKAN_PRESENT_GAP_MS'] = str(vulkan_present_gap_ms)
@@ -637,6 +654,14 @@ def benchmark(mode, runner, game, module, work, windowed, backend, seconds, load
         summary['reduced_video_polling_requested'] = reduced_video_polling
     if reduced_fifo_writes is not None:
         summary['reduced_fifo_writes_requested'] = reduced_fifo_writes
+    if cache_ranges is not None:
+        summary['jit_cache_ranges_requested'] = cache_ranges
+        counters = summary.get('static_recomp_shutdown') or {}
+        # Older runners can silently single-step the requested ranges.
+        summary['jit_counters_valid'] = bool(
+            counters.get('native_dispatches') and counters.get('jit_fallback_entries')
+            and counters.get('interpreter_fallback_steps') == 0)
+        completed = completed and summary['jit_counters_valid']
     if cache_batching is not None:
         summary['cache_batching_requested'] = cache_batching
         with log_path.open('rb') as log:
@@ -673,6 +698,8 @@ def main():
                             help='Compare standard and reduced video polling with separate threads in both run orders')
     comparison.add_argument('--compare-fifo-writes', action='store_true',
                             help='Compare standard and reduced FIFO writes with separate threads in both run orders')
+    comparison.add_argument('--compare-cache-loops', action='store_true',
+                            help='Compare default and verified JIT cache loop routing in both orders')
     comparison.add_argument('--compare-cache-batching', action='store_true',
                             help='Compare standard and batched CPU cache operations in both run orders')
     comparison.add_argument('--compare-cpu', action='store_true',
@@ -769,6 +796,8 @@ def main():
         parser.error('--compare-video-polling requires separate threads and a single CPU mode')
     if args.compare_fifo_writes and (args.dual_core is False or args.mode == 'both'):
         parser.error('--compare-fifo-writes requires separate threads and a single CPU mode')
+    if args.compare_cache_loops and (args.mode not in (None, 'aot') or args.dispatch_samples or args.module):
+        parser.error('--compare-cache-loops requires the prepared AOT module without dispatch sampling')
     if args.compare_cache_batching and (args.mode not in (None, 'aot') or args.dispatch_samples):
         parser.error('--compare-cache-batching requires AOT mode without dispatch sampling')
     if args.compare_cpu and args.mode not in (None, 'both'):
@@ -817,6 +846,13 @@ def main():
     if args.disc > len(discs):
         parser.error(f'Disc {args.disc} is missing from the prepared data')
     disc = discs[args.disc - 1]
+    ranges_by_case = {}
+    if args.compare_cache_loops:
+        ranges = verified_cache_ranges(data, prepared, disc)
+        if not ranges:
+            parser.error('--compare-cache-loops requires a verified fixed boot profile with cache ranges')
+        ranges_by_case = {'standard-first': '', 'cache-jit-second': ranges,
+                          'cache-jit-first': ranges, 'standard-second': ''}
     alternate_dol = discs[2 - args.disc].get('dol') if len(discs) == 2 else None
     alternate_disc = data / alternate_dol if alternate_dol else None
     module = args.module.resolve(strict=True) if args.module else data / disc['module']
@@ -851,6 +887,9 @@ def main():
             fifo_writes_by_case = reduced_by_case
         cases = [(label, mode, runner, module, True, backend, args.internal_scale)
                  for label in reduced_by_case]
+    elif args.compare_cache_loops:
+        cases = [(label, 'aot', runner, module, args.dual_core, backend, args.internal_scale)
+                 for label in ranges_by_case]
     elif args.compare_cache_batching:
         batching_by_case = {'standard-first': False, 'batched-second': True,
                             'batched-first': True, 'standard-second': False}
@@ -889,6 +928,7 @@ def main():
                                   max_vblank_interval_ms=args.max_vblank_interval_ms,
                                   vulkan_present_gap_ms=args.vulkan_present_gap_ms, pad_sequence=pad_sequence,
                                   reduced_video_polling=polling_by_case.get(label),
+                                  cache_ranges=ranges_by_case.get(label),
                                   cache_batching=batching_by_case.get(label),
                                   reduced_fifo_writes=fifo_writes_by_case.get(label),
                                   cpu_affinity=args.cpu_affinity, process_priority=args.process_priority,

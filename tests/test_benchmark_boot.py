@@ -294,6 +294,60 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 summary = json.loads((profile.parent / 'summary.json').read_text())
                 self.assertIs(summary[report_field], enabled)
 
+    def test_cache_loop_profile_checks_disc_bytes_and_rejects_rel(self):
+        with TemporaryDirectory() as directory:
+            data = Path(directory)
+            dol = data / 'disc/sys/main.dol'
+            dol.parent.mkdir(parents=True)
+            dol.write_bytes(b'changed')
+            profile = json.loads((Path(benchmark_boot.__file__).resolve().parents[1] /
+                                  'supported-builds.json').read_text(encoding='utf-8'))['builds'][0]
+            disc = {'root': 'disc', 'metadata': profile}
+            self.assertIsNone(benchmark_boot.verified_cache_ranges(data, {}, disc))
+            with patch.object(benchmark_boot.hashlib, 'sha256') as sha:
+                sha.return_value.hexdigest.return_value = profile['dol_sha256']
+                self.assertEqual(benchmark_boot.verified_cache_ranges(data, {}, disc),
+                                 ','.join(profile['jit_cache_loop_ranges']))
+                self.assertIsNone(benchmark_boot.verified_cache_ranges(data, {'identity': {'rel': {}}}, disc))
+                disc['metadata'] = dict(profile, revision=99)
+                self.assertIsNone(benchmark_boot.verified_cache_ranges(data, {}, disc))
+
+    def test_cache_loop_comparison_isolates_overrides_and_checks_counters(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            runner = root / 'runner'
+            runner.touch()
+            (root / 'prepared.json').write_text(json.dumps({'discs': [{'root': 'disc', 'module': 'module'}]}))
+            argv = ['benchmark_boot', '--data', directory, '--runner', str(runner),
+                    '--output', directory, '--compare-cache-loops']
+            key = 'STATICRECOMP_PROFILE_FALLBACK_RANGES'
+            override = 'STATICRECOMP_FALLBACK_RANGES'
+            with (patch.object(sys, 'argv', argv), patch.dict(os.environ, {key: 'bad', override: 'bad'}),
+                  patch.object(benchmark_boot, 'verified_cache_ranges', return_value='100-200'),
+                  patch.object(benchmark_boot.subprocess, 'Popen') as launch, patch('builtins.print')):
+                process = launch.return_value
+                process.poll.return_value = process.returncode = 0
+                logs = iter([(0, ''), (1, 'jit_entries=3'), (0, 'jit_entries=3'), (0, 'jit_entries=0')])
+
+                def run(command, **kwargs):
+                    steps, jit = next(logs)
+                    kwargs['stdout'].write(f'[staticrecomp] shutdown: native=9 fallback={steps} '
+                                           f'native_exc=0 hook_fb=4 {jit}\n'.encode())
+                    return process
+
+                launch.side_effect = run
+                self.assertEqual(benchmark_boot.main(), 1)
+            self.assertEqual(launch.call_count, 4)
+            for call, expected, valid in zip(launch.call_args_list, (None, '100-200', '100-200', None),
+                                             (False, False, True, False)):
+                command = call.args[0]
+                self.assertNotIn(override, call.kwargs['env'])
+                self.assertEqual(call.kwargs['env'].get(key), expected)
+                case = Path(command[command.index('--user-dir') + 1]).parent
+                summary = json.loads((case / 'summary.json').read_text())
+                self.assertEqual(summary['jit_cache_ranges_requested'], expected or '')
+                self.assertIs(summary['jit_counters_valid'], valid)
+
     def test_compare_cache_batching_writes_both_options_and_reports_activation(self):
         with TemporaryDirectory() as directory:
             work = Path(directory)
