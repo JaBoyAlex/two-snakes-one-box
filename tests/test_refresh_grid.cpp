@@ -25,6 +25,7 @@ static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, true, false))
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(false, true, true)));
 #endif
 
+using twin_snakes::CanExtendThreeFieldGap;
 using twin_snakes::LatePoseRetryDeadline;
 using twin_snakes::NextDoubledOriginalSlot;
 using twin_snakes::NextOriginalSlot;
@@ -34,6 +35,13 @@ using twin_snakes::PoseFrameSchedule;
 using twin_snakes::PoseGapExceedsLimit;
 using twin_snakes::ProjectOriginalDeadline;
 using twin_snakes::RefreshSlotDeadline;
+
+static_assert(CanExtendThreeFieldGap(24'324'300, true, 0));
+static_assert(!CanExtendThreeFieldGap(24'324'299, true, 0));
+static_assert(!CanExtendThreeFieldGap(24'324'301, true, 0));
+static_assert(!CanExtendThreeFieldGap(24'324'300, false, 0));
+static_assert(!CanExtendThreeFieldGap(24'324'300, true, std::nullopt));
+static_assert(!CanExtendThreeFieldGap(24'324'300, true, 1));
 
 // Original frames arrive just short of every second refresh at 119.88 Hz.
 // They should still get two slots apiece, including one for an extra pose.

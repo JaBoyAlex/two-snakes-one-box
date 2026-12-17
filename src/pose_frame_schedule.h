@@ -45,6 +45,15 @@ struct PoseFramePlan
 
 inline constexpr std::uint64_t ThreeFieldPoseTicks = 3 * 8'108'100ull;
 
+// A three-field NTSC gap is 50.05 ms. Only relax the ordinary 50 ms
+// cutoff for that exact cadence, after both endpoints pass the room and
+// actor checks. An absent camera sample cannot establish continuity.
+constexpr bool CanExtendThreeFieldGap(std::uint64_t gap_ticks, bool endpoints_ready,
+                                      std::optional<std::uint64_t> first_camera_cut)
+{
+  return endpoints_ready && gap_ticks == ThreeFieldPoseTicks && first_camera_cut == 0;
+}
+
 // A new recording starts without the old stream's render history. Let the
 // worker replay its packets, but keep cold three-field images off screen.
 // Observe each original once before deciding either supplemental lane.
