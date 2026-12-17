@@ -2680,6 +2680,12 @@ Windows Vulkan Play on RTX 3060 Ti loaded the WASD and mouse fallback. F3 report
 
 After merging ad6f845, Play with a general texture replacement for A and a keyboard prompt pack for B generated only R and E. F3 retained J and Click 1. This run reached 37 presents. All three ordinary Play sessions used the status-only performance report, logged native execution, zero ordinary fallback, one final verification mismatch each and no Vulkan validation warnings or errors. The menu and fresh cache establish selection and precedence. Pixel placement in individual game screens still needs visual coverage.
 
+### Saved controller profiles with mixed bindings
+
+Using automatic prompts, standard Windows Play with saved SDL profiles generated LB and RT for an Xbox Series Controller and L1 and R2 for a DualSense. The other two slots generated the corresponding face icons. F3 showed Shoulder L and Trigger R on A and X, plus B and Y or Circle and Triangle on B and Y. These were profile tests with no physical input or hotplug claim. The RTX 3060 Ti Vulkan sessions reached 42 and 46 presents with zero ordinary fallback, one final verification mismatch each and no validation warnings or errors.
+
+The combined build including ad6f845 verified 10,390 standard and 10,396 preview package files. Source checks passed 238 tests, the manifest schema and the 290-file publication allowlist. The scratch merge with 956c94f passed 240 tests and its schema check. No timing, presentation or release settings changed.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
