@@ -2729,6 +2729,24 @@ The packaged Windows Play test opened F3, checked eight bindings, saved, compare
 
 The standard and preview builds passed 10,390 and 10,396 file checks. All 152 patches applied. The feature checkout passed 238 Python tests, the manifest schema and the 291-file publication check. The staged merge with 4f50cb4 passed 240 tests and its manifest check.
 
+### F3 picker assignments with virtual gamepads
+
+A private build attached virtual SDL Xbox Series and DualSense devices to the regular Windows Play path. In the F3 input list the test assigned A from LB to RB and from L1 to R1. Saving refreshed the cached keycap. Reopening F3 showed RB or R1. Both GCPadNew.ini files stored Shoulder R with the original device, the other seven bindings and the trigger threshold preserved. The runs reached 30 and 45 presents with native execution, zero ordinary fallback, one final verification mismatch each and no Vulkan validation warnings or errors. The virtual device code was excluded from both packages. Physical gamepad reconnect testing remains open.
+
+### F3 pause and resume in temporal gameplay
+
+On the RTX 3060 Ti, packaged Windows Play loaded the Hind fight from the in-game state menu. The test opened F3, checked eight bindings, saved, reopened F3, cancelled and required ten more composed frames. The title sequence had stayed on the unsupported-stage fallback, so only area19a gameplay counts here. The quick runs used SDL Xbox at 21:9 with FSR, SDL DualSense at 32:9 with DLSS Performance K and XInput at 16:9 with DLAA.
+
+| Mode | Presents | Composed frames | Jitter period | Provider output |
+| --- | ---: | ---: | ---: | --- |
+| FSR | 44 | 20 | 32 | 1024x896 |
+| DLSS | 40 | 21 | 32 | 1024x896 |
+| DLAA | 43 | 21 | 8 | 512x448 |
+
+The live jitter and interval checker matched 20 consecutive composites by guest tick, stage, XFB, scene dimensions, HUD draw count and reset state. All 19 shared nonreset intervals and dispatch ticks matched. Each provider reset once with centered jitter. Intervals ranged from 16.591772 to 16.768187 ms of guest time. No camera cut occurred in this sample. All three sessions logged native execution, zero ordinary fallback, one final verification mismatch each and no Vulkan validation warnings or errors.
+
+The standard package also opened TwinSnakes.exe --settings without a game session. Fifteen labels per saved profile matched across the three controller types, including stick clicks, D-pad directions, menu buttons and raw axis names. Cancel left the profile text unchanged in all three runs.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
