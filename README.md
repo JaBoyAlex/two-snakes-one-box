@@ -6,7 +6,7 @@ A work-in-progress native recompilation project for **Metal Gear Solid: The Twin
 
 <a href="https://recomplauncher.com/game/two-snakes-one-box"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-**[Windows v0.1.0 stable](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0)** includes automatic graphics fallback, controller remapping and optional Discord Rich Presence. Start with 1x internal resolution and separate CPU and video threads for original game timing. [Test results and limitations](docs/STATUS.md#windows-v010-release-decision)
+**[Windows v0.1.1 stable](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.1)** adds optional VSync in RecompLauncher and fixes Windows ZIP imports for texture and controller prompt packs. Start at 1x internal resolution with separate CPU and video threads. [Test results and limitations](docs/STATUS.md#windows-v011-release-decision)
 
 The GitHub repository dates to November 23, 2026. The same day, the project [documented Windows gameplay](https://github.com/JaBoyAlex/two-snakes-one-box/blob/de536bf88ef011991535e214ee790a4ab5424762/docs/STATUS.md). The [gminustwo/mgs-snakes repository](https://github.com/gminustwo/mgs-snakes) was created five days later.
 
@@ -14,12 +14,12 @@ The GitHub repository dates to November 23, 2026. The same day, the project [doc
 
 You’ll need both **USA revision 0** discs matching `supported-builds.json`. The project distributes its source and runtime tooling. Setup builds the game from your discs locally.
 
-1. Install from the [RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box) or extract the Windows x64 ZIP from the [stable Windows release](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.0).
+1. Install from the [RecompLauncher listing](https://recomplauncher.com/game/two-snakes-one-box) or extract the Windows x64 ZIP from the [stable Windows release](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.1).
 2. Open **Easy Setup** in RecompLauncher, or run `TwinSnakes.exe` from the extracted folder. Select **Disc 1** and **Disc 2** in order. RVZ, GCZ, ISO and GCM files are accepted.
 3. Wait for setup to validate the discs and compile the game locally.
 4. Press **Play** in RecompLauncher or reopen `TwinSnakes.exe`. Keep the data folder to retain your settings and saves.
 
-If you already have dev.77 or RC 1, check the game's **Updates** tab for **v0.1.0**. If the launcher still shows an older build, the Windows ZIP above is available now. The package retains earlier development labels so its files match the tested build.
+Check the game's **Updates** tab for **v0.1.1**. If RecompLauncher still shows the previous version, use the Windows ZIP above and keep your existing data folder.
 
 To import an existing local build in RecompLauncher beta 68, open Settings and choose **Bring Your Games**, **Pick a Folder**, **Go Through Them**, then **Add Without Updates**.
 
@@ -37,7 +37,7 @@ We are Open to feedback and actively check pull requests! All contributors are w
 
 See [BUILDING.md](docs/BUILDING.md) for the source workflow, [STATUS.md](docs/STATUS.md) for measured results and [ROADMAP.md](docs/ROADMAP.md) for release gates.
 
-Standalone and RecompLauncher launches use the same controller setup. Windows v0.1.0 automatically maps the first recognized SDL gamepad to port 1 when that port has no saved mapping. The keyboard is the fallback when no gamepad is available. Custom bindings are read from `user/Config/GCPadNew.ini` in the game's data folder. Physical XInput buttons and automatic reassignment after reconnect have been verified on Windows. Other controller types still need hardware testing.
+Standalone and RecompLauncher launches use the same controller setup. The Windows build automatically maps the first recognized SDL gamepad to port 1 when that port has no saved mapping. The keyboard is the fallback when no gamepad is available. Custom bindings are read from `user/Config/GCPadNew.ini` in the game's data folder. Physical XInput buttons and automatic reassignment after reconnect have been verified on Windows. Other controller types still need hardware testing.
 
 On Windows, open **File → Controls** while playing or press **F3**, including in fullscreen. Choose a device and layout, select a GameCube input, then assign an input from the list or use **Detect input**. **Save** applies the new bindings immediately. The standalone **TwinSnakes.exe --settings** command opens the same remapper without booting the game. [Controller presets, mods, widescreen and Discord setup](docs/BUILDING.md#player-settings)
 

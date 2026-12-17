@@ -76,7 +76,7 @@ int main()
     return twin_snakes::ProtectCaptureGroup(ranges, source, shadow.data(), size, first, count,
                                            history);
   };
-  Check(!protect(views, 1, 1) && !protect(views, 3, 2) && !protect(views, ~0u, 2),
+  Check(!protect(views, 1, 0) && !protect(views, 3, 2) && !protect(views, ~0u, 2),
         "invalid ranges");
   Check(!protect(std::array{b}, 1, 2), "missing source mapping");
   Check(!protect(std::array{a, View{b.start, 0, 2 * page}}, 1, 2), "partial alias");
@@ -120,11 +120,20 @@ int main()
     }
     return VirtualProtect(address, bytes, mode, prior);
   };
-  Check(!twin_snakes::ProtectCaptureGroup(views, source, shadow.data(), size, 1, 2, history,
-                                         interrupted), "rollback with waiting writer");
-  SetEvent(rollback_done);
-  writer.join();
-  Check(other[page] == 42, "waiting write reached both aliases");
+  for (unsigned count : {1u, 2u})
+  {
+    ResetEvent(fault_seen);
+    ResetEvent(rollback_done);
+    history.fill(false);
+    source[page] = 0;
+    Check(!twin_snakes::ProtectCaptureGroup(views, source, shadow.data(), size, 1, count, history,
+                                           interrupted), "rollback with waiting writer");
+    SetEvent(rollback_done);
+    writer.join();
+    Check(other[page] == 42, "waiting write reached both aliases");
+    Check(history == std::array<bool, 4>{false, true, count == 2, false},
+          "remember exactly the pages a blocked writer could have touched");
+  }
   Check(RemoveVectoredExceptionHandler(handler) != 0, "remove writer test handler");
   CloseHandle(fault_seen);
   CloseHandle(rollback_done);
@@ -144,6 +153,10 @@ int main()
   Check(Protection(source + page) == PAGE_READWRITE &&
         Protection(other + 2 * page) == PAGE_READONLY, "preflight leaves protection intact");
   Check(VirtualProtect(other + 2 * page, page, PAGE_READWRITE, &prior), "restore split");
+  Check(protect(views, 1, 1), "protect one clean page");
+  Check(Protection(other + page) == PAGE_READONLY && Protection(other + 2 * page) == PAGE_READWRITE,
+        "single-page protection leaves neighbor writable");
+  Check(twin_snakes::RestoreCaptureGroup(views, source, size, 1, 1), "release one clean page");
   Check(protect(views, 1, 2), "protect adjacent clean pages");
   Check(history == touched, "retain successful protection history");
   for (auto* base : {source, other})
@@ -154,7 +167,7 @@ int main()
   }
 
   using twin_snakes::RestoreCaptureGroup;
-  Check(!RestoreCaptureGroup(views, source, size, 1, 1) &&
+  Check(!RestoreCaptureGroup(views, source, size, 1, 0) &&
         !RestoreCaptureGroup(views, source, size, 3, 2) &&
         !RestoreCaptureGroup(views, source, size, 1, ~0u), "invalid release ranges");
   Check(!RestoreCaptureGroup(std::array{a, View{b.start, 0, 2 * page}}, source, size, 1, 2),
