@@ -51,6 +51,25 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 'instruction_fallback_calls': 98, 'instruction_fallback_instructions': 98,
             })
 
+    def test_verification_state_is_independent_of_jit_and_interpreter_work(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'runtime.log'
+            prefix = b'[staticrecomp] shutdown: native=40 fallback=0 native_exc=0 hook_fb=98 '
+            path.write_bytes(prefix + b'smc_failed=1 verifications=153 reverify_events=11\n')
+            result = benchmark_boot.read_static_recomp_shutdown(path)
+            self.assertEqual(result['failed_chunks_at_shutdown'], 1)
+            self.assertEqual(result['chunk_verifications'], 153)
+            self.assertEqual(result['reverification_events'], 11)
+            self.assertNotIn('jit_fallback_entries', result)
+            with path.open('ab') as stream:
+                stream.write(prefix + b'smc_failed=0 jit_entries=62119668 batched_lines=40\n')
+            result = benchmark_boot.read_static_recomp_shutdown(path)
+            self.assertEqual(result['failed_chunks_at_shutdown'], 0)
+            self.assertEqual(result['jit_fallback_entries'], 62119668)
+            self.assertEqual(result['interpreter_fallback_steps'], 0)
+            self.assertEqual(result['instruction_fallback_calls'], 58)
+            self.assertNotIn('chunk_verifications', result)
+
     def test_cache_batches_count_guest_instructions_separately_from_hook_calls(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'runtime.log'

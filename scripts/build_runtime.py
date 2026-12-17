@@ -81,6 +81,8 @@ PATCH_PREREQUISITES = {
     'recompcore-fixed-range-linking.patch': ('recompcore-fallback-linking.patch',),
     'recompcore-fixed-dispatch-bounds.patch': ('recompcore-fixed-range-linking.patch',),
     'recompcore-trim-native-chunk-lookup.patch': ('recompcore-verified-virtual-code.patch',),
+    'recompcore-profile-jit-routing.patch': (
+        'recompcore-fixed-fallback-lookup.patch', 'recompcore-cache-batch-accounting.patch'),
     'recompcore-fixed-fallback-lookup.patch': ('recompcore-trim-native-chunk-lookup.patch',),
     'recompcore-mod-cold-dispatch.patch': ('recompcore-cache-dispatch.patch',),
     'recompcore-jit-register-transactions.patch': ('recompcore-jit-register-locations.patch',),
@@ -255,6 +257,7 @@ def main():
             'recompcore-cache-bat-translation.patch',
             'recompcore-opengl-cache-batch-limit.patch',
             'recompcore-cache-batch-accounting.patch',
+            'recompcore-profile-jit-routing.patch',
             'recompcore-opengl-program-lifetime.patch',
             'recompcore-opengl-duplicate-program-retirement.patch',
             'recompcore-opengl-staging-fence-recovery.patch',
