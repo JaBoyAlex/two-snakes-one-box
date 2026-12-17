@@ -1,5 +1,22 @@
 # Compatibility and validation
 
+## Development build after v0.1.1 — CPU routing
+
+Windows build 2bb7cb7 records JIT entries separately from interpreter steps and code verification failures. In an earlier instrumented high-refresh replay, a chunk still failed verification at shutdown. Only 17 JIT entries hit that chunk during the first execution period and none hit it in the second. The second period recorded 62,119,668 JIT entries for unmapped code. The remaining failed chunk alone does not explain the sustained CPU cost.
+
+The opt-in vector and cache profiles can now use the JIT on direct dispatch into a selected fixed-module range. Manual diagnostic overrides retain their previous behavior. The Windows build audit checked 40 pinned repositories and 173 patched files. The replay harness supplied the verified USA revision 0 vector ranges directly to the runner. Launcher selection was unit tested separately. The cache profile has not been replayed on this build.
+
+At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
+
+| Checkpoint | Default speed | Vector speed | Default / vector CPU ms per guest second | Default / vector JIT entries |
+| --- | ---: | ---: | ---: | ---: |
+| Ocelot | 97.65% | 89.21% | 1,795 / 1,978 | 21,803,532 / 16,796,379 |
+| Tower A | 98.75% | 97.11% | 1,794 / 1,842 | 11,955,216 / 9,439,595 |
+
+The Ocelot vector sample failed the 97% minimum. All four exited cleanly with native execution, zero ordinary interpreter steps and no detected audio discontinuities or gaps over 2 ms in the captured intervals. Aligned DSP audio matched byte for byte over 13.764 seconds at Ocelot and 15.312 seconds at Tower A. Fewer JIT entries did not translate into lower CPU time in either pair. Both profiles remain off by default.
+
+Reversing Ocelot order produced 99.02% with the vector profile and 100.40% by default, with 1,795 versus 1,792 CPU ms per guest second over 11.411 matched seconds. Both passed and aligned DSP audio matched for 14.863 seconds. The severe slowdown did not repeat. There is no measured CPU benefit to justify a default change. These are original-timing tests and do not validate unlocked presentation.
+
 ## Windows v0.1.1 release decision
 
 Windows x64 qualifies at original timing on the tested i5-11400 and RTX 3060 Ti with both USA revision 0 discs. Use 1x internal resolution, separate CPU and video threads, and Vulkan or Direct3D 11. OpenGL remains a compatibility option with boot and checkpoint coverage only. Heavy background load can cause sustained slowdowns, especially at Ocelot. Higher render scales and older hardware need more testing.
