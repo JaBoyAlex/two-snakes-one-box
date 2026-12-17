@@ -1,0 +1,155 @@
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -43,6 +43,7 @@
+ {
+   std::string family;
+   std::array<int, 4> faces;
++  std::array<std::string, 4> face_labels{};
+   bool codec_start_is_standard = false;
+   std::array<std::string, 2> codec_controls{};
+   std::array<std::string, 2> pause_map_controls{};
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -366,6 +366,8 @@
+       const auto label = [&input_device](std::string_view control) {
+         return input_device->FindInput(control) ? KeyboardPromptLabel(control) : std::string{};
+       };
++      for (size_t i = 0; i != FACE_CONTROLS.size(); ++i)
++        result.face_labels[i] = label(physical_control(FACE_CONTROLS[i]));
+       result.start_label = label(start);
+       result.card_controls = {label(confirm), label(cancel)};
+       result.codec_controls = {result.start_label, result.card_controls[0]};
+@@ -377,9 +379,12 @@
+   result.codec_start_is_standard = start == "Start";
+   for (size_t i = 0; i != FACE_CONTROLS.size(); ++i)
+   {
+-    const auto found = std::ranges::find(SDL_FACES, physical_control(FACE_CONTROLS[i]));
++    const auto control = physical_control(FACE_CONTROLS[i]);
++    const auto found = std::ranges::find(SDL_FACES, control);
+     if (found != SDL_FACES.end())
+       result.faces[i] = static_cast<int>(found - SDL_FACES.begin());
++    else if (result.family != "nintendo")
++      result.face_labels[i] = GamepadPromptLabel(control, playstation);
+   }
+   if (result.family != "nintendo")
+   {
+diff --git a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+--- a/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
++++ b/Source/Core/VideoCommon/TwinSnakesButtonGlyphs.h
+@@ -132,6 +132,51 @@
+   }
+ }
+ 
++// Keep short key names legible when the 96px artwork is displayed in a 32px slot.
++inline std::string_view CompactKeyLabel(std::string_view label)
++{
++  if (label.starts_with("D PAD "))
++    label.remove_prefix(6);
++  if (label == "BACKSPACE")
++    return "BKSP";
++  if (label == "CAPS LOCK")
++    return "CAPS";
++  if (label == "LSHIFT")
++    return "LSHFT";
++  if (label == "RSHIFT")
++    return "RSHFT";
++  if (label == "DELETE")
++    return "DEL";
++  if (label == "INSERT")
++    return "INS";
++  if (label == "OPTIONS")
++    return "OPT";
++  return label.size() <= 5 ? label : std::string_view{};
++}
++
++inline InputCommon::ImagePixelData DrawKeycap(std::string_view label)
++{
++  constexpr u32 size = 96;
++  InputCommon::ImagePixelData image(size, size);
++  if (label.empty() || label.size() > 5)
++    return image;
++
++  const u32 characters = static_cast<u32>(label.size());
++  const u32 columns = 6 * characters - 1;
++  const u32 dot = std::min(10u, 78u / columns);
++  for (u32 y = 10; y < 86; ++y)
++  {
++    for (u32 x = 2; x < 94; ++x)
++    {
++      const u32 edge = std::min({x - 2, 93 - x, y - 10, 85 - y});
++      image.pixels[y * size + x] = edge < 4 ? InputCommon::Pixel{220, 232, 244, 255} :
++                                             InputCommon::Pixel{23, 30, 40, 255};
++    }
++  }
++  DrawPromptText(image, label, (size - columns * dot) / 2, dot, std::min(dot + 2, 10u));
++  return image;
++}
++
+ inline InputCommon::ImagePixelData DrawCardButtonPrompt(std::string_view label, const Glyph* face)
+ {
+   InputCommon::ImagePixelData image(CARD_BUTTON_HINT_WIDTH * 2, CARD_BUTTON_HINT_HEIGHT * 2);
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -69,21 +69,36 @@
+   s_prompt_textures_loaded = true;
+ }
+ 
++// Hashes of the four standalone 32x32 RGBA8 prompt textures in GGSEA4.
++constexpr std::array<std::string_view, 4> FACE_PROMPT_IDS{
++    "tex1_32x32_5327238285151b94_6", "tex1_32x32_3ca89f012e4cb21b_6",
++    "tex1_32x32_f9af139ad390db09_6", "tex1_32x32_ffd2bf4300eed61a_6"};
++
++void RegisterBuiltInKeycaps(const Pad::PromptBindings& bindings, std::set<std::string>* prompt_ids)
++{
++  const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
++  for (size_t i = 0; i != FACE_PROMPT_IDS.size(); ++i)
++  {
++    const auto label = TwinSnakes::CompactKeyLabel(bindings.face_labels[i]);
++    if (label.empty())
++      continue;
++    const auto path = fmt::format("{}v1-key-{}.png", directory, label);
++    RegisterBuiltInPrompt(std::string{FACE_PROMPT_IDS[i]}, path, prompt_ids,
++                          [&] { return TwinSnakes::DrawKeycap(label); });
++  }
++}
++
+ void RegisterBuiltInPrompts(const Pad::PromptBindings& bindings, std::set<std::string>* prompt_ids)
+ {
+   if (bindings.family != "xbox" && bindings.family != "playstation" &&
+       bindings.family != "nintendo")
+     return;
+ 
+-  // Hashes of the four standalone 32x32 RGBA8 prompt textures in GGSEA4.
+-  constexpr std::array<std::string_view, 4> ids{
+-      "tex1_32x32_5327238285151b94_6", "tex1_32x32_3ca89f012e4cb21b_6",
+-      "tex1_32x32_f9af139ad390db09_6", "tex1_32x32_ffd2bf4300eed61a_6"};
+   constexpr std::array<int, 4> nintendo_faces{1, 0, 3, 2};
+   const auto& glyphs = bindings.family == "playstation" ? TwinSnakes::PLAYSTATION_GLYPHS :
+                                                         TwinSnakes::XBOX_GLYPHS;
+   const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
+-  for (size_t i = 0; i != ids.size(); ++i)
++  for (size_t i = 0; i != FACE_PROMPT_IDS.size(); ++i)
+   {
+     int face = bindings.faces[i];
+     if (face < 0)
+@@ -92,7 +107,7 @@
+       face = nintendo_faces[face];
+ 
+     const auto path = fmt::format("{}v1-{}-{}.png", directory, bindings.family, face);
+-    RegisterBuiltInPrompt(std::string{ids[i]}, path, prompt_ids,
++    RegisterBuiltInPrompt(std::string{FACE_PROMPT_IDS[i]}, path, prompt_ids,
+                           [&] { return TwinSnakes::DrawButtonGlyph(glyphs[face]); });
+   }
+ }
+@@ -362,6 +377,8 @@
+ 
+   if (game_id == "GGSEA4")
+   {
++    // Existing controller and general texture packs keep priority over new key labels.
++    RegisterBuiltInKeycaps(s_prompt_bindings, &prompt_ids);
+     RegisterBuiltInCodecPrompt(s_prompt_bindings, &prompt_ids);
+     RegisterBuiltInPauseMapPrompt(s_prompt_bindings, &prompt_ids);
+     RegisterBuiltInTitlePrompt(s_prompt_bindings, &prompt_ids);
