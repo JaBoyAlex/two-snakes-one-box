@@ -52,6 +52,23 @@ In a hidden 165.003 Hz pursuit replay, the speed guard released at original 1,26
 
 All 4,235 originals arrived in order. All 6,071 input polls matched, both workers drained, and 4,200 loopback packets had no discontinuities or gaps over 2 ms. Native execution recorded zero ordinary interpreter steps and one failed chunk at shutdown. All 53 sampled original hashes and seven comparable worker hashes matched the earlier exact-gap trial before this restart. They do not verify post-restart pixels. Cutscene and gameplay ran at 99.86% and 99.94% speed with 121.33 and 109.34 hidden submissions/s. The maximum cutscene gap was still 97.239 ms near entry. No player setting changed.
 
+### First capture in the pursuit cutscene
+
+The roughly 97 ms submission gap at entry spans six NTSC fields (100.1 ms of guest time). A diagnostic recorded the last repeated field at guest tick 139,415,628,924 before the next original at 139,423,737,024. In the earlier 97 ms sample the source took 93.139 ms and the original present call began 0.464 ms after its target. Preserve the repeated picture. The gap alone does not indicate a 97 ms host stall.
+
+The private Windows preview replaced the fixed four-second wait from the room change with two consecutive indexed geometry samples on uninterrupted single fields. An unknown camera history, camera cut, repeated field or clock discontinuity breaks the sequence. First capture still requires warmed workers and the startup speed check. Replacement streams now check the existing cutscene pressure delay before polling. The previous private runner applied that check only to initial capture. The native fixture covers successive pressure holds, missing camera data, the six-field repeat and restoration.
+
+In the first 165.003 Hz trial, recording began 0.951 guest seconds after the first post-load original, compared with 2.419 seconds in the fixed-delay control. The trial submitted 125 additional images before the control started recording. The trial retained 4,231 originals in order and matched 6,071 input polls. The cutscene averaged 131.46 hidden submissions/s at 99.70% game speed. Neither the new entry policy nor the restart rule changes the guest clock or fills the six-field hold.
+
+A second pair used the same compositor with original texture readback enabled around entry and the later three-field sequence. The rebuilt preview used the shared field and restart helpers. The table uses guest timestamps because frame numbers can shift during startup.
+
+| Hidden Windows replay | First capture after load | Extra submissions before the control started | Cutscene speed | Cutscene submissions/s | Following gameplay submissions/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed delay | 2.369 s | 0 | 99.87% | 124.95 | 137.56 |
+| Camera and geometry checks | 0.968 s | 137 | 100.01% | 133.79 | 131.27 |
+
+All 212 original texture hashes matched at identical guest ticks, including 159 around entry. Both runs preserved every original in order (4,233 and 4,236), matched 6,071 input polls and recorded native execution, zero ordinary interpreter steps and one verification mismatch at shutdown. Windows loopback captured 4,200 and 4,199 packets with no discontinuities or gaps over 2 ms. The longest cutscene submission gaps were 96.936 and 90.906 ms. This does not verify supplemental image quality, physical refresh cadence or a gameplay throughput gain. The earlier entry remains private.
+
 ## Windows v0.1.1 release decision
 
 Windows x64 qualifies at original timing on the tested i5-11400 and RTX 3060 Ti with both USA revision 0 discs. Use 1x internal resolution, separate CPU and video threads, and Vulkan or Direct3D 11. OpenGL remains a compatibility option with boot and checkpoint coverage only. Heavy background load can cause sustained slowdowns, especially at Ocelot. Higher render scales and older hardware need more testing.

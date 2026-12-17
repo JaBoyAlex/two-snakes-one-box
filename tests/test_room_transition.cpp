@@ -20,6 +20,17 @@ static_assert(DeferCutsceneRestart(true, field, 4 * field));
 static_assert(DeferCutsceneRestart(true, 4 * field, 8 * field));
 static_assert(!DeferCutsceneRestart(true, 8 * field, 9 * field));
 
+using twin_snakes::StableCutsceneField;
+static_assert(StableCutsceneField(field, 2 * field, 0, false));
+static_assert(!StableCutsceneField(0, field, 0, false));
+static_assert(!StableCutsceneField(2 * field, field, 0, false));
+static_assert(!StableCutsceneField(field, field, 0, false));
+static_assert(!StableCutsceneField(field, 7 * field, 0, true));
+static_assert(!StableCutsceneField(field, 2 * field + 1, 0, false));
+static_assert(!StableCutsceneField(field, 2 * field, std::nullopt, false));
+static_assert(!StableCutsceneField(field, 2 * field, field + 1, false));
+static_assert(!StableCutsceneField(field, 2 * field, 0, true));
+
 constexpr bool TestCutsceneRestartPoll()
 {
   twin_snakes::CutsceneRestartPoll poll;
@@ -191,6 +202,51 @@ bool TestCutsceneCaptureReadinessAfterRestore()
          !observe_cutscene(2001).cutscene && observe_cutscene(2002).cutscene;
 }
 
+bool TestCutsceneEntryAfterRepeatedField()
+{
+  PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 462);
+  capture.ObserveStage("demo27b", 463);
+  const auto sample = [&capture](unsigned original, unsigned before, unsigned after,
+                                bool repeated = false, std::optional<std::uint64_t> cut = 0) {
+    const bool eligible = StableCutsceneField(before * field, after * field, cut, repeated);
+    return capture.ObserveReadiness("demo27b", original, 0, true, true, false, eligible).cutscene;
+  };
+  // Entry contains a clock jump, one normal field and a six-field hold.
+  // Never reuse the sample before the hold as the first frame after it.
+  return !sample(465, 1, 147, true) && !sample(466, 147, 148) && !sample(467, 148, 154, true) &&
+         !sample(468, 154, 155) && sample(469, 155, 156) &&
+         !sample(470, 156, 157, false, std::nullopt) && !sample(471, 157, 158) &&
+         !sample(472, 158, 159, false, 159 * field) && !sample(473, 159, 160) &&
+         sample(474, 160, 161);
+}
+
+bool TestCutscenePollAfterPressure()
+{
+  PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 1);
+  if (capture.PollCutsceneRestart(2, true, field, 2 * field))
+    return false;
+  capture.ObserveStage("demo27b", 3);
+  capture.HoldCutsceneAfterPressure(3 * field);
+  // The last field before the delay expires must not consume the next poll.
+  if (capture.PollCutsceneRestart(50, true, 49 * field, 50 * field) ||
+      !capture.PollCutsceneRestart(51, true, 50 * field, 51 * field) ||
+      capture.PollCutsceneRestart(52, true, 51 * field, 52 * field))
+    return false;
+  capture.HoldCutsceneAfterPressure(53 * field);
+  if (capture.PollCutsceneRestart(101, true, 100 * field, 101 * field) ||
+      capture.PollCutsceneRestart(148, true, 147 * field, 148 * field) ||
+      capture.PollCutsceneRestart(149, false, 148 * field, 149 * field) ||
+      !capture.PollCutsceneRestart(150, true, 149 * field, 150 * field))
+    return false;
+  capture.Restore();
+  if (capture.PollCutsceneRestart(151, true, 150 * field, 151 * field))
+    return false;
+  capture.ObserveStage("demo27b", 151);
+  return capture.PollCutsceneRestart(152, true, 151 * field, 152 * field);
+}
+
 bool TestCutscenePressureBackoff()
 {
   constexpr std::uint64_t ticks_per_ms = 486'000;
@@ -288,8 +344,8 @@ static_assert(twin_snakes::PoseGapLimitTicks(true, true, true) == 29'160'000);
 int main()
 {
   if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
-      TestCutsceneCaptureReadinessAfterRestore() && TestCutscenePressureBackoff() &&
-      TestGameplayPressureBackoff())
+      TestCutsceneCaptureReadinessAfterRestore() && TestCutsceneEntryAfterRepeatedField() &&
+      TestCutscenePollAfterPressure() && TestCutscenePressureBackoff() && TestGameplayPressureBackoff())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);
   return 1;

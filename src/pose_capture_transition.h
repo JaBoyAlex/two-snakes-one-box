@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace twin_snakes
 {
@@ -20,6 +21,17 @@ constexpr std::uint64_t PoseGapLimitTicks(bool camera_guard, bool count_ntsc_fie
   if (camera_guard && count_ntsc_fields)
     return 3 * ntsc_field_ticks;
   return 50 * ticks_per_ms;
+}
+
+// Supply this result to ObserveReadiness for initial cutscene capture only.
+// A repeated field, missing camera history or a cut breaks the run of
+// consecutive geometry samples. The startup speed check remains separate.
+constexpr bool StableCutsceneField(std::uint64_t previous_tick, std::uint64_t tick,
+                                    std::optional<std::uint64_t> first_cut, bool repeated)
+{
+  constexpr auto field = PoseGapLimitTicks(true, true, false) / 3;
+  return previous_tick && tick > previous_tick && tick - previous_tick == field &&
+         first_cut == 0 && !repeated;
 }
 
 // A restart needs a new graphics snapshot. Avoid charging that work to an
@@ -98,6 +110,7 @@ public:
 
     m_entry_original = original;
     m_pressure_hold = 0;
+    m_cutscene_poll = {};
     ResetReadiness();
     if (event == Event::EnteredCutscene)
       m_phase = Phase::Cutscene;
@@ -115,6 +128,7 @@ public:
     m_phase = Phase::Waiting;
     m_restoring = true;
     m_pressure_hold = 0;
+    m_cutscene_poll = {};
     ResetReadiness();
   }
 
@@ -135,6 +149,14 @@ public:
   bool CanResumeCutsceneAt(std::uint64_t guest_tick) const
   {
     return m_phase == Phase::Cutscene && RestartDelayElapsed(guest_tick);
+  }
+
+  // Check backoff before consuming a poll. Geometry and stream readiness
+  // alone cannot establish that a new snapshot fits the current budget.
+  bool PollCutsceneRestart(std::uint32_t original, bool ready, std::uint64_t previous_tick,
+                           std::uint64_t tick)
+  {
+    return m_cutscene_poll.Due(original, ready && CanResumeCutsceneAt(tick), previous_tick, tick);
   }
 
   bool CanResumeGameplayAt(std::uint64_t guest_tick) const
@@ -209,6 +231,7 @@ private:
     m_observed_absent_actor = false;
   }
 
+  CutsceneRestartPoll m_cutscene_poll;
   RoomTransition m_room;
   Phase m_phase = Phase::Waiting;
   std::uint32_t m_entry_original = 0;
