@@ -20,6 +20,29 @@ static_assert(DeferCutsceneRestart(true, field, 4 * field));
 static_assert(DeferCutsceneRestart(true, 4 * field, 8 * field));
 static_assert(!DeferCutsceneRestart(true, 8 * field, 9 * field));
 
+constexpr bool TestCutsceneRestartPoll()
+{
+  twin_snakes::CutsceneRestartPoll poll;
+  // Pressure clears during a run of three-field frames. Resume at the first short gap.
+  for (unsigned i = 1209; i <= 1228; ++i)
+    if (poll.Due(i, true, (i - 1) * 3 * field, i * 3 * field))
+      return false;
+  constexpr auto start = 1228 * 3 * field;
+  if (!poll.Due(1229, true, start, start + field) ||
+      poll.Due(1230, false, start + field, start + 2 * field) ||
+      poll.Due(1231, true, start + 2 * field, start + 3 * field) ||
+      poll.Due(1232, true, start + 3 * field, start + 4 * field) ||
+      !poll.Due(1233, true, start + 4 * field, start + 6 * field))
+    return false;
+  // A restore clears the old cooldown without authorizing a snapshot on the reset itself.
+  if (poll.Due(1234, true, start + 6 * field, field) || !poll.Due(1235, true, field, 2 * field))
+    return false;
+  return !poll.Due(1, true, 2 * field, 3 * field) && !poll.Due(2, true, 0, field) &&
+         !poll.Due(3, true, field, field) && !poll.Due(4, false, field, 2 * field) &&
+         poll.Due(5, true, 2 * field, 3 * field);
+}
+static_assert(TestCutsceneRestartPoll());
+
 using twin_snakes::RoomTransition;
 using twin_snakes::PoseCaptureTransition;
 using Event = RoomTransition::Event;

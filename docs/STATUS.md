@@ -1,12 +1,12 @@
 # Compatibility and validation
 
-## Development build after v0.1.1 — CPU routing
+## Development build after v0.1.1 â€” CPU routing
 
 Windows build 2bb7cb7 records JIT entries separately from interpreter steps and code verification failures. In an earlier instrumented high-refresh replay, a chunk still failed verification at shutdown. Only 17 JIT entries hit that chunk during the first execution period and none hit it in the second. The second period recorded 62,119,668 JIT entries for unmapped code. The remaining failed chunk alone does not explain the sustained CPU cost.
 
 The opt-in vector and cache profiles can now use the JIT on direct dispatch into a selected fixed-module range. Manual diagnostic overrides retain their previous behavior. The Windows build audit checked 40 pinned repositories and 173 patched files. The replay harness supplied the verified USA revision 0 vector ranges directly to the runner. Launcher selection was unit tested separately. The cache profile was tested separately below.
 
-At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
+At 1Ã— Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 
 | Checkpoint | Default speed | Vector speed | Default / vector CPU ms per guest second | Default / vector JIT entries |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ Reversing Ocelot order produced 99.02% with the vector profile and 100.40% by de
 
 ### Cache-loop routing at original speed
 
-On Windows build 2bb7cb7, eight 12-second Vulkan 1× samples compared the verified USA cache-loop range with standard routing. Each pair used one checkpoint, the same shader seed, normal priority, separate CPU and video threads, a 486 MHz guest clock and Cubeb. The second pair reversed the order for each checkpoint. CPU figures are process milliseconds per matched guest second. The private replay supplied the profile ranges after clearing inherited overrides. CPU cache batching stayed off.
+On Windows build 2bb7cb7, eight 12-second Vulkan 1Ã— samples compared the verified USA cache-loop range with standard routing. Each pair used one checkpoint, the same shader seed, normal priority, separate CPU and video threads, a 486 MHz guest clock and Cubeb. The second pair reversed the order for each checkpoint. CPU figures are process milliseconds per matched guest second. The private replay supplied the profile ranges after clearing inherited overrides. CPU cache batching stayed off.
 
 | Checkpoint | Standard / JIT CPU, pair 1 | Standard / JIT CPU, pair 2 | Standard / JIT speed, pair 1 | Standard / JIT speed, pair 2 |
 | --- | ---: | ---: | ---: | ---: |
@@ -28,7 +28,7 @@ On Windows build 2bb7cb7, eight 12-second Vulkan 1× samples compared the verifie
 
 Tower A used 29.9% and 28.1% less CPU, with instruction fallback calls dropping from over 106 million to under 248 thousand per run. Ocelot showed no repeatable CPU saving. All eight passed with zero ordinary interpreter steps, no detected audio discontinuities or capture gaps over 2 ms and a maximum VBlank gap of 32.679 ms. Aligned DSP audio matched byte for byte for at least 15.35 seconds per pair. Keep this opt-in pending longer gameplay and transition checks.
 
-A Direct3D 11 follow-up used the new benchmark range parameter on the same runner. Tower A fell from 1,705 to 1,255 CPU ms per guest second (26.4% less). Ocelot fell from 1,865 to 1,718 in this one pair. All four runs passed at 99.71–100.12% speed with zero ordinary interpreter steps, no detected audio discontinuities or gaps over 2 ms and a maximum VBlank gap of 33.031 ms. Aligned DSP audio matched for 15.387 and 15.463 seconds. The launcher and benchmark leave the profile disabled unless requested. These measurements predate the standalone keycap patch.
+A Direct3D 11 follow-up used the new benchmark range parameter on the same runner. Tower A fell from 1,705 to 1,255 CPU ms per guest second (26.4% less). Ocelot fell from 1,865 to 1,718 in this one pair. All four runs passed at 99.71â€“100.12% speed with zero ordinary interpreter steps, no detected audio discontinuities or gaps over 2 ms and a maximum VBlank gap of 33.031 ms. Aligned DSP audio matched for 15.387 and 15.463 seconds. The launcher and benchmark leave the profile disabled unless requested. These measurements predate the standalone keycap patch.
 
 ### Three-field cutscene holds in the private preview
 
@@ -38,11 +38,19 @@ Two 165 Hz diagnostic replays each had 41 three-field gaps over 33.4 ms between 
 
 The private Windows compositor and both workers tested a narrower exception to the 50 ms limit. The exception requires exactly 24,324,300 guest ticks (50.05 ms), eligible adjacent frames in the same room and confirmed camera continuity. The recorder, cold-history, repeated-field and guest-speed checks still apply. The preview used the cache-loop JIT experiment and a hidden 165.003 Hz output.
 
-The exact-gap run submitted all 4,234 originals in order and 5,284 supplemental images. It matched the broader 60 ms trial at all 53 sampled original texture hashes and all seven comparable 512×448 worker images, byte for byte. Each run presented six extra images in the 41 three-field intervals. In the exact run, the cutscene averaged 119.06 submissions/s at 100.06% game speed and the following gameplay averaged 148.87 at 100.06%. The longest submission gaps were 90.675 ms and 24.155 ms respectively. These measurements describe hidden submissions. They cannot establish physical display cadence or visual correctness outside the sample.
+The exact-gap run submitted all 4,234 originals in order and 5,284 supplemental images. It matched the broader 60 ms trial at all 53 sampled original texture hashes and all seven comparable 512Ã—448 worker images, byte for byte. Each run presented six extra images in the 41 three-field intervals. In the exact run, the cutscene averaged 119.06 submissions/s at 100.06% game speed and the following gameplay averaged 148.87 at 100.06%. The longest submission gaps were 90.675 ms and 24.155 ms respectively. These measurements describe hidden submissions. They cannot establish physical display cadence or visual correctness outside the sample.
 
 The earlier combat-state label combines several reasons for withholding frames. In the exact run, the guest-speed guard stopped capture at original 1,193 and cleared at 1,209. Twelve three-field intervals were under pressure. Another 20 had recovered speed but no active recorder. The producer deferred five snapshot attempts on long intervals before resuming at 1,233. Two repeated originals and one missed deadline account for the other three gaps without a supplemental submission. The replay matched all 6,071 input polls and recorded zero ordinary interpreter steps, one failed chunk at shutdown and no detected loopback discontinuities or gaps over 2 ms.
 
 A second private build checked the preceding refresh as well as the last retry. No worker image was ready at the earlier check in seven attempts. Two made the final retry. The 53 original and seven worker image samples still matched, but gameplay averaged 89.75 hidden submissions/s at 97.50% speed. Each worker had one terminal packet pending. The workloads differed in capture restarts and source timing, so the results cannot isolate the cost of the earlier check. Retain the single final retry. The exact-gap helper is available to the private preview only. No shipping display or speed setting changed.
+
+### Cutscene recording after speed recovery
+
+The private Windows preview now checks for a replacement recording on the first eligible short interval and waits at least four originals between checks. The prior fixed schedule checked only every fourth original. The new rule still defers snapshots on intervals of three or more fields and suppresses checks on stopped or reversed clocks. Gameplay polling is unchanged.
+
+In a hidden 165.003 Hz pursuit replay, the speed guard released at original 1,267. Recording armed at 1,267 and the first supplemental submission followed at 1,269. In the earlier 60 ms cache-loop trial with the same recovery tick, recording armed at 1,268 and the first extra followed at 1,271. The largest original present gap in the next 12 intervals was 18.400 ms versus 18.383 ms. This is a single observed recovery. The controls used different gap limits. The case where speed recovers while three-field intervals continue is covered by the native test and still needs a matching live replay.
+
+All 4,235 originals arrived in order. All 6,071 input polls matched, both workers drained, and 4,200 loopback packets had no discontinuities or gaps over 2 ms. Native execution recorded zero ordinary interpreter steps and one failed chunk at shutdown. All 53 sampled original hashes and seven comparable worker hashes matched the earlier exact-gap trial before this restart. They do not verify post-restart pixels. Cutscene and gameplay ran at 99.86% and 99.94% speed with 121.33 and 109.34 hidden submissions/s. The maximum cutscene gap was still 97.239 ms near entry. No player setting changed.
 
 ## Windows v0.1.1 release decision
 

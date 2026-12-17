@@ -33,6 +33,33 @@ constexpr bool DeferCutsceneRestart(bool eligible_cutscene, std::uint64_t previo
          guest_tick - previous_tick >= three_fields;
 }
 
+// Poll for a replacement stream as soon as a short, eligible cutscene
+// interval arrives. Measure the four-frame cooldown from actual attempts,
+// so a deferred check cannot miss the return to normal cadence.
+class CutsceneRestartPoll
+{
+public:
+  constexpr bool Due(std::uint32_t sequence, bool eligible, std::uint64_t previous_tick,
+                     std::uint64_t tick)
+  {
+    if (!previous_tick || tick < previous_tick || (m_polled && sequence < m_last))
+    {
+      m_polled = false;
+      return false;
+    }
+    if (!eligible || tick == previous_tick || DeferCutsceneRestart(true, previous_tick, tick) ||
+        (m_polled && sequence - m_last < 4))
+      return false;
+    m_last = sequence;
+    m_polled = true;
+    return true;
+  }
+
+private:
+  std::uint32_t m_last = 0;
+  bool m_polled = false;
+};
+
 // The command ring can fill while a worker loads a scene's first snapshot.
 // The caller enables startup buffering only with a separate committed-page limit.
 constexpr std::size_t PoseSnapshotQueueLimit(std::uint32_t sequence, bool buffer_startup)
