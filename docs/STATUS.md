@@ -2729,6 +2729,21 @@ At height 324, the vehicle crop starts 245 pixels left of center on row 75 and m
 
 All 233 tests passed both on the feature branch and on the dry-run merge with 0621f4e. Both passed the launcher schema and 285-file source inventory checks. The local stability branch at 84628c8 also merged cleanly in a dry run. Standard and preview packages matched source and passed all 10,389 and 10,395 file hashes respectively. The Tank and Hind comparison remains pending while the stability worker runs game tests.
 
+### Tank and Hind FSR controls at 21:9
+
+The private RTX 3060 Ti Vulkan preview matched 48 consecutive successful presentations per scene in each of four runs (2x native and FSR shading change scales 1, 8 and 16). All 384 PNG hashes were checked. The XFB IDs and guest ticks matched across modes within each scene. Each FSR run mirrored HUD draws and used one initial reset, with matching jitter, dispatch ticks and intervals across scales. The eight runs reached 104-126 presents each with zero ordinary interpreter fallback, zero or one final verification mismatch per run and no Vulkan validation warnings or errors.
+
+The full-width sample covers rows 72-246 at 756x324. The player regions start at (313,149) for Tank and (346,151) for Hind and measure 65x98 and 64x74 respectively. These fixed regions include background and precipitation. Two independent calculations agreed on the counts using the same thresholds as the pursuit comparison above.
+
+| Scene and region | Moving samples | Previous reference closer at scales 1 / 8 / 16 | Steady samples | Changes at scales 1 / 8 / 16 |
+| --- | ---: | ---: | ---: | ---: |
+| Tank full width | 16,890 | 8,029 / 7,429 / 6,868 | 5,792,195 | 1,418 / 1,083 / 1,090 |
+| Tank player | 374 | 124 / 100 / 92 | 268,578 | 107 / 85 / 107 |
+| Hind full width | 165,839 | 62,602 / 46,873 / 40,398 | 5,217,901 | 24,510 / 16,059 / 18,780 |
+| Hind player | 6,358 | 2,873 / 2,792 / 2,670 | 178,936 | 196 / 225 / 306 |
+
+Both higher scales reduced previous-frame matches. The Hind player region showed more changes in steady detail, consistent with the earlier pursuit driver result. Keep the SDK default. This comparison used the build before the boss gauge changes.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
