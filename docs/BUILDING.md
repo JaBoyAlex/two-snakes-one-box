@@ -285,7 +285,7 @@ The bundled USA revision 0 game profile enables the framebuffer copies used by t
 
 ### Controls and controller icons
 
-On Windows, use **File → Controls** or **F3** in the game window. The dialog pauses an active game and resumes it when closed. It also opens without booting with **TwinSnakes.exe --settings**. Choose **Automatic device** to restore controller detection with a keyboard fallback, **Classic keyboard** for the original keyboard bindings, **WASD and mouse** for WASD movement, mouse buttons and mouse-controlled C-stick, or **Gamepad defaults** for the connected controller. Automatic selection prefers SDL gamepads and falls back to a Windows XInput gamepad or the keyboard.
+On Windows, use **File → Controls** or **F3** in the game window. The dialog pauses an active game and resumes it when closed. For Xbox and PlayStation profiles the binding list and current selection use controller labels such as LB and L1. The saved file keeps the Dolphin input names, and complex expressions stay visible as entered. It also opens without booting with **TwinSnakes.exe --settings**. Choose **Automatic device** to restore controller detection with a keyboard fallback, **Classic keyboard** for the original keyboard bindings, **WASD and mouse** for WASD movement, mouse buttons and mouse-controlled C-stick, or **Gamepad defaults** for the connected controller. Automatic selection prefers SDL gamepads and falls back to a Windows XInput gamepad or the keyboard.
 
 The device list updates while Controls is open. If a selected controller disconnects, the dialog marks it as disconnected and keeps its binding edits. Reconnect it to assign or detect inputs again.
 
