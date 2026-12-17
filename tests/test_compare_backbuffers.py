@@ -40,6 +40,49 @@ class BackbufferTests(unittest.TestCase):
     def test_missing_samples(self):
         self.assertEqual(rate(0, 0), "n/a")
 
+    def test_hud_changes_are_local_and_nonempty_for_every_trial(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Optional PNG analysis dependency unavailable")
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            log = root / "session.log"
+            log.write_text((frame(1) + frame(2) + frame(3)).replace("2x1", "4x4"))
+            args = []
+            for name in ("reference", "trial", "second"):
+                path = root / name
+                path.mkdir()
+                args.extend(["--run", str(log), str(path)])
+                for tick in range(1, 4):
+                    image = Image.new("RGB", (4, 4))
+                    if name != "reference" and tick == 1:
+                        image.putpixel((1, 1), (1, 0, 0))
+                        image.putpixel((2, 2), (0, 0, 1))
+                    image.save(path / f"{tick}.png")
+            local = args + ["--hud-only", "1", "1", "2", "2"]
+            output = StringIO()
+            with redirect_stdout(output):
+                main(local)
+            self.assertIn("Trial 2 HUD changed in 1/3", output.getvalue())
+
+            def reject(command, reason):
+                error = StringIO()
+                with redirect_stderr(error), self.assertRaises(SystemExit):
+                    main(command)
+                self.assertIn(reason, error.getvalue())
+
+            reject(local + ["--skip", "1"], "no HUD changes")
+            reject(args + ["--hud-only", "0", "0", "4", "4"], "leave some")
+            reject(args + ["--hud-only", "1", "1", "4", "2"], "outside capture")
+            Image.new("RGB", (4, 4)).save(root / "second/1.png")
+            reject(local, "Trial 2 had no HUD changes")
+            for point in ((0, 1), (3, 2), (2, 0), (1, 3)):
+                image = Image.new("RGB", (4, 4))
+                image.putpixel(point, (0, 1, 0))
+                image.save(root / "second/3.png")
+                reject(local, "Trial 2 changed outside HUD at tick 3")
+
     def test_rgb_thresholds_and_unsigned_wraparound(self):
         try:
             import numpy

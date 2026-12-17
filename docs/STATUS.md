@@ -2615,6 +2615,12 @@ The full-width sample covers rows 72-246 at 756x324. The player regions start at
 
 Both higher scales reduced previous-frame matches. The Hind player region showed more changes in steady detail, consistent with the earlier pursuit driver result. Keep the SDK default. This comparison used the build before the boss gauge changes.
 
+### Checking HUD changes against the rest of the frame
+
+The optional [backbuffer comparison](GRAPHICS-INTEGRATION.md#comparing-exported-inputs-between-providers) now accepts `--hud-only X Y W H`. A trial must change at least one pixel inside the rectangle across the sampled sequence. Any RGB change outside fails, even a one-level change. Tests cover all four edges, an unchanged second trial, a skipped change and invalid regions.
+
+For the Disc 2 countdown before and after its aspect fix, all 74 matching frames in each 21:9 native 2x, FSR, DLSS SR and DLAA run changed only inside x544-755 and y30-61. At 32:9, all 74 FSR frames passed with x829-1151 and the same rows. The 21:9 FXAA comparison failed on guest tick 166045146710 at y29, as expected from the earlier 31 one-level differences. Extending the rectangle to rows 29-62 passed all 74 FXAA frames. These checks cover the final 8-bit RGB exports on the RTX 3060 Ti.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
