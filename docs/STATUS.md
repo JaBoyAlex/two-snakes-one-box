@@ -36,6 +36,8 @@ Two 165 Hz diagnostic replays each had 41 three-field gaps over 33.4 ms between 
 
 ### Guarded NTSC cutscene replay
 
+**Measurement correction.** The private recorder used for the guarded NTSC, camera-entry, motion and 146.47 calls/s timing trials requested periodic gameplay pauses even when the restart option was absent. It logged forced pauses as game speed pressure. These later gameplay sections exercised recovery and should not be used as uninterrupted gameplay benchmarks. The scheduled pauses began after the cutscene measurements.
+
 The private Windows compositor and both workers tested a narrower exception to the 50 ms limit. The exception requires exactly 24,324,300 guest ticks (50.05 ms), eligible adjacent frames in the same room and confirmed camera continuity. The recorder, cold-history, repeated-field and guest-speed checks still apply. The preview used the cache-loop JIT experiment and a hidden 165.003 Hz output.
 
 The exact-gap run submitted all 4,234 originals in order and 5,284 supplemental images. It matched the broader 60 ms trial at all 53 sampled original texture hashes and all seven comparable 512×448 worker images, byte for byte. Each run presented six extra images in the 41 three-field intervals. In the exact run, the cutscene averaged 119.06 submissions/s at 100.06% game speed and the following gameplay averaged 148.87 at 100.06%. The longest submission gaps were 90.675 ms and 24.155 ms respectively. These measurements describe hidden submissions. They cannot establish physical display cadence or visual correctness outside the sample.
@@ -79,7 +81,7 @@ The combined 165.003 Hz diagnostic held 30 unpaired uploads and submitted all 4,
 
 The cutscene ran at 99.57% guest speed and following gameplay at 100.06%. All 6,071 input polls matched. Windows loopback recorded 4,199 packets without a discontinuity or gap over 2 ms. Both workers drained. The game logged native execution, zero ordinary interpreter steps and one shutdown verification mismatch. Readback perturbs pacing. These samples do not establish motion accuracy outside the measured sequence, physical display cadence or readiness to enable high refresh by default.
 
-### Hidden presentation timing without pixel capture
+### Hidden presentation timing with forced gameplay restarts
 
 The same private Windows route at 165.003 Hz submitted all 4,237 originals in order and 5,257 extras. The compositor held 41 unpaired uploads. Both workers drained, all 6,071 input polls matched and 4,199 audio packets showed no discontinuity or gap over 2 ms. Native execution again had zero ordinary interpreter steps and one verification mismatch at shutdown.
 
@@ -88,7 +90,20 @@ The same private Windows route at 165.003 Hz submitted all 4,237 originals in or
 | Pursuit cutscene | 99.06% | 121.89 | 6.085 ms | 18.225 ms | 54.635 ms | 91.212 ms |
 | Following gameplay | 100.06% | 146.47 | 6.089 ms | 12.306 ms | 18.304 ms | 24.482 ms |
 
-These are intervals between starts of successful Present calls on a hidden desktop. The longest cutscene gap covered the six-field repeat. Gameplay had 307 intervals over 16.7 ms. Its three longest gaps began at originals 1,489, 1,490 and 1,877, coinciding with the first two gameplay capture starts at 1,489 and 1,877. The source also took 26.252, 27.130 and 23.893 ms there. Profile snapshot creation and recovery before changing presentation deadlines. This run does not isolate causation or measure physical scanout.
+These are intervals between starts of successful Present calls on a hidden desktop. The longest cutscene gap covered the six-field repeat. Gameplay had 307 intervals over 16.7 ms. Its three longest gaps began at originals 1,489, 1,490 and 1,877, coinciding with the first two gameplay capture starts at 1,489 and 1,877. The source also took 26.252, 27.130 and 23.893 ms there. The test requested pauses at originals 1,780, 2,420, 3,060 and 3,700. Of the 307 longer intervals, 287 began while capture was inactive, including the initial room transition. This run does not isolate causation or measure physical scanout.
+
+### High-refresh replay without forced gameplay restarts
+
+The private recorder now requires an explicit stress option for periodic pauses and logs each injected pause separately. Two 165.003 Hz Windows runs used the same workers and compositor as the forced-restart trial, with pixel readback off and the guest speed guard still enabled. Neither injected a restart. Each recorded one uninterrupted gameplay stream from original 1,489 after the stage change at 1,480. The comparison uses the same 2,703 gameplay originals from guest tick 150,085,888,524 up to 172,000,000,000.
+
+| Run | Gameplay speed | Successful Present calls/s | Extra submissions | Median gap | 95th percentile | 99th percentile | Maximum | Over 16.7 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 100.03% | 158.55 | 4,444 | 6.080 ms | 6.340 ms | 12.286 ms | 18.655 ms | 55 |
+| Repeat | 100.02% | 159.57 | 4,490 | 6.076 ms | 6.349 ms | 12.264 ms | 18.613 ms | 45 |
+
+Of the 100 longer gameplay gaps across both runs, 59 occurred with both extras held for guest speed and 14 with the earlier pose withheld under reduced budget. None coincided with a rejected CPU upload. Keep the clock protections. The cutscene averaged 119.76 and 121.31 calls/s at 98.34% and 98.92% speed. Both runs preserved every original in order (4,229 and 4,231), drained both workers and matched 6,071 input polls. Each logged native execution, zero ordinary interpreter steps, one shutdown verification mismatch and 4,199 loopback packets without discontinuities or gaps over 2 ms.
+
+Removing injected pauses changes the benchmark workload. The difference from 146.47 calls/s does not establish a renderer speedup. Present calls on a hidden desktop cannot establish distinct visible frames, hardware scanout or sustained performance in other rooms.
 
 ## Windows v0.1.1 release decision
 
