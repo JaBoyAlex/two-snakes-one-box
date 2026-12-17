@@ -1,0 +1,31 @@
+diff --git a/Source/Core/VideoCommon/VertexManagerBase.cpp b/Source/Core/VideoCommon/VertexManagerBase.cpp
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -219,5 +219,13 @@
+                               (count <= 32 || pause_border_batch || inventory_anchor);
+   const bool gauge_texture = texture.format == TextureFormat::CMPR && width == 6 && height == 10;
+-  const bool boss_gauge = hud_blend && gauge_texture && (count == 2 || standard_batch);
++  // The same second gauge is submitted with different textures across encounters.
++  // Keep these variants separate from the ammunition strip and player life bar.
++  const bool alternate_gauge =
++      (width == 72 && height == 48 &&
++       (texture.format == TextureFormat::C8 || texture.format == TextureFormat::CMPR)) ||
++      (width == 120 && height == 104 && texture.format == TextureFormat::C8) ||
++      (width == 8 && height == 8 && texture.format == TextureFormat::RGBA8);
++  const bool boss_gauge = hud_blend && (gauge_texture || alternate_gauge) &&
++                          (count == 2 || standard_batch);
+   // The ammunition strip batches a quad per round and can exceed the ordinary HUD batch limit.
+   const bool ammo_strip = hud_blend && gauge_texture && quads && !standard_batch;
+@@ -264,7 +272,10 @@
+ 
+   // The boss gauge includes a horizontal rule and a separate row of name glyphs.
+-  if (boss_gauge && inside(16.f, 48.f, 197.f, 70.f))
++  if (boss_gauge && inside(16.f, 48.f, 197.f, 70.f) &&
++      (gauge_texture || count == 2 || count == 4 || count == 8 || count == 16))
+     return TwinSnakesHudPlacement{0.f, count == 2};
+-  if (boss_label && inside(18.f, 57.5f, 177.f, 70.5f))
++  // The compact bar (Hind, REX and the Mantis intro) puts its name seven rows higher.
++  if (boss_label && (inside(18.f, 57.5f, 177.f, 70.5f) ||
++                     inside(18.f, 50.5f, 177.f, 63.5f)))
+     return TwinSnakesHudPlacement{0.f};
+ 

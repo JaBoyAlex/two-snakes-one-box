@@ -142,6 +142,7 @@
   "patches/recompcore-twin-snakes-player-features.patch",
   "patches/recompcore-twin-snakes-fxaa-menu.patch",
   "patches/recompcore-twin-snakes-gameplay-hud-aspect.patch",
+  "patches/recompcore-twin-snakes-boss-gauge-variants.patch",
   "patches/recompcore-twin-snakes-boss-hud-aspect.patch",
   "patches/recompcore-twin-snakes-weapon-hud-aspect.patch",
   "patches/recompcore-twin-snakes-pursuit-timer-aspect.patch",
