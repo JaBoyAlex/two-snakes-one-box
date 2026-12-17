@@ -1,0 +1,61 @@
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -38,4 +38,5 @@
+ Common::IniFile::Section MakeGamepadProfile(const ciface::Core::Device& device, bool codec_shortcut);
+ Common::IniFile::Section MakeKeyboardProfile(bool wasd_and_mouse);
++Common::IniFile::Section MakeAutomaticProfile();
+ std::string_view CanonicalGamepadControl(std::string_view source, std::string_view control);
+ std::string GetControllerFamily(const ciface::Core::DeviceQualifier& device);
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -127,4 +127,19 @@
+ }
+ 
++static bool UseMouseFallback()
++{
++  static const Config::Info<bool> keyboard_fallback_wasd{
++      {Config::System::Main, "Core", "TwinSnakesKeyboardFallbackWASD"}, false};
++  return Config::Get(keyboard_fallback_wasd) && g_controller_interface.FindDevice(WIN32_KEYBOARD);
++}
++
++Common::IniFile::Section MakeAutomaticProfile()
++{
++  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
++  if (const auto device = FindGamepad())
++    return MakeGamepadProfile(*device, true);
++  return MakeKeyboardProfile(UseMouseFallback());
++}
++
+ static void UpdateDefaultGamepad(bool reloaded)
+ {
+@@ -154,8 +169,5 @@
+   if (!device)
+   {
+-    static const Config::Info<bool> keyboard_fallback_wasd{
+-        {Config::System::Main, "Core", "TwinSnakesKeyboardFallbackWASD"}, false};
+-    const bool wasd_and_mouse =
+-        Config::Get(keyboard_fallback_wasd) && g_controller_interface.FindDevice(WIN32_KEYBOARD);
++    const bool wasd_and_mouse = UseMouseFallback();
+     if (wasd_and_mouse || reloaded || selected.source == "SDL" || selected.source == "XInput" ||
+         !pad->IsDefaultDeviceConnected())
+diff --git a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+--- a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
++++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+@@ -151,4 +151,7 @@
+     if (m_capturing)
+       EndCapture();
++    // Binding an input switches to CURRENT. Keep those pending edits on disconnect.
++    if (m_layout == AUTOMATIC)
++      m_mapping = Pad::MakeAutomaticProfile();
+     RefreshDevices();
+     const auto found = std::ranges::find(m_inputs, input);
+@@ -269,5 +272,6 @@
+     if (layout == AUTOMATIC)
+     {
+-      LoadSnapshot();
++      // The active pad may still have a saved custom mapping until the user presses Save.
++      m_mapping = Pad::MakeAutomaticProfile();
+     }
+     else if (layout == DOLPHIN && m_dolphin_mapping)

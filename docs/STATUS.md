@@ -79,6 +79,17 @@ The combined 165.003 Hz diagnostic held 30 unpaired uploads and submitted all 4,
 
 The cutscene ran at 99.57% guest speed and following gameplay at 100.06%. All 6,071 input polls matched. Windows loopback recorded 4,199 packets without a discontinuity or gap over 2 ms. Both workers drained. The game logged native execution, zero ordinary interpreter steps and one shutdown verification mismatch. Readback perturbs pacing. These samples do not establish motion accuracy outside the measured sequence, physical display cadence or readiness to enable high refresh by default.
 
+### Hidden presentation timing without pixel capture
+
+The same private Windows route at 165.003 Hz submitted all 4,237 originals in order and 5,257 extras. The compositor held 41 unpaired uploads. Both workers drained, all 6,071 input polls matched and 4,199 audio packets showed no discontinuity or gap over 2 ms. Native execution again had zero ordinary interpreter steps and one verification mismatch at shutdown.
+
+| Section | Game speed | Successful Present calls/s | Median gap | 95th percentile | 99th percentile | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pursuit cutscene | 99.06% | 121.89 | 6.085 ms | 18.225 ms | 54.635 ms | 91.212 ms |
+| Following gameplay | 100.06% | 146.47 | 6.089 ms | 12.306 ms | 18.304 ms | 24.482 ms |
+
+These are intervals between starts of successful Present calls on a hidden desktop. The longest cutscene gap covered the six-field repeat. Gameplay had 307 intervals over 16.7 ms. Its three longest gaps began at originals 1,489, 1,490 and 1,877, coinciding with the first two gameplay capture starts at 1,489 and 1,877. The source also took 26.252, 27.130 and 23.893 ms there. Profile snapshot creation and recovery before changing presentation deadlines. This run does not isolate causation or measure physical scanout.
+
 ## Windows v0.1.1 release decision
 
 Windows x64 qualifies at original timing on the tested i5-11400 and RTX 3060 Ti with both USA revision 0 discs. Use 1x internal resolution, separate CPU and video threads, and Vulkan or Direct3D 11. OpenGL remains a compatibility option with boot and checkpoint coverage only. Heavy background load can cause sustained slowdowns, especially at Ocelot. Higher render scales and older hardware need more testing.
@@ -2563,6 +2574,18 @@ On the RTX 3060 Ti, packaged Windows Play loaded the Hind fight from the in-game
 The live jitter and interval checker matched 20 consecutive composites by guest tick, stage, XFB, scene dimensions, HUD draw count and reset state. All 19 shared nonreset intervals and dispatch ticks matched. Each provider reset once with centered jitter. Intervals ranged from 16.591772 to 16.768187 ms of guest time. No camera cut occurred in this sample. All three sessions logged native execution, zero ordinary fallback, one final verification mismatch each and no Vulkan validation warnings or errors.
 
 The standard package also opened TwinSnakes.exe --settings without a game session. Fifteen labels per saved profile matched across the three controller types, including stick clicks, D-pad directions, menu buttons and raw axis names. Cancel left the profile text unchanged in all three runs.
+
+### Automatic device preview in Windows Controls
+
+The previous Play build switched to WASD and mouse after a virtual Xbox disconnect but the open F3 dialog still showed a disconnected Xbox and A. The previous standalone settings dialog also kept a disconnected Xbox mapping and LB after selecting Automatic device from a custom profile. The updated dialog builds a fresh preview when Automatic is selected or devices change. A manual assignment leaves Automatic so later device changes preserve pending edits.
+
+The updated standard package opened TwinSnakes.exe --settings with saved SDL Xbox, SDL DualSense and XInput profiles. All 45 initial binding labels matched. Selecting Automatic without a gamepad showed Keyboard Mouse and Click 0 for both WASD cases and X for Classic. Cancel left all three profile texts unchanged. The 153-patch stack applied, both Windows builds compiled and package checks verified 10,390 standard and 10,396 preview files. The staged merge with c905a1b passed 240 Python tests and the launcher schema check.
+
+### Saving Automatic and reconnecting during F3
+
+Two ordinary Windows Play runs switched saved custom mappings to Automatic in F3. Saving replaced the port 1 mapping with the automatic selection flags and preserved port 2. Reopening F3 showed Click 0 and Click 1 with WASD and mouse, or X and Z with Classic. The runtime generated all four matching keycaps in each case. These RTX 3060 Ti Vulkan runs reached 36 and 41 presents.
+
+A separate private SDL fixture kept F3 open while the active device changed from Xbox to keyboard to DualSense. The displayed A binding changed from A to Click 0 to Cross. Assigning R1 switched to Custom and retained R1 across disconnect and reconnect. Cancel discarded that edit. Reopening F3 showed Cross and the runtime generated the four PlayStation face icons. This run reached 32 presents. All three sessions logged native execution, zero ordinary fallback, one final verification mismatch each and no Vulkan validation warnings or errors. The fixture used virtual controllers. Physical reconnect testing remains open.
 
 ### Guest time in the temporal preview
 
