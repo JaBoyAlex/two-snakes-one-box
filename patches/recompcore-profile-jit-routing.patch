@@ -1,0 +1,89 @@
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.h
+@@ -177,10 +177,12 @@
+   bool m_module_active = false;
+   u32 m_host_call_passthrough_pc = 0;
+   bool m_host_call_passthrough = false;
++  bool m_profile_jit_ranges = false;
+   std::unique_ptr<JitBase> m_fallback_jit;
+ 
+   u64 m_native_dispatches = 0;
+   u64 m_fallback_steps = 0;
++  u64 m_jit_entries = 0;
+   u64 m_native_exceptions = 0;
+   u64 m_hook_fallback_instructions = 0;
+   u64 m_batched_cache_lines = 0;
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore.cpp
+@@ -185,12 +185,16 @@
+   m_collect_dispatch_samples = std::getenv("STATICRECOMP_DISPATCH_SAMPLES") != nullptr;
+   const char* fallback_override = std::getenv("STATICRECOMP_FALLBACK_RANGES");
+   std::string configured_ranges = Config::Get(Config::MAIN_STATICRECOMP_FALLBACK_RANGES);
++  m_profile_jit_ranges = false;
+   if (fallback_override)
+     configured_ranges = fallback_override;
+   else if (configured_ranges.empty())
+   {
+     if (const char* profile_ranges = std::getenv("STATICRECOMP_PROFILE_FALLBACK_RANGES"))
++    {
+       configured_ranges = profile_ranges;
++      m_profile_jit_ranges = !configured_ranges.empty();
++    }
+   }
+   std::istringstream fallback_ranges(configured_ranges);
+   std::string fallback_range;
+@@ -266,13 +270,13 @@
+   std::fprintf(stderr,
+                "[staticrecomp] shutdown: native=%llu fallback=%llu native_exc=%llu hook_fb=%llu "
+                "smc_failed=%u verifications=%llu reverify_events=%llu bursts=%llu cycles=%llu "
+-               "batched_lines=%llu\n",
++               "batched_lines=%llu jit_entries=%llu\n",
+                (unsigned long long)m_native_dispatches, (unsigned long long)m_fallback_steps,
+                (unsigned long long)m_native_exceptions,
+                (unsigned long long)hook_instructions, m_failed_chunks,
+                (unsigned long long)m_verifications, (unsigned long long)m_reverify_events,
+                (unsigned long long)m_bursts, (unsigned long long)m_charged_cycles,
+-               (unsigned long long)m_batched_cache_lines);
++               (unsigned long long)m_batched_cache_lines, (unsigned long long)m_jit_entries);
+   std::vector<std::pair<u32, u64>> dispatch_samples(m_dispatch_samples.begin(),
+                                                     m_dispatch_samples.end());
+   std::sort(dispatch_samples.begin(), dispatch_samples.end(),
+diff --git a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
+@@ -63,6 +63,9 @@
+   m_guest.exram = memory.GetEXRAM();
+   m_guest.exram_size = memory.GetExRamSizeReal();
+   InitLookupTable(m_guest.ram_size, m_guest.exram_size);
++  // Only launcher profiles request JIT routing. Keep manual range overrides
++  // on the single-step path and exclude modules with dynamic code coverage.
++  const bool profile_jit = m_profile_jit_ranges && m_fallback_jit && !m_has_rel_modules;
+   const bool lockstep_enabled = m_lockstep_verifier->IsEnabled();
+   const auto fast_dispatchable_at = [this](u32 address) {
+     if (m_has_rel_modules || !m_fallback_ranges_in_lookup)
+@@ -94,6 +97,7 @@
+ 
+   if (!m_module_active && m_fallback_jit && !m_guest.host_call)
+   {
++    ++m_jit_entries;
+     m_fallback_jit->Run();
+     return;
+   }
+@@ -223,13 +227,14 @@
+         }
+         // SingleStepInner delivers synchronous exceptions itself; external
+         // interrupts are delivered at slice start, as in Interpreter::Run.
+-        if (m_module_active && IsForcedFallbackAddress(ppc.pc))
++        if (m_module_active && !profile_jit && IsForcedFallbackAddress(ppc.pc))
+         {
+           ppc.downcount -= interpreter.SingleStepInner();
+           ++m_fallback_steps;
+         }
+         else if (m_fallback_jit)
+         {
++          ++m_jit_entries;
+           m_fallback_jit->Run();
+         }
+         else

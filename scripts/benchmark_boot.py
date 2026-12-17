@@ -39,6 +39,14 @@ def read_static_recomp_shutdown(path):
                 native, interpreter, instructions = map(int, match.groups())
                 counters = {'native_dispatches': native, 'interpreter_fallback_steps': interpreter,
                             'instruction_fallback_instructions': instructions}
+                # A failed chunk is a verification state, not a fallback step.
+                # Older runners do not report how often they enter the JIT.
+                for field, metric in ((b'smc_failed', 'failed_chunks_at_shutdown'),
+                                      (b'verifications', 'chunk_verifications'),
+                                      (b'reverify_events', 'reverification_events'),
+                                      (b'jit_entries', 'jit_fallback_entries')):
+                    if value := re.search(rb'\b' + field + rb'=(\d+)\b', line[match.end():]):
+                        counters[metric] = int(value[1])
                 # Earlier runners included every batched line in hook_fb but only
                 # logged activation. Their exact call count cannot be reconstructed.
                 batched = re.search(rb'\bbatched_lines=(\d+)\b', line[match.end():])

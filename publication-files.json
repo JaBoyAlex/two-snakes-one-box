@@ -139,6 +139,7 @@
   "patches/recompcore-dolphin-tool-long-paths.patch",
   "patches/recompcore-efb-copy-allocation-recovery.patch",
   "patches/recompcore-efb-readback-recovery.patch",
+  "patches/recompcore-profile-jit-routing.patch",
   "patches/recompcore-twin-snakes-player-features.patch",
   "patches/recompcore-twin-snakes-fxaa-menu.patch",
   "patches/recompcore-twin-snakes-gameplay-hud-aspect.patch",
