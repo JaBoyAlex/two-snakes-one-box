@@ -2621,6 +2621,27 @@ The optional [backbuffer comparison](GRAPHICS-INTEGRATION.md#comparing-exported-
 
 For the Disc 2 countdown before and after its aspect fix, all 74 matching frames in each 21:9 native 2x, FSR, DLSS SR and DLAA run changed only inside x544-755 and y30-61. At 32:9, all 74 FSR frames passed with x829-1151 and the same rows. The 21:9 FXAA comparison failed on guest tick 166045146710 at y29, as expected from the earlier 31 one-level differences. Extending the rectangle to rows 29-62 passed all 74 FXAA frames. These checks cover the final 8-bit RGB exports on the RTX 3060 Ti.
 
+### Tank and Hind FSR controls at 32:9
+
+Before the gauge correction, the RTX 3060 Ti Vulkan preview repeated the 21:9 comparison at 1152x324. All 384 PNG hashes checked out. Both scenes matched 48 consecutive XFB IDs and guest ticks across 2x native and FSR scales 1, 8 and 16. The FSR runs matched jitter and dispatch intervals, mirrored HUD draws and reset once at startup. The eight sessions reached 100-121 presents each with zero ordinary fallback, zero or one final verification mismatch per run and no Vulkan validation warnings or errors.
+
+The full-width strip covers rows 72-246. Player crops measure 65x98 at (511,149) for Tank and 64x74 at (544,151) for Hind. Independent counts agreed using the same thresholds as the 21:9 runs.
+
+| Region | Moving samples | Previous reference closer at scales 1 / 8 / 16 | Steady samples | Changes at scales 1 / 8 / 16 |
+| --- | ---: | ---: | ---: | ---: |
+| Tank full width | 29,840 | 14,633 / 13,711 / 12,773 | 8,836,011 | 2,588 / 2,217 / 2,328 |
+| Tank player | 411 | 178 / 144 / 133 | 268,031 | 152 / 135 / 170 |
+| Hind full width | 263,201 | 92,020 / 70,091 / 62,065 | 8,058,425 | 36,732 / 25,219 / 29,586 |
+| Hind player | 9,196 | 4,083 / 3,980 / 3,867 | 170,737 | 334 / 449 / 625 |
+
+Scale 16 reduced matches to the previous frame in all four regions but nearly doubled changes on steady samples in the Hind player crop. Precipitation and background pixels contribute to the counts. Retain the default pending broader motion and camera-cut checks.
+
+### Standalone binding labels on Windows
+
+The player branch adds compact labels for keyboard, mouse and supported non-face gamepad bindings on the four standalone GGSEA4 face textures. The built-in labels register after custom prompt and general texture packs. Embedded artwork needs separate coverage.
+
+The standard Windows build and the optional Vulkan preview compiled. Local package checks verified 10,390 and 10,396 file hashes respectively. The C++20 pixel test against the patched headers checked 27 distinct labels, transparent margins, ink bounds and blank output for invalid lengths. A scratch merge with ad6f845 passed 238 Python tests and the launcher schema. All 151 Dolphin patches applied to a clean temporary index. Two existing blank-line warnings remain. Runtime selection, F3 save and restart are separate checks.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
