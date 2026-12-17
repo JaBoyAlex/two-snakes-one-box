@@ -2685,6 +2685,24 @@ The player branch adds compact labels for keyboard, mouse and supported non-face
 
 The standard Windows build and the optional Vulkan preview compiled. Local package checks verified 10,390 and 10,396 file hashes respectively. The C++20 pixel test against the patched headers checked 27 distinct labels, transparent margins, ink bounds and blank output for invalid lengths. A scratch merge with ad6f845 passed 238 Python tests and the launcher schema. All 151 Dolphin patches applied to a clean temporary index. Two existing blank-line warnings remain. Runtime selection, F3 save and restart are separate checks.
 
+### Ultrawide boss gauge checks across rendering modes
+
+The Windows Play capture runs on RTX 3060 Ti Vulkan used 756x324 and 1152x324. At each size Hind ran with FSR, DLSS, DLAA, FXAA and 2x native, and Tank with FSR as a control. The capture runner supplied the native and FXAA readback instrumentation. All 576 PNG hashes checked out. Each mode matched the same 48 successful XFB IDs and ticks within its scene and size. Sessions reached 104-134 presents with zero ordinary fallback, zero or one final verification mismatch and no Vulkan validation warnings or errors.
+
+Hind's second bar measured 142-144 pixels wide at 21:9 and 141-144 at 32:9. Its left edge stayed between 15 and 17 pixels. The compare_backbuffers.py --hud-only check against pre-fix Hind runs found changes in all 192 matched FSR and 2x native frames, exclusively within rows 34-47 of the leftmost 302 or 461 columns. All 96 matched Tank FSR frames were pixel-identical to their controls. These short comparisons cover the sampled HUD states only.
+
+### F3 binding refresh and texture priority in Play
+
+Windows Vulkan Play on RTX 3060 Ti loaded the WASD and mouse fallback. F3 reported Click 0, Click 1, R and E. Saving A as J generated the J keycap in the running session and reopening F3 showed J. A second launch with just the saved GCPadNew.ini transferred into a fresh profile generated J, RMB, R and E with no stale LMB. F3 confirmed the four bindings. The sessions reached 38 and 36 presents. In a separate automation-command run the runtime disabled automatic gamepad assignment by design, so that run showed classic keyboard artwork and was excluded from the fallback check.
+
+After merging ad6f845, Play with a general texture replacement for A and a keyboard prompt pack for B generated only R and E. F3 retained J and Click 1. This run reached 37 presents. All three ordinary Play sessions used the status-only performance report, logged native execution, zero ordinary fallback, one final verification mismatch each and no Vulkan validation warnings or errors. The menu and fresh cache establish selection and precedence. Pixel placement in individual game screens still needs visual coverage.
+
+### Saved controller profiles with mixed bindings
+
+Using automatic prompts, standard Windows Play with saved SDL profiles generated LB and RT for an Xbox Series Controller and L1 and R2 for a DualSense. The other two slots generated the corresponding face icons. F3 showed Shoulder L and Trigger R on A and X, plus B and Y or Circle and Triangle on B and Y. These were profile tests with no physical input or hotplug claim. The RTX 3060 Ti Vulkan sessions reached 42 and 46 presents with zero ordinary fallback, one final verification mismatch each and no validation warnings or errors.
+
+The combined build including ad6f845 verified 10,390 standard and 10,396 preview package files. Source checks passed 238 tests, the manifest schema and the 290-file publication allowlist. The scratch merge with 956c94f passed 240 tests and its schema check. No timing, presentation or release settings changed.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
