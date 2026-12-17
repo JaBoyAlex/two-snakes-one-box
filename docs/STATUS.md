@@ -2225,136 +2225,19 @@ A separate Windows Play run restored a different fight checkpoint, accepted scri
 
 ### Ocelot fight on RTX Vulkan
 
-Windows Play restored the same fight checkpoint and accepted 18 steering fields in each mode. The three runs captured the final 10-bit SDR swapchain image from XFB 181039 at guest tick 213,948,183,440 and matched that XFB to a successful Vulkan present in each trace. Each shown composite replayed 24 HUD draws. The gameplay captures changed after steering.
-
-| Mode | Swapchain | Successful Armory composites | Total present callbacks |
-| --- | ---: | ---: | ---: |
-| FSR 3.1 | 1,152 × 324 | 51 | 113 |
-| DLSS Super Resolution | 756 × 324 | 48 | 90 |
-| DLAA | 1,152 × 324 | 51 | 100 |
-
-The motion checker reprocessed the archived RTX captures from the earlier fight checkpoint at ticks 224,683,948,498 through 224,700,069,358. FSR, DLSS and DLAA shared all three input sets. The first two frames reset with zero valid vectors. The third had 198,501 valid samples, including 831 moving pixels after applying the 0.25-pixel threshold and border exclusion. Correcting for projection jitter, mean absolute RGB error per channel fell from 2.5865 levels without motion to 1.7592 with motion. Reversing motion raised it to 3.4280. The same check on the matched DLSS and DLAA Liquid steering frames reduced error from 2.9092 to 0.9931 and from 3.1944 to 0.9913. The unmatched FSR steering run was excluded. [Motion check](GRAPHICS-INTEGRATION.md#comparing-exported-inputs-between-providers)
-
-Three separate 32:9 readback runs used an earlier fight checkpoint. The 512 × 448 scene color, depth, per-pixel motion and original display copy matched byte for byte across all three modes at each of three shared guest ticks. All modes reset history on load and again when the effective projection changed. Both reset frames had zero valid historical vectors. The following frame contained 1,442 valid samples moving at least 0.1 input pixels while the camera pose stayed fixed.
-
-The three readback runs presented all nine sampled composites. They preserved the captured depth and alpha when seeding the HUD replay. Each composite replayed 25 HUD draws, including the life and equipped-item regions. The composed RGB matched the image selected by the presenter at every pixel. These six RTX 3060 Ti runs reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch per run. The Play replays used the original 486 MHz guest clock.
+Windows Play restored the same fight checkpoint and accepted 18 steering fields in each mode. The three runs captured the final 10-bit SDR swapchain image from XFB 181039 at guest tick 213,948,183,440 and matched that XFB to a successful Vulkan present in each trace. Each shown composite replayed 24 HUD draws. The gameplay captures changed after steering. [Full measurements](VULKAN-MEASUREMENTS.md#ocelot-fight-on-rtx-vulkan)
 
 ### First Sniper Wolf fight temporal preview
 
-The previous Windows Play preview selected original output in the first Sniper Wolf fight in `area15a`. It reached 96 present callbacks at 21:9 with zero FSR composites. The new preview recognizes the full-viewport overlay that starts with the jammed radar card. All 46 sampled draw sequences placed this overlay immediately after the world draws.
-
-Windows Play on llvmpipe accepted steering and camera inputs at both ratios. Both final swapchain captures matched successfully presented XFB 15,779 at guest tick 37,004,464,624.
-
-| Output | FSR 3.1 composites | Boss gauge / jammed radar width | Present callbacks |
-| --- | ---: | ---: | ---: |
-| 21:9, 756 × 324 | 80 | 152 / 107 px | 96 |
-| 32:9, 1,152 × 324 | 80 | 148 / 101 px | 100 |
-
-Each presented composite replayed 21 or 22 HUD draws. In each run, all 15 detected camera discontinuities reached successful FSR presents with history reset. The runs reached 3,666,699 and 3,714,194 native dispatches at the original 486 MHz guest clock setting. Both shut down normally with zero ordinary interpreter fallback steps, zero code-verification mismatches and zero Vulkan validation warnings or errors.
-
-The separate buffer audit used a 1,152 × 304 swapchain for three presented composites. Each 512 × 448 original framebuffer matched the FSR-disabled control byte for byte at the same guest tick. The HUD replay preserved seeded alpha and depth, changed pixels in the boss gauge, jammed radar and equipment panels, and matched the selected composite at every RGB pixel. The state load and subsequent projection change reset history.
-
-A 1,152 × 324 motion audit issued scripted steering and presented three further composites. The first reset history with zero valid motion samples. The next two had 227,161 and 227,148 valid samples, including 378 and 371 moving at least 0.1 input pixels while the guest camera pose stayed fixed. All three depth and motion buffers contained finite values. The audit reached 43 presents with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. It reported one code-verification mismatch.
-
-#### RTX 3060 Ti replay
-
-Windows Play accepted steering and camera inputs in all six Vulkan replays on NVIDIA driver 621.47. Each successfully presented composite replayed 21 or 22 HUD draws. The first composite and all 16 detected camera discontinuities in each run reset history.
-
-| Mode | 21:9 composites | 32:9 composites |
-| --- | ---: | ---: |
-| FSR 3.1 | 104 | 107 |
-| DLSS Super Resolution | 97 | 103 |
-| DLAA | 98 | 97 |
-
-All six 10-bit SDR swapchain captures matched presented XFB 15,779 at guest tick 37,004,464,624. The boss gauge measured 151–152 pixels at 21:9 and 147–148 at 32:9. The jammed radar measured 108–109 pixels at 21:9 and 101 at 32:9. The runs reached 128–159 present callbacks at the original 486 MHz guest clock and exited with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Five runs reported one code-verification mismatch each. The 32:9 FSR run reported zero. Each preview used shared CPU and video threading and preserved the profile's separate-thread setting.
-
-#### Matched GPU cost and output at 32:9
-
-Five fixed-camera Windows Play replays used the instrumented RTX 3060 Ti build at 1× internal resolution and 1,152 × 324 output. The timings cover 34 common successful present ticks from 37,036,827,842 to 37,304,391,326. The image comparison used the 10-bit swapchain capture of XFB 15,779 at guest tick 37,004,464,624 in every mode. The luma column measures the mean step across 732 scene edges with a native luma difference of at least 32 levels.
-
-| Mode | Median GPU batch span | 95th-percentile GPU batch span | Mean luma step |
-| --- | ---: | ---: | ---: |
-| Native | 0.400 ms | 0.526 ms | 43.92 |
-| FXAA | 0.415 ms | 0.514 ms | 29.48 |
-| FSR 3.1 | 9.265 ms | 10.217 ms | 21.98 |
-| DLSS Super Resolution | 9.447 ms | 10.620 ms | 23.57 |
-| DLAA | 9.339 ms | 10.657 ms | 20.94 |
-
-FXAA added a median 0.014 ms to the paired GPU batch spans. The Windows View menu confirmed the respective FXAA settings in the native and FXAA controls. The five runs reached 96–133 present callbacks at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each reported one code-verification mismatch.
+The previous Windows Play preview selected original output in the first Sniper Wolf fight in `area15a`. It reached 96 present callbacks at 21:9 with zero FSR composites. The new preview recognizes the full-viewport overlay that starts with the jammed radar card. All 46 sampled draw sequences placed this overlay immediately after the world draws. [Full measurements](VULKAN-MEASUREMENTS.md#first-sniper-wolf-fight-temporal-preview)
 
 ### Tank and Ninja temporal preview
 
-The previous renderer's temporal guard classified the Tank fight in `area08a` and the Ninja fight in `area12b` as unsupported. Separate software Vulkan draw traces found a full-viewport textured overlay immediately after the perspective draws in all 45 Tank frames and all 46 Ninja frames sampled. Both use the existing standard HUD blend and leave depth unwritten. The optional preview uses that boundary in both fights to capture the scene and replay the HUD afterward.
-
-At 32:9 on llvmpipe, three FSR 3.1 composites in each fight reached successful presents. All six original 512 × 448 display copies matched their pre-change original-rendering controls byte for byte at the same guest ticks. The compositing pass preserved seeded alpha and depth and reproduced the RGB of the selected composite at every pixel. After a history reset, one Ninja frame carried 229,330 valid motion vectors, including 746 moving at least 0.1 input pixel. The stationary Tank sample with history contained 229,373 valid vectors. A separate Tank steering replay reset history on its first composite. The next two presented composites each had more than 229,000 valid vectors moving at least 0.1 input pixel.
-
-Packaged Windows Play used the saved preview choices on an RTX 3060 Ti with driver 621.47. All four replays accepted steering and reset history on the first eligible frame.
-
-| Fight | Saved mode | Output | Successful composites | HUD draws per composite |
-| --- | --- | ---: | ---: | ---: |
-| Tank | FSR 3.1 | 756 × 324 | 42 | 17 |
-| Tank | DLSS Super Resolution | 1,152 × 324 | 40 | 17 |
-| Ninja | FSR 3.1 | 1,152 × 324 | 45 | 16 |
-| Ninja | DLAA | 756 × 324 | 43 | 16 |
-
-The two Tank runs captured the final 10-bit SDR swapchain from the same successfully presented XFB 16,036 at guest tick 36,899,781,745. The Ninja hardware runs were verified through the frames selected for successful Vulkan presents and the gameplay captures. All four used the original 486 MHz guest clock setting and shut down after 65–76 present callbacks. Each reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
+The previous renderer's temporal guard classified the Tank fight in `area08a` and the Ninja fight in `area12b` as unsupported. Separate software Vulkan draw traces found a full-viewport textured overlay immediately after the perspective draws in all 45 Tank frames and all 46 Ninja frames sampled. Both use the existing standard HUD blend and leave depth unwritten. The optional preview uses that boundary in both fights to capture the scene and replay the HUD afterward. [Full measurements](VULKAN-MEASUREMENTS.md#tank-and-ninja-temporal-preview)
 
 ### Psycho Mantis temporal preview
 
-A 32:9 software Vulkan draw trace sampled 44 frames after restoring the Disc 1 Psycho Mantis checkpoint in `area13a`. The first 12 used the encounter's blackout overlay. Each original display copy had 561 nonblack pixels in the label near the upper-right corner. The remaining 32 frames used the standard full-viewport HUD boundary. A separate Commander Room checkpoint used that standard boundary in all 44 sampled frames. The preview recognizes the standard HUD in this room and leaves the blackout on the original rendering path.
-
-The room also makes non-clearing 64 × 64 texture copies from an orthographic workspace beside the displayed image. The original auxiliary-scene guard rejected these copies. The preview now keeps the measured workspace copy on the guest's texture path while retaining the isolated scene. The exception checks the room, projection, scissor, copy rectangle, and presence of prior mirrored feedback.
-
-In the 32:9 llvmpipe audit, all 12 blackout frames reached successful Vulkan presents and matched their original 512 × 448 display copies byte for byte at the same guest ticks. The next three frames presented FSR 3.1 composites at 1,024 × 896. Their original display copies also matched all 917,504 RGBA bytes. The HUD pass preserved the seeded alpha and depth, and its final RGB matched the selected display copy. The first composite reset history and had zero valid historical vectors. The following two stationary frames had 229,226 and 229,124 valid vectors.
-
-A separate 1,152 × 324 steering replay presented three composites. The first reset history. In the next two frames, 229,180 and 229,185 valid vectors moved by at least 0.1 input pixel. The motion samples were finite. The replay reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
-
-Windows Play with FSR 3.1 saved in the launcher profile presented 34 composites at 756 × 324 on llvmpipe, with 21 mirrored HUD draws each. F2 moved the primary mapping to port 4 and back to port 1. The guest sampled two distinct digital input transitions on port 4 while FSR composites were reaching presentation. The replay completed 65 present callbacks at the original 486 MHz guest clock. The audit and Play reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The audit reported zero self-modifying-code verification mismatches and Play reported one.
-
-A second saved-profile Windows Play replay used the Commander Room checkpoint at 1,152 × 324. It presented 29 FSR 3.1 composites with 15 mirrored HUD draws each and completed 41 present callbacks at 486 MHz. It reported zero Vulkan validation warnings or errors, zero ordinary interpreter fallback steps and one self-modifying-code verification mismatch.
-
-The initial RTX 3060 Ti replays used saved launcher settings in Windows Play. In each replay all 12 blackout XFBs reached successful presents on the original path. The first gameplay composite reset history and presented XFB 44,966. Every successful composite replayed 21 HUD draws.
-
-| Saved mode | Swapchain | Composites presented | Total present callbacks |
-| --- | --- | ---: | ---: |
-| FSR 3.1 | 756 × 324 | 24 | 99 |
-| FSR 3.1 | 1,152 × 324 | 34 | 97 |
-| DLSS Super Resolution (Performance K) | 756 × 324 | 22 | 83 |
-| DLSS Super Resolution (Performance K) | 1,152 × 324 | 23 | 77 |
-| DLAA | 756 × 324 | 22 | 75 |
-| DLAA | 1,152 × 324 | 23 | 85 |
-
-The 21:9 DLSS and 32:9 DLAA replays captured the final 10-bit SDR backbuffer at XFB 44,966 and guest tick 61,526,365,552. The lower-right equipment panel border measured 77 pixels wide with a 12-pixel edge inset in both captures. The upper-left life-bar border measured 132 pixels at 21:9 and 130 pixels at 32:9. The 21:9 DLAA blackout screenshot matched the original-rendering control byte for byte at the same guest tick. At 32:9, F2 moved the primary mapping to port 4 and back while FSR was active. The game sampled two distinct digital input transitions on port 4. All six sessions used the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The 32:9 DLAA replay reported zero self-modifying-code verification mismatches. Each other replay reported one.
-
-#### GPU cost during the blackout
-
-Five fixed-input Windows Play replays used the instrumented RTX 3060 Ti build at 1× internal resolution and 1,152 × 324 output. The original and FXAA controls used the same executable with temporal processing disabled. GPU batch spans were paired by XFB ID and exact guest tick across 11 blackout frames and 34 gameplay frames that presented composites in all three temporal modes. The View menu confirmed the FXAA selection in every run.
-
-| Saved mode | Blackout median | Blackout p95 | Gameplay median | Gameplay p95 |
-| --- | ---: | ---: | ---: | ---: |
-| Native | 0.790 ms | 1.053 ms | 0.716 ms | 0.946 ms |
-| FXAA | 0.773 ms | 1.001 ms | 0.713 ms | 0.877 ms |
-| FSR 3.1 | 18.254 ms | 28.687 ms | 17.466 ms | 20.138 ms |
-| DLSS Super Resolution | 18.382 ms | 27.616 ms | 17.841 ms | 20.593 ms |
-| DLAA | 19.111 ms | 27.713 ms | 17.103 ms | 20.366 ms |
-
-All blackout frames used original rendering. The temporal preview still submitted auxiliary scene draws before it reached the blackout overlay. The paired FXAA median differed from native by 0.001 ms during the blackout and by less than 0.001 ms during gameplay. All five replays reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
-
-The preview now recognizes Mantis's video-channel label at the end of the frame. It skips auxiliary scene drawing after confirming the blackout and uses original rendering for the frame that confirms gameplay has returned. The first subsequent temporal composite resets history. In the 32:9 llvmpipe audit, all 12 blackout frames and the recovery frame matched 917,504 original display-copy bytes apiece at their exact guest ticks. The next three FSR composites reached successful Vulkan presents. The HUD preserved seeded alpha and depth, and its final RGB matched the selected display copies. The first resumed composite had zero valid historical motion vectors. The next two had 229,136 and 229,217. The audit reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
-
-The RTX 3060 Ti replays matched 11 confirmed blackout frames at exact guest ticks before and after the change. Those frames made no auxiliary scene starts in any updated mode. The first blackout frame still starts the auxiliary scene because the label has yet to appear.
-
-| Saved mode | Updated blackout median | Updated blackout p95 | Paired median reduction | Updated gameplay median |
-| --- | ---: | ---: | ---: | ---: |
-| FSR 3.1 | 0.791 ms | 0.953 ms | 17.507 ms | 17.264 ms |
-| DLSS Super Resolution | 0.769 ms | 0.991 ms | 17.585 ms | 17.601 ms |
-| DLAA | 0.791 ms | 1.270 ms | 18.311 ms | 17.723 ms |
-
-After the blackout, original XFB 44,966 reached presentation in all three runs. The first resumed composite reset history on XFB 44,977. The gameplay timings cover 33 composites per mode matched at exact guest ticks. The FSR, DLSS and DLAA replays completed 147, 131 and 148 present callbacks, respectively, with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps. The FSR and DLSS replays each reported one self-modifying-code verification mismatch. DLAA reported zero.
-
-The updated 21:9 Windows Play replay on llvmpipe presented the same 12 original blackout frames and one original gameplay frame before restoring FSR. It presented 16 composites at 756 × 324 with 21 mirrored HUD draws each and completed 47 present callbacks with zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
-
-The same build completed a 32:9 Tower A pause-map replay through Windows Play on llvmpipe. The measured map hold presented 26 original frames with zero auxiliary scene starts or provider dispatches. After closing the map, 89 gameplay composites reached presentation. The first resumed composite reset history with zero paired motion geometry. The replays kept the original 486 MHz guest clock and reported zero Vulkan validation warnings or errors and zero ordinary interpreter fallback steps.
+A 32:9 software Vulkan draw trace sampled 44 frames after restoring the Disc 1 Psycho Mantis checkpoint in `area13a`. The first 12 used the encounter's blackout overlay. Each original display copy had 561 nonblack pixels in the label near the upper-right corner. The remaining 32 frames used the standard full-viewport HUD boundary. A separate Commander Room checkpoint used that standard boundary in all 44 sampled frames. The preview recognizes the standard HUD in this room and leaves the blackout on the original rendering path. [Full measurements](VULKAN-MEASUREMENTS.md#psycho-mantis-temporal-preview)
 
 ## Disc 2 temporal preview
 
@@ -2368,112 +2251,19 @@ The first dispatch in each room had zero valid historical motion samples. The tw
 
 ### Final pursuit with the saved temporal modes
 
-Five private pursuit checkpoints returned `area27a` from the location field and `area27b` from the stage field used by the temporal renderer. The samples covered the second gate at story progress 338 and four final-chase checkpoints at progress 345. The renderer's existing pursuit HUD rule matched that stage. [Location field reference](https://github.com/bmn/livesplit_asl_misc/blob/6283cde294c935b40449150ce1b612d98655f020/MGSTwinSnakes-Dolphin.asl#L183-L186)
-
-Windows Play used the saved RecompLauncher graphics choices on the RTX 3060 Ti with driver 621.47. Each run loaded the same progress-345 checkpoint, accepted steering input and replayed 14–15 HUD draws per successful composite.
-
-| Mode | Successful composites at 21:9 | Successful composites at 32:9 |
-| --- | ---: | ---: |
-| FSR 3.1 | 81 | 81 |
-| DLSS Super Resolution | 80 | 76 |
-| DLAA | 75 | 78 |
-
-All six runs reset history on the first composite and again at the detected camera cut. They presented the same XFB 92,819 at guest tick 166,020,898,352. The replays used the original 486 MHz guest clock with Reflex Off and ended normally after 120–133 present callbacks with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. Each recorded one self-modifying-code verification mismatch.
-
-A separate 32:9 software Vulkan audit paired three original 512 × 448 RGBA copies with the temporal-disabled control at the same guest ticks. All 917,504 bytes per copy matched. Each FSR composite preserved seeded alpha and depth before the HUD replay. Its final RGB matched the display copy selected for presentation. The first composite and the camera-cut composite reset history and had zero valid historical motion samples. The next frame had 2,662 valid samples, of which 2,639 moved at least 0.1 input pixel. Both audit sessions used the original guest clock with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Each recorded one self-modifying-code verification mismatch.
+Five private pursuit checkpoints returned `area27a` from the location field and `area27b` from the stage field used by the temporal renderer. The samples covered the second gate at story progress 338 and four final-chase checkpoints at progress 345. The renderer's existing pursuit HUD rule matched that stage. [Location field reference](https://github.com/bmn/livesplit_asl_misc/blob/6283cde294c935b40449150ce1b612d98655f020/MGSTwinSnakes-Dolphin.asl#L183-L186) [Full measurements](VULKAN-MEASUREMENTS.md#final-pursuit-with-the-saved-temporal-modes)
 
 ### Raven fight temporal preview
 
-The Disc 2 Raven fight in `area23a` previously selected the original framebuffer because its room had no admitted HUD boundary. In nine sampled frames, the last perspective draw was followed by a depth-tested fullscreen effect and then the standard HUD blend. The preview now admits this room through that HUD check and keeps the preceding effect in the scene pass.
-
-At 32:9, the llvmpipe audit successfully presented three 1,024 × 896 FSR 3.1 composites. Each paired original display copy matched all 917,504 RGBA bytes against the original-rendering control at the same guest tick. HUD compositing preserved the seeded alpha and depth, and the final composited RGB matched the selected display copy. The first dispatch reset history and produced zero valid historical vectors. The next frame had 757 valid samples moving at least 0.1 input pixels. The third frame reset again after the projection changed.
-
-Reprojecting the preceding 512 × 448 scene with the exported vectors and compensating for projection jitter reduced mean absolute RGB error from 8.44 to 6.15 levels per channel over those 757 moving samples. Reversing the vectors raised the error to 11.67. The camera trace recorded zero translation or basis change at that frame, and the error across 149,497 valid samples moving less than 0.01 input pixels stayed at 1.51 levels. All three composited copies matched successful Vulkan presents by XFB ID and guest tick, and both history resets cleared the vector-validity channel. This measures one moving frame on llvmpipe.
-
-Windows Play at 21:9 accepted scripted steering and successfully presented 29 FSR 3.1 composites with 21 HUD draws each. Play completed 44 present callbacks in a 756 × 324 Vulkan window on llvmpipe at the original 486 MHz guest clock. The audit and Play recorded zero ordinary interpreter fallback steps, zero Vulkan validation warnings or errors, and one self-modifying-code verification mismatch each.
-
-A 32:9 Windows Play run on the RTX 3060 Ti accepted steering and successfully presented 47 FSR 3.1 composites with 21 HUD draws each. It used a 1,152 × 324 Vulkan swapchain at the original 486 MHz guest clock and completed 62 present callbacks. It recorded zero ordinary interpreter fallback steps, Vulkan validation warnings or errors, and self-modifying-code verification mismatches.
-
-On the same RTX, Windows Play with DLSS Super Resolution at 21:9 and DLAA at 32:9 accepted steering and successfully presented 41 and 40 Raven fight composites, respectively. Both reset temporal history on the first dispatch, replayed 21 HUD draws per composite, and captured the final 10-bit SDR swapchain at the same guest tick and XFB ID. In the 756 × 324 and 1,152 × 324 captures, both equipped-item panel borders measured 77 pixels wide and sat 12 pixels from their corresponding screen edges. The runs completed 77 and 69 present callbacks at the original 486 MHz guest clock. Both recorded zero ordinary interpreter fallback steps or Vulkan validation warnings or errors, and one self-modifying-code verification mismatch each.
-
-#### Warehouse gameplay after Raven
-
-A 32:9 Vulkan draw trace sampled 52 frames from the return to gameplay after the story Codec. In each frame, the last perspective draw was followed by a depth-tested fullscreen scene effect, then the standard HUD blend. The existing Raven boundary left the effect in the scene and replayed ten HUD draws per FSR composite.
-
-The matched software Vulkan comparison used two 1,152 × 324 windows. For three samples, all 917,504 bytes of the original XFB matched the temporal-disabled control by framebuffer ID. The HUD pass preserved the seeded depth and alpha, changed 1,860 life-bar pixels and 7,866 equipment-area pixels per composite, and matched every RGB pixel selected for presentation. The first composite reset history. The next two retained 211,558 and 211,308 valid motion samples in the stationary view. An earlier comparison used a headless control and a differently sized window, which produced different original pixels.
-
-Neither Warehouse frame with history had valid vectors of at least 0.1 input pixels. Across the in-bounds samples moving less than 0.01 input pixels, adding the exported vectors after jitter correction left the mean absolute RGB error at 1.86 and 2.35 levels per channel, respectively. All three composited copies matched successful presents by XFB ID and guest tick. These frames provide a stationary control for the moving Raven sample with the same type of fullscreen scene effect.
-
-The follow-up motion analysis used existing captures. All 184 source tests passed, the manifest schema and 275-file publication allowlist passed, and the staged standard and preview packages matched all 10,388 and 10,394 recorded file hashes. The dry-run merge against stability commit `92cafc3` was clean.
-
-Packaged Windows Play restored a post-Raven Warehouse save with the saved preview choice. Steering changed the captured image in all three runs.
-
-| Adapter | Saved mode | Client size | Successful temporal presents | Present callbacks |
-| --- | --- | ---: | ---: | ---: |
-| llvmpipe | FSR 3.1 | 756 × 324 | 28 | 43 |
-| RTX 3060 Ti | DLSS Super Resolution | 756 × 324 | 49 | 111 |
-| RTX 3060 Ti | DLAA | 1,152 × 324 | 54 | 116 |
-
-The RTX captures used driver 621.47 and matched 10-bit SDR presents at guest tick 36,418,174,031 and XFB ID 16,613. Both equipment panel borders measured 77 pixels, 12 pixels from their nearest edges in each capture. DLSS and DLAA reset history on the first dispatch. The three Play sessions used the original 486 MHz guest clock and shut down normally with zero ordinary interpreter fallback steps and zero Vulkan validation warnings or errors. FSR recorded one code-verification mismatch. Both NVIDIA replays recorded zero.
-
-All 153 source tests passed, along with the manifest schema and the 263-file publication allowlist. The standard and optional Windows stages verified 10,387 and 10,393 files. The dry-run merge against stability commit `28dab38` passed 155 tests and applied 140 pinned renderer patches and four Vulkan overlays. Reflex On and On + Boost remain gated on stable presentation pacing.
+The Disc 2 Raven fight in `area23a` previously selected the original framebuffer because its room had no admitted HUD boundary. In nine sampled frames, the last perspective draw was followed by a depth-tested fullscreen effect and then the standard HUD blend. The preview now admits this room through that HUD check and keeps the preceding effect in the scene pass. [Full measurements](VULKAN-MEASUREMENTS.md#raven-fight-temporal-preview)
 
 ### Hind fight temporal preview
 
-The optional Vulkan preview now recognizes the full-viewport HUD boundary in the Disc 2 Hind fight in `area19a`. A draw trace found the same boundary in all 30 sampled frames. The previous preview used original rendering in this room.
-
-At 32:9, three FSR 3.1 composites reached successful presents on llvmpipe. Their three original 512 × 448 display copies matched the control byte for byte at the same guest ticks. The preview preserved the seeded alpha and depth and composited both health bars and the equipped-item panel over the 1,024 × 896 output. The first dispatch and the third dispatch after a projection change reset history and had zero valid historical vectors. The second had 10,191 valid vectors.
-
-During a separate 32:9 steering audit, the first of three presented composites reset history. The next two had 90,100 and 90,264 valid historical vectors. Of those, 6 and 455 moved at least 0.1 input pixel, respectively. All three motion buffers contained finite values.
-
-Windows Play at 21:9 accepted steering and presented 29 FSR composites with 15 HUD draws each. The 756 × 324 session reached 46 present callbacks at the original 486 MHz guest clock and shut down with native dispatch, zero ordinary interpreter fallback steps, zero Vulkan validation errors or warnings, and one self-modifying-code verification mismatch.
-
-Windows Play on the RTX 3060 Ti accepted steering in all six configurations. Each provider reset history on its first dispatch and replayed 15 HUD draws per presented composite.
-
-| Mode | Successful composites at 21:9 | Successful composites at 32:9 |
-| --- | ---: | ---: |
-| FSR 3.1 | 51 | 50 |
-| DLSS Super Resolution | 46 | 43 |
-| DLAA | 47 | 45 |
-
-All six 10-bit SDR swapchain captures matched guest tick 36,833,896,515 and the same successfully presented XFB. The 756 × 324 and 1,152 × 324 images kept the player life-bar border 14 pixels from the left edge and 131–132 pixels wide. The equipped-item panel border began 12 pixels from the left edge and was 76–77 pixels wide. All six runs reached 86–102 present callbacks at the original 486 MHz guest clock and shut down with zero ordinary interpreter fallback steps or Vulkan validation errors or warnings, and one self-modifying-code verification mismatch each.
-
-#### Matched native, FXAA and FSR output
-
-Windows Play on llvmpipe displayed the same Hind fight XFB at guest tick 36,833,896,515 with native scaling, FXAA and FSR 3.1. All three captures came from the final 8-bit 1,152 × 324 swapchain and matched a successful present. The in-game View menu showed the expected Off and On selections for the native and FXAA controls. The FSR run selected the 1,024 × 896 composite for the captured frame.
-
-Across 1,377 horizontal and vertical world-picture edges with a native luma difference of at least 32 levels, FXAA reduced the mean difference from 40.72 to 28.04 levels. FXAA changed 119,139 of the 373,248 RGB pixels and raised the median luma of the sampled dark life-bar border from 0 to 3.22 levels. These measurements cover one frame on software Vulkan. The native, FXAA and FSR sessions used the original 486 MHz guest clock and shut down normally after 90, 64 and 62 present callbacks, respectively, with zero ordinary interpreter fallback steps. The native control reported zero self-modifying-code verification mismatches. The FXAA and FSR sessions reported one each.
-
-The RTX 3060 Ti controls matched the same guest tick and XFB on the 10-bit SDR swapchain. With the same 32-level cutoff, FXAA reduced mean luma difference from 42.17 to 31.19 across 1,596 world-picture edges and changed 94,969 of 373,248 captured RGB pixels. The native and FXAA runs shut down normally after 107 and 88 present callbacks at the original 486 MHz guest clock, respectively, with zero ordinary interpreter fallback steps. The native control reported one self-modifying-code verification mismatch and the FXAA run reported zero.
+The optional Vulkan preview now recognizes the full-viewport HUD boundary in the Disc 2 Hind fight in `area19a`. A draw trace found the same boundary in all 30 sampled frames. The previous preview used original rendering in this room. [Full measurements](VULKAN-MEASUREMENTS.md#hind-fight-temporal-preview)
 
 ### REX and Liquid temporal previews
 
-With FSR 3.1 selected, the previous Windows package used original output in the REX fight in `area25a` and the Liquid fight in `area26a`. The RTX replays reached 82 and 88 present callbacks, respectively, with zero temporal composites. Software Vulkan draw traces sampled 45 frames in each fight. In all 90 frames, the first full-viewport textured overlay after the perspective draws used the standard HUD blend in REX or the pursuit overlay blend in Liquid, with depth writes disabled. The preview now uses the measured boundary for each fight to capture the scene and render the HUD afterward.
-
-At 32:9 on llvmpipe, three FSR 3.1 composites in each fight reached successful Vulkan presents. All six original 512 × 448 display copies matched their previous-runtime controls byte for byte at the same guest ticks. The HUD pass preserved seeded alpha and depth. Its final RGB matched the framebuffer selected for presentation in every sample. A REX frame with history recorded 215,421 valid motion vectors, including 7,043 moving at least 0.1 input pixel. The stationary Liquid sample with history recorded 194,176 valid vectors. In a separate Liquid steering replay, the first composite reset history and the next two presented frames contained 173,655 and 180,582 valid vectors above the same motion threshold.
-
-Packaged Windows Play used the saved preview choices on an RTX 3060 Ti with driver 621.47. Each run accepted steering and reset history on its first presented composite.
-
-| Fight | Saved mode | Output | Successful composites | HUD draws per composite |
-| --- | --- | ---: | ---: | ---: |
-| REX | FSR 3.1 | 1,152 × 324 | 42 | 11 |
-| REX | DLSS Super Resolution | 756 × 324 | 40 | 11 |
-| Liquid | FSR 3.1 | 756 × 324 | 40 | 16 |
-| Liquid | DLAA | 1,152 × 324 | 36 | 16 |
-
-Both REX modes captured the final 10-bit SDR swapchain at XFB 16,712 and guest tick 36,948,350,363. Both Liquid modes captured XFB 17,040 at guest tick 36,890,408,585. The four replays used the original 486 MHz guest clock and shut down after 82–103 present callbacks with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors. Both Liquid runs reported one self-modifying-code verification mismatch. The REX runs reported zero.
-
-The RTX 3060 Ti diagnostic runner from the staged Windows preview exported three more Liquid fight composites per provider. Each reached a successful Vulkan present and matched the post-HUD RGB buffer after 16 HUD draws. All three providers reset on the first captured frame and retained history on the two following frames. FSR 3.1 and DLAA used 1,152 × 324 swapchains. The DLSS diagnostic window measured 1,152 × 304. DLSS and DLAA matched all three guest ticks, and their scene color, depth, motion and original XFB buffers were byte-identical. Steering took effect after those two diagnostic captures. The FSR run had different guest ticks and sampled movement. Jitter-compensated reprojection reduced mean RGB error from 15.61 to 3.45 levels over 1,021 moving samples with a fixed camera and from 1.47 to 0.96 over 82,731 moving samples during camera translation. The three diagnostic runs reached 59–64 presents at the original 486 MHz guest clock. Each shut down with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors and one code-verification mismatch.
-
-A later DLSS diagnostic capture started during steering on a 1,152 × 324 swapchain. It reset history on the first sample. On the following two samples, the camera translated 39.19 and 44.20 guest units. Exported vectors lowered jitter-compensated mean RGB error from 2.91 to 0.99 and from 3.19 to 0.99 levels across 178,096 and 175,709 moving pixels. The composite RGB matched the post-HUD buffer on all three successful presents. The session reached 55 presents at the original guest clock and reported zero ordinary interpreter fallback steps, Vulkan validation warnings or errors, and code-verification mismatches.
-
-DLAA repeated the steering capture at 1,152 × 324 on the RTX 3060 Ti. The three samples matched the later DLSS run at the same guest ticks and XFB IDs. Scene color, depth, motion and original XFB bytes matched for all three frames. DLAA reset history on the first sample and retained it on both moving frames. All three composites matched the post-HUD RGB after 16 HUD draws and reached successful Vulkan presents. The run reached 54 present callbacks at the original 486 MHz guest clock, with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors and one self-modifying-code verification mismatch.
-
-FSR 3.1 also captured the same three XFB IDs during steering at 1,152 × 324. The guest ticks and camera transforms differed from the NVIDIA runs, and the FSR reprojection measurement used its own consecutive frames. The first sample reset history. On the next two, the camera translated 36.12 and 39.17 guest units. The vectors lowered mean RGB reprojection error from 2.71 to 0.94 and from 2.91 to 0.98 levels over 179,894 and 177,829 moving pixels. All three samples reached successful Vulkan presents and matched post-HUD RGB after 16 HUD draws. The replay reached 52 present callbacks at the original 486 MHz guest clock, with zero ordinary interpreter fallback steps or Vulkan validation warnings or errors and one self-modifying-code verification mismatch.
-
-Comparing the RGB buffers immediately before and after the HUD draws isolated the same 30,013 changed pixels on all six FSR and DLSS steering frames. The three DLAA masks each contained the same 7,554 pixels. Doubling each DLAA pixel along both axes gave 98.83% intersection over union with the 1,024 x 896 masks. The left panel bounds agreed exactly. The right panel started one row higher in the doubled DLAA mask and its other three edges agreed. This compares overlay placement independently of the underlying scene and steering phase.
-
-The capture checker matched three archived RTX Liquid steering composites between DLSS and DLAA at guest ticks 37,028,230,562 through 37,044,475,996. Each presented XFB matched its own post-HUD RGB. Including the earlier FSR run rejected the first tick, 37,028,230,620, even though the XFB ID matched. [Capture comparison instructions](GRAPHICS-INTEGRATION.md#comparing-exported-inputs-between-providers)
+With FSR 3.1 selected, the previous Windows package used original output in the REX fight in `area25a` and the Liquid fight in `area26a`. The RTX replays reached 82 and 88 present callbacks, respectively, with zero temporal composites. Software Vulkan draw traces sampled 45 frames in each fight. In all 90 frames, the first full-viewport textured overlay after the perspective draws used the standard HUD blend in REX or the pursuit overlay blend in Liquid, with depth writes disabled. The preview now uses the measured boundary for each fight to capture the scene and render the HUD afterward. [Full measurements](VULKAN-MEASUREMENTS.md#rex-and-liquid-temporal-previews)
 
 ### Matched Liquid motion and native cinematic checks
 
