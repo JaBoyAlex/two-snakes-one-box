@@ -23,6 +23,12 @@ Check the game's **Updates** tab for **v0.1.1**. If RecompLauncher still shows t
 
 To import an existing local build in RecompLauncher beta 68, open Settings and choose **Bring Your Games**, **Pick a Folder**, **Go Through Them**, then **Add Without Updates**.
 
+## Fullscreen and controls
+
+In RecompLauncher, open **Video** and set **Display mode** to **Borderless fullscreen**. If you still see side bars, choose **Screen fit → Fill display (stretched)** to stretch the original picture. To see more of the 3D scene, try the experimental wide projection matching your monitor. Menus, movies and effects can look different in those modes.
+
+Press **F3** while playing to change controller bindings, even in fullscreen. Select the GameCube input you want to change, choose **Detect input**, press the new button and select **Save**.
+
 ## Approach
 
 [DolRecomp](https://github.com/ExpansionPak/DolRecomp) translates the PowerPC executable to C. A normal host compiler builds the native game module. [ModernGekko](https://github.com/ExpansionPak/ModernGekko) provides the Dolphin-derived graphics, audio, input and hardware runtime. Exact dependency commits are in `dependencies.lock.json`.

@@ -17,6 +17,11 @@ def main():
         path = ROOT / name
         if path.stat().st_size > 1024 * 1024:
             raise SystemExit(f'Unexpected large public-source file: {name}')
+        if path.suffix == '.md':
+            try:
+                path.read_text(encoding='utf-8')
+            except UnicodeDecodeError as error:
+                raise SystemExit(f'Invalid UTF-8 in {name} at byte {error.start}') from error
     print(f'Public source allowlist verified: {len(staged)} files; no build or game storage staged.')
 
 

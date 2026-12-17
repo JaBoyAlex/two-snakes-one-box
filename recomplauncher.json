@@ -142,7 +142,7 @@
       "label": "Screen fit",
       "group": "Video",
       "in": "graphics",
-      "help": "Use original framing or try Dolphin’s wider 3D projection. The experimental modes can affect menus, movies, HUD elements and effects.",
+      "help": "Preserve aspect ratio can leave side bars. Fill display stretches the picture to fit. Wide projection shows more of the 3D scene but can affect menus, movies, the HUD and effects.",
       "defaults": {
         "Settings/AspectRatio": "0",
         "Settings/wideScreenHack": "False"
