@@ -4,7 +4,7 @@
 
 Windows build 2bb7cb7 records JIT entries separately from interpreter steps and code verification failures. In an earlier instrumented high-refresh replay, a chunk still failed verification at shutdown. Only 17 JIT entries hit that chunk during the first execution period and none hit it in the second. The second period recorded 62,119,668 JIT entries for unmapped code. The remaining failed chunk alone does not explain the sustained CPU cost.
 
-The opt-in vector and cache profiles can now use the JIT on direct dispatch into a selected fixed-module range. Manual diagnostic overrides retain their previous behavior. The Windows build audit checked 40 pinned repositories and 173 patched files. The replay harness supplied the verified USA revision 0 vector ranges directly to the runner. Launcher selection was unit tested separately. The cache profile has not been replayed on this build.
+The opt-in vector and cache profiles can now use the JIT on direct dispatch into a selected fixed-module range. Manual diagnostic overrides retain their previous behavior. The Windows build audit checked 40 pinned repositories and 173 patched files. The replay harness supplied the verified USA revision 0 vector ranges directly to the runner. Launcher selection was unit tested separately. The cache profile was tested separately below.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 
@@ -16,6 +16,23 @@ At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private 
 The Ocelot vector sample failed the 97% minimum. All four exited cleanly with native execution, zero ordinary interpreter steps and no detected audio discontinuities or gaps over 2 ms in the captured intervals. Aligned DSP audio matched byte for byte over 13.764 seconds at Ocelot and 15.312 seconds at Tower A. Fewer JIT entries did not translate into lower CPU time in either pair. Both profiles remain off by default.
 
 Reversing Ocelot order produced 99.02% with the vector profile and 100.40% by default, with 1,795 versus 1,792 CPU ms per guest second over 11.411 matched seconds. Both passed and aligned DSP audio matched for 14.863 seconds. The severe slowdown did not repeat. There is no measured CPU benefit to justify a default change. These are original-timing tests and do not validate unlocked presentation.
+
+### Cache-loop routing at original speed
+
+On Windows build 2bb7cb7, eight 12-second Vulkan 1× samples compared the verified USA cache-loop range with standard routing. Each pair used one checkpoint, the same shader seed, normal priority, separate CPU and video threads, a 486 MHz guest clock and Cubeb. The second pair reversed the order for each checkpoint. CPU figures are process milliseconds per matched guest second. The private replay supplied the profile ranges after clearing inherited overrides. CPU cache batching stayed off.
+
+| Checkpoint | Standard / JIT CPU, pair 1 | Standard / JIT CPU, pair 2 | Standard / JIT speed, pair 1 | Standard / JIT speed, pair 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Ocelot | 1,828 / 1,772 | 1,622 / 1,632 | 98.20% / 100.26% | 100.26% / 100.14% |
+| Tower A | 1,633 / 1,144 | 1,555 / 1,118 | 99.29% / 99.99% | 99.99% / 100.12% |
+
+Tower A used 29.9% and 28.1% less CPU, with instruction fallback calls dropping from over 106 million to under 248 thousand per run. Ocelot showed no repeatable CPU saving. All eight passed with zero ordinary interpreter steps, no detected audio discontinuities or capture gaps over 2 ms and a maximum VBlank gap of 32.679 ms. Aligned DSP audio matched byte for byte for at least 15.35 seconds per pair. Keep this opt-in pending longer gameplay and transition checks.
+
+A Direct3D 11 follow-up used the new benchmark range parameter on the same runner. Tower A fell from 1,705 to 1,255 CPU ms per guest second (26.4% less). Ocelot fell from 1,865 to 1,718 in this one pair. All four runs passed at 99.71–100.12% speed with zero ordinary interpreter steps, no detected audio discontinuities or gaps over 2 ms and a maximum VBlank gap of 33.031 ms. Aligned DSP audio matched for 15.387 and 15.463 seconds. The launcher and benchmark leave the profile disabled unless requested. These measurements predate the standalone keycap patch.
+
+### Three-field cutscene holds in the private preview
+
+Two 165 Hz diagnostic replays each had 41 three-field gaps over 33.4 ms between cutscene submissions. In both, the combat-state guard withheld both supplemental poses in 32 intervals. The ordinary 50 ms limit withheld both in the other nine because three fields take 50.05 ms. These are recorded decisions before any later camera checks. They do not establish that all 41 intervals are safe for extra renders. Preserve actor, room, restart and camera checks when testing the existing guarded extension.
 
 ## Windows v0.1.1 release decision
 

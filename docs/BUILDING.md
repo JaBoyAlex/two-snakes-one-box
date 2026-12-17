@@ -39,6 +39,14 @@ Run `TwinSnakes.exe --experimental-vector-routing` to try routing three vector r
 
 Both experiments default to off. With a fixed boot module and a JIT available, the runtime now sends launcher-selected ranges to the JIT even when the dispatcher enters them directly. Manual overrides keep the original interpreter behavior at that boundary. The benchmark clears inherited range settings to keep its default runs reproducible.
 
+To compare `--experimental-cache-loops`, run the following from the source tree on Windows with a development runner that reports JIT entries. Keep output outside the repository. Repeat with the other disc and a matching checkpoint.
+
+```powershell
+python scripts/benchmark_boot.py --runner "$runner" --data "$prepared" --disc 2 --load-state "$checkpoint" --windowed Vulkan --dual-core --compare-cache-loops --process-cpu --seconds 12 --min-guest-speed 0.97 --max-guest-speed 1.03
+```
+
+The test hashes the extracted executable, matches the prepared disc profile and rejects REL builds and replacement modules. It runs standard, JIT cache loops, JIT cache loops and standard, clearing inherited range overrides each time. Each summary records the requested ranges. The comparison requires native dispatch, JIT entries and zero ordinary interpreter steps. Those counters alone cannot show whether a particular loop ran. Compare instruction fallback counts and CPU time over matching gameplay intervals. The separate `--compare-cache-batching` test keeps the native loop and groups cache operations.
+
 In the benchmark summary, `jit_fallback_entries` counts calls into the JIT across the session. A single call can run multiple linked blocks. Read `interpreter_fallback_steps` separately. A nonzero `failed_chunks_at_shutdown` reports verification state and does not measure how often that code ran. Older runtimes omit counters they do not provide.
 
 RecompLauncher exposes **Graphics FIFO status writes** under advanced Video settings. The experimental choice skips redundant GPU-side FIFO status writes when CPU and video run on separate threads with ordinary GPU scheduling. Synchronized and deterministic GPU modes use standard writes. Standalone testing can set `TwinSnakesReducedFifoWrites = True` in the `[Core]` section of `user/Config/Dolphin.ini`. Start a new game process after changing it. [CPU measurements](PERFORMANCE.md#fifo-watermark-writes-with-the-current-threading-default)
