@@ -4,6 +4,39 @@
 #include <cstdint>
 #include <optional>
 
+using twin_snakes::HoldUnpairedPose;
+static_assert(!HoldUnpairedPose(0, true, true, false));
+static_assert(HoldUnpairedPose(1, true, true, false));
+static_assert(HoldUnpairedPose(2, true, true, false));
+static_assert(!HoldUnpairedPose(1, false, true, false));
+static_assert(!HoldUnpairedPose(2, true, false, false));
+static_assert(!HoldUnpairedPose(2, true, true, true));
+
+constexpr bool CheckCutsceneMotionWarmup()
+{
+  twin_snakes::CutsceneMotionWarmup entry;
+  for (unsigned i = 518; i < 558; ++i)
+    if (entry.CanShow(i, 1))
+      return false;
+  for (unsigned i = 558; i < 563; ++i)
+    if (entry.CanShow(i, 2) || entry.CanShow(i, 2))
+      return false;
+  if (!entry.CanShow(563, 2) || entry.CanShow(564, 0) || !entry.CanShow(565, 1))
+    return false;
+
+  twin_snakes::CutsceneMotionWarmup interrupted;
+  for (unsigned i : {0u, 1u, 2u, 3u, 4u, 6u, 7u, 8u, 9u, 10u, 3u, 4u, 5u, 6u, 7u})
+    if (interrupted.CanShow(i, 3))
+      return false;
+  if (interrupted.CanShow(8, 1))
+    return false;
+  for (unsigned i = 9; i <= 14; ++i)
+    if (interrupted.CanShow(i, 2) != (i == 14))
+      return false;
+  return true;
+}
+static_assert(CheckCutsceneMotionWarmup());
+
 #ifdef _WIN32
 #include "../src/windows_monitor_refresh.h"
 #include "../src/windows_present_mode.h"

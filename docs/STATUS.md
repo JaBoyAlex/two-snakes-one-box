@@ -69,6 +69,16 @@ A second pair used the same compositor with original texture readback enabled ar
 
 All 212 original texture hashes matched at identical guest ticks, including 159 around entry. Both runs preserved every original in order (4,233 and 4,236), matched 6,071 input polls and recorded native execution, zero ordinary interpreter steps and one verification mismatch at shutdown. Windows loopback captured 4,200 and 4,199 packets with no discontinuities or gaps over 2 ms. The longest cutscene submission gaps were 96.936 and 90.906 ms. This does not verify supplemental image quality, physical refresh cadence or a gameplay throughput gain. The earlier entry remains private.
 
+### Pursuit cutscene motion at startup
+
+Two private Windows replays sampled the final 2560×1440 swap-chain image at every fourth pixel in each direction before presentation. Over originals 514–610, 10 of 94 and 13 of 104 supplemental images repeated the preceding supplemental image at all sampled RGB pixels. Different transform hashes did not guarantee different output. Raising the minimum number of indexed loads did not help. The workers shifted only one position matrix in each of the first 40 audited packets even though the game loaded many matrices.
+
+The initial cutscene workers now replay without publishing until six consecutive originals each have multiple shifted positions. With a two-sample wait, four early images still differed from the upcoming original by less than 0.005 on average per 8-bit channel. With six, none of 52 samples repeated, but both CPU uploads resembled the original one interval ahead more than either intended endpoint. During shared-texture playback the compositor now retires an unpaired CPU pose when the original is on the GPU. CPU-only operation and original scheduling are unchanged. The cause of the fallback discrepancy is still open.
+
+The combined 165.003 Hz diagnostic held 30 unpaired uploads and submitted all 4,227 originals in order. All 210 original hashes with matching guest ticks agreed with the earlier camera-gated run. The entry sample contained 97 originals and 50 extras. No extra matched either endpoint or its predecessor. In all 13 intervals with two extras, the second was farther from the earlier original and closer to the later one by mean absolute RGB difference. The trial retained 42 extras before the old fixed delay expired.
+
+The cutscene ran at 99.57% guest speed and following gameplay at 100.06%. All 6,071 input polls matched. Windows loopback recorded 4,199 packets without a discontinuity or gap over 2 ms. Both workers drained. The game logged native execution, zero ordinary interpreter steps and one shutdown verification mismatch. Readback perturbs pacing. These samples do not establish motion accuracy outside the measured sequence, physical display cadence or readiness to enable high refresh by default.
+
 ## Windows v0.1.1 release decision
 
 Windows x64 qualifies at original timing on the tested i5-11400 and RTX 3060 Ti with both USA revision 0 discs. Use 1x internal resolution, separate CPU and video threads, and Vulkan or Direct3D 11. OpenGL remains a compatibility option with boot and checkpoint coverage only. Heavy background load can cause sustained slowdowns, especially at Ocelot. Higher render scales and older hardware need more testing.
