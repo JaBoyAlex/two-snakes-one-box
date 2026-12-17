@@ -2581,6 +2581,25 @@ At height 324, the vehicle crop starts 245 pixels left of center on row 75 and m
 
 All 233 tests passed both on the feature branch and on the dry-run merge with 0621f4e. Both passed the launcher schema and 285-file source inventory checks. The local stability branch at 84628c8 also merged cleanly in a dry run. Standard and preview packages matched source and passed all 10,389 and 10,395 file hashes respectively. The Tank and Hind comparison remains pending while the stability worker runs game tests.
 
+### Ultrawide boss gauges on both discs
+
+The original gauge fix identified the texture used in Tank. Other encounters draw the same gauge with a different texture and sometimes put the label seven guest rows higher. The renderer now anchors these variants to the same left edge as the player life bar. The change is confined to the gameplay HUD. Comparing the old and new placement functions with 9,115 recorded draws changed 930 decisions, all in the five affected encounters. This isolated check used recorded bounds with the pause map and inventory inactive.
+
+The table shows the visible width of the second bar's fill in pixels. Windows packaged Play used Vulkan on the RTX 3060 Ti at 2x internal resolution and the original 486 MHz guest clock. Each cell covers three screenshots from one automated launch at 2091x896 or 3186x896. The check measured the longest continuous fill near the left edge in the second gauge row, using the blue fill for the Mantis introduction.
+
+| Encounter | Prior 32:9 | Corrected 21:9 | Corrected 32:9 |
+| --- | ---: | ---: | ---: |
+| Hind | 1082-1083 | 396 | 395 |
+| Liquid | 958 | 351 | 348 |
+| REX | 1083 | 396 | 395 |
+| Raven | 1083 | 396 | 396-397 |
+| Mantis introduction | 584 | 214 | 211 |
+| Tank control | pending | 396 | 395 |
+
+In these 17 successful runs the corrected fill started at x45-47, compared with x124-125 for the five stretched cases. All 51 screenshot hashes matched their capture records. The runs reached 31-60 presents before the screenshot sequence, with zero ordinary interpreter fallback, zero or one final code verification mismatch per run and no Vulkan validation warnings or errors. A separate Hind attempt timed out after the automation stop command failed to open. The repeat passed. The captures measure the sampled gauge states, without testing every damage level or alternate graphics backend.
+
+The regular and temporal Windows builds compiled with the 149-patch stack. The standard and preview stages passed their 10,389 and 10,395 file checks before the documentation split. The integration with ea68cf2 passed all 236 source tests, the launcher schema and the 287-file source inventory. The archive split keeps the original publication size limit intact.
+
 ### Tank and Hind FSR controls at 21:9
 
 The private RTX 3060 Ti Vulkan preview matched 48 consecutive successful presentations per scene in each of four runs (2x native and FSR shading change scales 1, 8 and 16). All 384 PNG hashes were checked. The XFB IDs and guest ticks matched across modes within each scene. Each FSR run mirrored HUD draws and used one initial reset, with matching jitter, dispatch ticks and intervals across scales. The eight runs reached 104-126 presents each with zero ordinary interpreter fallback, zero or one final verification mismatch per run and no Vulkan validation warnings or errors.
