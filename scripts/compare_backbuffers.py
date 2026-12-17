@@ -28,25 +28,59 @@ def sequence(log):
     return rows
 
 
-def compare(rows, folders, region):
-    import numpy as np
-    from PIL import Image
-
+def rectangle(rows, region):
     width, height = rows[0][2:4]
     x, y, w, h = region or (0, 0, width, height)
     if min(x, y) < 0 or min(w, h) <= 0 or x + w > width or y + h > height:
         raise ValueError("Region outside capture")
-    previous = None
-    steady = moving = 0
-    changes = [0] * len(folders)
-    prior = [0] * len(folders)
-    for _, tick, *_ in rows:
+    return x, y, x + w, y + h
+
+
+def frames(rows, folders, region=None):
+    from PIL import Image
+
+    box = rectangle(rows, region)
+    for _, tick, width, height, _ in rows:
         current = []
         for folder in folders:
             with Image.open(folder / f"{tick}.png", formats=["PNG"]) as image:
                 if image.size != (width, height) or image.mode != "RGB":
                     raise ValueError(f"Unexpected image size or format at tick {tick}")
-                current.append(np.asarray(image.crop((x, y, x + w, y + h)), dtype=np.int16))
+                current.append(image.crop(box))
+        yield tick, current
+
+
+def check_hud(rows, folders, region):
+    from PIL import ImageChops
+
+    x, y, right, bottom = rectangle(rows, region)
+    if (x, y, right, bottom) == rectangle(rows, None):
+        raise ValueError("HUD region must leave some of the scene outside")
+    changed = [0] * (len(folders) - 1)
+    for tick, (reference, *trials) in frames(rows, folders):
+        for i, image in enumerate(trials):
+            bounds = ImageChops.difference(reference, image).getbbox()
+            if bounds is None:
+                continue
+            left, top, end_x, end_y = bounds
+            if left < x or top < y or end_x > right or end_y > bottom:
+                raise ValueError(f"Trial {i + 1} changed outside HUD at tick {tick}, bounds {bounds}")
+            changed[i] += 1
+    for i, count in enumerate(changed, 1):
+        if not count:
+            raise ValueError(f"Trial {i} had no HUD changes")
+    return changed
+
+
+def compare(rows, folders, region):
+    import numpy as np
+
+    previous = None
+    steady = moving = 0
+    changes = [0] * len(folders)
+    prior = [0] * len(folders)
+    for _, images in frames(rows, folders, region):
+        current = [np.asarray(image, dtype=np.int16) for image in images]
         if previous is not None:
             delta = abs(current[0] - previous[0]).max(axis=2)
             still = delta < 3
@@ -69,7 +103,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", nargs=2, action="append", required=True, type=Path,
                         metavar=("LOG", "PNGS"), help="Reference first, then one or more trials")
-    parser.add_argument("--region", nargs=4, type=int, metavar=("X", "Y", "W", "H"))
+    area = parser.add_mutually_exclusive_group()
+    area.add_argument("--hud-only", nargs=4, type=int, metavar=("X", "Y", "W", "H"),
+                      help="Require a change inside this rectangle and identical RGB everywhere else")
+    area.add_argument("--region", nargs=4, type=int, metavar=("X", "Y", "W", "H"))
     parser.add_argument("--skip", type=int, default=0, help="Ignore leading frames before comparison")
     args = parser.parse_args(argv)
     if len(args.run) < 2:
@@ -81,7 +118,12 @@ def main(argv=None):
         if not 0 <= args.skip <= len(runs[0]) - 2:
             raise ValueError("Skip must leave at least two frames")
         rows = runs[0][args.skip:]
-        results = compare(rows, [folder for _, folder in args.run], args.region)
+        folders = [folder for _, folder in args.run]
+        if args.hud_only:
+            for index, count in enumerate(check_hud(rows, folders, args.hud_only), 1):
+                print(f"Trial {index} HUD changed in {count}/{len(rows)} frames, no changes outside")
+            return
+        results = compare(rows, folders, args.region)
     except ImportError:
         parser.error("Install the optional Pillow and NumPy versions in docs/GRAPHICS-INTEGRATION.md")
     except (OSError, ValueError) as exc:
