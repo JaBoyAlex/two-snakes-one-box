@@ -199,6 +199,15 @@ In the private Vulkan replay, all 160,672 audited range decisions agreed with li
 
 The hidden 165 Hz test measured source speed from guest ticks and compositor throughput from submission timestamps. Original indices 465–1,479 in the cutscene ran at 95.57% speed with 100.56 submissions/s. Indices 1,480–4,182 after the room return ran at 97.47% with 68.72 submissions/s. These intervals exclude the checkpoint load and long gaps between scenes. The cutscene missed the timing target. Submission counts do not establish visible refresh or image quality. This work stays outside v0.1.1.
 
+With the extra audits off, a separate hidden run submitted all 4,234 originals in order and 4,164 extra renders. Both workers drained. The 4,200 loopback packets had zero discontinuities and no gap above 2 ms. The same code block verification warning remained. The runs have different restart histories and do not isolate audit overhead.
+
+| Segment (original indices) | Game speed | Submissions/s | Median gap | 99th percentile gap | Maximum gap |
+| --- | --- | --- | --- | --- | --- |
+| Cutscene (465–1,479) | 99.37% | 122.52 | 6.065 ms | 54.447 ms | 90.855 ms |
+| Gameplay (1,480–4,182) | 99.26% | 121.29 | 6.095 ms | 18.405 ms | 30.303 ms |
+
+All 45 cutscene gaps over 33.4 ms were between consecutive original submissions with no extra render in between. The original guest intervals spanned three fields in 41 cases, four fields in two, six fields in one and two fields in one. Keep camera and room safety checks active while investigating the three-field sequence. The gameplay segment had no gap over 33.4 ms.
+
 ### Releasing recorder pages together
 
 A private Windows Vulkan run alternated grouped and individual release during 17 recorder shutdowns. At ten gameplay pauses with 715 protected pages each, five individual releases took a median 1.462 ms and five grouped releases took 0.281 ms. Grouping reduced the work per mapped view from 715 individual releases to 18 contiguous runs and eight single pages. All shutdowns accounted for every protected page, including pages previously restored on writes. The native fixture checks mixed permissions, partial overlaps and recovery after the second view fails. The caller must restore a failed group page by page.
