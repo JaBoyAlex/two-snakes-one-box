@@ -1,0 +1,41 @@
+diff --git a/Source/Core/Core/HW/GCPad.h b/Source/Core/Core/HW/GCPad.h
+--- a/Source/Core/Core/HW/GCPad.h
++++ b/Source/Core/Core/HW/GCPad.h
+@@ -40,4 +40,5 @@
+ std::string_view CanonicalGamepadControl(std::string_view source, std::string_view control);
+ std::string GetControllerFamily(const ciface::Core::DeviceQualifier& device);
++std::string GamepadPromptLabel(std::string_view control, bool playstation);
+ struct PromptBindings
+ {
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -301,5 +301,5 @@
+ }
+ 
+-static std::string GamepadPromptLabel(std::string_view control, bool playstation)
++std::string GamepadPromptLabel(std::string_view control, bool playstation)
+ {
+   struct Button
+diff --git a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+--- a/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
++++ b/Source/Core/DolphinNoGUI/TwinSnakesControlsWin32.h
+@@ -162,7 +162,17 @@
+     static constexpr std::array<std::string_view, 4> names{"Button S", "Button E", "Button W",
+                                                          "Button N"};
+-    const auto found = std::ranges::find(names, Pad::CanonicalGamepadControl(source, input));
++    const auto control = Pad::CanonicalGamepadControl(source, input);
++    const auto found = std::ranges::find(names, control);
+     if (found == names.end())
++    {
++      // Only translate simple controls. Keep the Dolphin names in m_inputs for saving.
++      if (family == "xbox" || family == "playstation")
++      {
++        const auto label = Pad::GamepadPromptLabel(control, family == "playstation");
++        if (!label.empty())
++          return UTF8ToWString(label);
++      }
+       return UTF8ToWString(input);
++    }
+     const auto index = found - names.begin();
+     if (family == "playstation")

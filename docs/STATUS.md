@@ -2721,6 +2721,14 @@ Using automatic prompts, standard Windows Play with saved SDL profiles generated
 
 The combined build including ad6f845 verified 10,390 standard and 10,396 preview package files. Source checks passed 238 tests, the manifest schema and the 290-file publication allowlist. The scratch merge with 956c94f passed 240 tests and its schema check. No timing, presentation or release settings changed.
 
+### Controller labels in the Windows F3 menu
+
+The Windows controls dialog now uses the same names as the prompt generator for simple Xbox and PlayStation shoulder, trigger, stick-click, menu and D-pad bindings. The underlying mapping still stores Dolphin names. Face icons and complex expressions keep their existing display behavior.
+
+The packaged Windows Play test opened F3, checked eight bindings, saved, compared the device and every configured binding on disk and reopened F3. SDL Xbox, SDL DualSense and Windows XInput profiles reached 38, 41 and 31 presents respectively on RTX 3060 Ti Vulkan. A and X displayed LB and RT or L1 and R2. The trigger threshold expression stayed intact. Each session logged native execution, zero ordinary fallback, one final verification mismatch and no Vulkan validation warnings or errors. These are profile tests. They do not establish physical input or reconnection behavior.
+
+The standard and preview builds passed 10,390 and 10,396 file checks. All 152 patches applied. The feature checkout passed 238 Python tests, the manifest schema and the 291-file publication check. The staged merge with 4f50cb4 passed 240 tests and its manifest check.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
