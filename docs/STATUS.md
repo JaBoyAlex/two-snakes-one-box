@@ -1,8 +1,8 @@
 # Compatibility and validation
 
-## Windows v0.1.2 candidate validation
+## Windows v0.1.2 release decision
 
-The candidate uses project and runtime revision f44be49. Its source audit checked 40 pinned checkouts and 173 patched files. All 240 Python tests, eight Windows native tests, the launcher schema and the 292-file source allowlist passed. The ZIP audit verified 10,399 indexed Windows files, all 292 project files in the source companion, 45 runtime notices and both checksums. The optional high-refresh and temporal rendering previews are excluded.
+Windows x64 qualifies for release at original timing on the tested system with Vulkan and Direct3D 11 at 1x. The release uses project and runtime revision f44be49. Its source audit checked 40 pinned checkouts and 173 patched files. All 240 Python tests, eight Windows native tests, the launcher schema and the 292-file source allowlist passed. The ZIP audit verified 10,399 indexed Windows files, all 292 project files in the source companion, 45 runtime notices and both checksums. The optional high-refresh and temporal rendering previews are excluded.
 
 | Archive | SHA-256 |
 | --- | --- |
@@ -28,7 +28,13 @@ All eight samples exited cleanly with native dispatch, zero ordinary interpreter
 
 At the story door the game mounted Disc 2 automatically and produced 2,417 further framebuffers on the way to Tower A at progress 209. Mei Ling wrote a new save beside the original. A new process mounted Disc 2, loaded that save and replayed movement at progress 209. Both memory-card files retained their exact bytes. Both sessions exited normally with native dispatch and zero ordinary interpreter steps.
 
-Post-Raven Codec and ending checks remain open for this archive. The installer component tests used isolated directories on the same Windows account. See [the Mods menu tests](#mods-menu-through-recomplauncher-on-windows) and [automatic controller preview](#automatic-device-preview-in-windows-controls) for separate feature coverage. A full launcher walkthrough on this ZIP, physical controller reconnection and a continuous playthrough remain unverified.
+The post-Raven Codec call opened after 5,942 new framebuffers and returned to the warehouse by 14,414. Movement input changed the view. The original save remained intact.
+
+The final encounter replay passed progress 347, reached the score screen after the ending and credits, and wrote a 24,640-byte cleared save. Saving took place after 1,395.09 guest seconds in 1,409.39 wall seconds. A fresh launch loaded that save and preserved both card files. The replay used native dispatch with zero ordinary interpreter steps and shut down normally.
+
+### Coverage limits
+
+The installer component tests used isolated directories on the same Windows account. See [the Mods menu tests](#mods-menu-through-recomplauncher-on-windows) and [automatic controller preview](#automatic-device-preview-in-windows-controls) for separate feature coverage. A full launcher walkthrough on this ZIP, physical controller reconnection and a continuous playthrough remain unverified.
 
 ## Development build after v0.1.1 — CPU routing
 
