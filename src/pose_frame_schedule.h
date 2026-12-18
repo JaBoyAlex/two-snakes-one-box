@@ -54,6 +54,42 @@ constexpr bool CanExtendThreeFieldGap(std::uint64_t gap_ticks, bool endpoints_re
   return endpoints_ready && gap_ticks == ThreeFieldPoseTicks && first_camera_cut == 0;
 }
 
+// After a failed texture offer, the worker's CPU readback can resemble
+// a later original. Only decline the optional image. CPU-only
+// playback and original deadlines must remain independent of the worker pool.
+constexpr bool HoldUnpairedPose(unsigned lane, bool sharing_poses, bool shared_original,
+                                bool shared_pose)
+{
+  return lane != 0 && sharing_poses && shared_original && !shared_pose;
+}
+
+// One instance per worker at initial cutscene entry. Count changed position
+// matrices, not indexed loads or normal corrections. In the pursuit opening
+// the first five multi-matrix intervals had near-duplicates of the next
+// original. Continue replaying packets during this hold.
+class CutsceneMotionWarmup
+{
+public:
+  constexpr bool CanShow(std::uint32_t original, unsigned shifted_positions)
+  {
+    if (m_count == required)
+      return shifted_positions != 0;
+    if (original < m_previous || original - m_previous > 1)
+      m_count = 0;
+    if (shifted_positions < 2)
+      m_count = 0;
+    else if (original != m_previous || !m_count)
+      ++m_count;
+    m_previous = original;
+    return m_count == required;
+  }
+
+private:
+  static constexpr unsigned required = 6;
+  std::uint32_t m_previous = 0;
+  unsigned m_count = 0;
+};
+
 // A new recording starts without the old stream's render history. Let the
 // worker replay its packets, but keep cold three-field images off screen.
 // Observe each original once before deciding either supplemental lane.

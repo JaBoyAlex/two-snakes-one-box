@@ -1,5 +1,41 @@
 # Compatibility and validation
 
+## Windows v0.1.2 release decision
+
+Windows x64 qualifies for release at original timing on the tested system with Vulkan and Direct3D 11 at 1x. The release uses project and runtime revision f44be49. Its source audit checked 40 pinned checkouts and 173 patched files. All 240 Python tests, eight Windows native tests, the launcher schema and the 292-file source allowlist passed. The ZIP audit verified 10,399 indexed Windows files, all 292 project files in the source companion, 45 runtime notices and both checksums. The optional high-refresh and temporal rendering previews are excluded.
+
+| Archive | SHA-256 |
+| --- | --- |
+| Windows x64 | `c0cc66f62cad9cd8317c3b4d8333cb421cee5941ee3d2cdd38d94e08342ff43b` |
+| Corresponding source | `4cb431237083e9f356224fdb5d8a04390916afdf512dd17bb6a26fc07137dc7b` |
+
+The RecompLauncher installer component passed fresh install and update from the published v0.1.1 ZIP using a local server. The update preserved four player files. On the updated installation, Easy Setup used isolated user directories, paths with spaces and non-ASCII characters, both USA revision 0 discs and only Windows system tools on PATH. Extraction and native compilation took 136.33 seconds. Repeat setup took 2.52 seconds. Play detected damage to the cached Disc 2 executable in 0.25 seconds. Repair took 5.51 seconds and preserved the module, profile and memory-card save. Headless native boot checks saw 121 and 127 new framebuffers on Disc 1 with Direct3D 11 and Vulkan, and 125 on Disc 2 with OpenGL.
+
+### Original-speed checkpoints
+
+On the i5-11400 and RTX 3060 Ti, the installed runner used the original 486 MHz guest clock, normal process priority, separate threads, Cubeb and 1x internal resolution. Each backend ran 24-second samples in the order Ocelot, Tower A, Tower A, Ocelot on a private Windows desktop.
+
+| Backend | Checkpoint | First speed | Second speed | Longest VBlank gap | Aligned DSP audio matched |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Vulkan | Ocelot | 99.29% | 99.16% | 34.904 ms | 27.428 s |
+| Vulkan | Tower A | 100.19% | 100.19% | 25.812 ms | 27.776 s |
+| Direct3D 11 | Ocelot | 99.71% | 98.67% | 31.698 ms | 27.345 s |
+| Direct3D 11 | Tower A | 100.19% | 100.19% | 28.497 ms | 27.627 s |
+
+All eight samples exited cleanly with native dispatch, zero ordinary interpreter steps and no Windows loopback discontinuities or capture gaps over 2 ms. The DSP comparisons include warmup. These results cover selected checkpoints. OpenGL has boot coverage here. Heavy background load and higher internal resolutions can affect timing.
+
+### Story handoff and save integrity
+
+At the story door the game mounted Disc 2 automatically and produced 2,417 further framebuffers on the way to Tower A at progress 209. Mei Ling wrote a new save beside the original. A new process mounted Disc 2, loaded that save and replayed movement at progress 209. Both memory-card files retained their exact bytes. Both sessions exited normally with native dispatch and zero ordinary interpreter steps.
+
+The post-Raven Codec call opened after 5,942 new framebuffers and returned to the warehouse by 14,414. Movement input changed the view. The original save remained intact.
+
+The final encounter replay passed progress 347, reached the score screen after the ending and credits, and wrote a 24,640-byte cleared save. Saving took place after 1,395.09 guest seconds in 1,409.39 wall seconds. A fresh launch loaded that save and preserved both card files. The replay used native dispatch with zero ordinary interpreter steps and shut down normally.
+
+### Coverage limits
+
+The installer component tests used isolated directories on the same Windows account. See [the Mods menu tests](#mods-menu-through-recomplauncher-on-windows) and [automatic controller preview](#automatic-device-preview-in-windows-controls) for separate feature coverage. A full launcher walkthrough on this ZIP, physical controller reconnection and a continuous playthrough remain unverified.
+
 ## Development build after v0.1.1 — CPU routing
 
 Windows build 2bb7cb7 records JIT entries separately from interpreter steps and code verification failures. In an earlier instrumented high-refresh replay, a chunk still failed verification at shutdown. Only 17 JIT entries hit that chunk during the first execution period and none hit it in the second. The second period recorded 62,119,668 JIT entries for unmapped code. The remaining failed chunk alone does not explain the sustained CPU cost.
@@ -36,6 +72,8 @@ Two 165 Hz diagnostic replays each had 41 three-field gaps over 33.4 ms between 
 
 ### Guarded NTSC cutscene replay
 
+**Measurement correction.** The private recorder used for the guarded NTSC, camera-entry, motion and 146.47 calls/s timing trials requested periodic gameplay pauses even when the restart option was absent. It logged forced pauses as game speed pressure. These later gameplay sections exercised recovery and should not be used as uninterrupted gameplay benchmarks. The scheduled pauses began after the cutscene measurements.
+
 The private Windows compositor and both workers tested a narrower exception to the 50 ms limit. The exception requires exactly 24,324,300 guest ticks (50.05 ms), eligible adjacent frames in the same room and confirmed camera continuity. The recorder, cold-history, repeated-field and guest-speed checks still apply. The preview used the cache-loop JIT experiment and a hidden 165.003 Hz output.
 
 The exact-gap run submitted all 4,234 originals in order and 5,284 supplemental images. It matched the broader 60 ms trial at all 53 sampled original texture hashes and all seven comparable 512×448 worker images, byte for byte. Each run presented six extra images in the 41 three-field intervals. In the exact run, the cutscene averaged 119.06 submissions/s at 100.06% game speed and the following gameplay averaged 148.87 at 100.06%. The longest submission gaps were 90.675 ms and 24.155 ms respectively. These measurements describe hidden submissions. They cannot establish physical display cadence or visual correctness outside the sample.
@@ -51,6 +89,57 @@ The private Windows preview now checks for a replacement recording on the first 
 In a hidden 165.003 Hz pursuit replay, the speed guard released at original 1,267. Recording armed at 1,267 and the first supplemental submission followed at 1,269. In the earlier 60 ms cache-loop trial with the same recovery tick, recording armed at 1,268 and the first extra followed at 1,271. The largest original present gap in the next 12 intervals was 18.400 ms versus 18.383 ms. This is a single observed recovery. The controls used different gap limits. The case where speed recovers while three-field intervals continue is covered by the native test and still needs a matching live replay.
 
 All 4,235 originals arrived in order. All 6,071 input polls matched, both workers drained, and 4,200 loopback packets had no discontinuities or gaps over 2 ms. Native execution recorded zero ordinary interpreter steps and one failed chunk at shutdown. All 53 sampled original hashes and seven comparable worker hashes matched the earlier exact-gap trial before this restart. They do not verify post-restart pixels. Cutscene and gameplay ran at 99.86% and 99.94% speed with 121.33 and 109.34 hidden submissions/s. The maximum cutscene gap was still 97.239 ms near entry. No player setting changed.
+
+### First capture in the pursuit cutscene
+
+The roughly 97 ms submission gap at entry spans six NTSC fields (100.1 ms of guest time). A diagnostic recorded the last repeated field at guest tick 139,415,628,924 before the next original at 139,423,737,024. In the earlier 97 ms sample the source took 93.139 ms and the original present call began 0.464 ms after its target. Preserve the repeated picture. The gap alone does not indicate a 97 ms host stall.
+
+The private Windows preview replaced the fixed four-second wait from the room change with two consecutive indexed geometry samples on uninterrupted single fields. An unknown camera history, camera cut, repeated field or clock discontinuity breaks the sequence. First capture still requires warmed workers and the startup speed check. Replacement streams now check the existing cutscene pressure delay before polling. The previous private runner applied that check only to initial capture. The native fixture covers successive pressure holds, missing camera data, the six-field repeat and restoration.
+
+In the first 165.003 Hz trial, recording began 0.951 guest seconds after the first post-load original, compared with 2.419 seconds in the fixed-delay control. The trial submitted 125 additional images before the control started recording. The trial retained 4,231 originals in order and matched 6,071 input polls. The cutscene averaged 131.46 hidden submissions/s at 99.70% game speed. Neither the new entry policy nor the restart rule changes the guest clock or fills the six-field hold.
+
+A second pair used the same compositor with original texture readback enabled around entry and the later three-field sequence. The rebuilt preview used the shared field and restart helpers. The table uses guest timestamps because frame numbers can shift during startup.
+
+| Hidden Windows replay | First capture after load | Extra submissions before the control started | Cutscene speed | Cutscene submissions/s | Following gameplay submissions/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed delay | 2.369 s | 0 | 99.87% | 124.95 | 137.56 |
+| Camera and geometry checks | 0.968 s | 137 | 100.01% | 133.79 | 131.27 |
+
+All 212 original texture hashes matched at identical guest ticks, including 159 around entry. Both runs preserved every original in order (4,233 and 4,236), matched 6,071 input polls and recorded native execution, zero ordinary interpreter steps and one verification mismatch at shutdown. Windows loopback captured 4,200 and 4,199 packets with no discontinuities or gaps over 2 ms. The longest cutscene submission gaps were 96.936 and 90.906 ms. This does not verify supplemental image quality, physical refresh cadence or a gameplay throughput gain. The earlier entry remains private.
+
+### Pursuit cutscene motion at startup
+
+Two private Windows replays sampled the final 2560×1440 swap-chain image at every fourth pixel in each direction before presentation. Over originals 514–610, 10 of 94 and 13 of 104 supplemental images repeated the preceding supplemental image at all sampled RGB pixels. Different transform hashes did not guarantee different output. Raising the minimum number of indexed loads did not help. The workers shifted only one position matrix in each of the first 40 audited packets even though the game loaded many matrices.
+
+The initial cutscene workers now replay without publishing until six consecutive originals each have multiple shifted positions. With a two-sample wait, four early images still differed from the upcoming original by less than 0.005 on average per 8-bit channel. With six, none of 52 samples repeated, but both CPU uploads resembled the original one interval ahead more than either intended endpoint. During shared-texture playback the compositor now retires an unpaired CPU pose when the original is on the GPU. CPU-only operation and original scheduling are unchanged. The cause of the fallback discrepancy is still open.
+
+The combined 165.003 Hz diagnostic held 30 unpaired uploads and submitted all 4,227 originals in order. All 210 original hashes with matching guest ticks agreed with the earlier camera-gated run. The entry sample contained 97 originals and 50 extras. No extra matched either endpoint or its predecessor. In all 13 intervals with two extras, the second was farther from the earlier original and closer to the later one by mean absolute RGB difference. The trial retained 42 extras before the old fixed delay expired.
+
+The cutscene ran at 99.57% guest speed and following gameplay at 100.06%. All 6,071 input polls matched. Windows loopback recorded 4,199 packets without a discontinuity or gap over 2 ms. Both workers drained. The game logged native execution, zero ordinary interpreter steps and one shutdown verification mismatch. Readback perturbs pacing. These samples do not establish motion accuracy outside the measured sequence, physical display cadence or readiness to enable high refresh by default.
+
+### Hidden presentation timing with forced gameplay restarts
+
+The same private Windows route at 165.003 Hz submitted all 4,237 originals in order and 5,257 extras. The compositor held 41 unpaired uploads. Both workers drained, all 6,071 input polls matched and 4,199 audio packets showed no discontinuity or gap over 2 ms. Native execution again had zero ordinary interpreter steps and one verification mismatch at shutdown.
+
+| Section | Game speed | Successful Present calls/s | Median gap | 95th percentile | 99th percentile | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pursuit cutscene | 99.06% | 121.89 | 6.085 ms | 18.225 ms | 54.635 ms | 91.212 ms |
+| Following gameplay | 100.06% | 146.47 | 6.089 ms | 12.306 ms | 18.304 ms | 24.482 ms |
+
+These are intervals between starts of successful Present calls on a hidden desktop. The longest cutscene gap covered the six-field repeat. Gameplay had 307 intervals over 16.7 ms. Its three longest gaps began at originals 1,489, 1,490 and 1,877, coinciding with the first two gameplay capture starts at 1,489 and 1,877. The source also took 26.252, 27.130 and 23.893 ms there. The test requested pauses at originals 1,780, 2,420, 3,060 and 3,700. Of the 307 longer intervals, 287 began while capture was inactive, including the initial room transition. This run does not isolate causation or measure physical scanout.
+
+### High-refresh replay without forced gameplay restarts
+
+The private recorder now requires an explicit stress option for periodic pauses and logs each injected pause separately. Two 165.003 Hz Windows runs used the same workers and compositor as the forced-restart trial, with pixel readback off and the guest speed guard still enabled. Neither injected a restart. Each recorded one uninterrupted gameplay stream from original 1,489 after the stage change at 1,480. The comparison uses the same 2,703 gameplay originals from guest tick 150,085,888,524 up to 172,000,000,000.
+
+| Run | Gameplay speed | Successful Present calls/s | Extra submissions | Median gap | 95th percentile | 99th percentile | Maximum | Over 16.7 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 100.03% | 158.55 | 4,444 | 6.080 ms | 6.340 ms | 12.286 ms | 18.655 ms | 55 |
+| Repeat | 100.02% | 159.57 | 4,490 | 6.076 ms | 6.349 ms | 12.264 ms | 18.613 ms | 45 |
+
+Of the 100 longer gameplay gaps across both runs, 59 occurred with both extras held for guest speed and 14 with the earlier pose withheld under reduced budget. None coincided with a rejected CPU upload. Keep the clock protections. The cutscene averaged 119.76 and 121.31 calls/s at 98.34% and 98.92% speed. Both runs preserved every original in order (4,229 and 4,231), drained both workers and matched 6,071 input polls. Each logged native execution, zero ordinary interpreter steps, one shutdown verification mismatch and 4,199 loopback packets without discontinuities or gaps over 2 ms.
+
+Removing injected pauses changes the benchmark workload. The difference from 146.47 calls/s does not establish a renderer speedup. Present calls on a hidden desktop cannot establish distinct visible frames, hardware scanout or sustained performance in other rooms.
 
 ## Windows v0.1.1 release decision
 
