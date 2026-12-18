@@ -4,14 +4,81 @@ from pathlib import Path
 import struct
 
 
+class MenuPad:
+    """Require a neutral poll on entry, reconnect, focus changes and between presses."""
+    def __init__(self):
+        self.ready = False
+
+    def update(self, sample):
+        if sample is None:
+            self.ready = False
+            return None
+        buttons, vertical = sample
+        if buttons & 0x3003 == 0 and abs(vertical) <= 8000:
+            self.ready = True
+            return None
+        up = bool(buttons & 1) or vertical >= 18000
+        down = bool(buttons & 2) or vertical <= -18000
+        pressed = [key for key, active in (('previous', up), ('next', down),
+                                           ('select', buttons & 0x1000), ('back', buttons & 0x2000))
+                   if active]
+        if not pressed or not self.ready:
+            return None
+        self.ready = False
+        return pressed[0] if len(pressed) == 1 else None
+
+
+def xinput_reader():
+    """Poll one connected pad and limit searches for disconnected devices."""
+    import ctypes
+    import time
+
+    for library in ('xinput1_4', 'xinput9_1_0'):
+        try:
+            read = ctypes.WinDLL(library, winmode=0x800).XInputGetState  # System32
+            break
+        except (OSError, AttributeError):
+            continue
+    else:
+        return None
+    read.argtypes = (ctypes.c_uint32, ctypes.c_void_p)
+    read.restype = ctypes.c_uint32
+    state = ctypes.create_string_buffer(16)
+    slot = None
+    retry = 0
+
+    def poll():
+        nonlocal slot, retry
+        if slot is None:
+            if time.monotonic() < retry:
+                return None
+            retry = time.monotonic() + 1
+            slot = next((i for i in range(4) if read(i, state) == 0), None)
+            if slot is None:
+                return None
+        elif read(slot, state):
+            slot = None
+            return None
+        # XINPUT_STATE packet number, buttons, triggers, left X, left Y.
+        return struct.unpack_from('<4xH4xh', state)
+    return poll
+
+
+def navigation_hint(style, connected):
+    if not connected or style == 'keyboard':
+        return 'Enter   Select       Esc   Back'
+    select, back = {'playstation': ('Cross', 'Circle'), 'nintendo': ('B', 'A')}.get(style, ('A', 'B'))
+    return f'{select} / Enter   Select       {back} / Esc   Back'
+
+
 def dialog_template(title, instructions, choices):
     """Build a DLGTEMPLATE in dialog units for the embedded Windows Python runtime."""
     def text(value):
         return (value + '\0').encode('utf-16-le')
 
     # Caption, system menu, modal frame, centered, DS_SETFONT.
-    height = 38 + 20 * len(choices)
-    data = bytearray(struct.pack('<IIHhhhhHH', 0x80c808c0, 0, len(choices) + 1,
+    height = 56 + 20 * len(choices)
+    data = bytearray(struct.pack('<IIHhhhhHH', 0x80c808c0, 0, len(choices) + 2,
                                  0, 0, 238, height, 0, 0))
     data += text(title) + struct.pack('<H', 9) + text('Segoe UI')
 
@@ -25,10 +92,11 @@ def dialog_template(title, instructions, choices):
     for index, (_, label) in enumerate(choices):
         # Keep IDOK and IDCANCEL separate from button IDs.
         control(0x10000 | int(index == 0), 29 + index * 20, 17, 100 + index, 0x80, label)
+    control(1, height - 22, 16, 99, 0x82, navigation_hint('auto', False))
     return bytes(data)
 
 
-def choose(title, instructions, choices):
+def choose(title, instructions, choices, style='auto'):
     import ctypes
     from ctypes import wintypes
 
@@ -43,9 +111,42 @@ def choose(title, instructions, choices):
     kernel.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
     kernel.GetModuleHandleW.restype = wintypes.HMODULE
 
+    user.GetForegroundWindow.restype = wintypes.HWND
+    user.GetFocus.restype = wintypes.HWND
+    user.GetDlgCtrlID.argtypes = (wintypes.HWND,)
+    user.SetTimer.argtypes = (wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p)
+    user.SetDlgItemTextW.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.LPCWSTR)
+    user.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+    poll = xinput_reader()
+    pad = MenuPad()
+    connected = False
+
     @callback
     def handle(window, message, wparam, lparam):
+        nonlocal connected
         if message == 0x110:  # WM_INITDIALOG
+            if poll:
+                user.SetTimer(window, 1, 33, None)
+            return 1
+        if message == 0x1c and not wparam:  # WM_ACTIVATEAPP
+            pad.update(None)
+        if message == 0x113 and wparam == 1 and poll:  # WM_TIMER
+            if user.GetForegroundWindow() != window:
+                pad.update(None)
+                return 1
+            sample = poll()
+            if connected != (sample is not None):
+                connected = sample is not None
+                user.SetDlgItemTextW(window, 99, navigation_hint(style, connected))
+            action = pad.update(sample)
+            if action in ('next', 'previous'):
+                user.SendMessageW(window, 0x28, action == 'previous', 0)  # WM_NEXTDLGCTL
+            elif action == 'select':
+                button = user.GetDlgCtrlID(user.GetFocus())
+                if 100 <= button < 100 + len(choices):
+                    user.EndDialog(window, button)
+            elif action == 'back':
+                user.EndDialog(window, 0)
             return 1
         if message == 0x10:  # WM_CLOSE
             user.EndDialog(window, 0)
@@ -115,7 +216,7 @@ def pick_folder():
         ole.CoUninitialize()
 
 
-def show(user, pick_zip, install):
+def show(user, pick_zip, install, style='auto'):
     kinds = [('texture', '&Texture pack'), ('prompts', '&Controller prompts'),
              ('input', '&Dynamic Input Textures'), ('graphics', '&Graphics mod')]
     choices = [('play', '&Play'), *((key, label + ' ZIP\u2026') for key, label in kinds),
@@ -125,18 +226,18 @@ def show(user, pick_zip, install):
     while True:
         action = choose('Two Snakes, One Box — Mods',
                         'Import a ZIP or extracted folder. Enable packs in Game Settings under Mods.',
-                        choices)
+                        choices, style)
         if action in ('play', None):
             return action == 'play'
         folder = action == 'folder'
         if folder:
             action = choose('Import from folder', 'Which type of Dolphin pack is in the folder?',
-                            [*kinds, (None, 'Back')])
+                            [*kinds, (None, 'Back')], style)
             if not action:
                 continue
         family = None
         if action == 'prompts':
-            family = choose('Controller prompts', 'Show this artwork when using these prompts.', families)
+            family = choose('Controller prompts', 'Show this artwork when using these prompts.', families, style)
             if not family:
                 continue
             action = 'texture'

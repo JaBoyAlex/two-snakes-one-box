@@ -2670,6 +2670,12 @@ The 756 by 324 Windows Play replay on the RTX 3060 Ti verified 156 PNG hashes ac
 
 At the same Disc 2 cut, the preceding images differed in 44,592 FSR, 46,767 DLSS and 9,748 DLAA pixels. At XFB 92811, --match-cut confirmed identical RGB for all 244,944 pixels within each pair. The logs showed dispatch 1 versus 0 with zero jitter and history reset in each case. As at 32:9, this is evidence for the first new view after one temporal frame. Subsequent jittered outputs differed.
 
+### Controller navigation in the Windows Mods menu
+
+Packaged Play with the optional menu enabled opened the Mods, Controller prompts and Import from folder dialogs in the standard and temporal preview stages. Both displayed Enter and Esc, accepted keyboard cancellation in the controller chooser and main dialog, returned from the folder chooser and left config.ini unchanged. Each package verified 10,390 or 10,396 files respectively. The source suite passed 247 tests, the launcher schema passed and publication checked 292 files.
+
+A separate private desktop test drove the staged standard Win32 dialogs with simulated pad samples and a simulated foreground check. All 20 focus observations matched for each of Automatic, PlayStation and Nintendo. The checks covered D-pad and stick movement, wraparound, held Select and Back across dialogs, disconnect, held Select on reconnect and release before Play. The Windows XInput reader loaded but found no active pad. Physical controller navigation and reconnect are unverified. The folder and ZIP system pickers still use Windows input.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
