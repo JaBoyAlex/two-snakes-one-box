@@ -2667,6 +2667,24 @@ The optional --cut-tick argument in compare_backbuffers.py holds the last pre-cu
 
 At 32:9 with VSync enabled on the RTX 3060 Ti, packaged Windows Play with automated steering captured 48 consecutive presented PNGs each for FSR, DLSS and DLAA. The three runs reached 119, 115 and 117 presents respectively. All 144 hashes verified. The runs matched XFB IDs, guest ticks, dimensions and 10-bit source precision. The second frame was the camera cut at guest tick 166004741582, XFB 92811. History reset at the first two frames and the other 46 frames retained history. Every capture included mirrored HUD draws. Each run logged native execution, zero ordinary fallback, one final verification mismatch and no Vulkan validation warnings or errors.
 
+### Camera reset comparison controls
+
+Rechecked the archived 32:9 pursuit runs with VSync off separately from the new VSync-on captures. All 80 PNG hashes verified. The five recordings matched for 16 consecutive presentations on the RTX 3060 Ti. The cut comparison produced 180 counts across the full output, middle band and actor crop. An independent pixel calculation agreed on all 72 sampled counts.
+
+In the 200 by 150 actor crop at (510, 80), the cut changed 1,416 reference pixels by at least 24 levels in one channel. Of these, 188 FXAA, 137 FSR, 110 DLSS and 129 DLAA pixels were closer to the preceding 2x reference than the new 2x reference. FXAA uses no temporal history, so this measure alone cannot diagnose a failed reset.
+
+The new --match-cut check requires different preceding images and exact RGB agreement on the first new view. Seven backbuffer tests passed with Pillow and NumPy, including rejection of one changed blue level in one pixel. The full source suite passed 245 tests, the launcher schema passed and publication checked 292 files.
+
+The packaged Vulkan preview then repeated this test at 1152 by 324 with VSync on. All 240 PNG hashes verified across five 48-frame recordings. Native 2x and FXAA reached 108 and 100 presents respectively. The actor crop counts at the cut reproduced the VSync-off values exactly. The full frame differed between test sets, which also used different countdown rendering.
+
+Three additional private replays armed temporal processing at the cut instead of one frame earlier. FSR, DLSS and DLAA reached 49, 50 and 42 presents. All 12 PNG hashes verified. The preceding view differed in 72,002, 75,924 and 22,774 pixels respectively. At XFB 92811 all 373,248 RGB pixels including the HUD matched the corresponding earlier-start recording in each mode. Each pair logged a camera cut, zero jitter and history reset at dispatch 0 versus 1. The next frames differed as jitter resumed at phase 1 versus 2. This checks one cut with one preceding temporal frame at PNG precision. Longer histories and other cuts remain open. All five additional runs logged native execution, zero ordinary fallback, one verification mismatch each and no Vulkan validation warnings or errors.
+
+### 21:9 pursuit reset with VSync on
+
+The 756 by 324 Windows Play replay on the RTX 3060 Ti verified 156 PNG hashes across three 48-frame runs and three four-frame runs. FSR, DLSS and DLAA presented 103, 113 and 108 frames with the earlier start and 40, 52 and 48 with the delayed start. A separate interrupted DLSS trial yielded to the stability worker and was excluded. Each completed session had native execution, zero ordinary fallback, one code verification mismatch and no Vulkan validation warnings or errors.
+
+At the same Disc 2 cut, the preceding images differed in 44,592 FSR, 46,767 DLSS and 9,748 DLAA pixels. At XFB 92811, --match-cut confirmed identical RGB for all 244,944 pixels within each pair. The logs showed dispatch 1 versus 0 with zero jitter and history reset in each case. As at 32:9, this is evidence for the first new view after one temporal frame. Subsequent jittered outputs differed.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.

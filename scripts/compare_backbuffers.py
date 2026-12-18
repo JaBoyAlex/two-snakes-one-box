@@ -95,14 +95,37 @@ def compare(rows, folders, region):
     return [(changes[i], steady, prior[i], moving) for i in range(1, len(folders))]
 
 
+def before_cut(rows, tick):
+    index = next((i for i, row in enumerate(rows) if row[1] == tick), None)
+    if not index:
+        raise ValueError("Cut tick must be captured with its preceding frame")
+    return index - 1
+
+
+def check_cut_match(runs, folders, tick):
+    """Compare two consecutive outputs across runs that may differ in length."""
+    from PIL import ImageChops
+
+    pairs = []
+    for rows in runs:
+        start = before_cut(rows, tick)
+        pairs.append(rows[start:start + 2])
+    if any(pair != pairs[0] for pair in pairs[1:]):
+        raise ValueError("Mismatched XFB IDs, guest ticks, sizes or bit depths around cut")
+    for current, (reference, *trials) in frames(pairs[0], folders):
+        for i, trial in enumerate(trials, 1):
+            bounds = ImageChops.difference(reference, trial).getbbox()
+            if current != tick and not bounds:
+                raise ValueError(f"Trial {i} has identical pre-cut RGB")
+            if current == tick and bounds:
+                raise ValueError(f"Trial {i} changed at tick {tick}, bounds {bounds}")
+
+
 def compare_cut(rows, folders, region, tick):
     """Freeze the last pre-cut reference rather than following the previous frame."""
     import numpy as np
 
-    index = next((i for i, row in enumerate(rows) if row[1] == tick), None)
-    if not index:
-        raise ValueError("Cut tick must be captured with its preceding frame")
-    samples = frames(rows[index - 1:], folders, region)
+    samples = frames(rows[before_cut(rows, tick):], folders, region)
     _, previous = next(samples)
     old = np.asarray(previous[0], dtype=np.int16)
     for current_tick, images in samples:
@@ -129,16 +152,24 @@ def main(argv=None):
     area.add_argument("--hud-only", nargs=4, type=int, metavar=("X", "Y", "W", "H"),
                       help="Require a change inside this rectangle and identical RGB everywhere else")
     area.add_argument("--region", nargs=4, type=int, metavar=("X", "Y", "W", "H"))
+    area.add_argument("--match-cut", type=int, metavar="TICK",
+                      help="Require different preceding frames and identical full RGB at this tick")
     parser.add_argument("--cut-tick", type=int,
                         help="compare each frame from this guest tick against the last pre-cut reference")
     parser.add_argument("--skip", type=int, default=0, help="Ignore leading frames before comparison")
     args = parser.parse_args(argv)
     if args.cut_tick is not None and args.hud_only:
         parser.error("--cut-tick cannot be combined with --hud-only")
+    if args.match_cut is not None and (args.cut_tick is not None or args.skip):
+        parser.error("--match-cut cannot be combined with --cut-tick or --skip")
     if len(args.run) < 2:
         parser.error("Provide a reference and at least one trial")
     try:
         runs = [sequence(path.read_text(encoding="utf-8", errors="replace")) for path, _ in args.run]
+        if args.match_cut is not None:
+            check_cut_match(runs, [folder for _, folder in args.run], args.match_cut)
+            print(f"Tick {args.match_cut} RGB matched across {len(runs)} runs after differing pre-cut frames")
+            return
         if any(rows != runs[0] for rows in runs[1:]):
             raise ValueError("Mismatched XFB IDs, guest ticks, sizes or bit depths")
         if not 0 <= args.skip <= len(runs[0]) - 2:
