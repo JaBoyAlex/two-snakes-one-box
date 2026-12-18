@@ -1,5 +1,35 @@
 # Compatibility and validation
 
+## Windows v0.1.2 candidate validation
+
+The candidate uses project and runtime revision f44be49. Its source audit checked 40 pinned checkouts and 173 patched files. All 240 Python tests, eight Windows native tests, the launcher schema and the 292-file source allowlist passed. The ZIP audit verified 10,399 indexed Windows files, all 292 project files in the source companion, 45 runtime notices and both checksums. The optional high-refresh and temporal rendering previews are excluded.
+
+| Archive | SHA-256 |
+| --- | --- |
+| Windows x64 | `c0cc66f62cad9cd8317c3b4d8333cb421cee5941ee3d2cdd38d94e08342ff43b` |
+| Corresponding source | `4cb431237083e9f356224fdb5d8a04390916afdf512dd17bb6a26fc07137dc7b` |
+
+The RecompLauncher installer component passed fresh install and update from the published v0.1.1 ZIP using a local server. The update preserved four player files. On the updated installation, Easy Setup used isolated user directories, paths with spaces and non-ASCII characters, both USA revision 0 discs and only Windows system tools on PATH. Extraction and native compilation took 136.33 seconds. Repeat setup took 2.52 seconds. Play detected damage to the cached Disc 2 executable in 0.25 seconds. Repair took 5.51 seconds and preserved the module, profile and memory-card save. Headless native boot checks saw 121 and 127 new framebuffers on Disc 1 with Direct3D 11 and Vulkan, and 125 on Disc 2 with OpenGL.
+
+### Original-speed checkpoints
+
+On the i5-11400 and RTX 3060 Ti, the installed runner used the original 486 MHz guest clock, normal process priority, separate threads, Cubeb and 1x internal resolution. Each backend ran 24-second samples in the order Ocelot, Tower A, Tower A, Ocelot on a private Windows desktop.
+
+| Backend | Checkpoint | First speed | Second speed | Longest VBlank gap | Aligned DSP audio matched |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Vulkan | Ocelot | 99.29% | 99.16% | 34.904 ms | 27.428 s |
+| Vulkan | Tower A | 100.19% | 100.19% | 25.812 ms | 27.776 s |
+| Direct3D 11 | Ocelot | 99.71% | 98.67% | 31.698 ms | 27.345 s |
+| Direct3D 11 | Tower A | 100.19% | 100.19% | 28.497 ms | 27.627 s |
+
+All eight samples exited cleanly with native dispatch, zero ordinary interpreter steps and no Windows loopback discontinuities or capture gaps over 2 ms. The DSP comparisons include warmup. These results cover selected checkpoints. OpenGL has boot coverage here. Heavy background load and higher internal resolutions can affect timing.
+
+### Story handoff and save integrity
+
+At the story door the game mounted Disc 2 automatically and produced 2,417 further framebuffers on the way to Tower A at progress 209. Mei Ling wrote a new save beside the original. A new process mounted Disc 2, loaded that save and replayed movement at progress 209. Both memory-card files retained their exact bytes. Both sessions exited normally with native dispatch and zero ordinary interpreter steps.
+
+Post-Raven Codec and ending checks remain open for this archive. The installer component tests used isolated directories on the same Windows account. See [the Mods menu tests](#mods-menu-through-recomplauncher-on-windows) and [automatic controller preview](#automatic-device-preview-in-windows-controls) for separate feature coverage. A full launcher walkthrough on this ZIP, physical controller reconnection and a continuous playthrough remain unverified.
+
 ## Development build after v0.1.1 — CPU routing
 
 Windows build 2bb7cb7 records JIT entries separately from interpreter steps and code verification failures. In an earlier instrumented high-refresh replay, a chunk still failed verification at shutdown. Only 17 JIT entries hit that chunk during the first execution period and none hit it in the second. The second period recorded 62,119,668 JIT entries for unmapped code. The remaining failed chunk alone does not explain the sustained CPU cost.
