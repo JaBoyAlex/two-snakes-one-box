@@ -1016,6 +1016,34 @@ class DolphinTexturePackTests(unittest.TestCase):
 
 
 class ModsMenuTests(unittest.TestCase):
+    def test_pad_requires_release_after_entry_reconnect_and_each_command(self):
+        pad = mods_menu.MenuPad()
+        for sample, command in [((1, 0), 'previous'), ((2, 0), 'next'),
+                                ((0, 18000), 'previous'), ((0, -18000), 'next'),
+                                ((0x1000, 0), 'select'), ((0x2000, 0), 'back')]:
+            self.assertIsNone(pad.update(None))
+            self.assertIsNone(pad.update(sample))
+            self.assertIsNone(pad.update((0, 4000)))
+            self.assertEqual(pad.update(sample), command)
+            self.assertIsNone(pad.update(sample))
+            self.assertIsNone(pad.update((0, 12000)))
+            self.assertIsNone(pad.update(sample))
+        pad.update((0, 0))
+        self.assertIsNone(pad.update((0x3000, 0)))
+        self.assertIsNone(pad.update((0x1000, 0)))
+
+    def test_pad_instructions_follow_style_and_connection(self):
+        hint = mods_menu.navigation_hint
+        self.assertEqual(hint('keyboard', True), hint('playstation', False))
+        self.assertEqual(hint('auto', True), hint('xbox', True))
+        for style, select, back in [('auto', 'A', 'B'), ('nintendo', 'B', 'A'),
+                                    ('playstation', 'Cross', 'Circle')]:
+            self.assertIn(select + ' / Enter', hint(style, True))
+            self.assertIn(back + ' / Esc', hint(style, True))
+        for style in ('auto', 'keyboard', 'playstation'):
+            self.assertIn('Enter', hint(style, False))
+            self.assertIn('Esc', hint(style, False))
+
     def test_folder_import_and_cancel(self):
         with TemporaryDirectory() as tmp:
             user = Path(tmp) / 'user'

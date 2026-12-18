@@ -626,9 +626,11 @@ class PrepareTests(unittest.TestCase):
                 twin_snakes.play(args, data, data, io.StringIO())
                 self.assertEqual(show.called, visible)
                 self.assertEqual(run.called, not visible)
-            show.assert_called_once_with(config.parent, twin_snakes.pick_mod_zip, twin_snakes.install_mod)
+            show.assert_called_once_with(config.parent, twin_snakes.pick_mod_zip, twin_snakes.install_mod, 'auto')
+            config.write_text('mods_menu=true\nprompt_style=PlayStation\n', encoding='utf-8')
             show.return_value = True
             twin_snakes.play(args, data, data, io.StringIO())
+            self.assertEqual(show.call_args.args[-1], 'playstation')
             run.assert_called_once()
 
     def test_play_applies_the_vulkan_readback_wait_choice(self):

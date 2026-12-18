@@ -772,7 +772,8 @@ def play(args, runtime, data, log):
     if (sys.platform == 'win32' and not args.automation_dir and not args.headless
             and player_settings.get('mods_menu', '').lower() in {'true', '1', 'on'}):
         import mods_menu
-        if not mods_menu.show(user, pick_mod_zip, install_mod):
+        if not mods_menu.show(user, pick_mod_zip, install_mod,
+                              player_settings.get('prompt_style', 'auto').lower()):
             return
     explicit_preview = getattr(args, 'temporal_preview', None)
     preview = explicit_preview
