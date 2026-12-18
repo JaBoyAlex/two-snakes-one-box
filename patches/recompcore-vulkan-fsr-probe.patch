@@ -1568,7 +1568,7 @@ new file mode 100644
 +void SetJitterFrame(unsigned index, bool capture_active)
 +{
 +  state.jitter_index = index;
-+  state.jitter_capture_active = capture_active;
++  state.jitter_capture_active = capture_active && !state.first_or_reset;
 +}
 +
 +std::array<float, 2> PixelJitter()
