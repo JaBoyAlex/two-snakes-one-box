@@ -72,6 +72,68 @@ private:
 
 inline constexpr std::uint64_t ThreeFieldPoseTicks = 3 * 8'108'100ull;
 
+// Retire optional recording during a sustained three-field cutscene slowdown.
+// Ignore the worst interval so a single stall cannot stop a healthy stream.
+// The normal guest speed guard still owns presentation and recovery.
+class CutsceneCapturePressure
+{
+public:
+  constexpr bool Observe(bool recording, std::uint64_t source_us, std::uint64_t tick)
+  {
+    const bool valid = !FrameClockDiscontinuity(source_us, tick, m_source_us, m_tick);
+    if (m_waiting)
+    {
+      // A single shorter interval can be bracketed by two long ones.
+      const bool shorter = valid && tick > m_tick && tick - m_tick < ThreeFieldPoseTicks;
+      if (recording || (shorter && m_short))
+        m_waiting = false;
+      m_short = shorter;
+    }
+    const bool continuous = recording && m_active && valid && tick - m_tick == ThreeFieldPoseTicks;
+    const auto elapsed = continuous ? source_us - m_source_us : 0;
+    m_active = recording;
+    m_source_us = source_us;
+    m_tick = tick;
+    if (!continuous)
+    {
+      ClearWindow();
+      return false;
+    }
+    m_total += elapsed;
+    m_worst = std::max(m_worst, elapsed);
+    if (++m_samples < 4)
+      return false;
+    constexpr auto guest_us = 3 * ThreeFieldPoseTicks / 486;
+    const bool slow = guest_us * 100 < (m_total - m_worst) * GuestSpeedGuard::slow_percent;
+    ClearWindow();
+    if (slow)
+    {
+      m_waiting = true;
+      m_short = false;
+    }
+    return slow;
+  }
+
+  constexpr bool WaitingForRecovery() const { return m_waiting; }
+
+private:
+  bool m_waiting = false;
+  bool m_short = false;
+
+  constexpr void ClearWindow()
+  {
+    m_total = m_worst = 0;
+    m_samples = 0;
+  }
+
+  bool m_active = false;
+  std::uint64_t m_source_us = 0;
+  std::uint64_t m_tick = 0;
+  std::uint64_t m_total = 0;
+  std::uint64_t m_worst = 0;
+  unsigned m_samples = 0;
+};
+
 // A three-field NTSC gap is 50.05 ms. Only relax the ordinary 50 ms
 // cutoff for that exact cadence, after both endpoints pass the room and
 // actor checks. An absent camera sample cannot establish continuity.
