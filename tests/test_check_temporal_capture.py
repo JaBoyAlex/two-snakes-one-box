@@ -251,6 +251,55 @@ class TemporalCaptureTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "consecutive shared composites, found 2"):
                         compare_live(logs, min_shared_run=3)
 
+    def test_shared_cut_window_requires_adjacent_sources_and_stable_history(self):
+        template, = compare([self.ref, self.trial])
+        frames = [replace(template, source=i, tick=10*i, cut=i in (1, 5), reset=int(i in (0, 1, 5)))
+                  for i in range(8)]
+        trial = [replace(frame, source=i+50) for i, frame in enumerate(frames)]
+
+        def check(first, second, minimum=2):
+            with redirect_stdout(StringIO()), patch("check_temporal_capture.read_capture",
+                                                    side_effect=[first, second]):
+                compare_live([self.ref, self.trial], min_shared_cuts=minimum, cut_window=(1, 2))
+
+        check(frames, trial)
+        for index in (0, 2, 3, 4, 6, 7):
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "found 1"):
+                check(frames, trial[:index] + trial[index+1:])
+        gap = [replace(f, source=f.source + (i >= 1)) for i, f in enumerate(trial)]
+        check(frames, gap, minimum=1)
+        with self.assertRaisesRegex(ValueError, "found 1"):
+            check(frames, gap)
+        for changes in ({"reset": 1}, {"stage": "next"}):
+            changed = frames.copy()
+            changed[2] = replace(changed[2], **changes)
+            with self.assertRaisesRegex(ValueError, "found 1"):
+                check(changed, changed)
+
+    def test_cut_window_cli_requires_live_trials_and_positive_counts(self):
+        for args in (["ref", "trial", "--cut-window", "1", "1"],
+                     ["--live", "ref", "--cut-window", "1", "1"],
+                     ["--live", "ref", "trial", "--cut-window", "0", "1"]):
+            with patch.object(sys, "argv", ["check", *args]), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_cut_window_cli_rejects_isolated_cut_without_explicit_minimum(self):
+        template, = compare([self.ref, self.trial])
+        frames = [replace(template, tick=i, source=i, cut=i == 1, reset=int(i < 2)) for i in range(4)]
+        for length in (2, 3):
+            argv = ["check", "--live", "ref", "trial", "--cut-window", "1", str(length)]
+            with patch.object(sys, "argv", argv), patch("check_temporal_capture.read_capture", return_value=frames):
+                with redirect_stdout(StringIO()) as report, redirect_stderr(StringIO()) as errors:
+                    if length == 2:
+                        main()
+                        self.assertIn("Shared camera cut windows: 1 (frames before=1, after=2)", report.getvalue())
+                    else:
+                        with self.assertRaises(SystemExit):
+                            main()
+                        self.assertIn("found 0", errors.getvalue())
+
     def test_provider_intervals_use_guest_ticks_and_restart_at_cuts(self):
         frame, = compare([self.ref, self.trial])
         frames = [frame, replace(frame, tick=frame.tick + 9722000, reset=0),

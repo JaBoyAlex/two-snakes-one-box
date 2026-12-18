@@ -255,6 +255,8 @@ To check cinematic fallback, run `python scripts/check_temporal_capture.py --liv
 
 Add `--min-shared-run 12` to a live comparison to require at least 12 consecutive matching composites across every log. An extra composite in any run breaks the sequence. The report gives the first longest interval and the total matched ticks separately. This measures the order of successful composites. It does not count intervening native frames or measure scanout timing.
 
+Use `--cut-window 1 32` to require one shared composite immediately before a camera cut and 32 afterward. Each log must cover consecutive source frames in the same stage, with no further history reset during recovery. A native fallback or a missing composite breaks the sequence. Combine with `--min-shared-cuts 2` to require two qualifying cuts. Add `--check-jitter --match-intervals` to check the jitter sequence and compare provider timing. These checks cover presentation and history continuity. Inspect matched images separately for residual trails.
+
 For a live preview, use `python scripts/check_temporal_capture.py --live FIRST.log SECOND.log --min-shared-cuts 2` with Windows Play logs containing transition, provider, HUD and Reflex host records. This example requires two composed camera cuts at identical guest ticks. Omit the minimum to compare all shared composite ticks even when the cuts fall on different ticks. Each trace must cover one continuous playback segment, starting at dispatch zero. The report checks stage, XFB identity, scene dimensions, HUD draw counts and history resets. It excludes native fallback frames. Pixel comparisons require the exported surfaces above.
 
 #### Checking motion on the moving character
