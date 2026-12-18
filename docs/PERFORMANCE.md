@@ -1,5 +1,18 @@
 # Performance and runtime evaluation
 
+## Measuring CPU waits alongside video decoding
+
+Use `python scripts/benchmark_fifo_overlap.py 145480487724 146331838224 RUN_A RUN_B` on private Windows preview recordings with thread cycle sampling enabled. Each folder needs three ASCII CSV files from the same run.
+
+- `source-frames.csv` begins with `count,N,capacity,M`. Each following row contains guest ticks and the original source timestamp in microseconds.
+- `fifo-phases.csv.cpu` contains the start and end timestamps of a CPU wait in nanoseconds and cumulative CPU thread cycles immediately before and after waiting.
+- `fifo-phases.csv.cycles` contains the start and end timestamps of each video decoder sample in nanoseconds, the video thread cycle delta and the gather count. The private probe splits long passes every 1,024 gathers and retains slices longer than 50 microseconds.
+
+The timestamps must use a common monotonic host clock. Both thread files have no header. Compare results in argument order. The tool requires matching guest timestamps throughout the window. It clips durations to those boundaries, counts overlap once and only sums cycle counters from complete samples. CPU cycle coverage starts at the first complete wait and ends at the last. Check `cpu_sample_ns` against `wall_ns` before comparing totals.
+
+Time outside both categories includes game work, other waits, short unrecorded decode slices and scheduling delays. Thread cycles vary with CPU frequency. These measurements alone cannot determine GPU utilization or how many frames reached the monitor.
+
+
 The first Windows run reached the title screen on an Intel Core i5-11400 and RTX 3060 Ti. The user reported about 17–18 FPS and drops to 5 FPS with audible stutter. The window title can display rendered FPS and game speed separately. `100% speed` means the GameCube clock is advancing normally.
 
 The hybrid build uses a native C module for `main.dol` and falls back for other guest code. The loader plus game module account for about 97,000 and 1,135,000 PowerPC instructions, respectively, before reachability analysis. The engine module, `mgso.rel`, needs a runtime relocation mapping so compiled code executes at the addresses the game actually loaded. Translation alone establishes neither coverage nor correct runtime behavior.

@@ -1,0 +1,56 @@
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from benchmark_fifo_overlap import compare, summarize
+
+
+class FifoOverlapTests(unittest.TestCase):
+    def setUp(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.folder = Path(root.name)
+        (self.folder / 'source-frames.csv').write_text('count,3,capacity,10\n1,1\n2,2\n4,4\n')
+        (self.folder / 'fifo-phases.csv.cpu').write_text(
+            '0,1500,0,10\n2000,2500,25,30\n3000,3500,50,60\n3800,4500,65,75\n')
+        (self.folder / 'fifo-phases.csv.cycles').write_text(
+            '0,1200,10,1\n1500,2100,11,2\n2100,3400,12,2\n3800,4500,13,3\n')
+
+    def test_clips_time_without_prorating_cycles(self):
+        result, = compare([self.folder], 1, 4)
+        self.assertEqual(result, dict(wall_ns=3000, cpu_wait_ns=1700, sampled_decode_ns=2300,
+                                      overlap_ns=1300, outside_both_ns=300, complete_waits=2,
+                                      cpu_sample_ns=1500, cycles_between_waits=20, cycles_in_waits=15,
+                                      sampled_video_cycles=23))
+
+    def test_touching_and_equal_ends(self):
+        spans = [(1, 3, 0, 1), (4, 6, 3, 4)]
+        result = summarize(spans, [(3, 4, 2, 0), (4, 6, 1, 1)], 0, 7)
+        self.assertEqual(result['overlap_ns'], 2)
+        self.assertEqual(result['outside_both_ns'], 2)
+
+    def test_rejects_different_middle_tick(self):
+        other = self.folder / 'different'
+        other.mkdir()
+        (other / 'source-frames.csv').write_text('count,3,capacity,10\n1,1\n3,2\n4,4\n')
+        with self.assertRaisesRegex(ValueError, 'timestamps differ'):
+            compare([self.folder, other], 1, 4)
+
+    def test_rejects_unreliable_samples(self):
+        for text in ('0,1800,0,10\n1500,4500,15,30\n',
+                     '0,1200,0,10\n1500,4500,9,30\n',
+                     '0,1200,0,10\n1500,3500,15,30\n',
+                     '0,4500,0,30\n'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                (self.folder / 'fifo-phases.csv.cpu').write_text(text)
+                compare([self.folder], 1, 4)
+
+    def test_rejects_truncated_source_and_nonadvancing_clock(self):
+        for text in ('count,4,capacity,10\n1,1\n2,2\n4,4\n',
+                     'count,3,capacity,10\n1,1\n2,1\n4,4\n',
+                     'count,3,capacity,3\n1,1\n2,2\n4,4\n'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                (self.folder / 'source-frames.csv').write_text(text)
+                compare([self.folder], 1, 4)

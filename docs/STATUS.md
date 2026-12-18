@@ -128,6 +128,21 @@ The same private Windows route at 165.003 Hz submitted all 4,237 originals in or
 
 These are intervals between starts of successful Present calls on a hidden desktop. The longest cutscene gap covered the six-field repeat. Gameplay had 307 intervals over 16.7 ms. Its three longest gaps began at originals 1,489, 1,490 and 1,877, coinciding with the first two gameplay capture starts at 1,489 and 1,877. The source also took 26.252, 27.130 and 23.893 ms there. The test requested pauses at originals 1,780, 2,420, 3,060 and 3,700. Of the 307 longer intervals, 287 began while capture was inactive, including the initial room transition. This run does not isolate causation or measure physical scanout.
 
+### CPU wait overlap after cutscene recording stopped
+
+Four private 165.003 Hz Windows runs compared the current preview with a build omitting per-entry JIT route statistics. Both kept the same dispatch rules and idle synchronization. The [thread comparison](PERFORMANCE.md#measuring-cpu-waits-alongside-video-decoding) verified all 36 original timestamps between guest ticks 145,480,487,724 and 146,331,838,224. Durations below are in milliseconds. The final column covers the later gameplay sample on a hidden desktop.
+
+| JIT statistics | Wall | CPU waiting | Wait during sampled decode | Outside both | CPU cycles between waits (billions) | Gameplay calls/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| On | 1771.01 | 580.52 | 576.17 | 1154.88 | 3.043 | 162.20 |
+| Off | 1784.86 | 500.70 | 498.61 | 1253.44 | 3.276 | 109.13 |
+| Off | 2074.17 | 556.16 | 554.30 | 1484.42 | 3.835 | 130.95 |
+| On | 2086.91 | 557.53 | 545.72 | 1491.13 | 3.818 | 112.30 |
+
+The shorter run in each pair came first. Removing the statistics had no repeatable benefit. The second reference took 315.90 ms longer than the first even as total wait time fell by 22.99 ms. Time outside both categories grew by 336.25 ms. CPU counters bracketed over 99% of each interval. Profile the CPU thread between flushes before changing idle synchronization. Decoder samples omit slices of 50 microseconds or less.
+
+All four runs preserved original order and matched 6,071 input polls, with zero ordinary interpreter steps, one shutdown verification mismatch each and no loopback discontinuities or gaps over 2 ms. Gameplay speed ranged from 94.90% to 100.07%. Recording restarts varied and one run started the pursuit at a different original index. No player defaults changed.
+
 ### High-refresh recording pressure during the pursuit cutscene
 
 Two midpoint runs each had 45 cutscene gaps above 33.4 ms. One spanned six original fields at entry. The other 44 clustered around a slow sequence of mostly three-field intervals. No supplemental images arrived in the first ten intervals of that sequence. Optional recording continued until the guest speed guard intervened.
