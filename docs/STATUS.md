@@ -2557,6 +2557,12 @@ The live checker passed --check-jitter --match-intervals --min-shared-run 91 --c
 
 The new optional window check requires consecutive source IDs within each replay and excludes fallback gaps, stage changes and additional resets during recovery. Five earlier 32:9 runs ended with one unselected dispatch and were excluded. Another DLAA attempt rejected the automation pause command. The accepted replays held neutral input for 24 fields after steering. When a dispatch remained pending at pause, the harness briefly resumed once for DLSS and twice for DLAA. The checker validated the entire logs without dropping trailing records. These measurements cover timing and presentation continuity. They do not establish visual quality across the cut or physical display latency.
 
+### Comparing old and new views at the pursuit cut
+
+The optional --cut-tick argument in compare_backbuffers.py holds the last pre-cut reference fixed throughout the sampled sequence. The input must include that frame and the requested cut in consecutive successful presentations. The comparison excludes ties and reference pixels changing by less than 24 levels in every RGB channel. A higher count of trial pixels closer to the old view can reflect spatial filtering as well as old scene history.
+
+At 32:9 with VSync enabled on the RTX 3060 Ti, packaged Windows Play with automated steering captured 48 consecutive presented PNGs each for FSR, DLSS and DLAA. The three runs reached 119, 115 and 117 presents respectively. All 144 hashes verified. The runs matched XFB IDs, guest ticks, dimensions and 10-bit source precision. The second frame was the camera cut at guest tick 166004741582, XFB 92811. History reset at the first two frames and the other 46 frames retained history. Every capture included mirrored HUD draws. Each run logged native execution, zero ordinary fallback, one final verification mismatch and no Vulkan validation warnings or errors.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.

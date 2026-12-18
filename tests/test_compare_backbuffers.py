@@ -107,3 +107,37 @@ class BackbufferTests(unittest.TestCase):
                 main(args + ["--region", "1", "0", "1", "1"])
             self.assertIn("steady changes 1/1 (100.0000%), previous closer 1/1", output.getvalue())
             self.assertIn("previous closer n/a", output.getvalue())
+
+    def test_cut_uses_fixed_reference_and_excludes_ties_and_small_changes(self):
+        try:
+            from PIL import Image
+            import numpy
+        except ImportError:
+            self.skipTest("Optional image analysis dependencies unavailable")
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            log = root / "session.log"
+            log.write_text(frame(1) + frame(2) + frame(3))
+            args = []
+            for name, pixels in (("reference", [(255, 0), (0, 23), (1, 24)]),
+                                 ("trial", [(0, 0), (255, 0), (128, 0)])):
+                path = root / name
+                path.mkdir()
+                args.extend(["--run", str(log), str(path)])
+                for tick, values in enumerate(pixels, 1):
+                    image = Image.new("RGB", (2, 1))
+                    image.putdata([(v, 0, 0) for v in values])
+                    image.save(path / f"{tick}.png")
+            with redirect_stdout(StringIO()) as report:
+                main(args + ["--cut-tick", "2"])
+            self.assertIn("Tick 2 trial 1 pre-cut closer 1/1", report.getvalue())
+            self.assertIn("Tick 3 trial 1 pre-cut closer 1/2", report.getvalue())
+            with redirect_stdout(StringIO()) as report:
+                main(args + ["--cut-tick", "2", "--region", "1", "0", "1", "1"])
+            self.assertIn("Tick 2 trial 1 pre-cut closer n/a", report.getvalue())
+            for extra in (["--skip", "1"], ["--hud-only", "0", "0", "1", "1"]):
+                with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                    main(args + ["--cut-tick", "2", *extra])
+            for tick in ("1", "4"):
+                with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                    main(args + ["--cut-tick", tick])
