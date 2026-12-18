@@ -530,6 +530,27 @@ static_assert(PreservesLowerCadencesWithOrdinaryRepeatedFields());
 static_assert(HoldsBurstsOfMissedOriginalsWithoutChangingOriginalSlots());
 static_assert(LearnsALowerCadenceAfterConsecutiveRepeatedFields());
 
+constexpr bool RejectsUnpreparedMidpoints()
+{
+  using twin_snakes::PoseFramePlan;
+  twin_snakes::PreparedPosePhase phase;
+  constexpr PoseFramePlan half{2, PoseFramePlan::Midpoint};
+  constexpr PoseFramePlan normal{3, 0};
+  constexpr PoseFramePlan held{4, PoseFramePlan::ExtraLanes};
+  phase.Prepare(8, true);
+  if (phase.Consume(8, false, half) != true || phase.Consume(9, false, half))
+    return false;
+  phase.Prepare(10, true);
+  if (phase.Consume(10, true, half) || phase.Consume(11, false, normal) != false)
+    return false;
+  phase.Prepare(12, true);
+  if (phase.Consume(12, false, normal) || phase.Consume(13, false, held))
+    return false;
+  phase.Prepare(14, true);
+  return !phase.Consume(15, false, half) && !phase.Consume(16, false, std::nullopt);
+}
+static_assert(RejectsUnpreparedMidpoints());
+
 constexpr bool PublishesOnlyTheLastCopyForOneFramebuffer()
 {
   using twin_snakes::PoseCopyBoundary;

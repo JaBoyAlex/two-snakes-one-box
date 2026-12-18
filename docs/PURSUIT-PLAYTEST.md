@@ -785,6 +785,17 @@ The first and second runs each replayed all 6,071 controller polls at the origin
 
 #### Switching pose fractions at the display copy
 
+In the private two-worker Windows preview, a two-slot interval needs the second worker at one half instead of its normal two thirds. The first worker sits out that interval. The adapter uses `PreparedPosePhase` in `src/pose_frame_schedule.h` as follows.
+
+1. Count completed display copies with the video frame callback while recording. Reset the count at capture start and exchange it for zero at each packet handoff. Publish it with the original sequence in the stream's packet history before releasing the packet. Counting individual BP writes missed most boundaries.
+2. Worker two verifies the packet tag and original sequence. An unknown count disables early handoff. At the last counted copy, offer the completed image before waiting for the next plan.
+3. Check for producer exit while waiting up to 20 ms for the successor plan. Call `Prepare` with the successor sequence and midpoint flag. Apply that fraction to any transforms after the last copy. On timeout use the regular fraction.
+4. Before decoding the next packet, call `Consume` with its original sequence, stream-start flag and current plan. An empty result withholds only the extra image. Continue decoding commands to preserve graphics state. A value of `false` selects the regular fraction and `true` selects the midpoint.
+
+Compare successful calls against original slot differences and prepared fractions. Verify retained matrices and visible pixels separately across camera cuts, stream restarts and multi-copy packets.
+
+##### Earlier trials
+
 The command packets can contain setup for the next draw after the display copy that ends the current draw. Using the current fraction across the entire packet left some of that setup in the wrong phase. In a paired offscreen Direct3D 11 replay, the trial worker applied the known next fraction immediately after the display copy. The 25 captured pairs included five isolated midpoints, two consecutive midpoints, and six returns to the normal fraction. All 18 normal images matched their controls byte for byte, including all six returns. The retained position and normal matrix checksums also matched in those 18 frames. Each of the seven intended midpoint images changed. All 4,785 originals kept their source guest ticks, all 6,071 controller polls replayed, and the game shut down with zero interpreter fallback.
 
 The controlled replay supplied the next fraction in advance. In the earlier 165.003 Hz run, the next original's source timestamp had arrived by the second worker's image publication on only 12 of 1,562 samples. The median gap from worker publication to the next source timestamp was 9.19 ms. At 144 Hz, the corresponding counts were 17 of 387 with a 9.75 ms median gap. These counts are upper bounds on how often the next plan could already be available. Plan publication follows source capture. The worker needs to hand off the completed image before waiting for the next plan.

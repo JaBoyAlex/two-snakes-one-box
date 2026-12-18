@@ -43,6 +43,33 @@ struct PoseFramePlan
   }
 };
 
+// A packet can set up transforms for its successor after the last display
+// copy. Never switch fraction halfway through those transforms. If lookahead
+// timed out, the tail used the regular fraction and only that phase is safe.
+class PreparedPosePhase
+{
+public:
+  constexpr void Prepare(std::uint64_t original, bool midpoint)
+  {
+    m_midpoint_original = midpoint ? std::optional{original} : std::nullopt;
+  }
+
+  // An empty result withholds just the supplemental image. The worker must
+  // still decode the packet and prepare the following interval.
+  constexpr std::optional<bool> Consume(std::uint64_t original, bool first_packet,
+                                        std::optional<PoseFramePlan> plan)
+  {
+    const bool prepared = !first_packet && m_midpoint_original == original;
+    m_midpoint_original = std::optional<std::uint64_t>{};
+    if (!plan || plan->Excludes(2) || prepared != plan->UsesMidpoint())
+      return std::nullopt;
+    return prepared;
+  }
+
+private:
+  std::optional<std::uint64_t> m_midpoint_original;
+};
+
 inline constexpr std::uint64_t ThreeFieldPoseTicks = 3 * 8'108'100ull;
 
 // A three-field NTSC gap is 50.05 ms. Only relax the ordinary 50 ms

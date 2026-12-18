@@ -128,6 +128,21 @@ The same private Windows route at 165.003 Hz submitted all 4,237 originals in or
 
 These are intervals between starts of successful Present calls on a hidden desktop. The longest cutscene gap covered the six-field repeat. Gameplay had 307 intervals over 16.7 ms. Its three longest gaps began at originals 1,489, 1,490 and 1,877, coinciding with the first two gameplay capture starts at 1,489 and 1,877. The source also took 26.252, 27.130 and 23.893 ms there. The test requested pauses at originals 1,780, 2,420, 3,060 and 3,700. Of the 307 longer intervals, 287 began while capture was inactive, including the initial room transition. This run does not isolate causation or measure physical scanout.
 
+### High-refresh midpoint timing across the pursuit transition
+
+Private Windows preview only, separate from v0.1.2. Counting raw BP commands prepared just 86 of 619 submitted gameplay midpoints. Counting completed display copies instead prepared 644 of 644 in gameplay but missed one of 181 in the cutscene. The [second worker](PURSUIT-PLAYTEST.md#switching-pose-fractions-at-the-display-copy) now withholds the extra image if the fraction prepared after the previous packet's final copy disagrees with the current plan. It keeps decoding the packet.
+
+Two hidden 165.003 Hz replays used original game timing, speed protection and no forced restarts. Each gameplay sample covers the same 2,703 original frames after the transition as the comparison below. Gaps are measured at successful Present calls.
+
+| Run | Gameplay speed | Gameplay calls/s | Median gap | 99th percentile | Maximum | Over 16.7 ms | Cutscene calls/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 100.04% | 163.65 | 6.071 ms | 6.560 ms | 18.464 ms | 14 | 128.79 |
+| Repeat | 100.06% | 162.67 | 6.077 ms | 11.983 ms | 18.279 ms | 13 | 127.06 |
+
+All 874 and 892 submitted midpoints across the full runs matched the prepared fraction and two-slot spacing. Each run had 13 lookahead timeouts. The second worker reported 20 and 22 missing or invalid optional framebuffers. Both runs preserved every original in order (4,237 and 4,233), matched 6,071 controller polls, drained both workers and captured 4,200 audio packets without discontinuities or gaps over 2 ms. Each reported zero ordinary interpreter steps and one shutdown verification mismatch.
+
+Cutscene speed was 99.99% and 99.64%, with 45 gaps over 33.4 ms in each sample and a worst gap of 96.833 ms. Investigate those gaps and verify on-screen motion through cuts and restarts. These traces establish the selected fractions, not pixel accuracy, monitor scanout or a causal speedup.
+
 ### High-refresh replay without forced gameplay restarts
 
 The private recorder now requires an explicit stress option for periodic pauses and logs each injected pause separately. Two 165.003 Hz Windows runs used the same workers and compositor as the forced-restart trial, with pixel readback off and the guest speed guard still enabled. Neither injected a restart. Each recorded one uninterrupted gameplay stream from original 1,489 after the stage change at 1,480. The comparison uses the same 2,703 gameplay originals from guest tick 150,085,888,524 up to 172,000,000,000.
