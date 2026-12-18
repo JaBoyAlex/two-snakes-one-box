@@ -530,6 +530,74 @@ static_assert(PreservesLowerCadencesWithOrdinaryRepeatedFields());
 static_assert(HoldsBurstsOfMissedOriginalsWithoutChangingOriginalSlots());
 static_assert(LearnsALowerCadenceAfterConsecutiveRepeatedFields());
 
+constexpr bool LimitsOnlySustainedCutscenePressure()
+{
+  using twin_snakes::ThreeFieldPoseTicks;
+  twin_snakes::CutsceneCapturePressure guard;
+  std::uint64_t host = 0;
+  std::uint64_t tick = 0;
+  const auto record = [&](unsigned elapsed, unsigned fields = 3, bool active = true) {
+    host += elapsed;
+    tick += fields * (ThreeFieldPoseTicks / 3);
+    return guard.Observe(active, host, tick);
+  };
+  if (record(1) || record(50'050) || record(180'000) || record(50'050) || record(50'050))
+    return false;
+
+  const auto slow_start = [&] { return record(60'000) || record(60'000) || record(60'000); };
+  if (slow_start() || record(60'000, 3, false) || record(60'000) || slow_start())
+    return false;
+  if (record(60'000, 4) || slow_start())
+    return false;
+  tick = 0;
+  if (record(60'000) || slow_start() || !record(60'000) || !guard.WaitingForRecovery())
+    return false;
+
+  // A pair of short intervals separated by a long one cannot reopen the recorder.
+  const auto waiting = [&](unsigned fields) {
+    return !record(fields * 16'683, fields, false) && guard.WaitingForRecovery();
+  };
+  return waiting(4) && waiting(2) && waiting(4) && waiting(2) && waiting(3) && waiting(1) &&
+         !record(16'683, 1, false) && !guard.WaitingForRecovery();
+}
+static_assert(LimitsOnlySustainedCutscenePressure());
+
+constexpr bool CutsceneThresholdMatchesSpeedGuard(std::uint64_t interval_us)
+{
+  twin_snakes::CutsceneCapturePressure guard;
+  for (unsigned i = 0; i <= 4; ++i)
+  {
+    const bool retire = guard.Observe(true, i * interval_us, i * twin_snakes::ThreeFieldPoseTicks);
+    const bool slow = 50'050 * 100 < interval_us * twin_snakes::GuestSpeedGuard::slow_percent;
+    if (retire != (i == 4 && slow))
+      return false;
+  }
+  return true;
+}
+static_assert(CutsceneThresholdMatchesSpeedGuard(53'817));
+static_assert(CutsceneThresholdMatchesSpeedGuard(53'818));
+
+constexpr bool RejectsUnpreparedMidpoints()
+{
+  using twin_snakes::PoseFramePlan;
+  twin_snakes::PreparedPosePhase phase;
+  constexpr PoseFramePlan half{2, PoseFramePlan::Midpoint};
+  constexpr PoseFramePlan normal{3, 0};
+  constexpr PoseFramePlan held{4, PoseFramePlan::ExtraLanes};
+  phase.Prepare(8, true);
+  if (phase.Consume(8, false, half) != true || phase.Consume(9, false, half))
+    return false;
+  phase.Prepare(10, true);
+  if (phase.Consume(10, true, half) || phase.Consume(11, false, normal) != false)
+    return false;
+  phase.Prepare(12, true);
+  if (phase.Consume(12, false, normal) || phase.Consume(13, false, held))
+    return false;
+  phase.Prepare(14, true);
+  return !phase.Consume(15, false, half) && !phase.Consume(16, false, std::nullopt);
+}
+static_assert(RejectsUnpreparedMidpoints());
+
 constexpr bool PublishesOnlyTheLastCopyForOneFramebuffer()
 {
   using twin_snakes::PoseCopyBoundary;
