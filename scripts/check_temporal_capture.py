@@ -25,6 +25,7 @@ class Frame:
     cut: bool
     dispatch_tick: int | None = None
     elapsed_ms: float | None = None
+    source: int | None = None
 
 
 def projection_error(previous, current, width, offset, x, y):
@@ -299,7 +300,10 @@ def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, 
                        r"[^\r\n]*?jitter=\(([^)]+)\)", text)
     hud = indexed(r"\[GPU HUD\] frame=(\d+) mirrored indexed draws=(\d+) size=(\d+x\d+)", text)
     if not selected or selected.keys() != dispatch.keys() or sorted(selected) != list(range(len(selected))):
-        raise ValueError(f"{folder}: expected consecutive composed frames for every dispatch starting at zero")
+        missing = sorted(dispatch.keys() - selected.keys())
+        extra = sorted(selected.keys() - dispatch.keys())
+        raise ValueError(f"{folder}: expected consecutive composed frames for every dispatch starting at zero, "
+                         f"unselected dispatches={missing[:5]}, selections without dispatches={extra[:5]}")
     sources = {int(index): (source, stage) for source, (stage, index) in guard.items()}
     if len(sources) != len(guard) or sources.keys() != selected.keys():
         raise ValueError(f"{folder}: expected one admitted source per composite")
@@ -345,7 +349,8 @@ def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, 
                                   max_mean_shift, mean_grid)
             inputs = {suffix: sha256(surface(folder, index, suffix, width * height)).digest()
                       for suffix in ("before.rgba", "before.depth", "before.motion16", "source-native-xfb.rgba")}
-        frames.append(Frame(stage, tick, xfb, (width, height), int(reset), jitter, int(draws), inputs, source in cuts))
+        frames.append(Frame(stage, tick, xfb, (width, height), int(reset), jitter, int(draws), inputs, source in cuts,
+                            source=source))
     frames = check_guest_intervals(path, text, frames)
     if check_jitter:
         check_jitter_sequence(path, text, frames, selected)
@@ -357,8 +362,33 @@ def read_capture(folder, *, live=False, native_stage=None, max_mean_shift=None, 
     return frames
 
 
+def shared_cut_windows(common, runs, before, after):
+    """Count cuts with uninterrupted source frames on both sides in every replay."""
+    # Source IDs are local to each trace. A native fallback or an unmatched
+    # composite can break continuity even when the remaining guest ticks match.
+    left = 0
+    pending = None
+    count = 0
+    for index, tick in enumerate(common):
+        frame = runs[0][tick]
+        if index:
+            previous = common[index - 1]
+            if (frame.stage != runs[0][previous].stage or
+                    any(run[previous].source is None or run[tick].source != run[previous].source + 1
+                        for run in runs)):
+                left = index
+                pending = None
+        if frame.reset:
+            pending = index if frame.cut and index - left >= before else None
+            left = index
+        elif pending is not None and index - pending == after:
+            count += 1
+            pending = None
+    return count
+
+
 def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False, min_shared_run=0,
-                 match_intervals=False):
+                 match_intervals=False, cut_window=None):
     """Check presentation metadata only. Live previews do not export input surfaces."""
     runs = []
     for path in paths:
@@ -401,6 +431,14 @@ def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False
             raise ValueError("No shared nonreset provider intervals")
         print(f"{matched} shared nonreset provider intervals and dispatch ticks matched")
     shared_cuts = sum(runs[0][t].cut for t in common)
+    if cut_window:
+        before, after = cut_window
+        windows = shared_cut_windows(common, runs, before, after)
+        required = max(1, min_shared_cuts)
+        if windows < required:
+            raise ValueError(f"Shared camera cut windows (frames before={before}, after={after}): "
+                             f"expected at least {required}, found {windows}")
+        print(f"Shared camera cut windows: {windows} (frames before={before}, after={after})")
     if shared_cuts < min_shared_cuts:
         raise ValueError(f"Expected at least {min_shared_cuts} shared composed camera cuts, found {shared_cuts}")
     print(f"{len(common)} shared presented ticks matched by stage, XFB, scene size, HUD draws, cuts and resets "
@@ -441,6 +479,8 @@ def main():
                         help="require equal provider dispatch ticks and intervals at shared live frames")
     parser.add_argument("--min-shared-run", type=int,
                         help="require this many matching consecutive composites in every live run")
+    parser.add_argument("--cut-window", nargs=2, type=int, metavar=("BEFORE", "AFTER"),
+                        help="require uninterrupted shared frames on each side of a live camera cut")
     parser.add_argument("--min-shared-cuts", type=int, help="require this many shared composed cuts with --live")
     parser.add_argument("--native-stage", help="require a presented stage without temporal admission in each live log")
     parser.add_argument("--mean-grid", type=int, help="apply --max-mean-shift to each cell in an N by N grid")
@@ -463,12 +503,14 @@ def main():
         parser.error("--match-intervals requires --live and a trial")
     if args.min_shared_run is not None and (not args.live or not args.trial or args.min_shared_run < 1):
         parser.error("--min-shared-run requires --live, a trial and a positive count")
+    if args.cut_window and (not args.live or not args.trial or min(args.cut_window) < 1):
+        parser.error("--cut-window requires --live, a trial and two positive frame counts")
     if args.min_shared_cuts is not None and (not args.live or not args.trial or args.min_shared_cuts < 1):
         parser.error("--min-shared-cuts requires --live, a trial and a positive count")
     try:
         if args.live:
             compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage, args.check_jitter,
-                         args.min_shared_run or 0, args.match_intervals)
+                         args.min_shared_run or 0, args.match_intervals, args.cut_window)
             return
         frames = compare([args.reference, *args.trial], args.max_mean_shift, args.check_jitter, args.mean_grid or 1)
         if args.motion:

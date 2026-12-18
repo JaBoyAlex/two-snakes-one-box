@@ -95,6 +95,28 @@ def compare(rows, folders, region):
     return [(changes[i], steady, prior[i], moving) for i in range(1, len(folders))]
 
 
+def compare_cut(rows, folders, region, tick):
+    """Freeze the last pre-cut reference rather than following the previous frame."""
+    import numpy as np
+
+    index = next((i for i, row in enumerate(rows) if row[1] == tick), None)
+    if not index:
+        raise ValueError("Cut tick must be captured with its preceding frame")
+    samples = frames(rows[index - 1:], folders, region)
+    _, previous = next(samples)
+    old = np.asarray(previous[0], dtype=np.int16)
+    for current_tick, images in samples:
+        reference = np.asarray(images[0], dtype=np.int16)
+        mask = abs(reference - old).max(axis=2) >= 24
+        eligible = np.count_nonzero(mask)
+        counts = []
+        for image in images[1:]:
+            trial = np.asarray(image, dtype=np.int16)
+            closer = abs(trial - old).sum(axis=2) < abs(trial - reference).sum(axis=2)
+            counts.append(np.count_nonzero(mask & closer))
+        yield current_tick, eligible, counts
+
+
 def rate(count, total):
     return f"{count}/{total} ({100 * count / total:.4f}%)" if total else "n/a"
 
@@ -107,8 +129,12 @@ def main(argv=None):
     area.add_argument("--hud-only", nargs=4, type=int, metavar=("X", "Y", "W", "H"),
                       help="Require a change inside this rectangle and identical RGB everywhere else")
     area.add_argument("--region", nargs=4, type=int, metavar=("X", "Y", "W", "H"))
+    parser.add_argument("--cut-tick", type=int,
+                        help="compare each frame from this guest tick against the last pre-cut reference")
     parser.add_argument("--skip", type=int, default=0, help="Ignore leading frames before comparison")
     args = parser.parse_args(argv)
+    if args.cut_tick is not None and args.hud_only:
+        parser.error("--cut-tick cannot be combined with --hud-only")
     if len(args.run) < 2:
         parser.error("Provide a reference and at least one trial")
     try:
@@ -122,6 +148,11 @@ def main(argv=None):
         if args.hud_only:
             for index, count in enumerate(check_hud(rows, folders, args.hud_only), 1):
                 print(f"Trial {index} HUD changed in {count}/{len(rows)} frames, no changes outside")
+            return
+        if args.cut_tick is not None:
+            for tick, total, counts in compare_cut(rows, folders, args.region, args.cut_tick):
+                for index, count in enumerate(counts, 1):
+                    print(f"Tick {tick} trial {index} pre-cut closer {rate(count, total)}")
             return
         results = compare(rows, folders, args.region)
     except ImportError:
