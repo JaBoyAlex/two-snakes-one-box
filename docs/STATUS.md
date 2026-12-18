@@ -2735,6 +2735,10 @@ The rebuilt private preview ran the Wolf replay through packaged Windows Play on
 
 All 32 PNG hashes verified. At 32:9, the preceding views differed by 340,140 FSR, 300,455 DLSS and 269,277 DLAA pixels. At 21:9 the FSR pair differed by 219,521. Within each pair every RGB pixel matched at the cut (XFB 16076), the native frame (16175) and the first reconstructed frame afterward (16219). All cut frames included 21 mirrored HUD draws. The 32:9 FSR replay preserved the previous build's three PNG hashes through native fallback, centered resets 51 and 52 and resumed the same jitter at 53. These checks cover a single automated camera transition and recovery on one GPU. They do not establish motion quality across the game.
 
+### Windows source archive size
+
+The Windows archive of integration commit 3828e76 expanded docs/PERFORMANCE.md to 1,050,008 bytes with CRLF line endings. Keeping the tracked LF endings for this file preserves the Git blob and yields 1,044,256 bytes on checkout. The 294-file publication check passed with the existing 1 MiB limit. Only 4,320 bytes remain for new measurements in this file. Archive older sections before adding a large report.
+
 ### Guest time in the temporal preview
 
 FSR now receives elapsed guest milliseconds from the same calculation as DLSS and DLAA. Each history reset starts at 1000/60 ms. Sampling the guest clock at the display copy instead of dispatch shifted the expected second FSR interval by 0.00135 ms in the first diagnostic. The rebuilt preview logs the exact pre-HUD dispatch tick. The checker verifies the interval against that tick and verifies the tick falls within the corresponding source frame.
