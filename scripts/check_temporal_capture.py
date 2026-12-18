@@ -388,11 +388,15 @@ def shared_cut_windows(common, runs, before, after):
 
 
 def compare_live(paths, min_shared_cuts=0, native_stage=None, check_jitter=False, min_shared_run=0,
-                 match_intervals=False, cut_window=None):
+                 match_intervals=False, cut_window=None, centered_resets=False):
     """Check presentation metadata only. Live previews do not export input surfaces."""
     runs = []
     for path in paths:
         frames = read_capture(path, live=True, native_stage=native_stage, check_jitter=check_jitter)
+        if centered_resets:
+            for index, frame in enumerate(frames):
+                if frame.reset and frame.jitter != (0, 0):
+                    raise ValueError(f"{path}: reset frame {index} at tick {frame.tick} used jitter {frame.jitter}")
         if match_intervals and not any(f.elapsed_ms is not None and not f.reset for f in frames):
             raise ValueError(f"{path}: missing nonreset provider intervals")
         runs.append({frame.tick: frame for frame in frames})
@@ -475,6 +479,8 @@ def main():
     parser.add_argument("--motion-region", nargs=5, type=int, action="append", default=[],
                         metavar=("FRAME", "X", "Y", "WIDTH", "HEIGHT"),
                         help="require better projected alignment in a moving input region (repeatable with --motion)")
+    parser.add_argument("--centered-resets", action="store_true",
+                        help="require zero jitter on every live reset, including after native fallback")
     parser.add_argument("--match-intervals", action="store_true",
                         help="require equal provider dispatch ticks and intervals at shared live frames")
     parser.add_argument("--min-shared-run", type=int,
@@ -493,12 +499,15 @@ def main():
         parser.error("--mean-grid requires a positive count and --max-mean-shift")
     if args.motion_region and not args.motion:
         parser.error("--motion-region requires --motion")
-    if not args.trial and not args.motion and not args.check_jitter and (args.live or args.max_mean_shift is None):
-        parser.error("provide a trial capture or check one run with --motion, --check-jitter or --max-mean-shift")
+    if not (args.trial or args.motion or args.check_jitter or args.centered_resets) and (
+            args.live or args.max_mean_shift is None):
+        parser.error("provide a trial capture or check one run with --motion, --check-jitter, --centered-resets or --max-mean-shift")
     if args.live and args.max_mean_shift is not None:
         parser.error("--max-mean-shift requires exported surfaces")
     if args.native_stage is not None and (not args.live or not args.native_stage.strip()):
         parser.error("--native-stage requires --live and a stage name")
+    if args.centered_resets and not args.live:
+        parser.error("--centered-resets requires --live")
     if args.match_intervals and (not args.live or not args.trial):
         parser.error("--match-intervals requires --live and a trial")
     if args.min_shared_run is not None and (not args.live or not args.trial or args.min_shared_run < 1):
@@ -510,7 +519,7 @@ def main():
     try:
         if args.live:
             compare_live([args.reference, *args.trial], args.min_shared_cuts or 0, args.native_stage, args.check_jitter,
-                         args.min_shared_run or 0, args.match_intervals, args.cut_window)
+                         args.min_shared_run or 0, args.match_intervals, args.cut_window, args.centered_resets)
             return
         frames = compare([args.reference, *args.trial], args.max_mean_shift, args.check_jitter, args.mean_grid or 1)
         if args.motion:

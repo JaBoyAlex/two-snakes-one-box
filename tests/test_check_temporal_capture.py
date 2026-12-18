@@ -201,6 +201,30 @@ class TemporalCaptureTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "movie visit 2"):
                 compare_live(logs, native_stage="movie")
 
+    def test_centered_resets_after_native_gap(self):
+        log = self.ref / "runtime.log"
+        with log.open("a") as trace:
+            trace.write("""
+[transition audit] source=9 tick=120 stage=room event=0 camera=1 size=1x1
+[DLSS probe] dispatch=1 reset=1 output=2x2 near=1 jitter=(0,0)
+[GPU HUD] frame=1 mirrored indexed draws=2 size=2x2
+[temporal guard] source=9 stage=room capture=1 admitted=1
+[GPU XFB] presenter selected frame=1 id=45 source=composed size=2x2
+""")
+        args = ["check", "--live", "--centered-resets", str(log)]
+        with redirect_stdout(StringIO()), patch.object(sys, "argv", args):
+            main()
+            log.write_text(log.read_text().replace("near=1 jitter=(0,0)\n[GPU HUD] frame=1",
+                                                   "near=1 jitter=(-0.25,0.166667)\n[GPU HUD] frame=1"))
+            with redirect_stderr(StringIO()) as message, self.assertRaises(SystemExit) as error:
+                main()
+            self.assertEqual(error.exception.code, 1)
+            self.assertIn("reset frame 1 at tick 120", message.getvalue())
+        with redirect_stderr(StringIO()), patch.object(sys, "argv", ["check", "--centered-resets", str(log)]):
+            with self.assertRaises(SystemExit) as error:
+                main()
+            self.assertEqual(error.exception.code, 2)
+
     def test_jitter_queries_follow_output_scale_phase_and_centered_resets(self):
         logs = [folder / "runtime.log" for folder in (self.ref, self.trial)]
         for path, scale, count in zip(logs, (2, 1), (32, 8)):
