@@ -37,6 +37,44 @@ class BackbufferTests(unittest.TestCase):
                 main(["--run", a.as_posix(), folder, "--run", b.as_posix(), folder, "--skip", "1"])
             self.assertIn("Mismatched XFB", error.getvalue())
 
+    def test_match_cut_checks_both_presentations_and_exact_pixels(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Optional PNG analysis dependency unavailable")
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            args = ["--match-cut", "3"]
+            for name, ticks in (("warm", (1, 2, 3, 4)), ("cold", (2, 3))):
+                path = root / name
+                path.mkdir()
+                log = path / "session.log"
+                log.write_text("".join(frame(t) for t in ticks))
+                args.extend(["--run", str(log), str(path)])
+                for tick in (2, 3):
+                    Image.new("RGB", (2, 1)).save(path / f"{tick}.png")
+
+            def reject(reason):
+                error = StringIO()
+                with redirect_stderr(error), self.assertRaises(SystemExit):
+                    main(args)
+                self.assertIn(reason, error.getvalue())
+
+            reject("identical pre-cut")
+            changed = Image.new("RGB", (2, 1))
+            changed.putpixel((1, 0), (0, 0, 1))
+            changed.save(root / "cold/2.png")
+            output = StringIO()
+            with redirect_stdout(output):
+                main(args)
+            self.assertIn("Tick 3 RGB matched", output.getvalue())
+            changed.save(root / "cold/3.png")
+            reject("changed at tick 3")
+            log.write_text(frame(1) + frame(3))
+            reject("Mismatched XFB")
+            log.write_text(frame(3) + frame(4))
+            reject("preceding frame")
+
     def test_missing_samples(self):
         self.assertEqual(rate(0, 0), "n/a")
 
