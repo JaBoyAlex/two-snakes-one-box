@@ -1,8 +1,41 @@
 #include "../src/pose_frame_schedule.h"
 #include "../src/pose_copy_boundary.h"
+#include "../src/pose_fade.h"
 
 #include <cstdint>
 #include <optional>
+
+constexpr auto FadeSample(unsigned lane, bool midpoint, unsigned sequence = 12)
+{
+  twin_snakes::PoseFade fade;
+  fade.Observe(10, 226, lane, false);
+  fade.Observe(11, 240, lane, false);
+  return fade.Observe(sequence, 255, lane, midpoint);
+}
+
+static_assert(FadeSample(1, false) == 245);
+static_assert(FadeSample(2, false) == 250);
+static_assert(FadeSample(2, true) == 248);
+static_assert(!FadeSample(0, false));
+static_assert(!FadeSample(1, true));
+static_assert(!FadeSample(3, false));
+static_assert(!FadeSample(2, false, 10));
+static_assert(!FadeSample(2, false, 11));
+static_assert(!FadeSample(2, false, 13));
+
+constexpr bool FadeContinuity()
+{
+  twin_snakes::PoseFade fade;
+  return !fade.Observe(0, 0, 1, false) && !fade.Observe(1, 14, 1, false) &&
+         fade.Observe(2, 28, 1, false) == 19 && fade.Observe(3, 42, 1, false) == 33 &&
+         !fade.Observe(4, std::nullopt, 1, false) && !fade.Observe(5, 56, 1, false) &&
+         !fade.Observe(6, 70, 1, false) && !fade.Observe(7, 87, 1, false) &&
+         !fade.Observe(8, 103, 1, false) && !fade.Observe(9, 117, 1, false) &&
+         !fade.Observe(10, 117, 1, false) && !fade.Observe(11, 100, 1, false) &&
+         !fade.Observe(12, 255, 1, false);
+}
+
+static_assert(FadeContinuity());
 
 using twin_snakes::HoldUnpairedPose;
 static_assert(!HoldUnpairedPose(0, true, true, false));
