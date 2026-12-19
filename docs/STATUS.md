@@ -128,6 +128,24 @@ The same private Windows route at 165.003 Hz submitted all 4,237 originals in or
 
 These are intervals between starts of successful Present calls on a hidden desktop. The longest cutscene gap covered the six-field repeat. Gameplay had 307 intervals over 16.7 ms. Its three longest gaps began at originals 1,489, 1,490 and 1,877, coinciding with the first two gameplay capture starts at 1,489 and 1,877. The source also took 26.252, 27.130 and 23.893 ms there. The test requested pauses at originals 1,780, 2,420, 3,060 and 3,700. Of the 307 longer intervals, 287 began while capture was inactive, including the initial room transition. This run does not isolate causation or measure physical scanout.
 
+### CPU routing trials in the high-refresh preview
+
+A private Windows build sampled native block dispatches and JIT runs every 64 to 319 calls, dropping samples that changed processor identifiers and capping individual timestamp deltas at 100,000 for ranking. Of 38,466 cutscene samples, entries at 80025090 and 80025220 together accounted for 9.9% of the summed sampled time. Entries at 80025C04 and 80025C50 accounted for 14.9%. The largest gameplay entry was 800357A0 at 5.5% across 179,120 samples. These percentages describe sampled dispatches, excluding the rest of the CPU loop.
+
+Separate private runs used the same cache routing and original clock. The table compares guest ticks 151,383,184,524 to 169,545,328,524 with matching original timestamps. Cycle columns are billions of thread cycles. Video samples exclude short slices. Present calls cover the broader post-transition gameplay window at 165.003 Hz on a hidden desktop.
+
+| Additional JIT ranges, end exclusive | CPU between waits | Sampled video | CPU wait seconds | Gameplay calls/s |
+| --- | ---: | ---: | ---: | ---: |
+| First reference | 48.90 | 39.08 | 17.58 | 162.20 |
+| 80025090–8002515C and 80025220–800252A4 | 46.75 | 41.34 | 18.65 | 160.98 |
+| 80025C04–80025FD8 | 45.90 | 43.48 | 19.42 | 157.89 |
+| 800357A0–80035B60 | 48.55 | 38.75 | 17.73 | 145.21 |
+| Last reference | 50.57 | 39.48 | 17.93 | 132.17 |
+
+The two short ranges reduced JIT entries from 61.17 to 56.52 million in the second execution period. The 80025C04 loop reduced CPU cycles between waits most, but video cycles and waits rose. Restart counts varied. All five runs preserved original order, matched 6,071 controller polls and reported zero ordinary interpreter steps, one shutdown verification mismatch and no audio capture discontinuities or gaps over 2 ms. Frame order does not establish pixel equivalence.
+
+At original speed, the v0.1.2 Windows runner tested 80025C04–80025FD8 alone on verified US revision 0 discs with 1× Vulkan and split CPU/GPU threads. Over matched guest intervals, process CPU milliseconds per guest second fell from 1,748 to 1,666 at Ocelot and 1,613 to 1,535 at Tower A. Reversing order at Tower A gave 1,564 to 1,435. Aligned DSP output matched byte for byte for at least 15 seconds in each pair. Exclude the reverse Ocelot comparison because the control slowed to 73.4% with higher background load. Use [the balanced benchmark](BUILDING.md) with `--compare-jit-25c04` to repeat. Visible frame delivery and visual accuracy still need verification. Player defaults are unchanged.
+
 ### CPU wait overlap after cutscene recording stopped
 
 Four private 165.003 Hz Windows runs compared the current preview with a build omitting per-entry JIT route statistics. Both kept the same dispatch rules and idle synchronization. The [thread comparison](PERFORMANCE.md#measuring-cpu-waits-alongside-video-decoding) verified all 36 original timestamps between guest ticks 145,480,487,724 and 146,331,838,224. Durations below are in milliseconds. The final column covers the later gameplay sample on a hidden desktop.

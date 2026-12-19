@@ -45,7 +45,9 @@ To compare `--experimental-cache-loops`, run the following from the source tree 
 python scripts/benchmark_boot.py --runner "$runner" --data "$prepared" --disc 2 --load-state "$checkpoint" --windowed Vulkan --dual-core --compare-cache-loops --process-cpu --seconds 12 --min-guest-speed 0.97 --max-guest-speed 1.03
 ```
 
-The test hashes the extracted executable, matches the prepared disc profile and rejects REL builds and replacement modules. It runs standard, JIT cache loops, JIT cache loops and standard, clearing inherited range overrides each time. Each summary records the requested ranges. The comparison requires native dispatch, JIT entries and zero ordinary interpreter steps. Those counters alone cannot show whether a particular loop ran. Compare instruction fallback counts and CPU time over matching gameplay intervals. The separate `--compare-cache-batching` test keeps the native loop and groups cache operations.
+To isolate the loop at 0x80025C04, replace `--compare-cache-loops` with `--compare-jit-25c04`. This option is for benchmarking only.
+
+The test hashes the extracted executable, matches the prepared disc profile and rejects REL builds and replacement modules. It runs standard, selected routing, selected routing and standard, clearing inherited range overrides each time. Each summary records the requested ranges. The comparison requires native dispatch, JIT entries and zero ordinary interpreter steps. Those counters alone cannot show whether a particular loop ran. Compare instruction fallback counts and CPU time over matching gameplay intervals. The separate `--compare-cache-batching` test keeps the native loop and groups cache operations.
 
 In the benchmark summary, `jit_fallback_entries` counts calls into the JIT across the session. A single call can run multiple linked blocks. Read `interpreter_fallback_steps` separately. A nonzero `failed_chunks_at_shutdown` reports verification state and does not measure how often that code ran. Older runtimes omit counters they do not provide.
 

@@ -294,7 +294,12 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 summary = json.loads((profile.parent / 'summary.json').read_text())
                 self.assertIs(summary[report_field], enabled)
 
-    def test_cache_loop_profile_checks_disc_bytes_and_rejects_rel(self):
+    def test_jit_profiles_check_disc_bytes_and_reject_rel(self):
+        for key in ('jit_cache_loop_ranges', 'jit_25c04_ranges'):
+            with self.subTest(key=key):
+                self.check_jit_profile(key)
+
+    def check_jit_profile(self, key):
         with TemporaryDirectory() as directory:
             data = Path(directory)
             dol = data / 'disc/sys/main.dol'
@@ -303,27 +308,32 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
             profile = json.loads((Path(benchmark_boot.__file__).resolve().parents[1] /
                                   'supported-builds.json').read_text(encoding='utf-8'))['builds'][0]
             disc = {'root': 'disc', 'metadata': profile}
-            self.assertIsNone(benchmark_boot.verified_cache_ranges(data, {}, disc))
+            self.assertIsNone(benchmark_boot.verified_jit_ranges(data, {}, disc, key))
             with patch.object(benchmark_boot.hashlib, 'sha256') as sha:
                 sha.return_value.hexdigest.return_value = profile['dol_sha256']
-                self.assertEqual(benchmark_boot.verified_cache_ranges(data, {}, disc),
-                                 ','.join(profile['jit_cache_loop_ranges']))
-                self.assertIsNone(benchmark_boot.verified_cache_ranges(data, {'identity': {'rel': {}}}, disc))
+                self.assertEqual(benchmark_boot.verified_jit_ranges(data, {}, disc, key),
+                                 ','.join(profile[key]))
+                self.assertIsNone(benchmark_boot.verified_jit_ranges(data, {'identity': {'rel': {}}}, disc, key))
                 disc['metadata'] = dict(profile, revision=99)
-                self.assertIsNone(benchmark_boot.verified_cache_ranges(data, {}, disc))
+                self.assertIsNone(benchmark_boot.verified_jit_ranges(data, {}, disc, key))
 
-    def test_cache_loop_comparison_isolates_overrides_and_checks_counters(self):
+    def test_jit_comparisons_isolate_overrides_and_check_counters(self):
+        for option, label in (('--compare-cache-loops', 'cache'), ('--compare-jit-25c04', '25c04')):
+            with self.subTest(option=option):
+                self.check_jit_comparison(option, label)
+
+    def check_jit_comparison(self, option, label):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             runner = root / 'runner'
             runner.touch()
             (root / 'prepared.json').write_text(json.dumps({'discs': [{'root': 'disc', 'module': 'module'}]}))
             argv = ['benchmark_boot', '--data', directory, '--runner', str(runner),
-                    '--output', directory, '--compare-cache-loops']
+                    '--output', directory, option]
             key = 'STATICRECOMP_PROFILE_FALLBACK_RANGES'
             override = 'STATICRECOMP_FALLBACK_RANGES'
             with (patch.object(sys, 'argv', argv), patch.dict(os.environ, {key: 'bad', override: 'bad'}),
-                  patch.object(benchmark_boot, 'verified_cache_ranges', return_value='100-200'),
+                  patch.object(benchmark_boot, 'verified_jit_ranges', return_value='100-200'),
                   patch.object(benchmark_boot.subprocess, 'Popen') as launch, patch('builtins.print')):
                 process = launch.return_value
                 process.poll.return_value = process.returncode = 0
@@ -345,7 +355,7 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 self.assertEqual(call.kwargs['env'].get(key), expected)
                 case = Path(command[command.index('--user-dir') + 1]).parent
                 summary = json.loads((case / 'summary.json').read_text())
-                self.assertEqual(summary['jit_cache_ranges_requested'], expected or '')
+                self.assertEqual(summary[f'jit_{label}_ranges_requested'], expected or '')
                 self.assertIs(summary['jit_counters_valid'], valid)
 
     def test_compare_cache_batching_writes_both_options_and_reports_activation(self):
