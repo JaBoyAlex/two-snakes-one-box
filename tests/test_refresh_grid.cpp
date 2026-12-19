@@ -1,9 +1,32 @@
 #include "../src/pose_frame_schedule.h"
+#include "../src/preview_frame_rate.h"
 #include "../src/pose_copy_boundary.h"
 #include "../src/pose_fade.h"
 
 #include <cstdint>
 #include <optional>
+
+constexpr bool CheckPreviewFrameRate()
+{
+  twin_snakes::PreviewFrameRate rate;
+  for (unsigned i = 0; i < 165; ++i)
+    if (rate.Presented(i * 6'060, i < 60))
+      return false;
+  const auto full = rate.Presented(1'000'000, true);
+  if (!full || full->Total() != 165 || full->originals != 60 || full->supplemental != 105)
+    return false;
+  const auto last = rate.Poll(2'003'000);
+  const auto hold = rate.Poll(3'000'000);
+  if (!last || last->originals != 1 || !hold || hold->Total() != 0)
+    return false;
+  rate.Presented(3'010'000, true);
+  const auto skipped = rate.Presented(6'100'000, false);
+  if (!skipped || skipped->Total() || rate.Poll(6'999'999))
+    return false;
+  const auto resumed = rate.Poll(7'000'000);
+  return resumed && resumed->supplemental == 1 && !rate.Poll(100);
+}
+static_assert(CheckPreviewFrameRate());
 
 constexpr bool CheckWhiteFadeQuad()
 {

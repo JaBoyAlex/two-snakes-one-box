@@ -142,6 +142,14 @@ The preview now tests [fade timing](../src/pose_fade.h) on the graphics workers.
 
 After both workers received copy counts, one pressure-limited trial again had no extra images in this interval. The next hidden Windows replay produced opacity 245 and 250 before the original 255. Each supplemental texture differed from full white at all 163,840 picture pixels. The sum of per-pixel maximum RGB values rose at every submission from the first extra at 1,472 through original 1,478, then stayed equal at 1,479. This covered 13 extras and eight originals. Against the unmodified fade replay, all 47 sampled original RGB checksums and all 126 original timestamps from 1,355 to 1,480 matched. Both workers finished with zero pending packets. The repository contains the timing helper and native tests. The first adapter searched command bytes. The following replay replaces that search. No packaged behavior changed.
 
+### Pursuit input and frame counter during a cutscene skip
+
+Two hidden Windows runs sent Start through the live controller mapping near guest tick 141 billion. The pursuit cutscene returned to gameplay at original 724 and 721 respectively, compared with 1,480 in the full replay. These were software inputs. Physical controller focus and response remain untested.
+
+During the first skip, the title stayed at 161 FPS across a 3.262 s gap between originals while the game clock advanced 3.237 s. The [preview counter](../src/preview_frame_rate.h) now counts successful original and supplemental presentations separately in fixed one-second intervals and updates while waiting for the next original. The second run showed two complete intervals with zero presentations. Capture stopped for game speed at original 792 and rearmed at 888. The sampled rate recovered to 164 FPS by 11 seconds after checkpoint sampling began.
+
+The last 24 title samples (seconds 12 through 35) averaged 163.71 FPS, ranging from 156 to 165. Guest ticks advanced at 100.32% of real time across that interval. The whole second run submitted 2,480 originals and 3,035 extra poses, with zero ordinary fallback steps, one code verification failure and a clean exit. This is a silent, hidden compositor test with neutral input after Start. It does not establish visible delivery or sustained performance across transitions. Investigate the temporary capture retirement under load without disabling speed protection.
+
 ### Live input in the pursuit preview
 
 The private Windows playtest now pairs the notification-based pose workers with live input and an isolated Disc 2 checkpoint. It removes the recorded controller tape, the timed monitor burst and the central capture marker. The window title counts successful compositor presentations. This includes supplemental renders and does not measure physical scanout.
