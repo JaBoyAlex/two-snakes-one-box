@@ -142,6 +142,19 @@ The preview now tests [fade timing](../src/pose_fade.h) on the graphics workers.
 
 After both workers received copy counts, one pressure-limited trial again had no extra images in this interval. The next hidden Windows replay produced opacity 245 and 250 before the original 255. Each supplemental texture differed from full white at all 163,840 picture pixels. The sum of per-pixel maximum RGB values rose at every submission from the first extra at 1,472 through original 1,478, then stayed equal at 1,479. This covered 13 extras and eight originals. Against the unmodified fade replay, all 47 sampled original RGB checksums and all 126 original timestamps from 1,355 to 1,480 matched. Both workers finished with zero pending packets. The repository contains the timing helper and native tests. The first adapter searched command bytes. The following replay replaces that search. No packaged behavior changed.
 
+### Windows audio during repeated high-refresh restarts
+
+Two hidden pursuit runs used Cubeb and game-process loopback at 48 kHz. Each skipped the cutscene with a software Start press, submitted 4,523 originals and forced capture stops at originals 1,780, 2,420, 3,060 and 3,700. The [audio check](../scripts/check_preview_audio.py) matched each stop to both workers' next publications using host timestamps. Each run had 6,499 audio packets with no discontinuity flags or packet timing errors. This checks continuity, not lip sync or visible frame delivery.
+
+| Worker logging | Speed during loopback | Extra submissions | Time until both workers published after forced stops | Second worker log |
+| --- | ---: | ---: | ---: | ---: |
+| Per frame | 99.880% | 5,895 | 856 to 1,196 ms | 925,549 bytes |
+| Stream totals | 100.001% | 6,442 | 846 to 962 ms | 459,305 bytes |
+
+The first run also retired capture at original 1,080 under actual pressure and recovered in 1,106 ms. The second had no unforced retirement, so this pair cannot isolate a throughput gain from logging alone. The private worker now summarizes plan waits and midpoint use per stream during continuous play. Its six summaries recorded one timeout and zero wait failures. Detailed tracing remains available for diagnostics. Both runs exited with zero ordinary interpreter steps and one code verification failure. Extended play with physical controls and visible output still needs testing.
+
+Run `python scripts/check_preview_audio.py <private-case-directory>` on a completed two-worker stress run. Supply `--rate` if the loopback sample rate differs. Keep all input logs private.
+
 ### Recovering high-refresh capture after a gameplay slowdown
 
 The private recorder now supplies timestamps to [the gameplay recovery check](../src/pose_capture_transition.h) on each original. On the first pressure stop it can retry after 800 ms of steady game and host time. Clock drift beyond one NTSC field starts a fresh measurement. Missing or discontinuous samples retain the normal 1.6-second delay. Repeated pressure retains the 3.2-second delay. The separate game-speed and scene-readiness checks still gate rendering.
