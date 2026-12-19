@@ -60,6 +60,30 @@ int wmain(int argc, wchar_t** argv)
                  watched.WaitForProgress(first_reader.Handle(), 0) == ProgressWait::Stopped &&
                  ResetEvent(stopped) && watched.WaitForProgress(progress, 0) == ProgressWait::Ready &&
                  watched.WaitForProgress(progress, 0) == ProgressWait::Timeout && !watched.IsSignaled();
+        using namespace std::chrono;
+        const auto deadline = steady_clock::now() + seconds(1);
+        unsigned reads = 0;
+        const auto after_stale_signal = [&] {
+            ++reads;
+            if (reads == 2)
+                publisher.Notify();
+            return reads == 3;
+        };
+        passed = passed && publisher.Notify() &&
+                 watched.WaitForPlan(progress, deadline, after_stale_signal) == ProgressWait::Ready &&
+                 reads == 3 &&
+                 watched.WaitForPlan(progress, steady_clock::now(), [] { return true; }) ==
+                     ProgressWait::Ready &&
+                 watched.WaitForPlan(progress, steady_clock::now(), [] { return false; }) ==
+                     ProgressWait::Timeout &&
+                 watched.WaitForPlan(nullptr, deadline, [] { return false; }) == ProgressWait::Failed &&
+                 publisher.Notify() && SetEvent(stopped) &&
+                 watched.WaitForPlan(progress, deadline, [] { return false; }) == ProgressWait::Stopped &&
+                 ResetEvent(stopped) && watched.WaitForProgress(progress, 0) == ProgressWait::Ready;
+        const auto end = steady_clock::now() + milliseconds(10);
+        passed = passed && watched.WaitForPlan(progress, end, [] { return false; }) ==
+                               ProgressWait::Timeout &&
+                 steady_clock::now() >= end;
         const BOOL released = SetEvent(release);
         passed = passed && released && watched.WaitForProgress(progress, 5000) == ProgressWait::Stopped &&
                  watched.WaitForSignal(0) && !event_only.IsSignaled();

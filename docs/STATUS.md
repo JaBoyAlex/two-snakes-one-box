@@ -142,9 +142,23 @@ The preview now tests [fade timing](../src/pose_fade.h) on the graphics workers.
 
 After both workers received copy counts, one pressure-limited trial again had no extra images in this interval. The next hidden Windows replay produced opacity 245 and 250 before the original 255. Each supplemental texture differed from full white at all 163,840 picture pixels. The sum of per-pixel maximum RGB values rose at every submission from the first extra at 1,472 through original 1,478, then stayed equal at 1,479. This covered 13 extras and eight originals. Against the unmodified fade replay, all 47 sampled original RGB checksums and all 126 original timestamps from 1,355 to 1,480 matched. Both workers finished with zero pending packets. The repository contains the timing helper and native tests. The first adapter searched command bytes. The following replay replaces that search. No packaged behavior changed.
 
+### Plan notifications and shutdown in the fade preview
+
+The earlier pending-packet estimate subtracted the worker's read count from the number of original frames since recording began. It could not tell whether the producer had actually published a final supplemental packet. All the original frames were submitted. Three later hidden Windows replays counted accepted and published packets separately on every recording stream. Both workers consumed every published packet in each final stream, and no writer reported a failure or leftover queue. The earlier one-frame discrepancy has not been reproduced with those counters.
+
+| Worker wait method | Lookups | Timeouts | Median ready wait | Final packets per worker | Shutdown after producer exit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Millisecond polling | 3,624 | 7 | 7.992 ms | 2,740 | 663.5 ms |
+| Event, first timeout | 3,632 | 7 | 7.467 ms | 2,740 | 499.0 ms |
+| Event, absolute deadline | 3,638 | 15 | 7.608 ms | 2,741 | 424.4 ms |
+
+The first event trial returned as early as 19.727 ms for a 20 ms timeout. The [worker wait](../src/preview_producer_exit.h) now rechecks the same deadline after every wake. The final trial made 3,677 waits. Its shortest timeout was 20.059 ms. The first recording lasted eight originals longer than in the polling run, accounting for eight additional lookups without a ready successor at originals 1,187–1,194. The worker also timed out at 1,479 and the final original. Neither shutdown speed nor sustained FPS improvement is established by these single runs.
+
+The final replay submitted all 4,230 originals in order and matched 6,071 controller polls. All three reported native dispatch, zero ordinary interpreter fallback and one shutdown verification mismatch. The Windows wait fixture passed 30 consecutive runs. This change is limited to the development preview.
+
 ### Visible fade validation on Windows
 
-Two 2560×1440 window captures on the 165.003 Hz display verified separate supplemental fade steps at original 1,478. The first saw both thirds (245 and 250 opacity), the second the midpoint (248). Both saw 23 independent timestamps over 0.145 seconds at originals 1,471 through 1,479. In each run all 12 supplemental samples with both neighboring originals differed from both, and the original white hold remained in place. These short captures do not establish sustained performance. All submitted timestamps followed the game in order. At shutdown the first trace reported one pending packet per worker and the second reported zero.
+Two 2560×1440 window captures on the 165.003 Hz display verified separate supplemental fade steps at original 1,478. The first saw both thirds (245 and 250 opacity), the second the midpoint (248). Both saw 23 independent timestamps over 0.145 seconds at originals 1,471 through 1,479. In each run all 12 supplemental samples with both neighboring originals differed from both, and the original white hold remained in place. These short captures do not establish sustained performance. All submitted timestamps followed the game in order. At shutdown the first trace estimated a one-frame difference per worker and the second estimated zero. The later instrumented runs above distinguish original frames from published packets.
 
 The first run used one 224×128 center crop. Its GPU and window hashes used different channel orders, so they cannot verify cross-stage equality. In the second run the compositor used the same BGRA order as Windows Graphics Capture and sampled every fourth pixel in nine 224×128 regions. All 124 logged compositor samples matched independently timestamped game-window samples, including 20 in the fade interval. This checks the captured window, not physical scanout.
 

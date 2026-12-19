@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <string>
 #include <windows.h>
 
@@ -77,6 +78,32 @@ public:
     if (result < ready_result)
       return ProgressWait::Stopped;
     return result == WAIT_TIMEOUT ? ProgressWait::Timeout : ProgressWait::Failed;
+  }
+
+  // Notifications may coalesce or still refer to the previous plan. Always
+  // check the requested sequence and keep the original deadline across wakes.
+  template <typename ReadPlan>
+  ProgressWait WaitForPlan(HANDLE ready, std::chrono::steady_clock::time_point deadline,
+                           ReadPlan read_plan) const
+  {
+    using namespace std::chrono;
+    if (read_plan())
+      return ProgressWait::Ready;
+    for (;;)
+    {
+      const auto now = steady_clock::now();
+      if (now >= deadline)
+        return ProgressWait::Timeout;
+      const auto remaining = ceil<milliseconds>(deadline - now).count();
+      const DWORD timeout = remaining >= INFINITE ? INFINITE - 1 : static_cast<DWORD>(remaining);
+      const auto result = WaitForProgress(ready, timeout);
+      if (result == ProgressWait::Stopped || result == ProgressWait::Failed)
+        return result;
+      // A publication can race the timeout, even if its signal was lost.
+      if (read_plan())
+        return ProgressWait::Ready;
+      // Windows can return a tick early. Reuse the same absolute deadline.
+    }
   }
 
 private:
