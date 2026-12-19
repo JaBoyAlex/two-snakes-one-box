@@ -142,6 +142,19 @@ The preview now tests [fade timing](../src/pose_fade.h) on the graphics workers.
 
 After both workers received copy counts, one pressure-limited trial again had no extra images in this interval. The next hidden Windows replay produced opacity 245 and 250 before the original 255. Each supplemental texture differed from full white at all 163,840 picture pixels. The sum of per-pixel maximum RGB values rose at every submission from the first extra at 1,472 through original 1,478, then stayed equal at 1,479. This covered 13 extras and eight originals. Against the unmodified fade replay, all 47 sampled original RGB checksums and all 126 original timestamps from 1,355 to 1,480 matched. Both workers finished with zero pending packets. The repository contains the timing helper and native tests. The first adapter searched command bytes. The following replay replaces that search. No packaged behavior changed.
 
+### Visible gameplay during and after a forced capture restart
+
+Two 2560×1440 Windows Graphics Capture samples used the 165.003 Hz primary display with Cubeb audio. Both runs forced capture to retire at original 1,120 after a software Start press skipped the cutscene. The [display checker](../scripts/check_display_capture.py) now reports every interval over 100 ms between observed supplemental renders and distinguishes missing observations from original frames in the longest interval. This measures changes in a sampled window crop. It cannot establish physical scanout or motion elsewhere in the picture.
+
+| Sample | Duration | Verified markers | Picture changes/s | Guest speed | 95th percentile interval | Distinct extra crops compared with both neighbors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| After recovery | 6.194 s | 994 | 160.32 | 100.20% | 6.06 ms | 609 of 609 |
+| Across interruption | 6.212 s | 820 | 131.84 | 100.20% | 18.18 ms | 443 of 443 |
+
+In the second sample, 57 originals remained visible between extras at 1,117 and 1,174 (945.46 ms, one marker unobserved). Capture rearmed at 1,172. Game speed then fell to 91.37% and 91.02% across consecutive 16-frame windows. The speed guard held output at 1,203 and released at 1,251. The second gap between extras lasted 763.62 ms with 49 originals observed and no missing markers. The game recovered 51.66 ms during the hold. Both runs showed this secondary speed hold in the native trace. Reducing restart work remains a priority.
+
+Each run captured 2,999 uninterrupted loopback packets, exited with zero ordinary interpreter steps and retained one code verification failure. The brief visible samples do not validate sustained play or input latency.
+
 ### Windows audio during repeated high-refresh restarts
 
 Two hidden pursuit runs used Cubeb and game-process loopback at 48 kHz. Each skipped the cutscene with a software Start press, submitted 4,523 originals and forced capture stops at originals 1,780, 2,420, 3,060 and 3,700. The [audio check](../scripts/check_preview_audio.py) matched each stop to both workers' next publications using host timestamps. Each run had 6,499 audio packets with no discontinuity flags or packet timing errors. This checks continuity, not lip sync or visible frame delivery.

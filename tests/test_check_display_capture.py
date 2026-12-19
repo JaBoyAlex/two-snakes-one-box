@@ -29,6 +29,23 @@ class DisplayCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing independent"):
             verify_gpu_crops(submissions, tied, crops, (1, 2))
 
+    def test_visible_recovery_separates_originals_from_unobserved_markers(self):
+        submissions = [Submission(lane, original, i * 1000) for i, (lane, original) in enumerate(
+            [(0, 0), (1, 0), (0, 1), (2, 1), (0, 2), (0, 3), (1, 3), (0, 4)])]
+        samples = [Capture(i, i, str(i)) for i in (1, 2, 3, 5, 6, 7, 8)]
+        ticks = [i * 486_000 for i in range(5)]
+        result = analyze(submissions, samples, 1000, ticks)
+        self.assertEqual(result["supplemental_max_gap_ms"], 5)
+        self.assertEqual(result["supplemental_gaps_over_100ms"], [])
+        paused = analyze(submissions, samples, 25, ticks)
+        self.assertEqual(paused["supplemental_gaps_over_100ms"], [(0, 3, 200.0)])
+        self.assertEqual(result["supplemental_gap_start_original"], 0)
+        self.assertEqual(result["supplemental_gap_end_original"], 3)
+        self.assertEqual(result["supplemental_gap_observed_originals"], 3)
+        self.assertEqual(result["supplemental_gap_unobserved_markers"], 1)
+        cropped = analyze(submissions, samples, 1000, ticks, (1, 5))
+        self.assertNotIn("supplemental_max_gap_ms", cropped)
+
     def test_tied_capture_timestamps_count_once(self):
         submissions = [
             Submission(0, 0, 0),

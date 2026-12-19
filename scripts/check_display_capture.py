@@ -124,6 +124,26 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
     gap_ticks = source_ticks[gap_originals[1]] - source_ticks[gap_originals[0]]
 
     supplemental = [sample for sample in samples if submissions[sample.marker - 1].lane]
+    # Measure only gaps bounded by two observed extra renders. Count missing
+    # markers separately so a capture dropout cannot look like a render hold.
+    gap_metrics = {}
+    if len(supplemental) >= 2:
+        gaps = list(zip(supplemental, supplemental[1:]))
+        left, right = max(gaps, key=lambda pair: pair[1].timestamp - pair[0].timestamp)
+        between = sum(left.marker < sample.marker < right.marker for sample in samples)
+        gap_metrics = {
+            "supplemental_gaps_over_100ms": [
+                (submissions[a.marker - 1].original, submissions[b.marker - 1].original,
+                 round((b.timestamp - a.timestamp) * 1000 / frequency, 3))
+                for a, b in gaps if (b.timestamp - a.timestamp) * 10 > frequency
+            ],
+            "supplemental_max_gap_ms": (right.timestamp - left.timestamp) * 1000 / frequency,
+            "supplemental_gap_start_original": submissions[left.marker - 1].original,
+            "supplemental_gap_end_original": submissions[right.marker - 1].original,
+            "supplemental_gap_observed_originals": between,
+            "supplemental_gap_unobserved_markers": right.marker - left.marker - 1 - between,
+        }
+
     compared = different = 0
     matches_previous = matches_next = matches_both = 0
     # Count each new crop once per pair of bounding originals, even when
@@ -178,6 +198,7 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
         "interval_max_original_end": gap_originals[1],
         "interval_max_source_delta_ms": gap_ticks / 486_000,
         "supplemental_markers": len(supplemental),
+        **gap_metrics,
         "supplemental_compared": compared,
         "supplemental_different": different,
         "supplemental_unique_within_gaps": len(intermediate),
