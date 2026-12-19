@@ -142,6 +142,14 @@ The preview now tests [fade timing](../src/pose_fade.h) on the graphics workers.
 
 After both workers received copy counts, one pressure-limited trial again had no extra images in this interval. The next hidden Windows replay produced opacity 245 and 250 before the original 255. Each supplemental texture differed from full white at all 163,840 picture pixels. The sum of per-pixel maximum RGB values rose at every submission from the first extra at 1,472 through original 1,478, then stayed equal at 1,479. This covered 13 extras and eight originals. Against the unmodified fade replay, all 47 sampled original RGB checksums and all 126 original timestamps from 1,355 to 1,480 matched. Both workers finished with zero pending packets. The repository contains the timing helper and native tests. The first adapter searched command bytes. The following replay replaces that search. No packaged behavior changed.
 
+### Live input in the pursuit preview
+
+The private Windows playtest now pairs the notification-based pose workers with live input and an isolated Disc 2 checkpoint. It removes the recorded controller tape, the timed monitor burst and the central capture marker. The window title counts successful compositor presentations. This includes supplemental renders and does not measure physical scanout.
+
+The first hidden test classified an intentional window close as a wait failure. The compositor now returns success from those waits only when its manual window received a close request. In the repeat at 165.003 Hz, input activated at original 252, both workers rearmed on stream 2, and the compositor submitted 1,268 originals and 1,064 supplemental poses. Both workers and the compositor exited successfully within 505.1 ms of producer exit. Native shutdown reported zero ordinary fallback steps and one code verification failure.
+
+This silent test used neutral input and a programmatic window close. Physical input response, visible pacing through transitions and extended play with audio remain unverified in this build. The stable package stays at original timing.
+
 ### Plan notifications and shutdown in the fade preview
 
 The earlier pending-packet estimate subtracted the worker's read count from the number of original frames since recording began. It could not tell whether the producer had actually published a final supplemental packet. All the original frames were submitted. Three later hidden Windows replays counted accepted and published packets separately on every recording stream. Both workers consumed every published packet in each final stream, and no writer reported a failure or leftover queue. The earlier one-frame discrepancy has not been reproduced with those counters.
