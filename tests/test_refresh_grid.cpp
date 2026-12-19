@@ -5,6 +5,67 @@
 #include <cstdint>
 #include <optional>
 
+constexpr bool CheckWhiteFadeQuad()
+{
+  std::uint8_t vertices[32]{};
+  vertices[8] = vertices[16] = 32;
+  vertices[18] = vertices[26] = 28;
+  const auto check = [&](unsigned vat, unsigned length, unsigned ra, unsigned bg,
+                         unsigned mask = 0xffffff) {
+    return twin_snakes::WhiteFadeOpacity(vat, vertices, length, 0x11, 0x08fff2,
+                                        0x08ff90, ra, bg, mask);
+  };
+  if (check(4, 32, 0x0f00ff, 0x0ff0ff) != 240 || check(4, 32, 0xff, 0x0ff0ff) != 0 ||
+      check(4, 32, 0x0ff0ff, 0x0ff0ff) != 255 || check(4, 31, 0xff, 0x0ff0ff) ||
+      check(3, 32, 0xff, 0x0ff0ff) || check(4, 32, 0x8000ff, 0x0ff0ff) ||
+      check(4, 32, 0x1000ff, 0x0ff0ff) || check(4, 32, 0xff, 0x0ff0fe) ||
+      check(4, 32, 0xff, 0x0ff0ff, 0xff))
+    return false;
+  // A second draw in the same frame uses a different TEV color input.
+  if (twin_snakes::WhiteFadeOpacity(4, vertices, 32, 0x11, 0x08fff8, 0x08ff90,
+                                    0x0a00ff, 0x0ff0ff, 0xffffff))
+    return false;
+  for (auto& v : vertices)
+  {
+    v ^= 1;
+    if (check(4, 32, 0xff, 0x0ff0ff))
+      return false;
+    v ^= 1;
+  }
+  return true;
+}
+
+static_assert(CheckWhiteFadeQuad());
+
+constexpr bool CheckDecodedPoseFade()
+{
+  twin_snakes::DecodedPoseFade fade;
+  fade.Begin(1, 1, 2, 1, false, false);
+  fade.Observe(10);
+  fade.Begin(1, 2, 2, 1, false, false);
+  fade.Observe(24);
+  fade.Begin(2, 3, 2, 1, false, false);
+  if (fade.Observe(38))
+    return false;
+  fade.Begin(2, 4, 2, 1, false, true);
+  if (fade.Observe(52))
+    return false;
+  fade.Begin(2, 5, 2, 1, true, false);
+  if (fade.Observe(66) != 59 || fade.Observe(67) || fade.Active())
+    return false;
+  fade.Begin(2, 6, 2, 1, false, false);
+  if (fade.Observe(80))
+    return false;
+  fade.Begin(2, 7, 2, 2, false, false);
+  if (fade.Active() || fade.Observe(94))
+    return false;
+  fade.Begin(2, 8, 1, 1, false, false);
+  fade.End();
+  return !fade.Active() && !fade.Observe(108);
+}
+
+static_assert(CheckDecodedPoseFade());
+
 constexpr auto FadeSample(unsigned lane, bool midpoint, unsigned sequence = 12)
 {
   twin_snakes::PoseFade fade;
