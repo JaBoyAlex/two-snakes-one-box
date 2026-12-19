@@ -134,6 +134,12 @@ An earlier Windows Graphics Capture trace with 6,422 verified markers showed 145
 
 The later hidden 80025C04 trial submitted 62 supplemental images over those same two ranges with matching guest ticks at 1,359 and 1,478. It did not capture displayed pixels. Recheck these ranges on a visible run before attributing repeats to a particular rendering path. Crop hashes cannot establish full-frame equality or physical scanout.
 
+### Worker textures and early original crops
+
+The visible trace had 35 original crops already visible in the immediately preceding supplemental observations, up to 12.122 ms early. Only original 1,478 also matched the next original at 1,479. Two private hidden Windows replays matched all 126 original guest timestamps from 1,355 through 1,480. Synchronous 2560×1440 RGB readback found 17 of 17 supplemental outputs different from both bounding originals in the first stretch. At 1,478 the available supplemental output matched originals 1,478 and 1,479. Synchronous readback cost many scheduled slots.
+
+Deferring readback of 512×448 RGB textures until after the transition recovered 52 supplemental samples at 1,359–1,389 and seven at 1,475–1,478. All 52 and five of seven differed from both bounding originals. At 1,478 both workers already matched the upcoming original and 1,479 before composition. Across both stretches, 51 samples matched a worker lane and bounding guest ticks in the earlier visible trace. Of these, 49 differed from the surrounding originals on the newer texture path. A reused worker lane can have a different pose fraction. These separate runs cannot distinguish a crop missing motion from a rendering change. Avoid suppressing the entire interval. Check the visible crop and full texture on the same run before changing scheduling. These readbacks measure image identity only.
+
 ### CPU routing trials in the high-refresh preview
 
 A private Windows build sampled native block dispatches and JIT runs every 64 to 319 calls, dropping samples that changed processor identifiers and capping individual timestamp deltas at 100,000 for ranking. Of 38,466 cutscene samples, entries at 80025090 and 80025220 together accounted for 9.9% of the summed sampled time. Entries at 80025C04 and 80025C50 accounted for 14.9%. The largest gameplay entry was 800357A0 at 5.5% across 179,120 samples. These percentages describe sampled dispatches, excluding the rest of the CPU loop.

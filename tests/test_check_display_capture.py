@@ -70,6 +70,19 @@ class DisplayCaptureTests(unittest.TestCase):
         self.assertEqual(result["next_match_original_ranges_inclusive"], [[1, 2], [4, 4]])
         self.assertEqual(result["supplemental_matches_next_only"], 6)
 
+    def test_only_a_trailing_match_advances_the_observed_crop(self):
+        lanes = [0, 1, 2, 0, 1, 2, 0, 0]
+        submissions = [Submission(lane, (i + 2) // 3, i * 1000) for i, lane in enumerate(lanes)]
+        captures = [Capture(i + 1, i, picture) for i, picture in enumerate("abxbcccc")]
+        ticks = [i * 1_458_000 for i in range(4)]
+        result = analyze(submissions, captures, 1000, ticks)
+        self.assertEqual(result["supplemental_matches_next_only"], 3)
+        self.assertEqual(result["early_original_crops"], 1)
+        self.assertEqual(result["early_original_max_lead_ms"], 2)
+        self.assertEqual(result["early_original_repeated_at_next_indices"], [2])
+        trimmed = analyze(submissions, captures, 1000, ticks, (0, 3))
+        self.assertEqual(trimmed["early_original_repeated_at_next_indices"], [])
+
     def test_rejects_a_prior_marker_reappearing(self):
         submissions = [Submission(0, i, i * 1000) for i in range(3)]
         capture = io.StringIO(

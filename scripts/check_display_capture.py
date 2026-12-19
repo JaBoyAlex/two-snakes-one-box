@@ -130,6 +130,10 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
     # multiple workers emit the same intermediate picture.
     intermediate = set()
     next_ranges = []
+    # Only a contiguous suffix of matching observations advances the
+    # upcoming picture. A brief match followed by motion is not a hold.
+    holds = {}
+    previous = {after.marker: before for before, after in pairs}
     for sample in supplemental:
         right = bisect_left(originals, sample.marker)
         if not 0 < right < len(originals):
@@ -145,6 +149,14 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
         elif sample.picture == right_neighbor.picture:
             matches_next += 1
             original = submissions[right_neighbor.marker - 1].original
+            if original not in holds:
+                earliest = right_neighbor
+                while (prior := previous.get(earliest.marker)) and prior.picture == right_neighbor.picture:
+                    earliest = prior
+                if earliest != right_neighbor:
+                    following = by_marker.get(originals[right + 1]) if right + 1 < len(originals) else None
+                    lead_ms = (right_neighbor.timestamp - earliest.timestamp) * 1000 / frequency
+                    holds[original] = (lead_ms, following is not None and following.picture == earliest.picture)
             if next_ranges and original <= next_ranges[-1][1] + 1:
                 next_ranges[-1][1] = original
             else:
@@ -173,6 +185,9 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
         "supplemental_matches_next_only": matches_next,
         "supplemental_matches_both": matches_both,
         "next_match_original_ranges_inclusive": next_ranges,
+        "early_original_crops": len(holds),
+        "early_original_max_lead_ms": max((lead for lead, _ in holds.values()), default=0.0),
+        "early_original_repeated_at_next_indices": [i for i, (_, repeated) in holds.items() if repeated],
     }
 
 
