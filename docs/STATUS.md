@@ -128,6 +128,12 @@ The same private Windows route at 165.003 Hz submitted all 4,237 originals in or
 
 These are intervals between starts of successful Present calls on a hidden desktop. The longest cutscene gap covered the six-field repeat. Gameplay had 307 intervals over 16.7 ms. Its three longest gaps began at originals 1,489, 1,490 and 1,877, coinciding with the first two gameplay capture starts at 1,489 and 1,877. The source also took 26.252, 27.130 and 23.893 ms there. The test requested pauses at originals 1,780, 2,420, 3,060 and 3,700. Of the 307 longer intervals, 287 began while capture was inactive, including the initial room transition. This run does not isolate causation or measure physical scanout.
 
+### Repeated images in the visible 165 Hz preview
+
+An earlier Windows Graphics Capture trace with 6,422 verified markers showed 145.402 crop changes/s over 43.727 seconds at 99.927% game speed. Of 4,014 supplemental observations, 4,012 had both neighboring originals available. Within each gap, 3,950 supplemental observations across the run had unique crops different from both originals. The other 62 matched only the upcoming original at indices 1,359–1,389 and 1,475–1,478 inclusive. With `--original-range 1358 1479`, the [display checker](BUILDING.md) measured 92.440 changes/s over 2.012 seconds at 99.798% game speed. This precedes the separate 3.537-second guest gap after original 1,479.
+
+The later hidden 80025C04 trial submitted 62 supplemental images over those same two ranges with matching guest ticks at 1,359 and 1,478. It did not capture displayed pixels. Recheck these ranges on a visible run before attributing repeats to a particular rendering path. Crop hashes cannot establish full-frame equality or physical scanout.
+
 ### CPU routing trials in the high-refresh preview
 
 A private Windows build sampled native block dispatches and JIT runs every 64 to 319 calls, dropping samples that changed processor identifiers and capping individual timestamp deltas at 100,000 for ranking. Of 38,466 cutscene samples, entries at 80025090 and 80025220 together accounted for 9.9% of the summed sampled time. Entries at 80025C04 and 80025C50 accounted for 14.9%. The largest gameplay entry was 800357A0 at 5.5% across 179,120 samples. These percentages describe sampled dispatches, excluding the rest of the CPU loop.

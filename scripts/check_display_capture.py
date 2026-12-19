@@ -86,13 +86,18 @@ def verify_capture(stream, submissions, *, marker_covered_at_start=False):
 
 
 def analyze(submissions, captures, frequency, source_ticks, original_range=None):
+    # Resolve timestamp ties before trimming. A later marker outside the
+    # requested phase can supersede the last observation inside it.
+    samples = independent_samples(captures)
     if original_range is not None:
         first, end = original_range
         if not 0 <= first < end <= len(source_ticks):
             raise ValueError("original range must be within the source frame sequence")
-        captures = [capture for capture in captures
-                    if first <= submissions[capture.marker - 1].original < end]
-    samples = independent_samples(captures)
+        def in_phase(capture):
+            return first <= submissions[capture.marker - 1].original < end
+
+        captures = list(filter(in_phase, captures))
+        samples = list(filter(in_phase, samples))
     if len(samples) < 3:
         raise ValueError("fewer than three independent capture timestamps")
     originals = [marker for marker, sub in enumerate(submissions, 1) if sub.lane == 0]
@@ -120,6 +125,11 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
 
     supplemental = [sample for sample in samples if submissions[sample.marker - 1].lane]
     compared = different = 0
+    matches_previous = matches_next = matches_both = 0
+    # Count each new crop once per pair of bounding originals, even when
+    # multiple workers emit the same intermediate picture.
+    intermediate = set()
+    next_ranges = []
     for sample in supplemental:
         right = bisect_left(originals, sample.marker)
         if not 0 < right < len(originals):
@@ -128,7 +138,20 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
         if left_neighbor is None or right_neighbor is None:
             continue
         compared += 1
-        different += sample.picture not in (left_neighbor.picture, right_neighbor.picture)
+        if sample.picture == left_neighbor.picture == right_neighbor.picture:
+            matches_both += 1
+        elif sample.picture == left_neighbor.picture:
+            matches_previous += 1
+        elif sample.picture == right_neighbor.picture:
+            matches_next += 1
+            original = submissions[right_neighbor.marker - 1].original
+            if next_ranges and original <= next_ranges[-1][1] + 1:
+                next_ranges[-1][1] = original
+            else:
+                next_ranges.append([original, original])
+        else:
+            different += 1
+            intermediate.add((right_neighbor.marker, sample.picture))
 
     return {
         "verified_markers": len(captures),
@@ -145,6 +168,11 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
         "supplemental_markers": len(supplemental),
         "supplemental_compared": compared,
         "supplemental_different": different,
+        "supplemental_unique_within_gaps": len(intermediate),
+        "supplemental_matches_previous_only": matches_previous,
+        "supplemental_matches_next_only": matches_next,
+        "supplemental_matches_both": matches_both,
+        "next_match_original_ranges_inclusive": next_ranges,
     }
 
 

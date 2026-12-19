@@ -36,6 +36,40 @@ class DisplayCaptureTests(unittest.TestCase):
         self.assertEqual(result["supplemental_compared"], 2)
         self.assertEqual(result["supplemental_different"], 1)
 
+    def test_resolves_timestamp_ties_before_phase_boundary(self):
+        submissions = [Submission(0, i, i * 1000) for i in range(5)]
+        captures = [Capture(i + 1, min(i, 3), str(i)) for i in range(5)]
+        result = analyze(submissions, captures, 1000, [i * 486_000 for i in range(5)], (0, 4))
+        self.assertEqual(result["timestamps"], 3)
+        self.assertEqual(result["verified_markers"], 4)
+        self.assertAlmostEqual(result["seconds"], 0.002)
+
+    def test_counts_repeated_worker_images_only_once_per_gap(self):
+        lanes = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]
+        submissions = [Submission(lane, (i + 2) // 3, i * 1000) for i, lane in enumerate(lanes)]
+        captures = [Capture(i + 1, i, picture) for i, picture in enumerate("axxbbccxxc")]
+        result = analyze(submissions, captures, 1000, [i * 1_458_000 for i in range(4)])
+        self.assertEqual(result["supplemental_different"], 4)
+        self.assertEqual(result["supplemental_unique_within_gaps"], 2)
+        self.assertEqual(result["supplemental_matches_previous_only"], 1)
+        self.assertEqual(result["supplemental_matches_next_only"], 1)
+        self.assertEqual(result["next_match_original_ranges_inclusive"], [[2, 2]])
+        captures[7] = Capture(8, 7, "c")
+        result = analyze(submissions, captures, 1000, [i * 1_458_000 for i in range(4)])
+        self.assertEqual(result["supplemental_matches_both"], 1)
+
+    def test_groups_next_matches_by_bounding_original_including_both_workers(self):
+        submissions = [Submission(0, 0, 0)]
+        pictures = ["0"]
+        for i in range(1, 5):
+            for lane in (1, 2, 0):
+                submissions.append(Submission(lane, i, len(submissions) * 1000))
+                pictures.append("other" if i == 3 and lane else str(i))
+        captures = [Capture(i + 1, i, picture) for i, picture in enumerate(pictures)]
+        result = analyze(submissions, captures, 1000, [i * 1_458_000 for i in range(5)])
+        self.assertEqual(result["next_match_original_ranges_inclusive"], [[1, 2], [4, 4]])
+        self.assertEqual(result["supplemental_matches_next_only"], 6)
+
     def test_rejects_a_prior_marker_reappearing(self):
         submissions = [Submission(0, i, i * 1000) for i in range(3)]
         capture = io.StringIO(
