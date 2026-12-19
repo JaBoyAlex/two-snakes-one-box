@@ -1,5 +1,6 @@
 #pragma once
 
+#include "guest_speed_guard.h"
 #include "room_transition.h"
 
 #include <algorithm>
@@ -140,10 +141,14 @@ public:
       HoldAfterPressure(guest_tick, cutscene_hold);
   }
 
-  void HoldGameplayAfterPressure(std::uint64_t guest_tick)
+  void HoldGameplayAfterPressure(std::uint64_t guest_tick, std::uint64_t source_us = 0)
   {
     if (m_phase == Phase::GameplayAfterTransition)
+    {
       HoldAfterPressure(guest_tick, 2 * cutscene_hold);
+      m_hold_start_us = m_last_sample_us = source_us;
+      m_measurement_tick = m_last_sample_tick = guest_tick;
+    }
   }
 
   bool CanResumeCutsceneAt(std::uint64_t guest_tick) const
@@ -162,6 +167,48 @@ public:
   bool CanResumeGameplayAt(std::uint64_t guest_tick) const
   {
     return m_phase == Phase::GameplayAfterTransition && RestartDelayElapsed(guest_tick);
+  }
+
+  // Only shorten the first gameplay hold after a continuous run of originals.
+  // The output speed guard and stream readiness checks still apply independently.
+  bool ObserveGameplayRecovery(std::uint64_t guest_tick, std::uint64_t source_us)
+  {
+    if (CanResumeGameplayAt(guest_tick))
+      return true;
+    if (m_phase != Phase::GameplayAfterTransition || m_pressure_hold != 2 * cutscene_hold ||
+        !m_hold_start_us)
+      return false;
+
+    // The recorder evaluates restart eligibility on the retirement frame too.
+    if (source_us == m_hold_start_us && guest_tick == m_pressure_tick &&
+        m_last_sample_us == m_hold_start_us)
+      return false;
+    constexpr auto max_gap = PoseGapLimitTicks(true, true, false);
+    if (source_us <= m_last_sample_us || source_us - m_last_sample_us > max_gap / 486 ||
+        guest_tick <= m_last_sample_tick || guest_tick - m_last_sample_tick > max_gap)
+    {
+      // A loading gap, stale sample or clock jump cannot prove recovery.
+      m_hold_start_us = 0;
+      return false;
+    }
+    m_last_sample_us = source_us;
+    m_last_sample_tick = guest_tick;
+    const auto ticks = guest_tick - m_measurement_tick;
+    const auto elapsed = source_us - m_hold_start_us;
+    const auto guest_us = ticks / 486;
+    // The game can catch up immediately after recording stops. Require a fresh
+    // steady window if the clocks drift apart by more than one NTSC field.
+    constexpr auto field_us = max_gap / (3 * 486);
+    if (std::max(guest_us, elapsed) - std::min(guest_us, elapsed) > field_us)
+    {
+      m_measurement_tick = guest_tick;
+      m_hold_start_us = source_us;
+      return false;
+    }
+    if (ticks < cutscene_hold || elapsed < cutscene_hold / 486)
+      return false;
+    return guest_us * 100 >= elapsed * GuestSpeedGuard::recovery_percent &&
+           elapsed * 100 >= guest_us * GuestSpeedGuard::recovery_percent;
   }
 
   bool IsGameplay(std::string_view stage) const
@@ -237,6 +284,10 @@ private:
   std::uint32_t m_entry_original = 0;
   std::uint32_t m_previous_original = 0;
   std::uint32_t m_previous_actor = 0;
+  std::uint64_t m_measurement_tick = 0;
+  std::uint64_t m_hold_start_us = 0;
+  std::uint64_t m_last_sample_us = 0;
+  std::uint64_t m_last_sample_tick = 0;
   std::uint64_t m_pressure_tick = 0;
   std::uint64_t m_pressure_hold = 0;
   bool m_previous_geometry = false;

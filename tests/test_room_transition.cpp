@@ -341,11 +341,49 @@ static_assert(twin_snakes::PoseGapLimitTicks(false, true, true) == 24'300'000);
 static_assert(twin_snakes::PoseGapLimitTicks(true, false, false) == 24'300'000);
 static_assert(twin_snakes::PoseGapLimitTicks(true, true, true) == 29'160'000);
 
+bool TestMeasuredRecovery()
+{
+  constexpr std::uint64_t ms = 486'000;
+  twin_snakes::PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 10);
+  capture.ObserveStage("demo27b", 20);
+  capture.ObserveStage("area27b", 30);
+  capture.HoldGameplayAfterPressure(100 * ms, 10'000);
+  if (capture.ObserveGameplayRecovery(100 * ms, 10'000))
+    return false;
+  auto catch_up = capture;
+  if (catch_up.ObserveGameplayRecovery(140 * ms, 30'000))
+    return false;
+  for (unsigned i = 1; i <= 40; ++i)
+    if (catch_up.ObserveGameplayRecovery((140 + i * 20) * ms, 30'000 + i * 20'000) != (i == 40))
+      return false;
+  auto slow = capture;
+  auto fast = capture;
+  auto gap = capture;
+  if (gap.ObserveGameplayRecovery(160 * ms, 70'000))
+    return false;
+  for (unsigned i = 1; i <= 40; ++i)
+  {
+    const auto tick = (100 + i * 20) * ms;
+    if (capture.ObserveGameplayRecovery(tick, 10'000 + i * 20'000) != (i == 40) ||
+        slow.ObserveGameplayRecovery(tick, 10'000 + i * 21'000) ||
+        fast.ObserveGameplayRecovery(tick, 10'000 + i * 19'000) ||
+        gap.ObserveGameplayRecovery(tick, 10'000 + i * 20'000))
+      return false;
+  }
+  capture.HoldGameplayAfterPressure(1000 * ms, 910'000);
+  for (unsigned i = 1; i < 160; ++i)
+    if (capture.ObserveGameplayRecovery((1000 + i * 20) * ms, 910'000 + i * 20'000))
+      return false;
+  return capture.CanResumeGameplayAt(4200 * ms) && gap.CanResumeGameplayAt(1700 * ms);
+}
+
 int main()
 {
-  if (TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
-      TestCutsceneCaptureReadinessAfterRestore() && TestCutsceneEntryAfterRepeatedField() &&
-      TestCutscenePollAfterPressure() && TestCutscenePressureBackoff() && TestGameplayPressureBackoff())
+  if (TestMeasuredRecovery() && TestRoomTransition() && TestPoseCaptureTransition() &&
+      TestDirectRoomReturn() && TestCutsceneCaptureReadinessAfterRestore() &&
+      TestCutsceneEntryAfterRepeatedField() && TestCutscenePollAfterPressure() &&
+      TestCutscenePressureBackoff() && TestGameplayPressureBackoff())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);
   return 1;

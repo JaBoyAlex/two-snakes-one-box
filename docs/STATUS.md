@@ -142,6 +142,14 @@ The preview now tests [fade timing](../src/pose_fade.h) on the graphics workers.
 
 After both workers received copy counts, one pressure-limited trial again had no extra images in this interval. The next hidden Windows replay produced opacity 245 and 250 before the original 255. Each supplemental texture differed from full white at all 163,840 picture pixels. The sum of per-pixel maximum RGB values rose at every submission from the first extra at 1,472 through original 1,478, then stayed equal at 1,479. This covered 13 extras and eight originals. Against the unmodified fade replay, all 47 sampled original RGB checksums and all 126 original timestamps from 1,355 to 1,480 matched. Both workers finished with zero pending packets. The repository contains the timing helper and native tests. The first adapter searched command bytes. The following replay replaces that search. No packaged behavior changed.
 
+### Recovering high-refresh capture after a gameplay slowdown
+
+The private recorder now supplies timestamps to [the gameplay recovery check](../src/pose_capture_transition.h) on each original. On the first pressure stop it can retry after 800 ms of steady game and host time. Clock drift beyond one NTSC field starts a fresh measurement. Missing or discontinuous samples retain the normal 1.6-second delay. Repeated pressure retains the 3.2-second delay. The separate game-speed and scene-readiness checks still gate rendering.
+
+Two hidden Windows tests skipped the pursuit cutscene and forced a single capture stop at original 1,120. Measuring from the stop included an initial catch-up burst and left the recorder waiting until original 1,216 (1,569.7 ms). Restarting the measurement after that burst allowed capture at 1,172 (865.7 ms). Both workers published again within 921.0 ms of the stop, compared with 1,635.9 ms previously. The last 24 title samples averaged 160.04 FPS at 99.62% game speed in the revised run. This pair measures recovery from a controlled interruption, not a general FPS gain.
+
+A separate run without forced pressure rearmed at original 732 after the scene changed at 727 and never retired again. It submitted 2,476 originals and 3,122 extras. The last 24 title samples averaged 158.58 FPS at 99.84% game speed. Both revised runs recorded zero ordinary fallback steps and one code verification failure. The tests were silent and offscreen. Visible pacing, audio and repeated pressure in extended gameplay still need validation.
+
 ### Pursuit input and frame counter during a cutscene skip
 
 Two hidden Windows runs sent Start through the live controller mapping near guest tick 141 billion. The pursuit cutscene returned to gameplay at original 724 and 721 respectively, compared with 1,480 in the full replay. These were software inputs. Physical controller focus and response remain untested.
