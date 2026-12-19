@@ -281,6 +281,42 @@ constexpr bool RecordingRejectsForwardClockJumps()
 
 static_assert(RecordingRejectsForwardClockJumps());
 
+constexpr bool MeasuredCatchUp()
+{
+  GuestSpeedGuard guard;
+  std::uint64_t host = 0;
+  std::uint64_t guest = 0;
+  guard.Observe(host, guest, false);
+  // Lose 48 ms over two slow windows.
+  for (unsigned i = 1; i <= 32; ++i)
+    if (guard.Observe(host += 18'167, guest += 16'667 * 486, false) != (i == 32))
+      return false;
+
+  auto normal = guard;
+  auto overshoot = guard;
+  auto jitter = guard;
+  auto paused = guard;
+  if (!paused.Observe(host + 1, guest, false))
+    return false;
+  for (unsigned i = 1; i <= 32; ++i)
+  {
+    const auto tick = guest + i * 16'667ull * 486;
+    const auto now = host + i * 16'667;
+    const auto gained = (i < 24 ? i : 24) * 2'000;
+    if (guard.Observe(now - gained, tick, false) != (i < 32) ||
+        !normal.Observe(now, tick, false) ||
+        !overshoot.Observe(now - gained - 2'000, tick, false) ||
+        !jitter.Observe(now - gained + (i == 29 ? 1'001 : 0), tick, false) ||
+        !paused.Observe(now - gained, tick, false))
+      return false;
+  }
+  // The outlier on frame 29 requires four new settled observations.
+  return !guard.IsApproachingHold() &&
+         !jitter.Observe(host + 33 * 16'667 - 48'000, guest + 33 * 16'667 * 486, false);
+}
+
+static_assert(MeasuredCatchUp());
+
 int main()
 {
   return 0;

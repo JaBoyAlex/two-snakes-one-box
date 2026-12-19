@@ -39,15 +39,40 @@ public:
     {
       StartWindow(source_us, guest_ticks);
       m_slow_windows = 0;
+      m_deficit_us = 0;
       return m_holding;
     }
 
+    // A restart can briefly slow two windows before the guest catches up.
+    // Only count continuous intervals towards early recovery. Loads, pauses
+    // and cold starts retain the full recovery window.
+    if (m_holding && m_deficit_us)
+    {
+      const auto interval = (guest_ticks - m_last_guest_ticks) / guest_ticks_per_us;
+      if (!interval || interval > 50'050 || source_us - m_last_source_us > 50'050)
+        m_deficit_us = 0;
+    }
     m_longest_stall_us =
         std::max(m_longest_stall_us, std::min(stall_excess_us, source_us - m_last_source_us));
     m_last_source_us = source_us;
     m_last_guest_ticks = guest_ticks;
     const auto wall_us = source_us - m_window_source_us;
     const auto guest_us = (guest_ticks - m_window_guest_ticks) / guest_ticks_per_us;
+    if (m_holding && m_deficit_us)
+    {
+      // Four consecutive samples within 1 ms of the pre-slowdown clock
+      // exclude short bursts that overshoot while making up the deficit.
+      const auto target = wall_us + m_deficit_us;
+      const auto residual = std::max(guest_us, target) - std::min(guest_us, target);
+      m_settled = residual <= 1'000 ? m_settled + 1 : 0;
+      if (m_settled >= 4 && guest_us >= 533'333 && wall_us >= 450'000)
+      {
+        StartWindow(source_us, guest_ticks);
+        m_deficit_us = 0;
+        m_holding = false;
+        return false;
+      }
+    }
     const std::uint64_t window_us = m_holding ? 800'000 : 266'666;
     // Keep the same guest-time window at different render cadences. Bound the host wait
     // when the guest is barely advancing, and require several intervals for each decision.
@@ -60,11 +85,13 @@ public:
     // Repeated samples with no guest progress still count once the host window expires.
     if (m_holding)
     {
+      m_deficit_us = 0;
       m_holding = guest_us * 100 < wall_us * recovery_percent;
     }
     else
     {
       m_slow_windows = guest_us * 100 < wall_us * slow_percent ? m_slow_windows + 1 : 0;
+      m_deficit_us = m_slow_windows ? m_deficit_us + wall_us - guest_us : 0;
       // One stall can explain a slow window. Keep counting the full wall time for sustained holds.
       m_stall_explains_slow_window =
           m_slow_windows != 0 && guest_us * 100 >= wall_without_stall_us * slow_percent;
@@ -84,6 +111,7 @@ private:
     m_window_source_us = m_last_source_us = source_us;
     m_window_guest_ticks = m_last_guest_ticks = guest_ticks;
     m_longest_stall_us = 0;
+    m_settled = 0;
     m_samples = 0;
   }
 
@@ -92,6 +120,8 @@ private:
   std::uint64_t m_longest_stall_us = 0;
   unsigned m_samples = 0;
   unsigned m_slow_windows = 0;
+  unsigned m_settled = 0;
+  std::uint64_t m_deficit_us = 0;
   bool m_has_anchor = false;
   bool m_holding = false;
   bool m_stall_explains_slow_window = false;
