@@ -4,10 +4,31 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_display_capture import Capture, Submission, analyze, verify_capture
+from check_display_capture import Capture, Submission, analyze, verify_capture, verify_gpu_crops
 
 
 class DisplayCaptureTests(unittest.TestCase):
+    def test_gpu_crops_match_lane_and_original_despite_reverse_readback_order(self):
+        submissions = [Submission(0, 0, 0), Submission(1, 1, 1), Submission(0, 1, 2)]
+        samples = [Capture(2, 1, "a" * 16), Capture(3, 2, "b" * 16)]
+        crops = [(0, 1, "B" * 16), (1, 1, "a" * 16), (0, 0, "c" * 16)]
+        self.assertEqual(verify_gpu_crops(submissions, samples, crops, (1, 2)), 2)
+        with self.assertRaisesRegex(ValueError, "missing independent"):
+            verify_gpu_crops(submissions, samples, crops)
+        with self.assertRaisesRegex(ValueError, "differs"):
+            verify_gpu_crops(submissions, samples, [(1, 1, "b" * 16)])
+        with self.assertRaisesRegex(ValueError, "no GPU crops"):
+            verify_gpu_crops(submissions, samples, crops, (2, 3))
+        with self.assertRaisesRegex(ValueError, "duplicate GPU"):
+            verify_gpu_crops(submissions, samples, crops + crops)
+        with self.assertRaisesRegex(ValueError, "invalid GPU"):
+            verify_gpu_crops(submissions, samples, [(1, 1, "0")])
+        with self.assertRaisesRegex(ValueError, "ambiguous submission"):
+            verify_gpu_crops(submissions + [submissions[-1]], samples, crops, (1, 2))
+        tied = [Capture(2, 2, "a" * 16), samples[-1]]
+        with self.assertRaisesRegex(ValueError, "missing independent"):
+            verify_gpu_crops(submissions, tied, crops, (1, 2))
+
     def test_tied_capture_timestamps_count_once(self):
         submissions = [
             Submission(0, 0, 0),

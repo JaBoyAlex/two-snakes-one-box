@@ -191,6 +191,45 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
     }
 
 
+def verify_gpu_crops(submissions, captures, crops, original_range=None):
+    """Require independently captured evidence for each selected compositor crop."""
+    def selected(original):
+        return original_range is None or original_range[0] <= original < original_range[1]
+
+    expected = {}
+    for lane, original, digest in crops:
+        if not selected(original):
+            continue
+        key = lane, original
+        if key in expected:
+            raise ValueError(f"duplicate GPU crop for lane and original {key}")
+        if len(digest) != 16 or any(c not in "0123456789abcdefABCDEF" for c in digest):
+            raise ValueError(f"invalid GPU crop hash for lane and original {key}")
+        expected[key] = digest.lower()
+    if not expected:
+        raise ValueError("no GPU crops in selected interval")
+
+    submitted = set()
+    for sub in submissions:
+        key = sub.lane, sub.original
+        if key in expected:
+            if key in submitted:
+                raise ValueError(f"ambiguous submission for lane and original {key}")
+            submitted.add(key)
+    observed = set()
+    for sample in independent_samples(captures):
+        sub = submissions[sample.marker - 1]
+        key = sub.lane, sub.original
+        if key not in expected:
+            continue
+        if sample.picture.lower() != expected[key]:
+            raise ValueError(f"capture differs from GPU crop for lane and original {key}")
+        observed.add(key)
+    if len(observed) != len(expected):
+        raise ValueError(f"missing independent captures for {len(expected) - len(observed)} GPU crops")
+    return len(observed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("display_log", type=Path)
@@ -198,14 +237,19 @@ def main():
     parser.add_argument("source_csv", type=Path)
     parser.add_argument("--original-range", nargs=2, type=int, metavar=("FIRST", "END"),
                         help="Measure a range of original-frame indices, including FIRST and excluding END")
+    parser.add_argument("--verify-gpu-crops", action="store_true",
+                        help="Require matching window samples for all logged GPU crops in range")
     args = parser.parse_args()
     try:
         submissions = []
+        crops = []
         marker_visibility = set()
         with args.display_log.open(newline="", encoding="utf-8") as stream:
             for row in csv.reader(stream):
                 if row[:1] == ["submit"]:
                     submissions.append(Submission(int(row[1]), int(row[2]), int(row[4])))
+                elif args.verify_gpu_crops and row[:1] == ["gpu_crop"]:
+                    crops.append((int(row[1]), int(row[2]), row[3]))
                 elif row[:1] == ["marker_window"] and len(row) == 6:
                     marker_visibility.add(row[4])
         with args.source_csv.open(newline="", encoding="utf-8") as stream:
@@ -218,6 +262,9 @@ def main():
             captures, frequency = verify_capture(stream, submissions,
                                                  marker_covered_at_start=marker_visibility == {"0"})
         result = analyze(submissions, captures, frequency, source_ticks, args.original_range)
+        if args.verify_gpu_crops:
+            result["verified_gpu_crops"] = verify_gpu_crops(submissions, captures, crops,
+                                                            args.original_range)
     except (IndexError, KeyError, OSError, ValueError) as error:
         parser.error(str(error))
 

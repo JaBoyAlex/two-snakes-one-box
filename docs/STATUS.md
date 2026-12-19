@@ -142,6 +142,14 @@ The preview now tests [fade timing](../src/pose_fade.h) on the graphics workers.
 
 After both workers received copy counts, one pressure-limited trial again had no extra images in this interval. The next hidden Windows replay produced opacity 245 and 250 before the original 255. Each supplemental texture differed from full white at all 163,840 picture pixels. The sum of per-pixel maximum RGB values rose at every submission from the first extra at 1,472 through original 1,478, then stayed equal at 1,479. This covered 13 extras and eight originals. Against the unmodified fade replay, all 47 sampled original RGB checksums and all 126 original timestamps from 1,355 to 1,480 matched. Both workers finished with zero pending packets. The repository contains the timing helper and native tests. The first adapter searched command bytes. The following replay replaces that search. No packaged behavior changed.
 
+### Visible fade validation on Windows
+
+Two 2560×1440 window captures on the 165.003 Hz display verified separate supplemental fade steps at original 1,478. The first saw both thirds (245 and 250 opacity), the second the midpoint (248). Both saw 23 independent timestamps over 0.145 seconds at originals 1,471 through 1,479. In each run all 12 supplemental samples with both neighboring originals differed from both, and the original white hold remained in place. These short captures do not establish sustained performance. All submitted timestamps followed the game in order. At shutdown the first trace reported one pending packet per worker and the second reported zero.
+
+The first run used one 224×128 center crop. Its GPU and window hashes used different channel orders, so they cannot verify cross-stage equality. In the second run the compositor used the same BGRA order as Windows Graphics Capture and sampled every fourth pixel in nine 224×128 regions. All 124 logged compositor samples matched independently timestamped game-window samples, including 20 in the fade interval. This checks the captured window, not physical scanout.
+
+At 1,359–1,389, all 54 supplemental full textures in each run differed from their upcoming original. The center-only compositor sample missed those differences in all 54 cases, and the nine-region sample missed 29. Matching sparse crops alone cannot justify dropping frames. Validate other overlay draws and investigate worker shutdown under load before player integration.
+
 ### Decoded fade draws
 
 Two private Windows replays applied opacity at the decoded GX quad draw and restored the original red/alpha register immediately after vertex submission. Both rejected another quad at 1,478 with a different TEV color input. The second used the shared per-worker state in [pose_fade.h](../src/pose_fade.h). Stream or lane changes and non-single-copy packets reset history. A second match in one packet invalidates history going forward but cannot undo a draw already issued.
