@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Continuous 165 Hz pursuit replay
+
+A hidden Windows replay used Vulkan originals with shared GPU transfer, two Direct3D 11 geometry workers, the short vertex scan and the guarded framebuffer hash scan. It covered all 1,604 original fields at the same guest timestamps as the earlier pursuit comparisons. Recording stayed active for all 1,603 intervals. The guest clock averaged 100.00% speed and the matched audio window contained 2,675 continuous Windows loopback packets. The replay submitted 2,577 additional renders and averaged 156.22 successful compositor present calls per second over 26.74 seconds. The median, 95th percentile, 99th percentile and maximum intervals between those calls were 6.08, 6.36, 18.18 and 24.50 ms.
+
+The original-only reference covered the same fields and ran at 100.00% guest speed with 59.94 compositor present calls per second and 2,676 continuous audio packets. Background work occupied an estimated 2.44 logical CPUs during the full run and 1.01 in the reference. Both preserved original frame order and reported zero ordinary interpreter fallbacks and one code verification failure. The reference used the same preview configuration with capture disabled in the measured window and omitted the counters added for the full run. The measured rates describe hidden compositor calls. Visible fullscreen and variable refresh pacing remain open.
+
+The full run counted 3,203 deferred XFB flushes across the session. Their overlap scans visited 4,706 address candidates. No candidate reached the overlap rehash step, including the self case. The earlier native overlap fixture exercised the new condition. This checkpoint demonstrates continuous rendering but provides no evidence that skipping the duplicate hash improved throughput here. An earlier full trial ended before the matched endpoint and is excluded from this comparison.
+
 ## Pursuit pacing under different host CPU loads
 
 Three Windows runs used the same optimized Vulkan producer and hidden 165.003 Hz compositor. Each covered the same 1,604 original fields and delivered every one through GPU transfer. The recording-disabled control stopped optional capture before the measured section. The CPU load column estimates busy logical CPUs outside the game, compositor and workers.

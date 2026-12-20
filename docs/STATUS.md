@@ -144,7 +144,7 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Vulkan EFB trials](PURSUIT-PLAYTEST.md#immediate-and-deferred-efb-copies-to-guest-ram) left deferred copies in place.
+[Continuous pursuit](PURSUIT-PLAYTEST.md#continuous-165-hz-pursuit-replay) reached 156.22 hidden presents/s at 100% speed.
 
 [Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier. Both workers returned. Unforced speed averaged 97.19% with 1,735 extras and three stops. Visible pacing remains unverified.
 
