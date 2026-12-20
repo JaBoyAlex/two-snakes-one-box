@@ -5,6 +5,25 @@
 
 namespace twin_snakes
 {
+// The history slot is tagged by packet number. Check the original as well
+// because workers reuse slots after a stream restart. Unknown counts must
+// never be interpreted as confirmation that no image was requested.
+template <typename Record>
+constexpr std::optional<unsigned> PoseCopyCount(std::uint32_t original,
+                                                const std::optional<Record>& record)
+{
+  if (!record || record->value != original || record->flags > 255)
+    return std::nullopt;
+  return static_cast<unsigned>(record->flags);
+}
+
+// Check after deferred readback. A real image always follows normal validation.
+constexpr bool EmptyPosePacket(std::optional<unsigned> count, bool has_pixels,
+                               std::uint32_t width, std::uint32_t height, std::uint32_t stride)
+{
+  return count == 0u && !has_pixels && !width && !height && !stride;
+}
+
 // The recorder supplies the number of display copies and, when known, the copy
 // selected by the presenter. Only the final copy ends the packet's pose phase.
 class PoseCopyBoundary

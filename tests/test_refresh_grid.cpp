@@ -833,6 +833,28 @@ constexpr bool SamplePreviewTrace()
 
 static_assert(SamplePreviewTrace());
 
+constexpr bool CheckEmptyPosePackets()
+{
+  struct Record
+  {
+    std::uint64_t value, flags;
+  };
+  using twin_snakes::EmptyPosePacket;
+  using twin_snakes::PoseCopyCount;
+  const auto empty = PoseCopyCount(42, std::optional{Record{42, 0}});
+  return EmptyPosePacket(empty, false, 0, 0, 0) &&
+         !EmptyPosePacket(std::nullopt, false, 0, 0, 0) &&
+         !EmptyPosePacket(1, false, 0, 0, 0) &&
+         !EmptyPosePacket(empty, true, 0, 0, 0) &&
+         !EmptyPosePacket(empty, false, 0, 0, 4) &&
+         !PoseCopyCount(42, std::optional<Record>{}) &&
+         !PoseCopyCount(42, std::optional{Record{41, 0}}) &&
+         !PoseCopyCount(42, std::optional{Record{42, 256}}) &&
+         PoseCopyCount(42, std::optional{Record{42, 255}}) == 255u;
+}
+
+static_assert(CheckEmptyPosePackets());
+
 int main()
 {
   return 0;

@@ -144,6 +144,8 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
+[Empty packet checks](PURSUIT-PLAYTEST.md#distinguishing-empty-packets-from-failed-framebuffer-capture) identified 88 worker packets with no requested display copy and no image in two Windows preview runs. Neither reported an invalid framebuffer. The runs still had 61 rejected GPU copy attempts and 12 speed holds in total. The final recovery remains unverified.
+
 [Sampling manual preview diagnostics](PURSUIT-PLAYTEST.md#sampling-routine-diagnostics-during-manual-play) reduced game and worker logs from 798,533 to 65,269 bytes across two hidden Windows runs. The quiet run retained warnings, a speed hold and its recovery. Full tracing remains available for frame audits. The impact on visible pacing is unknown.
 
 [Isolated gap smoothing](PURSUIT-PLAYTEST.md#smoothing-isolated-four-refresh-intervals) reduced four-refresh gaps from 84 to 77 across eight timing replays at 165.003 Hz. A separate live run retained all 14 such gaps when compared with the baseline on its own timestamps. The option stays off by default. Visible pacing improvement remains unverified.

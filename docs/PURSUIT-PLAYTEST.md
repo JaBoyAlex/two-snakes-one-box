@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Distinguishing empty packets from failed framebuffer capture
+
+A hidden Windows audit found 25 missing-framebuffer reports. Seventeen were ordinary packets with a zero or unavailable copy count and no pixels. The other eight came from the stream bootstrap path. No packet entered replay with a leftover framebuffer in this audit.
+
+The revised preview reads the packet's tagged copy history before either path. The [copy check](../src/pose_copy_boundary.h) accepts a zero count only if the recorded original matches and the count fits the supported range. After deferred readback the worker skips publication only for a confirmed zero with no pixels, width, height or stride. It still decodes the packet and reports an aggregate at stream close. Unknown metadata, malformed images and missing expected images retain the regular validation path. GPU offer diagnostics remain separate.
+
+Two hidden 34-second runs used neutral input through the pursuit cutscene and gameplay handoff on Windows with Vulkan originals and two Direct3D 11 workers targeting 165.003 Hz.
+
+| Video polling | Confirmed empty worker packets | Invalid framebuffers | GPU copies not queued | Speed holds / releases | Original / extra submissions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reduced | 39 | 0 | 22 | 7 / 6 | 2,065 / 980 |
+| Continuous | 49 | 0 | 39 | 5 / 5 | 2,215 / 1,591 |
+
+Both runs reached live input at guest tick 136464280524 and closed with zero ordinary interpreter fallback and one code verification failure. The reduced-polling run ended during a hold. The continuous run rearmed capture at original 2,216 just before shutdown, without proving renewed extra output after that restart. These runs distinguish empty work from failed publication. They do not establish the cause of each GPU rejection, stable frame pacing or a performance advantage for either polling setting.
+
 ## Sampling routine diagnostics during manual play
 
 The private manual preview sets the quiet option after filtering profiling flags from the game environment. It suppresses the original checksum after frame publication. Each supplemental worker commits its frame before the [trace sampler](../src/preview_trace.h) decides whether to calculate the diagnostic checksum and write a success line. Each worker samples the first success and every 256th success thereafter, independently of frame numbers. Sampling by original frame number could miss a worker indefinitely when only alternating frames are eligible.
