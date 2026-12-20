@@ -237,7 +237,8 @@ public:
   constexpr explicit PoseFrameSchedule(Config config) : m_config(config) {}
 
   constexpr PoseFramePlan Plan(std::uint64_t source_us, std::uint64_t tick, bool restored_clock,
-                               std::optional<std::uint64_t> repeated_field = std::nullopt)
+                               std::optional<std::uint64_t> repeated_field = std::nullopt,
+                               bool smooth_repeated_cut = false)
   {
     if (!m_config.refresh_millihertz)
       return {0, PoseFramePlan::ExtraLanes};
@@ -333,10 +334,22 @@ public:
     m_smoothed = false;
     const bool approaching_hold = m_guest_speed.IsApproachingHold();
     const bool two_poses = !m_config.single_pose && !flags;
-    if (can_smooth && m_config.smooth_single_field_gaps && two_poses && !approaching_hold &&
-        elapsed_ticks == field_ticks && m_expected_gap == field_ticks &&
-        rate <= 3 * RefreshUnits * guest_ticks_per_us / field_ticks &&
-        slot - m_previous_slot == 4 && m_config.reserve_us >= min_reserve_us)
+    const bool smooth_field = m_config.smooth_single_field_gaps && two_poses &&
+                              elapsed_ticks == field_ticks && slot - m_previous_slot == 4;
+    // A camera cut can repeat one field before the new view. If the projected
+    // cadence is six slots then two, use five then three. Keep both pose lanes
+    // blocked across the cut and leave the next projected deadline untouched.
+    const auto next_field_us = (tick % guest_ticks_per_us + field_ticks) / guest_ticks_per_us;
+    const bool smooth_cut = smooth_repeated_cut && missed_original && !m_config.single_pose &&
+                            !late_interval && !(flags & PoseFramePlan::SlowGuest) &&
+                            m_previous_gap == field_ticks && elapsed_ticks == 2 * field_ticks &&
+                            *repeated_field - m_previous_tick == field_ticks &&
+                            slot - m_previous_slot == 6 &&
+                            NextOriginalSlot(projected_us + next_field_us, m_origin_us, rate,
+                                             slot) == slot + 2;
+    if (can_smooth && (smooth_field || smooth_cut) && !approaching_hold &&
+        m_expected_gap == field_ticks && rate <= 3 * RefreshUnits * guest_ticks_per_us / field_ticks &&
+        m_config.reserve_us >= min_reserve_us)
     {
       const auto earlier = RefreshSlotDeadline(m_origin_us, rate, slot - 1);
       if (earlier >= source_us && earlier - source_us >= min_reserve_us)

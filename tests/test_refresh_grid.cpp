@@ -860,6 +860,42 @@ static_assert(SkipPosesAcrossClockJumps(true, true));
 static_assert(SkipPosesAcrossClockJumps(false, false));
 static_assert(SkipPosesAcrossClockJumps(true, false));
 
+constexpr bool CheckRepeatedCut(unsigned prior_fields, bool adjust, bool single, bool restore,
+                                unsigned reserve, unsigned rate, bool repeat, bool expect_shift)
+{
+  constexpr std::uint64_t ticks = 8'108'100;
+  PoseFrameSchedule control({rate, reserve, single, false, true});
+  auto trial = control;
+  for (unsigned i = 0; i <= prior_fields; ++i)
+  {
+    control.Plan(i * ticks / 486, i * ticks, false);
+    trial.Plan(i * ticks / 486, i * ticks, false);
+  }
+  const auto tick = (prior_fields + 2) * ticks;
+  const auto held = repeat ? std::optional{tick - ticks} : std::nullopt;
+  const auto baseline = control.Plan(tick / 486, tick, restore, held);
+  const auto cut = trial.Plan(tick / 486, tick, restore, held, adjust);
+  if (cut.flags != baseline.flags || cut.slot + expect_shift != baseline.slot)
+    return false;
+  if (expect_shift && (!cut.HoldsRepeatedOriginal() || !cut.Excludes(1) || !cut.Excludes(2)))
+    return false;
+  const auto next = tick + ticks;
+  const auto normal = control.Plan(next / 486, next, false);
+  const auto resumed = trial.Plan(next / 486, next, false);
+  return normal.slot == resumed.slot &&
+         (!expect_shift || (normal.slot == baseline.slot + 2 && resumed.slot == cut.slot + 3 &&
+                            !resumed.Excludes(1) && !resumed.Excludes(2)));
+}
+
+static_assert(CheckRepeatedCut(4, true, false, false, 40'000, 165'003, true, true));
+static_assert(CheckRepeatedCut(3, true, false, false, 40'000, 165'003, true, false));
+static_assert(CheckRepeatedCut(4, false, false, false, 40'000, 165'003, true, false));
+static_assert(CheckRepeatedCut(4, true, false, false, 40'000, 165'003, false, false));
+static_assert(CheckRepeatedCut(4, true, true, false, 40'000, 165'003, true, false));
+static_assert(CheckRepeatedCut(4, true, false, true, 40'000, 165'003, true, false));
+static_assert(CheckRepeatedCut(4, true, false, false, 30'000, 165'003, true, false));
+static_assert(CheckRepeatedCut(4, true, false, false, 40'000, 119'880, true, false));
+
 constexpr auto JitteredField(bool enabled, bool single, std::uint64_t host,
                              unsigned fields = 1, bool restored = false)
 {

@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Repeated field at a camera cut
+
+The experimental producer passes a confirmed camera cut to the scheduler. After regular single-field updates, an exact two-field interval with a repeated first field can land on six refresh slots followed by two. With enough timing reserve and no slowdown, the scheduler moves the new view one slot earlier when the next field projects to the same eight-slot total. Both workers still hold across the cut. The following interval can use two supplemental renders. The default path remains unchanged.
+
+Replaying the original timestamps from all five hidden DX11 Continue trials at 165.003 Hz reproduced every recorded grid slot using the corresponding policy. The new rule changed six plus two to five plus three in three traces, preserving the following original deadline. One six plus three and one five plus three remained unchanged. Only the first new live run needed the adjustment. Its Present gap across the cut was 30.326 ms versus 36.293 and 36.369 ms in the two eligible earlier recordings. The second new run naturally took 30.239 ms. Both submitted two poses in the next interval.
+
+After rearming, the two new runs averaged 163.477 and 163.422 submissions/s at 100.292% and 100.212% guest speed. Both passed retry checks and showed continuous loopback timestamps through final submission, followed by a recording error. Both reported zero ordinary fallback steps and one failed verification chunk. The worst gaps occurred earlier, between originals 1664 and 1665 during worker startup. Producer publication took 50.861 and 46.474 ms between those originals despite a single guest field. Present gaps reached 54.531 and 42.440 ms. Neither schedule moved those originals. Investigate startup costs separately before claiming improved overall pacing.
+
 ## Continue menu
 
 Three hidden Windows DX11 preview runs loaded a late Disc 2 pursuit checkpoint once, reached zero health in area27b and selected Continue with a simulated A press. All three returned to area27a without another restore. The third also showed Snake moving in response to a downward stick input. An earlier benchmark build substituted timed Start for live buttons and stayed at the menu. That fixture is unsuitable for input tests.
