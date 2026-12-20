@@ -79,11 +79,18 @@ def compare(first, second):
 
 
 SOURCE = re.compile(r"\[gx display bus\] lane=0 seq=(\d+) host_us=\d+ guest_ticks=(\d+)\b")
+PLAN = re.compile(r"\[refresh plan\] original=(\d+) slot=\d+ exclude=(\d+)\b")
+MIDPOINT = 1 << 4  # PoseFramePlan::Midpoint
 
 
-def source_ticks(lines):
+def source_ticks(lines, plans=None):
     ticks = {}
     for line in lines:
+        if plans is not None and (match := PLAN.match(line)):
+            sequence, flags = map(int, match.groups())
+            if sequence in plans or flags > 255:
+                raise ValueError("invalid or duplicate refresh plan")
+            plans[sequence] = flags
         if match := SOURCE.match(line):
             sequence, tick = map(int, match.groups())
             if sequence in ticks:
@@ -92,21 +99,35 @@ def source_ticks(lines):
     return ticks
 
 
-def timed_images(lines, lane, ticks):
+def timed_images(lines, lane, ticks, plans=None):
     packets, images = read_worker(lines, lane)
     segments = {i: segment for i, segment, *_ in packets}
+    bootstraps = set()
     for i, segment, packet, *_ in packets:
         if packet == 1:
             if i - 1 in segments:
                 raise ValueError("ambiguous bootstrap sequence")
             segments[i - 1] = segment
+            bootstraps.add(i - 1)
     result = {}
+    seen = set()
     for i, digest in images.items():
         if i not in segments or i not in ticks:
             raise ValueError("missing segment or source tick for GPU image")
-        key = segments[i], ticks[i]
-        if key in result:
+        # Packet zero publishes the initial framebuffer before normal pose
+        # processing starts. Its tick can coincide with a pose in another run.
+        phase = "bootstrap" if i in bootstraps else "regular"
+        # Lane two switches from its regular fraction to half a frame when
+        # there is room for just one pose. These are different render inputs.
+        if lane == 2 and plans is not None:
+            if i not in plans:
+                raise ValueError("missing refresh plan for second-lane image")
+            if i not in bootstraps and plans[i] & MIDPOINT:
+                phase = "midpoint"
+        key = segments[i], ticks[i], phase
+        if key[:2] in seen:
             raise ValueError("ambiguous GPU image at source tick")
+        seen.add(key[:2])
         result[key] = digest
     return result
 
@@ -116,11 +137,12 @@ def replay_images(directory):
     if len(logs) != 1:
         raise ValueError("expected one source session per replay")
     with logs[0].open(encoding="utf-8", errors="replace") as stream:
-        ticks = source_ticks(stream)
+        plans = {}
+        ticks = source_ticks(stream, plans)
     result = {}
     for lane in (1, 2):
         with (directory / f"worker-{lane}.log").open(encoding="utf-8", errors="replace") as stream:
-            result[lane] = timed_images(stream, lane, ticks)
+            result[lane] = timed_images(stream, lane, ticks, plans)
     return result
 
 
@@ -128,9 +150,17 @@ def texture_overlap(left, right):
     # Separate launches can publish different subsets. Never shift time to improve a match.
     common = left.keys() & right.keys()
     different = sorted(key for key in common if left[key] != right[key])
+    left_only = left.keys() - common
+    right_only = right.keys() - common
+    right_phases = {key[:2]: key[2] for key in right_only}
+    role_changes = [key for key in left_only if key[:2] in right_phases]
     return dict(paired=len(common), different=len(different),
+                paired_bootstraps=sum(key[-1] == "bootstrap" for key in common),
+                bootstrap_changes=sum("bootstrap" in (key[2], right_phases[key[:2]]) for key in role_changes),
+                phase_changes=len(role_changes),
+                paired_midpoints=sum(key[-1] == "midpoint" for key in common),
                 first_difference=different[0] if different else None,
-                left_only=len(left) - len(common), right_only=len(right) - len(common),
+                left_only=len(left_only), right_only=len(right_only),
                 distinct_left=len({left[key] for key in common}),
                 distinct_right=len({right[key] for key in common}))
 

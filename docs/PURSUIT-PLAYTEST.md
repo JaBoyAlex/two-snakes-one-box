@@ -21,9 +21,22 @@ Use the boot benchmark option `--compare-jit-vector` to isolate the vector range
 
 Three hidden Direct3D audit runs with host-timed Start input diverged after the transition, including two runs with identical routing. The host sent Start at different guest ticks. A private controller fixture then scheduled the button using guest time. Both the baseline and vector runs recorded Start down at tick 141052291390 and up at 141254993880. Both restarted graphics and exited normally with zero interpreter fallback steps. The private fixture retained the diagnostic CRT link warning.
 
-Full RGBA texture digests matched for all 452 paired images. Each of the two workers had 107 matches in the first segment and 119 in the second, all distinct within each lane. The comparison used the same lane, segment and source tick with no time offsets. Per lane, 28 baseline and 30 candidate images lacked a partner. The other run recorded exclusion code 18 for 55 of those 58 source ticks. The remaining three occurred with code zero. The overlap checker correctly returned nonzero for incomplete coverage.
+The first audit applied lane one selection, copy and fade rules to both workers, so it missed the second lane midpoint path. Full RGBA texture digests matched for all 452 paired images in that limited check. Each of the two workers had 107 matches in the first segment and 119 in the second, all distinct within each lane. The comparison used the same lane, segment and source tick with no time offsets. Per lane, 28 baseline and 30 candidate images lacked a partner. The other run recorded exclusion code 18 for 55 of those 58 source ticks. The remaining three occurred with code zero. The overlap checker correctly returned nonzero for incomplete coverage.
 
 This narrows the concern about vector routing changing rendered poses. Original frames, final presentation, audio content and the unpaired textures still lack an equivalence result. Use the game clock for future input comparisons and control the frame selection before drawing conclusions from the missing pairs. Full texture readback adds synchronization, so exclude these runs from performance measurements.
+
+### Dual-worker transition comparison
+
+The next Windows audit restored the preview's individual worker policies for scheduling, copies and fades. Two hidden runs used the same Start ticks as above. A private test fixture used guest time to repeat the choice between regular poses and a midpoint at 165.003 Hz when both the live and controlled plans allowed those choices. It retained live pressure and safety holds. This deliberately changes frame selection for image comparison only. It cannot measure live pacing. Both runs exited with native dispatch and zero interpreter fallback steps. The diagnostic producer retained the CRT link warning.
+
+The first pass found two different images at source tick 143153463024. The baseline restarted at original 729. At original 733 it published two poses, while the vector run was just initializing both workers from the same framebuffer. Both compositor traces submitted only the original at their respective restart frames. The worker textures from those different stages cannot establish a rendering regression. The comparison now reports these as unmatched and keeps an incomplete result.
+
+| Worker | Comparable | Different | Baseline only | Vector only |
+| --- | ---: | ---: | ---: | ---: |
+| First | 229 | 0 | 21 | 17 |
+| Second | 328 | 0 | 25 | 8 |
+
+The second worker matched 76 midpoint textures. Seven other common second-lane ticks switched between midpoint and regular phase. Each lane had one bootstrap change. These changes count toward the unmatched totals. In the earlier live test, plan 18 excluded the first lane and assigned a midpoint to the second. Applying lane one rules to both workers had hidden that distinction. The remaining coverage differences include pressure holds, different stream start times and different end ticks. Keep vector routing optional.
 
 ## Startup code verification
 

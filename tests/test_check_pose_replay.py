@@ -49,16 +49,27 @@ class PoseReplayTests(unittest.TestCase):
         ticks = source_ticks([f"[gx display bus] lane=0 seq={i} host_us=123 guest_ticks={i * 10}"
                               for i in (10, 12, 20, 22)])
         images = timed_images(replay(1), 1, ticks)
-        self.assertEqual(set(images), {(1, 100), (1, 120), (2, 200), (2, 220)})
+        self.assertEqual(set(images), {(1, 100, "bootstrap"), (1, 120, "regular"),
+                                       (2, 200, "bootstrap"), (2, 220, "regular")})
         changed = dict(images)
-        changed[1, 100] = "different"
-        changed[2, 120] = changed.pop((1, 120))
+        changed[1, 100, "bootstrap"] = "different"
+        changed[2, 120, "regular"] = changed.pop((1, 120, "regular"))
         report = texture_overlap(images, changed)
         self.assertEqual(report["paired"], 3)
         self.assertEqual(report["different"], 1)
-        self.assertEqual(report["first_difference"], (1, 100))
+        self.assertEqual(report["first_difference"], (1, 100, "bootstrap"))
         self.assertEqual((report["left_only"], report["right_only"]), (1, 1))
         self.assertEqual(report["distinct_left"], 3)
+
+    def test_bootstrap_is_not_a_regular_pose_even_with_matching_tick_and_pixels(self):
+        ticks = {10: 100, 12: 120, 20: 200, 22: 220}
+        left = timed_images(replay(1), 1, ticks)
+        right = dict(left)
+        right[2, 200, "regular"] = right.pop((2, 200, "bootstrap"))
+        report = texture_overlap(left, right)
+        self.assertEqual(report["paired"], 3)
+        self.assertEqual(report["bootstrap_changes"], 1)
+        self.assertEqual((report["left_only"], report["right_only"]), (1, 1))
 
     def test_overlap_cli_requires_complete_and_varied_images_in_both_lanes(self):
         with TemporaryDirectory() as root:
@@ -67,6 +78,7 @@ class PoseReplayTests(unittest.TestCase):
                 logs = folder / "fresh-profile/logs"
                 logs.mkdir(parents=True)
                 (logs / "session-1.log").write_text("\n".join(
+                    f"[refresh plan] original={i} slot={i} exclude=0\n"
                     f"[gx display bus] lane=0 seq={i} host_us=11 guest_ticks={i}" for i in range(10, 23)))
                 for lane in (1, 2):
                     (folder / f"worker-{lane}.log").write_text("\n".join(replay(lane)))
@@ -81,6 +93,24 @@ class PoseReplayTests(unittest.TestCase):
                         line.split("digest=")[0] + "digest=0000000000000001"
                         if line.startswith("[pose gpu") else line for line in replay(2)))
                 self.assertEqual(main(), 1)
+
+    def test_second_lane_midpoints_require_matching_refresh_plans(self):
+        plans = {}
+        ticks = source_ticks([line for i in (10, 12, 20, 22) for line in (
+            f"[refresh plan] original={i} slot={i} exclude=18",
+            f"[gx display bus] lane=0 seq={i} host_us=11 guest_ticks={i}")], plans)
+        left = timed_images(replay(2), 2, ticks, plans)
+        plans[12] = 0
+        report = texture_overlap(left, timed_images(replay(2), 2, ticks, plans))
+        self.assertEqual(report["paired_midpoints"], 1)
+        self.assertEqual(report["paired_bootstraps"], 2)
+        self.assertEqual(report["phase_changes"], 1)
+        self.assertEqual((report["paired"], report["left_only"], report["right_only"]), (3, 1, 1))
+        del plans[12]
+        with self.assertRaisesRegex(ValueError, "missing refresh plan"):
+            timed_images(replay(2), 2, ticks, plans)
+        with self.assertRaisesRegex(ValueError, "duplicate refresh plan"):
+            source_ticks(["[refresh plan] original=10 slot=1 exclude=0"], plans)
 
     def test_missing_or_ambiguous_source_data_invalidates_overlap(self):
         line = "[gx display bus] lane=0 seq=10 host_us=123 guest_ticks=42"

@@ -38,7 +38,7 @@ The installer component tests used isolated directories on the same Windows acco
 
 ## Development build after v0.1.1 — CPU routing
 
-[Startup verification](PURSUIT-PLAYTEST.md#startup-code-verification) isolated four changed instructions. [Vector routing](PURSUIT-PLAYTEST.md#vector-routing-through-a-transition) reduced producer CPU cost in two pairs. All 452 aligned worker textures matched across a transition. Coverage was partial and combined CPU cost rose in one pair, so keep it opt-in.
+[Startup verification](PURSUIT-PLAYTEST.md#startup-code-verification) isolated four changed instructions. [Vector routing](PURSUIT-PLAYTEST.md#vector-routing-through-a-transition) reduced producer CPU cost in two pairs. All 557 aligned dual-worker textures matched, including 76 midpoints. Coverage was partial and combined CPU cost rose in one pair, so keep it opt-in.
 
 The opt-in vector and cache profiles can now use the JIT on direct dispatch into a selected fixed-module range. Manual diagnostic overrides retain their previous behavior. The Windows build audit checked 40 pinned repositories and 173 patched files. The replay harness supplied the verified USA revision 0 vector ranges directly to the runner. Launcher selection was unit tested separately. The cache profile was tested separately below.
 
