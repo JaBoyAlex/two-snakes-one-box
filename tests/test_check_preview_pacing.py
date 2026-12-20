@@ -139,13 +139,26 @@ class PreviewPacingTests(unittest.TestCase):
             "[pose producer completed] consumed=1",
             f"[pose recovery] reader relinquished lane={lane} at sequence=1 segment=2",
         ] for lane in (1, 2)]
-        verified = check_gameplay_retry(rows, session, workers)
+        drain = "[capture drain] original=6 accepted=1 published=1 queued=0 failed=0"
+        for invalid in ([], [drain, drain], [drain.replace("queued=0", "queued=1")],
+                        [drain.replace("failed=0", "failed=1")],
+                        [drain.replace("published=1", "published=0")]):
+            with self.assertRaisesRegex(ValueError, "capture drain|recorder"):
+                check_gameplay_retry(rows, session + invalid, workers)
+        with_drain = session + [drain]
+        verified = check_gameplay_retry(rows, with_drain, workers)
+        tail = rows[:-2] + [
+            ["original_grid_slot", 7, 21], ["scheduled_image", "0", 7, 486000 * 7],
+            ["submit", 0, 7, 7300, 7300, 7300, 0], ["producer_drained", 8], ["live_summary", 8, 4],
+        ]
+        with self.assertRaisesRegex(ValueError, "through original 6, but display ended at original 7"):
+            check_gameplay_retry(tail, with_drain, workers)
         self.assertEqual(verified["recovery"]["packets_per_worker"], 1)
         for invalid in (workers[0], workers[1][:-1], workers[1][::-1],
                         [line.replace("consumed=1", "consumed=10") for line in workers[1]],
                         [line.replace("segment=2", "segment=3") for line in workers[1]]):
             with self.assertRaisesRegex(ValueError, "worker 2"):
-                check_gameplay_retry(rows, session, [workers[0], invalid])
+                check_gameplay_retry(rows, with_drain, [workers[0], invalid])
         timed = []
         for row in rows:
             if row[0] == "submit":

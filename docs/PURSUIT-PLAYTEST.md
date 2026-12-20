@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Worker display copies
+
+A hidden DX11 Continue trace put 45.448 and 45.155 ms of the first replacement packets in the last graphics command span. The initial GPU idle check took at most 1 microsecond. Omitting export of the blocked bootstrap image still left 56.653 and 56.359 ms in copy commands. Keeping worker display copies on the GPU reduced the first packet to 19.307 and 18.586 ms in one instrumented run. The original producer still writes its display copy to guest memory for Codec and Photo Album.
+
+Two live-input runs used the same worker executable at 165.003 Hz and 1x. These are steady intervals from originals 1700 to 2470, with separate input timing. Combined CPU includes the producer, compositor and both workers.
+
+| Worker copy | CPU ms per guest second | Guest speed | Submissions/s | P99 Present gap |
+| --- | ---: | ---: | ---: | ---: |
+| With RAM copy | 1284.83 | 99.997% | 164.456 | 6.381 ms |
+| Texture only | 1150.08 | 100.002% | 164.381 | 6.407 ms |
+
+Combined CPU fell 10.5% in this pair. The first 16 intervals after room readiness peaked at 36.366 and 18.069 ms between originals respectively, but another texture-only run reached 61.954 ms. The restart hitch remains unresolved. Both steady-test runs had continuous loopback timestamps through the selected post-rearm submissions and timestamp errors after shutdown began.
+
+The private worker uses [copy-source selection](../src/pose_copy_boundary.h) to avoid reading placeholder memory. A forced shared-texture failure at original 1745 produced 512x448 readbacks in both workers. The compositor held the unpaired images and submitted the original. The deferred multi-copy failure path omits the optional image when its target cannot be recovered safely. That branch has source tests only.
+
+The stricter `--retry-drain` check reconciles accepted, published and consumed packets before checking display coverage. In the texture-only timing run the recorder accepted and published 909 packets through original 2577. Both workers consumed all 909. Original 2578 still reached the display without a supplemental packet, so the strict check failed. The same one-original shutdown discrepancy also occurred with RAM copies in the fixed-input audit.
+
+Separate fixed-input audits compared worker textures at identical guest ticks, stream segments and pose phases. All 605 first-worker and 612 second-worker pairs matched byte hashes, including 889 pairs after Continue. The RAM run had 886 unmatched images and the texture-only run had 1,162. There were 589 shared lane and tick combinations with changed phases. The strict overlap check failed because coverage differed. This supports a limited worker-only trial, with no change to the shipped renderer or default settings.
+
 ## Recording versus replay on Continue
 
 The following hidden Windows DX11 tests use the same 16 intervals from room readiness as the [restart timing comparison](#continue-restart-timing). In the command-only controls each reader still loads the replacement graphics state, decodes and releases shared packets. In both recording controls, each reader consumed 886 replacement packets. Only the designated rendering workers executed the graphics commands.

@@ -251,9 +251,16 @@ def check_gameplay_retry(rows, session, workers=None):
     """Verify the first inactive-to-gameplay retry, independent of menu screenshots."""
     rows = list(rows)
     stopped = returned = ready = restart = None
+    drain = None
     for line in session:
         if "[tick start]" in line:
             raise ValueError("scripted Start fixture in live retry")
+        if workers is not None and restart is not None and "[capture drain]" in line:
+            match = re.search(r"\[capture drain\] original=(\d+) accepted=(\d+) published=(\d+) "
+                              r"queued=(\d+) failed=(\d+)$", line)
+            if not match or drain is not None:
+                raise ValueError("invalid or duplicate replacement capture drain")
+            drain = tuple(map(int, match.groups()))
         if stopped is None:
             match = re.search(r"\[inactive gameplay\] retiring at original=(\d+)", line)
             if match:
@@ -316,10 +323,18 @@ def check_gameplay_retry(rows, session, workers=None):
     recovery = dict(originals=both - restart, largest_source_gap=startup["largest_source_gap"],
                     max_submission_gap_us=startup["max_us"])
     if workers is not None:
+        if drain is None:
+            raise ValueError("missing replacement capture drain")
+        final, accepted, published, queued, failed = drain
+        if failed or queued or published != accepted or final != restart + published:
+            raise ValueError("replacement recorder did not publish a complete stream")
         left, right = workers
         for lane, lines in enumerate((left, right), 1):
-            check_retry_drain(lines, lane, restart + 1, resumed, last - restart)
-        recovery["packets_per_worker"] = last - restart
+            check_retry_drain(lines, lane, restart + 1, resumed, published)
+        if final != last:
+            raise ValueError(f"both workers drained {published} packets through original {final}, "
+                             f"but display ended at original {last}")
+        recovery["packets_per_worker"] = published
     if "present_entry" in startup:
         recovery.update(max_present_gap_us=startup["present_entry"]["max_us"],
                         max_present_duration_us=startup["present_duration"]["max_us"])

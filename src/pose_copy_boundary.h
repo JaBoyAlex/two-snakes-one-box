@@ -17,6 +17,26 @@ constexpr std::optional<unsigned> PoseCopyCount(std::uint32_t original,
   return static_cast<unsigned>(record->flags);
 }
 
+// Graphics-only workers can keep the display copy in VRAM. In that mode
+// guest memory contains a placeholder. A late lookup of a deferred copy can
+// also select a different image when several targets reuse an address.
+enum class PoseCopySource
+{
+  SharedTexture,
+  GuestMemory,
+  Readback,
+  Omit,
+};
+
+constexpr PoseCopySource SelectPoseCopySource(bool shared, bool texture_only, bool deferred)
+{
+  if (shared)
+    return PoseCopySource::SharedTexture;
+  if (!texture_only)
+    return PoseCopySource::GuestMemory;
+  return deferred ? PoseCopySource::Omit : PoseCopySource::Readback;
+}
+
 // Check after deferred readback. A real image always follows normal validation.
 constexpr bool EmptyPosePacket(std::optional<unsigned> count, bool has_pixels,
                                std::uint32_t width, std::uint32_t height, std::uint32_t stride)

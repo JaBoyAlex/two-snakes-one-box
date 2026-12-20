@@ -962,6 +962,22 @@ constexpr bool SamplePreviewTrace()
 
 static_assert(SamplePreviewTrace());
 
+constexpr bool CheckPoseCopySources()
+{
+  using Source = twin_snakes::PoseCopySource;
+  using twin_snakes::SelectPoseCopySource;
+  for (const bool deferred : {false, true})
+  {
+    if (SelectPoseCopySource(true, true, deferred) != Source::SharedTexture ||
+        SelectPoseCopySource(true, false, deferred) != Source::SharedTexture ||
+        SelectPoseCopySource(false, false, deferred) != Source::GuestMemory)
+      return false;
+  }
+  return SelectPoseCopySource(false, true, false) == Source::Readback &&
+         SelectPoseCopySource(false, true, true) == Source::Omit;
+}
+static_assert(CheckPoseCopySources());
+
 constexpr bool CheckEmptyPosePackets()
 {
   struct Record
