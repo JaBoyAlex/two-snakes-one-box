@@ -144,11 +144,9 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Presenter selection](PURSUIT-PLAYTEST.md#restoring-selected-copy-delivery-in-the-manual-preview) matched all 34 worker transfers across 19 distinct two-copy originals. No duplicate offers occurred in the final preview run. Seven speed holds and a gap in supplemental output at shutdown remain concerns.
+[Repeated gameplay recovery](PURSUIT-PLAYTEST.md#recovering-after-repeated-gameplay-pressure) restarted capture at original 1,908 instead of 2,004 after a forced retirement at 1,810. Both workers delivered new images. This saved 96 original intervals in one Windows comparison. Sustained high-refresh gameplay under load remains unverified.
 
-[Empty packet checks](PURSUIT-PLAYTEST.md#distinguishing-empty-packets-from-failed-framebuffer-capture) identified 88 worker packets with no requested display copy and no image in two Windows preview runs. Neither reported an invalid framebuffer. The runs still had 61 rejected GPU copy attempts and 12 speed holds in total. The final recovery remains unverified.
-
-[Sampling manual preview diagnostics](PURSUIT-PLAYTEST.md#sampling-routine-diagnostics-during-manual-play) reduced game and worker logs from 798,533 to 65,269 bytes across two hidden Windows runs. The quiet run retained warnings, a speed hold and its recovery. Full tracing remains available for frame audits. The impact on visible pacing is unknown.
+[Presenter selection](PURSUIT-PLAYTEST.md#restoring-selected-copy-delivery-in-the-manual-preview) matched 34 worker transfers across 19 originals with no duplicates. [Empty packet checks](PURSUIT-PLAYTEST.md#distinguishing-empty-packets-from-failed-framebuffer-capture) identified 88 packets with no requested image. [Sampled diagnostics](PURSUIT-PLAYTEST.md#sampling-routine-diagnostics-during-manual-play) reduced manual preview logs by 91.8% while retaining warnings.
 
 [Isolated gap smoothing](PURSUIT-PLAYTEST.md#smoothing-isolated-four-refresh-intervals) reduced four-refresh gaps from 84 to 77 across eight timing replays at 165.003 Hz. A separate live run retained all 14 such gaps when compared with the baseline on its own timestamps. The option stays off by default. Visible pacing improvement remains unverified.
 

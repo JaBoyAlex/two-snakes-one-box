@@ -111,6 +111,7 @@ public:
 
     m_entry_original = original;
     m_pressure_hold = 0;
+    m_gameplay_restart.reset();
     m_cutscene_poll = {};
     ResetReadiness();
     if (event == Event::EnteredCutscene)
@@ -129,6 +130,7 @@ public:
     m_phase = Phase::Waiting;
     m_restoring = true;
     m_pressure_hold = 0;
+    m_gameplay_restart.reset();
     m_cutscene_poll = {};
     ResetReadiness();
   }
@@ -141,12 +143,26 @@ public:
       HoldAfterPressure(guest_tick, cutscene_hold);
   }
 
+  // Record actual rearming, not eligibility. A missing stream or a late
+  // snapshot must not count as time spent successfully recording.
+  void GameplayCaptureStarted(std::uint64_t guest_tick)
+  {
+    if (m_phase == Phase::GameplayAfterTransition)
+      m_gameplay_restart = guest_tick;
+  }
+
   void HoldGameplayAfterPressure(std::uint64_t guest_tick, std::uint64_t source_us = 0)
   {
     if (m_phase == Phase::GameplayAfterTransition)
     {
       HoldAfterPressure(guest_tick, 2 * cutscene_hold);
-      m_hold_start_us = m_last_sample_us = source_us;
+      // A repeat failure within one guest second keeps the full backoff.
+      // Longer runs can retry after twice the initial steady-clock window.
+      const bool sustained = m_gameplay_restart && guest_tick >= *m_gameplay_restart &&
+                             guest_tick - *m_gameplay_restart >= ticks_per_second;
+      m_gameplay_restart.reset();
+      m_hold_start_us = m_last_sample_us =
+          m_pressure_hold == 2 * cutscene_hold || sustained ? source_us : 0;
       m_measurement_tick = m_last_sample_tick = guest_tick;
     }
   }
@@ -169,14 +185,13 @@ public:
     return m_phase == Phase::GameplayAfterTransition && RestartDelayElapsed(guest_tick);
   }
 
-  // Only shorten the first gameplay hold after a continuous run of originals.
+  // A retry requires a continuous run of originals after capture stops.
   // The output speed guard and stream readiness checks still apply independently.
   bool ObserveGameplayRecovery(std::uint64_t guest_tick, std::uint64_t source_us)
   {
     if (CanResumeGameplayAt(guest_tick))
       return true;
-    if (m_phase != Phase::GameplayAfterTransition || m_pressure_hold != 2 * cutscene_hold ||
-        !m_hold_start_us)
+    if (m_phase != Phase::GameplayAfterTransition || !m_hold_start_us)
       return false;
 
     // The recorder evaluates restart eligibility on the retirement frame too.
@@ -205,7 +220,8 @@ public:
       m_hold_start_us = source_us;
       return false;
     }
-    if (ticks < cutscene_hold || elapsed < cutscene_hold / 486)
+    const auto steady_ticks = m_pressure_hold / 2;
+    if (ticks < steady_ticks || elapsed < steady_ticks / 486)
       return false;
     return guest_us * 100 >= elapsed * GuestSpeedGuard::recovery_percent &&
            elapsed * 100 >= guest_us * GuestSpeedGuard::recovery_percent;
@@ -284,6 +300,7 @@ private:
   std::uint32_t m_entry_original = 0;
   std::uint32_t m_previous_original = 0;
   std::uint32_t m_previous_actor = 0;
+  std::optional<std::uint64_t> m_gameplay_restart;
   std::uint64_t m_measurement_tick = 0;
   std::uint64_t m_hold_start_us = 0;
   std::uint64_t m_last_sample_us = 0;

@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Recovering after repeated gameplay pressure
+
+In the selected-copy run the final gameplay retirement occurred at original 2,056. The speed guard released at 2,088. A separate 3.2-second retry delay extended past shutdown at 2,174. At one NTSC field per original the next scheduled poll would have been 2,248.
+
+The private recorder now marks the start of each gameplay capture when the stream actually rearms. If it ran for at least one guest second before pressure returned, the [transition controller](../src/pose_capture_transition.h) can retry after 1.6 seconds of continuous, stable original timing. Both clocks must cover that interval. Drift exceeding one NTSC field restarts the measurement. Missing, stale or discontinuous samples preserve the full delay. The existing speed, room, actor, geometry and stream checks still apply. A fast repeat failure retains the full 3.2 seconds. The first recovery window remains 0.8 seconds and cutscene policy is unchanged.
+
+Two hidden Windows runs used the same executable, continuous polling, Vulkan originals, two Direct3D 11 workers and a 165.003 Hz target. The harness forced two retirements in each 42-second pursuit sample, with neutral input after the checkpoint. The control omitted the actual restart notification and therefore retained the previous policy for repeated pressure.
+
+| Policy | First retirement / restart | Second retirement / restart | Original / extra submissions | Speed holds / releases |
+| --- | ---: | ---: | ---: | ---: |
+| Measured repeat | 1,640 / 1,692 | 1,810 / 1,908 | 2,733 / 3,025 | 1 / 1 |
+| Previous | 1,640 / 1,704 | 1,810 / 2,004 | 2,724 / 2,372 | 2 / 2 |
+
+The second restart came 96 original intervals earlier, about 1.60 guest seconds at one NTSC field per original. Both workers published after that restart, including sampled sequences 2,010 and 1,920. Both runs ended with a supplemental submission at the last original. The control had additional pressure during gameplay. The whole-run submission difference cannot be attributed to the new policy alone.
+
+A third run with measured recovery and no forced retirements had zero speed holds, 2,733 original submissions and 3,502 extras. The last supplemental sequence was 2,732. The workers and compositor exited within 511.1 ms of producer exit. All three runs reported zero ordinary interpreter fallback and one code verification failure. These are hidden submissions. Visible pacing and audio continuity were not measured in these samples.
+
 ## Restoring selected-copy delivery in the manual preview
 
 A 165.003 Hz Windows run traced the Direct3D 11 workers through the pursuit cutscene and gameplay handoff with Vulkan originals. Of 61 rejected texture offers, 46 repeated an already accepted sequence. The remaining 15 had no free shared slot at sequences 2,260–2,269, beyond the compositor's 2,254 submitted originals. These counts describe this instrumented run. The earlier warnings did not include individual reasons.

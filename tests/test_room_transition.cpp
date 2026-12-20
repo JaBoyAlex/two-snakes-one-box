@@ -378,10 +378,47 @@ bool TestMeasuredRecovery()
   return capture.CanResumeGameplayAt(4200 * ms) && gap.CanResumeGameplayAt(1700 * ms);
 }
 
+bool TestRepeatedRecovery()
+{
+  constexpr std::uint64_t ms = 486'000;
+  twin_snakes::PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 10);
+  capture.ObserveStage("demo27b", 20);
+  capture.ObserveStage("area27b", 30);
+  capture.HoldGameplayAfterPressure(100 * ms, 10'000);
+  auto short_run = capture;
+  capture.GameplayCaptureStarted(1000 * ms);
+  short_run.GameplayCaptureStarted(1001 * ms);
+  capture.HoldGameplayAfterPressure(2000 * ms, 2'000'000);
+  short_run.HoldGameplayAfterPressure(2000 * ms, 2'000'000);
+  auto interrupted = capture;
+  auto slow = capture;
+  auto stale = capture;
+  auto catch_up = capture;
+  if (stale.ObserveGameplayRecovery(2020 * ms, 2'000'000) ||
+      catch_up.ObserveGameplayRecovery(2040 * ms, 2'020'000))
+    return false;
+  if (interrupted.ObserveGameplayRecovery(2060 * ms, 2'060'000))
+    return false;
+  for (unsigned i = 1; i < 160; ++i)
+  {
+    const auto tick = (2000 + i * 20) * ms;
+    const auto host = 2'000'000 + i * 20'000;
+    if (capture.ObserveGameplayRecovery(tick, host) != (i >= 80) ||
+        short_run.ObserveGameplayRecovery(tick, host) ||
+        interrupted.ObserveGameplayRecovery(tick, host) ||
+        slow.ObserveGameplayRecovery(tick, 2'000'000 + i * 21'000) ||
+        stale.ObserveGameplayRecovery(tick, host) ||
+        catch_up.ObserveGameplayRecovery(tick + 40 * ms, host + 20'000) != (i >= 80))
+      return false;
+  }
+  return short_run.CanResumeGameplayAt(5200 * ms) && interrupted.CanResumeGameplayAt(5200 * ms);
+}
+
 int main()
 {
-  if (TestMeasuredRecovery() && TestRoomTransition() && TestPoseCaptureTransition() &&
-      TestDirectRoomReturn() && TestCutsceneCaptureReadinessAfterRestore() &&
+  if (TestRepeatedRecovery() && TestMeasuredRecovery() && TestRoomTransition() &&
+      TestPoseCaptureTransition() && TestDirectRoomReturn() && TestCutsceneCaptureReadinessAfterRestore() &&
       TestCutsceneEntryAfterRepeatedField() && TestCutscenePollAfterPressure() &&
       TestCutscenePressureBackoff() && TestGameplayPressureBackoff())
     return 0;
