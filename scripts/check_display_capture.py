@@ -85,7 +85,29 @@ def verify_capture(stream, submissions, *, marker_covered_at_start=False):
     return captures, frequency
 
 
-def analyze(submissions, captures, frequency, source_ticks, original_range=None, *, source_host_us=None):
+def read_display_log(rows, verify_crops=False):
+    """Pair surface probes with the preceding successful present, using its end time."""
+    submissions, crops, probes = [], [], []
+    marker_visibility = set()
+    present, driver = [], []
+    for row in rows:
+        if row[:1] == ["submit"]:
+            submissions.append(Submission(int(row[1]), int(row[2]), int(row[4])))
+        elif verify_crops and row[:1] == ["gpu_crop"]:
+            crops.append((int(row[1]), int(row[2]), row[3]))
+        elif row[:1] == ["marker_window"] and len(row) == 6:
+            marker_visibility.add(row[4])
+        elif (row[:1] == ["vrr_surface"] and driver[:1] == ["vrr_driver"] and
+              len(present) >= 6 and present[0] == "present_call" and present[5] == "00000000"):
+            state = {("status=0", "active=0"): "inactive",
+                     ("status=0", "active=1"): "active"}.get(tuple(row[1:]), "unknown")
+            probes.append((int(present[4]), state))
+        present, driver = driver, row
+    return submissions, crops, marker_visibility, probes
+
+
+def analyze(submissions, captures, frequency, source_ticks, original_range=None, *,
+            source_host_us=None, surface_probes=()):
     # Resolve timestamp ties before trimming. A later marker outside the
     # requested phase can supersede the last observation inside it.
     samples = independent_samples(captures)
@@ -100,6 +122,10 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
         samples = list(filter(in_phase, samples))
     if len(samples) < 3:
         raise ValueError("fewer than three independent capture timestamps")
+    # Surface activity is independent of monitor capability and DXGI flags.
+    # Count observations in the sampled interval only. Missing data is not inactivity.
+    probes = [state for us, state in surface_probes
+              if samples[0].timestamp * 1_000_000 <= us * frequency <= samples[-1].timestamp * 1_000_000]
     originals = [marker for marker, sub in enumerate(submissions, 1) if sub.lane == 0]
     by_marker = {sample.marker: sample for sample in samples}
     visible_originals = [by_marker[marker] for marker in originals if marker in by_marker]
@@ -212,6 +238,9 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
         "verified_markers": len(captures),
         "marker_span": captures[-1].marker - captures[0].marker + 1,
         "timestamps": len(samples),
+        "vrr_surface_active": probes.count("active"),
+        "vrr_surface_inactive": probes.count("inactive"),
+        "vrr_surface_unknown": probes.count("unknown"),
         "seconds": span,
         "picture_changes_per_second": changes / span,
         "guest_speed_percent": 100 * guest / original_span,
@@ -285,17 +314,9 @@ def main():
                         help="Require matching window samples for all logged GPU crops in range")
     args = parser.parse_args()
     try:
-        submissions = []
-        crops = []
-        marker_visibility = set()
         with args.display_log.open(newline="", encoding="utf-8") as stream:
-            for row in csv.reader(stream):
-                if row[:1] == ["submit"]:
-                    submissions.append(Submission(int(row[1]), int(row[2]), int(row[4])))
-                elif args.verify_gpu_crops and row[:1] == ["gpu_crop"]:
-                    crops.append((int(row[1]), int(row[2]), row[3]))
-                elif row[:1] == ["marker_window"] and len(row) == 6:
-                    marker_visibility.add(row[4])
+            submissions, crops, marker_visibility, probes = read_display_log(
+                csv.reader(stream), args.verify_gpu_crops)
         with args.source_csv.open(newline="", encoding="utf-8") as stream:
             source_rows = [row for row in csv.reader(stream) if len(row) == 2 and row[0].isdigit()]
         source_ticks = [int(row[0]) for row in source_rows]
@@ -307,7 +328,7 @@ def main():
             captures, frequency = verify_capture(stream, submissions,
                                                  marker_covered_at_start=marker_visibility == {"0"})
         result = analyze(submissions, captures, frequency, source_ticks, args.original_range,
-                         source_host_us=source_host_us)
+                         source_host_us=source_host_us, surface_probes=probes)
         if args.verify_gpu_crops:
             result["verified_gpu_crops"] = verify_gpu_crops(submissions, captures, crops,
                                                             args.original_range)

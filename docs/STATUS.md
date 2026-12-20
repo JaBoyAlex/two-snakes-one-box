@@ -144,7 +144,7 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Continuous pursuit](PURSUIT-PLAYTEST.md#continuous-165-hz-pursuit-replay) showed 128.82 picture changes/s at 99.98% speed at 1440p. All 13 surface probes reported G-SYNC inactive. Sync fallback passed hidden.
+[Continuous pursuit](PURSUIT-PLAYTEST.md#continuous-165-hz-pursuit-replay) showed 160.79 picture changes/s at 100.05% speed over 6.18 s of synchronized 1440p fullscreen. Windowed G-SYNC was enabled afterward.
 
 [Early pose reduction](PURSUIT-PLAYTEST.md#earlier-optional-render-reduction-under-severe-load) preserved all 205,198 original slots per profile. Both workers recovered after CPU restriction.
 

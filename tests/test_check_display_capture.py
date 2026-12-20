@@ -4,10 +4,29 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_display_capture import Capture, Submission, analyze, verify_capture, verify_gpu_crops
+from check_display_capture import Capture, Submission, analyze, read_display_log, verify_capture, verify_gpu_crops
 
 
 class DisplayCaptureTests(unittest.TestCase):
+    def test_surface_activity_uses_successful_presents_in_the_selected_phase(self):
+        rows = []
+        for ms, result, state in [(1, "00000000", "status=0,active=1"),
+                                  (2, "00000000", "status=0,active=0"),
+                                  (3, "00000000", "status=-1,active=1"),
+                                  (4, "00000000", "status=0,active=1"),
+                                  (4, "887a000a", "status=0,active=1")]:
+            rows.extend([["present_call", "0", "1", "0", str(ms * 1000), result],
+                         ["vrr_driver", "possible=1"], ["vrr_surface", *state.split(",")]])
+        rows.extend([["vrr_driver"], ["vrr_surface", "status=0", "active=1"]])
+        _, _, _, probes = read_display_log(rows)
+        self.assertEqual(len(probes), 4)
+        submissions = [Submission(0, i, i * 1000) for i in range(5)]
+        captures = [Capture(i + 1, i, str(i)) for i in range(5)]
+        result = analyze(submissions, captures, 1000, [i * 486000 for i in range(5)],
+                         original_range=(2, 5), surface_probes=probes)
+        for state in ("active", "inactive", "unknown"):
+            self.assertEqual(result["vrr_surface_" + state], 1)
+
     def test_gpu_crops_match_lane_and_original_despite_reverse_readback_order(self):
         submissions = [Submission(0, 0, 0), Submission(1, 1, 1), Submission(0, 1, 2)]
         samples = [Capture(2, 1, "a" * 16), Capture(3, 2, "b" * 16)]
