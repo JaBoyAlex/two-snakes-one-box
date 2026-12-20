@@ -142,6 +142,19 @@ The preview now tests [fade timing](../src/pose_fade.h) on the graphics workers.
 
 After both workers received copy counts, one pressure-limited trial again had no extra images in this interval. The next hidden Windows replay produced opacity 245 and 250 before the original 255. Each supplemental texture differed from full white at all 163,840 picture pixels. The sum of per-pixel maximum RGB values rose at every submission from the first extra at 1,472 through original 1,478, then stayed equal at 1,479. This covered 13 extras and eight originals. Against the unmodified fade replay, all 47 sampled original RGB checksums and all 126 original timestamps from 1,355 to 1,480 matched. Both workers finished with zero pending packets. The repository contains the timing helper and native tests. The first adapter searched command bytes. The following replay replaces that search. No packaged behavior changed.
 
+### Checking the end of a recovery with Windows audio
+
+The private supervisor now observes at least 60 seconds before looking for two seconds of continuous originals at 97–103% game speed with no gap over 250 ms on either worker. It stops by 75 seconds. The [audio checker](../scripts/check_preview_audio.py) can independently verify the final trace with `--require-settled`. It checks the last hold, original timestamps and both workers through the last original. A full-recording timing error still returns a failing exit code even when the separate gameplay measurement succeeds.
+
+| Hidden pursuit run | Original / extra submissions | Game speed over recorded play | Final two seconds | Worker recoveries |
+| --- | ---: | ---: | ---: | ---: |
+| Short and sustained delays injected | 3,904 / 4,700 | 96.61% | 102.77% | 3 of 3 |
+| No injected delays | 4,170 / 5,222 | 99.52% | 99.95% | 1 of 1 |
+
+The first run missed the usual overall speed target during forced delays. The second had seven speed holds and one recording stop. Both workers published again within 1.04 seconds of that stop. Each run used software Start to skip the cutscene and otherwise neutral input. Both reported zero ordinary fallback steps and one code verification failure.
+
+The 6,173 and 6,434 loopback packets through the last original had no timestamp errors. Both full recordings failed. An expected packet 215.77 ms after the final original was 12.28 ms late in the stress run. In the unforced run the corresponding figures were 212.09 ms and 11.83 ms. Both gaps followed the last signal above the noise floor. Their cause remains unverified. These runs establish recovery during gameplay, not uninterrupted high refresh or audio synchronization.
+
 ### Resuming extra renders when the game catches up
 
 The [speed guard](../src/guest_speed_guard.h) still stops supplemental rendering after two slow windows. It now tracks how far the game fell behind in those windows. After at least 533.333 ms of game time and 450 ms of host time, it can release the hold if four consecutive samples are within 1 ms of the original clock relationship. Cold starts, loads, paused ticks and long frame gaps retain the existing recovery window.

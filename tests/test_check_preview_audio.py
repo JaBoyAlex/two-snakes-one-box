@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_preview_audio import check
+from check_preview_audio import check, report
 
 
 class PreviewAudioTests(unittest.TestCase):
@@ -36,3 +36,41 @@ class PreviewAudioTests(unittest.TestCase):
         self.session.append("[gx capture retired] game speed pressure at original=6")
         with self.assertRaisesRegex(ValueError, "worker failed"):
             check(self.session, self.workers, self.rows)
+
+    def test_settled_finish_requires_coverage_and_two_live_lanes(self):
+        rows = [dict(qpc_100ns=i * 100_000, frames=480, flags=0, peak=12)
+                for i in range(1, 224)]
+        game = ["[gx capture retired] game speed pressure at original=1"]
+        game += [f"lane=0 seq={i} host_us={i * 20_000} guest_ticks={i * 9_720_000}"
+                 for i in range(1, 112)]
+        workers = [[f"lane={lane} seq={i} host_us={i * 20_000 + 3000}"
+                    for i in range(2, 111, 2)] for lane in (1, 2)]
+        result = check(game, workers, rows, require_settled=True)
+        self.assertEqual(result["tail_speed_percent"], 100)
+        self.assertEqual(result["tail_worker_frames"], [50, 50])
+        with self.assertRaisesRegex(ValueError, "supplemental"):
+            check(game, [workers[0], workers[1][:-10]], rows, require_settled=True)
+        with self.assertRaisesRegex(ValueError, "loopback ended"):
+            check(game, workers, rows[:-4], require_settled=True)
+        with self.assertRaisesRegex(ValueError, "active hold"):
+            check(game + ["[guest speed guard] original=109 hold=1"], workers, rows,
+                  require_settled=True)
+        with self.assertRaisesRegex(ValueError, "not enough originals"):
+            check(game + ["[guest speed guard] original=105 hold=0"], workers, rows,
+                  require_settled=True)
+        slow = [f"lane=0 seq={i} host_us={i * 20_000} guest_ticks={i * 8_748_000}"
+                for i in range(1, 112)]
+        with self.assertRaisesRegex(ValueError, "game speed"):
+            check(game[:1] + slow, workers, rows, require_settled=True)
+
+    def test_late_audio_gap_is_reported_and_still_fails(self):
+        self.rows.append(dict(qpc_100ns=700_000, frames=480, flags=0, peak=1))
+        with self.assertRaisesRegex(ValueError, r"10\.000 ms.*\+9\.000 ms relative"):
+            check(self.session, self.workers, self.rows)
+
+        result = report(self.session, self.workers, self.rows)
+        self.assertIn("full_recording_error", result)
+        self.assertEqual(result["through_last_original"]["packets"], 5)
+        self.rows[2]["flags"] = 1
+        with self.assertRaisesRegex(ValueError, "discontinuity"):
+            report(self.session, self.workers, self.rows)

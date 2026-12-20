@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 
-def audio_span(rows, rate):
+def audio_span(rows, rate, *, last_original_us=None):
     """Use 100 ns QPC timestamps. Silent packets still advance the device clock."""
     start = end = None
     count = peak = max_error = 0
@@ -20,7 +20,12 @@ def audio_span(rows, rate):
         else:
             error = abs(stamp - end)
             if stamp <= previous or error > 20_000:
-                raise ValueError("audio packet timing error over 2 ms or clock reversal")
+                detail = ""
+                if last_original_us is not None:
+                    offset = (end - last_original_us * 10) / 10_000
+                    detail = f", expected packet at {offset:+.3f} ms relative to last original"
+                raise ValueError(f"audio packet timing error of {error / 10_000:.3f} ms "
+                                 f"or clock reversal{detail}")
             max_error = max(max_error, error)
         if not flags & 2:
             peak = max(peak, int(row["peak"]))
@@ -32,10 +37,38 @@ def audio_span(rows, rate):
     return start, end, count, max_error
 
 
-def check(session, workers, audio, rate=48_000):
-    start, end, count, error = audio_span(audio, rate)
+def settled_tail(frames, lanes, last_event):
+    """Require two seconds of continuous play after the final pressure event."""
+    last = max(frames)
+    end = frames[last][0]
+    first = last
+    while first > last_event and first in frames and end - frames[first][0] < 2_000_000:
+        first -= 1
+    if first <= last_event or first not in frames:
+        raise ValueError("not enough originals after the final pressure event")
+    begin = frames[first][0]
+    for seq in range(first + 1, last + 1):
+        host, tick = frames[seq]
+        prev_host, prev_tick = frames[seq - 1]
+        if not (0 < host - prev_host <= 100_000 and 0 < tick - prev_tick <= 48_600_000):
+            raise ValueError("interrupted original stream during recovery")
+    speed = (frames[last][1] - frames[first][1]) / (486 * (end - begin))
+    if not 0.97 <= speed <= 1.03:
+        raise ValueError("game speed has not settled")
+    counts = []
+    for lane in lanes:
+        times = [host for seq, host in lane if first <= seq <= last and begin <= host <= end]
+        if any(not 0 <= b - a <= 250_000 for a, b in zip([begin] + times, times + [end])):
+            raise ValueError("supplemental stream has not settled")
+        counts.append(len(times))
+    return {"tail_speed_percent": round(100 * speed, 3), "tail_worker_frames": counts}
+
+
+def check(session, workers, audio, rate=48_000, *, require_settled=False):
     frames = {}
     stops = []
+    last_event = 0
+    holding = False
     for line in session:
         match = re.search(r"lane=0 seq=(\d+) host_us=(\d+) guest_ticks=(\d+)", line)
         if match:
@@ -46,6 +79,13 @@ def check(session, workers, audio, rate=48_000):
         stop = re.search(r"capture retired\] game speed pressure at original=(\d+)", line)
         if stop:
             stops.append(int(stop[1]))
+        guard = re.search(r"guest speed guard\] original=(\d+) hold=([01])", line)
+        if guard:
+            last_event = int(guard[1])
+            holding = guard[2] == "1"
+    if not frames:
+        raise ValueError("missing original stream")
+    start, end, count, error = audio_span(audio, rate, last_original_us=frames[max(frames)][0])
     if not stops or len(workers) != 2:
         raise ValueError("expected pressure stops and two worker traces")
     lanes = []
@@ -74,22 +114,57 @@ def check(session, workers, audio, rate=48_000):
         raise ValueError("missing or discontinuous game clock")
     wall = span[-1][0] - span[0][0]
     guest = (span[-1][1] - span[0][1]) / 486
-    return {"packets": count, "max_packet_error_us": error / 10,
+    tail = {}
+    if require_settled:
+        if holding or frames[max(frames)][0] * 10 > end:
+            raise ValueError("active hold or loopback ended before the last original")
+        tail = settled_tail(frames, lanes, max(last_event, stops[-1]))
+    return {**tail, "packets": count, "max_packet_error_us": error / 10,
             "clock_span_seconds": wall / 1_000_000, "speed_percent": round(100 * guest / wall, 3),
             "recoveries": recoveries}
+
+
+def report(session, workers, audio, rate=48_000, *, require_settled=False):
+    """Retain full-recording failures alongside a separate in-game result."""
+    lines = list(session)
+    rows = list(audio)
+    originals = [int(m[1]) for line in lines
+                 if (m := re.search(r"lane=0 seq=\d+ host_us=(\d+) guest_ticks=", line))]
+    if not originals:
+        raise ValueError("missing original stream")
+    end = originals[-1]
+    try:
+        audio_span(rows, rate, last_original_us=end)
+    except ValueError as error:
+        # Only split an ordered suffix. Never discard an in-game reversal.
+        stamps = [int(row["qpc_100ns"]) for row in rows]
+        if any(a >= b for a, b in zip(stamps, stamps[1:])):
+            raise
+        active = [row for row, stamp in zip(rows, stamps) if stamp <= end * 10]
+        if len(active) == len(rows):
+            raise
+        result = check(lines, workers, active, rate, require_settled=require_settled)
+        return {"full_recording_error": str(error), "through_last_original": result}
+    return check(lines, workers, rows, rate, require_settled=require_settled)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", type=Path)
     parser.add_argument("--rate", type=int, default=48_000)
+    parser.add_argument("--require-settled", action="store_true",
+                        help="require the two-worker stress run to finish at normal speed with audio coverage")
     args = parser.parse_args()
     case = args.case
     session, = (case / "fresh-profile/logs").glob("session-*.log")
     with (session.open(errors="replace") as game, (case / "worker-1.log").open(errors="replace") as a,
           (case / "worker-2.log").open(errors="replace") as b,
           (case / "windows-audio.csv").open(newline="") as audio):
-        print(json.dumps(check(game, [a, b], csv.DictReader(audio), args.rate), indent=2))
+        result = report(game, [a, b], csv.DictReader(audio), args.rate,
+                        require_settled=args.require_settled)
+    print(json.dumps(result, indent=2))
+    if "full_recording_error" in result:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
