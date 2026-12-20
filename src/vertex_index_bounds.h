@@ -13,6 +13,25 @@ struct Bounds
   std::uint16_t maximum;
 };
 
+// For already scanned, contiguous index groups only. The recorder still
+// observes each component in order, even when two arrays share a base.
+template <typename Components, typename Arrays, typename Visit>
+inline void VisitRanges(const Components& components, const Arrays& arrays,
+                        const Bounds* bounds, unsigned lanes, Visit visit)
+{
+  for (unsigned lane = 0; lane < lanes; ++lane)
+  {
+    const auto& c = components[lane];
+    const auto [minimum, maximum] = bounds[lane];
+    // A completely skipped lane retains the recorder's element-zero read.
+    const std::uint32_t first = minimum <= maximum ? minimum : 0;
+    const std::uint32_t stride = arrays.array_strides[c.array];
+    const std::uint32_t start = arrays.array_bases[c.array] + c.array_offset + stride * first;
+    const std::uint32_t size = stride * (maximum - first) + c.size;
+    visit(start, size);
+  }
+}
+
 template <unsigned Bytes, bool IncludeLast = false, bool Paired = false>
 void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsigned count,
           unsigned lanes, Bounds* out, __m128i last = {})

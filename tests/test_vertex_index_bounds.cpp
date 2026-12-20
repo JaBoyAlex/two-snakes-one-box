@@ -45,8 +45,34 @@ std::uint64_t Compare(const std::uint8_t* data, unsigned stride, unsigned offset
   return lanes;
 }
 
+void CheckRanges()
+{
+  struct Arrays
+  {
+    std::uint32_t array_bases[3];
+    std::uint8_t array_strides[3];
+  } arrays{{0x1000, 0x2000, 0x1000}, {8, 0, 12}};
+  struct Component
+  {
+    unsigned array, array_offset, size;
+  };
+  const Component components[] = {{2, 4, 8}, {0, 0, 4}, {1, 2, 2}, {0, 4, 4}, {2, 0, 12}};
+  const Bounds bounds[] = {{3, 5}, {65535, 0}, {7, 20}, {0, 65534}, {4, 4}};
+  const unsigned expected[][2] = {
+      {0x1028, 32}, {0x1000, 4}, {0x2002, 2}, {0x1004, 524276}, {0x1030, 12}};
+  unsigned seen = 0;
+  CapturedVertexIndices::VisitRanges(components, arrays, bounds, 5,
+                                     [&](std::uint32_t start, std::uint32_t size) {
+    Check(seen < 5 && start == expected[seen][0] && size == expected[seen][1],
+          "ordered ranges including shared bases, skips and zero strides");
+    ++seen;
+  });
+  Check(seen == 5, "visit every component");
+}
+
 int main()
 {
+  CheckRanges();
   SYSTEM_INFO info{};
   GetSystemInfo(&info);
   const auto page_size = info.dwPageSize;

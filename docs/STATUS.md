@@ -144,22 +144,11 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
+[Direct vertex range reads](PURSUIT-PLAYTEST.md#direct-reads-from-grouped-vertex-bounds) matched 57,890,672 scalar ranges. In one Windows pursuit pair, sampled graphics-thread cycles fell 1.43% while the slowest window fell from 97.07% to 95.60% game speed. This remains a private trial.
+
 The [paired vertex scanner](PERFORMANCE.md#paired-vertex-scans-in-the-private-high-refresh-preview) matched 257,192 scalar ranges. The final trial improved the slowest window from 93.83% to 96.04% speed, with no clear overall CPU gain.
 
-A 55-second pursuit run produced six speed holds. Across 32-frame groups with active supplemental output, 27 near-normal groups averaged 263.5 ms of CPU wait and 262.1 ms of sampled graphics decoding. Eight groups below 93% speed averaged 315.5 ms and 315.5 ms respectively. These intervals overlap. The result identifies a wait on the video thread without establishing which graphics commands caused it.
-
-Four unforced Windows runs compared continuous polling with allowing the video thread to sleep after 125 microseconds idle. The [FIFO benchmark](PERFORMANCE.md#measuring-cpu-waits-alongside-video-decoding) verified the same 1,604 original timestamps from tick 145002109824 through 157999394124. The slowest window uses 32 consecutive intervals in that range. CPU seconds include the game, two rendering workers and compositor per guest second over nearby one-second process samples. Extra submissions and speed holds cover the whole run.
-
-| Order | Matched speed | Slowest window | CPU seconds | Extra submissions | Holds |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Poll | 99.71% | 79.69% | 2.085 | 3,519 | 1 |
-| Sleep | 100.00% | 94.43% | 2.000 | 3,767 | 0 |
-| Sleep | 100.00% | 90.89% | 1.958 | 3,673 | 1 |
-| Poll | 100.00% | 95.90% | 2.025 | 3,778 | 0 |
-
-Reduced polling used 4.1% and 3.3% less CPU in the two pairs. The second pair favored polling for short-window speed and supplemental output. Reduced polling remains optional in the private preview. Each hidden run used software Start followed by neutral input, captured about 40 seconds of Cubeb loopback without packet timing errors and reported zero ordinary fallback steps and one code verification failure. This comparison does not establish visible frame pacing.
-
-A separate silent playtest with reduced polling enabled and neutral input played the cutscene through the return at original 1,480. It submitted 2,253 originals and 2,670 extras without a speed hold. Both workers and the compositor exited within 498.4 ms of producer exit.
+[Reduced video polling](PURSUIT-PLAYTEST.md#video-polling-and-short-game-speed-dips) saved 3.3–4.1% CPU in two pairs of Windows pursuit runs. One pair had a slower worst window and fewer supplemental submissions. Polling remains the default in the preview.
 
 ### Checking the end of a recovery with Windows audio
 

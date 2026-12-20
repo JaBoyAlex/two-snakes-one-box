@@ -1,5 +1,37 @@
 # Pursuit playtest
 
+## Direct reads from grouped vertex bounds
+
+The private Windows recorder now passes grouped bounds to [VisitRanges](../src/vertex_index_bounds.h) when narrow reads are enabled and sparse reads are off. The recorder keeps one memory request per component in the original order. It still reads element zero for an all-skip group member. Single indices, display-list caches and profiled reads use the existing component handler.
+
+A separate scalar audit checked starting addresses and byte counts for 57,890,672 grouped components covering 327,285,372 indices. It finished without a mismatch. The native fixture also checks repeated bases, zero stride, different component offsets, an all-skip component and the largest valid index.
+
+The two hidden polling runs used the same 1,604 original timestamps and 32-interval window size as the polling test below. The direct path ran first. Both used paired scans from 16 vertices.
+
+| Path | Sampled decode (s) | CPU wait (s) | Sampled video cycles (billions) | Slowest window | Whole-run extra submissions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct | 12.1515 | 12.2521 | 27.3698 | 95.60% | 3,757 |
+| Existing component handler | 12.3472 | 12.4617 | 27.7657 | 97.07% | 3,759 |
+
+CPU wait overlaps decoding. The direct path used 1.43% fewer sampled video cycles. Combined CPU usage rose from 2.047 to 2.067 CPU seconds per guest second in nearby process samples. Neither run triggered a speed hold. Both finished with zero ordinary interpreter fallback, one code verification failure and no packet gaps in the 40-second loopback captures. The trial remains private. This pair shows no improvement in overall frame pacing.
+
+## Video polling and short game-speed dips
+
+A 55-second pursuit run produced six speed holds. Across 32-frame groups with active supplemental output, 27 near-normal groups averaged 263.5 ms of CPU wait and 262.1 ms of sampled graphics decoding. Eight groups below 93% speed averaged 315.5 ms and 315.5 ms respectively. These intervals overlap. The result identifies a wait on the video thread without establishing which graphics commands caused it.
+
+Four unforced Windows runs compared continuous polling with allowing the video thread to sleep after 125 microseconds idle. The [FIFO benchmark](PERFORMANCE.md#measuring-cpu-waits-alongside-video-decoding) verified the same 1,604 original timestamps from tick 145002109824 through 157999394124. The slowest window uses 32 consecutive intervals in that range. CPU seconds include the game, two rendering workers and compositor per guest second over nearby one-second process samples. Extra submissions and speed holds cover the whole run.
+
+| Order | Matched speed | Slowest window | CPU seconds | Extra submissions | Holds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Poll | 99.71% | 79.69% | 2.085 | 3,519 | 1 |
+| Sleep | 100.00% | 94.43% | 2.000 | 3,767 | 0 |
+| Sleep | 100.00% | 90.89% | 1.958 | 3,673 | 1 |
+| Poll | 100.00% | 95.90% | 2.025 | 3,778 | 0 |
+
+Reduced polling used 4.1% and 3.3% less CPU in the two pairs. The second pair favored polling for short-window speed and supplemental output. Reduced polling remains optional in the private preview. Each hidden run used software Start followed by neutral input, captured about 40 seconds of Cubeb loopback without packet timing errors and reported zero ordinary fallback steps and one code verification failure. This comparison does not establish visible frame pacing.
+
+A separate silent playtest with reduced polling enabled and neutral input played the cutscene through the return at original 1,480. It submitted 2,253 originals and 2,670 extras without a speed hold. Both workers and the compositor exited within 498.4 ms of producer exit.
+
 ## Reusing the pursuit command-packet index
 
 The command stream now records a sequence tag and length in each of its 16 reusable packet slots. Each stream uses a single 4 KiB header, compared with 12 KiB for the previous 2,400-frame index. The writer still waits for the current stream's readers to retire a packet before reusing its slot. A compiled test published and read 50,000 packets, preserved the bootstrap and completion records, and verified that a previous stream's exit could neither release a live slot nor make a stale tag readable.
