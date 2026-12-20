@@ -144,6 +144,8 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
+[Presenter selection](PURSUIT-PLAYTEST.md#restoring-selected-copy-delivery-in-the-manual-preview) matched all 34 worker transfers across 19 distinct two-copy originals. No duplicate offers occurred in the final preview run. Seven speed holds and a gap in supplemental output at shutdown remain concerns.
+
 [Empty packet checks](PURSUIT-PLAYTEST.md#distinguishing-empty-packets-from-failed-framebuffer-capture) identified 88 worker packets with no requested display copy and no image in two Windows preview runs. Neither reported an invalid framebuffer. The runs still had 61 rejected GPU copy attempts and 12 speed holds in total. The final recovery remains unverified.
 
 [Sampling manual preview diagnostics](PURSUIT-PLAYTEST.md#sampling-routine-diagnostics-during-manual-play) reduced game and worker logs from 798,533 to 65,269 bytes across two hidden Windows runs. The quiet run retained warnings, a speed hold and its recovery. Full tracing remains available for frame audits. The impact on visible pacing is unknown.

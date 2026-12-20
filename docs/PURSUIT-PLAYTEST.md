@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Restoring selected-copy delivery in the manual preview
+
+A 165.003 Hz Windows run traced the Direct3D 11 workers through the pursuit cutscene and gameplay handoff with Vulkan originals. Of 61 rejected texture offers, 46 repeated an already accepted sequence. The remaining 15 had no free shared slot at sequences 2,260–2,269, beyond the compositor's 2,254 submitted originals. These counts describe this instrumented run. The earlier warnings did not include individual reasons.
+
+Waiting for the last copy in both workers prevented duplicates, but 23 double-copy worker packets had different targets and used CPU fallback. A CPU image without its matching shared texture can be withheld. The earlier [presenter selection work](#using-the-presenters-selected-copy) showed why always picking the last image is unsafe.
+
+The [target matcher](../src/pose_copy_boundary.h) records up to eight targets per packet. Selection requires the recorded count and a unique address with matching width, height and byte stride. The private adapter checks the original tick and writes a tagged history entry for every packet, including zero when no native-size selection is available. Writing only selected entries in the first trial failed because the history requires consecutive tags. Workers verify the original number, copy ordinal and target and retain the selected texture through the packet's last copy. The compact selection record currently supports 512 × 448 with 1,024-byte stride. Ambiguous copies continue through the existing deferred path.
+
+The final hidden preview saw 34 two-copy originals. The presenter selected the first target in each. The workers shared 15 and 19 selected textures respectively, spanning 19 distinct original sequences. All 34 worker records matched their producer selection and observed both copies. No duplicate offer, invalid framebuffer or history write failure was logged. The test did not verify pixel equivalence or whether every shared image reached the monitor.
+
+The compositor submitted 2,174 originals and 1,202 extras. All seven speed holds released, but the last extra corresponded to original 2,039. Shutdown reported zero ordinary fallback and one code verification failure. An earlier working trial shared 30 selected textures and still had seven full-slot rejections after the last submitted original. The handoff remains private pending visible validation and better sustained timing.
+
 ## Distinguishing empty packets from failed framebuffer capture
 
 A hidden Windows audit found 25 missing-framebuffer reports. Seventeen were ordinary packets with a zero or unavailable copy count and no pixels. The other eight came from the stream bootstrap path. No packet entered replay with a leftover framebuffer in this audit.

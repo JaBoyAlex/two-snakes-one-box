@@ -855,6 +855,46 @@ constexpr bool CheckEmptyPosePackets()
 
 static_assert(CheckEmptyPosePackets());
 
+constexpr bool MatchPresentedCopy()
+{
+  using Target = twin_snakes::PoseCopyBoundary::Target;
+  constexpr Target a{0x1000, 512, 448, 1024};
+  constexpr Target b{0x2000, 512, 448, 1024};
+  constexpr Target other_stride{0x1000, 512, 448, 2048};
+  twin_snakes::PresentedPoseCopies copies;
+  copies.Add(a);
+  if (copies.Select(a, 1))
+    return false;
+  copies.Add(b);
+  if (copies.Select(a, 2)->ordinal != 1 || copies.Select(b, 2)->ordinal != 2 ||
+      copies.Select(other_stride, 2) || copies.Select(a, 3) ||
+      copies.Select({0x3000, 512, 448, 1024}, 2))
+    return false;
+  using History = twin_snakes::PresentedPoseCopies;
+  const auto encoded = History::Encode(copies.Select(b, 2));
+  const auto decoded = History::Decode(encoded, 2);
+  if (!decoded || decoded->ordinal != 2 || !decoded->target.Matches(b) ||
+      History::Decode(encoded, 1) || History::Decode(encoded, 9) || History::Decode(0, 2) ||
+      History::Encode(std::nullopt) || History::Encode(History::Selection{1, other_stride}))
+    return false;
+  copies.Add(other_stride);
+  if (copies.Select(a, 3) || copies.Select(other_stride, 3) || !copies.Select(b, 3))
+    return false;
+  copies.Add(b);
+  if (copies.Select(b, 4))
+    return false;
+  copies = {};
+  copies.Add(a);
+  for (unsigned i = 1; i < 8; ++i)
+    copies.Add(b);
+  if (!copies.Select(a, 8))
+    return false;
+  copies.Add(b);
+  return !copies.Select(a, 8) && !copies.Select(a, 9);
+}
+
+static_assert(MatchPresentedCopy());
+
 int main()
 {
   return 0;

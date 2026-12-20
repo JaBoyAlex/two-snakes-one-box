@@ -82,4 +82,66 @@ private:
   Target m_target{};
   bool m_matching = true;
 };
+
+// Match the original presenter's framebuffer to a unique copy in this packet.
+// A repeated address is ambiguous even when the dimensions differ.
+class PresentedPoseCopies
+{
+public:
+  using Target = PoseCopyBoundary::Target;
+  using Selection = PoseCopyBoundary::Selection;
+
+  constexpr void Add(Target target)
+  {
+    if (m_count < capacity)
+      m_targets[m_count++] = target;
+    else
+      m_overflow = true;
+  }
+
+  constexpr std::optional<Selection> Select(Target presented, unsigned expected) const
+  {
+    if (m_overflow || expected != m_count || expected < 2 || !presented.width ||
+        !presented.height || !presented.stride)
+      return std::nullopt;
+    unsigned ordinal = 0;
+    for (unsigned i = 0; i < m_count; ++i)
+    {
+      if (m_targets[i].address != presented.address)
+        continue;
+      if (ordinal || !presented.Matches(m_targets[i]))
+        return std::nullopt;
+      ordinal = i + 1;
+    }
+    if (!ordinal)
+      return std::nullopt;
+    return Selection{ordinal, presented};
+  }
+
+  // The preview's native-size stream carries one 64-bit payload per packet.
+  // Reserve zero for no selection so the history advances on every packet.
+  static constexpr std::uint64_t Encode(const std::optional<Selection>& selection)
+  {
+    if (!selection || !selection->ordinal || selection->ordinal > capacity)
+      return 0;
+    const auto& t = selection->target;
+    if (t.width != 512 || t.height != 448 || t.stride != 1024)
+      return 0;
+    return (std::uint64_t{selection->ordinal} << 32) | t.address;
+  }
+
+  static constexpr std::optional<Selection> Decode(std::uint64_t payload, unsigned expected)
+  {
+    const auto ordinal = static_cast<unsigned>(payload >> 32);
+    if (!ordinal || ordinal > expected || expected < 2 || expected > capacity)
+      return std::nullopt;
+    return Selection{ordinal, {static_cast<std::uint32_t>(payload), 512, 448, 1024}};
+  }
+
+private:
+  static constexpr unsigned capacity = 8;
+  Target m_targets[capacity]{};
+  unsigned m_count = 0;
+  bool m_overflow = false;
+};
 }  // namespace twin_snakes
