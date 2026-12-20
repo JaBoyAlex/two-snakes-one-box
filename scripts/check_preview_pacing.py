@@ -6,6 +6,7 @@ from contextlib import ExitStack
 import csv
 import json
 import math
+import re
 from pathlib import Path
 
 if __package__:
@@ -223,6 +224,71 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None):
     return result
 
 
+def check_gameplay_retry(rows, session):
+    """Verify the first inactive-to-gameplay retry, independent of menu screenshots."""
+    rows = list(rows)
+    stopped = returned = ready = restart = None
+    for line in session:
+        if "[tick start]" in line:
+            raise ValueError("scripted Start fixture in live retry")
+        if stopped is None:
+            match = re.search(r"\[inactive gameplay\] retiring at original=(\d+)", line)
+            if match:
+                stopped = int(match[1])
+        elif returned is None:
+            match = re.search(r"\[capture room\] return sequence=(\d+) tick=\d+ room=(area\w{3})", line)
+            if match:
+                returned, room = int(match[1]), match[2]
+        elif ready is None:
+            match = re.search(r"\[capture room ready\] frame=(\d+) room=(area\w{3})", line)
+            if match:
+                if match[2] != room:
+                    raise ValueError("retry room changed before readiness")
+                ready = int(match[1])
+        elif restart is None:
+            match = re.search(r"\[gx pose restart\] capture armed at original=(\d+)$", line)
+            if match:
+                restart = int(match[1])
+    if None in (stopped, returned, ready, restart) or not stopped < returned < ready <= restart:
+        raise ValueError("missing or out-of-order gameplay retry")
+
+    first = {}
+    previous = set()
+    resumed = False
+    last = None
+    changes = set()
+    for row in rows:
+        if not row:
+            continue
+        if row[0] == "held_room_change":
+            changes.add(int(row[1]))
+        elif row[0] == "held_restored_clock":
+            if int(row[1]) >= stopped:
+                raise ValueError("restore during gameplay retry")
+            previous.clear()
+        elif row[0] == "pose_stream_restarted" and last is not None and last >= returned:
+            resumed = True
+        elif row[0] == "submit":
+            lane, seq = map(int, row[1:3])
+            if not lane:
+                last = seq
+            elif seq < stopped:
+                previous.add(lane)
+            elif seq <= restart or not resumed:
+                raise ValueError("stale pose submitted during retry")
+            elif seq > restart:
+                first.setdefault(lane, seq)
+    if last is None or returned not in changes or previous != {1, 2} or set(first) != previous:
+        raise ValueError("missing room boundary or worker submission")
+    both = max(first.values())
+    if any(returned < seq <= both for seq in changes):
+        raise ValueError("another room change before both workers resumed")
+    # Check the entire interval for restores, clock reversals and incomplete drains.
+    measure(rows, stopped, last)
+    return dict(retired=stopped, returned=returned, ready=ready, armed=restart,
+                first_submissions=[first[1], first[2]], originals_to_resume=both - returned)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -233,6 +299,8 @@ def main():
                         help="Select by 486 MHz guest ticks instead of original sequence numbers")
     parser.add_argument("--audio", action="store_true",
                         help="Check 48 kHz Windows loopback through the last submission")
+    parser.add_argument("--retry", action="store_true",
+                        help="Verify room and worker recovery after inactive gameplay")
     args = parser.parse_args()
     try:
         with ExitStack() as stack:
@@ -243,6 +311,10 @@ def main():
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
                              guest_ticks=args.guest_ticks,
                              audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
+            if args.retry:
+                session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
+                with session.open(encoding="utf-8", errors="replace") as game:
+                    result["retry"] = check_gameplay_retry(csv.reader(open_trace("display.log")), game)
     except (ValueError, IndexError, KeyError, OSError, csv.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

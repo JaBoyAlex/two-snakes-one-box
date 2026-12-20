@@ -1,5 +1,19 @@
 # Pursuit playtest
 
+## Continue menu
+
+Three hidden Windows DX11 preview runs loaded a late Disc 2 pursuit checkpoint once, reached zero health in area27b and selected Continue with a simulated A press. All three returned to area27a without another restore. The third also showed Snake moving in response to a downward stick input. An earlier benchmark build substituted timed Start for live buttons and stayed at the menu. That fixture is unsuitable for input tests.
+
+| Run | Room return | Capture armed | Both workers submitting | Post-arm submissions/s | Guest speed | P99 Present interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1656 | 1660 | 1666 | 162.636 | 100.734% | 6.431 ms |
+| 2 | 1656 | 1660 | 1668 | 162.604 | 100.365% | 6.579 ms |
+| 3 | 1654 | 1660 | 1670 | 163.409 | 100.406% | 6.411 ms |
+
+Intervals cover originals 1661 through 2118, 2386 and 2565 respectively. Each longest gap (36.257 to 36.369 ms) coincided with a camera cut, two guest fields between originals and six 165 Hz display slots. The compositor withheld extra poses across the cut. Loopback timing was continuous in each measured interval, with errors 157 to 179 ms after final submission. Shutdown reported zero ordinary fallback steps and one failed verification chunk per run. These measurements cover one checkpoint and do not verify physical controller input, monitor scanout or VRR.
+
+Run `python scripts/check_preview_pacing.py DIRECTORY 1661 LAST --retry` with the appropriate original range. The retry check uses the complete display and session traces to verify retirement, room readiness, pose restart and submissions by both workers. Check menu selection and movement separately.
+
 ## Inactive gameplay capture
 
 A second pass at the later pursuit checkpoint identified zero player health at original 773, followed by an unavailable actor at 1076. The combat gate already excluded optional poses but workers continued consuming packets. The private preview now drains the recording stream after the same previously live actor has zero health for half a guest second. Missing actor or camera data, a changed actor, repeated ticks, clock gaps exceeding three fields, stage changes and restores discard that history. A revival restarts the observation period. Original game execution continues. The recorder uses its stage retirement path and logs an inactive gameplay marker before the generic stage-change message.
@@ -12,7 +26,7 @@ Three hidden Windows runs used the same 957 original guest timestamps from 23000
 | Drain after zero health | 623.99 | 712.57 | 100.001% |
 | Repeat | 624.76 | 705.14 | 100.003% |
 
-Combined CPU fell 35.8% and 36.4% in this interval. Both revised runs submitted their last extra at 769 and retired at 800. The first automation command for the second restore was malformed and rejected. A corrected command restored gameplay at 2231 and both workers submitted at 2239. The clean repeat restored at 1949, armed at 1952 and both workers had submitted by 1961. It drained 2,343 originals and 1,445 extras. Both runs shut down with zero ordinary fallback steps and zero failed verification chunks. The post-restore loopback packets were continuous through the final submission, with full-recording timestamp errors afterward. Menu-driven retries and other rooms remain unverified. This saving is specific to sustained zero health.
+Combined CPU fell 35.8% and 36.4% in this interval. Both revised runs submitted their last extra at 769 and retired at 800. The first automation command for the second restore was malformed and rejected. A corrected command restored gameplay at 2231 and both workers submitted at 2239. The clean repeat restored at 1949, armed at 1952 and both workers had submitted by 1961. It drained 2,343 originals and 1,445 extras. Both runs shut down with zero ordinary fallback steps and zero failed verification chunks. The post-restore loopback packets were continuous through the final submission, with full-recording timestamp errors afterward. This saving is specific to sustained zero health.
 
 ## Direct gameplay restores
 

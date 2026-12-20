@@ -42,7 +42,7 @@ The installer component tests used isolated directories on the same Windows acco
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-[Direct restores](PURSUIT-PLAYTEST.md#direct-gameplay-restores) recovered after pressure. [Zero health](PURSUIT-PLAYTEST.md#inactive-gameplay-capture) used 35.8 to 36.4% less preview CPU. [Audio](PURSUIT-PLAYTEST.md#audio-through-final-submission) gaps followed final submissions.
+[Continue](PURSUIT-PLAYTEST.md#continue-menu) recovered both workers in 3/3 runs. [Zero health](PURSUIT-PLAYTEST.md#inactive-gameplay-capture) saved 35.8 to 36.4% preview CPU. [Audio](PURSUIT-PLAYTEST.md#audio-through-final-submission) gaps followed final submits.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

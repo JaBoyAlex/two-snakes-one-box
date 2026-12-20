@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_preview_pacing import guest_interval, measure
+from check_preview_pacing import check_gameplay_retry, guest_interval, measure
 
 
 def trace():
@@ -103,6 +103,42 @@ class PreviewPacingTests(unittest.TestCase):
         self.assertIn("timing error", result["full_recording_error"])
         with self.assertRaisesRegex(ValueError, "reversal"):
             measure(trace(), 0, 1, audio=rows + rows[-2:-1])
+
+    def test_gameplay_retry_needs_fresh_submissions_from_both_workers(self):
+        session = [
+            "[inactive gameplay] retiring at original=2",
+            "[capture room] return sequence=3 tick=123 room=area01a",
+            "[capture room ready] frame=4 room=area01a",
+            "[gx pose restart] capture armed at original=5",
+        ]
+        rows = []
+        for i in range(7):
+            if i == 3:
+                rows.append(["held_room_change", "3"])
+            if i == 6:
+                rows.append(["pose_stream_restarted", "2"])
+            for lane in ([1, 2, 0] if i in (1, 6) else [0]):
+                if not lane:
+                    rows.extend([["original_grid_slot", i, 3 * i],
+                                 ["scheduled_image", "0", i, 486000 * i]])
+                t = 1000 * i + (lane or 3) * 100
+                rows.append(["submit", lane, i, t, t, t, 0])
+        rows.extend([["producer_drained", 7], ["live_summary", 7, 4]])
+        result = check_gameplay_retry(iter(rows), session)
+        self.assertEqual(result["originals_to_resume"], 3)
+        self.assertEqual(result["first_submissions"], [6, 6])
+        for invalid in (session[:-1], session + ["[tick start] active=1"],
+                        session[:2] + [session[2].replace("01a", "01b")] + session[3:]):
+            with self.assertRaises(ValueError):
+                check_gameplay_retry(rows, invalid)
+        for extra in (["held_restored_clock", 2, 1], ["held_room_change", 4],
+                      ["submit", 1, 3, 123, 124, 125, 0]):
+            with self.assertRaises(ValueError):
+                check_gameplay_retry(rows + [extra], session)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            check_gameplay_retry([r for r in rows if r[0] != "pose_stream_restarted"], session)
+        with self.assertRaisesRegex(ValueError, "worker"):
+            check_gameplay_retry([r for r in rows if r[:3] != ["submit", 1, 6]], session)
 
     def test_host_load_excludes_idle_and_preview_during_slowdown(self):
         rows = trace()
