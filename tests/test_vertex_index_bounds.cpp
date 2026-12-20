@@ -219,6 +219,23 @@ int main()
       compared += Compare(start, stride, 0, count, lanes);
     }
   }
+  // Exercise the packed six-lane tail with an unaligned start, trailing
+  // padding, and only one real sample in the final pair of output lanes.
+  for (unsigned padding = 0; padding < 4; ++padding)
+  {
+    const unsigned stride = 1 + 12 + padding;
+    for (unsigned count : {2u, 4u, 7u, 8u, 31u, 127u})
+    {
+      auto* start = guarded + page_size - count * stride;
+      std::fill_n(start, count * stride, 255);
+      start[9] = 0x80;
+      start[10] = 0;
+      auto* last = start + (count - 1) * stride;
+      last[11] = 0xff;
+      last[12] = 0xfe;
+      compared += Compare(start, stride, 1, count, 6);
+    }
+  }
   // Either half can contain the only valid index. Include the exact-width
   // tail, and leave the other lanes entirely skipped.
   for (const unsigned stride : {6u, 8u})

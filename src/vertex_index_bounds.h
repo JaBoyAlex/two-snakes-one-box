@@ -203,8 +203,11 @@ inline void ScanGroup(const std::uint8_t* vertices, unsigned stride, unsigned of
       tail = _mm_srli_si128(tail, 6);
       break;
     case 6:
-      tail = _mm_srli_si128(tail, 4);
-      break;
+      // Six packed indices are common. Keeping the width constant also
+      // lets the compiler emit the final two bounds as one 64-bit store.
+      Scan<16, true, false, true>(vertices, stride, offset, count - 1, 6, out,
+                                  _mm_srli_si128(tail, 4));
+      return;
     default:
       tail = _mm_srli_si128(tail, 2);
       break;

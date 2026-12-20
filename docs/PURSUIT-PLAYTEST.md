@@ -54,6 +54,14 @@ The three recent second-period traces sampled every 1,009th JIT entry and retain
 
 These counts measure dispatch frequency. Measure CPU time per guest second with the isolated vector profile and check timing, interpreter steps and visual output before considering any routing change. Avoid assuming the same addresses across overlays.
 
+## Packed six-index scans
+
+In one hidden Windows transition replay, 1,078,258 of 1,553,795 grouped vertex scans had six packed indices, at least two vertices and fewer than 16 bytes available after the index offset. The SSE2 scanner now passes a constant width in this case, seeds both extrema from the existing shifted tail and clamps the maximum after reduction. It preserves the bounded final load. The native test matched 257,511 scalar ranges, including six-index layouts with zero to three bytes of trailing padding at an inaccessible page boundary.
+
+Two i5-11400 runs randomly assigned eligible scans to the old or new implementation, sampling about one in eight and reversing the assignment in the second run. Mean timestamp-counter ticks fell from 96.66 to 75.74 over 133,000 samples and from 101.21 to 76.04 over 135,000 samples. Removing one interval above 100,000 ticks per implementation in the second run gave 96.99 and 74.55. A separate replay compared both implementations on the same inputs. At least 1,050,000 scans matched with zero reported differences. All three runs exited cleanly with native dispatch and zero interpreter fallback steps.
+
+These measurements apply to the scan alone. The private preview retained the diagnostic CRT linkage warning. No whole-game speedup or stable runtime update is implied.
+
 ## Short index stores
 
 The preview's SSE2 vertex scanner copies exactly two, three or four min/max pairs with constant-sized stores. This allows the compiler to inline each copy while preserving every unused output slot. The five-to-eight lane path stays unchanged because specializing its copies regressed the packed five-to-seven lane fixture. The Windows native fixture matched 257,367 scalar ranges, including zero vertices, guard-page boundaries and skipped indices. It now checks every unused output slot.

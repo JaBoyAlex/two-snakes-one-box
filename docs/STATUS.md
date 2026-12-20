@@ -158,7 +158,7 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 [Direct vertex range reads](PURSUIT-PLAYTEST.md#direct-reads-from-grouped-vertex-bounds) matched 57,890,672 scalar ranges. In one Windows pursuit pair, sampled graphics-thread cycles fell 1.43% while the slowest window fell from 97.07% to 95.60% game speed. This remains a private trial.
 
-[Short index stores](PURSUIT-PLAYTEST.md#short-index-stores) reduced sampled scan time 6.4% and 7.4%. All 257,367 scalar checks matched.
+[Short index stores](PURSUIT-PLAYTEST.md#short-index-stores) saved 6.4% and 7.4%. [Packed six-index scans](PURSUIT-PLAYTEST.md#packed-six-index-scans) saved 21.6% and 24.9% locally. Over a million live comparisons matched.
 
 The [paired vertex scanner](PERFORMANCE.md#paired-vertex-scans-in-the-private-high-refresh-preview) matched 257,192 scalar ranges. The final trial improved the slowest window from 93.83% to 96.04% speed, with no clear overall CPU gain.
 
