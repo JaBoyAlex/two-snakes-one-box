@@ -44,10 +44,23 @@ def log_size(path):
 def read_static_recomp_shutdown(path):
     pattern = re.compile(rb'\[staticrecomp\] shutdown: native=(\d+) fallback=(\d+) '
                          rb'native_exc=\d+ hook_fb=(\d+)\b')
+    mismatch = re.compile(rb'\[staticrecomp\] SMC: chunk \[(0x[\da-fA-F]{1,8}),\s*'
+                          rb'(0x[\da-fA-F]{1,8})\) hash mismatch\b')
+    ranges = {}
     counters = None
     legacy_batching = False
     with path.open('rb') as log:
         for line in log:
+            if b'[staticrecomp] core init' in line:
+                # A truncated restart must not inherit a previous run's shutdown.
+                counters = None
+                ranges = {}
+                legacy_batching = False
+            if event := mismatch.search(line):
+                start, end = (int(address, 16) for address in event.groups())
+                if start < end:
+                    key = f'[0x{start:08X},0x{end:08X})'
+                    ranges[key] = ranges.get(key, 0) + 1
             if b'[staticrecomp] CPU cache batching active' in line:
                 legacy_batching = True
             if match := pattern.search(line):
@@ -73,6 +86,11 @@ def read_static_recomp_shutdown(path):
                     counters['instruction_fallback_calls'] = instructions - skipped
                 elif not legacy_batching:
                     counters['instruction_fallback_calls'] = instructions
+                if ranges:
+                    counters['verification_mismatch_ranges'] = ranges
+                    counters['verification_mismatch_events'] = sum(ranges.values())
+                ranges = {}
+                legacy_batching = False
     return counters
 
 

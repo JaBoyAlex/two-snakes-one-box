@@ -38,7 +38,7 @@ The installer component tests used isolated directories on the same Windows acco
 
 ## Development build after v0.1.1 — CPU routing
 
-Windows build 2bb7cb7 records JIT entries separately from interpreter steps and code verification failures. In an earlier instrumented high-refresh replay, a chunk still failed verification at shutdown. Only 17 JIT entries hit that chunk during the first execution period and none hit it in the second. The second period recorded 62,119,668 JIT entries for unmapped code. The remaining failed chunk alone does not explain the sustained CPU cost.
+Two Windows preview runs traced six verification mismatches to four startup instruction changes in one block. Both recorded 17 JIT entries there during startup and zero in the second period. See [CPU routing measurements](PURSUIT-PLAYTEST.md#startup-code-verification).
 
 The opt-in vector and cache profiles can now use the JIT on direct dispatch into a selected fixed-module range. Manual diagnostic overrides retain their previous behavior. The Windows build audit checked 40 pinned repositories and 173 patched files. The replay harness supplied the verified USA revision 0 vector ranges directly to the runner. Launcher selection was unit tested separately. The cache profile was tested separately below.
 

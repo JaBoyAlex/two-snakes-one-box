@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Startup code verification
+
+Windows build 2bb7cb7 separates JIT entries, interpreter steps and chunk verification state. An earlier high-refresh replay recorded 17 JIT entries into the failed block in the first execution period and zero in the second. All 62,119,668 second-period JIT entries were for unmapped code. A later replay recorded 36,476,215 with the same distribution.
+
+Two instrumented Windows preview runs on USA Disc 1 revision 0 exited cleanly. In each run the module reference matched the original 4 KiB executable range [0x800495E0,0x8004A5E0). Six live comparisons differed by 4, 4, 8, 12, 16 and 16 bytes. Four no-op slots at 0x80049A9C, 0x80049AA0, 0x80049C44 and 0x80049C48 became register writes and branches. Startup stores and instruction cache invalidations at the corresponding addresses are consistent with deliberate guest code changes. Keep verification and JIT fallback enabled.
+
+Both runs recorded one failed chunk at shutdown, zero interpreter fallback steps and 17 JIT entries into that chunk during the first period. All second-period JIT entries (11,818,180 and 2,894,403) were for unmapped code. Investigate those dispatches for sustained CPU cost. These measurements cover the preview only. Private diagnostic builds emitted a CRT linkage warning that needs review before reusing that build configuration.
+
+The boot benchmark groups logged mismatches by half-open address range independently of shutdown state. All three recent logs showed six events in the same range. Missing event data gives no location evidence.
+
 ## Short index stores
 
 The preview's SSE2 vertex scanner copies exactly two, three or four min/max pairs with constant-sized stores. This allows the compiler to inline each copy while preserving every unused output slot. The five-to-eight lane path stays unchanged because specializing its copies regressed the packed five-to-seven lane fixture. The Windows native fixture matched 257,367 scalar ranges, including zero vertices, guard-page boundaries and skipped indices. It now checks every unused output slot.

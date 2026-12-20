@@ -70,6 +70,29 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
             self.assertEqual(result['instruction_fallback_calls'], 58)
             self.assertNotIn('chunk_verifications', result)
 
+    def test_mismatch_ranges_are_per_run_and_independent_of_shutdown_state(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'runtime.log'
+            chunk = b'[staticrecomp] SMC: chunk '
+            shutdown = b'[staticrecomp] shutdown: native=2 fallback=0 native_exc=0 hook_fb=0 smc_failed=1\n'
+            events = (chunk + b'[0x8000a000,0x8000b000) hash mismatch; interpreter until next invalidation\n'
+                      + chunk + b'[0x8000A000, 0x8000B000) hash mismatch. Using JIT fallback\n'
+                      + chunk + b'[0x8000B000,0x8000C000) hash mismatch. Using JIT fallback\n'
+                      + chunk + b'[0x8000C000,0x8000B000) hash mismatch\n')
+            path.write_bytes(events + shutdown)
+            result = benchmark_boot.read_static_recomp_shutdown(path)
+            self.assertEqual(result['verification_mismatch_ranges'], {
+                '[0x8000A000,0x8000B000)': 2, '[0x8000B000,0x8000C000)': 1})
+            self.assertEqual(result['verification_mismatch_events'], 3)
+            self.assertEqual(result['failed_chunks_at_shutdown'], 1)
+            self.assertNotIn('jit_fallback_entries', result)
+            init = b'[staticrecomp] core init\n'
+            for boundary in (init, shutdown):
+                path.write_bytes(events + boundary + shutdown)
+                self.assertNotIn('verification_mismatch_ranges', benchmark_boot.read_static_recomp_shutdown(path))
+            path.write_bytes(shutdown + init + events)
+            self.assertIsNone(benchmark_boot.read_static_recomp_shutdown(path))
+
     def test_cache_batches_count_guest_instructions_separately_from_hook_calls(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'runtime.log'
