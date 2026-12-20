@@ -42,7 +42,7 @@ The installer component tests used isolated directories on the same Windows acco
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-[Catch-up](PURSUIT-PLAYTEST.md#pose-recovery) preserved 25,437 slots. [Sustained](PURSUIT-PLAYTEST.md#present-waits) reached 163.821 submits/s at 100% speed. [Severe pressure](PURSUIT-PLAYTEST.md#severe-recording-pressure) stopped optional work earlier in 8/377 cases.
+[Sustained](PURSUIT-PLAYTEST.md#present-waits) reached 163.821 submissions/s at 100% speed. [Severe pressure](PURSUIT-PLAYTEST.md#severe-recording-pressure) retired earlier in 8/377 cases. [Audio](PURSUIT-PLAYTEST.md#audio-through-final-submission) gaps followed final submission in nine traces.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

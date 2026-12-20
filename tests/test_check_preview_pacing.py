@@ -80,6 +80,30 @@ class PreviewPacingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "match submission"):
             measure(rows, 0, 1)
 
+    def test_audio_covers_first_publication_through_final_submit_return(self):
+        rows = [dict(qpc_100ns=i * 5_000, frames=24, flags=0, peak=15) for i in range(1, 6)]
+        audio = measure(trace(), 0, 1, audio=iter(rows))["audio"]
+        self.assertEqual(audio, dict(packets=3, max_packet_error_us=0))
+        # Last source publication is at 2 ms but the submission ends at 2.12 ms.
+        with self.assertRaisesRegex(ValueError, "ended before"):
+            measure(trace(), 0, 1, audio=rows[:3])
+        with self.assertRaisesRegex(ValueError, "gap at first"):
+            measure(trace(), 0, 1, audio=rows[:1] + rows[2:])
+        with self.assertRaisesRegex(ValueError, "cover"):
+            measure(trace(), 0, 1, audio=rows[2:])
+        rows[3]["flags"] = 1
+        with self.assertRaisesRegex(ValueError, "discontinuity"):
+            measure(trace(), 0, 1, audio=rows)
+
+    def test_audio_does_not_hide_full_recording_failures(self):
+        rows = [dict(qpc_100ns=i * 5_000, frames=24, flags=0, peak=15) for i in range(1, 6)]
+        rows.append(dict(qpc_100ns=100_000, frames=24, flags=0, peak=1))
+        result = measure(trace(), 0, 1, audio=rows)["audio"]
+        self.assertEqual(result["packets"], 3)
+        self.assertIn("timing error", result["full_recording_error"])
+        with self.assertRaisesRegex(ValueError, "reversal"):
+            measure(trace(), 0, 1, audio=rows + rows[-2:-1])
+
     def test_host_load_excludes_idle_and_preview_during_slowdown(self):
         rows = trace()
         rows[6][3] = str(251000 * 486)

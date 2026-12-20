@@ -1,13 +1,14 @@
 """Check process-loopback continuity through high-refresh worker restarts."""
 
 import argparse
+from bisect import bisect_right
 import csv
 import json
 from pathlib import Path
 import re
 
 
-def audio_span(rows, rate, *, last_original_us=None):
+def audio_span(rows, rate, *, last_original_us=None, reference='last original'):
     """Use 100 ns QPC timestamps. Silent packets still advance the device clock."""
     start = end = None
     count = peak = max_error = 0
@@ -23,7 +24,7 @@ def audio_span(rows, rate, *, last_original_us=None):
                 detail = ""
                 if last_original_us is not None:
                     offset = (end - last_original_us * 10) / 10_000
-                    detail = f", expected packet at {offset:+.3f} ms relative to last original"
+                    detail = f", expected packet at {offset:+.3f} ms relative to {reference}"
                 raise ValueError(f"audio packet timing error of {error / 10_000:.3f} ms "
                                  f"or clock reversal{detail}")
             max_error = max(max_error, error)
@@ -35,6 +36,35 @@ def audio_span(rows, rate, *, last_original_us=None):
     if count < 2 or peak <= 1:
         raise ValueError("insufficient loopback data or no signal above the noise floor")
     return start, end, count, max_error
+
+
+def window_audio(rows, first_us, last_us, rate=48_000):
+    """Check every packet overlapping the selected source-to-display interval."""
+    if rate <= 0 or first_us >= last_us:
+        raise ValueError("invalid audio interval")
+    rows = list(rows)
+    stamps = [int(row["qpc_100ns"]) for row in rows]
+    if any(a >= b for a, b in zip(stamps, stamps[1:])):
+        raise ValueError("audio timestamp reversal")
+    # Keep the packet containing the first publication, including when it
+    # begins before the selected interval. Cover the closing call's return.
+    first, last = first_us * 10, last_us * 10
+    begin = bisect_right(stamps, first) - 1
+    finish = bisect_right(stamps, last)
+    if begin < 0 or finish <= begin:
+        raise ValueError("loopback does not cover the selected interval")
+    first_end = stamps[begin] + round(int(rows[begin]["frames"]) * 10_000_000 / rate)
+    if first_end <= first:
+        raise ValueError("loopback gap at first publication")
+    _, end, count, error = audio_span(rows[begin:finish], rate)
+    if end <= last:
+        raise ValueError("loopback ended before final submission completed")
+    result = dict(packets=count, max_packet_error_us=error / 10)
+    try:
+        audio_span(rows, rate, last_original_us=last_us, reference="selected submission end")
+    except ValueError as exc:
+        result["full_recording_error"] = str(exc)
+    return result
 
 
 def settled_tail(frames, lanes, last_event):

@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Audio through final submission
+
+The pacing checker accepts `--audio` with 48 kHz Windows loopback captures. It checks packets covering the first selected original's publication through completion of the closing submission, including the boundary packets. An error elsewhere in the recording remains visible and returns a failing exit status. This check also works on ordinary runs without pressure stops. Use `check_preview_audio.py --require-settled` separately to check worker recovery after deliberate pressure.
+
+Nine hidden runs covered the first original published after loopback began through the last completed original submission. All nine had zero packet timestamp error over those intervals. All nine failed full-recording continuity. The first missing or delayed packet was expected 150.408 to 189.307 ms after the last submission. In the earlier six-field stress case this was 176.457 ms after submission, or 215.950 ms after publication.
+
+A fresh build with the revised pressure probe and no injected stalls drained 2,709 originals and 3,693 supplemental submissions. No pressure hold occurred. Between guest ticks 144.1 and 159 billion, the 165.003 Hz target averaged 163.763 submissions/s and 99.981% game speed. Present entry P99 was 6.551 ms and the lowest half-second was 93.759%. Shutdown reported zero ordinary fallback steps and one previously observed failed verification chunk.
+
+For this run, `python scripts/check_preview_pacing.py DIRECTORY 450 2708 --audio` covered 4,345 packets. The stop request preceded the final submission by 262.420 ms. A 10.145 ms loopback timestamp error occurred after the selected interval. The expected packet was 171.819 ms after the last submission and the launcher returned 546.428 ms after that submission. The error therefore occurred during shutdown. Packet timestamps alone cannot establish audible fidelity, distinguish a recorder error from a device issue or verify audio content.
+
 ## Severe recording pressure
 
 While the guest speed guard already holds supplemental output, retire optional capture if six or more intervals cover at least 100 ms of guest time and speed is still below 60% after discounting the largest single excess delay. The existing 80% half-window test, full decision window and recovery rules remain. This affects the private preview with the recording pressure probe enabled.

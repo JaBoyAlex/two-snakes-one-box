@@ -2,10 +2,16 @@
 
 import argparse
 from bisect import bisect_left
+from contextlib import ExitStack
 import csv
 import json
 import math
 from pathlib import Path
+
+if __package__:
+    from .check_preview_audio import window_audio
+else:
+    from check_preview_audio import window_audio
 
 
 def cpu_profile(rows, start, end, guest_seconds, slow_window):
@@ -85,11 +91,12 @@ def guest_interval(ticks, resets, first, last):
     return a, b
 
 
-def measure(rows, first, last, cpu=None, *, guest_ticks=False):
+def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None):
     if first < 0 or last <= first:
         raise ValueError("select at least two consecutive originals")
     ticks, slots, originals, submissions = {}, {}, [], []
     resets = set()
+    original_ends = []
     present_calls = []
     present_returns = []
     pending = None
@@ -137,6 +144,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False):
             previous_lane = lane
             if not lane:
                 originals.append((len(submissions), source))
+                original_ends.append(end)
             submissions.append(start)
         elif row[0] == "producer_drained":
             if drained is not None:
@@ -207,6 +215,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False):
             total_us=sum(blocked),
             min_return_to_submit_us=min(submissions[i + 1] - present_returns[i]
                                         for i in range(begin, finish)))
+    if audio is not None:
+        result["audio"] = window_audio(audio, source_begin, original_ends[last])
     if cpu is not None:
         window = (originals[slowest["first"]][1], originals[slowest["last"]][1]) if slowest else None
         result.update(cpu_profile(cpu, source_begin, source_end, guest_seconds, window))
@@ -221,18 +231,23 @@ def main():
     parser.add_argument("--cpu", action="store_true", help="Include process costs and available host load counters")
     parser.add_argument("--guest-ticks", action="store_true",
                         help="Select by 486 MHz guest ticks instead of original sequence numbers")
+    parser.add_argument("--audio", action="store_true",
+                        help="Check 48 kHz Windows loopback through the last submission")
     args = parser.parse_args()
     try:
-        with (args.directory / "display.log").open(encoding="utf-8", newline="") as display:
-            if args.cpu:
-                with (args.directory / "cpu.csv").open(encoding="ascii", newline="") as cpu:
-                    result = measure(csv.reader(display), args.first, args.last, csv.reader(cpu),
-                                     guest_ticks=args.guest_ticks)
-            else:
-                result = measure(csv.reader(display), args.first, args.last, guest_ticks=args.guest_ticks)
-    except (ValueError, IndexError, OSError, csv.Error) as error:
+        with ExitStack() as stack:
+            def open_trace(name):
+                return stack.enter_context((args.directory / name).open(encoding="utf-8", newline=""))
+
+            result = measure(csv.reader(open_trace("display.log")), args.first, args.last,
+                             csv.reader(open_trace("cpu.csv")) if args.cpu else None,
+                             guest_ticks=args.guest_ticks,
+                             audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
+    except (ValueError, IndexError, KeyError, OSError, csv.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))
+    if "full_recording_error" in result.get("audio", {}):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
