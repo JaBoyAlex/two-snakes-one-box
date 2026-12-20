@@ -962,6 +962,14 @@ constexpr bool SamplePreviewTrace()
 
 static_assert(SamplePreviewTrace());
 
+using twin_snakes::ShouldDrainPresentedPacket;
+static_assert(ShouldDrainPresentedPacket(42, 42, true, true, false));
+static_assert(!ShouldDrainPresentedPacket(std::nullopt, 42, true, true, false));
+static_assert(!ShouldDrainPresentedPacket(41, 42, true, true, false));
+static_assert(!ShouldDrainPresentedPacket(42, 42, false, true, false));
+static_assert(!ShouldDrainPresentedPacket(42, 42, true, false, false));
+static_assert(!ShouldDrainPresentedPacket(42, 42, true, true, true));
+
 constexpr bool CheckPoseCopySources()
 {
   using Source = twin_snakes::PoseCopySource;

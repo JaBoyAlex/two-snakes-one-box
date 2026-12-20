@@ -42,7 +42,7 @@ The installer component tests used isolated directories on the same Windows acco
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-[Worker copies](PURSUIT-PLAYTEST.md#worker-display-copies) used 10.5% less CPU in one pair. Image coverage and final packet alignment remain open. [Cut pacing](PURSUIT-PLAYTEST.md#repeated-field-at-a-camera-cut) saved one refresh.
+[Worker copies](PURSUIT-PLAYTEST.md#worker-display-copies) saved 10.5% CPU in one pair. [Exit](PURSUIT-PLAYTEST.md#final-packet-handoff) matched five runs. Only the probe flushed a pending frame.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

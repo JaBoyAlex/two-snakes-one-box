@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Final packet handoff
+
+The private dual-threaded preview normally hands off a frame on the graphics command following a presentation event. If the video interface presents a new original and decoding stops before that command arrives, the recorder can have a complete packet waiting. A video-thread exit callback now checks the latest presentation before graphics teardown. It consumes the pending callback once and uses the existing handoff without appending any command bytes. [The guard](../src/pose_copy_boundary.h) excludes unfinished frames, stale presentations, empty buffers and retiring streams. Immediate swaps stay on their existing path because their copy command may still be in progress.
+
+A controlled Windows DX11 test invoked the exit callback twice immediately after original 645. It handed off one 688,261-byte packet. Both workers published 644, 645 and 646 in order and consumed all 469 packets through original 769. At actual exit the next 696,792 bytes belonged to an unfinished frame and were left out.
+
+A separate Continue replay passed the strict recorder and worker checks through original 2572. Both workers consumed 908 packets. The final partial buffer held 478,359 bytes. Post-rearm submission rate was 163.744/s at 100.378% guest speed. Loopback timing was continuous over the selected window, with a recording error 167.603 ms after the final submission. The run reported zero ordinary fallback steps and one failed verification chunk.
+
+Four shorter gameplay stops also matched through originals 766, 645, 680 and 720. All five ordinary exits ended with partial next frames. Only the controlled callback test exercised a pending completed packet. A natural shutdown in that window remains unverified. The previous one-original discrepancy affected supplemental capture at shutdown. The authoritative original was submitted in both affected traces.
+
 ## Worker display copies
 
 A hidden DX11 Continue trace put 45.448 and 45.155 ms of the first replacement packets in the last graphics command span. The initial GPU idle check took at most 1 microsecond. Omitting export of the blocked bootstrap image still left 56.653 and 56.359 ms in copy commands. Keeping worker display copies on the GPU reduced the first packet to 19.307 and 18.586 ms in one instrumented run. The original producer still writes its display copy to guest memory for Codec and Photo Album.

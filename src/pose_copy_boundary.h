@@ -37,6 +37,16 @@ constexpr PoseCopySource SelectPoseCopySource(bool shared, bool texture_only, bo
   return deferred ? PoseCopySource::Omit : PoseCopySource::Readback;
 }
 
+// The video interface can present an original after the final FIFO command.
+// At loop exit only the already delimited packet for that original is safe
+// to hand off. Never synthesize a command or finish a partial next frame.
+constexpr bool ShouldDrainPresentedPacket(std::optional<std::uint32_t> presented,
+                                          std::uint32_t latest, bool frame_ended,
+                                          bool has_commands, bool retiring)
+{
+  return presented && *presented == latest && frame_ended && has_commands && !retiring;
+}
+
 // Check after deferred readback. A real image always follows normal validation.
 constexpr bool EmptyPosePacket(std::optional<unsigned> count, bool has_pixels,
                                std::uint32_t width, std::uint32_t height, std::uint32_t stride)
