@@ -415,10 +415,53 @@ bool TestRepeatedRecovery()
   return short_run.CanResumeGameplayAt(5200 * ms) && interrupted.CanResumeGameplayAt(5200 * ms);
 }
 
+bool TestRestartTimingAfterWait()
+{
+  constexpr std::uint64_t ms = 486'000;
+  twin_snakes::PoseCaptureTransition capture;
+  capture.Restore();
+  capture.ObserveStage("area27b", 1);
+  capture.HoldGameplayAfterPressure(100 * ms);
+  auto late = capture;
+  auto early = capture;
+  auto boundary = capture;
+
+  // The stream was unavailable long after the 1.6 s timer expired.
+  late.GameplayCaptureStarted(8000 * ms);
+  late.HoldGameplayAfterPressure(8400 * ms, 9'000'000);
+  if (late.CanResumeGameplayAt(11599 * ms) || !late.CanResumeGameplayAt(11600 * ms))
+    return false;
+
+  // A measured early retry can also leave the repeat window sooner.
+  early.GameplayCaptureStarted(900 * ms);
+  early.HoldGameplayAfterPressure(2901 * ms);
+  boundary.GameplayCaptureStarted(900 * ms);
+  boundary.HoldGameplayAfterPressure(2900 * ms);
+  if (!early.CanResumeGameplayAt(4501 * ms) || boundary.CanResumeGameplayAt(4501 * ms))
+    return false;
+
+  // Reproduce pursuit originals 1462, 1816 and 1854 at the NTSC field cadence.
+  // The prior delay was already at its cap when the worker finally returned.
+  capture.HoldGameplayAfterPressure(1800 * ms);
+  const auto restart = 1800 * ms + 354 * ntsc_field_ticks;
+  const auto stopped = restart + 38 * ntsc_field_ticks;
+  capture.GameplayCaptureStarted(restart);
+  capture.HoldGameplayAfterPressure(stopped, 9'000'000);
+  if (capture.CanResumeGameplayAt(stopped + 3199 * ms) ||
+      !capture.CanResumeGameplayAt(stopped + 3200 * ms))
+    return false;
+
+  // Rewinding through the previous stop cannot inherit its retry penalty.
+  capture.GameplayCaptureStarted(stopped + 3300 * ms);
+  capture.HoldGameplayAfterPressure(50 * ms);
+  return capture.CanResumeGameplayAt(1650 * ms);
+}
+
 int main()
 {
-  if (TestRepeatedRecovery() && TestMeasuredRecovery() && TestRoomTransition() &&
-      TestPoseCaptureTransition() && TestDirectRoomReturn() && TestCutsceneCaptureReadinessAfterRestore() &&
+  if (TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
+      TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
+      TestCutsceneCaptureReadinessAfterRestore() &&
       TestCutsceneEntryAfterRepeatedField() && TestCutscenePollAfterPressure() &&
       TestCutscenePressureBackoff() && TestGameplayPressureBackoff())
     return 0;

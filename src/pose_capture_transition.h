@@ -272,8 +272,14 @@ private:
 
   void HoldAfterPressure(std::uint64_t guest_tick, std::uint64_t initial_hold)
   {
-    const bool repeated = m_pressure_hold && guest_tick >= m_pressure_tick &&
-                          guest_tick - m_pressure_tick <= m_pressure_hold + 2 * ticks_per_second;
+    // Waiting for a stream or a ready scene is not successful capture time.
+    // Keep the deadline estimate for cutscenes and callers without a restart timestamp.
+    const bool measured = m_gameplay_restart && *m_gameplay_restart >= m_pressure_tick &&
+                          *m_gameplay_restart <= guest_tick;
+    const bool repeated =
+        m_pressure_hold && guest_tick >= m_pressure_tick &&
+        (measured ? guest_tick - *m_gameplay_restart <= 2 * ticks_per_second :
+                    guest_tick - m_pressure_tick <= m_pressure_hold + 2 * ticks_per_second);
     // Reopening a stream requires a fresh snapshot. Space retries when pressure
     // returns soon after capture resumes.
     m_pressure_hold = repeated ? std::min(2 * m_pressure_hold, 4 * cutscene_hold) : initial_hold;

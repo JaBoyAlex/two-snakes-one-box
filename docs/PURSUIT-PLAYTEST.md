@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Gameplay recording control and retry timing
+
+Two hidden Windows runs used the same native executable, pursuit checkpoint, software Start input, Vulkan originals, Direct3D 11 compositor and two warm pose workers. In the control, recording was already stopped at original 809 and remained disabled from guest tick 143023733424. Both trials measured guest ticks 145002109824 through 157999394124. The second run missed two source fields, so only the endpoints are matched. Other CPU use estimates logical CPUs busy outside the game, compositor and two workers.
+
+| Mode | Originals | Speed | Slowest 32 intervals | Extras | Pressure stops | Other CPU use |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Recording off | 1,604 | 98.96% | 78.27% | 0 | 0 | 7.31 |
+| Recording enabled | 1,602 | 93.97% | 64.68% | 186 | 8 | 7.13 |
+
+The enabled run averaged 72.80% speed over 336 intervals while recording and 101.85% over 1,265 intervals while stopped, including catch-up. The difference includes the rendering workers and changes in scene and load. It cannot be assigned to the recorder alone. The control had a 10 ms audio packet timing error inside the interval. The enabled run had 2,847 packets with no measured timing error there.
+
+The old retry policy inferred active recording time from the end of the previous delay. In an earlier pursuit trace, capture stopped at original 1,462, restarted at 1,816 and stopped again at 1,854. Only 38 fields of the 392-field gap were active. The retry decision now uses the actual gameplay restart when available. This keeps a short failed retry on the longer delay even when the stream arrived late. Conversely, a successful early retry can leave the repeat window after two seconds of actual recording. Cutscenes and runs without a restart timestamp retain the existing estimate.
+
+The revised Windows run delivered 1,604 originals and 138 extra submissions in that section with seven pressure stops. Speed averaged 95.69%, with a 63.82% low over 32 intervals and 7.06 logical CPUs busy elsewhere. Active recording covered just 213 intervals at 67.77% speed. The higher average accompanied fewer extra submissions, so this does not establish a throughput improvement. All 2,795 loopback packets in the section had continuous timing. The full run failed worker recovery before a subsequent stop and recorded an 11.137 ms audio timing error 328 ms after the last original. All three runs preserved original submission order, reported zero ordinary interpreter fallback and recorded one code verification failure. No visible frames were sampled.
+
 ## Immediate vertex reads under load
 
 The private harness printed that vertex page reuse was off, but the inherited page-generation setting enabled it. An initial attempt to bypass the tracker left that setting active and is excluded below. The direct comparison run explicitly removed it and logged zero protected vertex reuses. The small reuse count in the locked tracker does not include hits served by the per-page generation cache.
