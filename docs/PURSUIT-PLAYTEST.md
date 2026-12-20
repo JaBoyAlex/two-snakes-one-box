@@ -1,5 +1,23 @@
 # Pursuit playtest
 
+## Per-frame trace cost during pursuit
+
+The same native executable ran with Vulkan originals, two Direct3D 11 workers and the hidden 165.003 Hz compositor. The reduced trace setting suppressed the routine game-side refresh plan and combat eligibility messages. Original frame timestamps, compositor submissions, palette messages and warning events remained available. The first full-trace run pressed and released Start on the same guest tick. It covered just 1,302 of the 1,604 expected fields in the measured section and is excluded. The next pair held Start for at least 300 ms of guest time to avoid a missed press.
+
+| Trial | Native log size | Game speed | Extra submissions | Capture stops | Other CPU load |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reduced trace, first | 0.593 MiB | 91.60% | 893 | 5 | 6.04 |
+| Full trace, repeat | 0.852 MiB | 95.58% | 108 | 5 | 6.63 |
+| Reduced trace, repeat | 0.618 MiB | 98.45% | 745 | 7 | 5.51 |
+
+The three included runs matched all 1,604 guest timestamps and preserved original submission order. The last pair suppressed 5,626 routine game-side messages. The reduced-trace repeat recorded for 649 intervals at 91.03% speed. The full-trace run reached 100.16% over those same guest intervals, mostly without recording. The reduced-trace first trial had a 10 ms loopback timing gap. Both later trials had continuous loopback audio for 2,799 and 2,717 packets respectively. Supplementary rendering and background CPU load varied, and the results do not establish a repeatable game-speed benefit. Full traces remain available as the reference for this comparison.
+
+### Recorder callback profile
+
+A separate instrumented run kept the direct short-read path active and estimated callback cost from roughly one sample in 256 across four seven-second guest windows. Primitive processing was the largest measured callback, with 9,981 samples across 2,556,702 calls. Scaling sampled elapsed times by call count yielded about 2.55 billion timestamp-counter ticks for primitives, 1.17 billion for vertex memory and 0.74 billion for texture memory. The primitive total includes nested vertex memory calls. Timings include interruptions and instrumentation overhead. They identify where to profile next and cannot be summed to obtain recorder CPU usage.
+
+The profile run averaged 96.82% game speed, with 364 extras, six capture stops and 2,763 continuous audio packets in the matched section. Original submission order was preserved throughout. These observations are from the hidden compositor.
+
 ## Pursuit recording with lightweight command readers
 
 The latest recorder ran with two lightweight consumers in place of the two Direct3D 11 workers. The consumers retired the shared command slots without issuing draws. Each drained 910 packets spanning 11 segments and 878,782,947 bytes, with matching counts and sizes for every segment. The Vulkan game process and hidden 165.003 Hz compositor used the same setup as the preceding tests.
