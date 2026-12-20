@@ -167,6 +167,33 @@ constexpr bool LateIntervalsStillCountTowardSustainedHold(std::uint64_t normal_w
 static_assert(LateIntervalsStillCountTowardSustainedHold(16'667, false));
 static_assert(LateIntervalsStillCountTowardSustainedHold(20'000, true));
 
+constexpr bool EarlyReductionIgnoresSingleStall()
+{
+  GuestSpeedGuard guard;
+  for (unsigned i = 0; i <= 15; ++i)
+  {
+    guard.Observe(i * 16'667 + (i >= 4 ? 110'000 : 0), i * 16'667ull * 486, false);
+    if (guard.HasSevereFirstWindow())
+      return false;
+  }
+  return true;
+}
+static_assert(EarlyReductionIgnoresSingleStall());
+
+constexpr bool EarlyReductionClearsOnCatchupOrRestore()
+{
+  GuestSpeedGuard guard;
+  for (unsigned i = 0; i <= 8; ++i)
+    guard.Observe(i * 25'000, i * 8'108'100ull, false);
+  if (!guard.HasSevereFirstWindow() || guard.IsApproachingHold())
+    return false;
+  auto restored = guard;
+  restored.Observe(201'000, 0, true);
+  guard.Observe(201'000, 9 * 8'108'100ull, false);
+  return !guard.HasSevereFirstWindow() && !restored.HasSevereFirstWindow();
+}
+static_assert(EarlyReductionClearsOnCatchupOrRestore());
+
 constexpr bool SevereSecondWindow(std::uint64_t field_us, unsigned fields)
 {
   GuestSpeedGuard guard;

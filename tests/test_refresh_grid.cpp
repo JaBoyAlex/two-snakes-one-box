@@ -411,6 +411,8 @@ constexpr bool SeverePressurePreservesOriginalSlots()
     const auto plan = guarded.Plan(wall, guest, false);
     if (plan.slot != original.Plan(wall, guest, false).slot ||
         plan.UnderPressure() != (i == 24) ||
+        plan.ShedsEarlierPose() != (i >= 8 && i < 24) ||
+        (plan.ShedsEarlierPose() && (!plan.Excludes(1) || plan.Excludes(2))) ||
         (i == 24 && (!plan.Excludes(1) || !plan.Excludes(2))))
       return false;
   }
@@ -418,6 +420,27 @@ constexpr bool SeverePressurePreservesOriginalSlots()
 }
 
 static_assert(SeverePressurePreservesOriginalSlots());
+
+constexpr bool EarlyReductionPreservesSmoothing()
+{
+  for (std::uint64_t delay = 24'000; delay <= 30'000; delay += 500)
+  {
+    PoseFrameSchedule guarded({165'003, 40'000, false, false, true, true});
+    PoseFrameSchedule original({165'003, 40'000, false, false, false, true});
+    std::uint64_t wall = 0;
+    for (unsigned i = 0; i <= 12; ++i)
+    {
+      if (i)
+        wall += i <= 6 ? delay : (i % 2 ? 16'000 : 21'000);
+      const auto tick = i * 8'108'100ull;
+      const auto plan = guarded.Plan(wall, tick, false);
+      if (plan.slot != original.Plan(wall, tick, false).slot || plan.UnderPressure())
+        return false;
+    }
+  }
+  return true;
+}
+static_assert(EarlyReductionPreservesSmoothing());
 
 constexpr bool ReducesTwoPoseIntervalsBeforeAFullHold()
 {

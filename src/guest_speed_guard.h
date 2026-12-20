@@ -30,6 +30,17 @@ public:
     return !m_holding && m_slow_windows != 0 && !m_stall_explains_slow_window;
   }
 
+  // A severe first half-window can shed one optional render before the
+  // normal speed decision. Discount the largest delay to tolerate a hitch.
+  constexpr bool HasSevereFirstWindow() const
+  {
+    if (m_holding || m_slow_windows || m_samples < 4)
+      return false;
+    const auto guest_us = (m_last_guest_ticks - m_window_guest_ticks) / 486;
+    const auto wall_us = m_last_source_us - m_window_source_us;
+    return SevereSlowdown(guest_us, wall_us);
+  }
+
   constexpr bool Observe(std::uint64_t source_us, std::uint64_t guest_ticks, bool restored_clock,
                          std::uint64_t stall_excess_us = 0)
   {
@@ -52,9 +63,8 @@ public:
       if (!interval || interval > 50'050 || source_us - m_last_source_us > 50'050)
         m_deficit_us = 0;
     }
-    // Track excess time in the second window so a single hitch cannot
-    // trigger a shorter hold decision, even without a reported stall.
-    if (IsApproachingHold())
+    // Track unreported hitches in both windows before reducing optional work.
+    if (!m_holding)
     {
       const auto wall_step = source_us - m_last_source_us;
       const auto guest_step = (guest_ticks - m_last_guest_ticks) / guest_ticks_per_us;
@@ -82,13 +92,12 @@ public:
         return false;
       }
     }
-    const std::uint64_t window_us = m_holding ? 800'000 : 266'666;
+    const std::uint64_t window_us = m_holding ? 800'000 : speed_window_us;
     // Keep the same guest-time window at different render cadences. Bound the host wait
     // when the guest is barely advancing, and require several intervals for each decision.
     // If the reduced budget still delivers under 75% speed for half a
     // window, protect the game clock without waiting for the other half.
-    const bool severe = IsApproachingHold() && guest_us >= window_us / 2 &&
-                        guest_us * 100 < (wall_us - m_worst_excess_us) * 75;
+    const bool severe = IsApproachingHold() && SevereSlowdown(guest_us, wall_us);
     if (++m_samples < 4 || (!severe && guest_us < window_us && wall_us < 2 * window_us))
       return m_holding;
 
@@ -118,6 +127,13 @@ public:
   }
 
 private:
+  static constexpr std::uint64_t speed_window_us = 266'666;
+
+  constexpr bool SevereSlowdown(std::uint64_t guest_us, std::uint64_t wall_us) const
+  {
+    return guest_us >= speed_window_us / 2 && guest_us * 100 < (wall_us - m_worst_excess_us) * 75;
+  }
+
   constexpr void StartWindow(std::uint64_t source_us, std::uint64_t guest_ticks)
   {
     m_has_anchor = true;

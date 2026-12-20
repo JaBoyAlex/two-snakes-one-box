@@ -309,10 +309,6 @@ public:
     if (m_config.protect_guest_speed &&
         m_guest_speed.Observe(source_us, tick, discontinuity, stall_excess_us))
       flags = PoseFramePlan::ExtraLanes | PoseFramePlan::SlowGuest;
-    // A single slow window reduces a two-pose interval to its later pose. The
-    // existing full hold still requires two slow windows.
-    if (!m_config.single_pose && flags == 0 && m_guest_speed.IsApproachingHold())
-      flags = (1u << 1) | PoseFramePlan::ReducedPoseBudget;
     if (missed_original)
       flags = (flags & PoseFramePlan::SlowGuest) | PoseFramePlan::ExtraLanes |
               PoseFramePlan::RepeatedOriginal;
@@ -335,7 +331,9 @@ public:
     m_previous_on_time = !discontinuity && elapsed_ticks == field_ticks &&
                          guest_gap_us * 100 >= wall_gap_us * GuestSpeedGuard::slow_percent;
     m_smoothed = false;
-    if (can_smooth && m_config.smooth_single_field_gaps && !m_config.single_pose && !flags &&
+    const bool approaching_hold = m_guest_speed.IsApproachingHold();
+    const bool two_poses = !m_config.single_pose && !flags;
+    if (can_smooth && m_config.smooth_single_field_gaps && two_poses && !approaching_hold &&
         elapsed_ticks == field_ticks && m_expected_gap == field_ticks &&
         rate <= 3 * RefreshUnits * guest_ticks_per_us / field_ticks &&
         slot - m_previous_slot == 4 && m_config.reserve_us >= min_reserve_us)
@@ -347,6 +345,10 @@ public:
         m_smoothed = true;
       }
     }
+
+    // Apply the early reduction after smoothing so it cannot move originals.
+    if (two_poses && (approaching_hold || m_guest_speed.HasSevereFirstWindow()))
+      flags = (1u << 1) | PoseFramePlan::ReducedPoseBudget;
 
     // Keep the known cadence through missed updates until two intervals establish a new one.
     const auto gap = discontinuity ? 0 : elapsed_ticks;
