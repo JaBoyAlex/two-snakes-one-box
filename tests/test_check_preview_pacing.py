@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_preview_pacing import measure
+from check_preview_pacing import guest_interval, measure
 
 
 def trace():
@@ -67,6 +67,19 @@ class PreviewPacingTests(unittest.TestCase):
                 with self.subTest(i=i, replacement=replacement), self.assertRaises(ValueError):
                     measure(rows[:i] + replacement + rows[i + 1:], 0, 1)
 
+    def test_present_duration_counts_only_calls_before_the_closing_original(self):
+        rows = []
+        for row in trace():
+            if row[0] == "submit":
+                rows.append(["present_call", *row[1:3], row[4], row[5], "00000000"])
+            rows.append(row)
+        report = measure(rows, 0, 1)
+        self.assertEqual(report["present_duration"],
+                         dict(p99_us=50, max_us=50, total_us=90, min_return_to_submit_us=250))
+        rows[2][4] = rows[3][5] = "1501"
+        with self.assertRaisesRegex(ValueError, "match submission"):
+            measure(rows, 0, 1)
+
     def test_host_load_excludes_idle_and_preview_during_slowdown(self):
         rows = trace()
         rows[6][3] = str(251000 * 486)
@@ -99,6 +112,27 @@ class PreviewPacingTests(unittest.TestCase):
                 rows[index:index + 1] = [rows[index]] * copies
                 with self.subTest(index=index, copies=copies), self.assertRaises(ValueError):
                     measure(rows, 0, 2)
+
+    def test_guest_range_uses_only_covered_originals(self):
+        rows = trace()
+        self.assertEqual(measure(rows, 486001, 486972000, guest_ticks=True), measure(rows, 1, 2))
+        for start, end in [(485999, 972000), (486000, 486972001), (486001, 971999)]:
+            with self.assertRaises(ValueError):
+                measure(rows, start, end, guest_ticks=True)
+        rows.insert(5, ["held_restored_clock", "1", "1"])
+        rows.insert(5, ["held_restored_clock", "1", "2"])
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            measure(rows, 486000, 486972000, guest_ticks=True)
+        self.assertEqual(measure(rows, 972000, 486972000, guest_ticks=True), measure(rows, 1, 2))
+
+    def test_guest_interval_rejects_ambiguous_restores_and_unmarked_rewinds(self):
+        ticks = [0, 10, 20, 5, 15, 25]
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            guest_interval(ticks, {3}, 5, 20)
+        with self.assertRaisesRegex(ValueError, "reversed"):
+            guest_interval(ticks, set(), 0, 20)
+        self.assertEqual(guest_interval(ticks, {3}, 5, 25), (3, 5))
+        self.assertEqual(guest_interval([0, 0, 1, 1], set(), 0, 1), (0, 3))
 
     def test_forward_save_restore_is_also_a_clock_boundary(self):
         rows = trace()

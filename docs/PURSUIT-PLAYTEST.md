@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Present waits
+
+Use `python scripts/check_preview_pacing.py DIRECTORY 144100000000 173700000000 --guest-ticks --cpu` for the sustained sample. The checker uses complete original intervals inside the requested 486 MHz tick range. Both bounds must be covered by exactly one continuous clock segment. This prevents a late restore or an incomplete run from silently changing the selected scene.
+
+The longer hidden pursuit run with pose recovery reproduced the transition result at 163.431 submissions/s and 6.309 ms P99 between Present entries (ticks 143.243 to 145.430 billion). Over the following sustained sample of 3,650 original intervals, 13 of 62 gaps of at least 10 ms coincided with camera cuts and 20 with a reduced pose budget. The slowest half-second was 94.669%. All 6,090 sampled Windows audio packets had continuous device timestamps. This checks transport only.
+
+The timer-driven compositor previously waited at least half a refresh after each Present returned. Across 13 captures from 144.1 billion ticks through the earlier of 173.7 billion or capture end, 104 originals followed calls longer than 3.030 ms. In 85 cases the return-based wait extended past the original target. Every one of those 85 submissions started within 0.5 ms of the predicted wait boundary. The private candidate subtracts time spent inside a successful Present from this wait, capped at 1.515 ms at 165.003 Hz. It retains the target deadline and applies only to absolute, source-timed output. The swap-chain wait path is unchanged.
+
+The candidate was tested privately and set aside. Both hidden Direct3D 11 runs used the 165.003 Hz target, fixed presentation mode and the same 3,650 sustained original intervals, about 60.9 guest seconds. Present duration counts calls from the opening original up to but excluding the closing original. It measures host time inside the API, which can include waiting.
+
+| Sample | Submissions/s | Guest speed | Lowest half-second | Present entry P99 | Present duration P99 | Total in Present | Minimum return to next submission |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Existing wait | 163.821 | 100.000% | 94.669% | 6.448 ms | 2.620 ms | 12.777 s | 3.039 ms |
+| Shortened wait | 162.540 | 99.978% | 82.635% | 10.276 ms | 4.505 ms | 17.120 s | 1.521 ms |
+
+The candidate advanced 1,294 originals relative to the previous wait bound by a median 1.484 ms, but calls spent more time blocked. Outside CPU activity reached 6.645 CPU seconds per host second during the worst half-second. The guest speed guard held extras for 48 originals and recovered. The candidate recorded 6,091 continuously timestamped loopback packets. Both runs shut down with zero ordinary fallback steps and one previously seen failed verification chunk. Load differed between runs, so the pair cannot isolate causation. Keep the existing wait. Neither run establishes physical scanout or audio content equality.
+
 ## Pose recovery
 
 After one slow window, the preview may restore the earlier of two supplemental poses after six samples covering at least 100 ms of guest time. The guest must have recovered at least half the delay with at most 16,683 microseconds left. Recheck on every sample. A renewed slowdown can immediately reduce the budget again. The original slot calculation, severe first-window response, full hold, camera cuts and repeated-field exclusions are unchanged.

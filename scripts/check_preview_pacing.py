@@ -66,11 +66,32 @@ def cpu_profile(rows, start, end, guest_seconds, slow_window):
     return result
 
 
-def measure(rows, first, last, cpu=None):
+def guest_interval(ticks, resets, first, last):
+    """Select whole originals inside one fully covered guest-time interval."""
+    candidates = []
+    boundaries = sorted({0, *resets, len(ticks)})
+    for begin, end in zip(boundaries, boundaries[1:]):
+        if any(ticks[i] < ticks[i - 1] for i in range(begin + 1, end)):
+            raise ValueError("guest clock reversed without a restore")
+        if ticks[begin] <= first and ticks[end - 1] >= last:
+            candidates.append((begin, end))
+    if len(candidates) != 1:
+        raise ValueError("guest interval must be covered by exactly one clock segment")
+    begin, end = candidates[0]
+    a = next(i for i in range(begin, end) if ticks[i] >= first)
+    b = next(i for i in reversed(range(begin, end)) if ticks[i] <= last)
+    if a >= b:
+        raise ValueError("too few originals in guest interval")
+    return a, b
+
+
+def measure(rows, first, last, cpu=None, *, guest_ticks=False):
     if first < 0 or last <= first:
         raise ValueError("select at least two consecutive originals")
     ticks, slots, originals, submissions = {}, {}, [], []
+    resets = set()
     present_calls = []
+    present_returns = []
     pending = None
     drained = summary = None
     previous_lane = 0
@@ -82,8 +103,8 @@ def measure(rows, first, last, cpu=None):
             if sequence in ticks:
                 raise ValueError("duplicate original image")
             ticks[sequence] = tick
-        elif row[0] == "held_restored_clock" and first < int(row[1]) <= last:
-            raise ValueError("selected interval crosses a restored clock")
+        elif row[0] == "held_restored_clock":
+            resets.add(int(row[1]))
         elif row[0] == "original_grid_slot":
             sequence, slot = map(int, row[1:])
             if sequence in slots:
@@ -106,9 +127,10 @@ def measure(rows, first, last, cpu=None):
                 pl, ps, entered, returned = pending
                 if ((pl, ps) != (lane, sequence) or not start <= entered <= returned <= end
                         or len(present_calls) != len(submissions)
-                        or (present_calls and entered <= present_calls[-1])):
+                        or (present_calls and (entered <= present_calls[-1] or start < present_returns[-1]))):
                     raise ValueError("Present call does not match submission")
                 present_calls.append(entered)
+                present_returns.append(returned)
                 pending = None
             elif present_calls:
                 raise ValueError("missing Present call")
@@ -127,10 +149,16 @@ def measure(rows, first, last, cpu=None):
     if pending is not None:
         raise ValueError("unpaired Present call")
     count = len(originals)
-    if drained != count or summary != (count, len(submissions) - count) or last >= count:
+    if drained != count or summary != (count, len(submissions) - count) or (not guest_ticks and last >= count):
         raise ValueError("incomplete submission trace")
     if ticks.keys() != slots.keys() or ticks.keys() != set(range(count)):
         raise ValueError("missing original timing")
+    if any(i < 0 or i >= count for i in resets):
+        raise ValueError("invalid restored clock sequence")
+    if guest_ticks:
+        first, last = guest_interval(ticks, resets, first, last)
+    elif any(first < i <= last for i in resets):
+        raise ValueError("selected interval crosses a restored clock")
     largest = None
     window_start = first
     slowest = None
@@ -171,6 +199,14 @@ def measure(rows, first, last, cpu=None):
                            for i in range(begin + 1, finish + 1))
         result["present_entry"] = dict(p99_us=intervals[math.ceil(len(intervals) * .99) - 1],
                                        max_us=intervals[-1])
+        # For each gap count the preceding call, including the opening
+        # original. The closing call cannot have delayed this interval.
+        blocked = sorted(present_returns[i] - present_calls[i] for i in range(begin, finish))
+        result["present_duration"] = dict(
+            p99_us=blocked[math.ceil(len(blocked) * .99) - 1], max_us=blocked[-1],
+            total_us=sum(blocked),
+            min_return_to_submit_us=min(submissions[i + 1] - present_returns[i]
+                                        for i in range(begin, finish)))
     if cpu is not None:
         window = (originals[slowest["first"]][1], originals[slowest["last"]][1]) if slowest else None
         result.update(cpu_profile(cpu, source_begin, source_end, guest_seconds, window))
@@ -183,14 +219,17 @@ def main():
     parser.add_argument("first", type=int)
     parser.add_argument("last", type=int)
     parser.add_argument("--cpu", action="store_true", help="Include process costs and available host load counters")
+    parser.add_argument("--guest-ticks", action="store_true",
+                        help="Select by 486 MHz guest ticks instead of original sequence numbers")
     args = parser.parse_args()
     try:
         with (args.directory / "display.log").open(encoding="utf-8", newline="") as display:
             if args.cpu:
                 with (args.directory / "cpu.csv").open(encoding="ascii", newline="") as cpu:
-                    result = measure(csv.reader(display), args.first, args.last, csv.reader(cpu))
+                    result = measure(csv.reader(display), args.first, args.last, csv.reader(cpu),
+                                     guest_ticks=args.guest_ticks)
             else:
-                result = measure(csv.reader(display), args.first, args.last)
+                result = measure(csv.reader(display), args.first, args.last, guest_ticks=args.guest_ticks)
     except (ValueError, IndexError, OSError, csv.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))
