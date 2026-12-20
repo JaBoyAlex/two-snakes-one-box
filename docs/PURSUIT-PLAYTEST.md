@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Pursuit with direct short reads enabled throughout
+
+Four hidden Windows runs used the same native executable, pursuit checkpoint, Vulkan originals, two Direct3D 11 workers and a 165.003 Hz compositor. The optimized recorder ran without per-group timing probes. The controls disabled recording before the measured section, which covered the same 1,604 original fields in all four runs. The order was enabled, disabled, disabled, enabled. CPU load below estimates busy logical CPUs outside the game, workers and compositor.
+
+| Run | Game speed | Extra submissions | Capture stops | Other CPU load |
+| --- | ---: | ---: | ---: | ---: |
+| Enabled first | 95.75% | 238 | 6 | 6.14 |
+| Disabled second | 98.51% | 0 | 0 | 5.53 |
+| Disabled third | 99.59% | 0 | 0 | 6.21 |
+| Enabled fourth | 98.00% | 350 | 6 | 6.04 |
+
+Matching individual intervals by guest timestamp isolates the same parts of the route. The first enabled run recorded for 292 intervals. Those intervals ran at 79.58% speed with recording and 100.21% in its control, a difference of 1,260 ms in host time. The repeat recorded for 374 intervals at 85.31% versus 101.42%, a difference of 1,162 ms. Between capture attempts the enabled runs averaged 100.29% and 102.64%, including catch-up. The active intervals include both capture and replay. This comparison measures their combined cost.
+
+The enabled runs averaged 65.84 and 71.53 compositor submissions per host second across the section. Both preserved original order, but one worker missed one recovery window in the first run and two in the repeat. The first enabled run recorded a 60 ms loopback timing gap during a 140 ms original-frame interval while recording was paused. The other three had continuous loopback timing in the measured section. All four reported zero ordinary interpreter fallbacks and one code verification failure each. No visible display samples were taken.
+
 ## Short vertex reads
 
 The grouped immediate recorder can now compare live and shadow bytes directly for reads below 128 bytes. This avoids entering the full handler for unchanged data. A mismatch still reaches the recorder before the next read. Extended memory, wraparound and ranges outside the supplied buffers also go through the handler. The native test ends every length from 1 through 127 at a guard page and changes each byte in turn. It also exercises overlapping requests after a shadow update.

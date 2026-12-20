@@ -144,9 +144,9 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Short vertex reads](PURSUIT-PLAYTEST.md#short-vertex-reads) cut sampled cost by 25.8% and 11.4% per request. Capture still paused.
+[Pursuit trials](PURSUIT-PLAYTEST.md#pursuit-with-direct-short-reads-enabled-throughout) measured 80-85% speed while recording. Short reads saved 11-26%.
 
-[Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier. Both workers returned. Unforced speed averaged 97.19% with 1,735 extras and three stops in 1,604 originals. Visible pacing remains unverified.
+[Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier. Both workers returned. Unforced speed averaged 97.19% with 1,735 extras and three stops. Visible pacing remains unverified.
 
 [Pursuit control](PURSUIT-PLAYTEST.md#gameplay-recording-control-and-retry-timing) measured 98.96% speed without recording and 93.97% with it. [Immediate](PURSUIT-PLAYTEST.md#immediate-vertex-reads-under-load) and [deferred](PURSUIT-PLAYTEST.md#grouped-deferred-vertex-reads) reads passed byte and request audits.
 
