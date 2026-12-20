@@ -2,6 +2,14 @@
 
 ## Continuous 165 Hz pursuit replay
 
+A second visible pursuit run used the 2560 x 1440 primary display at 165.003 Hz with tearing permitted. Windows Graphics Capture identified 1,007 of 1,009 markers over 6.164 seconds. Only 795 timestamps were independent. Keeping the last observation per timestamp gave 128.82 picture changes/s at 99.98% guest speed, a 12.12 ms p95 interval and an 18.18 ms maximum. All 319 comparable extra crops differed from both neighboring originals. These measurements describe Windows capture. They cannot establish physical scanout timing.
+
+All 13 visible NVIDIA surface queries succeeded and reported G-SYNC inactive. The output reported VRR possible and in mode, with requested and enabled both clear. The preview now requires the driver to permit VRR before allowing tearing. The private NVIDIA test passes that check when the driver reports requested or enabled. No desktop settings changed.
+
+The updated preview automatically selected synchronized presentation on the same output. All 6,594 calls succeeded and all 2,823 originals arrived in order. In the same 12.35 guest seconds the synchronized replay averaged 99.74% speed versus 100.00% with tearing allowed. Both runs had zero ordinary interpreter fallbacks and one code verification failure each. Desktop activity kept the synchronized run hidden. A visible fallback comparison and active VRR pacing remain open.
+
+For the earlier 87.97 ms source gap, CPU counters spanning 243 ms showed 97.78% total utilization. Estimated work outside the producer, compositor and two render workers occupied 10.24 logical CPUs. Four comparison runs at the same guest tick took 16.40 to 16.91 ms under lighter CPU load. This suggests scheduling pressure without establishing a specific cause.
+
 A 2560 x 1440 borderless test on the 165.003 Hz primary monitor retained foreground focus in the previous application. Windows Graphics Capture verified 610 of 613 submitted markers over 5.606 seconds in the center crop. The sample included recovery from a speed guard hold. It averaged 108.63 picture changes/s at 95.14% guest speed, with a p95 interval of 18.18 ms. The longest visible gap was 84.85 ms between originals 1131 and 1132. The producer recorded 87.97 ms between those frames for 16.68 ms of guest time. Investigate source delivery before changing presentation timing.
 
 From the first extra render observed after recovery (originals 1217 through 1392), the same capture showed 159.83 changes/s over 2.903 seconds at 100.84% guest speed. The p95 and maximum intervals were 6.06 and 12.12 ms. All 284 extra crops with both neighbors available differed from both. This short window establishes visible high-refresh output on this configuration. Sustained pacing through recovery remains open.

@@ -144,7 +144,7 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Continuous pursuit](PURSUIT-PLAYTEST.md#continuous-165-hz-pursuit-replay) showed 108.63 picture changes/s across recovery and 159.83/s after extra rendering resumed at 1440p. Active VRR remains unverified.
+[Continuous pursuit](PURSUIT-PLAYTEST.md#continuous-165-hz-pursuit-replay) showed 128.82 picture changes/s at 99.98% speed at 1440p. All 13 surface probes reported G-SYNC inactive. Sync fallback passed hidden.
 
 [Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier. Both workers returned. Unforced speed averaged 97.19% with 1,735 extras and three stops. Visible pacing remains unverified.
 
