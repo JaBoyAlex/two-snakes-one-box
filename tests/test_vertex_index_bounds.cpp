@@ -103,7 +103,7 @@ void CheckRanges()
         "identical requests remain in the stream");
 }
 
-void CheckImmediateRanges()
+void CheckImmediateRanges(std::uint8_t* guarded, unsigned page_size)
 {
   struct Arrays
   {
@@ -132,12 +132,59 @@ void CheckImmediateRanges()
       {0x80001000, 128}, {0x10002000, 128}, {0x3fc0, 128}, {0x3000, 124}, {0x3000, 4},
       {0x80001004, 128}};
   Check(requests == expected, "only skip live matches and retain fallback order and addresses");
+
+  // Two aliases at the end of physical RAM. The first fallback refreshes the
+  // shadow. The next read must see it, even within the same group.
+  std::vector<std::uint8_t> live(0x307c), shadow(live.size());
+  live.back() = 42;
+  const Component small[] = {{3, 0, 4}, {3, 0, 4}, {3, 1, 4}, {1, 0, 4}, {2, 0, 4}};
+  const Bounds short_bounds[] = {{0, 30}, {0, 30}, {0, 30}, {0, 0}, {0, 30}};
+  requests.clear();
+  CapturedVertexIndices::VisitImmediateRanges(
+      small, arrays, short_bounds, 5, 0x3fff,
+      [](unsigned, unsigned) { Check(false, "short read reached page tracker"); return false; },
+      [&](unsigned address, unsigned size) {
+        requests.emplace_back(address, size);
+        if (address == 0x3000)
+          shadow.back() = live.back();
+      },
+      live.data(), shadow.data(), live.size());
+  const std::vector<std::pair<unsigned, unsigned>> fallback = {
+      {0x3000, 124}, {0x3001, 124}, {0x10002000, 4}, {0x3fc0, 124}};
+  Check(requests == fallback, "short reads respect physical RAM, aliases and shadow changes");
+
+  // End each comparison immediately before the inaccessible page. A mismatch
+  // at any byte must still send the entire request to the recorder.
+  std::uint8_t zeros[127]{};
+  const Bounds one[] = {{0, 0}};
+  arrays.array_bases[0] = 0x80000000;
+  for (unsigned size = 1; size <= sizeof(zeros); ++size)
+  {
+    auto* bytes = guarded + page_size - size;
+    std::fill_n(bytes, size, 0);
+    const Component component[] = {{0, 0, size}};
+    for (unsigned difference = 0; difference <= size; ++difference)
+    {
+      if (difference < size)
+        bytes[difference] = 1;
+      unsigned recorded = 0;
+      CapturedVertexIndices::VisitImmediateRanges(
+          component, arrays, one, 1, 0x3fff, [](unsigned, unsigned) { return false; },
+          [&](unsigned address, unsigned length) {
+            Check(address == 0x80000000 && length == size, "preserve short request");
+            ++recorded;
+          },
+          bytes, zeros, size);
+      Check(recorded == unsigned(difference < size), "exact short comparison");
+      if (difference < size)
+        bytes[difference] = 0;
+    }
+  }
 }
 
 int main()
 {
   CheckRanges();
-  CheckImmediateRanges();
   SYSTEM_INFO info{};
   GetSystemInfo(&info);
   const auto page_size = info.dwPageSize;
@@ -146,6 +193,7 @@ int main()
   Check(guarded != nullptr, "allocate guard page");
   DWORD old{};
   Check(VirtualProtect(guarded + page_size, page_size, PAGE_NOACCESS, &old) != 0, "arm guard page");
+  CheckImmediateRanges(guarded, page_size);
   std::mt19937 rng(27);
   std::uint64_t compared = Compare(nullptr, 14, 1, 0, 6);
   // Exercise every 16-bit value beside a skip, including both bias wrap points.

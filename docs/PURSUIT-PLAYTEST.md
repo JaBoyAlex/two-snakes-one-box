@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Short vertex reads
+
+The grouped immediate recorder can now compare live and shadow bytes directly for reads below 128 bytes. This avoids entering the full handler for unchanged data. A mismatch still reaches the recorder before the next read. Extended memory, wraparound and ranges outside the supplied buffers also go through the handler. The native test ends every length from 1 through 127 at a guard page and changes each byte in turn. It also exercises overlapping requests after a shadow update.
+
+Two hidden Windows trials used Vulkan originals, two Direct3D 11 workers and a 165.003 Hz compositor. Within each trial a pseudorandom bit selected the existing grouped handler or the same handler with direct short reads. The second trial inverted the assignment. Sampling about one group in 32 yielded these cumulative results at the last reporting boundary. Ticks per request include long interruptions and all sizes in the sampled groups.
+
+| Trial | Groups sampled | Existing ticks/request | Direct ticks/request | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| First | 70,000 | 224.1 | 166.3 | 25.8% |
+| Inverted | 100,000 | 238.4 | 211.3 | 11.4% |
+
+In the second trial 14 direct samples over 100,000 ticks accounted for 17,823,397 of 58,253,187 ticks. These mixed runs measure local cost only. They cannot establish an overall FPS gain.
+
+Each trial covered all 1,604 original timestamps from guest tick 145002109824 to 157999394124. Game speed averaged 96.35% and 98.77%, with 304 and 500 extra submissions, six and seven pressure stops and 6.67 and 5.45 other logical CPUs busy. Audio timing was continuous for 2,777 and 2,709 packets in those sections. Both full runs preserved original order with zero ordinary interpreter fallback and one code verification failure each. Both workers submitted between successive pressure stops but missed the final 33 and 17 originals after the last stop before exit. Visible pacing remains unverified.
+
 ## Severe slowdowns after reducing the pose budget
 
 Four Windows trials used one Vulkan game process, two Direct3D 11 workers and a hidden 165.003 Hz compositor. Reduced polling allowed the video thread to sleep after 125 microseconds of idle time in this private build. The first pair could not be compared. The continuous polling run ended 270 fields short of the requested endpoint while other work occupied about 9.65 logical CPUs. The reduced polling run completed with 7.08 logical CPUs busy elsewhere.

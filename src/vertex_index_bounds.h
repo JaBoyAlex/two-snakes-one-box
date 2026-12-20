@@ -32,18 +32,31 @@ inline void VisitRanges(const Components& components, const Arrays& arrays,
   }
 }
 
-// Immediate vertex reads may bypass the recorder only when its live page
-// tracker proves the entire range still matches the shadow. Check each
-// request in order, since a fallback can update the shadow for later reads.
+// The page tracker handles requests of at least 128 bytes. For shorter
+// reads the caller may supply live and shadow buffers valid for ram_size
+// bytes throughout the group. Compare in order since recording a mismatch
+// may update overlapping shadow bytes before the next request.
 template <typename Components, typename Arrays, typename Verified, typename Record>
 inline void VisitImmediateRanges(const Components& components, const Arrays& arrays,
                                  const Bounds* bounds, unsigned lanes, std::uint32_t ram_mask,
-                                 Verified verified, Record record)
+                                 Verified verified, Record record, const std::uint8_t* live = nullptr,
+                                 const std::uint8_t* shadow = nullptr, std::size_t ram_size = 0)
 {
   VisitRanges(components, arrays, bounds, lanes, [&](std::uint32_t start, std::uint32_t size) {
     const auto offset = start & ram_mask;
-    if ((start & 0x10000000u) || size < 128 || size - 1 > ram_mask - offset ||
-        !verified(offset, size))
+    if ((start & 0x10000000u) || !size || size - 1 > ram_mask - offset)
+    {
+      record(start, size);
+      return;
+    }
+    if (size < 128)
+    {
+      if (!live || !shadow || offset >= ram_size || size > ram_size - offset ||
+          std::memcmp(live + offset, shadow + offset, size) != 0)
+        record(start, size);
+      return;
+    }
+    if (!verified(offset, size))
       record(start, size);
   });
 }
