@@ -159,7 +159,14 @@ void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsign
   const auto first = _mm_unpacklo_epi16(low, high);
   if (lanes <= 4)
   {
-    std::memcpy(out, &first, lanes * sizeof(Bounds));
+    // Keep the common two-to-four lane stores inline and leave the
+    // first unused output untouched even when the caller has spare space.
+    if (lanes == 4)
+      std::memcpy(out, &first, sizeof(first));
+    else if (lanes == 3)
+      std::memcpy(out, &first, 3 * sizeof(Bounds));
+    else
+      std::memcpy(out, &first, 2 * sizeof(Bounds));
     return;
   }
   const auto second = _mm_unpackhi_epi16(low, high);

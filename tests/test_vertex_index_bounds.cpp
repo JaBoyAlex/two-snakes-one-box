@@ -24,7 +24,7 @@ std::uint64_t Compare(const std::uint8_t* data, unsigned stride, unsigned offset
                       unsigned count, unsigned lanes)
 {
   std::array<Bounds, 9> result{};
-  result[lanes] = {0x1234, 0xabcd};
+  result.fill({0x1234, 0xabcd});
   CapturedVertexIndices::ScanGroup(data, stride, offset, count, lanes, result.data());
   for (unsigned lane = 0; lane < lanes; ++lane)
   {
@@ -42,7 +42,8 @@ std::uint64_t Compare(const std::uint8_t* data, unsigned stride, unsigned offset
     }
     Check(result[lane].minimum == minimum && result[lane].maximum == maximum, "scalar bounds");
   }
-  Check(result[lanes].minimum == 0x1234 && result[lanes].maximum == 0xabcd, "output extent");
+  for (unsigned i = lanes; i < result.size(); ++i)
+    Check(result[i].minimum == 0x1234 && result[i].maximum == 0xabcd, "output extent");
   return lanes;
 }
 
@@ -207,6 +208,7 @@ int main()
   }
   for (unsigned lanes = 2; lanes <= 8; ++lanes)
   {
+    compared += Compare(nullptr, lanes * 2, 0, 0, lanes);
     for (const unsigned count : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 15u, 16u, 17u, 18u, 19u})
     {
       const unsigned stride = lanes * 2;

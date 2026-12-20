@@ -154,9 +154,11 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 [Presenter selection](PURSUIT-PLAYTEST.md#restoring-selected-copy-delivery-in-the-manual-preview) matched 34 worker transfers across 19 originals with no duplicates. [Empty packet checks](PURSUIT-PLAYTEST.md#distinguishing-empty-packets-from-failed-framebuffer-capture) identified 88 packets with no requested image. [Sampled diagnostics](PURSUIT-PLAYTEST.md#sampling-routine-diagnostics-during-manual-play) reduced manual preview logs by 91.8% while retaining warnings.
 
-[Isolated gap smoothing](PURSUIT-PLAYTEST.md#smoothing-isolated-four-refresh-intervals) reduced four-refresh gaps from 84 to 77 across eight timing replays at 165.003 Hz. A separate live run retained all 14 such gaps when compared with the baseline on its own timestamps. The option stays off by default. Visible pacing improvement remains unverified.
+[Isolated gap smoothing](PURSUIT-PLAYTEST.md#smoothing-isolated-four-refresh-intervals) cut four-refresh gaps from 84 to 77 in eight 165 Hz replays. All 14 remained in a live test. Disabled by default.
 
 [Direct vertex range reads](PURSUIT-PLAYTEST.md#direct-reads-from-grouped-vertex-bounds) matched 57,890,672 scalar ranges. In one Windows pursuit pair, sampled graphics-thread cycles fell 1.43% while the slowest window fell from 97.07% to 95.60% game speed. This remains a private trial.
+
+[Short index stores](PURSUIT-PLAYTEST.md#short-index-stores) reduced sampled scan time 6.4% and 7.4%. All 257,367 scalar checks matched.
 
 The [paired vertex scanner](PERFORMANCE.md#paired-vertex-scans-in-the-private-high-refresh-preview) matched 257,192 scalar ranges. The final trial improved the slowest window from 93.83% to 96.04% speed, with no clear overall CPU gain.
 

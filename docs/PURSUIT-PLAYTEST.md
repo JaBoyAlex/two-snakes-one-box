@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Short index stores
+
+The preview's SSE2 vertex scanner copies exactly two, three or four min/max pairs with constant-sized stores. This allows the compiler to inline each copy while preserving every unused output slot. The five-to-eight lane path stays unchanged because specializing its copies regressed the packed five-to-seven lane fixture. The Windows native fixture matched 257,367 scalar ranges, including zero vertices, guard-page boundaries and skipped indices. It now checks every unused output slot.
+
+Two hidden Windows pursuit replays on the i5-11400 assigned eligible groups pseudorandomly to the previous and new implementations, sampling about one in eight. The second run inverted the assignment and ended earlier. Mean elapsed timestamp-counter ticks per sampled scan fell from 67.41 to 63.10 across 279,000 samples and from 67.85 to 62.81 across 136,000 samples. No measured interval exceeded 100,000 ticks. The 6.4% and 7.4% reductions apply to this scan only.
+
+The native producer and compositor agreed on the guest timestamps and original order for 2,819 and 1,588 originals respectively. All 6,659 and 3,319 present calls succeeded. Both runs reported zero ordinary interpreter fallback and one code verification failure. The comparison does not measure a change in visible frame rate.
+
 ## Held pose equivalence
 
 Keep joint calculations enabled during withheld frames. Two private Direct3D 11 workers received the same command stream, one-third pose fraction, earlier-worker budget, fade and copy rules. Each hashed every row of every offered texture. The hidden test measured equivalence between workers. Its duplicate poses and synchronous readbacks make it unsuitable for estimating gameplay frame rates.
