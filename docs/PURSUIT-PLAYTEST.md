@@ -10,6 +10,12 @@ Both runs recorded one failed chunk at shutdown, zero interpreter fallback steps
 
 The boot benchmark groups logged mismatches by half-open address range independently of shutdown state. All three recent logs showed six events in the same range. Missing event data gives no location evidence.
 
+### JIT returns during replay
+
+The three recent second-period traces sampled every 1,009th JIT entry and retained edges seen at least three times per run. Three entry addresses accounted for 4,970 of 35,887 retained samples in the longer replay and 2,274 of 11,355 and 488 of 2,602 in the shorter diagnostics. In the longer replay, 4,859 of those 4,970 returned into the existing vector math profile. The common entry and return pairs were 0x7F0FCA8C to 0x80025FFC, 0x7F0FCAC0 to 0x800260DC and 0x7F0FCB08 to 0x80026020.
+
+These counts measure dispatch frequency. Measure CPU time per guest second with the isolated vector profile and check timing, interpreter steps and visual output before considering any routing change. Avoid assuming the same addresses across overlays.
+
 ## Short index stores
 
 The preview's SSE2 vertex scanner copies exactly two, three or four min/max pairs with constant-sized stores. This allows the compiler to inline each copy while preserving every unused output slot. The five-to-eight lane path stays unchanged because specializing its copies regressed the packed five-to-seven lane fixture. The Windows native fixture matched 257,367 scalar ranges, including zero vertices, guard-page boundaries and skipped indices. It now checks every unused output slot.
