@@ -144,6 +144,8 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
+The [paired vertex scanner](PERFORMANCE.md#paired-vertex-scans-in-the-private-high-refresh-preview) matched 257,192 scalar ranges. The final trial improved the slowest window from 93.83% to 96.04% speed, with no clear overall CPU gain.
+
 A 55-second pursuit run produced six speed holds. Across 32-frame groups with active supplemental output, 27 near-normal groups averaged 263.5 ms of CPU wait and 262.1 ms of sampled graphics decoding. Eight groups below 93% speed averaged 315.5 ms and 315.5 ms respectively. These intervals overlap. The result identifies a wait on the video thread without establishing which graphics commands caused it.
 
 Four unforced Windows runs compared continuous polling with allowing the video thread to sleep after 125 microseconds idle. The [FIFO benchmark](PERFORMANCE.md#measuring-cpu-waits-alongside-video-decoding) verified the same 1,604 original timestamps from tick 145002109824 through 157999394124. The slowest window uses 32 consecutive intervals in that range. CPU seconds include the game, two rendering workers and compositor per guest second over nearby one-second process samples. Extra submissions and speed holds cover the whole run.

@@ -66,9 +66,9 @@ int main()
     const std::uint8_t pair[] = {hi, lo, 255, 255, 255, 255, hi, lo};
     compared += Compare(pair, 4, 0, 2, 2);
   }
-  for (unsigned lanes = 5; lanes <= 7; ++lanes)
+  for (unsigned lanes = 2; lanes <= 8; ++lanes)
   {
-    for (const unsigned count : {1u, 2u, 4u})
+    for (const unsigned count : {1u, 2u, 3u, 4u, 15u, 16u, 17u, 18u, 19u})
     {
       const unsigned stride = lanes * 2;
       auto* start = guarded + page_size - count * stride;
@@ -76,6 +76,23 @@ int main()
         start[i] = static_cast<std::uint8_t>(i);
       start[count * stride - 2] = start[count * stride - 1] = 255;
       compared += Compare(start, stride, 0, count, lanes);
+    }
+  }
+  // Either half can contain the only valid index. Include the exact-width
+  // tail, and leave the other lanes entirely skipped.
+  for (const unsigned stride : {6u, 8u})
+  {
+    for (const unsigned count : {16u, 17u})
+    {
+      auto* start = guarded + page_size - count * stride;
+      std::fill_n(start, count * stride, 0xff);
+      for (unsigned i = 0; i < count; ++i)
+      {
+        auto* index = start + i * stride + stride - 2;
+        index[1] = 0xfe;
+        compared += Compare(start, stride, 0, count, stride / 2);
+        index[1] = 0xff;
+      }
     }
   }
   for (unsigned pass = 0; pass < 25000; ++pass)

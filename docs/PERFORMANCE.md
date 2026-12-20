@@ -1,5 +1,22 @@
 # Performance and runtime evaluation
 
+## Paired vertex scans in the private high-refresh preview
+
+The SSE2 bounds scanner can now process two vertices together for groups of up to four adjacent indices with at least eight available bytes, or three indices with six or seven bytes. It uses the existing loop below 16 vertices. For six-byte loads the last vertex always uses an exact-width read. The same skip value, component order and guest clock apply.
+
+On the i5-11400, a Windows Release microbenchmark used nine alternating repetitions of 100,000 scans per layout and checked matching accumulated results. At strides of 6, 8, 11 and 12 bytes, the revised scanner reduced median time by 31-32% for 32 vertices and 22-34% for 512. Four-vertex calls cost 0.85-1.41 ns more even with the original short loop. These are scanner timings only.
+
+The native fixture matched 257,192 scalar ranges, including guard-page boundaries and a single valid index at every position in 16- and 17-vertex batches. Four hidden Windows pursuit runs used the polling configuration and timestamp range of 145002109824 to 157999394124. The first trial paired from four vertices for eight-byte loads and five for six-byte loads. Only the reverse pair tested the final cutoff.
+
+| Run order | Sampled decode (s) | Video thread cycles (billions) | Slowest 32 intervals | Whole-run extra submissions |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 12.7399 | 28.664 | 94.28% | 3,687 |
+| Early pairing | 12.5753 | 28.049 | 95.56% | 3,773 |
+| Pair from 16 | 12.4620 | 28.296 | 96.04% | 3,771 |
+| Original | 12.4736 | 28.205 | 93.83% | 3,716 |
+
+All four runs had zero speed holds, no ordinary interpreter fallback, one code verification failure each and no packet gaps in approximately 40 seconds of Windows loopback each. The final cutoff saved only 11.6 ms of sampled decoding against the second control while sampled video cycles rose 0.32%. No consistent whole-game CPU or visible FPS gain is established. The scanner remains confined to the preview.
+
 ## Measuring CPU waits alongside video decoding
 
 Add `--worst-intervals 32` to report each run's lowest game speed across 32 consecutive original-frame intervals, including its tick boundaries, CPU waits and overlapping video decoding. The tool first verifies matching original ticks across runs. The slowest windows can occur at different points. Use their exact boundaries in a second comparison to inspect the same scene across runs. Overlapping wait and decode times must not be added together.

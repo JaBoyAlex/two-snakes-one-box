@@ -13,7 +13,7 @@ struct Bounds
   std::uint16_t maximum;
 };
 
-template <unsigned Bytes, bool IncludeLast = false>
+template <unsigned Bytes, bool IncludeLast = false, bool Paired = false>
 void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsigned count,
           unsigned lanes, Bounds* out, __m128i last = {})
 {
@@ -32,7 +32,24 @@ void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsign
   if constexpr (IncludeLast)
     accumulate(last);
 
-  for (unsigned i = 0; i < count; ++i)
+  unsigned i = 0;
+  if constexpr (Paired)
+  {
+    // Process two vertices in independent halves of the SSE2 register. For
+    // six-byte records, leave the final vertex for the exact-width load below.
+    constexpr unsigned tail = Bytes == 6 ? 1 : 0;
+    static_assert(Bytes == 6 || Bytes == 8);
+    for (; i < count - 1 - tail; i += 2)
+    {
+      const auto* pair = vertices + std::size_t{i} * stride + offset;
+      const auto a = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(pair));
+      const auto b = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(pair + stride));
+      accumulate(_mm_unpacklo_epi64(a, b));
+    }
+    low = _mm_min_epi16(low, _mm_srli_si128(low, 8));
+    high = _mm_max_epi16(high, _mm_srli_si128(high, 8));
+  }
+  for (; i < count; ++i)
   {
     const auto* vertex = vertices + std::size_t{i} * stride + offset;
     __m128i values;
@@ -111,6 +128,11 @@ inline void ScanGroup(const std::uint8_t* vertices, unsigned stride, unsigned of
   }
   else if (lanes > 4)
     Scan<16>(vertices, stride, offset, count, lanes, out);
+  // On short primitives the final reduction costs more than pairing saves.
+  else if (count >= 16 && available >= 8)
+    Scan<8, false, true>(vertices, stride, offset, count, lanes, out);
+  else if (count >= 16 && lanes == 3)
+    Scan<6, false, true>(vertices, stride, offset, count, lanes, out);
   else if (available >= 8)
     Scan<8>(vertices, stride, offset, count, lanes, out);
   else if (lanes == 3)
