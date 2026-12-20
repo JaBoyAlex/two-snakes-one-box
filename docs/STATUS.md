@@ -146,7 +146,9 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 [Continuous pursuit](PURSUIT-PLAYTEST.md#continuous-165-hz-pursuit-replay) showed 160.79 picture changes/s at 100.05% speed over 6.18 s of synchronized 1440p fullscreen. Windowed G-SYNC was enabled afterward.
 
-[Early pose reduction](PURSUIT-PLAYTEST.md#earlier-optional-render-reduction-under-severe-load) preserved all 205,198 original slots per profile. Both workers recovered after CPU restriction.
+[Held poses](PURSUIT-PLAYTEST.md#held-pose-equivalence) need joint updates.
+
+[Early pose reduction](PURSUIT-PLAYTEST.md#earlier-optional-render-reduction-under-severe-load) preserved 205,198 original slots per profile. Both workers recovered after CPU limits.
 
 [Pursuit control](PURSUIT-PLAYTEST.md#gameplay-recording-control-and-retry-timing) measured 98.96% speed without recording and 93.97% with it. [Immediate](PURSUIT-PLAYTEST.md#immediate-vertex-reads-under-load) and [deferred](PURSUIT-PLAYTEST.md#grouped-deferred-vertex-reads) reads passed byte and request audits.
 

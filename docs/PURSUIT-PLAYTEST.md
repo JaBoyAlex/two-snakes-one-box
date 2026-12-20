@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Held pose equivalence
+
+Keep joint calculations enabled during withheld frames. Two private Direct3D 11 workers received the same command stream, one-third pose fraction, earlier-worker budget, fade and copy rules. Each hashed every row of every offered texture. The hidden test measured equivalence between workers. Its duplicate poses and synchronous readbacks make it unsuitable for estimating gameplay frame rates.
+
+| Skip joint calculations on withheld frames | Matched input packets | First segment differing images | Total differing images | Median worker 1 / worker 2 cycles on midpoint holds |
+| --- | ---: | ---: | ---: | ---: |
+| Worker 1 only | 2,297 | 117 / 118 | 117 / 1,534 | 0.924 |
+| Neither, short control | 563 | 0 / 122 | 0 / 373 | 1.001 |
+| Worker 2 only, short repeat | 571 | 123 / 123 | 123 / 363 | 1.075 |
+
+Both trials reduced the cost of held packets on the worker using the shortcut. The first mismatches occurred at originals 565 and 568 respectively. Every compared image after the stream restart matched, which would hide the regression in a late-only comparison. The traces establish a change in texture contents. They do not isolate the affected pixels or prove a specific cause. All three runs ended with zero ordinary interpreter fallback and one code verification failure each. The [paired checker](../scripts/check_pose_replay.py) rejects both trials and accepts the control. See [build instructions](BUILDING.md) for the required audit settings.
+
 ## Earlier optional render reduction under severe load
 
 In a two-worker interval, the preview can now skip the earlier extra pose after at least four samples and 133.333 ms of guest time when speed remains below 75% after discounting the largest single excess delay. It checks again each original. Smoothing runs before this early reduction so the decision cannot shift original slots. The existing full hold and recovery rules still apply.
