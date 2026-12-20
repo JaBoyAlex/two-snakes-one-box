@@ -1,7 +1,11 @@
 diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
 --- a/Source/Core/VideoCommon/TextureCacheBase.cpp
 +++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
-@@ -2599,7 +2599,7 @@ void TextureCacheBase::FlushEFBCopy(TCacheEntry* entry)
+@@ -2597,9 +2597,10 @@ void TextureCacheBase::FlushEFBCopy(TCacheEntry* entry)
+       auto& overlapping_entry = iter->second;
+-      if (overlapping_entry->may_have_overlapping_textures && overlapping_entry->is_xfb_copy &&
++      if (overlapping_entry.get() != entry && overlapping_entry->may_have_overlapping_textures &&
++          overlapping_entry->is_xfb_copy &&
            overlapping_entry->OverlapsMemoryRange(entry->addr, covered_range))
        {
          const u64 overlapping_hash = overlapping_entry->CalculateHash();
