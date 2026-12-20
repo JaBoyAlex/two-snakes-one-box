@@ -15,7 +15,7 @@ The table covers 1,604 matched original fields. During the 611 intervals with re
 
 The lightweight and rendering-worker runs preserved original submission order and had continuous audio timing across 2,818 and 2,719 packets respectively in the measured section. Each reported zero ordinary interpreter fallbacks and one code verification failure. These are hidden compositor results.
 
-The completed single-worker trial used a one-worker compositor and midpoint scheduling. It lowered worker CPU use to 0.086 CPU seconds per guest second, but the active recording intervals averaged 78.44% game speed. The run preserved all matched originals in order and had continuous audio timing for 2,793 packets. One earlier single-worker run left the compositor configured for two workers and ended 502 fields before the measured endpoint. It is excluded. These trials give no performance reason to change the default worker count.
+The completed single-worker trial used a one-worker compositor and midpoint scheduling. It lowered worker CPU use to 0.086 CPU seconds per guest second, but the active recording intervals averaged 78.44% game speed. The run preserved all matched originals in order and had continuous audio timing for 2,793 packets. One earlier single-worker run left the compositor configured for two workers and ended before the measured endpoint. It is excluded. These trials give no performance reason to change the default worker count.
 
 ## Pursuit with direct short reads enabled throughout
 
