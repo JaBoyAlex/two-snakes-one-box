@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Pursuit pacing under different host CPU loads
+
+Three Windows runs used the same optimized Vulkan producer and hidden 165.003 Hz compositor. Each covered the same 1,604 original fields and delivered every one through GPU transfer. The recording-disabled control stopped optional capture before the measured section. The CPU load column estimates busy logical CPUs outside the game, compositor and workers.
+
+| Run | Other CPU load | Game speed | Extra submissions | Present calls/s | 95th-percentile present gap | Longest present gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Recording enabled, heavy load | 9.36 | 81.20% | 33 | 49.67 | 30.33 ms | 90.74 ms |
+| Recording disabled, lower load | 3.72 | 97.57% | 0 | 58.48 | 23.97 ms | 30.72 ms |
+| Recording enabled, lower load | 3.18 | 99.19% | 2,443 | 149.99 | 12.12 ms | 33.67 ms |
+
+Present rate and gaps use successful compositor calls between the first and last matched submissions. The enabled lower-load run recorded during 1,482 intervals and averaged 98.42% speed during those intervals, compared with 98.89% at the same guest ticks in the control. Both workers resumed after the first pressure stop in the measured section. It still had two capture stops there. Audio timing was continuous for all three measured sections. These runs demonstrate substantially higher throughput on this checkpoint at lower host load. Background load varied, so they cannot isolate the short-scan change or quantify recording overhead independently. The compositor was hidden throughout.
+
 ## Short groups of packed vertex indices
 
 A pursuit profile sampled roughly one in 64 grouped index scans. Of 21,812 samples, 19,260 contained four to seven vertices, and only 357 contained more than four index lanes and at least 16 vertices. A two-accumulator SSE2 loop aimed at long groups had little coverage on this route. It also slowed the synthetic 64- and 128-vertex cases by median values of 20% and 34%. That version was discarded. The shape profile ran under heavy background CPU load and is used for call counts only.
