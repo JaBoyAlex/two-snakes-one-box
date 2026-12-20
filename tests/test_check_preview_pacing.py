@@ -132,6 +132,20 @@ class PreviewPacingTests(unittest.TestCase):
             "largest_source_gap": {"sequence": 6, "host_us": 1000, "guest_us": 1000},
             "max_submission_gap_us": 800,
         })
+        workers = [[
+            "[capture segment] worker display offset=0",
+            "[capture segment] worker display offset=6",
+            f"[pose worker reused] lane={lane} segment=2 pid=123",
+            "[pose producer completed] consumed=1",
+            f"[pose recovery] reader relinquished lane={lane} at sequence=1 segment=2",
+        ] for lane in (1, 2)]
+        verified = check_gameplay_retry(rows, session, workers)
+        self.assertEqual(verified["recovery"]["packets_per_worker"], 1)
+        for invalid in (workers[0], workers[1][:-1], workers[1][::-1],
+                        [line.replace("consumed=1", "consumed=10") for line in workers[1]],
+                        [line.replace("segment=2", "segment=3") for line in workers[1]]):
+            with self.assertRaisesRegex(ValueError, "worker 2"):
+                check_gameplay_retry(rows, session, [workers[0], invalid])
         timed = []
         for row in rows:
             if row[0] == "submit":

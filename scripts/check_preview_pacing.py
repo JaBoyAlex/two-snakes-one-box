@@ -224,7 +224,30 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None):
     return result
 
 
-def check_gameplay_retry(rows, session):
+def check_retry_drain(lines, lane, offset, segment, count):
+    """Check the replacement worker consumed every packet through producer exit."""
+    markers = (
+        f"[capture segment] worker display offset={offset}",
+        f"[pose worker reused] lane={lane} segment={segment}",
+        f"[pose producer completed] consumed={count}",
+        f"[pose recovery] reader relinquished lane={lane} at sequence={count} segment={segment}",
+    )
+    index = 0
+    for line in lines:
+        if index == 0 and line.strip() != markers[0]:
+            continue
+        if not line.startswith(("[capture segment] worker display offset=", "[pose worker reused]",
+                                "[pose producer completed]", "[pose recovery] reader relinquished")):
+            continue
+        if index >= len(markers) or (line.strip() != markers[index] and
+                                     not (index == 1 and line.startswith(markers[index] + " pid="))):
+            raise ValueError(f"unexpected worker {lane} event during retry drain")
+        index += 1
+    if index != len(markers):
+        raise ValueError(f"incomplete worker {lane} retry drain")
+
+
+def check_gameplay_retry(rows, session, workers=None):
     """Verify the first inactive-to-gameplay retry, independent of menu screenshots."""
     rows = list(rows)
     stopped = returned = ready = restart = None
@@ -254,7 +277,7 @@ def check_gameplay_retry(rows, session):
 
     first = {}
     previous = set()
-    resumed = False
+    resumed = None
     last = None
     changes = set()
     for row in rows:
@@ -267,7 +290,9 @@ def check_gameplay_retry(rows, session):
                 raise ValueError("restore during gameplay retry")
             previous.clear()
         elif row[0] == "pose_stream_restarted" and last is not None and last >= returned:
-            resumed = True
+            if resumed is not None and workers is not None:
+                raise ValueError("retry drain requires a single replacement through shutdown")
+            resumed = int(row[1]) if workers is not None else True
         elif row[0] == "submit":
             lane, seq = map(int, row[1:3])
             if not lane:
@@ -290,6 +315,11 @@ def check_gameplay_retry(rows, session):
     startup = measure(rows, restart, both)
     recovery = dict(originals=both - restart, largest_source_gap=startup["largest_source_gap"],
                     max_submission_gap_us=startup["max_us"])
+    if workers is not None:
+        left, right = workers
+        for lane, lines in enumerate((left, right), 1):
+            check_retry_drain(lines, lane, restart + 1, resumed, last - restart)
+        recovery["packets_per_worker"] = last - restart
     if "present_entry" in startup:
         recovery.update(max_present_gap_us=startup["present_entry"]["max_us"],
                         max_present_duration_us=startup["present_duration"]["max_us"])
@@ -310,6 +340,8 @@ def main():
                         help="Check 48 kHz Windows loopback through the last submission")
     parser.add_argument("--retry", action="store_true",
                         help="Verify room and worker recovery after inactive gameplay")
+    parser.add_argument("--retry-drain", action="store_true",
+                        help="Also verify a single replacement through shutdown in both worker logs")
     args = parser.parse_args()
     try:
         with ExitStack() as stack:
@@ -320,10 +352,14 @@ def main():
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
                              guest_ticks=args.guest_ticks,
                              audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
-            if args.retry:
+            if args.retry or args.retry_drain:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
                 with session.open(encoding="utf-8", errors="replace") as game:
-                    result["retry"] = check_gameplay_retry(csv.reader(open_trace("display.log")), game)
+                    workers = None
+                    if args.retry_drain:
+                        workers = [open_trace(f"worker-{lane}.log") for lane in (1, 2)]
+                    result["retry"] = check_gameplay_retry(csv.reader(open_trace("display.log")),
+                                                           game, workers)
     except (ValueError, IndexError, KeyError, OSError, csv.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

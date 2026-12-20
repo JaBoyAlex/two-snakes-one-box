@@ -42,7 +42,7 @@ The installer component tests used isolated directories on the same Windows acco
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-[Continue restart](PURSUIT-PLAYTEST.md#continue-restart-timing) peaked at 50.9 ms between originals versus 16.7 ms idle. [Cut pacing](PURSUIT-PLAYTEST.md#repeated-field-at-a-camera-cut) saved one refresh on eligible cuts.
+[Continue](PURSUIT-PLAYTEST.md#recording-versus-replay-on-continue) drained both workers in 11 retries. Delayed replay worsened pacing. [Cut pacing](PURSUIT-PLAYTEST.md#repeated-field-at-a-camera-cut) saved one refresh on eligible cuts.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

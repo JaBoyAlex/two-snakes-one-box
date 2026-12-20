@@ -1,5 +1,25 @@
 # Pursuit playtest
 
+## Recording versus replay on Continue
+
+The following hidden Windows DX11 tests use the same 16 intervals from room readiness as the [restart timing comparison](#continue-restart-timing). In the command-only controls each reader still loads the replacement graphics state, decodes and releases shared packets. In both recording controls, each reader consumed 886 replacement packets. Only the designated rendering workers executed the graphics commands.
+
+| Replacement stream | Longest original gap | Longest Present gap | Extra submissions |
+| --- | ---: | ---: | ---: |
+| Recording off | 16.732 ms | 18.255 ms | 0 |
+| Recording, both readers consuming commands only | 21.987 ms | 24.240 ms | 0 |
+| Recording, first worker rendering | 22.112 ms | 24.246 ms | 6 |
+| Both rendering with previously populated worker caches | 39.004 ms | 24.346 ms | 13 |
+| Both rendering, one-field spacing limit | 43.715 ms | 30.659 ms | 11 |
+| Both rendering, three-field spacing limit | 34.320 ms | 36.407 ms | 11 |
+| Both rendering, same executable with spacing disabled | 28.689 ms | 30.228 ms | 15 |
+
+With only the first worker rendering, its initial packet took 43.553 ms and 47.0 million thread cycles. Under the one-field limit the second worker started with a packet already 16.214 ms old and waited only 0.811 ms. The three-field limit made it wait 32.771 ms. Both workers submitted by nine originals after rearm versus eight with spacing disabled. Leave the delay disabled. The cache trial also had a later 66.790 ms publication gap, outside this comparison. Single samples with variable host load cannot establish a general cache benefit.
+
+The largest delays occurred with both workers drawing. Profile the first graphics packet in the workers, including time waiting for GPU completion, before changing recording or presentation policy.
+
+For a single replacement stream lasting to exit, run `python scripts/check_preview_pacing.py DIRECTORY FIRST LAST --retry-drain`. In addition to the regular retry check, this verifies both worker logs against the new stream number, first packet offset and final original count. All 11 two-worker retries passed with 458 to 913 packets per worker. The three partial or idle controls failed the retry requirement as intended. Use `--retry` for longer recordings containing further replacements.
+
 ## Continue restart timing
 
 The preview pacing tool's `--retry` report now separates the interval from recording rearm through the first original with both workers back in use. It measures original publication gaps, submission gaps, time between Present entries and time spent inside Present. Missing Present telemetry leaves those two measurements absent.
