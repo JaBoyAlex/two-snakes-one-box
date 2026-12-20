@@ -1,5 +1,21 @@
 # Pursuit playtest
 
+## Severe slowdowns after reducing the pose budget
+
+Four Windows trials used one Vulkan game process, two Direct3D 11 workers and a hidden 165.003 Hz compositor. Reduced polling allowed the video thread to sleep after 125 microseconds of idle time in this private build. The first pair could not be compared. The continuous polling run ended 270 fields short of the requested endpoint while other work occupied about 9.65 logical CPUs. The reduced polling run completed with 7.08 logical CPUs busy elsewhere.
+
+In the opposite order both runs covered the same 1,604 timestamps from 145002109824 through 157999394124. The continuous run averaged 98.68% speed with 272 extras and 1.264 game CPU seconds per guest second. Reduced polling reached 97.86%, 223 extras and 1.279 CPU seconds. Each stopped capture six times. Other work used 5.39 and 5.88 logical CPUs respectively. Both matched sections had continuous loopback timestamps. There is no basis here for changing the default.
+
+The speed guard previously required two full slow windows before suspending extra renders. After the first slow window reduces the pose budget, the new guard can end the second window after 133.333 ms of guest progress and at least four intervals. It requires speed below 75% after discounting the largest interval overrun. A first window explained by one stall does not enable the shortcut. The original game clock and normal recovery tests are unchanged.
+
+Native replay reproduced the previous hold starts in 53 recordings. One recording with different hold starts was excluded. To compare decision points, replay returned to the previous timing anchor after each hold. Of 310 previous holds, 149 were identified earlier, within 150 ms of guest time before the previous decision. The mean difference was 192 ms of recorded host time. Two additional early decisions were too close to the end of their recordings to verify. These are timing comparisons on fixed inputs, not measured savings in live play.
+
+An unforced Windows run averaged 97.19% game speed with 1,735 extra submissions over the matched 1,604 originals. It had three capture stops inside the section and 2,753 continuous audio packets. The full run had a missed worker recovery and an audio timing error 245 ms after the last original. The old and new policies produced identical hold points on this trace. Other CPU use fell to 4.61 logical CPUs. The higher submission count cannot be credited to this change.
+
+Two private stress runs delayed the video thread for 48 original intervals without changing guest timestamps. In the first, capture had already stopped before the pulse. The second began delaying at original 1,269 immediately after capture restarted at 1,268. The average interval during that pulse was 38.14 ms. The live guard held extra draws at 1,289. The previous guard replayed on the same timestamps held at 1,295, six frames or 240.618 ms later. Recording retired at 1,297, restarted at 1,492 and both workers reached the compositor at 1,494, within 3.943 seconds of the hold.
+
+That test preserved all 2,794 originals in order, submitted 2,462 supplemental frames, reported zero ordinary interpreter fallback and recorded one code verification failure. The matched section had 2,857 continuous audio packets. The full check failed. Neither worker reached the compositor between stops at 1,186 and 1,297 or after the final stop at 2,777 before shutdown. An audio packet timing error occurred 249 ms after the last original. The pulse demonstrates an earlier hold and subsequent recovery, without establishing sustained visible pacing.
+
 ## Gameplay recording control and retry timing
 
 Two hidden Windows runs used the same native executable, pursuit checkpoint, software Start input, Vulkan originals, Direct3D 11 compositor and two warm pose workers. In the control, recording was already stopped at original 809 and remained disabled from guest tick 143023733424. Both trials measured guest ticks 145002109824 through 157999394124. The second run missed two source fields, so only the endpoints are matched. Other CPU use estimates logical CPUs busy outside the game, compositor and two workers.

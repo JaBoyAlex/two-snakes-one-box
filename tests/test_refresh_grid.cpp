@@ -399,6 +399,25 @@ constexpr bool HoldsWorkerLanesUnderPressure()
          current.Excludes(2) && !current.Excludes(32) && !current.UsesMidpoint();
 }
 
+constexpr bool SeverePressurePreservesOriginalSlots()
+{
+  PoseFrameSchedule guarded({165'003, 40'000, false, false, true});
+  PoseFrameSchedule original({165'003, 40'000, false, false, false});
+  for (std::uint64_t i = 0; i <= 24; ++i)
+  {
+    const auto wall = i * 26'000;
+    const auto guest = i * 8'108'100;
+    const auto plan = guarded.Plan(wall, guest, false);
+    if (plan.slot != original.Plan(wall, guest, false).slot ||
+        plan.UnderPressure() != (i == 24) ||
+        (i == 24 && (!plan.Excludes(1) || !plan.Excludes(2))))
+      return false;
+  }
+  return true;
+}
+
+static_assert(SeverePressurePreservesOriginalSlots());
+
 constexpr bool ReducesTwoPoseIntervalsBeforeAFullHold()
 {
   PoseFrameSchedule schedule({165'000, 40'000, false, false, true});

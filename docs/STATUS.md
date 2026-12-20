@@ -144,9 +144,9 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Pursuit control](PURSUIT-PLAYTEST.md#gameplay-recording-control-and-retry-timing) averaged 98.96% speed with recording off and 93.97% with it enabled. Actual restart timing reached 95.69% with fewer extra frames and failed worker recovery.
+[Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier under injected load. Both workers returned after the pulse. The unforced Windows run averaged 97.19% speed with 1,735 extra submissions and three capture stops over 1,604 originals. Visible pacing remains unverified.
 
-[Immediate](PURSUIT-PLAYTEST.md#immediate-vertex-reads-under-load) and [deferred](PURSUIT-PLAYTEST.md#grouped-deferred-vertex-reads) vertex audits matched live bytes and queued requests. [Smoothing](PURSUIT-PLAYTEST.md#avoiding-longer-gaps-during-smoothing) reduced four-refresh gaps by 4.8% in replay. Sustained visible pacing remains unverified.
+[Pursuit control](PURSUIT-PLAYTEST.md#gameplay-recording-control-and-retry-timing) measured 98.96% speed without recording and 93.97% with it. [Immediate](PURSUIT-PLAYTEST.md#immediate-vertex-reads-under-load) and [deferred](PURSUIT-PLAYTEST.md#grouped-deferred-vertex-reads) reads passed byte and request audits.
 
 [Presenter selection](PURSUIT-PLAYTEST.md#restoring-selected-copy-delivery-in-the-manual-preview) matched 34 worker transfers across 19 originals with no duplicates. [Empty packet checks](PURSUIT-PLAYTEST.md#distinguishing-empty-packets-from-failed-framebuffer-capture) identified 88 packets with no requested image. [Sampled diagnostics](PURSUIT-PLAYTEST.md#sampling-routine-diagnostics-during-manual-play) reduced manual preview logs by 91.8% while retaining warnings.
 

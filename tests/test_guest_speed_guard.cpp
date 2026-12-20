@@ -167,6 +167,59 @@ constexpr bool LateIntervalsStillCountTowardSustainedHold(std::uint64_t normal_w
 static_assert(LateIntervalsStillCountTowardSustainedHold(16'667, false));
 static_assert(LateIntervalsStillCountTowardSustainedHold(20'000, true));
 
+constexpr bool SevereSecondWindow(std::uint64_t field_us, unsigned fields)
+{
+  GuestSpeedGuard guard;
+  guard.Observe(0, 0, false);
+  for (unsigned i = 1; i <= fields; ++i)
+    if (guard.Observe(i * field_us * 6 / 5, i * field_us * 486, false))
+      return false;
+  if (!guard.IsApproachingHold())
+    return false;
+
+  auto hitch = guard;
+  auto moderate = guard;
+  const auto start = fields * field_us * 6 / 5;
+  for (unsigned i = 1; i <= fields / 2; ++i)
+  {
+    const auto tick = (fields + i) * field_us * 486;
+    if (guard.Observe(start + i * field_us * 8 / 5, tick, false) != (i == fields / 2) ||
+        hitch.Observe(start + i * field_us + 120'000, tick, false, i == 1 ? 120'000 : 0) ||
+        moderate.Observe(start + i * field_us * 5 / 4, tick, false))
+      return false;
+  }
+  return !guard.IsApproachingHold() && hitch.IsApproachingHold() && moderate.IsApproachingHold();
+}
+
+static_assert(SevereSecondWindow(16'667, 16));
+static_assert(SevereSecondWindow(33'334, 8));
+
+constexpr bool SevereWindowBoundary()
+{
+  GuestSpeedGuard guard;
+  guard.Observe(0, 0, false);
+  for (unsigned i = 1; i <= 16; ++i)
+    if (guard.Observe(20'000ull * i, 16'667ull * i * 486, false))
+      return false;
+
+  // Eight 18 ms fields advance 144 ms. Ignore the first 20 ms excess
+  // so that 212 ms of host time is exactly 75% and does not enter hold.
+  constexpr auto start = 16 * 16'667ull;
+  for (unsigned i = 1; i < 8; ++i)
+  {
+    const auto elapsed = i == 1 ? 38'000 : 38'000 + (i - 1) * 25'000;
+    if (guard.Observe(320'000 + elapsed, (start + i * 18'000) * 486, false))
+      return false;
+  }
+  auto slower = guard;
+  auto restored = guard;
+  constexpr auto end = (start + 144'000) * 486;
+  return !guard.Observe(532'000, end, false) && slower.Observe(532'001, end, false) &&
+         !restored.Observe(532'001, end, true) && !restored.IsApproachingHold();
+}
+
+static_assert(SevereWindowBoundary());
+
 using twin_snakes::RecordingPressureProbe;
 using ProbeDecision = RecordingPressureProbe::Decision;
 

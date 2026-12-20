@@ -52,6 +52,15 @@ public:
       if (!interval || interval > 50'050 || source_us - m_last_source_us > 50'050)
         m_deficit_us = 0;
     }
+    // Track excess time in the second window so a single hitch cannot
+    // trigger a shorter hold decision, even without a reported stall.
+    if (IsApproachingHold())
+    {
+      const auto wall_step = source_us - m_last_source_us;
+      const auto guest_step = (guest_ticks - m_last_guest_ticks) / guest_ticks_per_us;
+      m_worst_excess_us =
+          std::max(m_worst_excess_us, wall_step - std::min(wall_step, guest_step));
+    }
     m_longest_stall_us =
         std::max(m_longest_stall_us, std::min(stall_excess_us, source_us - m_last_source_us));
     m_last_source_us = source_us;
@@ -76,7 +85,11 @@ public:
     const std::uint64_t window_us = m_holding ? 800'000 : 266'666;
     // Keep the same guest-time window at different render cadences. Bound the host wait
     // when the guest is barely advancing, and require several intervals for each decision.
-    if (++m_samples < 4 || (guest_us < window_us && wall_us < 2 * window_us))
+    // If the reduced budget still delivers under 75% speed for half a
+    // window, protect the game clock without waiting for the other half.
+    const bool severe = IsApproachingHold() && guest_us >= window_us / 2 &&
+                        guest_us * 100 < (wall_us - m_worst_excess_us) * 75;
+    if (++m_samples < 4 || (!severe && guest_us < window_us && wall_us < 2 * window_us))
       return m_holding;
 
     const auto wall_without_stall_us = wall_us - m_longest_stall_us;
@@ -111,6 +124,7 @@ private:
     m_window_source_us = m_last_source_us = source_us;
     m_window_guest_ticks = m_last_guest_ticks = guest_ticks;
     m_longest_stall_us = 0;
+    m_worst_excess_us = 0;
     m_settled = 0;
     m_samples = 0;
   }
@@ -118,6 +132,7 @@ private:
   std::uint64_t m_window_source_us{}, m_last_source_us{};
   std::uint64_t m_window_guest_ticks{}, m_last_guest_ticks{};
   std::uint64_t m_longest_stall_us = 0;
+  std::uint64_t m_worst_excess_us = 0;
   unsigned m_samples = 0;
   unsigned m_slow_windows = 0;
   unsigned m_settled = 0;
