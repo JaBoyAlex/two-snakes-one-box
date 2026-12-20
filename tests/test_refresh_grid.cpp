@@ -788,6 +788,37 @@ static_assert(SkipPosesAcrossClockJumps(true, true));
 static_assert(SkipPosesAcrossClockJumps(false, false));
 static_assert(SkipPosesAcrossClockJumps(true, false));
 
+constexpr auto JitteredField(bool enabled, bool single, std::uint64_t host,
+                             unsigned fields = 1, bool restored = false)
+{
+  PoseFrameSchedule schedule({165'003, 40'000, single, false, true, enabled});
+  schedule.Plan(0, 0, false);
+  schedule.Plan(16'683, 8'108'100, false);
+  schedule.Plan(33'367, 16'216'200, false);
+  return schedule.Plan(host, (2 + fields) * 8'108'100, restored);
+}
+
+static_assert(JitteredField(false, false, 64'044).slot == 10);
+static_assert(JitteredField(true, false, 64'044).slot == 9);
+static_assert(JitteredField(true, false, 64'044).flags == 0);
+static_assert(JitteredField(true, true, 64'044).slot == 10);
+static_assert(JitteredField(true, false, 64'545).slot == 10);
+static_assert(JitteredField(true, false, 64'044, 2).slot == 11);
+static_assert(JitteredField(true, false, 64'044, 1, true).slot == 11);
+
+constexpr bool ConsecutiveDelaysKeepOriginalSlots()
+{
+  PoseFrameSchedule schedule({165'003, 40'000, false, false, true, true});
+  schedule.Plan(0, 0, false);
+  schedule.Plan(16'683, 8'108'100, false);
+  const auto previous = schedule.Plan(36'390, 16'216'200, false);
+  const auto first = schedule.Plan(64'044, 24'324'300, false);
+  const auto second = schedule.Plan(88'841, 32'432'400, false);
+  return previous.slot == 6 && first.slot == 10 && second.slot == 14;
+}
+
+static_assert(ConsecutiveDelaysKeepOriginalSlots());
+
 int main()
 {
   return 0;

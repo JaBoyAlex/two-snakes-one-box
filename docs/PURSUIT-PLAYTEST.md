@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Smoothing isolated four-refresh intervals
+
+At 165.003 Hz a normal NTSC field spans about 2.75 refreshes. Two supplemental workers can cover the time between originals spaced three refreshes apart. A four-refresh interval leaves at least one refresh without a new image. The opt-in [scheduler](../src/pose_frame_schedule.h) can move that original one refresh earlier when at least 30 ms of the 40 ms reserve remains. It leaves the continuous guest-time projection unchanged. A single worker, multi-field intervals, clock resets, repeated frames and active pressure flags retain their existing schedule.
+
+The first trial checked the reserve without considering the previous frame's speed. Across eight Windows pursuit recordings, four-slot intervals fell from 84 to 65, but two pairs of four-slot gaps became three then five in one recording. The revised version requires the preceding interval to meet the speed guard's 93% threshold before starting a correction. An existing correction can continue until the projection catches up.
+
+For each recording the native replay used 1,603 intervals between guest ticks 145002109824 and 157999394124. The baseline reproduced all 12,824 recorded slot numbers. The revision reduced four-slot intervals from 84 to 77. No trace gained a longer maximum interval or additional single-slot intervals. Nine deadlines changed, leaving at least 30.066 ms for rendering. These are scheduled slots. A worker can still miss a deadline.
+
+A separate hidden Windows run of the revision logged 2,758 originals and 3,752 supplemental submissions. The same replay reproduced all 1,603 scheduled slots in the measurement window. Two slots moved, retaining at least 30.608 ms, but both schedules had 14 four-slot intervals. The slowest 32 intervals ran at 93.24% speed with no sustained hold. The 40-second Cubeb loopback had no packet gaps. Shutdown reported zero ordinary interpreter fallback and one code verification failure. The earlier unguarded trial had three holds and a slowest window of 81.24%. The workloads varied, so the difference cannot be attributed to the guard. Keep smoothing off by default pending a repeatable display benefit.
+
 ## Direct reads from grouped vertex bounds
 
 The private Windows recorder now passes grouped bounds to [VisitRanges](../src/vertex_index_bounds.h) when narrow reads are enabled and sparse reads are off. The recorder keeps one memory request per component in the original order. It still reads element zero for an all-skip group member. Single indices, display-list caches and profiled reads use the existing component handler.

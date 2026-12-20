@@ -231,6 +231,7 @@ public:
     bool single_pose;
     bool prefer_doubled;
     bool protect_guest_speed;
+    bool smooth_single_field_gaps = false;
   };
 
   constexpr explicit PoseFrameSchedule(Config config) : m_config(config) {}
@@ -319,6 +320,31 @@ public:
       flags = (flags & PoseFramePlan::SlowGuest) | PoseFramePlan::ExtraLanes |
               PoseFramePlan::LateInterval;
 
+    // Two workers can fill only two slots between originals. For a regular
+    // NTSC field, absorb one refresh of host jitter in the existing reserve.
+    // Leave the continuous projection untouched so this cannot accumulate
+    // clock drift. Longer guest intervals and pressure holds keep their slots.
+    constexpr std::uint64_t field_ticks = ThreeFieldPoseTicks / 3;
+    constexpr std::uint64_t min_reserve_us = 30'000;
+    // Do not start borrowing on consecutive late frames. A second delay
+    // could otherwise turn two four-slot intervals into three then five.
+    const bool can_smooth = m_smoothed || m_previous_on_time;
+    m_previous_on_time = !discontinuity && elapsed_ticks == field_ticks &&
+                         guest_gap_us * 100 >= wall_gap_us * GuestSpeedGuard::slow_percent;
+    m_smoothed = false;
+    if (can_smooth && m_config.smooth_single_field_gaps && !m_config.single_pose && !flags &&
+        elapsed_ticks == field_ticks && m_expected_gap == field_ticks &&
+        rate <= 3 * RefreshUnits * guest_ticks_per_us / field_ticks &&
+        slot - m_previous_slot == 4 && m_config.reserve_us >= min_reserve_us)
+    {
+      const auto earlier = RefreshSlotDeadline(m_origin_us, rate, slot - 1);
+      if (earlier >= source_us && earlier - source_us >= min_reserve_us)
+      {
+        --slot;
+        m_smoothed = true;
+      }
+    }
+
     // Keep the known cadence through missed updates until two intervals establish a new one.
     const auto gap = discontinuity ? 0 : elapsed_ticks;
     const auto cadence_change = std::max(gap, m_previous_gap) - std::min(gap, m_previous_gap);
@@ -343,6 +369,8 @@ public:
 
 private:
   Config m_config;
+  bool m_previous_on_time = false;
+  bool m_smoothed = false;
   GuestSpeedGuard m_guest_speed;
   std::uint64_t m_origin_us = 0;
   std::uint64_t m_previous_projected_us = 0;
