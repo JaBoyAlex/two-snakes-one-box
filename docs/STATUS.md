@@ -144,7 +144,7 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Pursuit thread samples](PURSUIT-PLAYTEST.md#thread-states-during-original-frame-gaps) found the video thread waiting during long FIFO stalls.
+[Vulkan stalls](PURSUIT-PLAYTEST.md#vulkan-framebuffer-copies-during-long-stalls) reached the driver fence wait while copying into guest RAM.
 
 [Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier. Both workers returned. Unforced speed averaged 97.19% with 1,735 extras and three stops. Visible pacing remains unverified.
 
