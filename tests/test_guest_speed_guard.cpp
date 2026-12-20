@@ -230,6 +230,52 @@ static_assert(RecordingDecisionAtSpeed(293'999) == ProbeDecision::Measuring);
 static_assert(RecordingDecisionAtSpeed(279'000) == ProbeDecision::Measuring);
 static_assert(RecordingDecisionAtSpeed(278'999) == ProbeDecision::Retire);
 
+constexpr bool SevereRecordingPressure(std::uint64_t field_us, unsigned intervals)
+{
+  RecordingPressureProbe probe;
+  for (unsigned i = 0; i <= intervals; ++i)
+  {
+    const auto guest_us = i * field_us;
+    const auto decision = probe.Observe(true, guest_us * 8 / 5, guest_us * 486);
+    if (decision != (i == intervals ? ProbeDecision::Retire : ProbeDecision::Measuring))
+      return false;
+  }
+  return true;
+}
+
+static_assert(SevereRecordingPressure(16'683, 8));
+static_assert(SevereRecordingPressure(33'367, 4));
+
+constexpr ProbeDecision EarlyPressureBoundary(std::uint64_t extra_us)
+{
+  RecordingPressureProbe probe;
+  probe.Observe(true, 0, 0);
+  // After discounting the first 30 ms excess, 160 ms of guest time
+  // over 200 ms of host time is exactly at the 80% boundary.
+  for (unsigned i = 1; i < 4; ++i)
+    probe.Observe(true, 20'000 + i * 50'000, i * 40'000 * 486ull);
+  return probe.Observe(true, 230'000 + extra_us, 160'000 * 486ull);
+}
+
+static_assert(EarlyPressureBoundary(0) == ProbeDecision::Measuring);
+static_assert(EarlyPressureBoundary(1) == ProbeDecision::Retire);
+
+constexpr bool IsolatedStallDoesNotEndRecordingEarly()
+{
+  RecordingPressureProbe probe;
+  for (unsigned i = 0; i <= 12; ++i)
+  {
+    const auto us = i * 16'683ull;
+    if (probe.Observe(true, us + (i >= 4 ? 70'000 : 0), us * 486) != ProbeDecision::Measuring)
+      return false;
+  }
+  return probe.Observe(false, 0, 0) == ProbeDecision::Inactive &&
+         probe.Observe(true, 0, 0) == ProbeDecision::Measuring &&
+         probe.Observe(true, 240'000, 150'000 * 486ull) == ProbeDecision::Measuring;
+}
+
+static_assert(IsolatedStallDoesNotEndRecordingEarly());
+
 constexpr bool BorderlineRecordingWindow()
 {
   RecordingPressureProbe probe;

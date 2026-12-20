@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Reducing recording time during severe slowdowns
+
+The previous pursuit run showed a recurring cycle. After capture restarted, gameplay often dropped to about 62% speed in the second 16-field window. The existing game speed guard suspended extra draws. Recording then continued for another 16 fields before stopping.
+
+The recording probe can now retire capture after half its normal guest window (133.333 ms) if the game remains below 80% speed even after discounting the largest single excess delay. It requires four or more intervals. The original draw guard, normal recording deadline and recovery requirements are unchanged.
+
+Native replay compared the old and revised probes on historical Windows clocks. The old probe reproduced the logged decision and frame in 1,575 windows. The revision preserved all 650 decisions to continue and all 925 decisions to stop, ending 213 earlier. In the previous pursuit run eight of nine measured stops moved earlier by 157–198 ms of recorded host time. This measures the decision point, not time saved in a live game. In 310 other windows the old probe did not reproduce the recording. Both versions were still measuring at the logged endpoint in 309 and both chose to continue in one logged retirement. Those windows are excluded from the matched counts.
+
+A new hidden Windows run with smoothing off and no injected pressure delivered 2,844 originals and 272 extras. All nine measured gameplay probes retired after eight fields. Both workers resumed after all 11 pressure stops, but speed averaged 92.923% over 43.125 seconds and failed the final speed check. The 4,314 in-game audio packets had no measured timestamp error. The full recording failed with a 6.027 ms gap 346 ms after the final original. Shutdown reported zero ordinary interpreter fallback and one code verification failure. Visible pacing was not sampled. Investigate the recurring recording cost before enabling high refresh by default.
+
 ## Avoiding longer gaps during smoothing
 
 The 18.161 ms gap at original 2,819 in the extended audio run covered a repeated video field. The scheduler deliberately withheld both extra poses. Moving that original earlier affected only one interval in the replay set, so the repeat policy stays unchanged.

@@ -163,12 +163,24 @@ public:
     constexpr std::uint64_t ticks_per_us = 486;
     constexpr std::uint64_t guest_window_us = 266'666;
     constexpr std::uint64_t wall_window_us = 400'000;
+    const auto host_step = source_us - m_last_source_us;
+    const auto guest_step = (guest_ticks - m_last_guest_ticks) / ticks_per_us;
+    m_worst_excess_us = std::max(m_worst_excess_us, host_step - std::min(host_step, guest_step));
+    ++m_samples;
     m_last_source_us = source_us;
     m_last_guest_ticks = guest_ticks;
     const auto wall_us = source_us - m_start_source_us;
     const auto guest_us = (guest_ticks - m_start_guest_ticks) / ticks_per_us;
     if (guest_us < guest_window_us && wall_us < wall_window_us)
+    {
+      // Draws are already held. If the game is still running
+      // below 80% after half a window, stop early. Discount the largest
+      // isolated delay and require four intervals even at lower cadences.
+      if (m_samples >= 4 && guest_us >= guest_window_us / 2 &&
+          guest_us * 100 < (wall_us - m_worst_excess_us) * 80)
+        return Decision::Retire;
       return Decision::Measuring;
+    }
 
     // A marginal window can recover while extra draws remain suspended.
     // Keep the original anchor so the host deadline cannot slide forward.
@@ -186,6 +198,8 @@ public:
 private:
   constexpr void StartWindow(std::uint64_t source_us, std::uint64_t guest_ticks)
   {
+    m_samples = 0;
+    m_worst_excess_us = 0;
     m_start_source_us = m_last_source_us = source_us;
     m_start_guest_ticks = m_last_guest_ticks = guest_ticks;
   }
@@ -194,6 +208,8 @@ private:
   std::uint64_t m_start_guest_ticks = 0;
   std::uint64_t m_last_source_us = 0;
   std::uint64_t m_last_guest_ticks = 0;
+  std::uint64_t m_worst_excess_us = 0;
+  unsigned m_samples = 0;
   bool m_active = false;
 };
 }  // namespace twin_snakes
