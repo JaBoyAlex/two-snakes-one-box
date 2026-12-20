@@ -144,7 +144,7 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Pursuit traces](PURSUIT-PLAYTEST.md#per-frame-trace-cost-during-pursuit) cut log volume with mixed timing. Capture alone ran at 91% speed.
+[Short index scans](PURSUIT-PLAYTEST.md#short-groups-of-packed-vertex-indices) took 4-5% fewer sampled cycles. Pacing remains unverified.
 
 [Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier. Both workers returned. Unforced speed averaged 97.19% with 1,735 extras and three stops. Visible pacing remains unverified.
 

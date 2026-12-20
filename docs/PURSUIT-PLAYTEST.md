@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Short groups of packed vertex indices
+
+A pursuit profile sampled roughly one in 64 grouped index scans. Of 21,812 samples, 19,260 contained four to seven vertices, and only 357 contained more than four index lanes and at least 16 vertices. A two-accumulator SSE2 loop aimed at long groups had little coverage on this route. It also slowed the synthetic 64- and 128-vertex cases by median values of 20% and 34%. That version was discarded. The shape profile ran under heavy background CPU load and is used for call counts only.
+
+The short scan starts the SSE2 reduction with the already loaded last vertex for packed groups of five to seven lanes and two to seven vertices. It clamps maxima at the end so an all-skipped lane still yields a maximum of zero. The exact-width tail access and normal long-group loop still apply. Native tests compare the bounds with the reference and exercise groups ending at an inaccessible page.
+
+Two hidden 165.003 Hz runs alternated the old and new scan on eligible groups, with the assignments inverted in the second run. Average sampled elapsed cycles fell from 113.68 to 108.27 over 21,000 samples and from 111.59 to 107.42 over 3,000 samples. The second run did not record during the matched gameplay interval, so those samples came from earlier in the route. These differences of 4.8% and 3.7% apply only to the affected scan.
+
+The build using the short scan throughout delivered all 1,604 original fields in order during the matched gameplay interval. It averaged 81.20% game speed, submitted 33 extra frames, stopped capture once and recorded 3,295 audio packets with continuous timing. Other work occupied an estimated 9.36 logical CPUs, and the game averaged 81.51% speed during the 1,565 intervals when recording was inactive. This run verifies the optimized path can complete the checkpoint replay and shows no sustained high-refresh result under that load. It had zero ordinary interpreter fallbacks and one code verification failure.
+
 ## Per-frame trace cost during pursuit
 
 The same native executable ran with Vulkan originals, two Direct3D 11 workers and the hidden 165.003 Hz compositor. The reduced trace setting suppressed the routine game-side refresh plan and combat eligibility messages. Original frame timestamps, compositor submissions, palette messages and warning events remained available. The first full-trace run pressed and released Start on the same guest tick. It covered just 1,302 of the 1,604 expected fields in the measured section and is excluded. The next pair held Start for at least 300 ms of guest time to avoid a missed press.

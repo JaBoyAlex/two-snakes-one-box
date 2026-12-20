@@ -77,7 +77,7 @@ template <typename Components, typename Arrays, typename Queue, typename Type>
   return (addresses & 0x10000000u) != 0;
 }
 
-template <unsigned Bytes, bool IncludeLast = false, bool Paired = false>
+template <unsigned Bytes, bool IncludeLast = false, bool Paired = false, bool SeedFromTail = false>
 void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsigned count,
           unsigned lanes, Bounds* out, __m128i last = {})
 {
@@ -85,15 +85,27 @@ void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsign
   const auto max_bias = _mm_set1_epi16(-32767);
   auto low = _mm_set1_epi16(32767);
   auto high = max_bias;
+  const auto swap_bytes = [](__m128i values) {
+    return _mm_or_si128(_mm_slli_epi16(values, 8), _mm_srli_epi16(values, 8));
+  };
   const auto accumulate = [&](__m128i values) {
-    const auto indices = _mm_or_si128(_mm_slli_epi16(values, 8), _mm_srli_epi16(values, 8));
+    const auto indices = swap_bytes(values);
     // A sign-bit bias maps unsigned ordering to SSE2's signed min and max.
     // For max, shift one further so 0xffff wraps below every valid index.
     // Starting at biased zero preserves max = 0 when all vertices are skipped.
     low = _mm_min_epi16(low, _mm_xor_si128(indices, sign));
     high = _mm_max_epi16(high, _mm_add_epi16(indices, max_bias));
   };
-  if constexpr (IncludeLast)
+  if constexpr (SeedFromTail)
+  {
+    static_assert(IncludeLast);
+    // The narrow tail supplies the first sample. Clamp max after scanning,
+    // since a lane can contain only skip indices.
+    const auto indices = swap_bytes(last);
+    low = _mm_xor_si128(indices, sign);
+    high = _mm_add_epi16(indices, max_bias);
+  }
+  else if constexpr (IncludeLast)
     accumulate(last);
 
   unsigned i = 0;
@@ -139,6 +151,8 @@ void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsign
     }
     accumulate(values);
   }
+  if constexpr (SeedFromTail)
+    high = _mm_max_epi16(high, max_bias);
   low = _mm_xor_si128(low, sign);
   high = _mm_sub_epi16(high, max_bias);
   static_assert(sizeof(Bounds) == 4);
@@ -188,7 +202,10 @@ inline void ScanGroup(const std::uint8_t* vertices, unsigned stride, unsigned of
       tail = _mm_srli_si128(tail, 2);
       break;
     }
-    Scan<16, true>(vertices, stride, offset, count - 1, lanes, out, tail);
+    if (count <= 7)
+      Scan<16, true, false, true>(vertices, stride, offset, count - 1, lanes, out, tail);
+    else
+      Scan<16, true>(vertices, stride, offset, count - 1, lanes, out, tail);
   }
   else if (lanes > 4)
     Scan<16>(vertices, stride, offset, count, lanes, out);

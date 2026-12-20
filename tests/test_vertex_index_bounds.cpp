@@ -207,7 +207,7 @@ int main()
   }
   for (unsigned lanes = 2; lanes <= 8; ++lanes)
   {
-    for (const unsigned count : {1u, 2u, 3u, 4u, 15u, 16u, 17u, 18u, 19u})
+    for (const unsigned count : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 15u, 16u, 17u, 18u, 19u})
     {
       const unsigned stride = lanes * 2;
       auto* start = guarded + page_size - count * stride;
