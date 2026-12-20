@@ -18,6 +18,7 @@ set(native_test_targets
   test_temporal_camera
   test_room_transition
   test_refresh_grid
+  test_fifo_submission
   test_guest_speed_guard
   test_preview_producer_exit
   test_vertex_index_bounds)

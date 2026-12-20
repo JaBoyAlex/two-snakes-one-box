@@ -1,19 +1,36 @@
 # Pursuit playtest
 
+## Vulkan FIFO submission during Mantis
+
+The Mantis, Heliport and recent Continue tests used Vulkan for original frames and D3D11 for pose workers and composition. Earlier DX11 labels referred to the output side. The private preview checks the [submission counter](../src/fifo_submission.h) before decoding each 32-byte gather in a continuous graphics FIFO drain. When enabled on Vulkan it calls the backend flush every 1,024 gathers. It leaves guest cycles, command order and RAM copies intact. The stable release has no change.
+
+The initial trace measured 1.951 seconds of game-thread flush waits in 4.949 seconds. Of those waits, 1.944 seconds overlapped graphics command decoding. One attempt to repeat an early flush used a D3D-only switch, so both runs left the optimization off. In a subsequent Vulkan run the graphics thread alternated submission intervals in forward and reverse order. These are drains with at least 1,024 gathers between guest ticks 48,604,908,924 and 50,899,501,224.
+
+| Submission interval in gathers | Drains | Mean ms | Median ms |
+| --- | ---: | ---: | ---: |
+| No extra submission | 70 | 8.017 | 7.944 |
+| 1,024 | 71 | 5.516 | 5.480 |
+| 2,048 | 70 | 6.166 | 6.135 |
+| 3,072 | 72 | 7.297 | 7.249 |
+
+With capture deferred, the same executable then ran with the Vulkan switch on and off. Producer logs confirmed the submission path only ran in the enabled case. The FIFO overlap benchmark matched all 284 original timestamps in the interval above. Game speed was 100.002% enabled and 89.674% disabled. The slowest rolling 30 intervals measured 99.411% and 83.144%. Game-thread flush waits fell from 2.318 to 1.496 seconds. Sampled graphics thread cycles rose from 2.930 to 2.986 billion. This is a latency result on one machine, with no reduction established in total CPU or GPU work.
+
+With both pose workers enabled, the wider 617-original Mantis interval below measured 96.90% game speed. The recorder retired four times under pressure. Each stream drained all its accepted packets (43, 47, 47 and 47). Static-recompiler fallback calls stayed at zero. High refresh was intermittent. Profile the extra recording work during the first 40 packets before promoting this switch. These checks did not verify pixel equality or display scanout.
+
 ## Disc 1 retry timing
 
-Two hidden Windows DX11 runs restored Heliport at 1x, moved with live stick input and targeted 165.003 Hz. Over originals 500 to 930 the normal-priority workers delivered 164.994 submissions/s at 100.000% game speed after one early retirement. Both consumed all 656 packets of the restarted stream. Keeping both workers below normal priority avoided that retirement in one run, with 164.723 submissions/s at 99.992% speed and 759 packets consumed each. The maximum submission gap rose from 6.596 to 13.156 ms. Each selected interval had 723 continuous audio packets, with timing errors later in both recordings. These are compositor submissions. Physical display pacing remains unmeasured. Worker priority defaults are unchanged.
+Two hidden Windows runs restored Heliport at 1x, moved with live stick input and targeted 165.003 Hz. Over originals 500 to 930 the normal-priority workers delivered 164.994 submissions/s at 100.000% game speed after one early retirement. Both consumed all 656 packets of the restarted stream. Keeping both workers below normal priority avoided that retirement in one run, with 164.723 submissions/s at 99.992% speed and 759 packets consumed each. The maximum submission gap rose from 6.596 to 13.156 ms. Each selected interval had 723 continuous audio packets, with timing errors later in both recordings. These are compositor submissions. Physical display pacing remains unmeasured. Worker priority defaults are unchanged.
 
 Mantis still ran slowly with either priority. After two short capture attempts the 3.2 s timer could allow another expensive snapshot while the game was behind. For measured repeat failures within one second, the [transition guard](../src/pose_capture_transition.h) now requires the full delay and at least 800 ms of steady game and host time. Clock gaps restart measurement. Room changes and restores clear the requirement.
 
-Replaying the recorded host and guest clocks through both C++ versions showed the old timing check allowed the actual restarts at originals 896 and 984. The revised check withheld both. In the second trace it allowed an earlier poll at 944, then withdrew eligibility as timing worsened. Other readiness checks still apply. The separate live guard run retired once at 335 and never exercised a second failure. No combat performance gain is established.
+Replaying the recorded host and guest clocks through both C++ versions showed the old timing check allowed the actual restarts at originals 896 and 984. The revised check withheld both. In the second trace it allowed an earlier poll at 944, then withdrew eligibility as timing worsened. Other readiness checks still apply. The separate live guard run retired once at 335 and never exercised a second failure. No combat performance gain from the retry guard alone is established.
 A control deferred capture until a cutscene. The Mantis room logged zero capture starts, zero supplemental submissions and zero static-recompiler fallback calls. Over the same 617 originals (guest ticks 46,504,911,024 through 51,499,500,624) game speed was 96.57% without capture and 93.09% with the earlier below-normal workers. Across the middle 308 originals in the 48.5 to 51 billion tick range, both runs were on originals alone and measured 95.15% and 95.12% respectively. The control producer used 1.34 CPU seconds per wall second there. This isolates a slowdown in the preview even with capture off. Profile the original CPU and graphics threads in this interval before tuning worker scheduling again.
 
 ## Final packet handoff
 
 The private dual-threaded preview normally hands off a frame on the graphics command following a presentation event. If the video interface presents a new original and decoding stops before that command arrives, the recorder can have a complete packet waiting. A video-thread exit callback now checks the latest presentation before graphics teardown. It consumes the pending callback once and uses the existing handoff without appending any command bytes. [The guard](../src/pose_copy_boundary.h) excludes unfinished frames, stale presentations, empty buffers and retiring streams. Immediate swaps stay on their existing path because their copy command may still be in progress.
 
-A controlled Windows DX11 test invoked the exit callback twice immediately after original 645. It handed off one 688,261-byte packet. Both workers published 644, 645 and 646 in order and consumed all 469 packets through original 769. At actual exit the next 696,792 bytes belonged to an unfinished frame and were left out.
+A controlled Windows test invoked the exit callback twice immediately after original 645. It handed off one 688,261-byte packet. Both workers published 644, 645 and 646 in order and consumed all 469 packets through original 769. At actual exit the next 696,792 bytes belonged to an unfinished frame and were left out.
 
 A separate Continue replay passed the strict recorder and worker checks through original 2572. Both workers consumed 908 packets. The final partial buffer held 478,359 bytes. Post-rearm submission rate was 163.744/s at 100.378% guest speed. Loopback timing was continuous over the selected window, with a recording error 167.603 ms after the final submission. The run reported zero ordinary fallback steps and one failed verification chunk.
 
@@ -21,7 +38,7 @@ Four shorter gameplay stops also matched through originals 766, 645, 680 and 720
 
 ## Worker display copies
 
-A hidden DX11 Continue trace put 45.448 and 45.155 ms of the first replacement packets in the last graphics command span. The initial GPU idle check took at most 1 microsecond. Omitting export of the blocked bootstrap image still left 56.653 and 56.359 ms in copy commands. Keeping worker display copies on the GPU reduced the first packet to 19.307 and 18.586 ms in one instrumented run. The original producer still writes its display copy to guest memory for Codec and Photo Album.
+A hidden Windows Continue trace put 45.448 and 45.155 ms of the first replacement packets in the last graphics command span. The initial GPU idle check took at most 1 microsecond. Omitting export of the blocked bootstrap image still left 56.653 and 56.359 ms in copy commands. Keeping worker display copies on the GPU reduced the first packet to 19.307 and 18.586 ms in one instrumented run. The original producer still writes its display copy to guest memory for Codec and Photo Album.
 
 Two live-input runs used the same worker executable at 165.003 Hz and 1x. These are steady intervals from originals 1700 to 2470, with separate input timing. Combined CPU includes the producer, compositor and both workers.
 
@@ -40,7 +57,7 @@ Separate fixed-input audits compared worker textures at identical guest ticks, s
 
 ## Recording versus replay on Continue
 
-The following hidden Windows DX11 tests use the same 16 intervals from room readiness as the [restart timing comparison](#continue-restart-timing). In the command-only controls each reader still loads the replacement graphics state, decodes and releases shared packets. In both recording controls, each reader consumed 886 replacement packets. Only the designated rendering workers executed the graphics commands.
+The following hidden Windows tests use the same 16 intervals from room readiness as the [restart timing comparison](#continue-restart-timing). In the command-only controls each reader still loads the replacement graphics state, decodes and releases shared packets. In both recording controls, each reader consumed 886 replacement packets. Only the designated rendering workers executed the graphics commands.
 
 | Replacement stream | Longest original gap | Longest Present gap | Extra submissions |
 | --- | ---: | ---: | ---: |
@@ -62,7 +79,7 @@ For a single replacement stream lasting to exit, run `python scripts/check_previ
 
 The preview pacing tool's `--retry` report now separates the interval from recording rearm through the first original with both workers back in use. It measures original publication gaps, submission gaps, time between Present entries and time spent inside Present. Missing Present telemetry leaves those two measurements absent.
 
-For a control without rearm, compare the same 16 game intervals from area27a readiness instead. All windows spanned 266.9 ms of guest time in hidden Windows DX11 runs at 165.003 Hz. The idle control loaded the same checkpoint, retired after death and accepted Continue. It left recording and supplemental playback off for the rest of this run, so the retry check correctly rejected it.
+For a control without rearm, compare the same 16 game intervals from area27a readiness instead. All windows spanned 266.9 ms of guest time in hidden Windows runs at 165.003 Hz. The idle control loaded the same checkpoint, retired after death and accepted Continue. It left recording and supplemental playback off for the rest of this run, so the retry check correctly rejected it.
 
 | Configuration | Longest original gap | Longest Present gap | Extra submissions |
 | --- | ---: | ---: | ---: |
@@ -80,13 +97,13 @@ The control implicates restarting recording and playback together. It does not i
 
 The experimental producer passes a confirmed camera cut to the scheduler. After regular single-field updates, an exact two-field interval with a repeated first field can land on six refresh slots followed by two. With enough timing reserve and no slowdown, the scheduler moves the new view one slot earlier when the next field projects to the same eight-slot total. Both workers still hold across the cut. The following interval can use two supplemental renders. The default path remains unchanged.
 
-Replaying the original timestamps from all five hidden DX11 Continue trials at 165.003 Hz reproduced every recorded grid slot using the corresponding policy. The new rule changed six plus two to five plus three in three traces, preserving the following original deadline. One six plus three and one five plus three remained unchanged. Only the first new live run needed the adjustment. Its Present gap across the cut was 30.326 ms versus 36.293 and 36.369 ms in the two eligible earlier recordings. The second new run naturally took 30.239 ms. Both submitted two poses in the next interval.
+Replaying the original timestamps from all five hidden Windows Continue trials at 165.003 Hz reproduced every recorded grid slot using the corresponding policy. The new rule changed six plus two to five plus three in three traces, preserving the following original deadline. One six plus three and one five plus three remained unchanged. Only the first new live run needed the adjustment. Its Present gap across the cut was 30.326 ms versus 36.293 and 36.369 ms in the two eligible earlier recordings. The second new run naturally took 30.239 ms. Both submitted two poses in the next interval.
 
 After rearming, the two new runs averaged 163.477 and 163.422 submissions/s at 100.292% and 100.212% guest speed. Both passed retry checks and showed continuous loopback timestamps through final submission, followed by a recording error. Both reported zero ordinary fallback steps and one failed verification chunk. The worst gaps occurred earlier, between originals 1664 and 1665 during worker startup. Producer publication took 50.861 and 46.474 ms between those originals despite a single guest field. Present gaps reached 54.531 and 42.440 ms. Neither schedule moved those originals. Investigate startup costs separately before claiming improved overall pacing.
 
 ## Continue menu
 
-Three hidden Windows DX11 preview runs loaded a late Disc 2 pursuit checkpoint once, reached zero health in area27b and selected Continue with a simulated A press. All three returned to area27a without another restore. The third also showed Snake moving in response to a downward stick input. An earlier benchmark build substituted timed Start for live buttons and stayed at the menu. That fixture is unsuitable for input tests.
+Three hidden Windows preview runs loaded a late Disc 2 pursuit checkpoint once, reached zero health in area27b and selected Continue with a simulated A press. All three returned to area27a without another restore. The third also showed Snake moving in response to a downward stick input. An earlier benchmark build substituted timed Start for live buttons and stayed at the menu. That fixture is unsuitable for input tests.
 
 | Run | Room return | Capture armed | Both workers submitting | Post-arm submissions/s | Guest speed | P99 Present interval |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
