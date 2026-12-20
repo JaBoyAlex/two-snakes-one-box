@@ -17,6 +17,14 @@ Producer cost fell 12.6% and 3.7%. Combined cost fell 4.4% then rose 2.3%. Host 
 
 Use the boot benchmark option `--compare-jit-vector` to isolate the vector ranges against standard routing in both orders with a verified boot executable. This separate test uses the normal boot path without the preview's extra baseline routes or checkpoint. It requires a runner reporting JIT entries.
 
+### Vector texture comparison
+
+Three hidden Direct3D audit runs with host-timed Start input diverged after the transition, including two runs with identical routing. The host sent Start at different guest ticks. A private controller fixture then scheduled the button using guest time. Both the baseline and vector runs recorded Start down at tick 141052291390 and up at 141254993880. Both restarted graphics and exited normally with zero interpreter fallback steps. The private fixture retained the diagnostic CRT link warning.
+
+Full RGBA texture digests matched for all 452 paired images. Each of the two workers had 107 matches in the first segment and 119 in the second, all distinct within each lane. The comparison used the same lane, segment and source tick with no time offsets. Per lane, 28 baseline and 30 candidate images lacked a partner. The other run recorded exclusion code 18 for 55 of those 58 source ticks. The remaining three occurred with code zero. The overlap checker correctly returned nonzero for incomplete coverage.
+
+This narrows the concern about vector routing changing rendered poses. Original frames, final presentation, audio content and the unpaired textures still lack an equivalence result. Use the game clock for future input comparisons and control the frame selection before drawing conclusions from the missing pairs. Full texture readback adds synchronization, so exclude these runs from performance measurements.
+
 ## Startup code verification
 
 Windows build 2bb7cb7 separates JIT entries, interpreter steps and chunk verification state. An earlier high-refresh replay recorded 17 JIT entries into the failed block in the first execution period and zero in the second. All 62,119,668 second-period JIT entries were for unmapped code. A later replay recorded 36,476,215 with the same distribution.

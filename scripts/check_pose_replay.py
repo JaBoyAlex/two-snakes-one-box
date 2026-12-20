@@ -1,6 +1,7 @@
-"""Compare two private pose workers configured for the same replay fraction and budget."""
+"""Compare paired pose workers or measure same-lane texture overlap across two launches."""
 
 import argparse
+import json
 from pathlib import Path
 import re
 
@@ -77,11 +78,77 @@ def compare(first, second):
     return len(packets), len(left), len(left.keys() - paired)
 
 
+SOURCE = re.compile(r"\[gx display bus\] lane=0 seq=(\d+) host_us=\d+ guest_ticks=(\d+)\b")
+
+
+def source_ticks(lines):
+    ticks = {}
+    for line in lines:
+        if match := SOURCE.match(line):
+            sequence, tick = map(int, match.groups())
+            if sequence in ticks:
+                raise ValueError("duplicate source sequence")
+            ticks[sequence] = tick
+    return ticks
+
+
+def timed_images(lines, lane, ticks):
+    packets, images = read_worker(lines, lane)
+    segments = {i: segment for i, segment, *_ in packets}
+    for i, segment, packet, *_ in packets:
+        if packet == 1:
+            if i - 1 in segments:
+                raise ValueError("ambiguous bootstrap sequence")
+            segments[i - 1] = segment
+    result = {}
+    for i, digest in images.items():
+        if i not in segments or i not in ticks:
+            raise ValueError("missing segment or source tick for GPU image")
+        key = segments[i], ticks[i]
+        if key in result:
+            raise ValueError("ambiguous GPU image at source tick")
+        result[key] = digest
+    return result
+
+
+def replay_images(directory):
+    logs = list((directory / "fresh-profile/logs").glob("session-*.log"))
+    if len(logs) != 1:
+        raise ValueError("expected one source session per replay")
+    with logs[0].open(encoding="utf-8", errors="replace") as stream:
+        ticks = source_ticks(stream)
+    result = {}
+    for lane in (1, 2):
+        with (directory / f"worker-{lane}.log").open(encoding="utf-8", errors="replace") as stream:
+            result[lane] = timed_images(stream, lane, ticks)
+    return result
+
+
+def texture_overlap(left, right):
+    # Separate launches can publish different subsets. Never shift time to improve a match.
+    common = left.keys() & right.keys()
+    different = sorted(key for key in common if left[key] != right[key])
+    return dict(paired=len(common), different=len(different),
+                first_difference=different[0] if different else None,
+                left_only=len(left) - len(common), right_only=len(right) - len(common),
+                distinct_left=len({left[key] for key in common}),
+                distinct_right=len({right[key] for key in common}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--overlap", type=Path, help="Report same-lane texture overlap with another replay")
     args = parser.parse_args()
     try:
+        if args.overlap:
+            if args.directory.samefile(args.overlap):
+                raise ValueError("choose two distinct replay directories")
+            left, right = replay_images(args.directory), replay_images(args.overlap)
+            report = {lane: texture_overlap(left[lane], right[lane]) for lane in left}
+            print(json.dumps(report, sort_keys=True))
+            return int(any(row["distinct_left"] < 2 or row["different"] or row["left_only"] or row["right_only"]
+                           for row in report.values()))
         with (args.directory / "worker-1.log").open(encoding="utf-8", errors="replace") as first, \
              (args.directory / "worker-2.log").open(encoding="utf-8", errors="replace") as second:
             packets, images, bootstrap = compare(first, second)
@@ -91,4 +158,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,9 +1,11 @@
 from pathlib import Path
 import sys
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_pose_replay import compare
+from check_pose_replay import compare, main, source_ticks, texture_overlap, timed_images
 
 
 def replay(lane):
@@ -42,6 +44,52 @@ class PoseReplayTests(unittest.TestCase):
             del left[index], right[index]
             with self.subTest(index=index), self.assertRaises(ValueError):
                 compare(left, right)
+
+    def test_cross_run_compares_same_tick_and_segment_including_bootstraps(self):
+        ticks = source_ticks([f"[gx display bus] lane=0 seq={i} host_us=123 guest_ticks={i * 10}"
+                              for i in (10, 12, 20, 22)])
+        images = timed_images(replay(1), 1, ticks)
+        self.assertEqual(set(images), {(1, 100), (1, 120), (2, 200), (2, 220)})
+        changed = dict(images)
+        changed[1, 100] = "different"
+        changed[2, 120] = changed.pop((1, 120))
+        report = texture_overlap(images, changed)
+        self.assertEqual(report["paired"], 3)
+        self.assertEqual(report["different"], 1)
+        self.assertEqual(report["first_difference"], (1, 100))
+        self.assertEqual((report["left_only"], report["right_only"]), (1, 1))
+        self.assertEqual(report["distinct_left"], 3)
+
+    def test_overlap_cli_requires_complete_and_varied_images_in_both_lanes(self):
+        with TemporaryDirectory() as root:
+            left, right = (Path(root) / name for name in ("left", "right"))
+            for folder in (left, right):
+                logs = folder / "fresh-profile/logs"
+                logs.mkdir(parents=True)
+                (logs / "session-1.log").write_text("\n".join(
+                    f"[gx display bus] lane=0 seq={i} host_us=11 guest_ticks={i}" for i in range(10, 23)))
+                for lane in (1, 2):
+                    (folder / f"worker-{lane}.log").write_text("\n".join(replay(lane)))
+            with patch.object(sys, "argv", ["check", str(left), "--overlap", str(right)]), patch("builtins.print"):
+                self.assertEqual(main(), 0)
+                lines = replay(2)
+                del lines[4:6]
+                (right / "worker-2.log").write_text("\n".join(lines))
+                self.assertEqual(main(), 1)
+                for folder in (left, right):
+                    (folder / "worker-2.log").write_text("\n".join(
+                        line.split("digest=")[0] + "digest=0000000000000001"
+                        if line.startswith("[pose gpu") else line for line in replay(2)))
+                self.assertEqual(main(), 1)
+
+    def test_missing_or_ambiguous_source_data_invalidates_overlap(self):
+        line = "[gx display bus] lane=0 seq=10 host_us=123 guest_ticks=42"
+        with self.assertRaisesRegex(ValueError, "duplicate source"):
+            source_ticks([line, line])
+        with self.assertRaisesRegex(ValueError, "missing segment or source tick"):
+            timed_images(replay(1), 1, source_ticks([line]))
+        with self.assertRaisesRegex(ValueError, "ambiguous GPU"):
+            timed_images(replay(1), 1, {10: 1, 12: 1, 20: 2, 22: 3})
 
     def test_lost_image_and_wrong_lane_fail(self):
         right = replay(2)
