@@ -285,8 +285,17 @@ def check_gameplay_retry(rows, session):
         raise ValueError("another room change before both workers resumed")
     # Check the entire interval for restores, clock reversals and incomplete drains.
     measure(rows, stopped, last)
+    # Keep the restart separate from the loading screen and subsequent play.
+    # A late original and a long Present call need different fixes.
+    startup = measure(rows, restart, both)
+    recovery = dict(originals=both - restart, largest_source_gap=startup["largest_source_gap"],
+                    max_submission_gap_us=startup["max_us"])
+    if "present_entry" in startup:
+        recovery.update(max_present_gap_us=startup["present_entry"]["max_us"],
+                        max_present_duration_us=startup["present_duration"]["max_us"])
     return dict(retired=stopped, returned=returned, ready=ready, armed=restart,
-                first_submissions=[first[1], first[2]], originals_to_resume=both - returned)
+                first_submissions=[first[1], first[2]], originals_to_resume=both - returned,
+                recovery=recovery)
 
 
 def main():

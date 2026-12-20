@@ -127,6 +127,22 @@ class PreviewPacingTests(unittest.TestCase):
         result = check_gameplay_retry(iter(rows), session)
         self.assertEqual(result["originals_to_resume"], 3)
         self.assertEqual(result["first_submissions"], [6, 6])
+        self.assertEqual(result["recovery"], {
+            "originals": 1,
+            "largest_source_gap": {"sequence": 6, "host_us": 1000, "guest_us": 1000},
+            "max_submission_gap_us": 800,
+        })
+        timed = []
+        for row in rows:
+            if row[0] == "submit":
+                _, lane, seq, source, start, _, late = row
+                duration = 10 if seq < 5 else 5
+                timed.append(["present_call", lane, seq, start, start + duration, "00000000"])
+                row = ["submit", lane, seq, source, start, start + duration, late]
+            timed.append(row)
+        recovery = check_gameplay_retry(timed, session)["recovery"]
+        self.assertEqual(recovery["max_present_gap_us"], 800)
+        self.assertEqual(recovery["max_present_duration_us"], 5)
         for invalid in (session[:-1], session + ["[tick start] active=1"],
                         session[:2] + [session[2].replace("01a", "01b")] + session[3:]):
             with self.assertRaises(ValueError):

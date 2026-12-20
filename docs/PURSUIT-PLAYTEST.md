@@ -1,5 +1,23 @@
 # Pursuit playtest
 
+## Continue restart timing
+
+The preview pacing tool's `--retry` report now separates the interval from recording rearm through the first original with both workers back in use. It measures original publication gaps, submission gaps, time between Present entries and time spent inside Present. Missing Present telemetry leaves those two measurements absent.
+
+For a control without rearm, compare the same 16 game intervals from area27a readiness instead. All windows spanned 266.9 ms of guest time in hidden Windows DX11 runs at 165.003 Hz. The idle control loaded the same checkpoint, retired after death and accepted Continue. It left recording and supplemental playback off for the rest of this run, so the retry check correctly rejected it.
+
+| Configuration | Longest original gap | Longest Present gap | Extra submissions |
+| --- | ---: | ---: | ---: |
+| Three earlier retries | 28.982 to 34.162 ms | 24.006 to 30.394 ms | 10 to 16 |
+| Two camera schedule trials | 46.474 to 50.861 ms | 42.440 to 54.531 ms | 13 each |
+| Below-normal worker priority | 46.405 ms | 48.589 ms | 6 |
+| Omit late image copies | 47.446 ms | 48.707 ms | 13 |
+| No recording restart | 16.732 ms | 18.255 ms | 0 |
+
+The control ran at 127.767% speed in this short window while catching up after loading. Active runs ranged from 80.507% to 96.709%. These are transient measurements. The camera schedule adjustment occurred later in play. During rearm through recovery, the longest Present call in each active run lasted at most 124 microseconds. Lowering priority and omitting eight image copies for packets already over 44 ms old both left a large source gap. Neither trial was adopted.
+
+The control implicates restarting recording and playback together. It does not isolate the capture thread from concurrent graphics replay. Compare their costs separately before changing startup scheduling. Do not disable recovery to avoid the hitch.
+
 ## Repeated field at a camera cut
 
 The experimental producer passes a confirmed camera cut to the scheduler. After regular single-field updates, an exact two-field interval with a repeated first field can land on six refresh slots followed by two. With enough timing reserve and no slowdown, the scheduler moves the new view one slot earlier when the next field projects to the same eight-slot total. Both workers still hold across the cut. The following interval can use two supplemental renders. The default path remains unchanged.
