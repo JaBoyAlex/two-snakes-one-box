@@ -144,7 +144,7 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Pursuit trials](PURSUIT-PLAYTEST.md#pursuit-with-direct-short-reads-enabled-throughout) measured 80-85% speed while recording. Short reads saved 11-26%.
+[Capture without replay](PURSUIT-PLAYTEST.md#pursuit-recording-with-lightweight-command-readers) reached 91% speed during active capture.
 
 [Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier. Both workers returned. Unforced speed averaged 97.19% with 1,735 extras and three stops. Visible pacing remains unverified.
 

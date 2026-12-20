@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Pursuit recording with lightweight command readers
+
+The latest recorder ran with two lightweight consumers in place of the two Direct3D 11 workers. The consumers retired the shared command slots without issuing draws. Each drained 910 packets spanning 11 segments and 878,782,947 bytes, with matching counts and sizes for every segment. The Vulkan game process and hidden 165.003 Hz compositor used the same setup as the preceding tests.
+
+| Run | Game speed | Extra submissions | Capture stops | Other CPU load |
+| --- | ---: | ---: | ---: | ---: |
+| Recording disabled reference | 99.59% | 0 | 0 | 6.21 |
+| Two rendering workers | 98.40% | 359 | 6 | 5.69 |
+| Two lightweight readers | 94.96% | 0 | 5 | 6.51 |
+| One rendering worker | 95.78% | 105 | 7 | 6.31 |
+
+The table covers 1,604 matched original fields. During the 611 intervals with recording active in the lightweight-reader run, game speed averaged 90.95% versus 99.15% at the same guest ticks in the disabled reference. Those intervals used 926 ms more host time. During the 390 active intervals in the rendering-worker run, game speed averaged 86.92% versus 92.51% at the same guest ticks in the lightweight-reader run. The two workers used 0.279 CPU seconds per guest second across the full measured section. The two lightweight consumers used 0.003. Background CPU loads and the timing of capture stops differed. The capture-only comparison confirms that slowdowns can persist without replay and cannot assign an exact share of the cost to replay.
+
+The lightweight and rendering-worker runs preserved original submission order and had continuous audio timing across 2,818 and 2,719 packets respectively in the measured section. Each reported zero ordinary interpreter fallbacks and one code verification failure. These are hidden compositor results.
+
+The completed single-worker trial used a one-worker compositor and midpoint scheduling. It lowered worker CPU use to 0.086 CPU seconds per guest second, but the active recording intervals averaged 78.44% game speed. The run preserved all matched originals in order and had continuous audio timing for 2,793 packets. One earlier single-worker run left the compositor configured for two workers and ended 502 fields before the measured endpoint. It is excluded. These trials give no performance reason to change the default worker count.
+
 ## Pursuit with direct short reads enabled throughout
 
 Four hidden Windows runs used the same native executable, pursuit checkpoint, Vulkan originals, two Direct3D 11 workers and a 165.003 Hz compositor. The optimized recorder ran without per-group timing probes. The controls disabled recording before the measured section, which covered the same 1,604 original fields in all four runs. The order was enabled, disabled, disabled, enabled. CPU load below estimates busy logical CPUs outside the game, workers and compositor.
