@@ -46,6 +46,23 @@ class DisplayCaptureTests(unittest.TestCase):
         cropped = analyze(submissions, samples, 1000, ticks, (1, 5))
         self.assertNotIn("supplemental_max_gap_ms", cropped)
 
+    def test_recovery_edges_are_independent_per_worker_and_phase(self):
+        submissions = [Submission(lane, original, 0) for lane, original in
+                       [(0, 0), (1, 1), (0, 1), (2, 2), (0, 2), (2, 3), (0, 3)]]
+        samples = [Capture(i, i * 10, str(i)) for i in range(1, 8)]
+        ticks = [i * 8_108_100 for i in range(4)]
+        result = analyze(submissions, samples, 1000, ticks)
+        self.assertEqual(result["lane_1_markers"], 1)
+        self.assertEqual(result["lane_1_trailing_ms"], 50)
+        self.assertEqual(result["lane_2_first_after_ms"], 30)
+        self.assertEqual(result["lane_2_first_original"], 2)
+        self.assertEqual(result["lane_2_last_original"], 3)
+        self.assertEqual(result["lane_2_trailing_ms"], 10)
+        cropped = analyze(submissions, samples[2:], 1000, ticks, (1, 4))
+        self.assertEqual(cropped["lane_1_markers"], 0)
+        self.assertNotIn("lane_1_trailing_ms", cropped)
+        self.assertEqual(cropped["lane_2_first_after_ms"], 10)
+
     def test_tied_capture_timestamps_count_once(self):
         submissions = [
             Submission(0, 0, 0),

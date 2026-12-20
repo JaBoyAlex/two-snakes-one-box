@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Recovery with Windows audio
+
+Two private Windows pursuit runs skipped the checkpoint cutscene and then used neutral input. Vulkan supplied originals and two Direct3D 11 workers supplied additional images at a 165.003 Hz target. Both preserved every original in sequence. The desktop was in use, so neither test captured visible frames. Submission rates measure compositor input only.
+
+| Run | Originals | Extra submissions | Pressure events | Final two seconds by original / worker 1 / worker 2 | Largest gap in that interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First | 2,912 | 3,337 | 4 | 119 / 78 / 118 | 12.408 ms |
+| Extended audio | 2,898 | 2,698 | 5 | 121 / 86 / 118 | 18.161 ms |
+
+In the first run both workers reached the compositor within 1.771 seconds of the interruption at original 1,810. Loopback stopped early at 39.98 seconds, so the settled audio check lacked coverage. The next run had different pressure events at 1,048, 1,249, 1,640, 1,849 and 2,153. Both workers reached the compositor within 1.983 seconds of each event. These runs do not form a controlled comparison.
+
+The extended run passed the in-game portion of `check_preview_audio.py --require-settled` with 4,317 packets over 43.164 seconds, no measured packet timing error, 99.218% game speed and 101.05% in the final two seconds. The complete recording failed with a 6.317 ms timing error 251.077 ms after the last original. Packet continuity alone cannot verify audio content or sync.
+
+For the next visible run, `check_display_capture.py` reports each worker's observed marker count, first and last original and time to both capture edges. A missing worker has zero markers. A long trailing gap may indicate missed observations. Check both workers after recovery before drawing conclusions about pacing.
+
 ## Recovering after repeated gameplay pressure
 
 In the selected-copy run the final gameplay retirement occurred at original 2,056. The speed guard released at 2,088. A separate 3.2-second retry delay extended past shutdown at 2,174. At one NTSC field per original the next scheduled poll would have been 2,248.

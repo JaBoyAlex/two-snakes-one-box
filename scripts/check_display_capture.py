@@ -144,6 +144,19 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
             "supplemental_gap_unobserved_markers": right.marker - left.marker - 1 - between,
         }
 
+    # A bounded gap cannot show a worker that never returns. Include the
+    # observed edges per lane, without attributing missing markers to a stall.
+    for lane in (1, 2):
+        seen = [sample for sample in supplemental if submissions[sample.marker - 1].lane == lane]
+        prefix = f"lane_{lane}_"
+        gap_metrics[prefix + "markers"] = len(seen)
+        if not seen:
+            continue
+        gap_metrics[prefix + "first_original"] = submissions[seen[0].marker - 1].original
+        gap_metrics[prefix + "last_original"] = submissions[seen[-1].marker - 1].original
+        gap_metrics[prefix + "first_after_ms"] = (seen[0].timestamp - samples[0].timestamp) * 1000 / frequency
+        gap_metrics[prefix + "trailing_ms"] = (samples[-1].timestamp - seen[-1].timestamp) * 1000 / frequency
+
     compared = different = 0
     matches_previous = matches_next = matches_both = 0
     # Count each new crop once per pair of bounding originals, even when
