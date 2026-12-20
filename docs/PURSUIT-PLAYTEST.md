@@ -1,5 +1,19 @@
 # Pursuit playtest
 
+## Inactive gameplay capture
+
+A second pass at the later pursuit checkpoint identified zero player health at original 773, followed by an unavailable actor at 1076. The combat gate already excluded optional poses but workers continued consuming packets. The private preview now drains the recording stream after the same previously live actor has zero health for half a guest second. Missing actor or camera data, a changed actor, repeated ticks, clock gaps exceeding three fields, stage changes and restores discard that history. A revival restarts the observation period. Original game execution continues. The recorder uses its stage retirement path and logs an inactive gameplay marker before the generic stage-change message.
+
+Three hidden Windows runs used the same 957 original guest timestamps from 230007430224 through 237993908724. No run submitted supplemental poses during that interval. Combined CPU includes the native producer, compositor and two workers. Use `python scripts/check_preview_pacing.py DIRECTORY 230000000000 238000000000 --guest-ticks --cpu` to reproduce the comparison.
+
+| Run | Producer CPU ms per guest second | Combined CPU ms per guest second | Game speed |
+| --- | ---: | ---: | ---: |
+| Existing capture | 670.65 | 1109.27 | 97.849% |
+| Drain after zero health | 623.99 | 712.57 | 100.001% |
+| Repeat | 624.76 | 705.14 | 100.003% |
+
+Combined CPU fell 35.8% and 36.4% in this interval. Both revised runs submitted their last extra at 769 and retired at 800. The first automation command for the second restore was malformed and rejected. A corrected command restored gameplay at 2231 and both workers submitted at 2239. The clean repeat restored at 1949, armed at 1952 and both workers had submitted by 1961. It drained 2,343 originals and 1,445 extras. Both runs shut down with zero ordinary fallback steps and zero failed verification chunks. The post-restore loopback packets were continuous through the final submission, with full-recording timestamp errors afterward. Menu-driven retries and other rooms remain unverified. This saving is specific to sustained zero health.
+
 ## Direct gameplay restores
 
 The private Disc 2 pursuit producer can begin recording from an already playable room without seeing a cutscene first. The older pressure path required a prior cutscene even after startup succeeded. A direct restore at the chase controls reached gameplay readiness at original 252, armed at 300 and retired recording immediately when the speed guard held at 441. The first optional frames after release reached the compositor at 495. No recording probe ran.

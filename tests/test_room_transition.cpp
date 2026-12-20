@@ -147,6 +147,55 @@ bool TestPoseCaptureTransition()
          !capture.AfterTransition("area04a", 305) && capture.AfterTransition("area04a", 306);
 }
 
+bool TestInactiveGameplayRetirement()
+{
+  PoseCaptureTransition capture;
+  constexpr unsigned actor = 7;
+  capture.Restore();
+  capture.ObserveStage("area27b", 0);
+  // An actor already down at load time is not evidence of a defeat.
+  for (unsigned i = 0; i <= 40; ++i)
+    if (capture.RetireInactiveGameplay(actor, false, i * field))
+      return false;
+  if (capture.RetireInactiveGameplay(actor, true, 41 * field))
+    return false;
+  for (unsigned i = 42; i <= 71; ++i)
+    if (capture.RetireInactiveGameplay(actor, false, i * field))
+      return false;
+
+  auto expect_reset = [actor](PoseCaptureTransition state) {
+    for (unsigned i = 73; i <= 110; ++i)
+      if (state.RetireInactiveGameplay(actor, false, i * field))
+        return false;
+    return true;
+  };
+  auto restored = capture;
+  restored.Restore();
+  restored.ObserveStage("area27b", 72);
+  auto departed = capture;
+  departed.ObserveStage("area27c", 72);
+  if (!expect_reset(restored) || !expect_reset(departed))
+    return false;
+
+  for (unsigned other : {0u, actor + 1})
+  {
+    auto changed = capture;
+    if (changed.RetireInactiveGameplay(other, false, 72 * field) || !expect_reset(changed))
+      return false;
+  }
+  for (unsigned bad_tick : {70u, 71u, 75u})
+  {
+    auto stale = capture;
+    if (stale.RetireInactiveGameplay(actor, false, bad_tick * field) || !expect_reset(stale))
+      return false;
+  }
+  auto revived = capture;
+  if (revived.RetireInactiveGameplay(actor, true, 72 * field) ||
+      revived.RetireInactiveGameplay(actor, false, 73 * field))
+    return false;
+  return capture.RetireInactiveGameplay(actor, false, 72 * field) && expect_reset(capture);
+}
+
 bool TestDirectGameplayCaptureHistory()
 {
   PoseCaptureTransition capture;
@@ -558,7 +607,7 @@ int main()
 {
   if (TestSteadyFieldRetry() && TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
       TestRoomTransition() && TestPoseCaptureTransition() && TestDirectGameplayCaptureHistory() &&
-      TestDirectRoomReturn() &&
+      TestInactiveGameplayRetirement() && TestDirectRoomReturn() &&
       TestCutsceneCaptureReadinessAfterRestore() &&
       TestCutsceneEntryAfterRepeatedField() && TestCutscenePollAfterPressure() &&
       TestCutscenePressureBackoff() && TestGameplayPressureBackoff())

@@ -114,6 +114,7 @@ public:
     m_hold_start_us = m_stable_start_us = 0;
     m_stable_fields = 0;
     m_gameplay_restart.reset();
+    m_active_actor = 0;
     m_cutscene_poll = {};
     ResetReadiness();
     if (event == Event::EnteredCutscene)
@@ -135,6 +136,7 @@ public:
     m_hold_start_us = m_stable_start_us = 0;
     m_stable_fields = 0;
     m_gameplay_restart.reset();
+    m_active_actor = 0;
     m_cutscene_poll = {};
     ResetReadiness();
   }
@@ -165,6 +167,38 @@ public:
   bool HasGameplayCaptureHistory(std::string_view stage, std::uint32_t original) const
   {
     return AfterTransition(stage, original) && (m_gameplay_restart || m_pressure_hold);
+  }
+
+  // The combat gate already suppresses extras at zero health. Once the same
+  // actor stays down for half a guest second, its unused stream can drain.
+  // Missing actor or camera data alone never authorizes retirement.
+  bool RetireInactiveGameplay(std::uint32_t actor, bool alive, std::uint64_t tick)
+  {
+    if (m_phase != Phase::GameplayAfterTransition || !actor)
+    {
+      m_active_actor = 0;
+      return false;
+    }
+    if (alive)
+    {
+      m_active_actor = actor;
+      m_inactive_since = 0;
+      m_actor_tick = tick;
+      return false;
+    }
+    if (actor != m_active_actor || tick <= m_actor_tick ||
+        tick - m_actor_tick > PoseGapLimitTicks(true, true, false))
+    {
+      m_active_actor = 0;
+      return false;
+    }
+    m_actor_tick = tick;
+    if (!m_inactive_since)
+      m_inactive_since = tick;
+    if (tick - m_inactive_since < ticks_per_second / 2)
+      return false;
+    m_active_actor = 0;
+    return true;
   }
 
   void HoldGameplayAfterPressure(std::uint64_t guest_tick, std::uint64_t source_us = 0)
@@ -346,6 +380,9 @@ private:
   std::uint32_t m_entry_original = 0;
   std::uint32_t m_previous_original = 0;
   std::uint32_t m_previous_actor = 0;
+  std::uint32_t m_active_actor = 0;
+  std::uint64_t m_actor_tick = 0;
+  std::uint64_t m_inactive_since = 0;
   std::optional<std::uint64_t> m_gameplay_restart;
   std::uint64_t m_stable_start_us = 0;
   unsigned m_stable_fields = 0;
