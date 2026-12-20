@@ -111,6 +111,8 @@ public:
 
     m_entry_original = original;
     m_pressure_hold = 0;
+    m_hold_start_us = m_stable_start_us = 0;
+    m_stable_fields = 0;
     m_gameplay_restart.reset();
     m_cutscene_poll = {};
     ResetReadiness();
@@ -130,6 +132,8 @@ public:
     m_phase = Phase::Waiting;
     m_restoring = true;
     m_pressure_hold = 0;
+    m_hold_start_us = m_stable_start_us = 0;
+    m_stable_fields = 0;
     m_gameplay_restart.reset();
     m_cutscene_poll = {};
     ResetReadiness();
@@ -148,7 +152,11 @@ public:
   void GameplayCaptureStarted(std::uint64_t guest_tick)
   {
     if (m_phase == Phase::GameplayAfterTransition)
+    {
       m_gameplay_restart = guest_tick;
+      m_stable_start_us = 0;
+      m_stable_fields = 0;
+    }
   }
 
   void HoldGameplayAfterPressure(std::uint64_t guest_tick, std::uint64_t source_us = 0)
@@ -160,6 +168,11 @@ public:
       // Longer runs can retry after twice the initial steady-clock window.
       const bool sustained = m_gameplay_restart && guest_tick >= *m_gameplay_restart &&
                              guest_tick - *m_gameplay_restart >= ticks_per_second;
+      // Only a measured run beyond the repeat-failure window may take the
+      // shorter path. Missing start times and repeat failures keep their delay.
+      const bool long_run = sustained && guest_tick - *m_gameplay_restart > 2 * ticks_per_second;
+      m_stable_start_us = long_run && m_pressure_hold == 2 * cutscene_hold ? source_us : 0;
+      m_stable_fields = 0;
       m_gameplay_restart.reset();
       m_hold_start_us = m_last_sample_us =
           m_pressure_hold == 2 * cutscene_hold || sustained ? source_us : 0;
@@ -206,6 +219,23 @@ public:
       m_hold_start_us = 0;
       return false;
     }
+    constexpr auto field = max_gap / 3;
+    if (m_stable_start_us)
+    {
+      // Use a fixed anchor so a sequence of small errors cannot hide drift.
+      const auto expected_us = (m_stable_fields + 1) * field / 486;
+      const auto actual_us = source_us - m_stable_start_us;
+      if (guest_tick - m_last_sample_tick != field ||
+          std::max(expected_us, actual_us) - std::min(expected_us, actual_us) > 1'000)
+      {
+        m_stable_start_us = source_us;
+        m_stable_fields = 0;
+      }
+      else
+      {
+        ++m_stable_fields;
+      }
+    }
     m_last_sample_us = source_us;
     m_last_sample_tick = guest_tick;
     const auto ticks = guest_tick - m_measurement_tick;
@@ -220,8 +250,10 @@ public:
       m_hold_start_us = source_us;
       return false;
     }
+    // Two steady 16-field speed windows can qualify a long-running stream.
+    // Retain the wider clock comparison even when the recent fields agree.
     const auto steady_ticks = m_pressure_hold / 2;
-    if (ticks < steady_ticks || elapsed < steady_ticks / 486)
+    if (m_stable_fields < 32 && (ticks < steady_ticks || elapsed < steady_ticks / 486))
       return false;
     return guest_us * 100 >= elapsed * GuestSpeedGuard::recovery_percent &&
            elapsed * 100 >= guest_us * GuestSpeedGuard::recovery_percent;
@@ -307,6 +339,8 @@ private:
   std::uint32_t m_previous_original = 0;
   std::uint32_t m_previous_actor = 0;
   std::optional<std::uint64_t> m_gameplay_restart;
+  std::uint64_t m_stable_start_us = 0;
+  unsigned m_stable_fields = 0;
   std::uint64_t m_measurement_tick = 0;
   std::uint64_t m_hold_start_us = 0;
   std::uint64_t m_last_sample_us = 0;

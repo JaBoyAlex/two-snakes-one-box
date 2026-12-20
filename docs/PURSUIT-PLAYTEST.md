@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Steady gameplay retry
+
+The preview may restart optional recording earlier after more than two guest seconds of measured gameplay capture. It requires 32 consecutive single NTSC fields with at most 1 ms of cumulative timing error against a fixed anchor. A cadence change or drift restarts the count. The wider clock comparison must still pass in both directions at 98%. A stale or discontinuous sample disables early recovery for that hold. The speed guard, room, actor, geometry and stream checks still apply. Cutscenes, missing restart timestamps and rapid repeat failures retain their existing delays.
+
+Two compiled policies replayed 52 archived first-delay windows with measured capture starts and timestamps through the next restart or trace end. Checking every fourth original, ten windows qualified 4 to 40 frames earlier and 42 were unchanged, including two with no eligible poll before the trace ended. In the earlier post-transition slowdown, eligibility moved from original 1132 to 1116. Replay measures timing eligibility only.
+
+A hidden Windows stress pair delayed the video thread on originals 1000 through 1059. Both runs held supplemental output at 1021, stopped capture at 1029 and released the speed guard at 1117. The earlier retry was eligible at 1112 in the new build, but the guard still prevented recording until the next eligible poll after release.
+
+| Policy | Recording rearmed | First extra submission | Time from original 1117 to first extra | Originals drained |
+| --- | ---: | ---: | ---: | ---: |
+| Previous | 1128 | 1131 | 236.493 ms | 1473 |
+| Steady fields | 1120 | 1122 | 78.833 ms | 1483 |
+
+Both submitted every original in order and exited with native dispatch and zero interpreter steps. Windows loopback showed no packet discontinuity or timing error between originals 1000 and 1440. The injected stress started one guest field apart. Over matching post-recovery guest ticks 146931837624 to 148877781624, speed was 100.012% and 99.997% respectively. These private builds retained the diagnostic CRT link warning. One pair cannot establish sustained visible pacing or broader hardware compatibility.
+
 ## Post-transition pacing
 
 Six hidden Windows runs at 165.003 Hz compared original sequences 838 through 2046, guest ticks 144004813524 through 153799398324 (20.15 seconds). Start used the guest clock. The room change at original 725 is outside this gameplay interval. The game supplied no new original for 3.253 guest seconds there. The first baseline measured 3.285 host seconds between source frames. The compositor kept every original in order.

@@ -40,9 +40,9 @@ The installer component tests used isolated directories on the same Windows acco
 
 [Startup verification](PURSUIT-PLAYTEST.md#startup-code-verification) isolated four changed instructions. [Vector routing](PURSUIT-PLAYTEST.md#vector-routing-through-a-transition) reduced producer CPU cost in two pairs. All 557 aligned dual-worker textures matched, including 76 midpoints. Coverage was partial and combined CPU cost rose in one pair, so keep it opt-in.
 
-Vector and cache profiles support JIT dispatch into selected fixed-module ranges. Manual overrides are unchanged. The Windows audit covered 40 pinned repositories and 173 patched files. The runner used verified USA revision 0 ranges. Launcher selection passed separate unit tests.
+Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-[Post-transition pacing](PURSUIT-PLAYTEST.md#post-transition-pacing) reached 163.7 and 164.2 submissions/s with vector routing. Half-second speed dips remain.
+[Post-transition pacing](PURSUIT-PLAYTEST.md#post-transition-pacing) reached 163.7 and 164.2 submissions/s with vector routing. Half-second speed dips remain. [Recovery](PURSUIT-PLAYTEST.md#steady-gameplay-retry) took 79 vs 236 ms after guard release in one stress pair.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

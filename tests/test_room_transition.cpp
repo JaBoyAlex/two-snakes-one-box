@@ -378,6 +378,63 @@ bool TestMeasuredRecovery()
   return capture.CanResumeGameplayAt(4200 * ms) && gap.CanResumeGameplayAt(1700 * ms);
 }
 
+bool TestSteadyFieldRetry()
+{
+  constexpr std::uint64_t second = 486'000'000;
+  constexpr auto field = twin_snakes::PoseGapLimitTicks(true, true, false) / 3;
+  constexpr auto stopped = 4 * second;
+  constexpr auto source = 10'000'000ull;
+  twin_snakes::PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 10);
+  capture.ObserveStage("demo27b", 20);
+  capture.ObserveStage("area27b", 30);
+  auto unknown = capture;
+  auto short_run = capture;
+  short_run.GameplayCaptureStarted(stopped - 2 * second);
+  capture.GameplayCaptureStarted(stopped - 2 * second - 1);
+  capture.HoldGameplayAfterPressure(stopped, source);
+  short_run.HoldGameplayAfterPressure(stopped, source);
+  unknown.HoldGameplayAfterPressure(stopped, source);
+  auto drift = capture;
+  auto jitter = capture;
+  auto interrupted = capture;
+  auto changed_cadence = capture;
+  auto catchup = capture;
+  // A stable tail cannot mask a 15 ms catch-up inside the wider window.
+  if (catchup.ObserveGameplayRecovery(stopped + field, source + field / 486 - 15'000))
+    return false;
+  auto stale = capture;
+  for (unsigned i = 1; i <= 32; ++i)
+  {
+    const auto tick = stopped + i * field;
+    const auto host = source + i * field / 486;
+    if (capture.ObserveGameplayRecovery(tick, host) != (i == 32) ||
+        unknown.ObserveGameplayRecovery(tick, host) ||
+        short_run.ObserveGameplayRecovery(tick, host) ||
+        drift.ObserveGameplayRecovery(tick, host + 100 * i) ||
+        jitter.ObserveGameplayRecovery(tick, host + (i == 12 ? 1001 : 0)) ||
+        interrupted.ObserveGameplayRecovery(tick, host + 60'000) ||
+        stale.ObserveGameplayRecovery(tick, i == 1 ? source : host) ||
+        catchup.ObserveGameplayRecovery(tick + field, host + field / 486 - 15'000) ||
+        changed_cadence.ObserveGameplayRecovery(tick + (i == 3 ? 1 : 0), host))
+      return false;
+  }
+  // A one-tick cadence error resets the count on both sides of the error.
+  for (unsigned i = 33; i <= 36; ++i)
+    if (changed_cadence.ObserveGameplayRecovery(stopped + i * field, source + i * field / 486) !=
+        (i == 36))
+      return false;
+  // A quick second failure must discard the previously earned retry.
+  const auto restart = stopped + 32 * field;
+  capture.GameplayCaptureStarted(restart);
+  capture.HoldGameplayAfterPressure(restart + field, source + 600'000);
+  for (unsigned i = 1; i <= 100; ++i)
+    if (capture.ObserveGameplayRecovery(restart + (i + 1) * field,
+                                        source + 600'000 + i * field / 486))
+      return false;
+  return capture.CanResumeGameplayAt(restart + field + 32 * second / 10);
+}
+
 bool TestRepeatedRecovery()
 {
   constexpr std::uint64_t ms = 486'000;
@@ -459,7 +516,7 @@ bool TestRestartTimingAfterWait()
 
 int main()
 {
-  if (TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
+  if (TestSteadyFieldRetry() && TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
       TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
       TestCutsceneCaptureReadinessAfterRestore() &&
       TestCutsceneEntryAfterRepeatedField() && TestCutscenePollAfterPressure() &&
