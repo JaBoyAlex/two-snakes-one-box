@@ -34,6 +34,19 @@ A recording-disabled run captured twelve video-thread call stacks after consecut
 
 The probe suspended only the video thread of the isolated test process for each stack walk and resumed it before resolving symbols. Those pauses lasted 0.70 to 2.50 ms. Some samples came from the same wait, so the ten stacks represent four gaps. The run ended at the harness wall limit with 1,109 matched original intervals, all originals submitted in order and continuous loopback timing across the measured overlap. This identifies the synchronous guest-memory copy path involved in these stalls. It does not establish why the GPU work took so long. Correct guest-memory copy contents and ordering remain requirements for a fix.
 
+### Original framebuffer transfer control
+
+Two runs used the same Vulkan binary and disabled optional recording before the measured pursuit interval. The first transferred originals to the compositor using shared GPU textures. The second disabled the Vulkan interop option and used full-size CPU transfers. Compositor records confirmed GPU transfers for all 1,604 originals in the shared run and zero GPU transfers for the same interval in the control. Both submitted all originals in order with continuous Windows loopback timing.
+
+| Original transfer | Game speed | 95th-percentile present gap | Longest present gap | Other CPU load |
+| --- | ---: | ---: | ---: | ---: |
+| Shared GPU texture | 56.34% | 43.02 ms | 115.32 ms | 8.06 |
+| CPU transfer | 85.21% | 36.65 ms | 515.50 ms | 4.77 |
+
+The host loads differed substantially. These runs do not establish which transfer is faster. The longest source interval with CPU transfer was 508.71 ms. It overlapped 501.09 ms of CPU FIFO flush waits. The framebuffer fetch began 0.031 ms before the source timestamp. This confirms that a long FIFO stall can occur without Vulkan-to-Direct3D sharing of the original frame. The timing-only run does not identify the video-thread wait involved in this particular stall.
+
+A second CPU-transfer run enabled the conditional call-stack probe. It preserved the same 1,604 originals in order, used no original GPU transfers and captured 3,952 continuous audio packets in the measured section. It averaged 67.69% game speed with 6.06 logical CPUs busy elsewhere and a 97.89 ms maximum compositor present gap. The longest original-frame interval was 51.17 ms. No video-thread wait met the probe's threshold for capturing a stack. The two CPU-transfer runs differed in tail latency and background load, and neither supports changing the default transfer route. The timing instrumentation and sampling make these diagnostic runs unsuitable for release qualification.
+
 ## Short groups of packed vertex indices
 
 A pursuit profile sampled roughly one in 64 grouped index scans. Of 21,812 samples, 19,260 contained four to seven vertices, and only 357 contained more than four index lanes and at least 16 vertices. A two-accumulator SSE2 loop aimed at long groups had little coverage on this route. It also slowed the synthetic 64- and 128-vertex cases by median values of 20% and 34%. That version was discarded. The shape profile ran under heavy background CPU load and is used for call counts only.

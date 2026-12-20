@@ -144,7 +144,7 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Vulkan stalls](PURSUIT-PLAYTEST.md#vulkan-framebuffer-copies-during-long-stalls) reached the driver fence wait while copying into guest RAM.
+[Vulkan transfer control](PURSUIT-PLAYTEST.md#original-framebuffer-transfer-control) still saw a 509 ms gap with CPU transfer.
 
 [Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier. Both workers returned. Unforced speed averaged 97.19% with 1,735 extras and three stops. Visible pacing remains unverified.
 
