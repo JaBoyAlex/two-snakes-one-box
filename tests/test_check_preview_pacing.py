@@ -50,6 +50,48 @@ class PreviewPacingTests(unittest.TestCase):
         self.assertEqual(report["slowest_half_second"],
                          dict(first=0, last=1, host_us=500000, percent=50))
 
+    def test_present_entry_is_distinct_and_requires_complete_success(self):
+        rows = []
+        for row in trace():
+            if row[0] == "submit":
+                rows.append(["present_call", *row[1:3], row[5], row[5], "00000000", "0", "0"])
+            rows.append(row)
+        report = measure(rows, 0, 1)
+        self.assertEqual(report["present_entry"], dict(p99_us=430, max_us=430))
+        self.assertEqual(report["max_us"], 400)
+        for i, row in enumerate(rows):
+            if row[0] != "present_call":
+                continue
+            for replacement in ([], [row, row], [[*row[:5], "00000001"]], [[row[0], 9, *row[2:]]],
+                                [[*row[:3], 0, *row[4:]]]):
+                with self.subTest(i=i, replacement=replacement), self.assertRaises(ValueError):
+                    measure(rows[:i] + replacement + rows[i + 1:], 0, 1)
+
+    def test_host_load_excludes_idle_and_preview_during_slowdown(self):
+        rows = trace()
+        rows[6][3] = str(251000 * 486)
+        rows[7][3:6] = ["501000", "501100", "501120"]
+        rows[9][3] = str(1003000 * 486)
+        # Two preview CPUs, plus three busy outside CPUs for the first 500 ms.
+        cpu = [[1000 + i * 100000, 0, i / 10, i / 20, i / 20, 0,
+                i / 10, i / 10, i / 5 + min(i, 5) * .3] for i in range(12)]
+        report = measure(rows, 0, 2, iter(cpu))
+        load = report["cpu_seconds_per_host_second"]
+        self.assertEqual(load["slowest_half_second"],
+                         dict(producer=1, preview=2, outside_preview=3))
+        self.assertEqual(load["interval"]["outside_preview"], 1.497)
+        self.assertEqual(report["cpu_ms_per_guest_second"]["combined"], 2000)
+        sparse = measure(rows, 0, 2, cpu[:1] + cpu[3:])
+        self.assertEqual(sparse["max_cpu_sample_gap_us"], 300000)
+        self.assertNotIn("cpu_seconds_per_host_second", sparse)
+
+    def test_invalid_host_samples(self):
+        for tail in ([1], [1, 2], [1, 2, 3], [1, 2, 3, 4]):
+            with self.assertRaisesRegex(ValueError, "layout"):
+                measure(trace(), 0, 1, [[0] * 6, [2000, 0, 1, 2, 3, 4, *tail]])
+        with self.assertRaisesRegex(ValueError, "backwards"):
+            measure(trace(), 0, 1, [[0] * 8 + [1], [2000] + [0] * 8])
+
     def test_missing_or_duplicate_records_never_improve_pacing(self):
         for index in range(len(trace())):
             for copies in (0, 2):

@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Host load
+
+Run `python scripts/check_preview_pacing.py DIRECTORY 838 2046 --cpu` on a private capture. Nine-column CPU traces include cumulative Windows idle, kernel and user counters after the four process counters. Kernel time includes idle. Subtract idle and all four process totals to estimate other CPU use, including the test harness and system activity. Each unit is one CPU second per host second. The report aligns samples to original publications, ignoring stale polled guest ticks. It omits the comparison for six-column traces, intervals shorter than half a second or sample gaps over 200 ms. Accounting granularity and interpolation limit precision.
+
+Across nine hidden 165.003 Hz pursuit runs the worst half-second in each ran at 79.243% to 96.672% game speed. The same interval measured directly at original production differed in duration by at most 29 microseconds from publication. Delays had accumulated before compositor submission. In all five runs dipping below 93%, outside CPU use was 3.12–5.58 CPU seconds per second during the dip versus 1.59–1.94 across each full sample. The slowest case rose from 1.94 to 5.58. This association cannot identify a particular process or exclude contention within the preview.
+
+When Present records exist, the pacing checker requires one successful call inside each matching submission. It reports gaps between Present entries separately from submission starts. Older logs without these records retain submission-only measurements. Neither clock measures scanout.
+
+Two complete hidden runs alternated the two supplemental workers between normal and below-normal priority in opposite orders. Four 5.5-second guest blocks began at tick 143,000,000,000. Each excluded 0.5 seconds at both ends. Priority was read back for both workers. An interrupted reverse run without a drain or CPU samples was excluded and repeated. Both completed runs drained normally with zero ordinary fallback steps and one previously observed failed verification chunk each.
+
+| Worker priority | Mean submissions/s | Mean minimum half-second speed | Mean block P99 at Present entry | Mean outside CPU seconds/s |
+| --- | ---: | ---: | ---: | ---: |
+| Normal | 163.706 | 96.814% | 7.836 ms | 1.137 |
+| Below normal | 163.829 | 96.898% | 7.805 ms | 1.225 |
+
+Keep normal priority. Differences were small and the pair did not reproduce the heaviest external CPU loads. In both first blocks the submission P99 was 12.120 ms and Present entry P99 was within 0.021 ms of that value. Both producers deliberately excluded the earlier pose on originals 757 and 758 (flags 66). Both compositors held poses at the camera cut on 844 through 846. Preserve the camera cut checks when evaluating the earlier reduction.
+
 ## Texture comparison
 
 The private Windows preview linked one static CRT texture object with 103 inputs requesting the DLL CRT. Building the AVX2 unit with /MD removed LNK4098 without suppressing linker diagnostics. Only that translation unit uses /arch:AVX2. Keep the Windows processor check in the baseline caller and retain SSE2 as the preview default. The separate packaged launcher keeps its own runtime settings.

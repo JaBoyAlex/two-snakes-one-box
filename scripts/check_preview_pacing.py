@@ -8,15 +8,20 @@ import math
 from pathlib import Path
 
 
-def cpu_cost(rows, start, end, guest_seconds):
+def cpu_profile(rows, start, end, guest_seconds, slow_window):
     # Each sample records host us, a polled guest tick, then cumulative process
     # seconds for the producer, compositor and two workers. The polled guest
     # tick can be stale, so align the counters on original publication times.
     samples = []
+    columns = None
     for row in rows:
         if len(row) < 6:
             raise ValueError("incomplete four-process CPU sample")
-        point = (int(row[0]), *map(float, row[2:6]))
+        if columns is None:
+            columns = len(row)
+        if columns not in (6, 9) or len(row) != columns:
+            raise ValueError("inconsistent CPU counter layout")
+        point = (int(row[0]), *map(float, row[2:]))
         if not all(math.isfinite(v) and v >= 0 for v in point):
             raise ValueError("invalid CPU counter")
         if samples and (point[0] <= samples[-1][0] or any(a < b for a, b in zip(point, samples[-1]))):
@@ -33,14 +38,40 @@ def cpu_cost(rows, start, end, guest_seconds):
         fraction = (t - a[0]) / (b[0] - a[0])
         return [x + (y - x) * fraction for x, y in zip(a[1:], b[1:])]
 
-    costs = [(b - a) * 1000 / guest_seconds for a, b in zip(at(start), at(end))]
-    return {"producer": round(costs[0], 2), "combined": round(sum(costs), 2)}
+    def delta(left, right):
+        return [b - a for a, b in zip(at(left), at(right))]
+
+    # GetSystemTimes supplies idle, kernel (including idle), and user seconds.
+    # Compare on host time so a guest slowdown cannot inflate the load estimate.
+    def load(left, right):
+        values = delta(left, right)
+        idle, kernel, user = values[4:]
+        processes = sum(values[:4])
+        scale = 1e6 / (right - left)
+        return dict(producer=round(values[0] * scale, 3),
+                    preview=round(processes * scale, 3),
+                    outside_preview=round((kernel + user - idle - processes) * scale, 3))
+
+    costs = [v * 1000 / guest_seconds for v in delta(start, end)[:4]]
+    result = {"cpu_ms_per_guest_second": dict(producer=round(costs[0], 2),
+                                               combined=round(sum(costs), 2))}
+    if columns == 9 and slow_window:
+        # A long polling stall can smear a load spike across the whole window.
+        widest = max(b[0] - a[0] for a, b in zip(samples, samples[1:])
+                     if a[0] < end and b[0] > start)
+        result["max_cpu_sample_gap_us"] = widest
+        if widest <= 200_000:
+            result["cpu_seconds_per_host_second"] = dict(
+                interval=load(start, end), slowest_half_second=load(*slow_window))
+    return result
 
 
 def measure(rows, first, last, cpu=None):
     if first < 0 or last <= first:
         raise ValueError("select at least two consecutive originals")
     ticks, slots, originals, submissions = {}, {}, [], []
+    present_calls = []
+    pending = None
     drained = summary = None
     previous_lane = 0
     for row in rows:
@@ -58,6 +89,10 @@ def measure(rows, first, last, cpu=None):
             if sequence in slots:
                 raise ValueError("duplicate grid slot")
             slots[sequence] = slot
+        elif row[0] == "present_call":
+            if pending is not None or len(row) < 6 or row[5] != "00000000":
+                raise ValueError("duplicate or unsuccessful Present call")
+            pending = tuple(map(int, row[1:5]))
         elif row[0] == "submit":
             lane, sequence, source, start, end, late = map(int, row[1:])
             if (drained is not None or sequence != len(originals) or lane not in (0, 1, 2)
@@ -67,6 +102,16 @@ def measure(rows, first, last, cpu=None):
                 raise ValueError("repeated or reordered submission")
             if not 0 <= source <= start <= end or late not in (0, 1):
                 raise ValueError("invalid submission time")
+            if pending is not None:
+                pl, ps, entered, returned = pending
+                if ((pl, ps) != (lane, sequence) or not start <= entered <= returned <= end
+                        or len(present_calls) != len(submissions)
+                        or (present_calls and entered <= present_calls[-1])):
+                    raise ValueError("Present call does not match submission")
+                present_calls.append(entered)
+                pending = None
+            elif present_calls:
+                raise ValueError("missing Present call")
             previous_lane = lane
             if not lane:
                 originals.append((len(submissions), source))
@@ -79,6 +124,8 @@ def measure(rows, first, last, cpu=None):
             if summary is not None or drained is None:
                 raise ValueError("unexpected summary")
             summary = tuple(map(int, row[1:3]))
+    if pending is not None:
+        raise ValueError("unpaired Present call")
     count = len(originals)
     if drained != count or summary != (count, len(submissions) - count) or last >= count:
         raise ValueError("incomplete submission trace")
@@ -117,8 +164,16 @@ def measure(rows, first, last, cpu=None):
                   p99_us=gaps[math.ceil(len(gaps) * .99) - 1], max_us=gaps[-1],
                   largest_source_gap=largest, slowest_half_second=slowest,
                   supplemental=len(gaps) - (last - first))
+    if present_calls:
+        # Submission starts before draw work. Present entry is a separate
+        # pacing measurement and still cannot establish physical scanout.
+        intervals = sorted(present_calls[i] - present_calls[i - 1]
+                           for i in range(begin + 1, finish + 1))
+        result["present_entry"] = dict(p99_us=intervals[math.ceil(len(intervals) * .99) - 1],
+                                       max_us=intervals[-1])
     if cpu is not None:
-        result["cpu_ms_per_guest_second"] = cpu_cost(cpu, source_begin, source_end, guest_seconds)
+        window = (originals[slowest["first"]][1], originals[slowest["last"]][1]) if slowest else None
+        result.update(cpu_profile(cpu, source_begin, source_end, guest_seconds, window))
     return result
 
 
@@ -127,7 +182,7 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("first", type=int)
     parser.add_argument("last", type=int)
-    parser.add_argument("--cpu", action="store_true", help="Include four-process CPU samples")
+    parser.add_argument("--cpu", action="store_true", help="Include process costs and available host load counters")
     args = parser.parse_args()
     try:
         with (args.directory / "display.log").open(encoding="utf-8", newline="") as display:
