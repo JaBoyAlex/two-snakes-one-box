@@ -147,6 +147,46 @@ bool TestPoseCaptureTransition()
          !capture.AfterTransition("area04a", 305) && capture.AfterTransition("area04a", 306);
 }
 
+bool TestDirectGameplayCaptureHistory()
+{
+  PoseCaptureTransition capture;
+  capture.ObserveStage("area01a", 1);
+  capture.GameplayCaptureStarted(field);
+  if (capture.HasGameplayCaptureHistory("area01a", 2))
+    return false;
+
+  capture.Restore();
+  capture.ObserveStage("area27b", 250);
+  if (capture.HasGameplayCaptureHistory("area27b", 251))
+    return false;
+  capture.GameplayCaptureStarted(300 * field);
+  if (!capture.HasGameplayCaptureHistory("area27b", 301) ||
+      capture.HasGameplayCaptureHistory("area27b", 250) ||
+      capture.HasGameplayCaptureHistory("area27a", 301) ||
+      capture.HasGameplayCaptureHistory("", 301))
+    return false;
+
+  // Retirement consumes the start tick. The next frame must still honor
+  // the hold even when no cutscene preceded this gameplay session.
+  capture.HoldGameplayAfterPressure(441 * field, 1'000'000);
+  if (!capture.HasGameplayCaptureHistory("area27b", 442) ||
+      capture.ObserveGameplayRecovery(442 * field, 1'016'683))
+    return false;
+  capture.ObserveStage("area27c", 443);
+  if (capture.HasGameplayCaptureHistory("area27c", 444))
+    return false;
+  capture.GameplayCaptureStarted(445 * field);
+  capture.Restore();
+  capture.ObserveStage("area27c", 446);
+  if (capture.HasGameplayCaptureHistory("area27c", 447))
+    return false;
+  capture.GameplayCaptureStarted(448 * field);
+  capture.ObserveStage("demo001", 449);
+  capture.GameplayCaptureStarted(450 * field);
+  capture.ObserveStage("area27c", 451);
+  return !capture.HasGameplayCaptureHistory("area27c", 452);
+}
+
 bool TestDirectRoomReturn()
 {
   PoseCaptureTransition capture;
@@ -517,7 +557,8 @@ bool TestRestartTimingAfterWait()
 int main()
 {
   if (TestSteadyFieldRetry() && TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
-      TestRoomTransition() && TestPoseCaptureTransition() && TestDirectRoomReturn() &&
+      TestRoomTransition() && TestPoseCaptureTransition() && TestDirectGameplayCaptureHistory() &&
+      TestDirectRoomReturn() &&
       TestCutsceneCaptureReadinessAfterRestore() &&
       TestCutsceneEntryAfterRepeatedField() && TestCutscenePollAfterPressure() &&
       TestCutscenePressureBackoff() && TestGameplayPressureBackoff())

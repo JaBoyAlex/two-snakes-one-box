@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Direct gameplay restores
+
+The private Disc 2 pursuit producer can begin recording from an already playable room without seeing a cutscene first. The older pressure path required a prior cutscene even after startup succeeded. A direct restore at the chase controls reached gameplay readiness at original 252, armed at 300 and retired recording immediately when the speed guard held at 441. The first optional frames after release reached the compositor at 495. No recording probe ran.
+
+For the direct restore test, disable the cutscene-only start and pause options. Record the initial gameplay start tick after the recorder confirms it started. The producer now accepts [capture history](../src/pose_capture_transition.h) for the current gameplay room after its entry frame as an alternative to an earlier cutscene. Retirement clears the start tick but retains the retry delay. A restore or stage change clears both. The speed, actor, geometry, stream and camera checks remain in force.
+
+In the revised hidden 165.003 Hz run at the same checkpoint, a short deliberate delay began at 680 and stopped when the guard held at 705. The probe kept recording at 721 and 737. The guard released at 753. Both workers submitted by 756, 71.2 ms after release, without a new graphics snapshot. A second delay continued from 1250 through 1309. The guard held at 1273 and the probe retired at 1279. The guard released at 1369, capture restarted at 1372 and both workers submitted by 1376, 166.1 ms after release. The full measured window including both delays ran at 96.581% game speed. The final 600 intervals reached 99.998% and 164.005 submissions/s. The initial run and the stress run had different load, so their recovery times are descriptive.
+
+The later pursuit checkpoint entered the same room at a different guest tick without injected stalls. Readiness passed at 248, capture armed at 296 and both workers submitted by 305. Originals 310 through 768 ran at 99.996% guest speed and 163.560 submissions/s. From 769 through 2085 the combat gate excluded extra poses. Both workers consumed all 1,789 packets. The entire audio-covered sample reached 84.033 submissions/s and 99.057% guest speed. The final 600 intervals ran at 59.928 submissions/s with 99.999% guest speed.
+
+All three runs used native dispatch with zero ordinary fallback steps and zero failed verification chunks. All had continuous 48 kHz loopback timestamps through the closing submission. Each full recording reported a timestamp error after that submission (156.900, 159.402 and 160.794 ms later respectively). Both checkpoints are in the same pursuit room. Other rooms and the behavior of a user-facing launcher mode are unverified.
+
 ## Audio through final submission
 
 The pacing checker accepts `--audio` with 48 kHz Windows loopback captures. It checks packets covering the first selected original's publication through completion of the closing submission, including the boundary packets. An error elsewhere in the recording remains visible and returns a failing exit status. This check also works on ordinary runs without pressure stops. Use `check_preview_audio.py --require-settled` separately to check worker recovery after deliberate pressure.

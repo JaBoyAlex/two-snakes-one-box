@@ -159,6 +159,14 @@ public:
     }
   }
 
+  // Direct checkpoint loads can enter gameplay without a cutscene. A
+  // measured stream qualifies for pressure probing in its own room only.
+  // Keep the retry gate active after retirement consumes the start time.
+  bool HasGameplayCaptureHistory(std::string_view stage, std::uint32_t original) const
+  {
+    return AfterTransition(stage, original) && (m_gameplay_restart || m_pressure_hold);
+  }
+
   void HoldGameplayAfterPressure(std::uint64_t guest_tick, std::uint64_t source_us = 0)
   {
     if (m_phase == Phase::GameplayAfterTransition)
