@@ -144,7 +144,7 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Pursuit pacing](PURSUIT-PLAYTEST.md#pursuit-pacing-under-different-host-cpu-loads) reached 150 hidden presents/s at 99.19% speed.
+[Pursuit pacing and stalls](PURSUIT-PLAYTEST.md#pursuit-pacing-under-different-host-cpu-loads) show 150 hidden presents/s and stalled decode.
 
 [Severe slowdowns](PURSUIT-PLAYTEST.md#severe-slowdowns-after-reducing-the-pose-budget) triggered a hold six originals earlier. Both workers returned. Unforced speed averaged 97.19% with 1,735 extras and three stops. Visible pacing remains unverified.
 
