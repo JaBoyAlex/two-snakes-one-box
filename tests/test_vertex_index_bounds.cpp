@@ -68,6 +68,38 @@ void CheckRanges()
     ++seen;
   });
   Check(seen == 5, "visit every component");
+
+  struct Request
+  {
+    std::uint32_t address, size, position, snapshot, type;
+    bool dynamic;
+    Request(std::uint32_t a, std::uint32_t n, std::uint32_t p, std::uint32_t s, std::uint32_t t,
+            bool d) : address(a), size(n), position(p), snapshot(s), type(t), dynamic(d)
+    {
+    }
+  };
+  std::vector<Request> reads;
+  reads.emplace_back(1, 2, 3, 4, 5, true);
+  const auto append = [&](unsigned lanes) {
+    return CapturedVertexIndices::AppendDeferredRanges(components, arrays, bounds, lanes,
+                                                       reads, 123, 0xffffffffu, 7u);
+  };
+  Check(!append(0) && reads.size() == 1, "empty group leaves the queue intact");
+  Check(!append(5) && reads.size() == 6 && reads.front().dynamic, "append after prior reads");
+  for (unsigned i = 0; i < 5; ++i)
+  {
+    const auto& r = reads[i + 1];
+    Check(r.address == expected[i][0] && r.size == expected[i][1] && r.position == 123 &&
+              r.snapshot == 0xffffffffu && r.type == 7 && !r.dynamic,
+          "deferred metadata and component order");
+  }
+  arrays.array_bases[1] |= 0x10000000;
+  Check(append(5) && reads.size() == 11 && reads[8].address == 0x10002002,
+        "indexed reads invalidated even for an interior extended-memory request");
+  Check(!append(2) && reads.size() == 13, "invalidation does not leak to subsequent groups");
+  Check(reads[11].address == reads[6].address && reads[11].size == reads[6].size &&
+            reads[12].address == reads[7].address && reads[12].size == reads[7].size,
+        "identical requests remain in the stream");
 }
 
 int main()

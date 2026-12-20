@@ -32,6 +32,22 @@ inline void VisitRanges(const Components& components, const Arrays& arrays,
   }
 }
 
+// Deferred vertex reads all use one command position and the same frame
+// snapshot. Preserve each request, including duplicates and extended-memory reads.
+// The recorder must invalidate its indexed-read cache for the latter.
+template <typename Components, typename Arrays, typename Queue, typename Type>
+[[nodiscard]] inline bool AppendDeferredRanges(
+    const Components& components, const Arrays& arrays, const Bounds* bounds, unsigned lanes,
+    Queue& queue, std::uint32_t position, std::uint32_t snapshot, Type vertex_type)
+{
+  std::uint32_t addresses = 0;
+  VisitRanges(components, arrays, bounds, lanes, [&](std::uint32_t start, std::uint32_t size) {
+    addresses |= start;
+    queue.emplace_back(start, size, position, snapshot, vertex_type, false);
+  });
+  return (addresses & 0x10000000u) != 0;
+}
+
 template <unsigned Bytes, bool IncludeLast = false, bool Paired = false>
 void Scan(const std::uint8_t* vertices, unsigned stride, unsigned offset, unsigned count,
           unsigned lanes, Bounds* out, __m128i last = {})

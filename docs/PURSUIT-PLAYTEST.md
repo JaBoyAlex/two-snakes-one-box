@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Grouped deferred vertex reads
+
+A hidden Windows pursuit run sampled the immediate recorder in two four-second guest windows. It counted 1,066,906 and 1,225,920 vertex memory calls over 32 and 37 captured handoffs. Samples wholly inside active recording intervals after tick 145 billion averaged 70.0% game speed over 4.82 host seconds, compared with 97.2% over 23.08 seconds between stops and restarts. The game process used 1.26 and 1.34 CPU seconds per host second respectively. The two workers together used 0.59 and 0.06. These are different gameplay intervals. They do not isolate the cost of a particular function.
+
+The private preview uses immediate reads by default. A trial that only requested grouped deferred reads never entered that path. Two subsequent trials explicitly enabled frame-boundary snapshots. [AppendDeferredRanges](../src/vertex_index_bounds.h) uses a single command position for a group of adjacent indices and appends the ordered requests directly. The caller invalidates indexed-read reuse when any address selects extended memory. Sparse, profiled and immediate reads retain their original paths.
+
+The first snapshot run compared at least 9,000,000 queued requests with the component handler, including address, size, position, snapshot offset, type and dynamic flag. No disagreement occurred. This only checks equivalence within the deferred recorder. At least one worker missed recovery before the next stop.
+
+The second run selected either path per eligible group using a deterministic pseudorandom sequence and sampled roughly one group in 32. At 60,000 samples, the existing handler took 17,922,969 timestamp-counter ticks for 163,555 requests (109.6 per request). Direct queuing took 4,684,743 for 162,904 (28.8 per request), including interruptions. The measurement excludes scanning and subsequent snapshot resolution. The mixed run submitted 2,780 originals and 262 extras with ten game-speed stops and insufficient time to verify recovery after the last one. Both snapshot runs had zero ordinary interpreter fallback, one code verification failure and audio timing errors after the last original. No visible sample was captured. Keep this path private pending end-to-end timing and image comparisons.
+
 ## Reducing recording time during severe slowdowns
 
 The previous pursuit run showed a recurring cycle. After capture restarted, gameplay often dropped to about 62% speed in the second 16-field window. The existing game speed guard suspended extra draws. Recording then continued for another 16 fields before stopping.
