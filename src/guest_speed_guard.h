@@ -30,6 +30,20 @@ public:
     return !m_holding && m_slow_windows != 0 && !m_stall_explains_slow_window;
   }
 
+  // Reconsider only the optional earlier pose during catch-up. Leave the
+  // slow-window count intact so a second slowdown still triggers a full hold.
+  constexpr bool ShouldShedEarlierPose() const
+  {
+    if (!IsApproachingHold())
+      return HasSevereFirstWindow();
+    const auto guest_us = (m_last_guest_ticks - m_window_guest_ticks) / 486;
+    const auto wall_us = m_last_source_us - m_window_source_us;
+    if (m_samples < 6 || guest_us < 100'000 || wall_us >= guest_us)
+      return true;
+    const auto recovered = guest_us - wall_us;
+    return recovered * 2 < m_deficit_us || recovered + 16'683 < m_deficit_us;
+  }
+
   // A severe first half-window can shed one optional render before the
   // normal speed decision. Discount the largest delay to tolerate a hitch.
   constexpr bool HasSevereFirstWindow() const

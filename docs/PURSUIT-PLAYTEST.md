@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Pose recovery
+
+After one slow window, the preview may restore the earlier of two supplemental poses after six samples covering at least 100 ms of guest time. The guest must have recovered at least half the delay with at most 16,683 microseconds left. Recheck on every sample. A renewed slowdown can immediately reduce the budget again. The original slot calculation, severe first-window response, full hold, camera cuts and repeated-field exclusions are unchanged.
+
+Replaying publication timestamps, guest ticks, restores and repeated fields through both schedules reproduced all recorded plans for their respective versions across 12 pursuit runs. All 25,437 original slots were identical between versions. Every changed plan went from excluding the earlier pose (66) to allowing both (0). In the revised hidden Windows run, 10 of 11 newly eligible poses reached Present. Gaps immediately before and after these poses were 5.88 to 6.29 ms. Camera cuts still held both workers at originals 1197 through 1199. Shutdown recorded zero ordinary fallback steps and one previously seen failed verification chunk.
+
+The checkpoint restored at original 602 instead of 249. Comparing fixed original indices 838 to 2046 crossed a 3.26-second source gap and measured 134.187 submissions/s. The following comparisons instead select the same guest tick ranges at 165.003 Hz. The two earlier controls used the priority crossover described in [Host load](#host-load). The revised run used normal worker priority.
+
+| Guest ticks in billions | Run | Submissions/s | Guest speed | Present entry P99 |
+| --- | --- | ---: | ---: | ---: |
+| 143.243 to 145.430 | Prior pair | 162.307 / 161.386 | 100.628% / 101.040% | 12.115 / 12.099 ms |
+| 143.243 to 145.430 | Revised | 163.877 | 100.693% | 6.587 ms |
+| 144.100 to 153.700 | Prior pair | 164.751 / 164.093 | 99.999% / 99.999% | 6.427 / 6.387 ms |
+| 144.100 to 153.700 | Revised | 163.788 | 99.936% | 6.560 ms |
+
+The samples overlap. Timing varied between launches. The transition result warrants further testing, while later gameplay showed no consistent gain. The slowest half-second in the revised later sample was 94.798%. Physical scanout, other scenes and long sessions remain unverified.
+
 ## Host load
 
 Run `python scripts/check_preview_pacing.py DIRECTORY 838 2046 --cpu` on a private capture. Nine-column CPU traces include cumulative Windows idle, kernel and user counters after the four process counters. Kernel time includes idle. Subtract idle and all four process totals to estimate other CPU use, including the test harness and system activity. Each unit is one CPU second per host second. The report aligns samples to original publications, ignoring stale polled guest ticks. It omits the comparison for six-column traces, intervals shorter than half a second or sample gaps over 200 ms. Accounting granularity and interpolation limit precision.

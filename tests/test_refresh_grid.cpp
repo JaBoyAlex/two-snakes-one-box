@@ -467,6 +467,34 @@ constexpr bool ReducesTwoPoseIntervalsBeforeAFullHold()
   return true;
 }
 
+constexpr bool RestoresEarlierPoseWithoutMovingOriginals()
+{
+  PoseFrameSchedule guarded({165'003, 40'000, false, true, true});
+  PoseFrameSchedule control({165'003, 40'000, false, true, false});
+  bool reduced = false;
+  bool resumed = false;
+  for (unsigned i = 0; i <= 31; ++i)
+  {
+    // Accumulate 32 ms of debt and then recover 2 ms per field.
+    const auto tick = i * 16'683ull * 486;
+    const auto wall = tick / 486 + (i <= 16 ? i : 32 - i) * 2'000;
+    const auto plan = guarded.Plan(wall, tick, false);
+    const auto normal = control.Plan(wall, tick, false);
+    if (plan.slot != normal.slot || plan.UnderPressure())
+      return false;
+    if (plan.ShedsEarlierPose())
+    {
+      if (i < 16 || i >= 24 || normal.Excludes(1) || !plan.Excludes(1) || plan.Excludes(2))
+        return false;
+      reduced = true;
+    }
+    else if (i >= 24 && !normal.Excludes(1) && !plan.Excludes(1))
+      resumed = true;
+  }
+  return reduced && resumed;
+}
+static_assert(RestoresEarlierPoseWithoutMovingOriginals());
+
 constexpr bool RestoringTheGuestClearsPendingPoseReduction()
 {
   PoseFrameSchedule schedule({165'000, 40'000, false, false, true});

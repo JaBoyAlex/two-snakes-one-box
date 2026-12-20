@@ -347,7 +347,7 @@ public:
     }
 
     // Apply the early reduction after smoothing so it cannot move originals.
-    if (two_poses && (approaching_hold || m_guest_speed.HasSevereFirstWindow()))
+    if (two_poses && m_guest_speed.ShouldShedEarlierPose())
       flags = (1u << 1) | PoseFramePlan::ReducedPoseBudget;
 
     // Keep the known cadence through missed updates until two intervals establish a new one.

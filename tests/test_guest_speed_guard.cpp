@@ -167,6 +167,46 @@ constexpr bool LateIntervalsStillCountTowardSustainedHold(std::uint64_t normal_w
 static_assert(LateIntervalsStillCountTowardSustainedHold(16'667, false));
 static_assert(LateIntervalsStillCountTowardSustainedHold(20'000, true));
 
+constexpr bool CatchUpBudget(std::uint64_t deficit, std::uint64_t recovered, bool shed)
+{
+  GuestSpeedGuard guard;
+  constexpr std::uint64_t field = 16'667;
+  constexpr std::uint64_t ticks = field * 486;
+  for (unsigned i = 0; i <= 16; ++i)
+    guard.Observe(i * field + i * deficit / 16, i * ticks, false);
+  if (!guard.IsApproachingHold() || !guard.ShouldShedEarlierPose())
+    return false;
+
+  // Recovery must last six samples even if the first five repay the delay.
+  for (unsigned i = 1; i <= 6; ++i)
+  {
+    const auto paid = i < 5 ? i * recovered / 5 : recovered;
+    const auto wall = (16 + i) * field + deficit - paid;
+    if (guard.Observe(wall, (16 + i) * ticks, false) ||
+        guard.ShouldShedEarlierPose() != (i < 6 || shed) || !guard.IsApproachingHold())
+      return false;
+  }
+
+  auto restored = guard;
+  if (restored.Observe(500'000, 23 * ticks, true) || restored.ShouldShedEarlierPose())
+    return false;
+  // A renewed slowdown immediately cuts optional work and still reaches the
+  // original full-hold deadline at the second window boundary.
+  for (unsigned i = 1; i <= 10; ++i)
+  {
+    const auto wall = 22 * field + deficit - recovered + i * (field + 5'000);
+    if (guard.Observe(wall, (22 + i) * ticks, false) != (i == 10) ||
+        (i < 10 && !guard.ShouldShedEarlierPose()))
+      return false;
+  }
+  return true;
+}
+
+static_assert(CatchUpBudget(30'000, 14'999, true));
+static_assert(CatchUpBudget(30'000, 15'000, false));
+static_assert(CatchUpBudget(40'000, 23'316, true));
+static_assert(CatchUpBudget(40'000, 23'317, false));
+
 constexpr bool EarlyReductionIgnoresSingleStall()
 {
   GuestSpeedGuard guard;
