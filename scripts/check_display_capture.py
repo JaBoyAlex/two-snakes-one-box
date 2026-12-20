@@ -85,7 +85,7 @@ def verify_capture(stream, submissions, *, marker_covered_at_start=False):
     return captures, frequency
 
 
-def analyze(submissions, captures, frequency, source_ticks, original_range=None):
+def analyze(submissions, captures, frequency, source_ticks, original_range=None, *, source_host_us=None):
     # Resolve timestamp ties before trimming. A later marker outside the
     # requested phase can supersede the last observation inside it.
     samples = independent_samples(captures)
@@ -143,6 +143,16 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None)
             "supplemental_gap_observed_originals": between,
             "supplemental_gap_unobserved_markers": right.marker - left.marker - 1 - between,
         }
+
+    # Keep guest time separate from the producer's elapsed wall time. A long
+    # capture interval may already be present before the compositor gets a frame.
+    if source_host_us is not None:
+        if len(source_host_us) != len(source_ticks) or any(
+                b < a for a, b in zip(source_host_us, source_host_us[1:])):
+            raise ValueError("invalid source host timestamps")
+        start, end = gap_originals
+        gap_metrics["interval_max_source_host_delta_ms"] = (
+            source_host_us[end] - source_host_us[start]) / 1000
 
     # A bounded gap cannot show a worker that never returns. Include the
     # observed edges per lane, without attributing missing markers to a stall.
@@ -287,15 +297,17 @@ def main():
                 elif row[:1] == ["marker_window"] and len(row) == 6:
                     marker_visibility.add(row[4])
         with args.source_csv.open(newline="", encoding="utf-8") as stream:
-            source_ticks = [int(row[0]) for row in csv.reader(stream)
-                            if len(row) == 2 and row[0].isdigit()]
+            source_rows = [row for row in csv.reader(stream) if len(row) == 2 and row[0].isdigit()]
+        source_ticks = [int(row[0]) for row in source_rows]
+        source_host_us = [int(row[1]) for row in source_rows]
         originals = [sub.original for sub in submissions if sub.lane == 0]
         if originals != list(range(len(source_ticks))):
             raise ValueError("original submissions do not match the source frame sequence")
         with args.capture_csv.open(newline="", encoding="utf-8") as stream:
             captures, frequency = verify_capture(stream, submissions,
                                                  marker_covered_at_start=marker_visibility == {"0"})
-        result = analyze(submissions, captures, frequency, source_ticks, args.original_range)
+        result = analyze(submissions, captures, frequency, source_ticks, args.original_range,
+                         source_host_us=source_host_us)
         if args.verify_gpu_crops:
             result["verified_gpu_crops"] = verify_gpu_crops(submissions, captures, crops,
                                                             args.original_range)

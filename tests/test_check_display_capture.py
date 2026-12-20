@@ -213,6 +213,12 @@ class DisplayCaptureTests(unittest.TestCase):
         self.assertEqual(result["interval_max_original_start"], 1)
         self.assertEqual(result["interval_max_original_end"], 2)
         self.assertEqual(result["interval_max_source_delta_ms"], 200)
+        result = analyze(submissions, captures, 1000, source_ticks,
+                         source_host_us=[0, 17_000, 224_500, 241_500])
+        self.assertEqual(result["interval_max_source_host_delta_ms"], 207.5)
+        for invalid in ([0, 17_000], [0, 17_000, 16_000, 241_500]):
+            with self.assertRaisesRegex(ValueError, "source host timestamps"):
+                analyze(submissions, captures, 1000, source_ticks, source_host_us=invalid)
 
 
 if __name__ == "__main__":
