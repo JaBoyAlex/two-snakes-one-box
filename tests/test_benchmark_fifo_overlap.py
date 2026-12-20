@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from benchmark_fifo_overlap import compare, summarize
+from benchmark_fifo_overlap import compare, summarize, worst_window
 
 
 class FifoOverlapTests(unittest.TestCase):
@@ -54,3 +54,20 @@ class FifoOverlapTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 (self.folder / 'source-frames.csv').write_text(text)
                 compare([self.folder], 1, 4)
+
+    def test_worst_window_uses_game_speed_and_includes_last_interval(self):
+        frames = [(0, 0), (972, 2000), (1458, 3000), (1944, 4500)]
+        index, percent = worst_window(frames, 2)
+        self.assertEqual(index, 1)
+        self.assertAlmostEqual(percent, 80)
+        for invalid in (-1, 0, len(frames)):
+            with self.assertRaises(ValueError):
+                worst_window(frames, invalid)
+
+    def test_reporting_a_window_preserves_full_trace_totals(self):
+        full, = compare([self.folder], 1, 4)
+        result, = compare([self.folder], 1, 4, worst_intervals=2)
+        worst = result.pop("worst_window")
+        self.assertEqual(result, full)
+        self.assertEqual(worst["overlap_ns"], full["overlap_ns"])
+        self.assertEqual((worst["first_tick"], worst["last_tick"]), (1, 4))

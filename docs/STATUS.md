@@ -142,6 +142,23 @@ The preview now tests [fade timing](../src/pose_fade.h) on the graphics workers.
 
 After both workers received copy counts, one pressure-limited trial again had no extra images in this interval. The next hidden Windows replay produced opacity 245 and 250 before the original 255. Each supplemental texture differed from full white at all 163,840 picture pixels. The sum of per-pixel maximum RGB values rose at every submission from the first extra at 1,472 through original 1,478, then stayed equal at 1,479. This covered 13 extras and eight originals. Against the unmodified fade replay, all 47 sampled original RGB checksums and all 126 original timestamps from 1,355 to 1,480 matched. Both workers finished with zero pending packets. The repository contains the timing helper and native tests. The first adapter searched command bytes. The following replay replaces that search. No packaged behavior changed.
 
+### Video polling and short game-speed dips
+
+A 55-second pursuit run produced six speed holds. Across 32-frame groups with active supplemental output, 27 near-normal groups averaged 263.5 ms of CPU wait and 262.1 ms of sampled graphics decoding. Eight groups below 93% speed averaged 315.5 ms and 315.5 ms respectively. These intervals overlap. The result identifies a wait on the video thread without establishing which graphics commands caused it.
+
+Four unforced Windows runs compared continuous polling with allowing the video thread to sleep after 125 microseconds idle. The [FIFO benchmark](PERFORMANCE.md#measuring-cpu-waits-alongside-video-decoding) verified the same 1,604 original timestamps from tick 145002109824 through 157999394124. The slowest window uses 32 consecutive intervals in that range. CPU seconds include the game, two rendering workers and compositor per guest second over nearby one-second process samples. Extra submissions and speed holds cover the whole run.
+
+| Order | Matched speed | Slowest window | CPU seconds | Extra submissions | Holds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Poll | 99.71% | 79.69% | 2.085 | 3,519 | 1 |
+| Sleep | 100.00% | 94.43% | 2.000 | 3,767 | 0 |
+| Sleep | 100.00% | 90.89% | 1.958 | 3,673 | 1 |
+| Poll | 100.00% | 95.90% | 2.025 | 3,778 | 0 |
+
+Reduced polling used 4.1% and 3.3% less CPU in the two pairs. The second pair favored polling for short-window speed and supplemental output. Reduced polling remains optional in the private preview. Each hidden run used software Start followed by neutral input, captured about 40 seconds of Cubeb loopback without packet timing errors and reported zero ordinary fallback steps and one code verification failure. This comparison does not establish visible frame pacing.
+
+A separate silent playtest with reduced polling enabled and neutral input played the cutscene through the return at original 1,480. It submitted 2,253 originals and 2,670 extras without a speed hold. Both workers and the compositor exited within 498.4 ms of producer exit.
+
 ### Checking the end of a recovery with Windows audio
 
 The private supervisor now observes at least 60 seconds before looking for two seconds of continuous originals at 97–103% game speed with no gap over 250 ms on either worker. It stops by 75 seconds. The [audio checker](../scripts/check_preview_audio.py) can independently verify the final trace with `--require-settled`. It checks the last hold, original timestamps and both workers through the last original. A full-recording timing error still returns a failing exit code even when the separate gameplay measurement succeeds.

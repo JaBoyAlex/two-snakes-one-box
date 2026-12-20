@@ -2,6 +2,8 @@
 
 ## Measuring CPU waits alongside video decoding
 
+Add `--worst-intervals 32` to report each run's lowest game speed across 32 consecutive original-frame intervals, including its tick boundaries, CPU waits and overlapping video decoding. The tool first verifies matching original ticks across runs. The slowest windows can occur at different points. Use their exact boundaries in a second comparison to inspect the same scene across runs. Overlapping wait and decode times must not be added together.
+
 Use `python scripts/benchmark_fifo_overlap.py 145480487724 146331838224 RUN_A RUN_B` on private Windows preview recordings with thread cycle sampling enabled. Each folder needs three ASCII CSV files from the same run.
 
 - `source-frames.csv` begins with `count,N,capacity,M`. Each following row contains guest ticks and the original source timestamp in microseconds.

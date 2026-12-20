@@ -26,7 +26,7 @@ def window(folder, first, last):
     selected = frames[starts[0]:ends[0] + 1]
     if any(a >= b or x >= y for (a, x), (b, y) in zip(selected, selected[1:])):
         raise ValueError('Source clock did not advance')
-    return [tick for tick, _ in selected], selected[0][1], selected[-1][1]
+    return selected
 
 
 def samples(path, start, end, *, cpu):
@@ -82,17 +82,40 @@ def summarize(cpu, video, start, end):
                 sampled_video_cycles=sum(x for a, b, x, _ in video if start <= a and b <= end))
 
 
-def compare(folders, first, last):
+def worst_window(frames, width):
+    """Find the lowest guest speed over a rolling number of original intervals."""
+    if not 1 <= width < len(frames):
+        raise ValueError('Window width must fit the selected original intervals')
+
+    def speed(i):
+        tick, host = frames[i]
+        end_tick, end_host = frames[i + width]
+        return (end_tick - tick) * 1_000 / (486 * (end_host - host))
+
+    first = min(range(len(frames) - width), key=speed)
+    return first, 100 * speed(first)
+
+
+def compare(folders, first, last, *, worst_intervals=None):
     reference = None
     results = []
     for folder in folders:
-        ticks, start, end = window(folder, first, last)
+        frames = window(folder, first, last)
+        ticks = [tick for tick, _ in frames]
+        start, end = frames[0][1], frames[-1][1]
         if reference is not None and ticks != reference:
             raise ValueError('Original guest timestamps differ between runs')
         reference = ticks
         cpu = samples(folder / 'fifo-phases.csv.cpu', start, end, cpu=True)
         video = samples(folder / 'fifo-phases.csv.cycles', start, end, cpu=False)
-        results.append(summarize(cpu, video, start, end))
+        result = summarize(cpu, video, start, end)
+        if worst_intervals is not None:
+            i, speed = worst_window(frames, worst_intervals)
+            left, right = frames[i], frames[i + worst_intervals]
+            result["worst_window"] = dict(
+                first_tick=left[0], last_tick=right[0], speed_percent=speed,
+                **summarize(cpu, video, left[1], right[1]))
+        results.append(result)
     return results
 
 
@@ -101,8 +124,11 @@ if __name__ == '__main__':
     parser.add_argument('first_tick', type=int)
     parser.add_argument('last_tick', type=int)
     parser.add_argument('folder', type=Path, nargs='+')
+    parser.add_argument('--worst-intervals', type=int,
+                        help='also measure each run at its slowest rolling window of N intervals')
     args = parser.parse_args()
     try:
-        print(json.dumps(compare(args.folder, args.first_tick, args.last_tick), indent=2))
+        print(json.dumps(compare(args.folder, args.first_tick, args.last_tick,
+                                 worst_intervals=args.worst_intervals), indent=2))
     except (OSError, ValueError, csv.Error) as error:
         parser.error(str(error))
