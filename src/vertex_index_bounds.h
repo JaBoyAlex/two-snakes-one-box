@@ -32,6 +32,22 @@ inline void VisitRanges(const Components& components, const Arrays& arrays,
   }
 }
 
+// Immediate vertex reads may bypass the recorder only when its live page
+// tracker proves the entire range still matches the shadow. Check each
+// request in order, since a fallback can update the shadow for later reads.
+template <typename Components, typename Arrays, typename Verified, typename Record>
+inline void VisitImmediateRanges(const Components& components, const Arrays& arrays,
+                                 const Bounds* bounds, unsigned lanes, std::uint32_t ram_mask,
+                                 Verified verified, Record record)
+{
+  VisitRanges(components, arrays, bounds, lanes, [&](std::uint32_t start, std::uint32_t size) {
+    const auto offset = start & ram_mask;
+    if ((start & 0x10000000u) || size < 128 || size - 1 > ram_mask - offset ||
+        !verified(offset, size))
+      record(start, size);
+  });
+}
+
 // Deferred vertex reads all use one command position and the same frame
 // snapshot. Preserve each request, including duplicates and extended-memory reads.
 // The recorder must invalidate its indexed-read cache for the latter.

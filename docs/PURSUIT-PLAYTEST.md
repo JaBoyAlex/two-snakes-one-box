@@ -1,5 +1,25 @@
 # Pursuit playtest
 
+## Immediate vertex reads under load
+
+The private harness printed that vertex page reuse was off, but the inherited page-generation setting enabled it. An initial attempt to bypass the tracker left that setting active and is excluded below. The direct comparison run explicitly removed it and logged zero protected vertex reuses. The small reuse count in the locked tracker does not include hits served by the per-page generation cache.
+
+The following hidden Windows trials targeted 165.003 Hz with Vulkan originals and two Direct3D 11 workers. All reproduced the 1,604 guest timestamps from 145002109824 through 157999394124. Speed, the slowest 32-interval window, extra compositor submissions and pressure stops use that section. Other CPU use is an estimate in logical CPUs from Windows system time minus the game, workers and compositor. Background loads varied. These runs do not establish a winner between deferred and immediate recording.
+
+| Recorder | Game speed | Slowest window | Extras | Stops | Other CPU use |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Grouped deferred, no audit | 93.48% | 59.34% | 132 | 7 | 7.05 |
+| Immediate, page reuse | 91.94% | 58.54% | 152 | 6 | 7.61 |
+| Immediate, direct comparison | 91.37% | 62.18% | 158 | 6 | 7.83 |
+| Grouped immediate, byte audit | 92.85% | 61.09% | 142 | 6 | 7.62 |
+| Immediate, mixed timing trial | 92.16% | 61.30% | 184 | 8 | 7.48 |
+
+[VisitImmediateRanges](../src/vertex_index_bounds.h) checks each grouped request against the existing live page tracker before entering the full component handler. Unverified, short, extended-memory and wrapping ranges still reach the recorder in order. The private audit compared at least 2,575,174 positive results with live bytes among 3,000,003 eligible requests without a mismatch. This checks the bytes skipped by the optimization, not the final rendered images.
+
+The mixed trial selected either handler per eligible group using a deterministic pseudorandom sequence and sampled roughly one in 32 groups. At 50,000 samples, the existing handler took 40,492,799 timestamp-counter ticks for 137,657 requests (294.2 each) and the grouped handler took 38,841,586 for 136,550 (284.4 each). The 3.3% difference includes interruptions and timing overhead. Just 13 grouped samples above 100,000 ticks accounted for 7,349,332 ticks. This single run cannot establish a repeatable speedup.
+
+All five runs submitted all originals in order and exited with zero ordinary interpreter fallback and one code verification failure. The mixed run had 12 stops over the full session. At least one worker missed recovery before the next stop and loopback showed a 3.986 ms timing error 309 ms after the final original. Keep the grouped route experimental. The next useful comparison is a matched run without supplemental recording under similar CPU contention to quantify how much speed the recorder can recover.
+
 ## Grouped deferred vertex reads
 
 A hidden Windows pursuit run sampled the immediate recorder in two four-second guest windows. It counted 1,066,906 and 1,225,920 vertex memory calls over 32 and 37 captured handoffs. Samples wholly inside active recording intervals after tick 145 billion averaged 70.0% game speed over 4.82 host seconds, compared with 97.2% over 23.08 seconds between stops and restarts. The game process used 1.26 and 1.34 CPU seconds per host second respectively. The two workers together used 0.59 and 0.06. These are different gameplay intervals. They do not isolate the cost of a particular function.

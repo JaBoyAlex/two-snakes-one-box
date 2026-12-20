@@ -144,11 +144,11 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Vertex queue](PURSUIT-PLAYTEST.md#grouped-deferred-vertex-reads) matched nine million requests in a private audit. Repeated slowdowns persist.
+[Immediate reads](PURSUIT-PLAYTEST.md#immediate-vertex-reads-under-load) passed 2,575,174 byte comparisons. [Deferred reads](PURSUIT-PLAYTEST.md#grouped-deferred-vertex-reads) matched nine million requests. Neither sustained game speed under load.
 
-[Recording pressure](PURSUIT-PLAYTEST.md#reducing-recording-time-during-severe-slowdowns) recovered both workers after 11 stops but averaged 92.923% game speed. [Smoothing](PURSUIT-PLAYTEST.md#avoiding-longer-gaps-during-smoothing) reduced four-refresh gaps from 2,125 to 2,022 in replay only.
+[Recording pressure](PURSUIT-PLAYTEST.md#reducing-recording-time-during-severe-slowdowns) recovered both workers after 11 stops at 92.923% speed. [Smoothing](PURSUIT-PLAYTEST.md#avoiding-longer-gaps-during-smoothing) reduced four-refresh gaps by 4.8% in replay.
 
-[Repeated recovery](PURSUIT-PLAYTEST.md#recovering-after-repeated-gameplay-pressure) saved 96 intervals. An [audio run](PURSUIT-PLAYTEST.md#recovery-with-windows-audio) averaged 99.218% speed. Visible pacing remains unverified.
+[Recovery](PURSUIT-PLAYTEST.md#recovering-after-repeated-gameplay-pressure) saved 96 intervals. Visible pacing remains unverified.
 
 [Presenter selection](PURSUIT-PLAYTEST.md#restoring-selected-copy-delivery-in-the-manual-preview) matched 34 worker transfers across 19 originals with no duplicates. [Empty packet checks](PURSUIT-PLAYTEST.md#distinguishing-empty-packets-from-failed-framebuffer-capture) identified 88 packets with no requested image. [Sampled diagnostics](PURSUIT-PLAYTEST.md#sampling-routine-diagnostics-during-manual-play) reduced manual preview logs by 91.8% while retaining warnings.
 

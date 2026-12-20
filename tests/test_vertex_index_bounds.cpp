@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <random>
+#include <utility>
 #include <vector>
 #include <windows.h>
 
@@ -102,9 +103,41 @@ void CheckRanges()
         "identical requests remain in the stream");
 }
 
+void CheckImmediateRanges()
+{
+  struct Arrays
+  {
+    std::uint32_t array_bases[4];
+    std::uint8_t array_strides[4];
+  } arrays{{0x80001000, 0x10002000, 0x3fc0, 0x3000}, {4, 4, 4, 4}};
+  struct Component
+  {
+    unsigned array, array_offset, size;
+  };
+  const Component components[] = {{0, 0, 4}, {0, 0, 4}, {1, 0, 4}, {2, 0, 4},
+                                  {3, 0, 4}, {3, 0, 4}, {0, 4, 4}};
+  const Bounds bounds[] = {{0, 31}, {0, 31}, {0, 31}, {0, 31}, {0, 30}, {65535, 0}, {0, 31}};
+  unsigned probes = 0;
+  std::vector<std::pair<unsigned, unsigned>> requests;
+  CapturedVertexIndices::VisitImmediateRanges(
+      components, arrays, bounds, 7, 0x3fff,
+      [&](unsigned offset, unsigned size) {
+        ++probes;
+        Check(size == 128 && offset == (probes == 3 ? 0x1004 : 0x1000), "masked RAM probe");
+        return requests.size() == 1;
+      },
+      [&](unsigned address, unsigned size) { requests.emplace_back(address, size); });
+  Check(probes == 3, "do not probe extended memory, wrapped ranges or small requests");
+  const std::vector<std::pair<unsigned, unsigned>> expected = {
+      {0x80001000, 128}, {0x10002000, 128}, {0x3fc0, 128}, {0x3000, 124}, {0x3000, 4},
+      {0x80001004, 128}};
+  Check(requests == expected, "only skip live matches and retain fallback order and addresses");
+}
+
 int main()
 {
   CheckRanges();
+  CheckImmediateRanges();
   SYSTEM_INFO info{};
   GetSystemInfo(&info);
   const auto page_size = info.dwPageSize;
