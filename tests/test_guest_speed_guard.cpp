@@ -366,6 +366,42 @@ constexpr bool SevereRecordingPressure(std::uint64_t field_us, unsigned interval
 static_assert(SevereRecordingPressure(16'683, 8));
 static_assert(SevereRecordingPressure(33'367, 4));
 
+constexpr ProbeDecision SustainedDrop(std::uint64_t extra_us)
+{
+  RecordingPressureProbe probe;
+  probe.Observe(true, 0, 0);
+  // Six 17 ms fields. Discount the first field's 20 ms delay, leaving
+  // exactly 102 ms of game time over 170 ms of host time at the boundary.
+  for (unsigned i = 1; i < 6; ++i)
+  {
+    if (probe.Observe(true, 37'000 + (i - 1) * 30'600, i * 17'000 * 486ull) !=
+        ProbeDecision::Measuring)
+      return ProbeDecision::Inactive;
+  }
+  return probe.Observe(true, 190'000 + extra_us, 102'000 * 486ull);
+}
+
+static_assert(SustainedDrop(0) == ProbeDecision::Measuring);
+static_assert(SustainedDrop(1) == ProbeDecision::Retire);
+
+constexpr bool DropRequiresEnoughHistory()
+{
+  RecordingPressureProbe short_span, few_samples, hitch;
+  for (unsigned i = 0; i <= 6; ++i)
+  {
+    if (short_span.Observe(true, i * 40'000, i * 16'666 * 486ull) != ProbeDecision::Measuring ||
+        hitch.Observe(true, i * 17'000 + (i ? 200'000 : 0), i * 17'000 * 486ull) !=
+            ProbeDecision::Measuring)
+      return false;
+    if (i < 6 && few_samples.Observe(true, i * 50'000, i * 21'000 * 486ull) !=
+                     ProbeDecision::Measuring)
+      return false;
+  }
+  return short_span.Observe(false, 241'000, 100'000 * 486ull) == ProbeDecision::Inactive &&
+         short_span.Observe(true, 242'000, 101'000 * 486ull) == ProbeDecision::Measuring;
+}
+static_assert(DropRequiresEnoughHistory());
+
 constexpr ProbeDecision EarlyPressureBoundary(std::uint64_t extra_us)
 {
   RecordingPressureProbe probe;

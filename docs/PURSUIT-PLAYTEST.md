@@ -1,5 +1,19 @@
 # Pursuit playtest
 
+## Severe recording pressure
+
+While the guest speed guard already holds supplemental output, retire optional capture if six or more intervals cover at least 100 ms of guest time and speed is still below 60% after discounting the largest single excess delay. The existing 80% half-window test, full decision window and recovery rules remain. This affects the private preview with the recording pressure probe enabled.
+
+The earlier and revised C++ probes replayed 377 complete decision windows from private Windows traces using original publication times and guest ticks. Both retained all 56 keep decisions. Of 321 retirement cases, 313 stopped at the same point. Eight moved from eight fields to six, 37.25 to 117.06 ms earlier on the recorded clocks. These are decision times. Replaying a trace cannot measure how the game would have run after an earlier stop.
+
+A hidden 165.003 Hz Direct3D 11 stress run delayed recording on originals 1000 through 1059. The speed guard held output at 1021. The probe retired recording at 1027 after 221.023 ms. The guard released at 1117 and capture restarted at 1124. Both workers submitted again by 1127, 209.187 ms after release. The compositor drained 2,092 originals and 1,986 extras. Native shutdown reported zero ordinary fallback steps and one previously observed failed verification chunk.
+
+The full loopback check failed with a 9.922 ms timing error 215.950 ms after the last original. Through that original all 3,399 packets had continuous timestamps. Game speed averaged 96.852% under injected stress and 102.043% in the settled tail. No claim of audio content equality or stable high refresh follows from this stress test.
+
+### Diagnostic overhead
+
+In five prior runs, median time from original publication to supplemental publication was 10.10 to 10.65 ms on every 83rd original selected for pixel checks versus 8.23 to 8.47 ms otherwise. A separate run disabled worker pixel checks and the continuous per-frame trace option in the game and workers. Palette and display-bus logs remained active. Over guest ticks 144.1 to 173.7 billion it reached 151.027 submissions/s and 98.046% speed with three capture retirements and a 36.091% worst half-second. All 6,211 sampled loopback packets had continuous timestamps. A 392.180 ms CPU sampling gap prevented reliable load attribution. The run does not isolate the cost of diagnostic settings. Keep pixel checks for validation.
+
 ## Present waits
 
 Use `python scripts/check_preview_pacing.py DIRECTORY 144100000000 173700000000 --guest-ticks --cpu` for the sustained sample. The checker uses complete original intervals inside the requested 486 MHz tick range. Both bounds must be covered by exactly one continuous clock segment. This prevents a late restore or an incomplete run from silently changing the selected scene.

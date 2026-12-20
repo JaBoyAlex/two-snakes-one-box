@@ -218,11 +218,16 @@ public:
     const auto guest_us = (guest_ticks - m_start_guest_ticks) / ticks_per_us;
     if (guest_us < guest_window_us && wall_us < wall_window_us)
     {
+      // During a severe sustained drop, stop recording two fields sooner
+      // at NTSC cadence. A single long host stall cannot trigger this path.
+      const auto adjusted_us = wall_us - m_worst_excess_us;
+      if (m_samples >= 6 && guest_us >= 100'000 && guest_us * 100 < adjusted_us * 60)
+        return Decision::Retire;
       // Draws are already held. If the game is still running
       // below 80% after half a window, stop early. Discount the largest
       // isolated delay and require four intervals even at lower cadences.
       if (m_samples >= 4 && guest_us >= guest_window_us / 2 &&
-          guest_us * 100 < (wall_us - m_worst_excess_us) * 80)
+          guest_us * 100 < adjusted_us * 80)
         return Decision::Retire;
       return Decision::Measuring;
     }
