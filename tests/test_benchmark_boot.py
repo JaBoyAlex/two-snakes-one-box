@@ -318,7 +318,7 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 self.assertIs(summary[report_field], enabled)
 
     def test_jit_profiles_check_disc_bytes_and_reject_rel(self):
-        for key in ('jit_cache_loop_ranges', 'jit_25c04_ranges'):
+        for key in ('jit_cache_loop_ranges', 'jit_25c04_ranges', 'jit_vector_math_ranges'):
             with self.subTest(key=key):
                 self.check_jit_profile(key)
 
@@ -341,7 +341,8 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 self.assertIsNone(benchmark_boot.verified_jit_ranges(data, {}, disc, key))
 
     def test_jit_comparisons_isolate_overrides_and_check_counters(self):
-        for option, label in (('--compare-cache-loops', 'cache'), ('--compare-jit-25c04', '25c04')):
+        for option, label in (('--compare-cache-loops', 'cache'), ('--compare-jit-25c04', '25c04'),
+                              ('--compare-jit-vector', 'vector')):
             with self.subTest(option=option):
                 self.check_jit_comparison(option, label)
 
@@ -356,7 +357,7 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
             key = 'STATICRECOMP_PROFILE_FALLBACK_RANGES'
             override = 'STATICRECOMP_FALLBACK_RANGES'
             with (patch.object(sys, 'argv', argv), patch.dict(os.environ, {key: 'bad', override: 'bad'}),
-                  patch.object(benchmark_boot, 'verified_jit_ranges', return_value='100-200'),
+                  patch.object(benchmark_boot, 'verified_jit_ranges', return_value='100-200') as verified,
                   patch.object(benchmark_boot.subprocess, 'Popen') as launch, patch('builtins.print')):
                 process = launch.return_value
                 process.poll.return_value = process.returncode = 0
@@ -371,6 +372,8 @@ print(kernel.GetActiveProcessorGroupCount(), mask.value)
                 launch.side_effect = run
                 self.assertEqual(benchmark_boot.main(), 1)
             self.assertEqual(launch.call_count, 4)
+            if label == 'vector':
+                self.assertEqual(verified.call_args.args[-1], 'jit_vector_math_ranges')
             for call, expected, valid in zip(launch.call_args_list, (None, '100-200', '100-200', None),
                                              (False, False, True, False)):
                 command = call.args[0]

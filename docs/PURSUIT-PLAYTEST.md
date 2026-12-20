@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Vector routing through a transition
+
+Four hidden Windows preview runs used the same instrumented producer, two pose workers, a 165 Hz target and the same checkpoint. Both configurations kept the cache loop and 0x80025C04 routes. The candidate added only the two verified vector math ranges. Start was pressed near tick 141 billion. All runs rearmed the graphics worker, exited cleanly and recorded native dispatch with zero interpreter fallback steps.
+
+CPU milliseconds per guest second use process times interpolated at the host timestamps of the same two original frames, ticks 139366980324 and 144199407924 (9.943 guest seconds). Combined CPU includes the producer, two workers and compositor. JIT entries cover the entire second execution period, whose end varied slightly.
+
+| Run in order | Producer CPU | Combined CPU | Host busy | Game speed | JIT entries |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 918.73 | 1380.35 | 32.1% | 100.178% | 9,455,061 |
+| Vector | 802.71 | 1319.70 | 24.0% | 100.071% | 7,131,825 |
+| Vector | 893.14 | 1391.22 | 32.2% | 100.177% | 7,093,638 |
+| Baseline | 927.44 | 1360.02 | 27.3% | 100.133% | 9,289,597 |
+
+Producer cost fell 12.6% and 3.7%. Combined cost fell 4.4% then rose 2.3%. Host load varied and the diagnostic runner counts JIT calls, so lower call volume may also reduce instrumentation overhead. Windows loopback showed zero discontinuity flags and no packet gaps over 2 ms beyond expected spacing in the aligned interval. Audio content and image equivalence remain unverified. The worker trace used placeholder checksums. Keep vector routing opt-in pending longer uninstrumented gameplay and visual checks.
+
+Use the boot benchmark option `--compare-jit-vector` to isolate the vector ranges against standard routing in both orders with a verified boot executable. This separate test uses the normal boot path without the preview's extra baseline routes or checkpoint. It requires a runner reporting JIT entries.
+
 ## Startup code verification
 
 Windows build 2bb7cb7 separates JIT entries, interpreter steps and chunk verification state. An earlier high-refresh replay recorded 17 JIT entries into the failed block in the first execution period and zero in the second. All 62,119,668 second-period JIT entries were for unmapped code. A later replay recorded 36,476,215 with the same distribution.

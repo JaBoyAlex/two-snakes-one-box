@@ -717,6 +717,9 @@ def main():
                             help='Compare standard and reduced video polling with separate threads in both run orders')
     comparison.add_argument('--compare-fifo-writes', action='store_true',
                             help='Compare standard and reduced FIFO writes with separate threads in both run orders')
+    comparison.add_argument('--compare-jit-vector', dest='jit_profile', action='store_const',
+                            const=('vector', 'jit_vector_math_ranges'),
+                            help='Compare standard and verified vector math JIT routing in both orders')
     comparison.add_argument('--compare-jit-25c04', dest='jit_profile', action='store_const',
                             const=('25c04', 'jit_25c04_ranges'),
                             help='Compare standard and JIT execution at 0x80025C04 in both orders')
