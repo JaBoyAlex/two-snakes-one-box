@@ -1,3 +1,4 @@
+#include "../src/preview_trace.h"
 #include "../src/pose_frame_schedule.h"
 #include "../src/preview_frame_rate.h"
 #include "../src/pose_copy_boundary.h"
@@ -818,6 +819,19 @@ constexpr bool ConsecutiveDelaysKeepOriginalSlots()
 }
 
 static_assert(ConsecutiveDelaysKeepOriginalSlots());
+
+constexpr bool SamplePreviewTrace()
+{
+  twin_snakes::PreviewTraceSampler quiet(true), audit(false);
+  for (unsigned i = 0; i < 514; ++i)
+  {
+    if (!audit.ShouldTrace() || quiet.ShouldTrace() != (i == 0 || i == 256 || i == 512))
+      return false;
+  }
+  return true;
+}
+
+static_assert(SamplePreviewTrace());
 
 int main()
 {

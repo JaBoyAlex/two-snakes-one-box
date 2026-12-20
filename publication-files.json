@@ -34,6 +34,7 @@
   "src/preview_frame_rate.h",
   "src/preview_pose_plan_ready.h",
   "src/preview_producer_exit.h",
+  "src/preview_trace.h",
   "src/refresh_grid.h",
   "src/room_transition.h",
   "src/dlss_probe_api.h",

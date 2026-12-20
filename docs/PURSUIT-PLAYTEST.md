@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Sampling routine diagnostics during manual play
+
+The private manual preview sets the quiet option after filtering profiling flags from the game environment. It suppresses the original checksum after frame publication. Each supplemental worker commits its frame before the [trace sampler](../src/preview_trace.h) decides whether to calculate the diagnostic checksum and write a success line. Each worker samples the first success and every 256th success thereafter, independently of frame numbers. Sampling by original frame number could miss a worker indefinitely when only alternating frames are eligible.
+
+The game samples palette updates at the same interval. An explicit request to trace all palette copies overrides sampling. Warnings, worker restarts, game-speed holds, input handoff and shutdown messages bypass the sampler. Keep full successful-frame traces enabled for audio recovery checks that correlate worker timestamps with originals.
+
+Two 34-second hidden manual runs used the same binaries, neutral input, reduced polling, Vulkan originals and two Direct3D 11 workers at a 165.003 Hz target. File sizes include startup and shutdown for the native session and both worker logs.
+
+| Mode | Total bytes | Palette lines | Original checksum lines | Worker checksum lines | Originals submitted | Extras submitted | Speed holds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quiet | 65,269 | 9 | 0 | 11 | 2,250 | 2,514 | 1 |
+| Full | 798,533 | 2,445 | 2,248 | 2,269 | 2,231 | 2,192 | 2 |
+
+Quiet mode reduced these logs by 91.8%. It retained 52 missing or invalid framebuffer warnings, the pressure retirement at original 1,191, capture restart at 1,230 and speed hold from 1,560 to 1,608. Both runs reported gameplay input ready at tick 136464280524, manual window closure, zero ordinary interpreter fallback and one code verification failure. The runs experienced different slowdowns. The counts establish a logging reduction only. The initial integration sampled worker output but lost the game flag during environment filtering. Its 2,455 palette lines are excluded from the comparison.
+
 ## Smoothing isolated four-refresh intervals
 
 At 165.003 Hz a normal NTSC field spans about 2.75 refreshes. Two supplemental workers can cover the time between originals spaced three refreshes apart. A four-refresh interval leaves at least one refresh without a new image. The opt-in [scheduler](../src/pose_frame_schedule.h) can move that original one refresh earlier when at least 30 ms of the 40 ms reserve remains. It leaves the continuous guest-time projection unchanged. A single worker, multi-field intervals, clock resets, repeated frames and active pressure flags retain their existing schedule.

@@ -144,6 +144,8 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
+[Sampling manual preview diagnostics](PURSUIT-PLAYTEST.md#sampling-routine-diagnostics-during-manual-play) reduced game and worker logs from 798,533 to 65,269 bytes across two hidden Windows runs. The quiet run retained warnings, a speed hold and its recovery. Full tracing remains available for frame audits. The impact on visible pacing is unknown.
+
 [Isolated gap smoothing](PURSUIT-PLAYTEST.md#smoothing-isolated-four-refresh-intervals) reduced four-refresh gaps from 84 to 77 across eight timing replays at 165.003 Hz. A separate live run retained all 14 such gaps when compared with the baseline on its own timestamps. The option stays off by default. Visible pacing improvement remains unverified.
 
 [Direct vertex range reads](PURSUIT-PLAYTEST.md#direct-reads-from-grouped-vertex-bounds) matched 57,890,672 scalar ranges. In one Windows pursuit pair, sampled graphics-thread cycles fell 1.43% while the slowest window fell from 97.07% to 95.60% game speed. This remains a private trial.
