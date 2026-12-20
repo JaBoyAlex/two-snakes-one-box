@@ -537,6 +537,7 @@ bool TestRepeatedRecovery()
   short_run.GameplayCaptureStarted(1001 * ms);
   capture.HoldGameplayAfterPressure(2000 * ms, 2'000'000);
   short_run.HoldGameplayAfterPressure(2000 * ms, 2'000'000);
+  auto repeated_slow = short_run;
   auto interrupted = capture;
   auto slow = capture;
   auto stale = capture;
@@ -551,6 +552,7 @@ bool TestRepeatedRecovery()
     const auto tick = (2000 + i * 20) * ms;
     const auto host = 2'000'000 + i * 20'000;
     if (capture.ObserveGameplayRecovery(tick, host) != (i >= 80) ||
+        repeated_slow.ObserveGameplayRecovery(tick, 2'000'000 + i * 21'000) ||
         short_run.ObserveGameplayRecovery(tick, host) ||
         interrupted.ObserveGameplayRecovery(tick, host) ||
         slow.ObserveGameplayRecovery(tick, 2'000'000 + i * 21'000) ||
@@ -558,7 +560,22 @@ bool TestRepeatedRecovery()
         catch_up.ObserveGameplayRecovery(tick + 40 * ms, host + 20'000) != (i >= 80))
       return false;
   }
-  return short_run.CanResumeGameplayAt(5200 * ms) && interrupted.CanResumeGameplayAt(5200 * ms);
+  // The same deadline opens for both runs, but the slower one still
+  // cannot afford a new snapshot. A gap must restart its measurement.
+  if (!short_run.ObserveGameplayRecovery(5200 * ms, 5'200'000) ||
+      !interrupted.CanResumeGameplayAt(5200 * ms) ||
+      !repeated_slow.CanResumeGameplayAt(5200 * ms) ||
+      repeated_slow.ObserveGameplayRecovery(5200 * ms, 5'360'000) ||
+      repeated_slow.ObserveGameplayRecovery(5220 * ms, 0) ||
+      repeated_slow.ObserveGameplayRecovery(5300 * ms, 5'460'000))
+    return false;
+  for (unsigned i = 1; i <= 40; ++i)
+  {
+    if (repeated_slow.ObserveGameplayRecovery((5300 + i * 20) * ms, 5'460'000 + i * 20'000) !=
+        (i == 40))
+      return false;
+  }
+  return true;
 }
 
 bool TestRestartTimingAfterWait()

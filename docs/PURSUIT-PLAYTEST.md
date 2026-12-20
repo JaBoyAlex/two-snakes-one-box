@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Disc 1 retry timing
+
+Two hidden Windows DX11 runs restored Heliport at 1x, moved with live stick input and targeted 165.003 Hz. Over originals 500 to 930 the normal-priority workers delivered 164.994 submissions/s at 100.000% game speed after one early retirement. Both consumed all 656 packets of the restarted stream. Keeping both workers below normal priority avoided that retirement in one run, with 164.723 submissions/s at 99.992% speed and 759 packets consumed each. The maximum submission gap rose from 6.596 to 13.156 ms. Each selected interval had 723 continuous audio packets, with timing errors later in both recordings. These are compositor submissions. Physical display pacing remains unmeasured. Worker priority defaults are unchanged.
+
+Mantis still ran slowly with either priority. After two short capture attempts the 3.2 s timer could allow another expensive snapshot while the game was behind. For measured repeat failures within one second, the [transition guard](../src/pose_capture_transition.h) now requires the full delay and at least 800 ms of steady game and host time. Clock gaps restart measurement. Room changes and restores clear the requirement.
+
+Replaying the recorded host and guest clocks through both C++ versions showed the old timing check allowed the actual restarts at originals 896 and 984. The revised check withheld both. In the second trace it allowed an earlier poll at 944, then withdrew eligibility as timing worsened. Other readiness checks still apply. The separate live guard run retired once at 335 and never exercised a second failure. No combat performance gain is established. Next isolate the cost of original frames during the fight with capture disabled.
+
 ## Final packet handoff
 
 The private dual-threaded preview normally hands off a frame on the graphics command following a presentation event. If the video interface presents a new original and decoding stops before that command arrives, the recorder can have a complete packet waiting. A video-thread exit callback now checks the latest presentation before graphics teardown. It consumes the pending callback once and uses the existing handoff without appending any command bytes. [The guard](../src/pose_copy_boundary.h) excludes unfinished frames, stale presentations, empty buffers and retiring streams. Immediate swaps stay on their existing path because their copy command may still be in progress.

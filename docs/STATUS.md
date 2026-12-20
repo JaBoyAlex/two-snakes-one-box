@@ -42,7 +42,7 @@ The installer component tests used isolated directories on the same Windows acco
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-[Worker copies](PURSUIT-PLAYTEST.md#worker-display-copies) saved 10.5% CPU in one pair. [Exit](PURSUIT-PLAYTEST.md#final-packet-handoff) matched five runs. Only the probe flushed a pending frame.
+[Disc 1](PURSUIT-PLAYTEST.md#disc-1-retry-timing) Heliport reached 164.99 submissions/s in a steady interval. The new guard held two Mantis restart points in replay. Combat still slows down.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

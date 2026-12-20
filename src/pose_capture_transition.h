@@ -111,6 +111,7 @@ public:
 
     m_entry_original = original;
     m_pressure_hold = 0;
+    m_require_recovery = false;
     m_hold_start_us = m_stable_start_us = 0;
     m_stable_fields = 0;
     m_gameplay_restart.reset();
@@ -133,6 +134,7 @@ public:
     m_phase = Phase::Waiting;
     m_restoring = true;
     m_pressure_hold = 0;
+    m_require_recovery = false;
     m_hold_start_us = m_stable_start_us = 0;
     m_stable_fields = 0;
     m_gameplay_restart.reset();
@@ -156,6 +158,7 @@ public:
     if (m_phase == Phase::GameplayAfterTransition)
     {
       m_gameplay_restart = guest_tick;
+      m_require_recovery = false;
       m_stable_start_us = 0;
       m_stable_fields = 0;
     }
@@ -215,9 +218,13 @@ public:
       const bool long_run = sustained && guest_tick - *m_gameplay_restart > 2 * ticks_per_second;
       m_stable_start_us = long_run && m_pressure_hold == 2 * cutscene_hold ? source_us : 0;
       m_stable_fields = 0;
+      // A second snapshot that fails within a second is costly. Wait out
+      // the full delay and require current evidence of normal game speed.
+      m_require_recovery = source_us && m_gameplay_restart && guest_tick >= *m_gameplay_restart &&
+                           !sustained && m_pressure_hold == 4 * cutscene_hold;
       m_gameplay_restart.reset();
       m_hold_start_us = m_last_sample_us =
-          m_pressure_hold == 2 * cutscene_hold || sustained ? source_us : 0;
+          m_pressure_hold == 2 * cutscene_hold || sustained || m_require_recovery ? source_us : 0;
       m_measurement_tick = m_last_sample_tick = guest_tick;
     }
   }
@@ -244,9 +251,10 @@ public:
   // The output speed guard and stream readiness checks still apply independently.
   bool ObserveGameplayRecovery(std::uint64_t guest_tick, std::uint64_t source_us)
   {
-    if (CanResumeGameplayAt(guest_tick))
+    const bool elapsed_delay = CanResumeGameplayAt(guest_tick);
+    if (elapsed_delay && !m_require_recovery)
       return true;
-    if (m_phase != Phase::GameplayAfterTransition || !m_hold_start_us)
+    if (m_phase != Phase::GameplayAfterTransition || (!m_hold_start_us && !m_require_recovery))
       return false;
 
     // The recorder evaluates restart eligibility on the retirement frame too.
@@ -254,11 +262,13 @@ public:
         m_last_sample_us == m_hold_start_us)
       return false;
     constexpr auto max_gap = PoseGapLimitTicks(true, true, false);
-    if (source_us <= m_last_sample_us || source_us - m_last_sample_us > max_gap / 486 ||
+    if (!m_hold_start_us || source_us <= m_last_sample_us ||
+        source_us - m_last_sample_us > max_gap / 486 ||
         guest_tick <= m_last_sample_tick || guest_tick - m_last_sample_tick > max_gap)
     {
       // A loading gap, stale sample or clock jump cannot prove recovery.
-      m_hold_start_us = 0;
+      m_hold_start_us = m_last_sample_us = m_require_recovery ? source_us : 0;
+      m_measurement_tick = m_last_sample_tick = guest_tick;
       return false;
     }
     constexpr auto field = max_gap / 3;
@@ -294,7 +304,9 @@ public:
     }
     // Two steady 16-field speed windows can qualify a long-running stream.
     // Retain the wider clock comparison even when the recent fields agree.
-    const auto steady_ticks = m_pressure_hold / 2;
+    if (m_require_recovery && !elapsed_delay)
+      return false;
+    const auto steady_ticks = m_require_recovery ? cutscene_hold : m_pressure_hold / 2;
     if (m_stable_fields < 32 && (ticks < steady_ticks || elapsed < steady_ticks / 486))
       return false;
     return guest_us * 100 >= elapsed * GuestSpeedGuard::recovery_percent &&
@@ -384,6 +396,7 @@ private:
   std::uint64_t m_actor_tick = 0;
   std::uint64_t m_inactive_since = 0;
   std::optional<std::uint64_t> m_gameplay_restart;
+  bool m_require_recovery = false;
   std::uint64_t m_stable_start_us = 0;
   unsigned m_stable_fields = 0;
   std::uint64_t m_measurement_tick = 0;
