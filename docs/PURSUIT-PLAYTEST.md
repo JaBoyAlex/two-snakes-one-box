@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Post-transition pacing
+
+Six hidden Windows runs at 165.003 Hz compared original sequences 838 through 2046, guest ticks 144004813524 through 153799398324 (20.15 seconds). Start used the guest clock. The room change at original 725 is outside this gameplay interval. The game supplied no new original for 3.253 guest seconds there. The first baseline measured 3.285 host seconds between source frames. The compositor kept every original in order.
+
+The first pair retained per-entry JIT diagnostics. The earlier and specialized six-index scans respectively yielded 163.216 and 161.935 submissions/s, 100.000% and 99.715% speed and 2114.46 and 2076.51 combined CPU ms per guest second. This pair cannot establish a whole-game gain from the scan optimization.
+
+The following runs kept the specialized scanner and removed per-entry JIT tracing and additional startup byte comparisons from the private runner. They preserved normal code verification. Both configurations retained the preview cache and 0x80025C04 routes. Only the vector cases added the two vector math ranges. CPU counters were interpolated at publication times and include both workers and the compositor in the combined column.
+
+| Order | Submissions/s | Game speed | Lowest half-second speed | 99th percentile gap (ms) | Producer CPU ms/guest s | Combined CPU ms/guest s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 154.361 | 99.639% | 79.243% | 18.194 | 1247.92 | 2035.36 |
+| Vector | 163.714 | 100.000% | 92.267% | 6.652 | 1216.53 | 2055.93 |
+| Vector | 164.159 | 99.999% | 96.527% | 6.494 | 1177.65 | 2017.63 |
+| Baseline | 163.464 | 100.017% | 96.672% | 8.184 | 1188.16 | 2010.53 |
+
+The first baseline held optional rendering at original 1045, released the speed guard at 1093 and restarted capture at 1133. The other three runs avoided that hold. The reverse pair narrowed the submission difference to 0.695/s. Both vector runs used slightly more combined CPU per guest second than their paired baseline. Keep vector routing optional. A mean near 100% can include a slowdown followed by catch-up. The lowest speed uses the shortest trailing whole-frame window covering at least 500 ms at each original.
+
+All six runs shut down normally with native dispatch, zero ordinary interpreter steps and one failed verification chunk. Aligned Windows loopback packets had no reported discontinuities or timestamp gaps in the measured interval. These are submission rates from private builds with the known CRT link warning. They do not establish visible delivery, audio content equality or stability in other scenes.
+
 ## Vector routing through a transition
 
 Four hidden Windows preview runs used the same instrumented producer, two pose workers, a 165 Hz target and the same checkpoint. Both configurations kept the cache loop and 0x80025C04 routes. The candidate added only the two verified vector math ranges. Start was pressed near tick 141 billion. All runs rearmed the graphics worker, exited cleanly and recorded native dispatch with zero interpreter fallback steps.
