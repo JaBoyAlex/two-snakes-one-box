@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Texture comparison
+
+The private Windows preview linked one static CRT texture object with 103 inputs requesting the DLL CRT. Building the AVX2 unit with /MD removed LNK4098 without suppressing linker diagnostics. Only that translation unit uses /arch:AVX2. Keep the Windows processor check in the baseline caller and retain SSE2 as the preview default. The separate packaged launcher keeps its own runtime settings.
+
+The Windows native test reserves inaccessible pages immediately after both buffers. It checks equal data and a one-byte difference at every position for lengths from zero through 4,096, then repeats with the second buffer seven bytes earlier through 4,089. Hosts without AVX2 skip this test.
+
+Advancing by 32 bytes after the prefix check cost 1.593 vs 1.405 ms for a mixed 256-byte batch. Reusing the prefix inside the first 128-byte block instead measured 0.725 vs 0.786 ms on a fresh comparison with the original. Equal 4 KiB batches took 6.361 vs 6.080 ms. These are seven-round medians within each run. The mixed results do not support a general speedup claim.
+
+The native dispatch harness matched all 49,155 comparisons across standard, forced SSE2 and automatic AVX2. A hidden Windows run of the revised build at 165.003 Hz covered source sequences 838 through 2,046 at 99.999% average guest speed and 162.919 submissions/s including 2,076 supplemental submissions. P99 was 10.025 ms and the slowest half-second reached 94.14%. Shutdown reported fallback=0 and the previously observed smc_failed=1. No kernel selection message appeared, so the gameplay sample verifies integration only. Visible delivery and variable refresh were outside this test.
+
 ## Steady gameplay retry
 
 The preview may restart optional recording earlier after more than two guest seconds of measured gameplay capture. It requires 32 consecutive single NTSC fields with at most 1 ms of cumulative timing error against a fixed anchor. A cadence change or drift restarts the count. The wider clock comparison must still pass in both directions at 98%. A stale or discontinuous sample disables early recovery for that hold. The speed guard, room, actor, geometry and stream checks still apply. Cutscenes, missing restart timestamps and rapid repeat failures retain their existing delays.
