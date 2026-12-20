@@ -800,25 +800,47 @@ constexpr auto JitteredField(bool enabled, bool single, std::uint64_t host,
 }
 
 static_assert(JitteredField(false, false, 64'044).slot == 10);
-static_assert(JitteredField(true, false, 64'044).slot == 9);
+// A 30.677 ms host interval exceeds the one-refresh jitter budget.
+static_assert(JitteredField(true, false, 64'044).slot == 10);
 static_assert(JitteredField(true, false, 64'044).flags == 0);
 static_assert(JitteredField(true, true, 64'044).slot == 10);
 static_assert(JitteredField(true, false, 64'545).slot == 10);
 static_assert(JitteredField(true, false, 64'044, 2).slot == 11);
 static_assert(JitteredField(true, false, 64'044, 1, true).slot == 11);
 
-constexpr bool ConsecutiveDelaysKeepOriginalSlots()
+constexpr auto SmallPublicationDelay(bool enabled, std::uint64_t host)
+{
+  PoseFrameSchedule schedule({165'003, 40'000, false, false, true, enabled});
+  for (std::uint64_t field = 0; field < 12; ++field)
+  {
+    const auto tick = field * 8'108'100;
+    const auto offset = field < 2 ? field * 3'000 : 6'000;
+    schedule.Plan((tick + 243) / 486 + offset, tick, false);
+  }
+  return schedule.Plan(host, 12 * 8'108'100, false);
+}
+
+static_assert(SmallPublicationDelay(false, 209'117).slot == 34);
+static_assert(SmallPublicationDelay(true, 209'117).slot == 33);
+static_assert(SmallPublicationDelay(true, 209'117).flags == 0);
+// Advancing here would leave less than 30 ms for the workers.
+static_assert(SmallPublicationDelay(true, 210'100).slot == 34);
+
+constexpr bool ConsecutiveDelaysKeepOriginalSlots(std::uint64_t previous_us)
 {
   PoseFrameSchedule schedule({165'003, 40'000, false, false, true, true});
   schedule.Plan(0, 0, false);
   schedule.Plan(16'683, 8'108'100, false);
-  const auto previous = schedule.Plan(36'390, 16'216'200, false);
+  const auto previous = schedule.Plan(previous_us, 16'216'200, false);
   const auto first = schedule.Plan(64'044, 24'324'300, false);
   const auto second = schedule.Plan(88'841, 32'432'400, false);
   return previous.slot == 6 && first.slot == 10 && second.slot == 14;
 }
 
-static_assert(ConsecutiveDelaysKeepOriginalSlots());
+static_assert(ConsecutiveDelaysKeepOriginalSlots(36'390));
+// A 17.76 ms field still passes the speed guard. Borrowing after it
+// turned the next two four-slot intervals into three and five.
+static_assert(ConsecutiveDelaysKeepOriginalSlots(34'443));
 
 constexpr bool SamplePreviewTrace()
 {

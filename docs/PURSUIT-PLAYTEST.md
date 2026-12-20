@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Avoiding longer gaps during smoothing
+
+The 18.161 ms gap at original 2,819 in the extended audio run covered a repeated video field. The scheduler deliberately withheld both extra poses. Moving that original earlier affected only one interval in the replay set, so the repeat policy stays unchanged.
+
+A broader replay found a different problem. When consecutive delays occurred, advancing the first image could turn four refreshes then four into three then five. Across 36 Windows recordings at 165.003 Hz, the native scheduler reproduced 109,394 original intervals with smoothing off. There were 2,125 four-refresh gaps. The previous smoothing policy yielded 2,012 but introduced two five-refresh intervals.
+
+An intermediate revision required a more punctual preceding field. It removed both new five-refresh gaps but still extended a six-refresh gap to seven in one recording and again in a new Windows run. That live run had no forced interruptions. It delivered 2,839 originals and 316 extras with 11 pressure stops. At least one worker failed to resume before the next stop. The audio check also flagged a 13.021 ms timing error 403 ms after the last original. Shutdown reported zero ordinary interpreter fallback and one code verification failure. No visible sample was captured. The workload differed from earlier runs and does not establish the cause of the pressure.
+
+The final rule limits smoothing to host delays within the advance allowance (one refresh at this target), keeping the previous speed check and 30 ms reserve floor. Native replay yielded 2,022 four-refresh intervals across the initial 36 recordings and 324 instead of 325 in the new recording. No interval lengthened to five or more refreshes or shrank to a single refresh in these comparisons. This measures scheduling on fixed input only. Keep smoothing disabled by default pending live validation and investigate repeated pressure.
+
 ## Recovery with Windows audio
 
 Two private Windows pursuit runs skipped the checkpoint cutscene and then used neutral input. Vulkan supplied originals and two Direct3D 11 workers supplied additional images at a 165.003 Hz target. Both preserved every original in sequence. The desktop was in use, so neither test captured visible frames. Submission rates measure compositor input only.

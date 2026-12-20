@@ -328,7 +328,10 @@ public:
     constexpr std::uint64_t min_reserve_us = 30'000;
     // Do not start borrowing on consecutive late frames. A second delay
     // could otherwise turn two four-slot intervals into three then five.
-    const bool can_smooth = m_smoothed || m_previous_on_time;
+    // Borrow at most one refresh and only for jitter that it can
+    // absorb. Larger stalls may be the start of a sustained slowdown.
+    const bool can_smooth = (m_smoothed || m_previous_on_time) &&
+                            wall_gap_us <= guest_gap_us + advance_us;
     m_previous_on_time = !discontinuity && elapsed_ticks == field_ticks &&
                          guest_gap_us * 100 >= wall_gap_us * GuestSpeedGuard::slow_percent;
     m_smoothed = false;

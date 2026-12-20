@@ -144,7 +144,9 @@ After both workers received copy counts, one pressure-limited trial again had no
 
 ### Video polling and short game-speed dips
 
-[Repeated gameplay recovery](PURSUIT-PLAYTEST.md#recovering-after-repeated-gameplay-pressure) restarted capture at original 1,908 instead of 2,004 after a forced retirement at 1,810. Both workers delivered new images. This saved 96 original intervals in one Windows comparison. [Windows audio run](PURSUIT-PLAYTEST.md#recovery-with-windows-audio) measured 99.218% speed and 325 submissions in the last two seconds. Audio timing failed only after the last original. Sustained visible pacing remains unverified.
+[Smoothing replay](PURSUIT-PLAYTEST.md#avoiding-longer-gaps-during-smoothing) cut four-refresh gaps from 2,125 to 2,022 across 109,394 intervals. The intermediate live build failed worker recovery. Smoothing remains off by default.
+
+[Repeated gameplay recovery](PURSUIT-PLAYTEST.md#recovering-after-repeated-gameplay-pressure) resumed 96 originals earlier (1,908 vs 2,004) after a forced stop at 1,810. Both workers recovered. [Windows audio run](PURSUIT-PLAYTEST.md#recovery-with-windows-audio) averaged 99.218% speed with 325 submissions in the final two seconds. The audio gap followed the last original. Visible pacing remains unverified.
 
 [Presenter selection](PURSUIT-PLAYTEST.md#restoring-selected-copy-delivery-in-the-manual-preview) matched 34 worker transfers across 19 originals with no duplicates. [Empty packet checks](PURSUIT-PLAYTEST.md#distinguishing-empty-packets-from-failed-framebuffer-capture) identified 88 packets with no requested image. [Sampled diagnostics](PURSUIT-PLAYTEST.md#sampling-routine-diagnostics-during-manual-play) reduced manual preview logs by 91.8% while retaining warnings.
 
