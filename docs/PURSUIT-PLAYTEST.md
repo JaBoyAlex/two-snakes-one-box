@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Dynamic framebuffer updates
+
+The Windows Vulkan Mantis preview tested the sparse snapshot worker again. Over 184 uninterrupted intervals, deferring vertex and transform reads measured 79.917% speed. Grouped vertex requests reached 82.952% against 82.707% for immediate recording. A probe checked up to the first 64 bytes of 699,628 sampled vertex requests against the later snapshots without differences. This does not prove whole-frame equivalence. Immediate data still occupied 5 to 8 MB per frame. Allowing dynamic updates to share matching earlier payloads saved 370,073,600 bytes in 4,096 requests, but the audited run reached only 80.207%. Keep reads at their original command positions.
+
+In the immediate recorder all 4,096 sampled dynamic updates of at least 16 KiB matched the shadow. Comparing before every copy with one cached range cost more than copying in the alternating trial. Large updates alternated between two buffers with 448 or 896 KiB spans. [TextureShadow](../src/texture_snapshot_avx2.h) now retains two verified zero ranges and recognizes fully contained reads. A dynamic update can skip writing only if the whole shadow span and all current source bytes are zero. Overlapping writes invalidate both entries as needed. The recorder clears this state on reset. Unsupported CPUs still copy, and explicit snapshots and extended memory stay on the original path.
+
+One run verified 1,280 skipped updates totaling 695,009,280 bytes and 22,528 large texture comparisons against full byte comparisons with no disagreements at those checkpoints.
+
+Across ticks 47,007,613,224 to 48,499,503,624 with recording forced on, speed moved from 82.707% to 87.427% and from 77.109% to 82.137% on repeat. Outside CPU load also fell from 1.370 to 0.534 and from 3.140 to 1.605 CPU seconds per second. At closer outside loads the first control and second trial measured 82.707% and 82.137%. The write reduction is verified, but a gameplay speedup is not established. Both workers consumed all 386 and 358 packets in the revised runs. The speed guard withheld supplemental frames throughout both measured intervals.
+
+Heliport originals 500 through 930 measured 99.999% game speed, 164.660 compositor submissions/s, 752 supplemental submissions, zero holds and a 6.441 ms p99 interval. Both workers consumed 761 packets. Windows loopback remained continuous through the last signal but the full recording failed with an 8.648 ms timing error in the quiet tail. The hidden run does not establish scanout.
+
 ## Alternating cleared textures
 
 In 262,144 Mantis texture range checks, writable pages covered 1,118,363,712 of 8,060,284,288 bytes. A separate probe found two 16 KiB ranges whose private shadow stayed zero on all 37,877 reads. The preview's [two-entry check](../src/texture_snapshot_avx2.h) handles fully writable 16 KiB textures on AVX2 systems. It verifies zeroes in the shadow, invalidates overlapping entries before writes, clears both on reset and checks live memory on every call. Mixed pages, other sizes and unsupported processors keep the ordinary comparison.

@@ -94,10 +94,43 @@ bool CheckShadow(bool avx2)
   return !equal();
 }
 
+bool CheckDynamicUpdates(bool avx2)
+{
+  constexpr std::size_t half = 448 * 1024, size = 2 * half, offset = 17;
+  std::vector<std::uint8_t> ram(offset + 2 * size + 1), live(size);
+  TextureShadow shadow;
+  const auto cleared = [&](std::size_t base) {
+    return shadow.ClearedUpdate(ram.data(), base, live.data(), size, avx2);
+  };
+  for (const auto base : {offset, offset + size, offset, offset + size})
+  {
+    if (cleared(base) != avx2 ||
+        !shadow.Equal(ram.data(), base + half, live.data(), half, avx2))
+      return false;
+    live.back() = 1;
+    if (cleared(base) || shadow.Equal(ram.data(), base + half, live.data() + half, half, avx2))
+      return false;
+    live.back() = 0;
+  }
+  // A one-byte overhang must be read even when the rest is cached.
+  ram.back() = 1;
+  if (shadow.Equal(ram.data(), offset + size + half + 1, live.data(), half, avx2))
+    return false;
+  shadow.Invalidate(offset + size - 1, 2);
+  ram[offset + size - 1] = ram[offset + size] = 1;
+  if (cleared(offset) || cleared(offset + size))
+    return false;
+  live[0] = 1;
+  return !cleared(offset + size) &&
+         shadow.Equal(ram.data(), offset + size, live.data(), size, avx2);
+}
+
 int main()
 {
   const bool avx2 = IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE) != FALSE;
 
+  if (!CheckDynamicUpdates(false) || (avx2 && !CheckDynamicUpdates(true)))
+    return 1;
   if (!CheckClearedPair(false) || (avx2 && !CheckClearedPair(true)))
     return 1;
   if (!CheckShadow(false) || (avx2 && !CheckShadow(true)))
