@@ -32,6 +32,20 @@ public:
     return true;
   }
 
+  // For a fresh buffer after handoff, reserve a small amount beyond the
+  // previous frame even when it ended exactly on an allocation boundary.
+  // Small streams use proportional headroom and large ones stay capped.
+  static constexpr std::size_t NextFrameSize(std::size_t previous)
+  {
+    constexpr std::size_t headroom = 32 * 1024;
+    constexpr std::size_t page = 4096;
+    if (!previous || previous >= limit)
+      return previous;
+    const auto extra = previous / 16 < headroom ? previous / 16 : headroom;
+    const auto rounded = (previous + extra + page - 1) / page * page;
+    return rounded < limit ? rounded : limit;
+  }
+
   // Leave room for small command count changes without rounding huge
   // allocations or overflowing at the maximum representable size.
   static constexpr std::size_t ReserveSize(std::size_t requested)

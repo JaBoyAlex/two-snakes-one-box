@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Mixed vertex pages](PURSUIT-PLAYTEST.md#mixed-vertex-pages) matched 458,752 checks. Mantis remained below 85% in sustained capture. [Worker controls](PURSUIT-PLAYTEST.md#mantis-worker-controls) and [audio checks](PURSUIT-PLAYTEST.md#loopback-at-stream-closure) narrow the remaining work.
+[Command reservation](PURSUIT-PLAYTEST.md#reserving-the-next-command-buffer) reduced growth from 28 to 3 events over 320 frames. Sustained Mantis capture remains below 85% speed. [Worker controls](PURSUIT-PLAYTEST.md#mantis-worker-controls) and [mixed page tests](PURSUIT-PLAYTEST.md#mixed-vertex-pages) are documented.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 

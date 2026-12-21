@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Reserving the next command buffer
+
+A hidden Windows Vulkan Mantis sample found 1,150,696 adjacent source spans in 1,572,864 command flushes. However, the 51,702 spans at least 1 KiB long accounted for 395,827,392 bytes and none started where the previous span ended. A private trial retained commands across gathers and flushed before buffer compaction, queued video events and drain exit. It measured 83.850% speed versus 84.327% for ordinary flushing. Keep ordinary flushing.
+
+The recorder hands off its vector to a separate publisher. Reserving only the previous command count can force another allocation just before the end of the next frame. The [fresh-buffer trial](../src/pose_copy_boundary.h) adds one sixteenth of the previous size up to 32 KiB, rounds up to a 4 KiB boundary and caps the prediction at 4 MiB. Larger requests remain exact. It does not retain a spare buffer.
+
+Over 320 frames the previous-size threshold would have been exceeded 28 times with 40,991,449 bytes already appended. The trial grew three times with 4,421,616 bytes appended. All six sampled packet audits passed and both workers consumed all 347 packets. Without audit counters, ticks 47,502,207,324 through 48,499,503,624 measured 83.835% speed and 1,099 ms waiting for graphics versus 84.327% and 1,101 ms. Both lanes were held across all 123 intervals. The change reduces allocation churn without an established gameplay speedup. Keep it confined to the preview.
+
+Heliport originals 500 through 930 measured 100% speed, 164.862 submissions/s, 753 supplemental submissions, zero speed holds and a 6.460 ms p99 interval. Both workers consumed 761 packets. Loopback remained continuous through the last signal, followed by a 4.694 ms timing error during silence. Hidden submissions do not establish physical scanout.
+
 ## Mixed vertex pages
 
 A Windows Mantis profile sampled roughly one in 32 calls over 288 recorded frames. Estimated timestamp-counter ticks per frame were 4.54 million in vertex capture, 1.57 million flushing command spans, 1.41 million reading textures of at least 256 KiB, 1.10 million reading smaller textures and 1.00 million in indexed transforms. Timers add overhead and nested categories can overlap. Of 1,023,885 vertex requests from 8 KiB to below 32 KiB in a separate run, the existing tracker already verified 1,016,960. In contrast, 491,698 of 1,599,467 requests from 2 KiB to below 8 KiB needed a comparison.

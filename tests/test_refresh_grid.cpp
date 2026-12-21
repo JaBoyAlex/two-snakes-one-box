@@ -1078,6 +1078,16 @@ static_assert(PublishedCommands::ReserveSize(1'505'464) == 23 * 65536);
 static_assert(PublishedCommands::ReserveSize(PublishedCommands::limit) == PublishedCommands::limit);
 static_assert(PublishedCommands::ReserveSize(SIZE_MAX) == SIZE_MAX);
 
+static_assert(PublishedCommands::NextFrameSize(0) == 0);
+static_assert(PublishedCommands::NextFrameSize(1) == 4096);
+static_assert(PublishedCommands::NextFrameSize(65536) == 65536 + 4096);
+static_assert(PublishedCommands::NextFrameSize(1'441'792) == 1'441'792 + 32768);
+static_assert(PublishedCommands::NextFrameSize(PublishedCommands::limit - 1) ==
+              PublishedCommands::limit);
+static_assert(PublishedCommands::NextFrameSize(PublishedCommands::limit + 1) ==
+              PublishedCommands::limit + 1);
+static_assert(PublishedCommands::NextFrameSize(SIZE_MAX) == SIZE_MAX);
+
 bool CheckPublishedCommands()
 {
   PublishedCommands pool;
