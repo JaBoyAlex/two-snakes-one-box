@@ -231,6 +231,15 @@ constexpr bool CanRetryThreeFieldPose(std::uint64_t gap_ticks, const PoseFramePl
          plan.slot - pose_slot >= 3;
 }
 
+// Limit the first 16 originals of a replacement stream. Taper the final
+// allowance so a stall at the boundary cannot leave two slots to repay.
+constexpr unsigned RestartAdvanceSlots(unsigned segment, unsigned packet, bool continuous_camera)
+{
+  if (segment <= 1 || packet >= 16 || !continuous_camera)
+    return 0;
+  return packet == 15 ? 1 : 2;
+}
+
 // One producer plans successive original frames. Workers and the presenter can use the same plan.
 class PoseFrameSchedule
 {
@@ -249,7 +258,8 @@ public:
 
   constexpr PoseFramePlan Plan(std::uint64_t source_us, std::uint64_t tick, bool restored_clock,
                                std::optional<std::uint64_t> repeated_field = std::nullopt,
-                               bool smooth_repeated_cut = false)
+                               bool smooth_repeated_cut = false,
+                               unsigned restart_slots = 0)
   {
     if (!m_config.refresh_millihertz)
       return {0, PoseFramePlan::ExtraLanes};
@@ -367,6 +377,23 @@ public:
       {
         --slot;
         m_smoothed = true;
+      }
+    }
+
+    // During a replacement burst a single delayed field can consume
+    // several display slots. Keep the continuous deadline unchanged and
+    // retain enough lead for the original, even when both poses are late.
+    if (restart_slots && two_poses && !approaching_hold && !repeated_field &&
+        !smooth_repeated_cut && elapsed_ticks == field_ticks && m_expected_gap == field_ticks &&
+        rate >= 120'000 && rate <= 180'000 && m_config.reserve_us >= 40'000 &&
+        wall_gap_us <= guest_gap_us + m_config.reserve_us)
+    {
+      for (unsigned i = 0; i < std::min(2u, restart_slots) && slot - m_previous_slot > 4; ++i)
+      {
+        const auto earlier = RefreshSlotDeadline(m_origin_us, rate, slot - 1);
+        if (earlier < source_us || earlier - source_us < 20'000)
+          break;
+        --slot;
       }
     }
 

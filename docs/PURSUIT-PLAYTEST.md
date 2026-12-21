@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Presentation after replay restarts
+
+On return from the Disc 2 escape cutscene a 46.203 ms original publication gap included a 39.406 ms video-thread sample with only 0.72 million thread cycles. The corresponding compositor Present took 51 microseconds. The cause of this specific wait is unresolved.
+
+The private two-worker preview can use up to two refresh slots of the existing 40 ms presentation reserve on delayed single-field originals. It retains at least 20 ms between source publication and the planned original deadline, leaves the continuous clock projection unchanged and preserves every original. The option is limited to the first 16 frames of a replacement recording, with one slot available on the last frame. The worker start must have continuous camera history. Clock resets, repeats, pressure holds, larger guest steps and rates outside 120 to 180 Hz keep their existing scheduling. No change to the stable renderer.
+
+The native test exercises 14 stall positions at six simulated refresh rates. It checks ordering, remaining reserve and return to the control schedule, including the first frame after the restart window. Windows measurements below used the same checkpoint at 165.003 Hz. For the slot comparison, the captured original host and guest timestamps were replayed through both scheduling paths. Slots are planned refresh intervals, not physical display measurements.
+
+| Live run | Largest source gap (ms) | Planned slots at that gap, control to trial | Largest submission gap (ms) | Submissions/s |
+| --- | ---: | ---: | ---: | ---: |
+| Previous scheduling | 46.203 | 7 to 5 | 42.142 | 159.903 |
+| Trial | 42.993 | 7 to 5 | 30.350 | 160.803 |
+| Repeat | 54.231 | 9 to 7 | 27.762 | 160.057 |
+| Final frame allowance reduced | 40.672 | 6 to 4 | 26.183 | 161.671 |
+
+Rows cover the 400 intervals after gameplay returned. The first two trials used the full allowance throughout the restart. In the last trial the following original moved from three to four slots relative to its predecessor. Across the entire route each trial matched 1,579 original intervals, 324 pre-cut and 800 post-cut polls. Both replay workers drained. Loopback passed through the last signal but the full recording failed in the quiet tail. Scheduling can shorten a presentation gap while the source wait persists. The visible result still needs verification.
+
 ## First launch CPU contention
 
 On the Windows i5-11400 and RTX 3060 Ti test PC, two already used D3D11 worker builds gave similar results before the Disc 2 escape cut. A byte-identical copy of the newer worker under a fresh executable name reproduced the slowdown. The two workers consumed almost eight logical processors together during the initial burst. This isolates a first-launch cost but does not identify the driver or compiler responsible.

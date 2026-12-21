@@ -939,6 +939,73 @@ static_assert(JitteredField(true, false, 64'545).slot == 10);
 static_assert(JitteredField(true, false, 64'044, 2).slot == 11);
 static_assert(JitteredField(true, false, 64'044, 1, true).slot == 11);
 
+using twin_snakes::RestartAdvanceSlots;
+static_assert(RestartAdvanceSlots(0, 0, true) == 0);
+static_assert(RestartAdvanceSlots(1, 0, true) == 0);
+static_assert(RestartAdvanceSlots(2, 0, false) == 0);
+static_assert(RestartAdvanceSlots(2, 14, true) == 2);
+static_assert(RestartAdvanceSlots(3, 15, true) == 1);
+static_assert(RestartAdvanceSlots(3, 16, true) == 0);
+
+constexpr auto RestartField(bool restart, std::uint64_t rate = 165'003,
+                            std::uint64_t reserve = 40'000, bool single = false,
+                            unsigned fields = 1, bool restore = false, bool cut = false,
+                            bool repeated = false, std::uint64_t source = 84'000)
+{
+  constexpr std::uint64_t field = 8'108'100;
+  PoseFrameSchedule schedule({rate, reserve, single, false, true});
+  schedule.Plan(0, 0, false);
+  schedule.Plan(16'683, field, false);
+  schedule.Plan(33'367, field * 2, false);
+  return schedule.Plan(source, (2 + fields) * field, restore,
+                       repeated ? std::optional{field * 2 + 1} : std::nullopt, cut, restart ? 2u : 0u);
+}
+
+static_assert(RestartField(false).slot == 13);
+static_assert(RestartField(true).slot == 11);
+static_assert(RestartField(true, 165'003, 39'999).slot == 13);
+static_assert(RestartField(true, 165'003, 40'000, true).slot == 13);
+static_assert(RestartField(true, 165'003, 40'000, false, 2).slot == 13);
+static_assert(RestartField(true, 165'003, 40'000, false, 0).slot == 13);
+static_assert(RestartField(true, 165'003, 40'000, false, 1, true).slot == 14);
+static_assert(RestartField(true, 165'003, 40'000, false, 1, false, true).slot == 13);
+static_assert(RestartField(true, 165'003, 40'000, false, 1, false, false, true).slot == 13);
+static_assert(RestartField(true, 165'003, 40'000, false, 1, false, false, false, 95'000)
+                  .HoldsLateInterval());
+
+bool CheckRestartReserve()
+{
+  constexpr std::uint64_t field = 8'108'100;
+  for (const auto rate : {119'880u, 120'000u, 144'000u, 165'003u, 180'000u, 240'000u})
+  {
+    for (unsigned delayed = 3; delayed <= 16; ++delayed)
+    {
+      PoseFrameSchedule baseline({rate, 40'000, false, false, true});
+      auto trial = baseline;
+      std::uint64_t previous = 0, previous_baseline = 0;
+      for (unsigned i = 0; i < 48; ++i)
+      {
+        const auto tick = i * field;
+        const auto source = tick / 486 + (i >= delayed ? 30'000 : 0) + (i > delayed ? 13'000 : 0);
+        const auto original = baseline.Plan(source, tick, false);
+        const auto budget = RestartAdvanceSlots(2, i, true);
+        const auto adjusted = trial.Plan(source, tick, false, {}, false, budget);
+        if ((i && adjusted.slot <= previous) || adjusted.slot > original.slot ||
+            original.slot - adjusted.slot > budget ||
+            RefreshSlotDeadline(40'000, rate, adjusted.slot) < source + 20'000)
+          return false;
+        if ((rate < 120'000 || rate > 180'000 || i >= 16) && adjusted.slot != original.slot)
+          return false;
+        if (i == 16 && adjusted.slot - previous > original.slot - previous_baseline + 1)
+          return false;
+        previous_baseline = original.slot;
+        previous = adjusted.slot;
+      }
+    }
+  }
+  return true;
+}
+
 constexpr auto SmallPublicationDelay(bool enabled, std::uint64_t host)
 {
   PoseFrameSchedule schedule({165'003, 40'000, false, false, true, enabled});
@@ -1204,5 +1271,7 @@ bool CheckReplayPolling()
 
 int main()
 {
+  if (!CheckRestartReserve())
+    return 1;
   return CheckReplayPolling() && CheckPublishedCommands() && CheckCaptureShadow() ? 0 : 1;
 }
