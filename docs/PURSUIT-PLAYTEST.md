@@ -1,5 +1,19 @@
 # Pursuit playtest
 
+## Disc 2 escape transition timing
+
+Windows private 165 Hz tests started after the second gate. Each pair used the same checkpoint and inputs. The reference kept the older CPU routing and disabled supplemental rendering and recording. The candidate also routed two small guest code ranges through the JIT as in the [Mantis tests](#short-vertex-comparisons). Both workers drained the replacement stream on each active run.
+
+| Route | Original intervals matched | Gameplay polls before / after | Game speed over route | Submissions/s after return | P99 gap after return |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Start during cut, older routing | 848 | 324 / 856 | 100.004% | 162.482 | 11.951 ms |
+| Start during cut, candidate | 848 | 324 / 856 | 100.010% | 162.482 | 11.942 ms |
+| No skip, candidate | 1,579 | 324 / 800 | 100.001% | 161.850 | 12.128 ms |
+
+With Start, producer CPU milliseconds per guest second fell from 832 to 742 before the cut and 934 to 873 after it. These are single runs. Without Start the candidate submitted 269 extra poses before the cut, zero during it and 680 afterward. Original timing changed within the cut, including three-field steps. The longest submission gap across loading was 3.570 seconds. This route still needs cutscene rendering and visible pacing checks. Loopback was continuous through the last signal but failed the full recording check in the quiet tail.
+
+Use check_preview_pacing.py with --guest-ticks --streams --cadence-control CONTROL over the complete route. It compares each ordered original timestamp, including the exact endpoints, even where field spacing changes. Use --original-step 8108100 --poll-control CONTROL separately on the two gameplay spans. All sampled gameplay state and timestamps matched. Inside the cut the sampled state and input matched, but two of 570 poll times differed with Start (up to 41 ticks), and 16 of 2,306 without Start (up to 152 ticks at 486 MHz). The cadence comparison alone cannot establish identical input timing or physical display refresh.
+
 ## Short vertex comparisons
 
 The held-stick Mantis preview sampled eight million immediate vertex comparisons. Of these, 1,366,927 requested three bytes, 2,051,933 requested 16 to 31 bytes and 1,392,233 requested 32 to 63 bytes. The [short-range helper](../src/vertex_index_bounds.h) compares three bytes directly and uses SSE2 for 16 to 128 bytes. Loads at the ends can overlap but stay inside the request. Larger AVX2 comparisons and page checks are unchanged. Every request reads current bytes. There is no address-only reuse.

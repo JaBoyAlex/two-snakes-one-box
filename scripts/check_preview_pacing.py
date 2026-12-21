@@ -217,7 +217,7 @@ def present_decode_overlap(path, entries, returns, begin, finish):
 
 
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
-            original_step=None, workers=None, decode_path=None):
+            original_step=None, workers=None, decode_path=None, cadence=None):
     if workers is not None and capture is None:
         raise ValueError("stream check needs capture logs")
     restarts, poses = [], []
@@ -309,7 +309,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     if guest_ticks:
         requested = first, last
         first, last = guest_interval(ticks, resets, first, last)
-        if original_step is not None and (ticks[first], ticks[last]) != requested:
+        if (original_step is not None or cadence is not None) and (ticks[first], ticks[last]) != requested:
             raise ValueError("expected exact original tick boundaries for cadence check")
     elif any(first < i <= last for i in resets):
         raise ValueError("selected interval crosses a restored clock")
@@ -368,6 +368,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   largest_guest_deficit=worst_span,
                   largest_source_gap=largest, slowest_half_second=slowest,
                   supplemental=len(gaps) - (last - first))
+    if cadence is not None:
+        cadence.extend(ticks[i] for i in range(first, last + 1))
     # Supplemental lanes for sequence N fall between originals N-1 and N.
     # A sustained recorder can still have every extra submission withheld.
     held = [i for i, _ in speed_holds if first < i <= last]
@@ -564,24 +566,42 @@ def compare_gameplay_polls(candidate, control, first, last, step):
                 off_center=sum(p[6:] != ("128", "128") for p in active))
 
 
+def read_control(control, result, step=None, cadence=None):
+    first, last = result["first_tick"], result["last_tick"]
+    with (control / "display.log").open(encoding="utf-8", newline="") as display:
+        baseline = measure(csv.reader(display), first, last, guest_ticks=True,
+                           original_step=step, cadence=cadence)
+    if baseline["supplemental"]:
+        raise ValueError("supplemental submissions in gameplay control")
+    path, = (control / "fresh-profile/logs").glob("session-*.log")
+    with path.open(encoding="utf-8", errors="replace") as reference:
+        if any("[gx capture start]" in line for line in reference):
+            raise ValueError("recording enabled in gameplay control")
+    return path
+
+
+def check_cadence_control(control, result, cadence):
+    """Compare every original across loading gaps and deliberate rate changes."""
+    if not result["supplemental"]:
+        raise ValueError("cadence comparison needs supplemental submissions")
+    expected = []
+    read_control(control, result, cadence=expected)
+    if len(cadence) != len(expected):
+        raise ValueError("original count differs from control")
+    for offset, (actual, target) in enumerate(zip(cadence, expected)):
+        if actual != target:
+            raise ValueError(f"original offset {offset} differs by {actual - target} ticks")
+    return len(expected) - 1
+
+
 def check_poll_control(directory, control, result, step):
     if not step or not result["supplemental"]:
         raise ValueError("poll comparison needs --original-step and supplemental submissions")
-    first, last = result["first_tick"], result["last_tick"]
-    with (control / "display.log").open(encoding="utf-8", newline="") as display:
-        baseline = measure(csv.reader(display), first, last, guest_ticks=True, original_step=step)
-    if baseline["supplemental"]:
-        raise ValueError("supplemental submissions in gameplay control")
-    with ExitStack() as stack:
-        def session(root):
-            path, = (root / "fresh-profile/logs").glob("session-*.log")
-            return stack.enter_context(path.open(encoding="utf-8", errors="replace"))
-
-        reference = session(control)
-        if any("[gx capture start]" in line for line in reference):
-            raise ValueError("recording enabled in gameplay control")
-        reference.seek(0)
-        return compare_gameplay_polls(session(directory), reference, first, last, step)
+    reference = read_control(control, result, step)
+    session, = (directory / "fresh-profile/logs").glob("session-*.log")
+    with session.open(encoding="utf-8", errors="replace") as game, \
+            reference.open(encoding="utf-8", errors="replace") as baseline:
+        return compare_gameplay_polls(game, baseline, result["first_tick"], result["last_tick"], step)
 
 
 def main():
@@ -594,6 +614,8 @@ def main():
                         help="Select by 486 MHz guest ticks instead of original sequence numbers")
     parser.add_argument("--original-step", type=int,
                         help="Require a fixed tick step and exact boundaries on a known constant-cadence route")
+    parser.add_argument("--cadence-control", type=Path,
+                        help="Match ordered original ticks across mixed rates to an originals-only run")
     parser.add_argument("--poll-control", type=Path,
                         help="Compare game-thread state to an originals-only gameplay trace with two polls per field")
     parser.add_argument("--audio", action="store_true",
@@ -620,11 +642,14 @@ def main():
                 capture = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
             workers = [open_trace(f"worker-{lane}.log") for lane in (1, 2)] if args.streams else None
             decode_path = args.directory / "fifo-phases.csv.cycles" if args.decode_overlap else None
+            cadence = [] if args.cadence_control else None
             result = measure(csv.reader(open_trace("display.log")), args.first, args.last,
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
                              guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
-                             workers=workers, decode_path=decode_path,
+                             workers=workers, decode_path=decode_path, cadence=cadence,
                              audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
+            if args.cadence_control:
+                result["matched_original_intervals"] = check_cadence_control(args.cadence_control, result, cadence)
             if args.poll_control:
                 result["gameplay_polls"] = check_poll_control(
                     args.directory, args.poll_control, result, args.original_step)

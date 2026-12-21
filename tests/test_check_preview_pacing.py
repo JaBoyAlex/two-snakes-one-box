@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_preview_pacing import (capture_profile, check_gameplay_retry, check_poll_control,
+from check_preview_pacing import (capture_profile, check_cadence_control,
+                                  check_gameplay_retry, check_poll_control,
                                   compare_gameplay_polls,
                                   guest_interval, measure)
 
@@ -74,6 +75,28 @@ class PreviewPacingTests(unittest.TestCase):
                         [poll(10).replace("206", "256")], ["[poll410] truncated"]):
             with self.assertRaises(ValueError):
                 compare_gameplay_polls(invalid, invalid, 10, 30, 10)
+
+    def test_mixed_cadence_requires_order_and_exact_coverage(self):
+        with TemporaryDirectory() as folder:
+            control = Path(folder)
+            logs = control / "fresh-profile/logs"
+            logs.mkdir(parents=True)
+            (logs / "session-test.log").touch()
+            rows = trace()
+            del rows[3:5]
+            rows[-1][2] = "0"
+            with (control / "display.log").open("w", newline="") as f:
+                csv.writer(f).writerows(rows)
+            cadence = []
+            result = measure(trace(), 0, 2, cadence=cadence)
+            self.assertEqual(check_cadence_control(control, result, cadence), 2)
+            # Swapping the short and long intervals preserves the histogram.
+            with self.assertRaisesRegex(ValueError, "offset 1"):
+                check_cadence_control(control, result, [486000, 486486000, 486972000])
+            with self.assertRaisesRegex(ValueError, "count"):
+                check_cadence_control(control, result, cadence[::2])
+            with self.assertRaisesRegex(ValueError, "exact original"):
+                measure(trace(), 486001, 486972000, guest_ticks=True, cadence=[])
 
     def test_gameplay_control_requires_originals_only_and_no_recording(self):
         result = measure(trace(), 0, 1, original_step=486000)
