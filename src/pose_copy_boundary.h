@@ -5,6 +5,17 @@
 
 namespace twin_snakes
 {
+// A dynamic EFB update only refreshes the recorder shadow. Combine its
+// rows when they cover one contiguous span of physical main RAM. Keep
+// padding, overlapping rows, aliases and other memory banks on the row path.
+constexpr bool CanCombineEfbRows(std::uint32_t address, std::uint32_t row_bytes,
+                                 std::uint32_t stride, std::uint32_t rows,
+                                 std::uint32_t ram_bytes)
+{
+  return rows > 1 && row_bytes != 0 && stride == row_bytes && address < ram_bytes &&
+         rows <= (ram_bytes - address) / row_bytes;
+}
+
 // A requested file needs the recorder's first frame intact. Only a live
 // preview with an independent stream can transfer ownership immediately.
 constexpr bool CanTransferFirstCapture(const char* file, const char* stream, bool live_preview,

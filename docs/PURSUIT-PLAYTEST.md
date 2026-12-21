@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Contiguous framebuffer rows
+
+The private recorder uses [CanCombineEfbRows](../src/pose_copy_boundary.h) when refreshing its shadow of a dynamic framebuffer copy. A single call covers all rows only when stride equals row length and the entire copy fits in physical main RAM. The bounds check uses division before multiplying. Padded and overlapping rows keep their individual addresses. The change does not suppress texture comparisons or alter the game's framebuffer writes.
+
+A Windows Vulkan Mantis run alternated the two paths. Across the first 1,216 copies (79,072 rows), each path handled 84,697,088 bytes. One call per copy cost 9,509,210 timestamp-counter ticks against 12,892,170 for the row loop. This is a 26.2% reduction in that operation across different copies. The integrated run reached 99.985% overall speed and 76.506% during recording with 43 extra submissions. All three streams published 16 packets each. The slowdown during capture remains unresolved.
+
+At Heliport, originals 500 through 930 reached 99.998% guest speed with 164.447 submissions/s and a 6.355 ms p99 interval. Both workers consumed all 759 packets through original 1055. Audio remained continuous through that original. The full recording failed with a 10.024 ms packet timing error in the tail. This preview does not change the v0.1.3 release.
+
 ## Live texture comparison
 
 The private Windows Vulkan Mantis recorder now uses the existing AVX2 comparison for eligible live texture reads of at least 256 bytes when the baseline caller confirms processor and OS support. Smaller reads and forced or unsupported configurations retain the standard comparison. The [helper](../src/texture_snapshot_avx2.h) compares current bytes even for repeated addresses. In one sample the first 100 reads visited three ranges, 90 of them 448 KiB and ten 280 KiB.

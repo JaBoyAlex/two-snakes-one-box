@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Mantis](PURSUIT-PLAYTEST.md#live-texture-comparison) ran at 75.98% during capture and 100.68% overall.
+[Combined framebuffer rows](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) reduced measured copy cost by 26.2%. Mantis ran at 76.51% while recording. Heliport retained 164.45 submissions/s. Audio failed after the final original.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

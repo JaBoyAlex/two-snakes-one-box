@@ -962,6 +962,19 @@ constexpr bool SamplePreviewTrace()
 
 static_assert(SamplePreviewTrace());
 
+using twin_snakes::CanCombineEfbRows;
+static_assert(CanCombineEfbRows(0x146660, 1024, 1024, 448, 0x01800000));
+static_assert(CanCombineEfbRows(16, 8, 8, 2, 32));
+static_assert(!CanCombineEfbRows(17, 8, 8, 2, 32));
+static_assert(!CanCombineEfbRows(0, 8, 9, 2, 32));
+static_assert(!CanCombineEfbRows(0, 8, 7, 2, 32));
+static_assert(!CanCombineEfbRows(0, 0, 0, 2, 32));
+static_assert(!CanCombineEfbRows(0, 8, 8, 0, 32));
+static_assert(!CanCombineEfbRows(0, 8, 8, 1, 32));
+static_assert(!CanCombineEfbRows(0x80000000, 8, 8, 2, 0x01800000));
+static_assert(!CanCombineEfbRows(0, 65536, 65536, 65536, 0x01800000));
+static_assert(!CanCombineEfbRows(0xfffffff0, 8, 8, 3, 0xffffffff));
+
 using twin_snakes::CanTransferFirstCapture;
 static_assert(CanTransferFirstCapture(nullptr, "stream", true, true, true));
 static_assert(!CanTransferFirstCapture("file", "stream", true, true, true));
