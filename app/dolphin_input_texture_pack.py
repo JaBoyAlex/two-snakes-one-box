@@ -9,7 +9,7 @@ from zipfile import BadZipFile
 
 from dolphin_texture_pack import (
     GAME_DIRECTORY_NAME, GAME_ID, MANIFEST_LIMIT, REGION_FREE_ID, TexturePackError, loose_texture_location,
-    open_pack, pack_name, registered_roots, validate_member,
+    generated_name, has_name, open_pack, pack_name, pack_root, registered_roots, validate_member,
 )
 
 
@@ -228,11 +228,13 @@ def stage_pack(archive, members, staged, assets, generated_folder, output_names)
 def install(pack_path, user_directory):
     name = pack_name(pack_path, 'Input texture pack')
     identifier = re.sub(r'[<>:"\\|?*\x00-\x1f]', '-', name).lower()
-    dynamic_root = user_directory / 'Load/DynamicInputTextures'
+    dynamic_root = pack_root(user_directory, 'dynamic', True)
     destination = dynamic_root / f'Dolphin - {identifier}'
-    generated_folder = f'#Generated DIT - {identifier}'
-    output = user_directory / 'Load/Textures' / generated_folder
-    if any(path.exists() or path.is_symlink() for path in (destination, output)):
+    generated_folder = generated_name(identifier)
+    if (has_name(pack_root(user_directory, 'dynamic', False), destination.name)
+            or has_name(pack_root(user_directory, None, False), generated_folder)):
+        raise TexturePackError('This pack is disabled. Enable it in Manage texture packs.')
+    if has_name(dynamic_root, destination.name) or has_name(pack_root(user_directory, None, True), generated_folder):
         raise TexturePackError(f'This input texture pack or its generated textures are already installed: {name}.')
 
     try:

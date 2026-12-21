@@ -28,6 +28,27 @@ class TexturePackError(ValueError):
     pass
 
 
+def pack_files(root):
+    def raise_access_error(error):
+        raise error
+
+    for directory, subfolders, files in os.walk(root, onerror=raise_access_error):
+        subfolders.sort(key=str.casefold)
+        parent = Path(directory)
+        relative = parent.relative_to(root).parts
+        for name in subfolders + sorted(files, key=str.casefold):
+            item = parent / name
+            info = item.lstat()
+            junction = getattr(info, 'st_reparse_tag', None) == getattr(stat, 'IO_REPARSE_TAG_MOUNT_POINT', -1)
+            if stat.S_ISLNK(info.st_mode) or junction:
+                raise TexturePackError('The Dolphin pack folder contains a symbolic link or junction.')
+            if stat.S_ISDIR(info.st_mode):
+                continue
+            if not stat.S_ISREG(info.st_mode):
+                raise TexturePackError('The Dolphin pack folder contains a non-regular file.')
+            yield item, relative, info
+
+
 class FolderPack:
     """Read a loose pack through the same member interface as a ZIP."""
 
@@ -35,26 +56,10 @@ class FolderPack:
         self.root = path.resolve(strict=True)
         self.files = {}
 
-        def raise_access_error(error):
-            raise error
-
-        for directory, subfolders, files in os.walk(self.root, onerror=raise_access_error):
-            subfolders.sort(key=str.casefold)
-            parent = Path(directory)
-            relative = parent.relative_to(self.root).parts
-            for name in subfolders + sorted(files, key=str.casefold):
-                item = parent / name
-                info = item.lstat()
-                junction = getattr(info, 'st_reparse_tag', None) == getattr(stat, 'IO_REPARSE_TAG_MOUNT_POINT', -1)
-                if stat.S_ISLNK(info.st_mode) or junction:
-                    raise TexturePackError('The Dolphin pack folder contains a symbolic link or junction.')
-                if stat.S_ISDIR(info.st_mode):
-                    continue
-                if not stat.S_ISREG(info.st_mode):
-                    raise TexturePackError('The Dolphin pack folder contains a non-regular file.')
-                entry = ZipInfo('/'.join((*relative, name)))
-                entry.file_size = info.st_size
-                self.files[entry] = item
+        for item, relative, info in pack_files(self.root):
+            entry = ZipInfo('/'.join((*relative, item.name)))
+            entry.file_size = info.st_size
+            self.files[entry] = item
 
         game_folder = GAME_DIRECTORY_NAME.fullmatch(path.name.upper())
         export_folder = path.name.casefold() in {'textures', 'graphicmods', 'dynamicinputtextures'}
@@ -359,13 +364,101 @@ def texture_members(archive, *, resource_root, compressed):
     return combined
 
 
+def checked_path(root, *parts):
+    path = root
+    for part in parts:
+        path /= part
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_reparse_tag', 0) == getattr(
+                stat, 'IO_REPARSE_TAG_MOUNT_POINT', -1):
+            raise TexturePackError(f'Cannot manage packs through a link or junction: {path}')
+    return path
+
+
+def pack_root(user, family, enabled):
+    base = 'Load' if enabled else 'DisabledPacks'
+    if family is None:
+        return checked_path(user, base, 'Textures')
+    if family == 'dynamic':
+        return checked_path(user, base, 'DynamicInputTextures')
+    if family not in PROMPT_FAMILIES:
+        raise TexturePackError(f'Unknown controller prompt family: {family}')
+    return checked_path(user, base, 'ControllerPrompts', family)
+
+
+def has_name(root, name):
+    return root.is_dir() and any(p.name.casefold() == name.casefold() for p in root.iterdir())
+
+
+def installed_packs(user):
+    """Only manage importer folders with a Twin Snakes registration marker."""
+    packs = {}
+    for family in (None, 'dynamic', *PROMPT_FAMILIES):
+        for enabled in (True, False):
+            root = pack_root(user, family, enabled)
+            if not root.is_dir():
+                continue
+            for item in root.iterdir():
+                if not item.name.startswith('Dolphin - '):
+                    continue
+                if not checked_path(root, item.name).is_dir():
+                    continue
+                if not checked_path(item, 'gameids', f'{GAME_ID}.txt').is_file():
+                    continue
+                if (family, item.name) in packs:
+                    raise TexturePackError(f'Both enabled and disabled copies exist for {item.name}.')
+                packs[family, item.name] = enabled
+    return packs
+
+
+def toggle_pack(user, key, enabled):
+    if not isinstance(enabled, bool) or installed_packs(user).get(key) is not enabled:
+        raise TexturePackError('The texture pack list changed. Reopen it and try again.')
+    family, name = key
+    moves = []
+
+    def prepare_move(kind, folder, *, optional=False):
+        source = checked_path(pack_root(user, kind, enabled), folder)
+        target = pack_root(user, kind, not enabled)
+        if has_name(target, folder):
+            raise TexturePackError(f'Another pack already exists at {target / folder}.')
+        if optional and not source.exists():
+            return
+        if not source.is_dir():
+            raise TexturePackError(f'Expected a texture folder at {source}.')
+        # Reject nested links before returning any files to the renderer.
+        for _ in pack_files(source):
+            pass
+        target.mkdir(parents=True, exist_ok=True)
+        moves.append((source, target / folder))
+
+    if family == 'dynamic':
+        # The importer reserves this sibling output folder. It only exists after
+        # generation. Never use an arbitrary path from a pack's JSON here.
+        prepare_move(None, generated_name(name.removeprefix('Dolphin - ')), optional=True)
+    prepare_move(family, name)
+    completed = []
+    try:
+        for source, target in moves:
+            source.rename(target)
+            completed.append((source, target))
+    except OSError:
+        for source, target in reversed(completed):
+            target.rename(source)
+        raise
+
+
+def generated_name(identifier):
+    return f'#Generated DIT - {identifier}'
+
+
 def install(pack_path, user_directory, *, prompt_family=None):
-    if prompt_family is None:
-        texture_root = user_directory / 'Load/Textures'
-    elif prompt_family in PROMPT_FAMILIES:
-        texture_root = user_directory / 'Load/ControllerPrompts' / prompt_family
-    else:
+    if prompt_family is not None and prompt_family not in PROMPT_FAMILIES:
         raise TexturePackError(f'Unknown controller prompt family: {prompt_family}')
+    texture_root = pack_root(user_directory, prompt_family, True)
     try:
         with open_pack(pack_path) as archive:
             resource_root = resource_pack_root(archive)
@@ -379,7 +472,9 @@ def install(pack_path, user_directory, *, prompt_family=None):
                 compressed = True
             members = texture_members(archive, resource_root=resource_root, compressed=compressed)
             destination = texture_root / f'Dolphin - {identifier.lower()}'
-            if destination.exists() or destination.is_symlink():
+            if has_name(pack_root(user_directory, prompt_family, False), destination.name):
+                raise TexturePackError('This pack is disabled. Enable it in Manage texture packs.')
+            if has_name(texture_root, destination.name):
                 raise TexturePackError(f'This texture pack is already imported at {destination}.')
             texture_root.mkdir(parents=True, exist_ok=True)
             # Stage outside the renderer's texture search and publish only after all writes succeed.

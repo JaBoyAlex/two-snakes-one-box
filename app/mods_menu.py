@@ -96,7 +96,7 @@ def dialog_template(title, instructions, choices):
     return bytes(data)
 
 
-def choose(title, instructions, choices, style='auto'):
+def choose(title, instructions, choices, style='auto', *, focus=None):
     import ctypes
     from ctypes import wintypes
 
@@ -113,6 +113,8 @@ def choose(title, instructions, choices, style='auto'):
 
     user.GetForegroundWindow.restype = wintypes.HWND
     user.GetFocus.restype = wintypes.HWND
+    user.GetDlgItem.argtypes = (wintypes.HWND, ctypes.c_int)
+    user.GetDlgItem.restype = wintypes.HWND
     user.GetDlgCtrlID.argtypes = (wintypes.HWND,)
     user.SetTimer.argtypes = (wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p)
     user.SetDlgItemTextW.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.LPCWSTR)
@@ -127,6 +129,11 @@ def choose(title, instructions, choices, style='auto'):
         if message == 0x110:  # WM_INITDIALOG
             if poll:
                 user.SetTimer(window, 1, 33, None)
+            if focus is not None:
+                for i, (key, _) in enumerate(choices):
+                    if key == focus:
+                        user.SendMessageW(window, 0x28, user.GetDlgItem(window, 100 + i), 1)
+                        return 0
             return 1
         if message == 0x1c and not wparam:  # WM_ACTIVATEAPP
             pad.update(None)
@@ -216,11 +223,105 @@ def pick_folder():
         ole.CoUninitialize()
 
 
-def show(user, pick_zip, install, style='auto'):
+def graphics_choices(profile):
+    """Use profile indices as identities even for mods with identical display names."""
+    result = []
+    for index, mod in enumerate(profile.get('mods', [])):
+        if not isinstance(mod, dict) or mod.get('source') != 'user':
+            continue
+        path = mod.get('path')
+        if not isinstance(path, str) or not path.strip() or not isinstance(mod.get('enabled'), bool):
+            continue
+        parts = path.replace('\\', '/').split('/')
+        if len(parts) > 1 and parts[-1].lower() == 'metadata.json':
+            parts.pop()
+        if len(parts) > 1 and parts[0] in ('GGSEA4', 'GGS'):
+            parts.pop(0)
+        label = ' / '.join(parts).removeprefix('Dolphin - ')
+        label = ' '.join(label.replace('\0', ' ').split())
+        result.append((index, toggle_label(index, mod['enabled'], label)))
+    return result
+
+
+def toggle_label(index, enabled, label):
+    if len(label) > 32:
+        label = label[:14] + '\u2026' + label[-16:]
+    state = 'On' if enabled else 'Off'
+    return f"{index + 1}.  {state}    {label.replace('&', '&&')}"
+
+
+def manage_graphics(user, save_profile, style):
+    import dolphin_graphics_mod as graphics
+
+    path = graphics.profile_path_for(user)
+
+    def toggle(profile, index):
+        if graphics.read_profile(path) != profile:
+            raise ValueError('The graphics mod list changed. Reopen it and try again.')
+        mod = profile['mods'][index]
+        mod['enabled'] = not mod['enabled']
+        save_profile(path, profile)
+
+    manage_list('Manage graphics mods',
+                'Select a mod to switch it on or off. Enable Dolphin graphics mods in Game Settings.',
+                'No user graphics mods are registered. Import a graphics mod first.',
+                style, lambda: graphics.read_profile(path), graphics_choices, toggle)
+
+
+def manage_textures(user, style):
+    import dolphin_texture_pack as textures
+
+    def choices(packs):
+        families = {None: 'Textures', 'dynamic': 'Dynamic', 'xbox': 'Xbox', 'playstation': 'PlayStation',
+                    'nintendo': 'Nintendo', 'gamecube': 'GameCube', 'keyboard': 'Keyboard'}
+        rows = []
+        for key in sorted(packs, key=lambda pair: (pair[0] or '', pair[1].casefold())):
+            family, name = key
+            label = families[family] + ' / ' + name.removeprefix('Dolphin - ')
+            rows.append((key, toggle_label(len(rows), packs[key], label)))
+        return rows
+
+    manage_list('Manage texture packs',
+                'Select a pack to switch it on or off. Check the global settings under Mods.',
+                'Import a texture pack, controller prompts or Dynamic Input Textures first.',
+                style, lambda: textures.installed_packs(user), choices,
+                lambda packs, key: textures.toggle_pack(user, key, packs[key]))
+
+
+def manage_list(title, instructions, empty, style, read, choices, toggle):
+    start = 0
+    size = 6
+    focus = None
+    while True:
+        profile = read()
+        entries = choices(profile)
+        if not entries:
+            notify(empty)
+            return
+        start = min(start, (len(entries) - 1) // size * size)
+        page = entries[start:start + size]
+        if start:
+            page.append(('previous', '&Previous page'))
+        if start + size < len(entries):
+            page.append(('next', '&Next page'))
+        page.append((None, 'Back'))
+        index = choose(title, instructions, page, style, focus=focus)
+        if index is None:
+            return
+        if index in ('previous', 'next'):
+            focus = None
+            start += size if index == 'next' else -size
+            continue
+        toggle(profile, index)
+        focus = index
+
+
+def show(user, pick_zip, install, save_profile, style='auto'):
     kinds = [('texture', '&Texture pack'), ('prompts', '&Controller prompts'),
              ('input', '&Dynamic Input Textures'), ('graphics', '&Graphics mod')]
     choices = [('play', '&Play'), *((key, label + ' ZIP\u2026') for key, label in kinds),
-               ('folder', 'Import from &folder\u2026'), (None, 'Close')]
+               ('folder', 'Import from &folder\u2026'),
+               ('manage', '&Manage graphics mods'), ('packs', 'Manage texture pac&ks'), (None, 'Close')]
     families = [('xbox', '&Xbox'), ('playstation', '&PlayStation'), ('nintendo', '&Nintendo'),
                 ('gamecube', '&GameCube'), ('keyboard', '&Keyboard'), (None, 'Back')]
     while True:
@@ -229,6 +330,15 @@ def show(user, pick_zip, install, style='auto'):
                         choices, style)
         if action in ('play', None):
             return action == 'play'
+        if action in ('manage', 'packs'):
+            try:
+                if action == 'packs':
+                    manage_textures(user, style)
+                else:
+                    manage_graphics(user, save_profile, style)
+            except (OSError, ValueError) as exc:
+                notify(str(exc), error=True)
+            continue
         folder = action == 'folder'
         if folder:
             action = choose('Import from folder', 'Which type of Dolphin pack is in the folder?',

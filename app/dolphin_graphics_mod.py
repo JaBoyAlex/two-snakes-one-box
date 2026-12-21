@@ -94,7 +94,7 @@ def check_metadata(path, root):
                 raise GraphicsModError(f'A graphics mod asset is missing from its pack: {source}')
 
 
-def update_profile(profile_path, paths, moved):
+def read_profile(profile_path):
     try:
         profile = json.loads(profile_path.read_text(encoding='utf-8'))
     except FileNotFoundError:
@@ -104,6 +104,15 @@ def update_profile(profile_path, paths, moved):
     if not isinstance(profile, dict) or not isinstance(profile.get('mods', []), list):
         raise GraphicsModError('The existing Dolphin graphics mod profile needs a mods list.')
 
+    return profile
+
+
+def profile_path_for(user):
+    return user / 'Config/GraphicMods' / f'{GAME_ID}.json'
+
+
+def update_profile(profile_path, paths, moved):
+    profile = read_profile(profile_path)
     mods = profile.setdefault('mods', [])
     known = set()
     last_weight = -1
@@ -187,7 +196,7 @@ def install(pack_path, user_directory, save_profile):
     mod_root = user_directory / 'Load/GraphicMods'
     destination = mod_root / GAME_ID / f'Dolphin - {identifier.lower()}'
     backup = user_directory / f'.graphics-mod-previous-{identifier.lower()}'
-    profile_path = user_directory / 'Config/GraphicMods' / f'{GAME_ID}.json'
+    profile_path = profile_path_for(user_directory)
 
     try:
         with open_pack(pack_path) as archive:

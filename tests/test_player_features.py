@@ -477,6 +477,73 @@ class DolphinGraphicsModTests(unittest.TestCase):
 
 
 class DolphinTexturePackTests(unittest.TestCase):
+    def test_menu_toggles_only_selected_family_and_keeps_files(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder) / 'user'
+            source = Path(folder) / 'Ice & Snow.zip'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('GGSEA4/tex1_hint.png', b'Artwork')
+            packs = [dolphin_texture_pack.install(source, user, prompt_family=family)[1]
+                     for family in (None, *dolphin_texture_pack.PROMPT_FAMILIES)]
+            key = ('xbox', packs[1].name)
+            for enabled in (False, True):
+                with patch.object(mods_menu, 'choose', side_effect=['packs', key, None, 'play']) as choose:
+                    self.assertTrue(mods_menu.show(user, self.fail, self.fail, self.fail, 'xbox'))
+                page = choose.call_args_list[2]
+                self.assertEqual(page.kwargs['focus'], key)
+                self.assertIn(('On' if enabled else 'Off') + '    Xbox / ice && snow', dict(page.args[2])[key])
+                self.assertEqual(packs[1].exists(), enabled)
+                for pack in packs:
+                    if pack != packs[1] or enabled:
+                        self.assertEqual((pack / 'tex1_hint.png').read_bytes(), b'Artwork')
+                if not enabled:
+                    with self.assertRaisesRegex(ValueError, 'disabled'):
+                        dolphin_texture_pack.install(source, user, prompt_family='xbox')
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    dolphin_texture_pack.toggle_pack(user, key, not enabled)
+
+    def test_pack_switch_rejects_redirected_storage_and_nested_links(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder) / 'user'
+            outside = Path(folder) / 'outside'
+            outside.mkdir()
+            pack = user / 'Load/Textures/Dolphin - test'
+            (pack / 'gameids').mkdir(parents=True)
+            (pack / 'gameids/GGSEA4.txt').touch()
+            for path in (user / 'DisabledPacks', pack / 'nested'):
+                if os.name == 'nt':
+                    import _winapi
+                    _winapi.CreateJunction(str(outside), str(path))
+                else:
+                    path.symlink_to(outside, target_is_directory=True)
+                try:
+                    with self.assertRaisesRegex(ValueError, 'link or junction'):
+                        dolphin_texture_pack.toggle_pack(user, (None, pack.name), True)
+                    self.assertTrue(pack.exists())
+                    self.assertEqual(list(outside.iterdir()), [])
+                finally:
+                    if os.name == 'nt':
+                        path.rmdir()
+                    else:
+                        path.unlink()
+
+    def test_pack_switch_ignores_unregistered_files_and_refuses_collisions(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder)
+            directory = user / 'Load/Textures/Dolphin - test'
+            directory.mkdir(parents=True)
+            self.assertEqual(dolphin_texture_pack.installed_packs(user), {})
+            (directory / 'gameids').mkdir()
+            (directory / 'gameids/GGSEA4.txt').touch()
+            other = user / 'DisabledPacks/Textures/Dolphin - TEST'
+            other.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, 'already exists'):
+                dolphin_texture_pack.toggle_pack(user, (None, directory.name), True)
+            self.assertTrue(directory.is_dir() and other.is_dir())
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                dolphin_texture_pack.toggle_pack(user, (None, '../test'), True)
+
+
     def test_imports_same_pack_separately_for_each_prompt_family(self):
         with TemporaryDirectory() as folder:
             user = Path(folder) / 'user'
@@ -1016,6 +1083,112 @@ class DolphinTexturePackTests(unittest.TestCase):
 
 
 class ModsMenuTests(unittest.TestCase):
+    def test_change_registered_graphics_mod_without_reordering_or_reimporting(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder) / 'user'
+            path = dolphin_graphics_mod.profile_path_for(user)
+            source = Path(folder) / 'Water & Ice'
+            source.mkdir()
+            metadata = source / 'metadata.json'
+            metadata.write_text(json.dumps(DolphinGraphicsModTests().metadata()))
+            profile = {'extra': 2, 'mods': [{'source': 'system', 'enabled': True, 'weight': 5}]}
+            twin_snakes.atomic_json(path, profile)
+            _, installed = dolphin_graphics_mod.install(source, user, twin_snakes.atomic_json)
+            profile = json.loads(path.read_bytes())
+            for enabled in (False, True):
+                with patch.object(mods_menu, 'choose', side_effect=['manage', 1, None, 'play']) as choose:
+                    self.assertTrue(mods_menu.show(user, self.fail, self.fail, twin_snakes.atomic_json, 'xbox'))
+                self.assertIn('water && ice', choose.call_args_list[1].args[2][0][1])
+                self.assertEqual(choose.call_args_list[2].kwargs['focus'], 1)
+                self.assertEqual(choose.call_args_list[2].args[3], 'xbox')
+                profile['mods'][1]['enabled'] = enabled
+                self.assertEqual(json.loads(path.read_bytes()), profile)
+                dolphin_graphics_mod.install(source, user, twin_snakes.atomic_json)
+                self.assertEqual(json.loads(path.read_bytes()), profile)
+                self.assertEqual((installed / 'metadata.json').read_bytes(), metadata.read_bytes())
+
+    def test_graphics_pages_reject_stale_selection(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder)
+            path = dolphin_graphics_mod.profile_path_for(user)
+            mods = [{'source': 'user', 'path': f'GGSEA4/pack {i}/metadata.json',
+                     'weight': i, 'enabled': True} for i in range(7)]
+            twin_snakes.atomic_json(path, {'mods': mods})
+            with patch.object(mods_menu, 'choose', side_effect=['next', 6, 'previous', None]) as choose:
+                mods_menu.manage_graphics(user, twin_snakes.atomic_json, 'auto')
+            self.assertEqual(choose.call_args_list[1].args[2][0][0], 6)
+            mods[6]['enabled'] = False
+            self.assertEqual(json.loads(path.read_bytes()), {'mods': mods})
+
+            def swap(*args, **kwargs):
+                mods.reverse()
+                twin_snakes.atomic_json(path, {'mods': mods})
+                return 0
+
+            with patch.object(mods_menu, 'choose', side_effect=swap):
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    mods_menu.manage_graphics(user, self.fail, 'auto')
+            self.assertEqual(json.loads(path.read_bytes()), {'mods': mods})
+
+    def test_graphics_cancel_empty_invalid_and_write_failure(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder)
+            path = dolphin_graphics_mod.profile_path_for(user)
+            with patch.object(mods_menu, 'notify') as message:
+                mods_menu.manage_graphics(user, self.fail, 'auto')
+                message.assert_called_once()
+            self.assertFalse(path.exists())
+            path.parent.mkdir(parents=True, exist_ok=True)
+            valid = '{"mods":[{"path":"test","source":"user","enabled":true}]}'
+            for data, actions, saves in [('{', ['manage', None], 0), (valid, ['manage', 0, None], 1)]:
+                path.write_text(data)
+                with (patch.object(mods_menu, 'choose', side_effect=actions),
+                      patch.object(mods_menu, 'notify') as message):
+                    save = MagicMock(side_effect=OSError('unwritable'))
+                    self.assertFalse(mods_menu.show(user, self.fail, self.fail, save))
+                    self.assertTrue(message.call_args.kwargs['error'])
+                    self.assertEqual(save.call_count, saves)
+                self.assertEqual(path.read_text(), data)
+
+    def test_xinput_reconnect_on_new_slot_requires_release(self):
+        devices = {2: (0, 0)}
+        calls = []
+
+        def read(slot, state):
+            calls.append(slot)
+            if slot not in devices:
+                return 1167  # ERROR_DEVICE_NOT_CONNECTED
+            buttons, vertical = devices[slot]
+            struct.pack_into('<IHBBhhhh', state, 0, 17, buttons, 255, 255, 31000, vertical, 0, -31000)
+            return 0
+
+        library = SimpleNamespace(XInputGetState=read)
+        with (patch('ctypes.WinDLL', create=True, side_effect=[OSError(), library]) as loader,
+              patch('time.monotonic', return_value=10) as clock):
+            poll = mods_menu.xinput_reader()
+            self.assertEqual([call.args[0] for call in loader.call_args_list], ['xinput1_4', 'xinput9_1_0'])
+            pad = mods_menu.MenuPad()
+            self.assertIsNone(pad.update(poll()))
+            self.assertEqual(calls, [0, 1, 2])
+            devices[2] = (0, -22000)
+            self.assertEqual(pad.update(poll()), 'next')
+            del devices[2]
+            self.assertIsNone(pad.update(poll()))
+            devices[1] = (0x1000, 0)
+            self.assertIsNone(poll())
+            self.assertEqual(calls, [0, 1, 2, 2, 2])
+            clock.return_value = 11
+            self.assertIsNone(pad.update(poll()))
+            self.assertEqual(calls[-2:], [0, 1])
+            devices[1] = (0, 0)
+            self.assertIsNone(pad.update(poll()))
+            devices[1] = (0x1000, 0)
+            self.assertEqual(pad.update(poll()), 'select')
+
+    def test_keyboard_only_when_xinput_unavailable(self):
+        with patch('ctypes.WinDLL', create=True, side_effect=OSError()):
+            self.assertIsNone(mods_menu.xinput_reader())
+
     def test_pad_requires_release_after_entry_reconnect_and_each_command(self):
         pad = mods_menu.MenuPad()
         for sample, command in [((1, 0), 'previous'), ((2, 0), 'next'),
@@ -1055,7 +1228,7 @@ class ModsMenuTests(unittest.TestCase):
             with (patch.object(mods_menu, 'choose', side_effect=actions),
                   patch.object(mods_menu, 'pick_folder', side_effect=[None, pack]) as picker,
                   patch.object(mods_menu, 'notify') as notify):
-                self.assertTrue(mods_menu.show(user, self.fail, twin_snakes.install_mod))
+                self.assertTrue(mods_menu.show(user, self.fail, twin_snakes.install_mod, twin_snakes.atomic_json))
             self.assertEqual(picker.call_count, 2)
             notify.assert_called_once()
             installed = user / 'Load/ControllerPrompts/xbox/Dolphin - my buttons/tex1_art.png'
@@ -1072,7 +1245,7 @@ class ModsMenuTests(unittest.TestCase):
             actions = ['prompts', None, 'texture', 'prompts', 'playstation',
                        'prompts', 'playstation', 'play']
             with patch.object(mods_menu, 'choose', side_effect=actions), patch.object(mods_menu, 'notify') as notify:
-                self.assertTrue(mods_menu.show(user, picker, twin_snakes.install_mod))
+                self.assertTrue(mods_menu.show(user, picker, twin_snakes.install_mod, twin_snakes.atomic_json))
             self.assertEqual(picker.call_count, 3)
             self.assertEqual(notify.call_count, 2)
             self.assertIn('already imported', notify.call_args.args[0])
@@ -1101,7 +1274,7 @@ class ModsMenuTests(unittest.TestCase):
 
     def test_close_does_not_import_or_start_play(self):
         with patch.object(mods_menu, 'choose', return_value=None):
-            self.assertFalse(mods_menu.show(None, self.fail, self.fail))
+            self.assertFalse(mods_menu.show(None, self.fail, self.fail, self.fail))
 
 
 class DolphinInputTexturePackTests(unittest.TestCase):
@@ -1421,6 +1594,55 @@ class DolphinInputTexturePackTests(unittest.TestCase):
                 self.assertFalse((load / 'DynamicInputTextures').exists())
                 self.assertFalse((load / 'Textures').exists())
                 self.assertEqual(list(load.iterdir()), [])
+
+    def test_dynamic_menu_switch_restores_configuration_and_optional_output(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'Controls.zip'
+            user = Path(folder) / 'user'
+            with ZipFile(source, 'w') as archive:
+                self.write_source(archive, 'GGSEA4', self.configuration())
+            _, pack = dolphin_input_texture_pack.install(source, user)
+            key = ('dynamic', pack.name)
+            config = (pack / 'controls.json').read_bytes()
+            output = user / 'Load/Textures/#Generated DIT - controls' / self.OUTPUT
+            for generated in (False, True):
+                if generated:
+                    output.parent.mkdir(parents=True)
+                    output.write_bytes(self.PNG)
+                for enabled in (False, True):
+                    with patch.object(mods_menu, 'choose', side_effect=['packs', key, None, 'play']) as choose:
+                        self.assertTrue(mods_menu.show(user, self.fail, self.fail, self.fail))
+                    self.assertIn('Dynamic / controls', dict(choose.call_args_list[2].args[2])[key])
+                    self.assertEqual(pack.exists(), enabled)
+                    self.assertEqual(output.exists(), generated and enabled)
+                    if not enabled:
+                        with self.assertRaisesRegex(ValueError, 'disabled'):
+                            dolphin_input_texture_pack.install(source, user)
+                self.assertEqual((pack / 'controls.json').read_bytes(), config)
+                if generated:
+                    self.assertEqual(output.read_bytes(), self.PNG)
+
+    def test_dynamic_switch_rolls_back_output_if_config_is_locked(self):
+        with TemporaryDirectory() as folder:
+            user = Path(folder)
+            pack = user / 'Load/DynamicInputTextures/Dolphin - keys'
+            (pack / 'gameids').mkdir(parents=True)
+            (pack / 'gameids/GGSEA4.txt').touch()
+            output = user / 'Load/Textures/#Generated DIT - keys' / self.OUTPUT
+            output.parent.mkdir(parents=True)
+            output.write_bytes(self.PNG)
+            rename = Path.rename
+
+            def locked(source, target):
+                if source == pack:
+                    raise PermissionError('locked')
+                return rename(source, target)
+
+            with patch.object(Path, 'rename', locked), self.assertRaisesRegex(PermissionError, 'locked'):
+                dolphin_texture_pack.toggle_pack(user, ('dynamic', pack.name), True)
+            self.assertTrue(pack.is_dir())
+            self.assertEqual(output.read_bytes(), self.PNG)
+            self.assertFalse((user / 'DisabledPacks/Textures' / output.parent.name).exists())
 
     def test_reimport_preserves_an_existing_pack_and_its_generated_textures(self):
         with TemporaryDirectory() as folder:
