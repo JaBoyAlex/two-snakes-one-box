@@ -353,6 +353,20 @@ int main()
       compared += Compare(start, stride, 0, count, lanes);
     }
   }
+  // The final packed index may be the only valid sample. Check both sides
+  // of the former short-scan threshold and leave all other lanes skipped.
+  for (unsigned lanes : {5u, 7u})
+  {
+    const unsigned stride = 1 + 2 * lanes;
+    for (unsigned count : {2u, 7u, 8u, 71u})
+    {
+      auto* start = guarded + page_size - count * stride;
+      std::fill_n(start, count * stride, 255);
+      start[count * stride - 2] = 0x80;
+      start[count * stride - 1] = 0;
+      compared += Compare(start, stride, 1, count, lanes);
+    }
+  }
   // Exercise the packed six-lane tail with an unaligned start, trailing
   // padding, and only one real sample in the final pair of output lanes.
   for (unsigned padding = 0; padding < 4; ++padding)

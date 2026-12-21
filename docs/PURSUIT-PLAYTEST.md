@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Packed vertex scans
+
+The preview [index scanner](../src/vertex_index_bounds.h) now uses constant output widths for packed five- and seven-index vertices, as it already did for six. The final vertex seeds the bounds even for longer draws. An alternating Windows comparison matched 173,917 scalar checks at a protected page boundary. For four vertices with five indices and a ten-byte stride, median thread cycles per call fell from 36.71 to 30.56. With seven indices and a 17-byte stride they fell from 38.91 to 31.80.
+
+The same 184 sustained Mantis intervals measured 84.641% speed and 1,651 ms waiting for graphics, versus 82.162% and 1,684 ms previously. Outside CPU load also fell. A single run cannot establish a gameplay gain. All 368 optional draws in that interval were held. Both workers consumed all 368 recording packets over the entire run. A separate trial rechecking protected pages for 128 to 511 byte reads measured 82.090% and 1,720 ms of waits. Keep direct comparisons for these reads.
+
+Heliport originals 500 through 930 measured 100.001% game speed, 164.862 submissions/s, 753 supplemental submissions, no speed holds and a 6.330 ms p99 interval. Both workers consumed all 763 packets. Windows loopback stayed continuous through the final original in both scenes. Full recordings failed with 10.492 ms and 6.903 ms timing errors respectively during shutdown. Hidden compositor submissions do not establish visible refresh pacing.
+
+With normal capture pauses enabled, the same Mantis tick range reached 98.948% speed, 67.808 submissions/s and 26 supplemental submissions. The guard held both lanes for 16 intervals. Loopback remained continuous through the final original with a 6.654 ms shutdown error. This remains a fallback under pressure, with uneven delivery (24.241 ms p99).
+
 ## Reusing published commands
 
 The hidden Windows Mantis producer already batches commands and extends contiguous spans. Explicitly enabling both measured 82.162% speed and 1,684 ms of graphics waits. Disabling both measured 79.644% and 1,829 ms over the same 184 uninterrupted intervals. Keep batching enabled.

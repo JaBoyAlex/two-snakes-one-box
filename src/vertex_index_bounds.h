@@ -274,26 +274,23 @@ inline void ScanGroup(const std::uint8_t* vertices, unsigned stride, unsigned of
 
     // Earlier loads can cross into the next vertex. The last load ends at the
     // last index and borrows at most six bytes from the preceding vertex.
-    auto tail = _mm_loadu_si128(reinterpret_cast<const __m128i*>(last + 2 * lanes - 16));
+    const auto tail = _mm_loadu_si128(reinterpret_cast<const __m128i*>(last + 2 * lanes - 16));
+    // Constant lane counts let the compiler inline exact-width output stores.
     switch (lanes)
     {
     case 5:
-      tail = _mm_srli_si128(tail, 6);
-      break;
+      Scan<16, true, false, true>(vertices, stride, offset, count - 1, 5, out,
+                                  _mm_srli_si128(tail, 6));
+      return;
     case 6:
-      // Six packed indices are common. Keeping the width constant also
-      // lets the compiler emit the final two bounds as one 64-bit store.
       Scan<16, true, false, true>(vertices, stride, offset, count - 1, 6, out,
                                   _mm_srli_si128(tail, 4));
       return;
     default:
-      tail = _mm_srli_si128(tail, 2);
-      break;
+      Scan<16, true, false, true>(vertices, stride, offset, count - 1, 7, out,
+                                  _mm_srli_si128(tail, 2));
+      return;
     }
-    if (count <= 7)
-      Scan<16, true, false, true>(vertices, stride, offset, count - 1, lanes, out, tail);
-    else
-      Scan<16, true>(vertices, stride, offset, count - 1, lanes, out, tail);
   }
   else if (lanes > 4)
     Scan<16>(vertices, stride, offset, count, lanes, out);
