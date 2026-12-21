@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Live texture comparison
+
+The private Windows Vulkan Mantis recorder now uses the existing AVX2 comparison for eligible live texture reads of at least 256 bytes when the baseline caller confirms processor and OS support. Smaller reads and forced or unsupported configurations retain the standard comparison. The [helper](../src/texture_snapshot_avx2.h) compares current bytes even for repeated addresses. In one sample the first 100 reads visited three ranges, 90 of them 448 KiB and ten 280 KiB.
+
+Alternating which comparison ran first on each read, the 3,072-read checkpoint covered 1,368,858,624 bytes. All results agreed, including three changes. Standard comparison used 155,930,929 timestamp-counter ticks and AVX2 used 107,397,564. A proposed 256-byte loop saved only 1.05% against the existing AVX2 loop on 3,200 paired live reads and was dropped.
+
+The first unpaired AVX2 run reached 77.928% active speed and 99.138% overall. The integrated helper reached 75.984% active and 100.675% overall with 35 extra submissions. All three streams published all 16 accepted packets each. Capture spans varied. The 76.580% active reference below falls between those two results, so the comparison savings do not establish a gameplay speedup. These trials affect the preview only.
+
 ## Recording startup pressure
 
 The private Windows Vulkan preview checks two consecutive 133 ms intervals of game time at recording startup. Each must run below 85% speed even after discounting its largest excess delay to trigger early retirement. Repeated measured failures extend the retry delay to at most 6.4 seconds. The normal speed probe still handles later pressure.
