@@ -272,6 +272,10 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         if not row:
             continue
         if busy_pending is not None:
+            # The periodic driver probe runs inside Send, before the caller
+            # retires a rejected draw. Never skip another frame event here.
+            if row[0] in ("vrr_output", "vrr_driver", "preview_present_mode", "vrr_surface"):
+                continue
             if row[0] != "pose_present_busy" or tuple(map(int, row[1:])) != busy_pending:
                 raise ValueError("missing busy pose disposition")
             busy_pending = None

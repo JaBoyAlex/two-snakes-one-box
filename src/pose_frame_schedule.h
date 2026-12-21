@@ -231,6 +231,17 @@ constexpr bool CanRetryThreeFieldPose(std::uint64_t gap_ticks, const PoseFramePl
          plan.slot - pose_slot >= 3;
 }
 
+// Host jitter can spread one guest field across five or more display slots.
+// After the room check, retry only the later pose, one slot later, with a
+// full refresh still reserved for the original. Never extend a guest step.
+constexpr bool CanRetrySingleFieldPose(std::uint64_t gap_ticks, const PoseFramePlan& plan,
+                                      unsigned lane, std::uint64_t pose_slot,
+                                      std::optional<std::uint64_t> first_camera_cut)
+{
+  return gap_ticks == ThreeFieldPoseTicks / 3 && first_camera_cut == 0 && lane == 2 &&
+         plan.flags == 0 && pose_slot < plan.slot && plan.slot - pose_slot == 2;
+}
+
 // Limit the first 16 originals of a replacement stream. Taper the final
 // allowance so a stall at the boundary cannot leave two slots to repay.
 constexpr unsigned RestartAdvanceSlots(unsigned segment, unsigned packet, bool continuous_camera)

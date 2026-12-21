@@ -277,6 +277,49 @@ static_assert(!PoseGapExceedsLimit(27'567'572, true, 0));
 static_assert(!PoseGapExceedsLimit(29'160'000, true, 0));
 static_assert(PoseGapExceedsLimit(29'160'001, true, 0));
 
+constexpr bool RetryOnlyStretchedSingleFields()
+{
+  using twin_snakes::CanRetrySingleFieldPose;
+  constexpr auto field = 8'108'100ull;
+  constexpr PoseFramePlan plan{100, 0};
+  if (!CanRetrySingleFieldPose(field, plan, 2, 98, 0) ||
+      CanRetrySingleFieldPose(field, plan, 1, 98, 0) ||
+      CanRetrySingleFieldPose(field, plan, 2, 98, std::nullopt) ||
+      CanRetrySingleFieldPose(field, plan, 2, 98, field) ||
+      CanRetrySingleFieldPose(field - 1, plan, 2, 98, 0) ||
+      CanRetrySingleFieldPose(field + 1, plan, 2, 98, 0))
+    return false;
+  for (auto slot : {97u, 99u, 100u, 101u})
+    if (CanRetrySingleFieldPose(field, plan, 2, slot, 0))
+      return false;
+  for (auto flag : {PoseFramePlan::ExtraLanes, PoseFramePlan::SlowGuest,
+                    PoseFramePlan::RepeatedOriginal, PoseFramePlan::LateInterval,
+                    PoseFramePlan::Midpoint, PoseFramePlan::ReducedPoseBudget})
+    if (CanRetrySingleFieldPose(field, {100, flag}, 2, 98, 0))
+      return false;
+  return true;
+}
+
+static_assert(RetryOnlyStretchedSingleFields());
+
+// Replay a six-slot gap with a worker publication 6,641 us before the
+// original. Publication is only a lower bound on texture readiness.
+constexpr bool RetryWithinOriginalReserve()
+{
+  constexpr auto rate = 165'003u;
+  constexpr auto original = twin_snakes::RefreshSlotDeadline(0, rate, 6);
+  constexpr auto ready = original - 6'641;
+  constexpr auto target = twin_snakes::RefreshSlotDeadline(0, rate, 4);
+  constexpr auto retry = twin_snakes::LatePoseRetryDeadline(0, rate, 4, 6, target, 3'030);
+  return twin_snakes::CanRetrySingleFieldPose(8'108'100, {6, 0}, 2, 4, 0) &&
+         retry && target < ready && ready <= *retry &&
+         twin_snakes::PoseFitsBeforeOriginal(*retry, original, 3'030) &&
+         !twin_snakes::LatePoseRetryDeadline(0, rate, 4, 6, *retry, 3'030) &&
+         !twin_snakes::PoseFitsBeforeOriginal(original - 3'030, original, 3'030);
+}
+
+static_assert(RetryWithinOriginalReserve());
+
 constexpr bool RetryOnlyContinuousThreeFieldPoses()
 {
   constexpr auto gap = 24'324'300ull;

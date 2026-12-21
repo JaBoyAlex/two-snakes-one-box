@@ -280,7 +280,11 @@ class PreviewPacingTests(unittest.TestCase):
             bad[column] = value
             with self.subTest(column=column, value=value), self.assertRaises(ValueError):
                 measure(rows[:index] + [bad] + rows[index + 1:], 0, 2, nonblocking_poses=True)
-        for replacement in ([call], [drop], [call, drop, drop], [call, ["pose_present_busy", 2, 1]]):
+        probe = [["vrr_output"], ["vrr_driver"], ["preview_present_mode"], ["vrr_surface"]]
+        interleaved = rows[:index + 1] + probe + rows[index + 1:]
+        self.assertEqual(measure(interleaved, 0, 2, nonblocking_poses=True), report)
+        for replacement in ([call], [drop], [call, drop, drop], [call, ["pose_present_busy", 2, 1]],
+                            [call, *probe, ["submit"], drop]):
             with self.assertRaises(ValueError):
                 measure(rows[:index] + replacement + rows[index + 2:], 0, 2, nonblocking_poses=True)
 

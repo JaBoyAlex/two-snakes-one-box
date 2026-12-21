@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Single field retry
+
+In the shared-helper trial below, a 47.481 ms publication gap led to a six-slot interval. Worker 2 published 6.641 ms before the original target. The later pose had missed its intended slot but had 0.58 ms until the last free refresh. Publication alone does not establish GPU readiness.
+
+The private preview now tests one retry of the later pose on an exact single field when the plan has no exclusions, the room and camera checks pass and exactly two refresh intervals separate its planned slot from the original. The existing deadline check reserves the last refresh for the original and rechecks spacing before submission. A busy Present is never retried. The native test replays the observed margin.
+
+Two hidden Windows runs at 165.003 Hz had no retry opportunities. Their longest gaps across 400 post-cut intervals were 18.365 and 19.495 ms. A separate diagnostic moved selected preceding originals two slots earlier to create five-slot intervals and withheld the later pose at its normal deadline. All nine retry targets retained their producer slots. Four renders released for the retry were submitted 5.859 to 5.993 ms before the original targets. Five withheld through the retry were skipped. The original submissions started 6 to 157 microseconds after their targets. This verifies the fallback under injected delays only.
+
+All three runs matched 1,579 original intervals and 1,124 gameplay polls and drained both workers. Audio remained continuous through the last signal. Full recording timing still failed. The busy-pose check allows periodic VRR status records between a rejection and its confirmation while rejecting intervening frame events.
+
 ## Nonblocking optional presentation
 
 The hidden Windows preview tested synchronized DXGI with DO_NOT_WAIT on lanes 1 and 2 only. Originals keep normal presentation. The last trial uses [the shared helper](../src/windows_present_mode.h). A busy result retires an optional pose without counting it as submitted. The pacing checker requires explicit `--nonblocking-poses` for these traces. It validates the flags, rejects injected results and requires a matching drop record before advancing. Other Present errors still fail.
