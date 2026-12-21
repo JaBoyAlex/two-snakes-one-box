@@ -1,5 +1,21 @@
 # Pursuit playtest
 
+## Matching game-thread state
+
+The three-field interval after Mantis Continue occurred exactly 126 originals after a nine-field interval in nine preview runs and two originals-only controls. Over the first 200 intervals from the end of the nine-field step, all had 199 single-field steps and one three-field step. Both controls submitted zero supplemental frames. One used the earlier CPU routing and had one failed verification chunk at shutdown. This shows the pattern survives disabling supplemental recording and changing the routing. It does not prove console parity. Preserve the repeated field.
+
+Compare matched pre-Continue runs with `python scripts/check_preview_pacing.py ACTIVE 47007613224 51499500624 --guest-ticks --original-step 8108100 --poll-control CONTROL --audio --capture --cpu`. The private SI probe samples on the game thread when applying port 1 input. Each `[poll410]` line records the decimal tick, hex player address, health and two 64-bit FNV-1a hashes, followed by decimal button mask and main stick axes. Hash the first 0x5b4 player bytes and 0x80 bytes at the camera base. Keep logs private. This check requires two polls per field in the half-open window, identical state and inputs at every poll, exact original boundaries and cadence, supplemental submissions in the candidate and recording disabled throughout the control.
+
+An earlier video-thread probe matched the camera at 555 ticks but disagreed on the player hash at 31 and health at one. That thread can sample during a game update. At the SI boundary all 1,108 polls matched their respective controls in each run, including all three neutral-stick health changes. The centered run had 605 unique player hashes and 425 camera hashes. Holding the stick at (206, 162) yielded 253 and 78. These are sampled regions and input fields, not proof of complete memory equality.
+
+| Input | Game speed | Submissions/s | Supplemental submissions |
+| --- | ---: | ---: | ---: |
+| Centered | 100.441% | 161.852 | 936 |
+| Held stick | 97.802% | 152.198 | 884 |
+| Held stick repeat | 98.242% | 143.089 | 791 |
+
+Both controls ran at 100.000% speed. The two held-stick runs retired recording under pressure at originals 928 and 809 respectively. All three active runs had continuous loopback through the last signal and later quiet-tail failures. Target the held-stick slowdown separately from the three-field step.
+
 ## Pacing replacement workers
 
 In the private Windows preview a slow Vulkan fence wait led back through staging texture readback to the pending EFB copies to guest RAM. Stack captures identified that path in Mantis (53.482 ms) and Disc 2 escape (49.705 ms). The compositor's 45.252 ms Mantis Present call fit inside the fence wait. The Disc 2 GPU reported 255 MHz graphics and 405 MHz memory before the wait, then 1,695 and 7,001 MHz after it. These are sampled clocks, not evidence that a particular power transition caused the wait. The original renderer still completes every required guest copy.

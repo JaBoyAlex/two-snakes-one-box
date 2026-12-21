@@ -5,7 +5,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_preview_pacing import capture_profile, check_gameplay_retry, guest_interval, measure
+from check_preview_pacing import (capture_profile, check_gameplay_retry, check_poll_control,
+                                  compare_gameplay_polls,
+                                  guest_interval, measure)
 
 
 def trace():
@@ -53,6 +55,51 @@ class PreviewPacingTests(unittest.TestCase):
         for invalid in (workers[1][1:], workers[1][:-1], workers[0]):
             with self.assertRaisesRegex(ValueError, "worker 2"):
                 measure(rows, 0, 1, capture=session, workers=[workers[0], invalid])
+
+    def test_gameplay_poll_comparison_checks_order_state_and_coverage(self):
+        def poll(tick, health="0050"):
+            return f"[poll410] {tick} 80004000 {health} 0123456789abcdef fedcba9876543210 0 206 162"
+
+        data = [poll(9), poll(10), poll(12), poll(21), poll(25, "003c"), poll(30)]
+        self.assertEqual(compare_gameplay_polls(data, data[1:-1], 10, 30, 10),
+                         dict(matched=4, health_changes=1, actor_states=1, camera_states=1, off_center=4))
+        for old, new, field in ((" 12 ", " 13 ", "tick"), ("0050", "003c", "health"),
+                                ("012345", "112345", "actor"), ("fedcba", "aedcba", "camera"),
+                                (" 206 ", " 128 ", "stick X"), (" 0 ", " 1 ", "buttons")):
+            changed = data.copy()
+            changed[2] = changed[2].replace(old, new)
+            with self.assertRaisesRegex(ValueError, f"poll 1 differs in {field}"):
+                compare_gameplay_polls(data, changed, 10, 30, 10)
+        for invalid in (data[:-2], data[2:], data[:2] + data[1:], [poll(10), poll(21), poll(22), poll(23)],
+                        [poll(10).replace("206", "256")], ["[poll410] truncated"]):
+            with self.assertRaises(ValueError):
+                compare_gameplay_polls(invalid, invalid, 10, 30, 10)
+
+    def test_gameplay_control_requires_originals_only_and_no_recording(self):
+        result = measure(trace(), 0, 1, original_step=486000)
+        with TemporaryDirectory() as folder:
+            active, control = Path(folder) / "active", Path(folder) / "control"
+            for path in (active, control):
+                logs = path / "fresh-profile/logs"
+                logs.mkdir(parents=True)
+                (logs / "session-test.log").write_text("".join(
+                    f"[poll410] {tick} 80004000 0050 0123456789abcdef fedcba9876543210 0 128 128\n"
+                    for tick in (500000, 700000)), encoding="ascii")
+            display = control / "display.log"
+            with display.open("w", newline="") as f:
+                csv.writer(f).writerows(trace())
+            with self.assertRaisesRegex(ValueError, "supplemental submissions in"):
+                check_poll_control(active, control, result, 486000)
+            rows = trace()
+            del rows[3:5]
+            rows[-1][2] = "0"
+            with display.open("w", newline="") as f:
+                csv.writer(f).writerows(rows)
+            self.assertEqual(check_poll_control(active, control, result, 486000)["matched"], 2)
+            with (control / "fresh-profile/logs/session-test.log").open("a") as f:
+                f.write("[gx capture start] requested=1 observed=486000\n")
+            with self.assertRaisesRegex(ValueError, "recording enabled"):
+                check_poll_control(active, control, result, 486000)
 
     def test_original_cadence_is_independent_of_game_speed_and_extra_poses(self):
         rows = trace()

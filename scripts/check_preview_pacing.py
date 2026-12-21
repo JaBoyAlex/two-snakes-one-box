@@ -524,6 +524,66 @@ def check_gameplay_retry(rows, session, workers=None):
                 recovery=recovery)
 
 
+def gameplay_polls(lines, first, last, step):
+    """Require both controller polls per field on a single-field gameplay route."""
+    if step <= 0 or first >= last or (last - first) % step:
+        raise ValueError("invalid gameplay poll window")
+    polls = []
+    for line in lines:
+        if "[poll410]" not in line:
+            continue
+        match = re.fullmatch(r"\[poll410\] (\d+) ([a-f0-9]{8}) ([a-f0-9]{4}) "
+                             r"([a-f0-9]{16}) ([a-f0-9]{16}) (\d+) (\d+) (\d+)", line.strip())
+        if not match:
+            raise ValueError("malformed gameplay poll")
+        tick = int(match[1])
+        if not first <= tick < last:
+            continue
+        if polls and tick <= polls[-1][0]:
+            raise ValueError("duplicate or reversed gameplay poll")
+        if (tick - first) // step != len(polls) // 2:
+            raise ValueError("expected two gameplay polls per field")
+        if int(match[6]) > 65535 or max(int(match[7]), int(match[8])) > 255:
+            raise ValueError("invalid controller value")
+        polls.append((tick, *match.groups()[1:]))
+    if len(polls) != 2 * ((last - first) // step):
+        raise ValueError("incomplete gameplay poll window")
+    return polls
+
+
+def compare_gameplay_polls(candidate, control, first, last, step):
+    active = gameplay_polls(candidate, first, last, step)
+    baseline = gameplay_polls(control, first, last, step)
+    fields = ("tick", "player", "health", "actor hash", "camera hash", "buttons", "stick X", "stick Y")
+    for index, (a, b) in enumerate(zip(active, baseline)):
+        for name, left, right in zip(fields, a, b):
+            if left != right:
+                raise ValueError(f"gameplay poll {index} differs in {name}")
+    return dict(matched=len(active), health_changes=sum(a[2] != b[2] for a, b in zip(active, active[1:])),
+                actor_states=len({p[3] for p in active}), camera_states=len({p[4] for p in active}),
+                off_center=sum(p[6:] != ("128", "128") for p in active))
+
+
+def check_poll_control(directory, control, result, step):
+    if not step or not result["supplemental"]:
+        raise ValueError("poll comparison needs --original-step and supplemental submissions")
+    first, last = result["first_tick"], result["last_tick"]
+    with (control / "display.log").open(encoding="utf-8", newline="") as display:
+        baseline = measure(csv.reader(display), first, last, guest_ticks=True, original_step=step)
+    if baseline["supplemental"]:
+        raise ValueError("supplemental submissions in gameplay control")
+    with ExitStack() as stack:
+        def session(root):
+            path, = (root / "fresh-profile/logs").glob("session-*.log")
+            return stack.enter_context(path.open(encoding="utf-8", errors="replace"))
+
+        reference = session(control)
+        if any("[gx capture start]" in line for line in reference):
+            raise ValueError("recording enabled in gameplay control")
+        reference.seek(0)
+        return compare_gameplay_polls(session(directory), reference, first, last, step)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -534,6 +594,8 @@ def main():
                         help="Select by 486 MHz guest ticks instead of original sequence numbers")
     parser.add_argument("--original-step", type=int,
                         help="Require a fixed tick step and exact boundaries on a known constant-cadence route")
+    parser.add_argument("--poll-control", type=Path,
+                        help="Compare game-thread state to an originals-only gameplay trace with two polls per field")
     parser.add_argument("--audio", action="store_true",
                         help="Check 48 kHz Windows loopback through the last submission")
     parser.add_argument("--capture", action="store_true",
@@ -563,6 +625,9 @@ def main():
                              guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
                              workers=workers, decode_path=decode_path,
                              audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
+            if args.poll_control:
+                result["gameplay_polls"] = check_poll_control(
+                    args.directory, args.poll_control, result, args.original_step)
             if args.retry or args.retry_drain:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
                 with session.open(encoding="utf-8", errors="replace") as game:
