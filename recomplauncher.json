@@ -142,7 +142,7 @@
       "label": "Screen fit",
       "group": "Video",
       "in": "graphics",
-      "help": "Preserve aspect ratio can leave side bars. Fill display stretches the picture to fit. Wide projection shows more of the 3D scene but can affect menus, movies, the HUD and effects.",
+      "help": "Preserve aspect ratio can leave side bars. Fill display stretches the picture to fit. Choose a matching ultrawide resolution when listed. Wide projection shows more of the 3D scene but can affect menus, movies, the HUD and effects.",
       "defaults": {
         "Settings/AspectRatio": "0",
         "Settings/wideScreenHack": "False"
@@ -187,6 +187,24 @@
             "Settings/wideScreenHack": "True",
             "Settings/CustomAspectRatioWidth": "32",
             "Settings/CustomAspectRatioHeight": "9"
+          }
+        },
+        {
+          "label": "2560x1080 (64:27) wide projection (experimental)",
+          "set": {
+            "Settings/AspectRatio": "5",
+            "Settings/wideScreenHack": "True",
+            "Settings/CustomAspectRatioWidth": "64",
+            "Settings/CustomAspectRatioHeight": "27"
+          }
+        },
+        {
+          "label": "3440x1440 (43:18) wide projection (experimental)",
+          "set": {
+            "Settings/AspectRatio": "5",
+            "Settings/wideScreenHack": "True",
+            "Settings/CustomAspectRatioWidth": "43",
+            "Settings/CustomAspectRatioHeight": "18"
           }
         }
       ]
@@ -741,7 +759,7 @@
       "label": "Controller button icons",
       "group": "Controls",
       "in": "main",
-      "help": "Automatic updates supported prompts when the active controller changes. Choose a style to keep the same artwork across devices. Changes to this setting apply the next time you press Play.",
+      "help": "Automatic follows the active device. Xbox, PlayStation and Nintendo keep the chosen style across gamepads and show key or mouse labels when using the keyboard layout. GameCube keeps the original prompts. Restart Play to apply.",
       "defaults": {
         "prompt_style": "auto"
       },

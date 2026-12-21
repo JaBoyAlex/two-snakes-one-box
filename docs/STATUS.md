@@ -38,11 +38,11 @@ The installer component tests used isolated directories on the same Windows acco
 
 ## Development build after v0.1.1 — CPU routing
 
-[Startup verification](PURSUIT-PLAYTEST.md#startup-code-verification) isolated four changed instructions. [Vector routing](PURSUIT-PLAYTEST.md#vector-routing-through-a-transition) reduced producer CPU cost in two pairs. All 557 aligned dual-worker textures matched, including 76 midpoints. Coverage was partial and combined CPU cost rose in one pair, so keep it opt-in.
+[Startup verification](PURSUIT-PLAYTEST.md#startup-code-verification) found four changes. [Vector routing](PURSUIT-PLAYTEST.md#vector-routing-through-a-transition) cut producer CPU in two pairs. All 557 sampled textures matched, including 76 midpoints. Total CPU rose once. Keep opt-in.
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-[Title hints](BUILDING.md#title-menu-controls) from 8cd28a9 passed the ImGui test. All 156 Dolphin patches applied and four affected units compiled. Combined Play pending.
+[Title hints](BUILDING.md#title-menu-controls) from 8cd28a9 passed the ImGui test. All 156 Dolphin patches applied and four affected units compiled. Combined Play pending. Exact 2560x1080 and 3440x1440 projection ratios passed settings tests.
 
 [Preview](PURSUIT-PLAYTEST.md#live-texture-comparison) Mantis speed was 75.98% active and 100.68% overall.
 

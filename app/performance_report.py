@@ -139,8 +139,9 @@ def requested_graphics_settings(path):
         options['screen_fit'] = 'preserve' if aspect == '0' else 'stretch'
     elif wide == 'true' and aspect == '5':
         width = settings.get('CustomAspectRatioWidth')
-        if width in ('16', '21', '32') and settings.get('CustomAspectRatioHeight') == '9':
-            options['screen_fit'] = f'{width}:9'
+        height = settings.get('CustomAspectRatioHeight')
+        if (width, height) in {('16', '9'), ('21', '9'), ('32', '9'), ('64', '27'), ('43', '18')}:
+            options['screen_fit'] = f'{width}:{height}'
     return options
 
 

@@ -682,13 +682,25 @@ class PrepareTests(unittest.TestCase):
         path.write_text('[Hardware]\nVSync = unknown\n[Settings]\nVSync = True', encoding='utf-8')
         self.assertEqual(read(path), {})
 
+    def test_ultrawide_resolution_choices_match_panel_proportions(self):
+        manifest = json.loads((twin_snakes.ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
+        fit, = [setting for setting in manifest['settings'] if setting['id'] == 'screen_fit']
+        for width, height in ((2560, 1080), (3440, 1440)):
+            choice, = [c for c in fit['choices'] if f'{width}x{height}' in c['label']]
+            values = choice['set']
+            self.assertEqual(values['Settings/AspectRatio'], '5')
+            self.assertEqual(values['Settings/wideScreenHack'], 'True')
+            self.assertEqual(int(values['Settings/CustomAspectRatioWidth']) * height,
+                             int(values['Settings/CustomAspectRatioHeight']) * width)
+
     def test_graphics_report_recognizes_launcher_choices_and_never_exports_custom_strings(self):
         read = twin_snakes.performance_report.requested_graphics_settings
         path = self.root / 'GFX.ini'
         self.assertEqual(read(path), {})
         manifest = json.loads((twin_snakes.ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))
         choices = {item['id']: item['choices'] for item in manifest['settings'] if item.get('in') == 'graphics'}
-        for choice, expected in zip(choices['screen_fit'], ('preserve', 'stretch', '16:9', '21:9', '32:9'), strict=True):
+        ratios = ('preserve', 'stretch', '16:9', '21:9', '32:9', '64:27', '43:18')
+        for choice, expected in zip(choices['screen_fit'], ratios, strict=True):
             lines = [key.split('/')[1] + '=' + value for key, value in choice['set'].items()]
             path.write_text('[Settings]\n' + '\n'.join(lines) + '\n[Enhancements]\nPostProcessingShader=\n',
                             encoding='utf-8-sig')
