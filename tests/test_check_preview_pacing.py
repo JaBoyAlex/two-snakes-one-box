@@ -24,6 +24,30 @@ live_summary,3,2,1""".splitlines()))
 
 
 class PreviewPacingTests(unittest.TestCase):
+    def test_original_cadence_is_independent_of_game_speed_and_extra_poses(self):
+        rows = trace()
+        rows[-3][3] = "1002000"  # Exact guest speed despite the long second gap.
+        report = measure(rows, 0, 2)
+        self.assertEqual(report["guest_speed_percent"], 100)
+        self.assertEqual(report["original_intervals"], 2)
+        self.assertEqual(report["original_tick_steps"], {486000: 1, 486000000: 1})
+        self.assertEqual(measure(rows, 0, 1, original_step=486000)["supplemental"], 2)
+        with self.assertRaisesRegex(ValueError, "original 2 advanced"):
+            measure(rows, 0, 2, original_step=486000)
+        with self.assertRaisesRegex(ValueError, "positive"):
+            measure(rows, 0, 1, original_step=0)
+        for begin, end in [(486001, 486972000), (486000, 486971999)]:
+            with self.assertRaisesRegex(ValueError, "exact original"):
+                measure(rows, begin, end, guest_ticks=True, original_step=486000)
+
+    def test_repeated_original_tick_is_reported_without_assuming_a_cadence(self):
+        rows = trace()
+        rows[6][3] = rows[1][3]
+        report = measure(rows, 0, 2)
+        self.assertEqual(report["original_tick_steps"], {0: 1, 486486000: 1})
+        with self.assertRaisesRegex(ValueError, "advanced 0 ticks"):
+            measure(rows, 0, 2, original_step=486000)
+
     def test_guest_deficit_excludes_catch_up_on_either_side(self):
         rows = trace()
         self.assertIsNone(measure(rows, 0, 1)["largest_guest_deficit"])

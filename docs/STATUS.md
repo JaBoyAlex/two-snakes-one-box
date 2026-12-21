@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Dynamic framebuffer updates](PURSUIT-PLAYTEST.md#dynamic-framebuffer-updates) avoided 695 MB of redundant writes in 1,280 audited updates. [Mantis recording](PURSUIT-PLAYTEST.md#matched-mantis-recording-pauses) still cannot sustain high refresh.
+[Hybrid routing](PURSUIT-PLAYTEST.md#mantis-original-cadence) preserved 554 single-field intervals in Mantis at 100.174% speed and 160.125 submissions/s with normal protection. A forced recording slowed under load. The profile is private pending repeatability and visual checks.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 

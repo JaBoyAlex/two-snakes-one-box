@@ -1,5 +1,21 @@
 # Pursuit playtest
 
+## Mantis original cadence
+
+[The pacing checker](../scripts/check_preview_pacing.py) now counts intervals by original tick step independently of supplemental submissions. Use `--guest-ticks --original-step 8108100` for a known single-field NTSC window. This requires exact endpoints as well as every intermediate step. Omit the step on mixed-cadence gameplay or movies. The report still includes their distribution.
+
+On the same private Windows Vulkan producer with recording deferred until a cutscene, Mantis ran at 95.169% over ticks 47,007,613,224 to 48,499,503,624. With recording forced on, two earlier runs measured 87.428% and 82.136%. A diagnostic routing the entire boot range through the fallback JIT measured 100.002% over the clipped window but included 24 double-field intervals and missed the requested end. It also had no sampled CPU flush waits. Reject that comparison. Routing through 0x8004be00 instead still lost the first boundary.
+
+The selected diagnostic uses `80003100-80020000,80025c04-80025fd8,80030000-8004be00` in the private hybrid preview, leaving most of the middle region and the idle loop available to the native dispatcher. This producer sends manual overrides through its JIT. The public runtime has different manual fallback semantics. Do not apply these overrides to player settings.
+
+All 184 intervals matched in a short forced run at 100.307% speed, 163.364 submissions/s, 316 extras and 8.142 ms p99. Game thread cycles between complete waits fell from 5.289 to 3.423 billion against the 82.136% control. Graphics waits were 1,621 versus 1,662 ms. Outside CPU usage also fell from 1.605 to 1.000 CPU seconds per second.
+
+The longer window spans ticks 47,007,613,224 to 51,499,500,624. All 554 original intervals were single fields. Forced recording ran at 98.156% speed with 111.700 submissions/s, holding both lanes for 240 intervals. Normal protection retired the first 16-packet stream at original 317, restarted at 388 and published 654 more packets before retirement at 1043. It measured 100.174% speed, 160.125 submissions/s, 924 extras and a 12.138 ms p99 interval. Outside CPU use differed (2.851 versus 2.100). The last 369 intervals measured 164.346 submissions/s. Normal shutdown reported 14,807,090 native dispatches, 91 native exceptions and zero ordinary fallback steps alongside JIT routing.
+
+The first 24-second extension outlasted the 19-second loopback process and failed its harness assertion. With a 28-second audio probe the repeat ran the same 554 intervals at 100.775% speed, 164.461 submissions/s, 954 extras and 6.384 ms p99. All 742 accepted packets were published. The inactive gameplay guard retired recording at original 1043. The generic stage-change message came from teardown. No room transition was established. The compositor drained all 1,678 originals. Loopback remained continuous through the last signal with a 7.862 ms quiet-tail error. Retry input was absent. Check recovery after Continue separately.
+
+Heliport originals 500 to 930 preserved 430 single-field intervals at 100.000% game speed, 164.728 submissions/s and 6.465 ms p99. Both workers received all 759 packets. Windows loopback stayed continuous through the final signal but failed the full recording check with a 2.859 ms quiet-tail timing error. These hidden tests cannot establish scanout, image equivalence or full gameplay compatibility.
+
 ## Dynamic framebuffer updates
 
 The Windows Vulkan Mantis preview tested the sparse snapshot worker again. Over 184 uninterrupted intervals, deferring vertex and transform reads measured 79.917% speed. Grouped vertex requests reached 82.952% against 82.707% for immediate recording. A probe checked up to the first 64 bytes of 699,628 sampled vertex requests against the later snapshots without differences. This does not prove whole-frame equivalence. Immediate data still occupied 5 to 8 MB per frame. Allowing dynamic updates to share matching earlier payloads saved 370,073,600 bytes in 4,096 requests, but the audited run reached only 80.207%. Keep reads at their original command positions.

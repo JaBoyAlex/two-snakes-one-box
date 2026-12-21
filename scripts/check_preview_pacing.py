@@ -2,6 +2,7 @@
 
 import argparse
 from bisect import bisect_left
+from collections import Counter
 from contextlib import ExitStack
 import csv
 import json
@@ -147,7 +148,10 @@ def capture_profile(lines, ticks, originals, first, last):
                 guest_speed_percent=round(guest * 100 / (486 * elapsed), 3) if elapsed else None)
 
 
-def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None):
+def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
+            original_step=None):
+    if original_step is not None and original_step <= 0:
+        raise ValueError("expected original tick step must be positive")
     if first < 0 or last <= first:
         raise ValueError("select at least two consecutive originals")
     ticks, slots, originals, submissions = {}, {}, [], []
@@ -228,7 +232,10 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     if any(i < 0 or i >= count for i in resets):
         raise ValueError("invalid restored clock sequence")
     if guest_ticks:
+        requested = first, last
         first, last = guest_interval(ticks, resets, first, last)
+        if original_step is not None and (ticks[first], ticks[last]) != requested:
+            raise ValueError("expected exact original tick boundaries for cadence check")
     elif any(first < i <= last for i in resets):
         raise ValueError("selected interval crosses a restored clock")
     largest = None
@@ -237,11 +244,17 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     deficit_start = first
     deficit = peak_deficit = 0
     worst_span = None
+    original_steps = Counter()
     for i in range(first + 1, last + 1):
         guest = ticks[i] - ticks[i - 1]
         wall = originals[i][1] - originals[i - 1][1]
         if guest < 0 or wall <= 0 or slots[i] <= slots[i - 1]:
             raise ValueError("select a continuous clock interval")
+        # Count original intervals separately from compositor submissions.
+        # Extra poses and catch-up can conceal an altered guest cadence.
+        original_steps[guest] += 1
+        if original_step is not None and guest != original_step:
+            raise ValueError(f"original {i} advanced {guest} ticks, expected {original_step}")
         # Find the largest loss of guest time over any contiguous span.
         # Keep sub-microsecond field fractions and discard earlier catch-up
         # so neither early nor late fast frames can hide a slowdown.
@@ -275,6 +288,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   guest_speed_percent=round(guest_seconds * 1e8 / (source_end - source_begin), 3),
                   submissions_per_second=round(len(gaps) * 1e6 / sum(gaps), 3),
                   p99_us=gaps[math.ceil(len(gaps) * .99) - 1], max_us=gaps[-1],
+                  original_intervals=last - first,
+                  original_tick_steps=dict(sorted(original_steps.items())),
                   largest_guest_deficit=worst_span,
                   largest_source_gap=largest, slowest_half_second=slowest,
                   supplemental=len(gaps) - (last - first))
@@ -438,6 +453,8 @@ def main():
     parser.add_argument("--cpu", action="store_true", help="Include process costs and available host load counters")
     parser.add_argument("--guest-ticks", action="store_true",
                         help="Select by 486 MHz guest ticks instead of original sequence numbers")
+    parser.add_argument("--original-step", type=int,
+                        help="Require a fixed tick step and exact boundaries on a known constant-cadence route")
     parser.add_argument("--audio", action="store_true",
                         help="Check 48 kHz Windows loopback through the last submission")
     parser.add_argument("--capture", action="store_true",
@@ -458,7 +475,7 @@ def main():
                 capture = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
             result = measure(csv.reader(open_trace("display.log")), args.first, args.last,
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
-                             guest_ticks=args.guest_ticks, capture=capture,
+                             guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
                              audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
             if args.retry or args.retry_drain:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
