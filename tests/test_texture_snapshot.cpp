@@ -6,6 +6,51 @@
 #include <initializer_list>
 #include <vector>
 
+static_assert(ClearedTexturePair::Eligible(4096, 16384, 15, true));
+static_assert(ClearedTexturePair::Eligible(4097, 16384, 31, true));
+static_assert(!ClearedTexturePair::Eligible(4097, 16384, 15, true));
+static_assert(!ClearedTexturePair::Eligible(4097, 16384, 29, true));
+static_assert(!ClearedTexturePair::Eligible(4096, 16383, 15, true));
+static_assert(!ClearedTexturePair::Eligible(4096, 16384, 15, false));
+
+bool CheckClearedPair(bool avx2)
+{
+  constexpr auto bytes = ClearedTexturePair::bytes;
+  constexpr std::size_t first = 7, second = first + bytes;
+  std::vector<std::uint8_t> shadow(3 * bytes + first), other(shadow), live(bytes);
+  ClearedTexturePair pair;
+  const auto equal = [&](std::size_t offset) {
+    return pair.Equal(shadow.data(), offset, live.data(), avx2);
+  };
+  for (auto offset : {first, second, first, second})
+  {
+    if (!equal(offset))
+      return false;
+    for (std::size_t i : {0u, 127u, 8192u, 16383u})
+    {
+      live[i] = 1;
+      if (equal(offset))
+        return false;
+      live[i] = 0;
+    }
+  }
+  // A single write can overlap both entries.
+  pair.Invalidate(second - 1, 2);
+  shadow[second - 1] = shadow[second] = 1;
+  if (equal(first) || equal(second))
+    return false;
+  pair.Invalidate(second - 1, 2);
+  shadow[second - 1] = shadow[second] = 0;
+  if (!equal(first) || !equal(second) || !equal(second + bytes) || !equal(first))
+    return false;
+  other[first] = 1;
+  if (pair.Equal(other.data(), first, live.data(), avx2))
+    return false;
+  pair.Clear();
+  shadow[first] = 1;
+  return !equal(first);
+}
+
 bool CheckShadow(bool avx2)
 {
   constexpr std::size_t size = 448 * 1024;
@@ -53,6 +98,8 @@ int main()
 {
   const bool avx2 = IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE) != FALSE;
 
+  if (!CheckClearedPair(false) || (avx2 && !CheckClearedPair(true)))
+    return 1;
   if (!CheckShadow(false) || (avx2 && !CheckShadow(true)))
     return 1;
 

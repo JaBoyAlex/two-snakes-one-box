@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Alternating cleared textures
+
+In 262,144 Mantis texture range checks, writable pages covered 1,118,363,712 of 8,060,284,288 bytes. A separate probe found two 16 KiB ranges whose private shadow stayed zero on all 37,877 reads. The preview's [two-entry check](../src/texture_snapshot_avx2.h) handles fully writable 16 KiB textures on AVX2 systems. It verifies zeroes in the shadow, invalidates overlapping entries before writes, clears both on reset and checks live memory on every call. Mixed pages, other sizes and unsupported processors keep the ordinary comparison.
+
+Alternating which check ran first on 81,920 requests gave 157,578,568 timestamp-counter ticks for the original range comparison and 45,884,085 for the trial. Both agreed throughout. This measures eligible calls only. Tests cover partial pages, changed live bytes, simultaneous invalidation, replacement and forced fallback.
+
+The same 184 continuously recorded intervals from guest ticks 47,007,613,224 to 48,499,503,624 measured 82.707% speed versus 83.524% previously. Sampled graphics thread cycles fell from 4.110 to 4.018 billion and graphics waits from 1,667 to 1,656 ms, while game thread cycles between waits rose from 5.137 to 5.267 billion. Outside CPU use was similar (1.37 versus 1.40 CPU seconds per second). Both workers consumed every packet in both runs. Neither run submitted supplemental frames in the measured interval. Keep this confined to the preview. The local savings did not improve game speed.
+
+Heliport originals 500 through 930 measured 99.997% game speed and 164.304 compositor submissions/s with 749 supplemental submissions, no speed holds and a 6.523 ms p99 interval. Both workers consumed 760 packets. Loopback stayed continuous through the last signal but the full recording failed on a 7.743 ms quiet-tail timing error. The hidden run does not measure scanout.
+
 ## Initializing the recording shadow
 
 The Windows preview allocated a 32 MiB byte vector with zero initialization and immediately cleared it again. [ResetCaptureShadow](../src/pose_copy_boundary.h) now assigns zeroes once for a fresh or changed allocation. Clearing only written pages requires the same storage, current size and tracked length. The caller still disables tracking for unsupported configurations. Tests cover stale sizes, replacement storage, missing tracking, zero length and resizing within reserved capacity.
