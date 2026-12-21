@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Reusing published commands
+
+The hidden Windows Mantis producer already batches commands and extends contiguous spans. Explicitly enabling both measured 82.162% speed and 1,684 ms of graphics waits. Disabling both measured 79.644% and 1,829 ms over the same 184 uninterrupted intervals. Keep batching enabled.
+
+A separate instrumented run measured a median of 4,850 copies and 1,455,784 command bytes per original. Reserving exactly the previous frame size still required 28 mid-frame reallocations across 353 packets, moving another 40,991,449 bytes. The existing experimental recycling path required two across 352 packets, moving 2,930,125 bytes. Median summed timestamp-counter ticks inside command appends fell from 977,316 to 356,385. This includes instrumentation and excludes queue management.
+
+The [bounded spare](../src/pose_copy_boundary.h) keeps at most one completed command buffer up to 4 MiB under the writer lock. A new reservation rounds to a 64 KiB block within that limit. Larger frames still use their full size. Displaced storage remains with the publisher until after unlocking. Both the audited and timing runs retrieved a spare 253 times before packet 256 and made two explicit reservations. All six sampled packets matched command bytes, update positions, metadata and payloads. Both workers consumed all 350 audit packets and all 306 timing packets.
+
+The bounded run measured 80.557% speed and 1,720 ms of waits. The speed guard held both lanes on 183 of 184 intervals. Only one supplemental submission reached the compositor. The completed audio file was continuous through the last original and reported a 5.220 ms shutdown timing error. A preliminary read during recording had an incomplete timestamp. There is no established end-to-end gain. Keep reuse opt-in.
+
+Heliport originals 500 through 930 measured 99.999% game speed, 165.004 compositor submissions/s, 754 supplemental submissions, zero speed holds and a 6.401 ms p99 interval. Both workers consumed 761 packets through original 1061. Loopback remained continuous through that original. The full recording failed on a 7.915 ms timing error during shutdown. Hidden submissions do not measure physical scanout.
+
 ## Mantis CPU placement
 
 Five hidden Windows Vulkan runs used the same producer and two below-normal-priority Direct3D 11 workers on an i5-11400. Windows reported six physical cores with two logical processors each. The compositor and loopback retained all twelve logical processors. The sustained diagnostic below kept recording active. Each run covered guest ticks 47,007,613,224 to 48,499,503,624.

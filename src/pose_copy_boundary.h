@@ -1,10 +1,49 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 #include <optional>
 
 namespace twin_snakes
 {
+// One spare per live writer. The writer serializes access under its queue
+// lock and returns only buffers whose publication has finished. Swapping
+// leaves replaced storage with the caller for destruction outside the lock.
+class PublishedCommands
+{
+public:
+  using Buffer = std::vector<std::uint8_t>;
+  static constexpr std::size_t limit = 4 * 1024 * 1024;
+
+  void Return(Buffer& published)
+  {
+    if (published.capacity() > limit || published.capacity() <= m_spare.capacity())
+      return;
+    published.clear();
+    m_spare.swap(published);
+  }
+
+  bool Take(Buffer& next)
+  {
+    if (!next.empty() || next.capacity() >= m_spare.capacity())
+      return false;
+    m_spare.swap(next);
+    return true;
+  }
+
+  // Leave room for small command count changes without rounding huge
+  // allocations or overflowing at the maximum representable size.
+  static constexpr std::size_t ReserveSize(std::size_t requested)
+  {
+    constexpr std::size_t block = 64 * 1024;
+    return requested > limit ? requested : (requested + block - 1) / block * block;
+  }
+
+private:
+  Buffer m_spare;
+};
+
 // A dynamic EFB update only refreshes the recorder shadow. Combine its
 // rows when they cover one contiguous span of physical main RAM. Keep
 // padding, overlapping rows, aliases and other memory banks on the row path.

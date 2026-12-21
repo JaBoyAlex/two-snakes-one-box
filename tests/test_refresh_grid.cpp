@@ -1070,7 +1070,48 @@ constexpr bool MatchPresentedCopy()
 
 static_assert(MatchPresentedCopy());
 
+using twin_snakes::PublishedCommands;
+static_assert(PublishedCommands::ReserveSize(0) == 0);
+static_assert(PublishedCommands::ReserveSize(65536) == 65536);
+static_assert(PublishedCommands::ReserveSize(65537) == 131072);
+static_assert(PublishedCommands::ReserveSize(1'505'464) == 23 * 65536);
+static_assert(PublishedCommands::ReserveSize(PublishedCommands::limit) == PublishedCommands::limit);
+static_assert(PublishedCommands::ReserveSize(SIZE_MAX) == SIZE_MAX);
+
+bool CheckPublishedCommands()
+{
+  PublishedCommands pool;
+  PublishedCommands::Buffer next, smaller(128, 1), large(4096, 2);
+  if (pool.Take(next))
+    return false;
+
+  const auto* storage = large.data();
+  pool.Return(large);
+  pool.Return(smaller);
+  if (!large.empty() || smaller.size() != 128 || pool.Take(smaller))
+    return false;
+  if (!pool.Take(next) || !next.empty() || pool.Take(large))
+    return false;
+  next.push_back(3);
+  if (next.data() != storage || next.front() != 3)
+    return false;
+
+  // A drained backlog cannot grow the spare queue. The smaller allocation
+  // returns to the publisher, which can free it after releasing the lock.
+  const auto small_capacity = smaller.capacity();
+  pool.Return(smaller);
+  pool.Return(next);
+  if (next.capacity() != small_capacity || !next.empty())
+    return false;
+  PublishedCommands::Buffer oversized(PublishedCommands::limit + 1);
+  pool.Return(oversized);
+  if (oversized.empty() || !pool.Take(large) || !large.empty())
+    return false;
+  large.push_back(4);
+  return large.data() == storage && !pool.Take(smaller);
+}
+
 int main()
 {
-  return 0;
+  return CheckPublishedCommands() ? 0 : 1;
 }
