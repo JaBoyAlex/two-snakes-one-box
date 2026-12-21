@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Packed vertex scans](PURSUIT-PLAYTEST.md#packed-vertex-scans) reduced CPU cycles in isolation. Heliport held 100.001% speed at 164.862 submissions/s. Forced Mantis capture still ran at 84.641%. [Command reuse](PURSUIT-PLAYTEST.md#reusing-published-commands) remains opt-in.
+[Recording restarts](PURSUIT-PLAYTEST.md#slow-recording-restarts) now stop after three slow samples. Mantis lost up to 757 ms under load. Heliport held 100.008% speed at 165.008 submissions/s. [Packed scans](PURSUIT-PLAYTEST.md#packed-vertex-scans) reduced CPU cycles in isolation.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 

@@ -173,7 +173,7 @@ private:
 };
 
 // The regular speed guard spans both active recording and recovery. Measure
-// the first two half-windows of a fresh stream separately so time spent
+// the first few half-windows of a fresh stream separately so time spent
 // catching up on originals cannot mask an immediately overloaded recorder.
 class RecordingStartupGuard
 {
@@ -213,12 +213,16 @@ public:
     if (++m_samples < 4 || m_ticks < half_window_ticks)
       return false;
 
-    // Discard the largest excess delay in each half. A single bad half
-    // leaves all subsequent decisions to the ordinary pressure probe.
-    const bool slow = m_ticks * 100 < (m_wall_us - m_worst_us) * 486 * 85;
-    const bool retire = slow && m_first_slow;
-    m_done = !slow || retire;
-    m_first_slow = slow;
+    // Discount one hitch per half-window. Two severe halves are enough.
+    // Three consecutive slow halves also establish persistent pressure,
+    // even when the recorder is just above the severe threshold.
+    const auto adjusted_ticks = (m_wall_us - m_worst_us) * 486;
+    const bool severe = m_ticks * 100 < adjusted_ticks * 85;
+    const bool slow = m_ticks * 100 < adjusted_ticks * GuestSpeedGuard::slow_percent;
+    const bool retire = (severe && m_first_severe) || (slow && m_halves == 2);
+    m_done = retire || !slow;
+    m_first_severe = !m_halves && severe;
+    ++m_halves;
     m_samples = 0;
     m_wall_us = m_ticks = m_worst_us = 0;
     return retire;
@@ -227,7 +231,8 @@ public:
 private:
   std::uint64_t m_last_us{}, m_last_tick{}, m_wall_us{}, m_ticks{}, m_worst_us{};
   unsigned m_samples{};
-  bool m_started{}, m_first_slow{}, m_done{};
+  unsigned m_halves{};
+  bool m_started{}, m_first_severe{}, m_done{};
 };
 
 // Checks whether the recorder can keep its stream while supplemental output is held.

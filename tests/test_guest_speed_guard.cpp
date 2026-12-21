@@ -556,6 +556,31 @@ constexpr bool StartupPressure()
 
 static_assert(StartupPressure());
 
+constexpr bool PartialStartupRecovery()
+{
+  constexpr auto field = 8'108'100ull;
+  twin_snakes::RecordingStartupGuard sustained, recovered, hitch, paused, mild, marginal, reset;
+  for (unsigned i = 0; i <= 32; ++i)
+  {
+    const auto ticks = i * field;
+    const auto host = i <= 8 ? i * 23'000ull : 8 * 23'000ull + (i - 8) * 19'000ull;
+    const auto normal_tail = i <= 16 ? host : 336'000ull + (i - 16) * 16'683ull;
+    // The first eight fields are severe. Subsequent 19 ms fields remain
+    // below 93% speed even after discounting the worst delay in each half.
+    if (sustained.Observe(true, host, ticks) != (i == 24) ||
+        recovered.Observe(true, normal_tail, ticks) ||
+        hitch.Observe(true, normal_tail + (i >= 21 ? 55'000 : 0), ticks) ||
+        paused.Observe(true, host, i == 18 ? 17 * field : ticks) ||
+        mild.Observe(true, i * 19'000ull, ticks) != (i == 24) ||
+        marginal.Observe(true, i * 18'000ull, ticks) ||
+        reset.Observe(i != 17, host, ticks))
+      return false;
+  }
+  return true;
+}
+
+static_assert(PartialStartupRecovery());
+
 int main()
 {
   return 0;

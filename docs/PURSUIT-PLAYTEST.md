@@ -1,5 +1,21 @@
 # Pursuit playtest
 
+## Slow recording restarts
+
+The preview [startup guard](../src/guest_speed_guard.h) still stops recording after two consecutive samples below 85% game speed. It now also stops after three consecutive samples below 93%. Each sample covers at least 133.33 ms of guest time and four intervals, discounting the largest hitch. Recovery ends this startup check. Pauses and discontinuities leave the decision to the ordinary guard.
+
+Two Mantis restarts previously continued for 40 and 48 fields. After field 25 they lost another 35.6 and 81.9 ms while submitting zero and six additional poses respectively. Both new runs stopped the first retry 25 fields after arming, including 24 measured intervals. This trades some extra poses for earlier protection of the game clock.
+
+The [pacing report](../scripts/check_preview_pacing.py) measures the maximum excess of host time over guest time across any contiguous span of original frames in the selection. This exposes temporary delays even when the game catches up. Windows Mantis results for ticks 46,107,614,124 through 51,994,094,724 follow.
+
+| Startup check | Game speed | Largest deficit | p99 interval | Extra submissions | Other CPU seconds per second |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous | 98.724% | 312.6 ms | 24.452 ms | 69 | 1.223 |
+| Revised | 100.231% | 154.9 ms | 24.242 ms | 59 | 1.254 |
+| Revised repeat | 94.666% | 757.1 ms | 30.341 ms | 54 | 2.425 |
+
+The different background loads and capture timing preclude a general performance claim. Sustained Mantis recording remains too expensive. Heliport originals 500 through 930 reached 100.008% speed, 165.008 submissions/s, 754 extra submissions, zero speed holds, a 9.067 ms maximum deficit and a 6.310 ms p99 interval. Both workers consumed all 757 Heliport packets. Loopback stayed continuous through the last original but shutdown timing errors persisted in all three revised runs (3.003, 12.021 and 6.962 ms). Hidden submissions do not verify physical refresh pacing.
+
 ## Packed vertex scans
 
 The preview [index scanner](../src/vertex_index_bounds.h) now uses constant output widths for packed five- and seven-index vertices, as it already did for six. The final vertex seeds the bounds even for longer draws. An alternating Windows comparison matched 173,917 scalar checks at a protected page boundary. For four vertices with five indices and a ten-byte stride, median thread cycles per call fell from 36.71 to 30.56. With seven indices and a 17-byte stride they fell from 38.91 to 31.80.

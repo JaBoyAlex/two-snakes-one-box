@@ -24,6 +24,19 @@ live_summary,3,2,1""".splitlines()))
 
 
 class PreviewPacingTests(unittest.TestCase):
+    def test_guest_deficit_excludes_catch_up_on_either_side(self):
+        rows = trace()
+        self.assertIsNone(measure(rows, 0, 1)["largest_guest_deficit"])
+        self.assertEqual(measure(rows, 0, 2)["largest_guest_deficit"],
+                         dict(first=1, last=2, deficit_us=1000))
+        rows[6][3] = str(486000 + 100 * 486 - 1)
+        rows[9][3] = str(486000 + 1002000 * 486)
+        self.assertEqual(measure(rows, 0, 2)["largest_guest_deficit"],
+                         dict(first=0, last=1, deficit_us=900))
+        rows[6][3] = str(486000 + 1900 * 486)
+        self.assertEqual(measure(rows, 0, 2)["largest_guest_deficit"],
+                         dict(first=1, last=2, deficit_us=900))
+
     def test_capture_clips_streams_and_excludes_restarts(self):
         lines = ["[gx capture start] requested=1 observed=0",
                  "[capture drain] original=3 accepted=3 published=3 queued=0 failed=0",

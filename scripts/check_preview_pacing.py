@@ -220,11 +220,24 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     largest = None
     window_start = first
     slowest = None
+    deficit_start = first
+    deficit = peak_deficit = 0
+    worst_span = None
     for i in range(first + 1, last + 1):
         guest = ticks[i] - ticks[i - 1]
         wall = originals[i][1] - originals[i - 1][1]
         if guest < 0 or wall <= 0 or slots[i] <= slots[i - 1]:
             raise ValueError("select a continuous clock interval")
+        # Find the largest loss of guest time over any contiguous span.
+        # Keep sub-microsecond field fractions and discard earlier catch-up
+        # so neither early nor late fast frames can hide a slowdown.
+        deficit += wall * 486 - guest
+        if deficit <= 0:
+            deficit = 0
+            deficit_start = i
+        elif deficit > peak_deficit:
+            peak_deficit = deficit
+            worst_span = dict(first=deficit_start, last=i, deficit_us=round(deficit / 486, 2))
         # Retain the shortest whole-frame interval spanning at least half a
         # host second. A later catch-up must not hide slowdown in the mean.
         while originals[i][1] - originals[window_start + 1][1] >= 500_000:
@@ -248,6 +261,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   guest_speed_percent=round(guest_seconds * 1e8 / (source_end - source_begin), 3),
                   submissions_per_second=round(len(gaps) * 1e6 / sum(gaps), 3),
                   p99_us=gaps[math.ceil(len(gaps) * .99) - 1], max_us=gaps[-1],
+                  largest_guest_deficit=worst_span,
                   largest_source_gap=largest, slowest_half_second=slowest,
                   supplemental=len(gaps) - (last - first))
     # Supplemental lanes for sequence N fall between originals N-1 and N.
