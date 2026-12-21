@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Mantis recording speed
+
+The full-interval game speed includes recovery with recording suspended. Use the pacing checker's optional recording breakdown to measure how quickly the original frames progress while the recorder is actually running.
+
+```powershell
+python scripts/check_preview_pacing.py $trace 46504911024 51499500624 --guest-ticks --capture
+```
+
+The checker matches each capture start tick to the original preceding the first accepted packet. It requires the entire stream to drain and counts only intervals between accepted originals in the same stream, clipped to the selected window. It divides total guest time by total host time across those intervals. No overlapping interval yields a null speed.
+
+| Workers | Full interval speed | Within recording | Recording time sampled |
+| --- | ---: | ---: | ---: |
+| Both rendering | 96.782% | 78.491% | 2.614 s |
+| Both consuming commands without drawing | 90.776% | 77.038% | 2.144 s |
+
+Both Windows Vulkan runs used the revised vertex visitor and early submission. The command-only control decoded shared packets and retired them before replay, producing zero extra submissions. Capture started and stopped at different points, so these rates cannot quantify the rendering cost. They establish that removing worker draws alone leaves substantial slowdown. Prioritize the recorder on the original graphics thread.
+
 ## Mantis vertex reads
 
 In one hidden Mantis replay the recorder classified 6,722,130,560 texture bytes. Only 1,030,316,224 bytes fell in writable spans submitted for comparison. The callback sampler also disables grouped immediate vertex reads, so its per-component counts cannot estimate the normal cost of those groups.
@@ -8,7 +25,7 @@ For an immediate vertex request of at least 128 bytes, [the group visitor](../sr
 
 One Windows Vulkan recording interleaved the two implementations across eligible groups. The previous path recorded 293,320 fallback calls for 400,917 groups and averaged 822.9 elapsed timestamp-counter ticks per group. The revised path recorded 8,733 for 400,916 groups and averaged 744.0 ticks. The 9.6% reduction includes instrumentation and thread interruptions. The two samples contain different groups. Neither the per-group result nor the call count measures end-to-end speed.
 
-With the revised visitor alone and no group timing probes, the 617-original Mantis interval ran at 96.78% game speed against 96.90% previously. Three streams stopped under pressure and a fourth was active at exit. All 154 accepted packets were published, with zero ordinary interpreter fallback. This does not demonstrate a sustained gameplay gain. In an earlier phase trace the graphics decoder averaged 10.76 ms over originals 700 to 720 during capture versus 5.00 ms over 600 to 620 without capture. The next useful split is command recording versus replay load.
+With the revised visitor alone and no group timing probes, the 617-original Mantis interval ran at 96.78% game speed against 96.90% previously. Three streams stopped under pressure and a fourth was active at exit. All 154 accepted packets were published, with zero ordinary interpreter fallback. This does not demonstrate a sustained gameplay gain. In an earlier phase trace the graphics decoder averaged 10.76 ms over originals 700 to 720 during capture versus 5.00 ms over 600 to 620 without capture. See the [recording control](#mantis-recording-speed) above.
 
 ## Vulkan FIFO submission during Mantis
 

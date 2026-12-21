@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_preview_pacing import check_gameplay_retry, guest_interval, measure
+from check_preview_pacing import capture_profile, check_gameplay_retry, guest_interval, measure
 
 
 def trace():
@@ -24,6 +24,30 @@ live_summary,3,2,1""".splitlines()))
 
 
 class PreviewPacingTests(unittest.TestCase):
+    def test_capture_clips_streams_and_excludes_restarts(self):
+        lines = ["[gx capture start] requested=1 observed=0",
+                 "[capture drain] original=3 accepted=3 published=3 queued=0 failed=0",
+                 "[gx capture start] requested=1 observed=2430000",
+                 "[capture drain] original=8 accepted=3 published=3 queued=0 failed=0"]
+        ticks = {i: i * 486000 for i in range(9)}
+        originals = list(enumerate([0, 1000, 2000, 4000, 6000, 7000, 9000, 10000, 11000]))
+        result = capture_profile(lines, ticks, originals, 2, 7)
+        self.assertEqual(result["host_us"], 3000)
+        self.assertEqual(result["guest_speed_percent"], 66.667)
+        self.assertEqual([span["guest_speed_percent"] for span in result["spans"]], [50, 100])
+        self.assertIsNone(capture_profile(lines, ticks, originals, 3, 6)["guest_speed_percent"])
+
+    def test_capture_requires_matching_start_and_complete_drain(self):
+        start = "[gx capture start] requested=1 observed=486000"
+        end = "[capture drain] original=2 accepted=2 published=2 queued=0 failed=0"
+        self.assertEqual(measure(trace(), 0, 2, capture=[start, end])["capture"]["host_us"], 1001000)
+        for lines in ([start], [end], [start, end, start, end], [start, end.replace("failed=0", "failed=1")],
+                      [start, end.replace("published=2", "published=1")],
+                      [start, end.replace("original=2", "original=3")],
+                      [start.replace("486000", "486001"), end]):
+            with self.subTest(lines=lines), self.assertRaises(ValueError):
+                measure(trace(), 0, 2, capture=lines)
+
     def test_exact_original_boundaries_and_interpolated_cpu(self):
         cpu = [[0, 1, 0, 0, 0, 0], [2000, 1, .002, .001, .001, .001]]
         report = measure(trace(), 0, 1, cpu)

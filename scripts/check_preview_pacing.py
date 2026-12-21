@@ -92,7 +92,48 @@ def guest_interval(ticks, resets, first, last):
     return a, b
 
 
-def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None):
+def capture_profile(lines, ticks, originals, first, last):
+    """Count only intervals between accepted originals in the same capture."""
+    starts, drains = [], []
+    for line in lines:
+        if "[gx capture start]" in line:
+            match = re.search(r"\[gx capture start\].*? observed=(\d+)\b", line)
+            if not match:
+                raise ValueError("invalid capture start")
+            starts.append(int(match[1]))
+        if "[capture drain]" in line:
+            match = re.search(r"\[capture drain\] original=(\d+) accepted=(\d+) published=(\d+) "
+                              r"queued=(\d+) failed=(\d+)\b", line)
+            if not match or len(drains) >= len(starts):
+                raise ValueError("invalid capture drain")
+            end, count, published, queued, failed = map(int, match.groups())
+            if not count or count != published or queued or failed:
+                raise ValueError("incomplete capture drain")
+            drains.append((end - count + 1, end))
+    if len(starts) != len(drains):
+        raise ValueError("missing capture drain")
+
+    previous = -1
+    spans = []
+    elapsed = guest = 0
+    for tick, (left, right) in zip(starts, drains):
+        if left <= previous or right >= len(originals) or ticks.get(left - 1) != tick:
+            raise ValueError("capture boundaries disagree with original frames")
+        previous = right
+        left, right = max(first, left), min(last, right)
+        if left >= right:
+            continue
+        wall = originals[right][1] - originals[left][1]
+        delta = ticks[right] - ticks[left]
+        elapsed += wall
+        guest += delta
+        spans.append(dict(first=left, last=right, host_us=wall,
+                          guest_speed_percent=round(delta * 100 / (486 * wall), 3)))
+    return dict(spans=spans, host_us=elapsed,
+                guest_speed_percent=round(guest * 100 / (486 * elapsed), 3) if elapsed else None)
+
+
+def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None):
     if first < 0 or last <= first:
         raise ValueError("select at least two consecutive originals")
     ticks, slots, originals, submissions = {}, {}, [], []
@@ -221,6 +262,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None):
     if cpu is not None:
         window = (originals[slowest["first"]][1], originals[slowest["last"]][1]) if slowest else None
         result.update(cpu_profile(cpu, source_begin, source_end, guest_seconds, window))
+    if capture is not None:
+        result["capture"] = capture_profile(capture, ticks, originals, first, last)
     return result
 
 
@@ -353,6 +396,8 @@ def main():
                         help="Select by 486 MHz guest ticks instead of original sequence numbers")
     parser.add_argument("--audio", action="store_true",
                         help="Check 48 kHz Windows loopback through the last submission")
+    parser.add_argument("--capture", action="store_true",
+                        help="Measure game speed within each completed recording span")
     parser.add_argument("--retry", action="store_true",
                         help="Verify room and worker recovery after inactive gameplay")
     parser.add_argument("--retry-drain", action="store_true",
@@ -363,9 +408,13 @@ def main():
             def open_trace(name):
                 return stack.enter_context((args.directory / name).open(encoding="utf-8", newline=""))
 
+            capture = None
+            if args.capture:
+                session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
+                capture = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
             result = measure(csv.reader(open_trace("display.log")), args.first, args.last,
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
-                             guest_ticks=args.guest_ticks,
+                             guest_ticks=args.guest_ticks, capture=capture,
                              audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
             if args.retry or args.retry_drain:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
