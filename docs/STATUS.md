@@ -1,5 +1,17 @@
 # Compatibility and validation
 
+## Windows integration candidate 3864fa9
+
+Private development build. Runtime 6728722 passed the audit of 40 pinned checkouts and 174 patched files. The earlier incomplete source cache failed the audit and was excluded. The launcher and pack controls use 3864fa9. Runtime sources and dependency pins matched across these revisions. All 308 Python tests, 10 native tests, the ImGui control test and launcher manifest passed.
+
+Windows x64 ZIP SHA-256 is `46f5cebc95d3db8eeffabea54137d92af31a5d6ffbd439ca1b9bafb7993ee5b2`. All 10,399 indexed files matched. The isolated RecompLauncher installer component fetched the ZIP from loopback. Fresh installation took 43.8 seconds. Update from v0.1.2 took 74.2 seconds and retained all four player fixtures. The packaged Windows Mods menu disabled and restored a graphics mod, a texture pack and a Dynamic Input Texture pack.
+
+Two isolated RTX 3060 Ti Vulkan sessions at 1x and 486 MHz used the exact 2560x1080 and 3440x1440 screen fit settings. Client, surface and swapchain matched the requested sizes. With Xbox and PlayStation layouts respectively, both navigated from the saved title list to Options, back to the list and back to Start. No Vulkan validation warnings or errors appeared. Native dispatch counts were 31,516,219 and 30,859,283. Both logged a code mismatch at 0x800495E0 with temporary JIT routing despite a zero ordinary fallback count. The 583x448 game captures precede the overlay. They verify navigation only. Final glyph rendering, physical controllers and visible fullscreen pacing remain separate checks.
+
+The updated installation extracted both USA revision 0 discs and built one native module in 138.08 seconds. Repeat setup took 2.52 seconds. Play detected a deliberately damaged Disc 2 cache copy in 0.25 seconds. Repair took 5.52 seconds and preserved the compiled module, profile and test save. At 486 MHz, Disc 1 produced 129 Direct3D 11 and 121 Vulkan framebuffers. Disc 2 produced 130 OpenGL framebuffers. These are boot checks.
+
+The installed Disc 2 post-Raven Direct3D 11 replay reached Codec opening, late conversation and warehouse return. Image distances were 0.79, 0.61 and 3.65 against a limit of 15. The 268.73-second audio dump had signal in 265 one-second chunks. The save was unchanged. Story progression mounted Disc 2 automatically and produced another 2,417 framebuffers at Tower A. A fresh process loaded the new Mei Ling save and replayed steering at progress 209. Both save files retained their exact bytes. The Codec and handoff runs reported zero ordinary interpreter fallbacks and normal shutdown. Timing repeats and the ending remain pending for this ZIP.
+
 ## Windows v0.1.2 release decision
 
 Windows x64 qualifies for release at original timing on the tested system with Vulkan and Direct3D 11 at 1x. The release uses project and runtime revision f44be49. Its source audit checked 40 pinned checkouts and 173 patched files. All 240 Python tests, eight Windows native tests, the launcher schema and the 292-file source allowlist passed. The ZIP audit verified 10,399 indexed Windows files, all 292 project files in the source companion, 45 runtime notices and both checksums. The optional high-refresh and temporal rendering previews are excluded.
@@ -70,21 +82,7 @@ Tower A used 29.9% and 28.1% less CPU, with instruction fallback calls dropping 
 
 A Direct3D 11 follow-up used the new benchmark range parameter on the same runner. Tower A fell from 1,705 to 1,255 CPU ms per guest second (26.4% less). Ocelot fell from 1,865 to 1,718 in this one pair. All four runs passed at 99.71–100.12% speed with zero ordinary interpreter steps, no detected audio discontinuities or gaps over 2 ms and a maximum VBlank gap of 33.031 ms. Aligned DSP audio matched for 15.387 and 15.463 seconds. The launcher and benchmark leave the profile disabled unless requested. These measurements predate the standalone keycap patch.
 
-### Three-field cutscene holds in the private preview
-
-Two 165 Hz diagnostic replays each had 41 three-field gaps over 33.4 ms between cutscene submissions. In both, the combat-state guard withheld both supplemental poses in 32 intervals. The ordinary 50 ms limit withheld both in the other nine because three fields take 50.05 ms. These are recorded decisions before any later camera checks. They do not establish that all 41 intervals are safe for extra renders. Preserve actor, room, restart and camera checks when testing the existing guarded extension.
-
-### Guarded NTSC cutscene replay
-
-**Measurement correction.** The private recorder used for the guarded NTSC, camera-entry, motion and 146.47 calls/s timing trials requested periodic gameplay pauses even when the restart option was absent. It logged forced pauses as game speed pressure. These later gameplay sections exercised recovery and should not be used as uninterrupted gameplay benchmarks. The scheduled pauses began after the cutscene measurements.
-
-The private Windows compositor and both workers tested a narrower exception to the 50 ms limit. The exception requires exactly 24,324,300 guest ticks (50.05 ms), eligible adjacent frames in the same room and confirmed camera continuity. The recorder, cold-history, repeated-field and guest-speed checks still apply. The preview used the cache-loop JIT experiment and a hidden 165.003 Hz output.
-
-The exact-gap run submitted all 4,234 originals in order and 5,284 supplemental images. It matched the broader 60 ms trial at all 53 sampled original texture hashes and all seven comparable 512×448 worker images, byte for byte. Each run presented six extra images in the 41 three-field intervals. In the exact run, the cutscene averaged 119.06 submissions/s at 100.06% game speed and the following gameplay averaged 148.87 at 100.06%. The longest submission gaps were 90.675 ms and 24.155 ms respectively. These measurements describe hidden submissions. They cannot establish physical display cadence or visual correctness outside the sample.
-
-The earlier combat-state label combines several reasons for withholding frames. In the exact run, the guest-speed guard stopped capture at original 1,193 and cleared at 1,209. Twelve three-field intervals were under pressure. Another 20 had recovered speed but no active recorder. The producer deferred five snapshot attempts on long intervals before resuming at 1,233. Two repeated originals and one missed deadline account for the other three gaps without a supplemental submission. The replay matched all 6,071 input polls and recorded zero ordinary interpreter steps, one failed chunk at shutdown and no detected loopback discontinuities or gaps over 2 ms.
-
-A second private build checked the preceding refresh as well as the last retry. No worker image was ready at the earlier check in seven attempts. Two made the final retry. The 53 original and seven worker image samples still matched, but gameplay averaged 89.75 hidden submissions/s at 97.50% speed. Each worker had one terminal packet pending. The workloads differed in capture restarts and source timing, so the results cannot isolate the cost of the earlier check. Retain the single final retry. The exact-gap helper is available to the private preview only. No shipping display or speed setting changed.
+[Three-field cutscene holds and guarded NTSC replay](PURSUIT-PLAYTEST.md#three-field-cutscene-holds-in-the-private-preview) include the timing correction for diagnostic pauses.
 
 ### Cutscene recording after speed recovery
 
