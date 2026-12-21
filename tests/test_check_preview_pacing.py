@@ -24,6 +24,35 @@ live_summary,3,2,1""".splitlines()))
 
 
 class PreviewPacingTests(unittest.TestCase):
+    def test_restart_history_includes_streams_outside_measurement_window(self):
+        rows = trace()
+        rows[8:8] = [["pose_stream_restarted", "2"],
+                     ["submit", "1", "2", "2500", "2600", "2610", "0"],
+                     ["submit", "2", "2", "2700", "2800", "2810", "0"]]
+        rows[-1][2] = "4"
+        session = []
+        for seq in (1, 2):
+            session.extend([f"[gx capture start] requested=1 observed={486000 * seq}",
+                            f"[capture drain] original={seq} accepted=1 published=1 queued=0 failed=0"])
+        workers = [[
+            "[capture segment] worker display offset=1",
+            "[capture segment] worker display offset=2",
+            f"[pose worker reused] lane={lane} segment=2 pid=123",
+            "[pose producer completed] consumed=1",
+            f"[pose recovery] reader relinquished lane={lane} at sequence=1 segment=2",
+        ] for lane in (1, 2)]
+        result = measure(rows, 0, 1, capture=session, workers=workers)
+        self.assertEqual(result["capture"]["streams"], [
+            dict(first=1, last=1, submissions=[1, 1]), dict(first=2, last=2, submissions=[1, 1])])
+        for invalid in (rows[:8] + rows[9:], rows[:8] + [["pose_stream_restarted", "3"]] + rows[9:]):
+            with self.assertRaisesRegex(ValueError, "display restart"):
+                measure(invalid, 0, 1, capture=session, workers=workers)
+        with self.assertRaisesRegex(ValueError, "outside its recording"):
+            measure(rows[:8] + [rows[9], rows[8]] + rows[10:], 0, 1, capture=session, workers=workers)
+        for invalid in (workers[1][1:], workers[1][:-1], workers[0]):
+            with self.assertRaisesRegex(ValueError, "worker 2"):
+                measure(rows, 0, 1, capture=session, workers=[workers[0], invalid])
+
     def test_original_cadence_is_independent_of_game_speed_and_extra_poses(self):
         rows = trace()
         rows[-3][3] = "1002000"  # Exact guest speed despite the long second gap.

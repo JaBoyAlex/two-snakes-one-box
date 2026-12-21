@@ -1,5 +1,19 @@
 # Pursuit playtest
 
+## Recording recovery across transitions
+
+Use `scripts/check_preview_pacing.py CASE FIRST LAST --streams --audio --cpu` on the Windows preview. Timing uses the selected originals. Stream checks cover the entire session. They match every recording offset with both worker logs and each display restart, reject supplemental submissions outside the active recording and require both workers to submit again and consume the entire last recording through shutdown. Earlier retired recordings have publication counts but no final consumption counters. Keep using `--retry-drain` for the specific inactive, room return and readiness sequence. A same-room restart alone cannot establish that sequence.
+
+With the [private hybrid profile](#mantis-original-cadence) and normal protection, a Start press at 55.84 billion ticks produced no Mantis restart before shutdown. A later A press around 58.56 billion ticks resumed recording in two runs. Disc 2 crossed from area27b through demo27b and back with Start at 141.04 billion ticks. All three restarts passed stream checks.
+
+| Hidden 165.003 Hz run | Originals | Game speed | Submissions/s | p99 gap | Max gap | Final packets per worker |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Mantis | 2036-2800 | 99.999% | 162.656 | 7.149 ms | 54.545 ms | 842 |
+| Mantis repeat | 2036-2800 | 98.886% | 123.849 | 24.090 ms | 48.624 ms | 168 |
+| Disc 2 escape | 728-1190 | 100.002% | 162.407 | 8.863 ms | 34.656 ms | 500 |
+
+Both Mantis windows had 763 single-field steps and one three-field step near 61.8 billion ticks with an explicit repeated-original marker. The repeat had 39 protected intervals and two further recorder stops. Outside CPU usage rose from 0.812 to 2.532 CPU seconds per second. This comparison does not isolate the cause. Disc 2 kept all 462 single-field steps but publication at original 733 took 44.772 ms between originals. Loopback was continuous through the last signal in all three runs and failed timing checks later in each tail. These measurements do not establish physical refresh timing or visual correctness.
+
 ## Mantis original cadence
 
 [The pacing checker](../scripts/check_preview_pacing.py) now counts intervals by original tick step independently of supplemental submissions. Use `--guest-ticks --original-step 8108100` for a known single-field NTSC window. This requires exact endpoints as well as every intermediate step. Omit the step on mixed-cadence gameplay or movies. The report still includes their distribution.

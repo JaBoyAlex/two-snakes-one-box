@@ -130,11 +130,50 @@ def capture_ranges(lines, ticks, originals):
     return drains
 
 
-def capture_profile(lines, ticks, originals, first, last):
+def capture_profile(lines, ticks, originals, first, last, *, streams=None):
+    ranges = capture_ranges(lines, ticks, originals)
+    result = capture_spans(ranges, ticks, originals, first, last)
+    if streams is not None:
+        result["streams"] = check_streams(ranges, len(originals), *streams)
+    return result
+
+
+def check_streams(ranges, count, workers, restarts, poses):
+    """Correlate the full session even when the measurement window is short."""
+    if len(ranges) < 2 or ranges[-1][1] != count - 1:
+        raise ValueError("expected a replacement recording through shutdown")
+    offsets = [left for left, _ in ranges]
+    if restarts != list(enumerate(offsets[1:], 2)):
+        raise ValueError("display restart disagrees with recording offsets")
+    streams = [dict(first=a, last=b, submissions=[0, 0]) for a, b in ranges]
+    for segment, sequence, lane in poses:
+        stream = streams[segment - 1]
+        if not stream["first"] <= sequence <= stream["last"]:
+            raise ValueError("pose submitted outside its recording")
+        stream["submissions"][lane - 1] += 1
+    if not all(streams[-1]["submissions"]):
+        raise ValueError("both workers must resume before shutdown")
+    left, right = workers
+    for lane, lines in enumerate((left, right), 1):
+        markers = ("[capture segment]", "[pose worker reused]", "[pose producer completed]",
+                   "[pose recovery] reader relinquished")
+        events = [line for line in lines if line.startswith(markers)]
+        expected = []
+        for segment, offset in enumerate(offsets, 1):
+            expected.append(f"[capture segment] worker display offset={offset}")
+            if segment > 1:
+                expected.append(f"[pose worker reused] lane={lane} segment={segment}")
+        if [line.strip().split(" pid=")[0] for line in events[:len(expected)]] != expected:
+            raise ValueError(f"worker {lane} restart history disagrees with recordings")
+        check_retry_drain(events, lane, offsets[-1], len(offsets), count - offsets[-1])
+    return streams
+
+
+def capture_spans(ranges, ticks, originals, first, last):
     """Count only intervals between accepted originals in the same capture."""
     spans = []
     elapsed = guest = 0
-    for left, right in capture_ranges(lines, ticks, originals):
+    for left, right in ranges:
         left, right = max(first, left), min(last, right)
         if left >= right:
             continue
@@ -149,7 +188,10 @@ def capture_profile(lines, ticks, originals, first, last):
 
 
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
-            original_step=None):
+            original_step=None, workers=None):
+    if workers is not None and capture is None:
+        raise ValueError("stream check needs capture logs")
+    restarts, poses = [], []
     if original_step is not None and original_step <= 0:
         raise ValueError("expected original tick step must be positive")
     if first < 0 or last <= first:
@@ -171,6 +213,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
             if sequence in ticks:
                 raise ValueError("duplicate original image")
             ticks[sequence] = tick
+        elif workers is not None and row[0] == "pose_stream_restarted":
+            restarts.append((int(row[1]), len(originals)))
         elif row[0] == "held_guest_speed":
             sequence, lane = map(int, row[1:])
             if lane not in (1, 2) or sequence < 0 or (sequence, lane) in speed_holds:
@@ -207,6 +251,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                 pending = None
             elif present_calls:
                 raise ValueError("missing Present call")
+            if workers is not None and lane:
+                poses.append((1 + len(restarts), sequence, lane))
             previous_lane = lane
             if not lane:
                 originals.append((len(submissions), source))
@@ -322,7 +368,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         result.update(cpu_profile(cpu, source_begin, source_end, guest_seconds,
                                   window(slowest), window(worst_span)))
     if capture is not None:
-        result["capture"] = capture_profile(capture, ticks, originals, first, last)
+        streams = (workers, restarts, poses) if workers is not None else None
+        result["capture"] = capture_profile(capture, ticks, originals, first, last, streams=streams)
     return result
 
 
@@ -459,6 +506,8 @@ def main():
                         help="Check 48 kHz Windows loopback through the last submission")
     parser.add_argument("--capture", action="store_true",
                         help="Measure game speed within each completed recording span")
+    parser.add_argument("--streams", action="store_true",
+                        help="Verify recording offsets, supplemental submissions and final worker drain")
     parser.add_argument("--retry", action="store_true",
                         help="Verify room and worker recovery after inactive gameplay")
     parser.add_argument("--retry-drain", action="store_true",
@@ -470,12 +519,13 @@ def main():
                 return stack.enter_context((args.directory / name).open(encoding="utf-8", newline=""))
 
             capture = None
-            if args.capture:
+            if args.capture or args.streams:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
                 capture = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
+            workers = [open_trace(f"worker-{lane}.log") for lane in (1, 2)] if args.streams else None
             result = measure(csv.reader(open_trace("display.log")), args.first, args.last,
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
-                             guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
+                             guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step, workers=workers,
                              audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
             if args.retry or args.retry_drain:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
