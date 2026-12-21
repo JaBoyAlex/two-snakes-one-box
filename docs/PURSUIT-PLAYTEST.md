@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Vertex page misses during recording
+
+The Mantis recorder sampled 112 frames. Grouped primitive capture was the most expensive sampled callback, at a median estimated 4.92 million timestamp-counter ticks per frame. This estimate includes timer overhead and nested calls.
+
+The [page miss table](../src/vertex_index_bounds.h) uses one byte per 4 KiB page in a 32 MiB window. After a failed page proof, another read that starts on the same page and covers at least those pages goes straight to byte comparison. The table never grants permission to skip a read. The recorder clears it on reset and each frame. Bounded comparisons of at least 512 bytes can use the existing AVX2 kernel when supported and enabled. The standard comparison remains available.
+
+A randomized trial of 131,072 groups per path measured 106,588,024 ticks for the previous visitor, 99,106,898 with the miss table, 97,759,794 with AVX2 and 89,990,094 with both. These were different groups. The combined trial skipped 57,680 of 231,242 page probes. Tests cover changes between repeated reads, different starting pages, narrower requests and reset.
+
+For the integrated trial, repeat `--capture-session` in folder order with [the FIFO benchmark](../scripts/benchmark_fifo_overlap.py) to intersect recording spans by guest tick. A single session still allows comparison against a control without capture. Both pairs used guest ticks 46,504,911,024 through 51,499,500,624. Only intervals recorded by both runs are included below.
+
+| Order | Shared intervals | Previous speed | Revised speed | Previous graphics wait | Revised graphics wait |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous first | 37 | 79.595% | 83.867% | 358.68 ms | 327.21 ms |
+| Revised first | 16 | 75.053% | 76.917% | 165.60 ms | 153.80 ms |
+
+Sampled graphics thread cycles fell from 858.74 to 782.72 million and from 405.05 to 368.90 million. Shared windows were short. The two revised runs published all 116 and 48 accepted packets respectively with zero ordinary interpreter fallback. Both still retired capture under pressure.
+
+Heliport originals 500 through 930 held 99.999% speed with 164.809 submissions/s, 753 supplemental submissions and a 6.393 ms p99 interval. Both workers consumed all 761 packets through original 1057. Loopback was continuous through that original. The full recording failed with an 8.651 ms timing error during shutdown. These hidden runs do not measure scanout.
+
 ## Matched Mantis capture windows
 
 The Windows Vulkan preview used the same producer binary and a 1,024-gather submission interval in two hidden runs. The control deferred recording to a cutscene and had no capture starts. The first run published four streams. [The FIFO benchmark](../scripts/benchmark_fifo_overlap.py) accepts `--capture-session` with the first run's private session log to compare only intervals between accepted originals in that run. Supply the capture folder first and the control second. It matches every guest tick within each span, clips elapsed time at the selected boundaries and counts cycles only for whole samples. It does not assume that controls also recorded those frames.

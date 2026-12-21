@@ -124,28 +124,37 @@ def compare(folders, first, last, *, worst_intervals=None):
     return results
 
 
-def compare_capture(folders, first, last, session):
-    """Use only uninterrupted recording spans in the first run for every control."""
+def recording_windows(source, first, last, session):
     if __package__:
         from .check_preview_pacing import capture_profile
     else:
         from check_preview_pacing import capture_profile
 
-    source = folders[0]
     selected = window(source, first, last)
     frames = source_frames(source)
     begin = frames.index(selected[0])
     ticks = dict(enumerate(tick for tick, _ in frames))
     originals = [(i, ns // 1000) for i, (_, ns) in enumerate(frames)]
     profile = capture_profile(session, ticks, originals, begin, begin + len(selected) - 1)
-    if not profile['spans']:
+    return [(ticks[s['first']], ticks[s['last']]) for s in profile['spans']]
+
+
+def compare_capture(folders, first, last, session, *others):
+    """Intersect accepted intervals by guest tick. Remaining folders are controls."""
+    if len(others) >= len(folders):
+        raise ValueError('More capture sessions than trace folders')
+    windows = recording_windows(folders[0], first, last, session)
+    for folder, lines in zip(folders[1:], others):
+        active = recording_windows(folder, first, last, lines)
+        windows = [(max(a, x), min(b, y)) for a, b in windows for x, y in active
+                   if max(a, x) < min(b, y)]
+    if not windows:
         raise ValueError('No recorded intervals in the selected window')
 
     spans = []
     totals = [{} for _ in folders]
     guest = 0
-    for span in profile['spans']:
-        left, right = ticks[span['first']], ticks[span['last']]
+    for left, right in windows:
         results = compare(folders, left, right)
         guest += right - left
         spans.append(dict(first_tick=left, last_tick=right, results=results))
@@ -163,15 +172,16 @@ if __name__ == '__main__':
     parser.add_argument('last_tick', type=int)
     parser.add_argument('folder', type=Path, nargs='+')
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--capture-session', type=Path,
-                      help='match the intervals recorded in the first run using its session log')
+    mode.add_argument('--capture-session', type=Path, action='append',
+                      help='repeat in folder order to require simultaneous capture at matching guest ticks')
     mode.add_argument('--worst-intervals', type=int,
                         help='also measure each run at its slowest rolling window of N intervals')
     args = parser.parse_args()
     try:
         if args.capture_session:
-            with args.capture_session.open(encoding='utf-8', errors='replace') as session:
-                result = compare_capture(args.folder, args.first_tick, args.last_tick, session)
+            sessions = [path.read_text(encoding='utf-8', errors='replace').splitlines()
+                        for path in args.capture_session]
+            result = compare_capture(args.folder, args.first_tick, args.last_tick, *sessions)
         else:
             result = compare(args.folder, args.first_tick, args.last_tick,
                              worst_intervals=args.worst_intervals)

@@ -49,6 +49,16 @@ class FifoOverlapTests(unittest.TestCase):
             compare_capture([self.folder], 2430, 3402, session)
         with self.assertRaisesRegex(ValueError, 'missing capture drain'):
             compare_capture([self.folder], 1458, 4374, session[:-1])
+        second = ['[gx capture start] observed=972',
+                  '[capture drain] original=7 accepted=6 published=6 queued=0 failed=0']
+        both = compare_capture([self.folder, control], 1458, 4374, session, second)
+        self.assertEqual([(s['first_tick'], s['last_tick']) for s in both['spans']],
+                         [(1458, 2430), (3402, 3888)])
+        self.assertEqual([t['wall_ns'] for t in both['totals']], [3000, 6000])
+        with self.assertRaisesRegex(ValueError, 'More capture sessions'):
+            compare_capture([self.folder], 1458, 4374, session, second)
+        with self.assertRaisesRegex(ValueError, 'No recorded'):
+            compare_capture([self.folder, control], 1458, 4374, session, [])
         path = control / 'source-frames.csv'
         path.write_text(path.read_text().replace('1944,', '1945,'))
         with self.assertRaisesRegex(ValueError, 'timestamps differ'):

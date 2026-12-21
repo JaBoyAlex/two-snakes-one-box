@@ -134,6 +134,47 @@ void CheckImmediateRanges(std::uint8_t* guarded, unsigned page_size)
       {0x80001004, 128}};
   Check(requests == expected, "only skip live matches and retain fallback order and addresses");
 
+  // A miss only avoids another page lookup. Every read still sees live RAM.
+  CapturedVertexIndices::PageProbeMisses misses;
+  unsigned lookups = 0, comparisons = 0, changes = 0;
+  const auto miss = [&](unsigned, unsigned) {
+    ++lookups;
+    return false;
+  };
+  const auto hit = [](unsigned, unsigned) { return true; };
+  Check(!misses.Verify(4095, 512, miss), "initial two-page miss");
+  Check(!misses.Verify(0, 8193, hit), "larger span repeats a missed page");
+  Check(misses.Verify(0, 4096, hit), "shorter span can still be verified");
+  Check(misses.Verify(4096, 4096, hit), "different first page");
+  Check(misses.Verify(0, 0, hit) && misses.Verify(0, 0xffffffffu, hit),
+        "invalid ranges retain caller fallback");
+  misses.Clear();
+  Check(misses.Verify(4095, 512, hit), "retry on the next frame");
+  const Bounds group[] = {{0, 127}};
+  std::vector<std::uint8_t> current(0x1200), saved(current);
+  const auto visit = [&] {
+    CapturedVertexIndices::VisitImmediateRanges(
+        components, arrays, group, 1, 0x3fff,
+        [&](unsigned offset, unsigned size) { return misses.Verify(offset, size, miss); },
+        [&](unsigned start, unsigned size) {
+          Check(start == 0x80001000 && size == 512, "preserve changed request");
+          ++changes;
+          std::copy(current.begin(), current.end(), saved.begin());
+        },
+        current.data(), saved.data(), current.size(),
+        [&](const auto* a, const auto* b, std::size_t size) {
+          ++comparisons;
+          return std::memcmp(a, b, size) == 0;
+        });
+  };
+  visit();
+  current.back() = 5;
+  visit();
+  visit();
+  current[0x1000] = 42;
+  visit();
+  Check(lookups == 2 && comparisons == 4 && changes == 2, "recheck bytes after page misses");
+
   // Two aliases at the end of physical RAM. The first fallback refreshes the
   // shadow. The next read must see it, even within the same group.
   std::vector<std::uint8_t> live(0x307c), shadow(live.size());

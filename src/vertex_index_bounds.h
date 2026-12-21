@@ -40,15 +40,56 @@ inline void VisitRanges(const Components& components, const Arrays& arrays,
   }
 }
 
+// One table per recorder, cleared each frame. A missed page proof can only
+// select a fresh byte comparison, never establish that RAM is unchanged.
+class PageProbeMisses
+{
+public:
+  void Clear() { std::memset(m_pages, 0, sizeof(m_pages)); }
+
+  template <typename Probe>
+  bool Verify(std::uint32_t offset, std::uint32_t size, Probe probe)
+  {
+    if (!size || offset >= window || size > window - offset)
+      return probe(offset, size);
+    const auto first = offset / page_size;
+    const auto count = (offset + size - 1) / page_size - first + 1;
+    auto& missed = m_pages[first];
+    // A larger span with the same first page includes the failed span.
+    if (missed && count >= missed)
+      return false;
+    if (probe(offset, size))
+      return true;
+    if (count <= 255)
+      missed = static_cast<std::uint8_t>(count);
+    return false;
+  }
+
+private:
+  static constexpr std::uint32_t page_size = 4096;
+  static constexpr std::uint32_t window = 32 * 1024 * 1024;
+  std::uint8_t m_pages[window / page_size]{};
+};
+
+struct CompareBytes
+{
+  bool operator()(const std::uint8_t* a, const std::uint8_t* b, std::size_t size) const
+  {
+    return std::memcmp(a, b, size) == 0;
+  }
+};
+
 // For bounded reads below 512 bytes, comparing directly costs less than
 // probing the page tracker on Mantis. Keep both buffers valid for ram_size
 // bytes throughout the group. Compare in order since recording a mismatch
 // may update overlapping shadow bytes before the next request.
-template <typename Components, typename Arrays, typename Verified, typename Record>
+template <typename Components, typename Arrays, typename Verified, typename Record,
+          typename Equal = CompareBytes>
 inline void VisitImmediateRanges(const Components& components, const Arrays& arrays,
                                  const Bounds* bounds, unsigned lanes, std::uint32_t ram_mask,
                                  Verified verified, Record record, const std::uint8_t* live = nullptr,
-                                 const std::uint8_t* shadow = nullptr, std::size_t ram_size = 0)
+                                 const std::uint8_t* shadow = nullptr, std::size_t ram_size = 0,
+                                 Equal equal = {})
 {
   VisitRanges(components, arrays, bounds, lanes, [&](std::uint32_t start, std::uint32_t size) {
     const auto offset = start & ram_mask;
@@ -63,7 +104,7 @@ inline void VisitImmediateRanges(const Components& components, const Arrays& arr
       return;
     // A writable page cannot prove equality. An exact comparison here
     // avoids repeating the page lookup in the recorder for unchanged data.
-    if (!bounded || std::memcmp(live + offset, shadow + offset, size) != 0)
+    if (!bounded || !equal(live + offset, shadow + offset, size))
       record(start, size);
   });
 }
