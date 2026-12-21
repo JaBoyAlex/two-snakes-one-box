@@ -84,6 +84,36 @@ def cpu_profile(rows, start, end, guest_seconds, slow_window, deficit_window=Non
     return result
 
 
+def source_gap_clocks(rows, start_us, end_us):
+    """Bracket a source stall with complete graphics and memory clock queries."""
+    before = after = None
+    previous_end = 0
+    inside = 0
+    for row in rows:
+        begin, end, graphics, memory = map(int, row)
+        if begin < previous_end or end < begin or min(graphics, memory) <= 0:
+            raise ValueError("invalid GPU clock sample")
+        previous_end = end
+        # A query that straddles either boundary cannot be assigned to a side.
+        if end <= start_us:
+            before = (begin, end, graphics, memory)
+        elif begin >= end_us:
+            if after is None:
+                after = (begin, end, graphics, memory)
+        elif begin >= start_us and end <= end_us:
+            inside += 1
+
+    def reading(sample, boundary):
+        if sample is None:
+            raise ValueError("GPU clock trace does not bracket source gap")
+        begin, end, graphics, memory = sample
+        return dict(graphics_mhz=graphics, memory_mhz=memory,
+                    begin_offset_us=begin - boundary, end_offset_us=end - boundary)
+
+    return dict(before=reading(before, start_us), after=reading(after, end_us),
+                complete_queries_inside=inside)
+
+
 def guest_interval(ticks, resets, first, last):
     """Select whole originals inside one fully covered guest-time interval."""
     candidates = []
@@ -217,7 +247,8 @@ def present_decode_overlap(path, entries, returns, begin, finish):
 
 
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
-            original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None):
+            original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None,
+            gpu_clocks=None):
     if workers is not None and capture is None:
         raise ValueError("stream check needs capture logs")
     restarts, poses = [], []
@@ -368,6 +399,10 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   largest_guest_deficit=worst_span,
                   largest_source_gap=largest, slowest_half_second=slowest,
                   supplemental=len(gaps) - (last - first))
+    if gpu_clocks is not None:
+        peak = largest["sequence"]
+        largest["gpu_clocks"] = source_gap_clocks(
+            gpu_clocks, originals[peak - 1][1], originals[peak][1])
     if cadence is not None:
         cadence.extend(ticks[i] for i in range(first, last + 1))
     # Supplemental lanes for sequence N fall between originals N-1 and N.
@@ -639,6 +674,8 @@ def main():
     parser.add_argument("first", type=int)
     parser.add_argument("last", type=int)
     parser.add_argument("--cpu", action="store_true", help="Include process costs and available host load counters")
+    parser.add_argument("--gpu-clocks", action="store_true",
+                        help="Bracket the largest original publication gap using clocks.csv")
     parser.add_argument("--guest-ticks", action="store_true",
                         help="Select by 486 MHz guest ticks instead of original sequence numbers")
     parser.add_argument("--original-step", type=int,
@@ -684,6 +721,7 @@ def main():
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
                              guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
                              workers=workers, decode_path=decode_path, cadence=cadence,
+                             gpu_clocks=csv.reader(open_trace("clocks.csv")) if args.gpu_clocks else None,
                              sound_clock=sound_clock,
                              audio=csv.DictReader(open_trace("windows-audio.csv"))
                              if args.audio or args.audio_shutdown else None)

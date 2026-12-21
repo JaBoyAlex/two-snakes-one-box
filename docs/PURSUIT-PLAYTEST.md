@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Vulkan submission during replay restart
+
+The private Windows preview tested submitting queued Vulkan work on every 512th 32-byte gather instead of every 1,024th. With the shorter interval throughout the route, sampled video thread cost rose from 11.97 to 12.43 million cycles per original in the same 620 cutscene intervals. The limited trial uses the shorter batches only during the first 16 originals of a replacement stream. Each FIFO drain starts a fresh counter. No extra wait, guest command removal or clock adjustment is requested. The default stays at 1,024 gathers.
+
+Compare the first 34 gameplay intervals after the unskipped escape cut using `scripts/check_preview_pacing.py CASE 150102104724 150377780124 --guest-ticks --original-step 8108100 --gpu-clocks --streams`. The optional clock report uses the last complete query before the largest source gap and the first complete query after it. It gives offsets from each boundary in microseconds. The table shows the clocks before the gap. Each private clocks.csv row contains host start and end microseconds followed by graphics and memory MHz. Samples cannot establish the exact frequency within a wait.
+
+| Submission policy | Graphics / memory MHz | Peak original gap (ms) | Peak submission gap (ms) | Extra submissions |
+| --- | ---: | ---: | ---: | ---: |
+| 1,024 | 600 / 810 | 21.547 | 18.349 | 29 |
+| 512 throughout | 585 / 810 | 19.633 | 18.233 | 43 |
+| 512 during restart | 1,695 / 7,001 | 20.348 | 18.329 | 44 |
+| 512 during restart | 375 / 405 | 31.421 | 18.255 | 38 |
+| 1,024 | 405 / 405 | 43.728 | 24.357 | 37 |
+| 512 during restart | 675 / 810 | 26.105 | 24.200 | 37 |
+
+At 405 MHz memory speed, the limited run had a shorter original gap than the control even at a lower graphics clock. At 810 MHz memory speed, the limited run had a longer gap. The samples do not establish a consistent speedup. Leave this switch experimental. Across all six runs, 1,579 original intervals and 1,124 gameplay polls per run matched the control. Both workers drained. In-cut input and sampled state agreed on 2,306 polls per run, with up to 23 timestamps differing by at most 152 ticks. The full audio recording checks still reported timing errors after the last signal.
+
 ## Audio shutdown timing
 
 Four private Windows process-loopback runs recorded host timestamps immediately before and after the Cubeb stream stop call. Each recording had one packet timing discontinuity, overlapping the stop call. Every selected interval, the final original and all packets through the last signal passed continuity checks. The final signal here means a packet with peak amplitude above one, not a listening test.

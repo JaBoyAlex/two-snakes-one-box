@@ -28,6 +28,21 @@ live_summary,3,2,1""".splitlines()))
 
 
 class PreviewPacingTests(unittest.TestCase):
+    def test_gpu_clocks_bracket_original_sources_not_presents(self):
+        clocks = [[900, 950, 300, 405], [1900, 2000, 345, 405], [2010, 2020, 380, 405],
+                  [1002990, 1003010, 430, 810], [1003050, 1003070, 510, 810]]
+        gap = measure(trace(), 0, 2, gpu_clocks=clocks)["largest_source_gap"]
+        self.assertEqual(gap["sequence"], 2)
+        samples = gap["gpu_clocks"]
+        self.assertEqual(samples["complete_queries_inside"], 1)
+        self.assertEqual(samples["before"]["graphics_mhz"], 345)
+        self.assertEqual(samples["before"]["end_offset_us"], 0)
+        self.assertEqual(samples["after"]["memory_mhz"], 810)
+        self.assertEqual(samples["after"]["begin_offset_us"], 50)
+        for bad in (clocks[2:], clocks[:-1], clocks[::-1], clocks + [[1003080, 1003090, 0, 405]]):
+            with self.assertRaisesRegex(ValueError, "GPU clock"):
+                measure(trace(), 0, 2, gpu_clocks=bad)
+
     def test_restart_history_includes_streams_outside_measurement_window(self):
         rows = trace()
         rows[8:8] = [["pose_stream_restarted", "2"],

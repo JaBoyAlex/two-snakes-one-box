@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[VRR](PURSUIT-PLAYTEST.md#late-variable-refresh-detection) passed simulated switching. [Restart pacing](PURSUIT-PLAYTEST.md#presentation-after-replay-restarts) reduced peak gaps in hidden runs. Four [audio timing errors](PURSUIT-PLAYTEST.md#audio-shutdown-timing) overlapped stream shutdown after the last signal.
+[Vulkan restart trials](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) kept all 1,579 intervals per run. Smaller batches gave mixed results. Four [audio timing errors](PURSUIT-PLAYTEST.md#audio-shutdown-timing) overlapped stream shutdown after the last signal.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
