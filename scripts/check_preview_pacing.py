@@ -650,11 +650,21 @@ def check_cadence_control(control, result, cadence):
         raise ValueError("cadence comparison needs supplemental submissions")
     expected = []
     read_control(control, result, cadence=expected)
-    if len(cadence) != len(expected):
-        raise ValueError("original count differs from control")
-    for offset, (actual, target) in enumerate(zip(cadence, expected)):
-        if actual != target:
-            raise ValueError(f"original offset {offset} differs by {actual - target} ticks")
+    offsets = [i for i, (a, b) in enumerate(zip(cadence, expected)) if a != b]
+    if offsets or len(cadence) != len(expected):
+        # A single missed field can shift many indices until the next rate
+        # change. Count timestamp occurrences too, including duplicate ticks.
+        observed, reference = Counter(cadence), Counter(expected)
+        missing, extra = reference - observed, observed - reference
+        details = (f"missing={sum(missing.values())} first_missing={min(missing, default=None)} "
+                   f"extra={sum(extra.values())} first_extra={min(extra, default=None)}")
+        if len(cadence) != len(expected):
+            raise ValueError(f"original count differs from control ({len(cadence)} vs "
+                             f"{len(expected)}), {details}")
+        first = offsets[0]
+        delta = cadence[first] - expected[first]
+        raise ValueError(f"original offset {first} differs by {delta} ticks, "
+                         f"mismatched_offsets={len(offsets)} last_offset={offsets[-1]} {details}")
     return len(expected) - 1
 
 

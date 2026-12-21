@@ -122,9 +122,12 @@ class PreviewPacingTests(unittest.TestCase):
             result = measure(trace(), 0, 2, cadence=cadence)
             self.assertEqual(check_cadence_control(control, result, cadence), 2)
             # Swapping the short and long intervals preserves the histogram.
-            with self.assertRaisesRegex(ValueError, "offset 1"):
+            with self.assertRaisesRegex(ValueError, "offset 1 .*mismatched_offsets=1 last_offset=1 "
+                                        "missing=1 first_missing=972000 extra=1 first_extra=486486000"):
                 check_cadence_control(control, result, [486000, 486486000, 486972000])
-            with self.assertRaisesRegex(ValueError, "count"):
+            with self.assertRaisesRegex(ValueError, "count .*missing=0 .*extra=1 first_extra=972000"):
+                check_cadence_control(control, result, [*cadence[:2], *cadence[1:]])
+            with self.assertRaisesRegex(ValueError, "count .*missing=1 first_missing=972000"):
                 check_cadence_control(control, result, cadence[::2])
             with self.assertRaisesRegex(ValueError, "exact original"):
                 measure(trace(), 486001, 486972000, guest_ticks=True, cadence=[])

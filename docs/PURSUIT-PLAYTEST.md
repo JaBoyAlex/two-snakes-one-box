@@ -6,6 +6,12 @@ Run `test_refresh_grid.exe --monitors` on a Windows desktop to move a hidden win
 
 The test passed on two displays. NVAPI returned distinct IDs and reported VRR capability on just one. On the 165.003 Hz display, the first hidden run checked the output only at creation. Original timestamps at offsets 863 through 881 were one field late in the cutscene. The remaining 1,561 timestamps matched. A second hidden run also sampled the output and surface every half second. All 69 probes succeeded and reported inactive G-SYNC. All 4,276 present calls succeeded in synchronized mode. The measured route matched 1,579 original intervals at 100.002% guest speed. Both runs matched 324 pre-cut and 800 post-cut gameplay input polls and drained both workers. The repeat passed audio timing through the last signal but failed the full recording check. These runs do not establish the cause of the first timing shift or verify visible variable-refresh delivery.
 
+### Cutscene timing discrepancy
+
+Across 22 archived preview traces covering the exact same guest boundaries, 21 matched all 1,579 control intervals. The traces include different diagnostic settings. This count describes those traces only. In the exception the producer logged a repeated field at tick 145075082724, then two framebuffer copies at the next original. The host gap was 40.276 ms. The submitted originals lacked that one timestamp and included tick 145229136624 ahead of a three-field cadence. All 62 input and sampled state records between ticks 145030000000 and 145280000000 matched the control when compared by poll order, excluding timestamps. This does not verify the pixels of the two copies.
+
+The pacing checker still rejects the run. Its `--cadence-control` error now separates changed offsets from missing and extra timestamp occurrences, even when the total count matches. Here 19 displaced offsets came from one missing and one extra timestamp. Preserve the repeated-field guard and the original rate change.
+
 ## Vulkan submission during replay restart
 
 The private Windows preview tested submitting queued Vulkan work on every 512th 32-byte gather instead of every 1,024th. With the shorter interval throughout the route, sampled video thread cost rose from 11.97 to 12.43 million cycles per original in the same 620 cutscene intervals. The limited trial uses the shorter batches only during the first 16 originals of a replacement stream. Each FIFO drain starts a fresh counter. No extra wait, guest command removal or clock adjustment is requested. The default stays at 1,024 gathers.
