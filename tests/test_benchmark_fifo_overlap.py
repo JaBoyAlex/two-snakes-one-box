@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from benchmark_fifo_overlap import compare, summarize, worst_window
+from benchmark_fifo_overlap import compare, compare_capture, summarize, worst_window
 
 
 class FifoOverlapTests(unittest.TestCase):
@@ -24,6 +24,35 @@ class FifoOverlapTests(unittest.TestCase):
                                       overlap_ns=1300, outside_both_ns=300, complete_waits=2,
                                       cpu_sample_ns=1500, cycles_between_waits=20, cycles_in_waits=15,
                                       sampled_video_cycles=23))
+
+    def test_capture_control_skips_retired_intervals_and_clips_edges(self):
+        session = [
+            '[gx capture start] observed=486',
+            '[capture drain] original=4 accepted=4 published=4 queued=0 failed=0',
+            '[gx capture start] observed=2916',
+            '[capture drain] original=9 accepted=4 published=4 queued=0 failed=0',
+        ]
+        control = self.folder / 'control'
+        control.mkdir()
+        for folder, scale in [(self.folder, 1), (control, 2)]:
+            (folder / 'source-frames.csv').write_text('count,10,capacity,11\n' + ''.join(
+                f'{486*i},{scale*i}\n' for i in range(1, 11)))
+            for suffix in ['cpu', 'cycles']:
+                (folder / f'fifo-phases.csv.{suffix}').write_text(''.join(
+                    f'{i},{i+500},{i},{i+1}\n' for i in range(0, 21000, 500)))
+        result = compare_capture([self.folder, control], 1458, 4374, session)
+        self.assertEqual([(s['first_tick'], s['last_tick']) for s in result['spans']],
+                         [(1458, 2430), (3402, 4374)])
+        self.assertEqual([t['wall_ns'] for t in result['totals']], [4000, 8000])
+        self.assertEqual([t['speed_percent'] for t in result['totals']], [100, 50])
+        with self.assertRaisesRegex(ValueError, 'No recorded'):
+            compare_capture([self.folder], 2430, 3402, session)
+        with self.assertRaisesRegex(ValueError, 'missing capture drain'):
+            compare_capture([self.folder], 1458, 4374, session[:-1])
+        path = control / 'source-frames.csv'
+        path.write_text(path.read_text().replace('1944,', '1945,'))
+        with self.assertRaisesRegex(ValueError, 'timestamps differ'):
+            compare_capture([self.folder, control], 1458, 4374, session)
 
     def test_touching_and_equal_ends(self):
         spans = [(1, 3, 0, 1), (4, 6, 3, 4)]

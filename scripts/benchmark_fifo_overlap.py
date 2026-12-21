@@ -11,7 +11,7 @@ def rows(path):
         yield from csv.reader(stream)
 
 
-def window(folder, first, last):
+def source_frames(folder):
     data = rows(folder / 'source-frames.csv')
     header = next(data, [])
     if len(header) != 4 or header[::2] != ['count', 'capacity']:
@@ -19,6 +19,11 @@ def window(folder, first, last):
     frames = [(int(tick), int(us) * 1000) for tick, us in data]
     if len(frames) != int(header[1]) or len(frames) >= int(header[3]):
         raise ValueError('Incomplete or saturated source trace')
+    return frames
+
+
+def window(folder, first, last):
+    frames = source_frames(folder)
     starts = [i for i, (tick, _) in enumerate(frames) if tick == first]
     ends = [i for i, (tick, _) in enumerate(frames) if tick == last]
     if len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
@@ -119,16 +124,57 @@ def compare(folders, first, last, *, worst_intervals=None):
     return results
 
 
+def compare_capture(folders, first, last, session):
+    """Use only uninterrupted recording spans in the first run for every control."""
+    if __package__:
+        from .check_preview_pacing import capture_profile
+    else:
+        from check_preview_pacing import capture_profile
+
+    source = folders[0]
+    selected = window(source, first, last)
+    frames = source_frames(source)
+    begin = frames.index(selected[0])
+    ticks = dict(enumerate(tick for tick, _ in frames))
+    originals = [(i, ns // 1000) for i, (_, ns) in enumerate(frames)]
+    profile = capture_profile(session, ticks, originals, begin, begin + len(selected) - 1)
+    if not profile['spans']:
+        raise ValueError('No recorded intervals in the selected window')
+
+    spans = []
+    totals = [{} for _ in folders]
+    guest = 0
+    for span in profile['spans']:
+        left, right = ticks[span['first']], ticks[span['last']]
+        results = compare(folders, left, right)
+        guest += right - left
+        spans.append(dict(first_tick=left, last_tick=right, results=results))
+        for total, result in zip(totals, results):
+            for key, value in result.items():
+                total[key] = total.get(key, 0) + value
+    for total in totals:
+        total['speed_percent'] = round(guest * 100_000 / (486 * total['wall_ns']), 3)
+    return dict(spans=spans, totals=totals)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('first_tick', type=int)
     parser.add_argument('last_tick', type=int)
     parser.add_argument('folder', type=Path, nargs='+')
-    parser.add_argument('--worst-intervals', type=int,
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--capture-session', type=Path,
+                      help='match the intervals recorded in the first run using its session log')
+    mode.add_argument('--worst-intervals', type=int,
                         help='also measure each run at its slowest rolling window of N intervals')
     args = parser.parse_args()
     try:
-        print(json.dumps(compare(args.folder, args.first_tick, args.last_tick,
-                                 worst_intervals=args.worst_intervals), indent=2))
+        if args.capture_session:
+            with args.capture_session.open(encoding='utf-8', errors='replace') as session:
+                result = compare_capture(args.folder, args.first_tick, args.last_tick, session)
+        else:
+            result = compare(args.folder, args.first_tick, args.last_tick,
+                             worst_intervals=args.worst_intervals)
+        print(json.dumps(result, indent=2))
     except (OSError, ValueError, csv.Error) as error:
         parser.error(str(error))

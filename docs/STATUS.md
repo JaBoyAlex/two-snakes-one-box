@@ -71,13 +71,9 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies) saved 51% on eligible comparisons. Mantis still slowed to 78.585% while recording.
+[Matched Mantis capture windows](PURSUIT-PLAYTEST.md#matched-mantis-capture-windows) measured 78.804% game speed against 101.367% with recording deferred. The CPU spent an extra 571 ms waiting for graphics. Keep high refresh experimental.
 
-[Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
-
-[Small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) cost 20–33% fewer ticks in the preview. Mantis still slowed to 77.241% while recording. Heliport held 99.999% speed with an audio warning during shutdown.
-
-[Grouped triangle reads](PURSUIT-PLAYTEST.md#grouped-triangle-indices) matched 147,351 scalar bounds. Mantis recording measured 78.74% speed. Heliport reached 165.005 submissions/s with an audio warning after the last original.
+[Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
 [Combined framebuffer rows](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) reduced measured copy cost by 26.2%. Mantis ran at 76.51% while recording. Heliport retained 164.45 submissions/s. Audio failed after the final original.
 

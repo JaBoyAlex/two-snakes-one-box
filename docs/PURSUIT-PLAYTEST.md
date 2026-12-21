@@ -1,5 +1,21 @@
 # Pursuit playtest
 
+## Matched Mantis capture windows
+
+The Windows Vulkan preview used the same producer binary and a 1,024-gather submission interval in two hidden runs. The control deferred recording to a cutscene and had no capture starts. The first run published four streams. [The FIFO benchmark](../scripts/benchmark_fifo_overlap.py) accepts `--capture-session` with the first run's private session log to compare only intervals between accepted originals in that run. Supply the capture folder first and the control second. It matches every guest tick within each span, clips elapsed time at the selected boundaries and counts cycles only for whole samples. It does not assume that controls also recorded those frames.
+
+Across originals 297–312, 421–466, 669–684 and 893–930 (112 intervals, guest ticks 46,423,830,024 through 51,556,257,324 with gaps excluded), the results were:
+
+| Measurement | Active recording | Deferred |
+| --- | ---: | ---: |
+| Game speed | 78.804% | 101.367% |
+| Elapsed time | 2,371 ms | 1,843 ms |
+| CPU waiting for graphics | 1,083 ms | 512 ms |
+| Wait overlapping command decode | 1,081 ms | 510 ms |
+| Sampled graphics thread cycles | 2.624 billion | 1.216 billion |
+
+The sampled waits originated in the guest idle handler. The wait and decode times overlap and must not be added. In a separate alternating sweep, median active drain times at 256, 384, 512, 768 and 1,024 gathers were 9.63, 9.99, 10.82, 9.52 and 10.32 ms respectively, with only 14–18 drains per setting. During inactive intervals the existing 1,024 setting had the lowest median. Leave the submission interval and guest synchronization unchanged. Target recording work inside command decoding. This pair isolates the combined cost of capture and replay, not individual callbacks.
+
 ## Checking cleared framebuffer copies
 
 In a Windows Mantis capture, 5,201 of the first 5,632 texture reads of at least 256 KiB resolved to compatible GPU framebuffer copies of the same size with a matching hash and no palette. The producer and renderer run concurrently. Neither an address repeat nor a matching sampled hash establishes that guest RAM is unchanged.
