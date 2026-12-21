@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <random>
 #include <utility>
@@ -102,6 +103,32 @@ void CheckRanges()
   Check(reads[11].address == reads[6].address && reads[11].size == reads[6].size &&
             reads[12].address == reads[7].address && reads[12].size == reads[7].size,
         "identical requests remain in the stream");
+}
+
+void CheckShortRanges(std::uint8_t* guarded, unsigned page_size)
+{
+  using CapturedVertexIndices::EqualShortRange;
+  Check(EqualShortRange(nullptr, nullptr, 0), "empty comparison");
+  std::array<std::uint8_t, 145> storage{};
+  for (unsigned size = 1; size <= 129; ++size)
+  {
+    auto* tail = guarded + page_size - size;
+    for (unsigned i = 0; i < size; ++i)
+      tail[i] = static_cast<std::uint8_t>(i * 37 + size);
+    for (unsigned offset = 0; offset < 16; ++offset)
+    {
+      auto* other = storage.data() + offset;
+      std::memcpy(other, tail, size);
+      Check(EqualShortRange(other, tail, size), "equal unaligned vertex data");
+      for (unsigned i = 0; i < size; ++i)
+      {
+        other[i] ^= 0x80;
+        Check(!EqualShortRange(other, tail, size), "high-bit mismatch before guard page");
+        other[i] ^= 0x80;
+      }
+    }
+    std::fill_n(tail, size, 0);
+  }
 }
 
 void CheckImmediateRanges(std::uint8_t* guarded, unsigned page_size)
@@ -414,6 +441,7 @@ int main()
   Check(guarded != nullptr, "allocate guard page");
   DWORD old{};
   Check(VirtualProtect(guarded + page_size, page_size, PAGE_NOACCESS, &old) != 0, "arm guard page");
+  CheckShortRanges(guarded, page_size);
   CheckImmediateRanges(guarded, page_size);
   CheckTransforms(guarded, page_size);
   CheckByteTriples(guarded, page_size);

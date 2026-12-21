@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Mantis](PURSUIT-PLAYTEST.md#matching-game-thread-state) matched 1,108 game-thread polls per run, including movement. Held-stick speed reached 97.802-98.242%. [Worker pacing](PURSUIT-PLAYTEST.md#pacing-replacement-workers) remains private.
+[Private Mantis tests](PURSUIT-PLAYTEST.md#short-vertex-comparisons) matched 1,108 polls per run. Held-stick game speed reached 99.271% and 99.924% with 152.972 and 165.004 submissions/s. The first run held 48 intervals.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 

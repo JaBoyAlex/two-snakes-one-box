@@ -135,11 +135,37 @@ inline bool CompareVertexPages(const std::uint8_t* live, const std::uint8_t* sha
   return true;
 }
 
+// Handle short unaligned streams without calling a variable-length memcmp.
+// The two ends may overlap, but every load stays inside the request.
+inline bool EqualShortRange(const std::uint8_t* a, const std::uint8_t* b, std::size_t size)
+{
+  if (size == 3)
+    return ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2])) == 0;
+  if (size >= 16 && size <= 128)
+  {
+    const auto diff = [&](std::size_t i) {
+      return _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i)),
+                           _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i)));
+    };
+    auto bits = _mm_or_si128(diff(0), diff(size - 16));
+    if (size > 32)
+      bits = _mm_or_si128(bits, _mm_or_si128(diff(16), diff(size - 32)));
+    if (size > 64)
+    {
+      const auto left = _mm_or_si128(diff(32), diff(48));
+      const auto right = _mm_or_si128(diff(size - 64), diff(size - 48));
+      bits = _mm_or_si128(bits, _mm_or_si128(left, right));
+    }
+    return _mm_movemask_epi8(_mm_cmpeq_epi8(bits, _mm_setzero_si128())) == 0xffff;
+  }
+  return size == 0 || std::memcmp(a, b, size) == 0;
+}
+
 struct CompareBytes
 {
   bool operator()(const std::uint8_t* a, const std::uint8_t* b, std::size_t size) const
   {
-    return std::memcmp(a, b, size) == 0;
+    return EqualShortRange(a, b, size);
   }
 };
 

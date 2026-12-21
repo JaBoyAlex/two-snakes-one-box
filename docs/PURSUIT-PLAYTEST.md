@@ -1,5 +1,26 @@
 # Pursuit playtest
 
+## Short vertex comparisons
+
+The held-stick Mantis preview sampled eight million immediate vertex comparisons. Of these, 1,366,927 requested three bytes, 2,051,933 requested 16 to 31 bytes and 1,392,233 requested 32 to 63 bytes. The [short-range helper](../src/vertex_index_bounds.h) compares three bytes directly and uses SSE2 for 16 to 128 bytes. Loads at the ends can overlap but stay inside the request. Larger AVX2 comparisons and page checks are unchanged. Every request reads current bytes. There is no address-only reuse.
+
+A separate Windows MSVC /O2 test retained the order, sizes and low 20 offset bits of the first 1,048,576 sampled requests. It compared the 939,469 shorter than 512 bytes using two equal synthetic buffers. After four warmups, 12 alternating measurements per implementation took a median 16.132 ms with variable-length memcmp and 8.758 ms with the helper. This isolates comparison work and omits live memory contention. The native guard-page test checks unaligned nonzero inputs at 16 offsets and every high-bit mismatch position through 129 bytes, plus the existing immediate recorder checks through 512 bytes.
+
+In the [held-stick comparison](#matching-game-thread-state) two helper runs matched all 1,108 polls and 554 original intervals each. They reached 97.573% and 99.614% game speed with 915 and 817 supplemental submissions. Both stopped recording under pressure. Audio remained continuous through the last signal with later tail errors. The isolated savings do not establish a sustained gameplay improvement.
+
+Sampling native dispatches in a third run identified two frequently visited ranges also seen in earlier pursuit measurements. Adding 80020680-800206d0 separately to the private JIT override changed 550 controller timestamps by up to 60 guest ticks. Reject this option even though the sampled player and camera values agreed.
+
+With the short-range helper and private routing `80003100-80020000,80025090-8002515c,80025220-800252a4,80025c04-80025fd8,80030000-8004be00`, both held-stick runs matched all 1,108 polls against the earlier originals-only control. Between complete graphics waits the game thread used 8.847 and 8.887 billion cycles versus 10.353 and 10.354 billion with the previous routing and same helper. This measures the CPU work between waits, not the whole process. Do not configure these overrides in the public runtime.
+
+| Held stick | Speed | Submissions/s | Extras | p99 gap | Guarded intervals | Packets drained per worker |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 99.271% | 152.972 | 870 | 18.207 ms | 48 | 764 |
+| Repeat | 99.924% | 165.004 | 971 | 6.324 ms | 0 | 767 |
+
+Both ran without recording retirement. Outside load was 2.046 and 1.762 CPU seconds per second respectively. Loopback remained continuous through the last signal and failed during the quiet tails. These hidden submissions do not establish sustained 165 Hz display output.
+
+The centered-stick cross-check reached 100.001% game speed and 164.539 submissions/s, matching 1,108 polls including three health changes. Recording retired after the measured interval when gameplay became inactive. The quiet audio tail failed by 4.881 ms.
+
 ## Matching game-thread state
 
 The three-field interval after Mantis Continue occurred exactly 126 originals after a nine-field interval in nine preview runs and two originals-only controls. Over the first 200 intervals from the end of the nine-field step, all had 199 single-field steps and one three-field step. Both controls submitted zero supplemental frames. One used the earlier CPU routing and had one failed verification chunk at shutdown. This shows the pattern survives disabling supplemental recording and changing the routing. It does not prove console parity. Preserve the repeated field.
