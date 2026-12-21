@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Mantis worker controls
+
+Four hidden Windows trials kept capture active through guest ticks 47,502,207,324 to 48,499,503,624 (123 intervals). Both lanes were held throughout. In the diagnostic control, each worker validated packet headers and released buffers without replay after ten packets. This discards graphics history and must stay out of gameplay. All four runs published and consumed every accepted packet on both workers with no remaining queue.
+
+| Replay | Game speed | Producer waiting for graphics | Worker CPU | Compositor CPU | Outside CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Disabled | 83.555% | 1,099 ms | 0.070 | 0.045 | 1.178 |
+| Normal | 76.180% | 1,223 ms | 0.689 | 0.031 | 2.596 |
+| Normal | 80.984% | 1,134 ms | 0.563 | 0.054 | 1.520 |
+| Disabled | 83.271% | 1,110 ms | 0.025 | 0.038 | 1.185 |
+
+CPU columns give CPU seconds per host second. Background load varied, so the difference in game speed cannot be attributed to replay alone. Even with both workers mostly idle the producer lost over a second to graphics waits in about 2.46 seconds. Prioritize the producer's recording and decoding work.
+
+Two further trials disabled only pose calculation for held images on one worker, alternating lanes. For 124 held originals per trial, paired input digests matched. The modified worker used 1.584 versus 1.633 billion thread cycles and 1.590 versus 1.697 billion respectively. Both workers consumed all 373 and 345 packets. Keep this option disabled pending visual recovery checks. A packet may prepare transforms for the next image.
+
+The [pacing checker](../scripts/check_preview_pacing.py) now separates compositor and combined worker CPU cost, including the span with the largest guest deficit if it lasts at least 500 ms and the sampling gaps stay within 200 ms. In the earlier 757 ms deficit, the producer used 1.499 CPU seconds per host second, the workers 0.232, the compositor 0.039 and other processes 2.540.
+
 ## Loopback at stream closure
 
 Rechecking nine Mantis and three Heliport Windows recordings found continuous packet timing through the last above-floor packet in all twelve. One recording passed throughout. Eleven retained a full-recording failure, each a single 3.003 to 15.129 ms timestamp gap 6 to 14 packets after the last signal packet. In those eleven runs that packet ended 45.2 to 106.6 ms after the final original submission returned.

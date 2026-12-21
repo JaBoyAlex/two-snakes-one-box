@@ -69,7 +69,8 @@ class PreviewPacingTests(unittest.TestCase):
         self.assertEqual(report["supplemental"], 2)
         self.assertEqual(report["p99_us"], 400)
         self.assertIsNone(report["slowest_half_second"])
-        self.assertEqual(report["cpu_ms_per_guest_second"], {"producer": 1000, "combined": 2500})
+        self.assertEqual(report["cpu_ms_per_guest_second"],
+                         dict(producer=1000, compositor=500, workers=1000, combined=2500))
 
     def test_reports_guest_load_without_counting_previous_poses(self):
         report = measure(trace(), 1, 2)
@@ -270,8 +271,16 @@ class PreviewPacingTests(unittest.TestCase):
         report = measure(rows, 0, 2, iter(cpu))
         load = report["cpu_seconds_per_host_second"]
         self.assertEqual(load["slowest_half_second"],
-                         dict(producer=1, preview=2, outside_preview=3))
+                         dict(producer=1, compositor=.5, workers=.5, preview=2, outside_preview=3))
         self.assertEqual(load["interval"]["outside_preview"], 1.497)
+        self.assertEqual(load["largest_guest_deficit"], load["slowest_half_second"])
+        # A short deficit still appears in the timing report, but should not
+        # be assigned CPU costs based on a fraction of a polling interval.
+        rows[7][3:6] = ["201000", "201100", "201120"]
+        rows[6][3] = str(101000 * 486)
+        short = measure(rows, 0, 2, cpu)
+        self.assertEqual(short["largest_guest_deficit"]["deficit_us"], 100000)
+        self.assertNotIn("largest_guest_deficit", short["cpu_seconds_per_host_second"])
         self.assertEqual(report["cpu_ms_per_guest_second"]["combined"], 2000)
         sparse = measure(rows, 0, 2, cpu[:1] + cpu[3:])
         self.assertEqual(sparse["max_cpu_sample_gap_us"], 300000)

@@ -15,7 +15,7 @@ else:
     from check_preview_audio import window_audio
 
 
-def cpu_profile(rows, start, end, guest_seconds, slow_window):
+def cpu_profile(rows, start, end, guest_seconds, slow_window, deficit_window=None):
     # Each sample records host us, a polled guest tick, then cumulative process
     # seconds for the producer, compositor and two workers. The polled guest
     # tick can be stale, so align the counters on original publication times.
@@ -56,11 +56,15 @@ def cpu_profile(rows, start, end, guest_seconds, slow_window):
         processes = sum(values[:4])
         scale = 1e6 / (right - left)
         return dict(producer=round(values[0] * scale, 3),
+                    compositor=round(values[1] * scale, 3),
+                    workers=round((values[2] + values[3]) * scale, 3),
                     preview=round(processes * scale, 3),
                     outside_preview=round((kernel + user - idle - processes) * scale, 3))
 
     costs = [v * 1000 / guest_seconds for v in delta(start, end)[:4]]
     result = {"cpu_ms_per_guest_second": dict(producer=round(costs[0], 2),
+                                               compositor=round(costs[1], 2),
+                                               workers=round(costs[2] + costs[3], 2),
                                                combined=round(sum(costs), 2))}
     if columns == 9 and slow_window:
         # A long polling stall can smear a load spike across the whole window.
@@ -70,6 +74,10 @@ def cpu_profile(rows, start, end, guest_seconds, slow_window):
         if widest <= 200_000:
             result["cpu_seconds_per_host_second"] = dict(
                 interval=load(start, end), slowest_half_second=load(*slow_window))
+            # Use the same minimum observation time as the sliding speed sample.
+            # A short spike may fall entirely between two CPU polls.
+            if deficit_window and deficit_window[1] - deficit_window[0] >= 500_000:
+                result["cpu_seconds_per_host_second"]["largest_guest_deficit"] = load(*deficit_window)
     return result
 
 
@@ -287,8 +295,11 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         result["audio"] = window_audio(audio, source_begin, original_ends[last],
                                        final_original_us=original_ends[-1])
     if cpu is not None:
-        window = (originals[slowest["first"]][1], originals[slowest["last"]][1]) if slowest else None
-        result.update(cpu_profile(cpu, source_begin, source_end, guest_seconds, window))
+        def window(span):
+            return (originals[span["first"]][1], originals[span["last"]][1]) if span else None
+
+        result.update(cpu_profile(cpu, source_begin, source_end, guest_seconds,
+                                  window(slowest), window(worst_span)))
     if capture is not None:
         result["capture"] = capture_profile(capture, ticks, originals, first, last)
     return result
