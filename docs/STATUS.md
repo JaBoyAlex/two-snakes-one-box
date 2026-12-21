@@ -73,7 +73,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Windows preview](PURSUIT-PLAYTEST.md#late-variable-refresh-detection) handled 15 simulated VRR changes and 2,963 successful presents. Visible G-SYNC remains unverified.
 
-[Disc 2 timing](PURSUIT-PLAYTEST.md#disc-2-escape-transition-timing) matched 848 skipped and 1,579 unskipped intervals. Gameplay polls matched. Some in-cut poll times differed.
+[Disc 2 preview](PURSUIT-PLAYTEST.md#escape-cutscene-rendering) submitted 1,547 extra cutscene poses. All 1,579 route intervals matched. Visible motion needs verification.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 

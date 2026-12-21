@@ -291,14 +291,21 @@ bool TestCutsceneCaptureReadinessAfterRestore()
          !observe_cutscene(2001).cutscene && observe_cutscene(2002).cutscene;
 }
 
-bool TestCutsceneEntryAfterRepeatedField()
+bool TestCutsceneEntryAfterRepeatedField(bool replacement)
 {
   PoseCaptureTransition capture;
   capture.ObserveStage("area27b", 462);
+  if (capture.CanSampleCutscene(true, true, true, true))
+    return false;
   capture.ObserveStage("demo27b", 463);
-  const auto sample = [&capture](unsigned original, unsigned before, unsigned after,
-                                bool repeated = false, std::optional<std::uint64_t> cut = 0) {
-    const bool eligible = StableCutsceneField(before * field, after * field, cut, repeated);
+  if (capture.CanSampleCutscene(true, true, false, false) ||
+      capture.CanSampleCutscene(false, true, true, true))
+    return false;
+  const auto sample = [&capture, replacement](unsigned original, unsigned before, unsigned after,
+                                             bool repeated = false,
+                                             std::optional<std::uint64_t> cut = 0) {
+    const bool stable = StableCutsceneField(before * field, after * field, cut, repeated);
+    const bool eligible = capture.CanSampleCutscene(true, stable, !replacement, replacement);
     return capture.ObserveReadiness("demo27b", original, 0, true, true, false, eligible).cutscene;
   };
   // Entry contains a clock jump, one normal field and a six-field hold.
@@ -664,7 +671,8 @@ int main()
       TestRoomTransition() && TestPoseCaptureTransition() && TestDirectGameplayCaptureHistory() &&
       TestInactiveGameplayRetirement() && TestDirectRoomReturn() &&
       TestCutsceneCaptureReadinessAfterRestore() &&
-      TestCutsceneEntryAfterRepeatedField() && TestCutscenePollAfterPressure() &&
+      TestCutsceneEntryAfterRepeatedField(false) && TestCutsceneEntryAfterRepeatedField(true) &&
+      TestCutscenePollAfterPressure() &&
       TestCutscenePressureBackoff() && TestGameplayPressureBackoff())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);

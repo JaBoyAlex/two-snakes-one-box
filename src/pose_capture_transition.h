@@ -24,7 +24,7 @@ constexpr std::uint64_t PoseGapLimitTicks(bool camera_guard, bool count_ntsc_fie
   return 50 * ticks_per_ms;
 }
 
-// Supply this result to ObserveReadiness for initial cutscene capture only.
+// Check the camera history for both initial and replacement cutscene streams.
 // A repeated field, missing camera history or a cut breaks the run of
 // consecutive geometry samples. The startup speed check remains separate.
 constexpr bool StableCutsceneField(std::uint64_t previous_tick, std::uint64_t tick,
@@ -332,6 +332,15 @@ public:
   {
     return m_phase == Phase::GameplayAfterTransition && m_room.IsCurrent(stage) &&
            original > m_entry_original;
+  }
+
+  // A replacement snapshot needs the same clean camera history as the
+  // first one. Pass false through ObserveReadiness to discard stale geometry.
+  bool CanSampleCutscene(bool eligible, bool stable_field, bool first_capture,
+                         bool replacement_available) const
+  {
+    return m_phase == Phase::Cutscene && eligible && stable_field &&
+           (first_capture || replacement_available);
   }
 
   Readiness ObserveReadiness(std::string_view stage, std::uint32_t original, std::uint32_t actor,

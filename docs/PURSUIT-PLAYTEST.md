@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Escape cutscene rendering
+
+The private 165 Hz preview now tests the full unskipped Disc 2 escape cutscene with its own replacement recording. It retires gameplay commands on entry and cutscene commands on return. Previously, geometry from a repeated 146-field interval counted toward a restart at original 466, one frame before a six-field hold. Both initial and replacement recording now require two consecutive indexed samples with a clean camera and one new field each. In this test recording resumed at 469.
+
+In a hidden run without pixel readback, originals 467 through 1182 covered 715 consecutive single-field intervals. The compositor went from 59.948 submissions/s with no extra poses to 157.203 with 1,160 extras. Guest speed was 100.003% and 100.004% respectively. Producer CPU time rose from 690 to 814 ms per guest second. The rest of the cut included slower original cadence and 387 further submissions beyond the originals. No poses crossed the 214-field return gap. The original game also had that gap.
+
+Across the [matched route](#disc-2-escape-transition-timing), both workers drained three streams. All 1,579 intervals and 1,124 gameplay polls matched the control. Among 2,306 in-cut polls, input and sampled state agreed but 22 timestamps differed by up to 119 guest ticks. Loopback passed through the last signal and failed in the quiet tail.
+
+Two separate diagnostic runs sampled RGB before the frame marker and presentation. In 90 intervals with both adjacent originals sampled, all 155 extra center crops differed from those originals, but 12 pairs matched each other. A second run sampled every sixth pixel in each direction across the entire target. All 129 extras in 78 comparable intervals differed from the adjacent originals. Four of 51 pairs matched each other at originals 542, 544, 545 and 546. Different samples can reflect rendering differences alone. Inspect the dark sequence around 540 for missing motion before enabling this route for players. These readbacks are excluded from performance figures.
+
 ## Late variable refresh detection
 
 The private Windows preview can now start synchronized on a VRR-capable flip chain and change the interval and flags of later presents. Creation still requires an explicit preview request, DXGI tearing support and a capable output to reserve the flag. The visible compositor checks the driver at half-second intervals. A failed query or loss of driver permission restores synchronized presentation. A rejected chain or rejected variable present disables further switching for that chain. The display checker keeps the surface observation paired with the preceding present across a mode decision.
