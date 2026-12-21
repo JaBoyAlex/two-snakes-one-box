@@ -71,7 +71,9 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Preview audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag early recording ends. In eight runs the timing gap began 50–100 ms after the last signal.
+[Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies) saved 51% on eligible comparisons. Mantis still slowed to 78.585% while recording.
+
+[Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
 [Small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) cost 20–33% fewer ticks in the preview. Mantis still slowed to 77.241% while recording. Heliport held 99.999% speed with an audio warning during shutdown.
 

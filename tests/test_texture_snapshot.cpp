@@ -6,9 +6,55 @@
 #include <initializer_list>
 #include <vector>
 
+bool CheckShadow(bool avx2)
+{
+  constexpr std::size_t size = 448 * 1024;
+  constexpr std::size_t offset = 17;
+  std::vector<std::uint8_t> a(size + offset + 1), b(a), live(size);
+  TextureShadow shadow;
+  const auto equal = [&] {
+    return shadow.Equal(a.data(), offset, live.data(), size, avx2);
+  };
+  if (!equal())
+    return false;
+  // Changing the live bytes must be visible even on repeated shadow hits.
+  for (std::size_t i : {0u, 31u, 127u, 128u, 256u * 1024, 448u * 1024 - 1})
+  {
+    live[i] = 1;
+    if (equal())
+      return false;
+    live[i] = 0;
+  }
+  b.back() = 1;
+  if (shadow.Equal(b.data(), offset + 1, live.data(), size, avx2))
+    return false;
+  b[offset] = 1;
+  if (shadow.Equal(b.data(), offset, live.data(), size, avx2))
+    return false;
+  for (std::size_t i : {offset, offset + size / 2, offset + size - 1})
+  {
+    if (!equal())
+      return false;
+    shadow.Invalidate(i - 1, 2);
+    a[i] = 1;
+    if (equal())
+      return false;
+    shadow.Invalidate(i, 1);
+    a[i] = 0;
+  }
+  if (!equal())
+    return false;
+  shadow.Clear();
+  a[offset] = 1;
+  return !equal();
+}
+
 int main()
 {
   const bool avx2 = IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE) != FALSE;
+
+  if (!CheckShadow(false) || (avx2 && !CheckShadow(true)))
+    return 1;
 
   SYSTEM_INFO info{};
   GetSystemInfo(&info);
@@ -26,6 +72,19 @@ int main()
     {
       auto* a = base + page - size;
       auto* b = base + 3 * page - size - offset;
+      if (avx2)
+      {
+        std::memset(a, 0, size);
+        if (!AllZeroAvx2(a, size))
+          return 1;
+        for (std::size_t i = 0; i < size; ++i)
+        {
+          a[i] = 0x80;
+          if (AllZeroAvx2(a, size))
+            return 1;
+          a[i] = 0;
+        }
+      }
       for (std::size_t i = 0; i < size; ++i)
         a[i] = static_cast<std::uint8_t>(i * 37);
       if (size)

@@ -37,3 +37,24 @@ bool EqualTextureAvx2(const std::uint8_t* captured, const std::uint8_t* live, st
   }
   return size == 0 || std::memcmp(captured, live, size) == 0;
 }
+
+bool AllZeroAvx2(const std::uint8_t* data, std::size_t size)
+{
+  const auto load = [](const std::uint8_t* p) {
+    return _mm256_loadu_si256(reinterpret_cast<const __m256i*>(p));
+  };
+  while (size >= 128)
+  {
+    const auto a = _mm256_or_si256(load(data), load(data + 32));
+    const auto b = _mm256_or_si256(load(data + 64), load(data + 96));
+    const auto bits = _mm256_or_si256(a, b);
+    if (!_mm256_testz_si256(bits, bits))
+      return false;
+    size -= 128;
+    data += 128;
+  }
+  for (std::size_t i = 0; i < size; ++i)
+    if (data[i])
+      return false;
+  return true;
+}

@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Checking cleared framebuffer copies
+
+In a Windows Mantis capture, 5,201 of the first 5,632 texture reads of at least 256 KiB resolved to compatible GPU framebuffer copies of the same size with a matching hash and no palette. The producer and renderer run concurrently. Neither an address repeat nor a matching sampled hash establishes that guest RAM is unchanged.
+
+The private preview now keeps one [verified zero range](../src/texture_snapshot_avx2.h) in the recorder's own shadow. A hit requires the same storage, offset and length. The recorder clears the entry on reset and invalidates overlapping writes before updating the shadow, including indexed transforms, dynamic framebuffer copies and recorded memory changes. Every live read still checks the current bytes. Smaller textures, extended memory, supplied snapshots and systems without AVX2 retain the previous path. This optimization does not change the public runtime.
+
+In the first 15,872 large reads of a probe, 14,650 used the cleared range. Alternating the order on those same inputs measured 500,930,352 timestamp-counter ticks for comparing both buffers and 245,367,454 for checking live bytes against zero, a 51.0% reduction excluding discovery and invalidation. All agreed. A separate integrated run checked 3,072 large reads against the standard comparison, including three changes, with no disagreements. Guard-page tests exercise every changed byte in reads up to one page. Large-range tests change live data, replace buffers and invalidate overlaps.
+
+Without instrumentation, Mantis measured 99.679% overall across 617 originals, 78.585% while recording and 73 supplemental submissions. All 88 accepted packets were published across four streams. The earlier grouped triangle run covered the same numbered spans and measured 78.740% while recording. These results establish no overall improvement. Pressure stops remain necessary.
+
+Heliport originals 500 through 930 held 99.999% game speed at 164.444 submissions/s with 749 supplemental submissions and 6.319 ms p99 spacing. Both workers consumed 760 packets through original 1060. Audio continued through the last original. The full recording failed with a 6.186 ms timing error during shutdown. Hidden submissions do not establish visible display cadence.
+
 ## Audio coverage and large texture trials
 
 The pacing check now reports a full recording failure if an otherwise continuous loopback ends after the chosen interval but before or exactly at the final original submission return. A valid shorter interval retains its own metrics. When an ordered recording fails after a continuous prefix, the report also locates the end of the last packet above the noise floor relative to the final original.
