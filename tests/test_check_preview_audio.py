@@ -16,6 +16,47 @@ class PreviewAudioTests(unittest.TestCase):
                         "lane=0 seq=7 host_us=51000 guest_ticks=19440000"]
         self.workers = [["lane=1 seq=6 host_us=32000"], ["lane=2 seq=7 host_us=53000"]]
 
+    def sound_clock(self):
+        events = ("start", "started", "stop", "stopped", "start", "started",
+                  "stop", "stopped", "destroyed")
+        times = (100, 200, 300, 400, 500, 600, 62000, 62500, 63000)
+        return [f"[sound clock] {event} us={stamp}" for event, stamp in zip(events, times)]
+
+    def test_shutdown_overlap_does_not_clear_recording_failure(self):
+        rows = self.rows + [dict(self.rows[-1], qpc_100ns=660000, peak=1)]
+        result = window_audio(rows, 11000, 51000, final_original_us=51000,
+                              sound_clock=self.sound_clock())
+        self.assertIn("timing error", result["full_recording_error"])
+        self.assertTrue(result["continuous_through_last_signal"])
+        self.assertEqual(result["shutdown"], {
+            "stop_call_us": 500, "last_signal_to_stop_ms": 2,
+            "first_fault_relative_to_stop_ms": [-2, 4], "first_fault_overlaps_stop": True})
+        rows.append(dict(self.rows[-1], qpc_100ns=760000))
+        resumed = window_audio(rows, 11000, 51000, final_original_us=51000,
+                               sound_clock=self.sound_clock())
+        self.assertFalse(resumed["continuous_through_last_signal"])
+        self.assertEqual(resumed["shutdown"]["last_signal_to_stop_ms"], -24)
+
+    def test_shutdown_clean_and_separate_gap(self):
+        rows = self.rows + [dict(self.rows[-1], qpc_100ns=600000, flags=2)]
+        clean = window_audio(rows, 11000, 51000, sound_clock=self.sound_clock())
+        self.assertNotIn("first_fault_overlaps_stop", clean["shutdown"])
+        rows.append(dict(rows[-1], qpc_100ns=760000))
+        separate = window_audio(rows, 11000, 51000, sound_clock=self.sound_clock())
+        self.assertFalse(separate["shutdown"]["first_fault_overlaps_stop"])
+
+    def test_shutdown_requires_complete_ordered_events_and_coverage(self):
+        clock = self.sound_clock()
+        rows = self.rows + [dict(self.rows[-1], qpc_100ns=600000, flags=2)]
+        for bad in ([], clock[:-1], clock[1:], clock + clock, ["[sound clock] stop"],
+                    clock[:-1] + ["[sound clock] destroyed us=60100"],
+                    ["[sound clock] fallback us=1"] + clock,
+                    clock[:5] + ["[sound clock] started us=12000"] + clock[6:]):
+            with self.assertRaises(ValueError):
+                window_audio(rows, 11000, 51000, sound_clock=bad)
+        with self.assertRaisesRegex(ValueError, "coverage through shutdown"):
+            window_audio(self.rows, 11000, 51000, sound_clock=clock)
+
     def test_truncated_shutdown_packet_preserves_prefix_and_first_error(self):
         for field in ("frames", "flags", "peak"):
             for value in (None, "", "partial"):

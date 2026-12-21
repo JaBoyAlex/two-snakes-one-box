@@ -217,7 +217,7 @@ def present_decode_overlap(path, entries, returns, begin, finish):
 
 
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
-            original_step=None, workers=None, decode_path=None, cadence=None):
+            original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None):
     if workers is not None and capture is None:
         raise ValueError("stream check needs capture logs")
     restarts, poses = [], []
@@ -394,7 +394,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
             decode_path, present_calls, present_returns, begin, finish)
     if audio is not None:
         result["audio"] = window_audio(audio, source_begin, original_ends[last],
-                                       final_original_us=original_ends[-1])
+                                       final_original_us=original_ends[-1], sound_clock=sound_clock)
     if cpu is not None:
         def window(span):
             return (originals[span["first"]][1], originals[span["last"]][1]) if span else None
@@ -651,6 +651,8 @@ def main():
                         help="Compare game-thread state to an originals-only gameplay trace with two polls per field")
     parser.add_argument("--audio", action="store_true",
                         help="Check 48 kHz Windows loopback through the last submission")
+    parser.add_argument("--audio-shutdown", action="store_true",
+                        help="Also compare loopback timing with instrumented audio stream shutdown")
     parser.add_argument("--capture", action="store_true",
                         help="Measure game speed within each completed recording span")
     parser.add_argument("--decode-overlap", action="store_true",
@@ -667,6 +669,10 @@ def main():
             def open_trace(name):
                 return stack.enter_context((args.directory / name).open(encoding="utf-8", newline=""))
 
+            sound_clock = None
+            if args.audio_shutdown:
+                session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
+                sound_clock = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
             capture = None
             if args.capture or args.streams:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
@@ -678,7 +684,9 @@ def main():
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
                              guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
                              workers=workers, decode_path=decode_path, cadence=cadence,
-                             audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
+                             sound_clock=sound_clock,
+                             audio=csv.DictReader(open_trace("windows-audio.csv"))
+                             if args.audio or args.audio_shutdown else None)
             if args.source_pairs:
                 result["source_rgb"] = check_source_pairs(
                     csv.reader(open_trace("display.log")), result["first"], result["last"])

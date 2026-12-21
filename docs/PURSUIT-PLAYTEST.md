@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Audio shutdown timing
+
+Four private Windows process-loopback runs recorded host timestamps immediately before and after the Cubeb stream stop call. Each recording had one packet timing discontinuity, overlapping the stop call. Every selected interval, the final original and all packets through the last signal passed continuity checks. The final signal here means a packet with peak amplitude above one, not a listening test.
+
+| Run | Last signal to stop request (ms) | Stop call (microseconds) | Packet timing error (ms) |
+| --- | ---: | ---: | ---: |
+| Full Disc 2 transition | 102.163 | 351 | 4.160 |
+| Early shutdown | 95.470 | 323 | 7.673 |
+| Early shutdown repeat | 111.413 | 376 | 3.352 |
+| Early shutdown with a 250 ms delay before stop | 366.146 | 261 | 8.140 |
+
+The deliberate delay moved the fault with shutdown. It exists only in the diagnostic build. The evidence points to loopback timing at stream shutdown. It does not establish whether a particular driver or the audio backend produced the discontinuity. The full run matched all 1,579 original intervals and 1,124 gameplay polls and drained both workers. The three shorter runs matched all 324 pre-cut polls and ended during cutscene warmup, before both workers resumed. They cannot validate replay recovery.
+
+Use check_preview_pacing.py --audio-shutdown on an instrumented trace. Sound clock records use the form `[sound clock] EVENT us=VALUE` on the host monotonic clock. Each start and stop needs a matching completion (started or stopped), followed by destroyed on teardown. The selected interval must lie inside the last running stream. Negative fault offsets precede the stop request. A positive last-signal-to-stop interval means the signal ended before stop. The checker preserves the original full-recording error and nonzero exit even when the fault overlaps stop. A later signal still fails signal continuity.
+
 ## Presentation after replay restarts
 
 On return from the Disc 2 escape cutscene a 46.203 ms original publication gap included a 39.406 ms video-thread sample with only 0.72 million thread cycles. The corresponding compositor Present took 51 microseconds. The cause of this specific wait is unresolved.

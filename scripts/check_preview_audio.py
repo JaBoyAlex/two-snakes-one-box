@@ -8,6 +8,9 @@ from pathlib import Path
 import re
 
 
+MAX_PACKET_ERROR_100NS = 20_000
+
+
 def packet_int(row, field):
     try:
         return int(row[field])
@@ -27,7 +30,7 @@ def audio_span(rows, rate, *, last_original_us=None, reference='last original'):
             start = stamp
         else:
             error = abs(stamp - end)
-            if stamp <= previous or error > 20_000:
+            if stamp <= previous or error > MAX_PACKET_ERROR_100NS:
                 detail = ""
                 if last_original_us is not None:
                     offset = (end - last_original_us * 10) / 10_000
@@ -78,7 +81,60 @@ def report_signal_coverage(result, rows, rate, cutoff, verified_count):
         result["continuous_through_last_signal"] = True
 
 
-def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None):
+def stream_lifetime(lines):
+    """Return the final successful stream's start, stop request and stop completion."""
+    transitions = {None: ("start",), "start": ("started",), "started": ("stop",),
+                   "stop": ("stopped",), "stopped": ("start", "destroyed")}
+    state = None
+    times = {}
+    for line in lines:
+        if "[sound clock]" not in line:
+            continue
+        match = re.search(r"\[sound clock\] (\w+) us=(\d+)\s*$", line)
+        if not match:
+            raise ValueError("malformed sound clock event")
+        event, stamp = match[1], int(match[2])
+        if event not in transitions.get(state, ()):
+            raise ValueError(f"unexpected sound clock event {event}")
+        if stamp <= 0 or stamp < times.get(state, 0):
+            raise ValueError("invalid sound clock timestamp")
+        times[event] = stamp
+        state = event
+    if state != "destroyed" or times["stop"] <= times["started"]:
+        raise ValueError("missing completed sound stream")
+    return times["started"], times["stop"], times["stopped"]
+
+
+def shutdown_timing(rows, rate, lifetime, first_us, last_us):
+    """Compare the first packet timing fault to the final backend stop call."""
+    started, stop, stopped = lifetime
+    if not started <= first_us < last_us <= stop:
+        raise ValueError("selected interval outside final running audio stream")
+    result = {"stop_call_us": stopped - stop}
+    end = last_signal_end = fault = None
+    for row in rows:
+        stamp, frames, flags = (packet_int(row, k) for k in ("qpc_100ns", "frames", "flags"))
+        if stamp <= 0 or frames <= 0 or flags & ~2:
+            raise ValueError("invalid audio packet in shutdown trace")
+        if end is not None and fault is None and abs(stamp - end) > MAX_PACKET_ERROR_100NS:
+            fault = min(end, stamp), max(end, stamp)
+        end = stamp + round(frames * 10_000_000 / rate)
+        if not flags:
+            peak = packet_int(row, "peak")
+            if peak < 0:
+                raise ValueError("invalid peak in shutdown trace")
+            if peak > 1:
+                last_signal_end = end
+    if end is None or end <= stopped * 10 or last_signal_end is None:
+        raise ValueError("missing audio coverage through shutdown")
+    result["last_signal_to_stop_ms"] = (stop * 10 - last_signal_end) / 10_000
+    if fault:
+        result["first_fault_relative_to_stop_ms"] = [(t - stop * 10) / 10_000 for t in fault]
+        result["first_fault_overlaps_stop"] = fault[0] <= stopped * 10 and fault[1] >= stop * 10
+    return result
+
+
+def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None, sound_clock=None):
     """Check every packet overlapping the selected source-to-display interval."""
     if rate <= 0 or first_us >= last_us:
         raise ValueError("invalid audio interval")
@@ -119,6 +175,8 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
                 result["continuous_through_final_original"] = covered > cutoff
                 if covered > cutoff:
                     report_signal_coverage(result, rows, rate, cutoff, len(prefix))
+    if sound_clock is not None:
+        result["shutdown"] = shutdown_timing(rows, rate, stream_lifetime(sound_clock), first_us, last_us)
     return result
 
 
