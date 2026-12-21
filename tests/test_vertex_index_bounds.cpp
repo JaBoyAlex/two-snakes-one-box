@@ -203,6 +203,45 @@ void CheckImmediateRanges(std::uint8_t* guarded, unsigned page_size)
   }
 }
 
+void CheckTransforms(std::uint8_t* guarded, unsigned page_size)
+{
+  using CapturedVertexIndices::CaptureTransform;
+  for (unsigned words : {9u, 12u})
+  {
+    const unsigned bytes = words * 4;
+    auto* live = guarded + page_size - bytes;
+    std::fill_n(live, bytes, 0);
+    std::array<std::uint8_t, 48> shadow{};
+    unsigned marked = 0, emitted = 0;
+    const auto mark = [&](unsigned address, unsigned size) {
+      Check(address == 0x80000000 && size == bytes && marked == emitted &&
+                std::memcmp(live, shadow.data(), bytes) != 0,
+            "mark the original address before updating the shadow");
+      ++marked;
+    };
+    const auto emit = [&](unsigned address, const std::uint8_t* data, unsigned size) {
+      Check(address == 0x80000000 && size == bytes && marked == emitted + 1 &&
+                data == shadow.data() && std::memcmp(live, data, bytes) == 0,
+            "emit the updated shadow once");
+      ++emitted;
+    };
+    const auto capture = [&](unsigned address, unsigned count, unsigned mask, unsigned limit) {
+      return CaptureTransform(address, count, mask, live, shadow.data(), limit, mark, emit);
+    };
+    for (unsigned i = 0; i < bytes; ++i)
+    {
+      live[i] = static_cast<std::uint8_t>(i + 1);
+      Check(capture(0x80000000, words, 63, bytes) && emitted == i + 1, "record each changed byte");
+      Check(capture(0, words, 63, bytes) && emitted == i + 1, "unchanged physical alias");
+    }
+    Check(!capture(0x10000000, words, 63, bytes) && !capture(0, words, 31, bytes) &&
+              !capture(0, words, 63, bytes - 1) && !capture(0, 16, 63, bytes) &&
+              !capture(0, 0, 63, bytes) && !capture(1, words, 63, bytes) &&
+              marked == bytes && emitted == bytes,
+          "unsupported and truncated loads keep the recorder fallback");
+  }
+}
+
 int main()
 {
   CheckRanges();
@@ -215,6 +254,7 @@ int main()
   DWORD old{};
   Check(VirtualProtect(guarded + page_size, page_size, PAGE_NOACCESS, &old) != 0, "arm guard page");
   CheckImmediateRanges(guarded, page_size);
+  CheckTransforms(guarded, page_size);
   std::mt19937 rng(27);
   std::uint64_t compared = Compare(nullptr, 14, 1, 0, 6);
   // Exercise every 16-bit value beside a skip, including both bias wrap points.

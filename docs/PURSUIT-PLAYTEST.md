@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Indexed transforms and first capture
+
+A Windows Vulkan Mantis trace kept the grouped vertex path active during sampling. It observed roughly 5,000 indexed transform loads per captured frame. For immediate packed updates only, [the recorder helper](../src/vertex_index_bounds.h) compares 9- and 12-word matrices directly against the recorder shadow. On change it marks dirty pages before updating the shadow and emitting its bytes at the current FIFO position. Other sizes, extended RAM, invalid bounds and deferred reads keep the original path.
+
+A mixed run checked each eligible request against its live bytes and the prior shadow, including the emitted command position, address, type, length and payload on changes. All 525,150 checks matched. The old path handled 262,578 requests with 121,153 updates at 138.6 timestamp-counter ticks per call. The new path handled 262,572 requests with 121,019 updates at 104.9 ticks per call. The two samples contain different requests. This measures the record operation alone.
+
+The preview previously requested a local test recording to start its first stream. That kept the first frame in a file object, even when the only consumers were the render workers. [Direct transfer](../src/pose_copy_boundary.h) now requires a live preview, a stream destination, transfer and bootstrap ownership enabled, and no file request. Mantis transferred 14,739,619 bytes without a duplicate copy. The file-backed control had spent 5.866 ms duplicating the same size. The first stream packed 87,099 updates over the following 39 frames. The combined trial ran at 94.794% overall and 74.207% during capture over the 617-original interval below, with 106 extra submissions. It did not sustain high refresh.
+
+The same transform audit during Heliport movement matched all 745,414 requests. With direct transfer enabled, original frames 500 through 930 measured 99.880% game speed, 164.442 compositor submissions per second, 751 supplemental submissions and 6.418 ms at the 99th percentile. The selected audio packets had no timestamp error. Both workers consumed all 762 packets from original 301 through 1062. This checks recorded updates and submission timing, without establishing pixel equivalence or physical display pacing.
+
+A separate large-texture trial split reads across 64-page lookup plans. All 7,598 classifications matched ordinary comparisons, but writes to the newly protected pages increased fault handling. Releasing contiguous protected pages together matched all 8,246 additional checks. Active recording speed with grouped release was 78.547% versus 78.491% previously. Neither texture experiment is enabled.
+
 ## Mantis recording speed
 
 The full-interval game speed includes recovery with recording suspended. Use the pacing checker's optional recording breakdown to measure how quickly the original frames progress while the recorder is actually running.
@@ -61,7 +73,7 @@ A controlled Windows test invoked the exit callback twice immediately after orig
 
 A separate Continue replay passed the strict recorder and worker checks through original 2572. Both workers consumed 908 packets. The final partial buffer held 478,359 bytes. Post-rearm submission rate was 163.744/s at 100.378% guest speed. Loopback timing was continuous over the selected window, with a recording error 167.603 ms after the final submission. The run reported zero ordinary fallback steps and one failed verification chunk.
 
-Four shorter gameplay stops also matched through originals 766, 645, 680 and 720. All five ordinary exits ended with partial next frames. Only the controlled callback test exercised a pending completed packet. A natural shutdown in that window remains unverified. The previous one-original discrepancy affected supplemental capture at shutdown. The authoritative original was submitted in both affected traces.
+Four shorter gameplay stops also matched through originals 766, 645, 680 and 720. All five ordinary exits ended with partial next frames. A later [Heliport run](#indexed-transforms-and-first-capture) reached the pending-packet case during ordinary shutdown. At original 1062 the loop handed off 700,629 bytes. Both workers finished through 1062, with no failed or queued packets. The previous one-original discrepancy affected supplemental capture at shutdown. The authoritative original was submitted in both affected traces.
 
 ## Worker display copies
 

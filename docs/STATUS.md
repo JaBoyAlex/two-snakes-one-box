@@ -42,7 +42,7 @@ The installer component tests used isolated directories on the same Windows acco
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-[Mantis](PURSUIT-PLAYTEST.md#vulkan-fifo-submission-during-mantis) Vulkan early submission raised game speed from 89.67% to 100.00% in one originals-only pair. Private preview only. [Recording](PURSUIT-PLAYTEST.md#mantis-recording-speed) ran at 78.49%, or 77.04% without worker draws.
+Private Vulkan preview [Mantis](PURSUIT-PLAYTEST.md#mantis-recording-speed) ran at 74.21% during capture in the latest trial. [Heliport](PURSUIT-PLAYTEST.md#indexed-transforms-and-first-capture) hit 164.44 submissions/s. Both workers drained the pending final frame.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

@@ -5,6 +5,14 @@
 
 namespace twin_snakes
 {
+// A requested file needs the recorder's first frame intact. Only a live
+// preview with an independent stream can transfer ownership immediately.
+constexpr bool CanTransferFirstCapture(const char* file, const char* stream, bool live_preview,
+                                       bool transfer_enabled, bool move_bootstrap)
+{
+  return !file && stream && *stream && live_preview && transfer_enabled && move_bootstrap;
+}
+
 // The history slot is tagged by packet number. Check the original as well
 // because workers reuse slots after a stream restart. Unknown counts must
 // never be interpreted as confirmation that no image was requested.

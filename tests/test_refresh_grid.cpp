@@ -962,6 +962,15 @@ constexpr bool SamplePreviewTrace()
 
 static_assert(SamplePreviewTrace());
 
+using twin_snakes::CanTransferFirstCapture;
+static_assert(CanTransferFirstCapture(nullptr, "stream", true, true, true));
+static_assert(!CanTransferFirstCapture("file", "stream", true, true, true));
+static_assert(!CanTransferFirstCapture(nullptr, nullptr, true, true, true));
+static_assert(!CanTransferFirstCapture(nullptr, "", true, true, true));
+static_assert(!CanTransferFirstCapture(nullptr, "stream", false, true, true));
+static_assert(!CanTransferFirstCapture(nullptr, "stream", true, false, true));
+static_assert(!CanTransferFirstCapture(nullptr, "stream", true, true, false));
+
 using twin_snakes::ShouldDrainPresentedPacket;
 static_assert(ShouldDrainPresentedPacket(42, 42, true, true, false));
 static_assert(!ShouldDrainPresentedPacket(std::nullopt, 42, true, true, false));

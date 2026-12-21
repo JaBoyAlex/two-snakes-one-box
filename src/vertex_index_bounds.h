@@ -59,6 +59,36 @@ inline void VisitImmediateRanges(const Components& components, const Arrays& arr
   });
 }
 
+// Immediate indexed XF loads only. Let the caller record dirty shadow pages
+// before copying, then emit the shadow bytes at the current command position.
+// Returning false leaves the entire operation to the ordinary recorder.
+template <typename Mark, typename Emit>
+inline bool CaptureTransform(std::uint32_t address, unsigned words, std::uint32_t ram_mask,
+                             const std::uint8_t* live, std::uint8_t* shadow, std::size_t ram_size,
+                             Mark mark, Emit emit)
+{
+  if ((address & 0x10000000u) || !live || !shadow || (words != 9 && words != 12))
+    return false;
+  const auto offset = address & ram_mask;
+  const unsigned bytes = words * 4;
+  if (offset >= ram_size || bytes > ram_size - offset || bytes - 1 > ram_mask - offset)
+    return false;
+
+  const auto capture = [&](unsigned size) {
+    if (std::memcmp(shadow + offset, live + offset, size) != 0)
+    {
+      mark(address, size);
+      std::memcpy(shadow + offset, live + offset, size);
+      emit(address, shadow + offset, size);
+    }
+  };
+  if (words == 9)
+    capture(36);
+  else
+    capture(48);
+  return true;
+}
+
 // Deferred vertex reads all use one command position and the same frame
 // snapshot. Preserve each request, including duplicates and extended-memory reads.
 // The recorder must invalidate its indexed-read cache for the latter.
