@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Indexed transforms](PURSUIT-PLAYTEST.md#retaining-indexed-transform-bytes) now retain compared bytes. [Mantis recording](PURSUIT-PLAYTEST.md#matched-mantis-recording-pauses) added 4.23 to 4.36 ms of graphics waits per interval across 288 matched intervals. Vector routing showed no repeatable gain. [Buffer reservation](PURSUIT-PLAYTEST.md#reserving-the-next-command-buffer) reduced growth events from 28 to 3.
+[Recorder startup](PURSUIT-PLAYTEST.md#initializing-the-recording-shadow) avoids a redundant 32 MiB clear. [Indexed transforms](PURSUIT-PLAYTEST.md#retaining-indexed-transform-bytes) retain compared bytes. [Mantis recording](PURSUIT-PLAYTEST.md#matched-mantis-recording-pauses) still adds about 4 ms of graphics waits per interval.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 

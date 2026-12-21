@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Initializing the recording shadow
+
+The Windows preview allocated a 32 MiB byte vector with zero initialization and immediately cleared it again. [ResetCaptureShadow](../src/pose_copy_boundary.h) now assigns zeroes once for a fresh or changed allocation. Clearing only written pages requires the same storage, current size and tracked length. The caller still disables tracking for unsupported configurations. Tests cover stale sizes, replacement storage, missing tracking, zero length and resizing within reserved capacity.
+
+The Mantis audit checked all 33,554,432 bytes after each of three starts, including two sparse resets. All were zero. With auditing off, the previous build spent 5.602 ms on initial shadow setup including a 1.303 ms redundant clear. The revised runs took 4.414 and 4.358 ms. Use the full shadow setup timer because the revised reset timer includes allocation.
+
+Across guest ticks 46,107,614,124 to 51,994,094,724 the previous build measured 100.328% game speed with 68 supplemental submissions. The revised runs measured 99.166% and 98.402% with 58 and 51. Outside CPU usage was higher in both revised runs (1.678 and 1.751 CPU seconds per second versus 1.329). All three streams in each run published every accepted packet. Recording still retired under pressure each time. This saves setup work without demonstrating better sustained pacing. Windows loopback stayed continuous through the final signal but the revised runs had 7.950 and 12.587 ms quiet-tail timing errors.
+
 ## Retaining indexed transform bytes
 
 The private preview previously compared a 36- or 48-byte transform with its shadow and read the live matrix again after invalidating page tracking. The [recorder](../src/vertex_index_bounds.h) now retains the first sample through comparison, marking and emission. The native test changes every live byte during marking, requires the first payload to retain the compared sample, then checks that the next request emits the new matrix only once. This closes the second-read window. It cannot guarantee an atomic guest write during the initial copy.

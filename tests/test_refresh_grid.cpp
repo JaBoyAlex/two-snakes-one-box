@@ -1121,7 +1121,36 @@ bool CheckPublishedCommands()
   return large.data() == storage && !pool.Take(smaller);
 }
 
+bool CheckCaptureShadow()
+{
+  using twin_snakes::ResetCaptureShadow;
+  std::vector<std::uint8_t> ram, other(64);
+  unsigned visits = 0;
+  const auto clear_written = [&] {
+    ++visits;
+    if (!ram.empty())
+      ram.back() = 0;
+  };
+  if (ResetCaptureShadow(ram, 64, nullptr, 0, clear_written) || ram != other)
+    return false;
+  ram.back() = 42;
+  if (!ResetCaptureShadow(ram, 64, ram.data(), 64, clear_written) || ram != other || visits != 1)
+    return false;
+
+  // Missing tracking, a different allocation and stale sizes require full
+  // initialization, even for changes that fit the reserved storage.
+  ram.reserve(128);
+  const auto full_reset = [&](std::size_t size, const std::uint8_t* base, std::size_t tracked) {
+    ram.front() = 42;
+    return !ResetCaptureShadow(ram, size, base, tracked, clear_written) &&
+           ram == std::vector<std::uint8_t>(size) && visits == 1;
+  };
+  return full_reset(64, nullptr, 64) && full_reset(64, other.data(), 64) &&
+         full_reset(64, ram.data(), 32) && full_reset(32, ram.data(), 32) &&
+         full_reset(128, ram.data(), 32) && full_reset(0, ram.data(), 0);
+}
+
 int main()
 {
-  return CheckPublishedCommands() ? 0 : 1;
+  return CheckPublishedCommands() && CheckCaptureShadow() ? 0 : 1;
 }

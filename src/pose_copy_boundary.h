@@ -7,6 +7,24 @@
 
 namespace twin_snakes
 {
+// Written pages describe one specific allocation. Resizing invalidates that
+// history even if the vector has enough capacity to keep its old address.
+// Assign initializes fresh storage directly without copying old bytes or
+// zeroing a newly resized buffer a second time.
+template <typename ClearWritten>
+bool ResetCaptureShadow(std::vector<std::uint8_t>& ram, std::size_t size,
+                        const std::uint8_t* tracked, std::size_t tracked_size,
+                        ClearWritten clear_written)
+{
+  if (size && ram.size() == size && tracked_size == size && ram.data() == tracked)
+  {
+    clear_written();
+    return true;
+  }
+  ram.assign(size, 0);
+  return false;
+}
+
 // One spare per live writer. The writer serializes access under its queue
 // lock and returns only buffers whose publication has finished. Swapping
 // leaves replaced storage with the caller for destruction outside the lock.
