@@ -111,6 +111,7 @@ public:
 
     m_entry_original = original;
     m_pressure_hold = 0;
+    m_slow_start = false;
     m_require_recovery = false;
     m_hold_start_us = m_stable_start_us = 0;
     m_stable_fields = 0;
@@ -134,6 +135,7 @@ public:
     m_phase = Phase::Waiting;
     m_restoring = true;
     m_pressure_hold = 0;
+    m_slow_start = false;
     m_require_recovery = false;
     m_hold_start_us = m_stable_start_us = 0;
     m_stable_fields = 0;
@@ -204,7 +206,8 @@ public:
     return true;
   }
 
-  void HoldGameplayAfterPressure(std::uint64_t guest_tick, std::uint64_t source_us = 0)
+  void HoldGameplayAfterPressure(std::uint64_t guest_tick, std::uint64_t source_us = 0,
+                                 bool slow_start = false)
   {
     if (m_phase == Phase::GameplayAfterTransition)
     {
@@ -220,8 +223,14 @@ public:
       m_stable_fields = 0;
       // A second snapshot that fails within a second is costly. Wait out
       // the full delay and require current evidence of normal game speed.
-      m_require_recovery = source_us && m_gameplay_restart && guest_tick >= *m_gameplay_restart &&
-                           !sustained && m_pressure_hold == 4 * cutscene_hold;
+      const bool early = source_us && m_gameplay_restart && guest_tick >= *m_gameplay_restart &&
+                         !sustained;
+      m_require_recovery = early && m_pressure_hold == 4 * cutscene_hold;
+      // Only back off further after two independently measured slow starts.
+      // A normal pressure stop or a stage change ends the streak.
+      if (m_require_recovery && slow_start && m_slow_start)
+        m_pressure_hold *= 2;
+      m_slow_start = slow_start && early;
       m_gameplay_restart.reset();
       m_hold_start_us = m_last_sample_us =
           m_pressure_hold == 2 * cutscene_hold || sustained || m_require_recovery ? source_us : 0;
@@ -397,6 +406,7 @@ private:
   std::uint64_t m_inactive_since = 0;
   std::optional<std::uint64_t> m_gameplay_restart;
   bool m_require_recovery = false;
+  bool m_slow_start = false;
   std::uint64_t m_stable_start_us = 0;
   unsigned m_stable_fields = 0;
   std::uint64_t m_measurement_tick = 0;

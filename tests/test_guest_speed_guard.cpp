@@ -519,6 +519,43 @@ constexpr bool MeasuredCatchUp()
 
 static_assert(MeasuredCatchUp());
 
+constexpr bool StartupPressure()
+{
+  using twin_snakes::RecordingStartupGuard;
+  constexpr auto field = 8'108'100ull;
+  RecordingStartupGuard guard;
+  auto hitch = guard;
+  auto recovery = guard;
+  auto paused = guard;
+  auto late = guard;
+  auto gap = guard;
+  for (unsigned i = 0; i <= 24; ++i)
+  {
+    const auto ticks = i * field;
+    const auto slow = i * 21'000ull;
+    const auto normal = i * 16'683ull;
+    if (guard.Observe(true, slow, ticks) != (i == 16) ||
+        hitch.Observe(true, normal + (i >= 3 ? 60'000 : 0) + (i >= 12 ? 70'000 : 0), ticks) ||
+        recovery.Observe(true, i <= 8 ? slow : 8 * 21'000 + (i - 8) * 16'683, ticks) ||
+        late.Observe(true, i <= 8 ? normal : 8 * 16'683 + (i - 8) * 21'000, ticks) ||
+        paused.Observe(true, slow, i == 9 ? 8 * field : ticks) ||
+        gap.Observe(true, slow + (i >= 12 ? 100'000 : 0), ticks))
+      return false;
+  }
+  // Clear a completed probe and a half-finished one on stream retirement.
+  for (unsigned i = 0; i < 2; ++i)
+  {
+    if (guard.Observe(false, 0, 0))
+      return false;
+    for (unsigned j = 0; j <= (i ? 8 : 4); ++j)
+      if (guard.Observe(true, j * 45'000ull, j * 2 * field) != (j == 8))
+        return false;
+  }
+  return true;
+}
+
+static_assert(StartupPressure());
+
 int main()
 {
   return 0;

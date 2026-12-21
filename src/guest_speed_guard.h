@@ -172,6 +172,64 @@ private:
   bool m_stall_explains_slow_window = false;
 };
 
+// The regular speed guard spans both active recording and recovery. Measure
+// the first two half-windows of a fresh stream separately so time spent
+// catching up on originals cannot mask an immediately overloaded recorder.
+class RecordingStartupGuard
+{
+public:
+  constexpr bool Observe(bool recording, std::uint64_t source_us, std::uint64_t guest_ticks)
+  {
+    if (!recording)
+    {
+      *this = {};
+      return false;
+    }
+    if (m_done)
+      return false;
+    if (!m_started)
+    {
+      m_started = true;
+      m_last_us = source_us;
+      m_last_tick = guest_ticks;
+      return false;
+    }
+
+    // Pauses, restores and loading gaps are not evidence of recording cost.
+    if (source_us <= m_last_us || source_us - m_last_us > 100'000 ||
+        guest_ticks <= m_last_tick || guest_ticks - m_last_tick > 100'000 * 486)
+    {
+      m_done = true;
+      return false;
+    }
+    const auto wall = source_us - m_last_us;
+    const auto ticks = guest_ticks - m_last_tick;
+    m_last_us = source_us;
+    m_last_tick = guest_ticks;
+    m_wall_us += wall;
+    m_ticks += ticks;
+    m_worst_us = std::max(m_worst_us, wall - std::min(wall, ticks / 486));
+    constexpr std::uint64_t half_window_ticks = 486'000'000ull * 2 / 15;
+    if (++m_samples < 4 || m_ticks < half_window_ticks)
+      return false;
+
+    // Discard the largest excess delay in each half. A single bad half
+    // leaves all subsequent decisions to the ordinary pressure probe.
+    const bool slow = m_ticks * 100 < (m_wall_us - m_worst_us) * 486 * 85;
+    const bool retire = slow && m_first_slow;
+    m_done = !slow || retire;
+    m_first_slow = slow;
+    m_samples = 0;
+    m_wall_us = m_ticks = m_worst_us = 0;
+    return retire;
+  }
+
+private:
+  std::uint64_t m_last_us{}, m_last_tick{}, m_wall_us{}, m_ticks{}, m_worst_us{};
+  unsigned m_samples{};
+  bool m_started{}, m_first_slow{}, m_done{};
+};
+
 // Checks whether the recorder can keep its stream while supplemental output is held.
 // The original-frame speed guard continues to decide when supplemental output resumes.
 class RecordingPressureProbe

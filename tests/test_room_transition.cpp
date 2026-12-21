@@ -620,9 +620,47 @@ bool TestRestartTimingAfterWait()
   return capture.CanResumeGameplayAt(1650 * ms);
 }
 
+bool TestSlowStartupRetry()
+{
+  constexpr std::uint64_t ms = 486'000;
+  twin_snakes::PoseCaptureTransition capture;
+  capture.Restore();
+  capture.ObserveStage("area13a", 1);
+  capture.GameplayCaptureStarted(100 * ms);
+  capture.HoldGameplayAfterPressure(370 * ms, 500'000, true);
+  if (!capture.CanResumeGameplayAt(1970 * ms))
+    return false;
+
+  capture.GameplayCaptureStarted(2000 * ms);
+  capture.HoldGameplayAfterPressure(2270 * ms, 2'500'000, true);
+  auto changed = capture;
+  auto normal = capture;
+  for (unsigned i = 1; i <= 320; ++i)
+  {
+    if (capture.ObserveGameplayRecovery((2270 + i * 20) * ms, 2'500'000 + i * 20'000) !=
+        (i == 320))
+      return false;
+  }
+  // Repeated slow starts cannot double the delay indefinitely.
+  capture.GameplayCaptureStarted(8670 * ms);
+  capture.HoldGameplayAfterPressure(8940 * ms, 9'250'000, true);
+  if (capture.CanResumeGameplayAt(15339 * ms) || !capture.CanResumeGameplayAt(15340 * ms))
+    return false;
+
+  normal.GameplayCaptureStarted(8670 * ms);
+  normal.HoldGameplayAfterPressure(8940 * ms, 9'250'000);
+  if (!normal.CanResumeGameplayAt(12140 * ms))
+    return false;
+  changed.ObserveStage("area02a", 20);
+  changed.GameplayCaptureStarted(2300 * ms);
+  changed.HoldGameplayAfterPressure(2570 * ms, 2'850'000, true);
+  return changed.CanResumeGameplayAt(4170 * ms);
+}
+
 int main()
 {
-  if (TestSteadyFieldRetry() && TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
+  if (TestSlowStartupRetry() && TestSteadyFieldRetry() && TestRestartTimingAfterWait() &&
+      TestRepeatedRecovery() && TestMeasuredRecovery() &&
       TestRoomTransition() && TestPoseCaptureTransition() && TestDirectGameplayCaptureHistory() &&
       TestInactiveGameplayRetirement() && TestDirectRoomReturn() &&
       TestCutsceneCaptureReadinessAfterRestore() &&

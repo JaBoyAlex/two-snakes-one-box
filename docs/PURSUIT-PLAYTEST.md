@@ -1,5 +1,18 @@
 # Pursuit playtest
 
+## Recording startup pressure
+
+The private Windows Vulkan preview checks two consecutive 133 ms intervals of game time at recording startup. Each must run below 85% speed even after discounting its largest excess delay to trigger early retirement. Repeated measured failures extend the retry delay to at most 6.4 seconds. The normal speed probe still handles later pressure.
+
+Across the same 617-original Mantis interval, early retirement alone raised overall speed from 94.794% to 99.551% with 51 extra submissions instead of 106. Spacing out retries yielded 100.073% overall, 47 extras and three stops. Each stream published all 16 accepted packets. Active capture still ran at 76.580%. The improvement comes from spending less time recording. Mantis cannot sustain high refresh in this test.
+
+| Hidden 165.003 Hz run | Originals | Game speed | Submissions/s | p99 interval | Extras |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Heliport movement | 500-930 | 100.002% | 164.724 | 6.358 ms | 751 |
+| Disc 2 after Continue | 1700-2470 | 100.005% | 164.337 | 6.474 ms | 1343 |
+
+Both workers consumed the complete final streams (758 and 905 packets). Loopback timestamps were continuous from the measured starts through the last originals (1058 and 2569). Full recordings failed the audio check with 8.167 and 2.412 ms timing errors respectively, both about 180 ms after the last submission. Disc 2 logged a chunk verification mismatch at 0x800495E0 and interpreter routing until invalidation despite a zero fallback counter. These are submission measurements only. Visible pacing and sustained high refresh across gameplay remain unverified.
+
 ## Indexed transforms and first capture
 
 A Windows Vulkan Mantis trace kept the grouped vertex path active during sampling. It observed roughly 5,000 indexed transform loads per captured frame. For immediate packed updates only, [the recorder helper](../src/vertex_index_bounds.h) compares 9- and 12-word matrices directly against the recorder shadow. On change it marks dirty pages before updating the shadow and emitting its bytes at the current FIFO position. Other sizes, extended RAM, invalid bounds and deferred reads keep the original path.
