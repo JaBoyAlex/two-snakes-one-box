@@ -54,6 +54,12 @@ class FifoOverlapTests(unittest.TestCase):
         both = compare_capture([self.folder, control], 1458, 4374, session, second)
         self.assertEqual([(s['first_tick'], s['last_tick']) for s in both['spans']],
                          [(1458, 2430), (3402, 3888)])
+        self.assertEqual((both['matched_intervals'], both['selected_intervals']), (3, 6))
+        for stop, logs in [(4374, [session, second]), (2430, [session])]:
+            with self.assertRaisesRegex(ValueError, 'uninterrupted'):
+                compare_capture([self.folder, control], 1458, stop, *logs, sustained=True)
+        full = compare_capture([self.folder, control], 1458, 2430, session, second, sustained=True)
+        self.assertEqual((full['matched_intervals'], full['selected_intervals']), (2, 2))
         self.assertEqual([t['wall_ns'] for t in both['totals']], [3000, 6000])
         with self.assertRaisesRegex(ValueError, 'More capture sessions'):
             compare_capture([self.folder], 1458, 4374, session, second)

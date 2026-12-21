@@ -1,5 +1,23 @@
 # Pursuit playtest
 
+## Sustained Mantis recording
+
+Use [the overlap benchmark](../scripts/benchmark_fifo_overlap.py) with `--sustained` and one `--capture-session` per folder, in order. It rejects incomplete windows and restarts. Ordinary comparisons now report matched and requested interval counts. The normal speed guard left only 14 and 3 shared intervals with two earlier runs, too little to evaluate the short-read trial.
+
+For this hidden Windows diagnostic only, the existing after-cut pressure setting kept recording active before the cut. The preview's normal protection is unchanged. All five runs covered the same 184 intervals from guest tick 47,007,613,224 to 48,499,503,624. Both workers consumed every accepted packet in each run. These are game speed measurements during sustained recording, not physical display rates.
+
+| Producer | Speed | CPU waiting for graphics | Sampled video thread cycles |
+| --- | ---: | ---: | ---: |
+| Before page miss optimization | 80.859% | 1,741 ms | 4.246 billion |
+| Page misses and AVX2, first run | 83.694% | 1,660 ms | 4.025 billion |
+| Page misses and AVX2, second run | 82.343% | 1,696 ms | 4.097 billion |
+| Additional short comparisons, first run | 78.375% | 1,757 ms | 4.287 billion |
+| Additional short comparisons, second run | 78.460% | 1,767 ms | 4.331 billion |
+
+The second page miss sample was initially intended for an alternating test. The executable hash and session trace identified it as another baseline run. The corrected alternating test was separate and excluded from the table.
+
+A probe counted 725,046 reads below 64 bytes among 1,163,774 comparisons. A fixed-width SSE2 trial kept overlapping reads independent and reduced elapsed timestamp-counter ticks from 77,421,108 to 68,518,382 over 98,304 groups per implementation. Both integrated runs were slower and the game thread also consumed more cycles between waits. Keep the previous comparator. The earlier page miss change retained its advantage here, though one pre-change run cannot establish a general speedup.
+
 ## Vertex page misses during recording
 
 The Mantis recorder sampled 112 frames. Grouped primitive capture was the most expensive sampled callback, at a median estimated 4.92 million timestamp-counter ticks per frame. This estimate includes timer overhead and nested calls.

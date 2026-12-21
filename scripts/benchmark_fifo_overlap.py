@@ -139,7 +139,7 @@ def recording_windows(source, first, last, session):
     return [(ticks[s['first']], ticks[s['last']]) for s in profile['spans']]
 
 
-def compare_capture(folders, first, last, session, *others):
+def compare_capture(folders, first, last, session, *others, sustained=False):
     """Intersect accepted intervals by guest tick. Remaining folders are controls."""
     if len(others) >= len(folders):
         raise ValueError('More capture sessions than trace folders')
@@ -148,22 +148,29 @@ def compare_capture(folders, first, last, session, *others):
         active = recording_windows(folder, first, last, lines)
         windows = [(max(a, x), min(b, y)) for a, b in windows for x, y in active
                    if max(a, x) < min(b, y)]
+    if sustained and (len(others) + 1 != len(folders) or windows != [(first, last)]):
+        raise ValueError('Sustained comparison requires uninterrupted capture in every run')
     if not windows:
         raise ValueError('No recorded intervals in the selected window')
 
+    selected = window(folders[0], first, last)
+    positions = {tick: i for i, (tick, _) in enumerate(selected)}
+    intervals = 0
     spans = []
     totals = [{} for _ in folders]
     guest = 0
     for left, right in windows:
         results = compare(folders, left, right)
         guest += right - left
+        intervals += positions[right] - positions[left]
         spans.append(dict(first_tick=left, last_tick=right, results=results))
         for total, result in zip(totals, results):
             for key, value in result.items():
                 total[key] = total.get(key, 0) + value
     for total in totals:
         total['speed_percent'] = round(guest * 100_000 / (486 * total['wall_ns']), 3)
-    return dict(spans=spans, totals=totals)
+    return dict(spans=spans, totals=totals, matched_intervals=intervals,
+                selected_intervals=len(selected) - 1)
 
 
 if __name__ == '__main__':
@@ -176,12 +183,17 @@ if __name__ == '__main__':
                       help='repeat in folder order to require simultaneous capture at matching guest ticks')
     mode.add_argument('--worst-intervals', type=int,
                         help='also measure each run at its slowest rolling window of N intervals')
+    parser.add_argument('--sustained', action='store_true',
+                        help='require uninterrupted recording of the full window in every run')
     args = parser.parse_args()
+    if args.sustained and not args.capture_session:
+        parser.error('--sustained requires --capture-session for each folder')
     try:
         if args.capture_session:
             sessions = [path.read_text(encoding='utf-8', errors='replace').splitlines()
                         for path in args.capture_session]
-            result = compare_capture(args.folder, args.first_tick, args.last_tick, *sessions)
+            result = compare_capture(args.folder, args.first_tick, args.last_tick, *sessions,
+                                     sustained=args.sustained)
         else:
             result = compare(args.folder, args.first_tick, args.last_tick,
                              worst_intervals=args.worst_intervals)
