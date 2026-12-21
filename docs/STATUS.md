@@ -71,9 +71,9 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Windows preview](PURSUIT-PLAYTEST.md#late-variable-refresh-detection) handled 15 simulated VRR changes and 2,963 successful presents. Visible G-SYNC remains unverified.
+[Windows preview](PURSUIT-PLAYTEST.md#late-variable-refresh-detection) passed 15 simulated VRR changes. Visible G-SYNC remains open.
 
-[Disc 2 preview](PURSUIT-PLAYTEST.md#replacement-cutscene-motion) reduced identical RGB pairs from 39 to zero in matched windows. Visible motion needs verification.
+[Cutscene](PURSUIT-PLAYTEST.md#replacement-cutscene-motion) duplicate pairs fell from 39 to zero in matched samples. A [startup CPU trial](PURSUIT-PLAYTEST.md#first-launch-cpu-contention) reduced worker load.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 

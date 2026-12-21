@@ -1,5 +1,25 @@
 # Pursuit playtest
 
+## First launch CPU contention
+
+On the Windows i5-11400 and RTX 3060 Ti test PC, two already used D3D11 worker builds gave similar results before the Disc 2 escape cut. A byte-identical copy of the newer worker under a fresh executable name reproduced the slowdown. The two workers consumed almost eight logical processors together during the initial burst. This isolates a first-launch cost but does not identify the driver or compiler responsible.
+
+All rows cover the same 162 original intervals and 324 matched gameplay polls. CPU figures are process CPU seconds per second of host time. The deficit is the largest accumulated loss of guest time in the interval. The older control completed and drained, then the separate audio collector exceeded its shutdown wait because its duration still targeted the long test. Later short tests used a 12-second collector.
+
+| Worker launch | Producer CPU | Workers CPU | Submissions/s | Peak deficit (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Older, repeat | 0.717 | 0.491 | 159.824 | 13.05 |
+| Updated, repeat | 0.715 | 0.488 | 159.084 | 12.42 |
+| Updated, fresh name | 1.117 | 7.996 | 143.497 | 33.90 |
+| Fresh, four logical processors from startup | 0.887 | 3.950 | 156.124 | 15.99 |
+| Fresh, temporary limit | 0.915 | 3.931 | 152.790 | 24.51 |
+| Fresh, temporary limit, full route | 0.853 | 3.873 | 156.475 | 16.01 |
+| Short trial repeated, no limit triggered | 0.655 | 0.375 | 160.203 | 13.10 |
+
+The private supervisor uses scripts/preview_worker_budget.py at the first checkpoint. Two busy polls during the first second trigger a temporary budget. Two quiet polls, invalid counters or the eight-second deadline release it. On this host only, the supervisor assigns each worker two separate logical processors and restores its inherited mask. The short trial restored both masks at 3.953 seconds. No changes to the original renderer, compositor or desktop affinity. Retain this as an experiment until other CPU topologies and cold starts have been measured.
+
+The long run restored both masks at 3.891 seconds. All 1,579 original intervals and 1,124 gameplay polls matched and both workers drained. Guest speed averaged 100.038%. After the cut the preview reached 159.903 submissions/s but had a 42.142 ms gap, with the largest source gap at original 1490. Loopback remained continuous through the last signal. The full recording failed on a 9.351 ms timing error in the quiet tail.
+
 ## Replacement cutscene motion
 
 The [earlier crop matches](#escape-cutscene-rendering) came from the replay textures themselves. Different transform writes did not guarantee different visible RGB. The private Windows workers had applied their six-interval motion check only to recording one. They now read the published stage on each original and reset motion history when the stream changes. They replay the cutscene opening without displaying extra poses until enough changed positions have accumulated. Gameplay keeps its ordinary geometry check.
