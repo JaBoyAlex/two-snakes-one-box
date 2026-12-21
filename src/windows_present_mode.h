@@ -11,6 +11,20 @@ struct WindowsPresentMode
   UINT present_flags = 0;
 };
 
+// Resolve the window on every driver probe. A move or display reconnect can
+// change both the monitor and its driver ID during the lifetime of the chain.
+inline MONITORINFOEXA PreviewMonitor(HWND window)
+{
+  MONITORINFOEXA info{};
+  if (!window)
+    return {};
+  const HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONULL);
+  info.cbSize = sizeof(info);
+  if (!monitor || !GetMonitorInfoA(monitor, &info) || !info.szDevice[0])
+    return {};
+  return info;
+}
+
 // A flip-model chain must opt in at creation, before a visible surface
 // exists. Keep synchronized presents until the driver permits VRR.
 constexpr WindowsPresentMode RefreshPreviewPresentMode(WindowsPresentMode chain,
@@ -29,7 +43,9 @@ constexpr WindowsPresentMode PreviewPresentMode(bool variable_refresh_requested,
                                                 bool driver_allows_variable_refresh)
 {
   WindowsPresentMode chain{};
-  if (variable_refresh_requested && tearing_supported && output_supports_variable_refresh)
+  // The initial monitor may be fixed-rate or unavailable until first present.
+  // Reserve the chain capability independently of the per-output permission.
+  if (variable_refresh_requested && tearing_supported)
     chain.swap_chain_flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
   return RefreshPreviewPresentMode(chain, output_supports_variable_refresh,
                                    driver_allows_variable_refresh);

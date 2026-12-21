@@ -1,5 +1,11 @@
 # Pursuit playtest
 
+## Preview monitor selection
+
+Run `test_refresh_grid.exe --monitors` on a Windows desktop to move a hidden window to each monitor and check its GDI device name. The private preview resolves that name to a fresh NVAPI display ID at creation and on each driver probe. A missing monitor or failed lookup keeps presents synchronized. When requested and supported by DXGI, reserve the swap chain flag even if the initial output lacks VRR. Only permit tearing on a capable output with driver permission. A rejected chain still falls back to synchronized presentation.
+
+The test passed on two displays. NVAPI returned distinct IDs and reported VRR capability on just one. On the 165.003 Hz display, the first hidden run checked the output only at creation. Original timestamps at offsets 863 through 881 were one field late in the cutscene. The remaining 1,561 timestamps matched. A second hidden run also sampled the output and surface every half second. All 69 probes succeeded and reported inactive G-SYNC. All 4,276 present calls succeeded in synchronized mode. The measured route matched 1,579 original intervals at 100.002% guest speed. Both runs matched 324 pre-cut and 800 post-cut gameplay input polls and drained both workers. The repeat passed audio timing through the last signal but failed the full recording check. These runs do not establish the cause of the first timing shift or verify visible variable-refresh delivery.
+
 ## Vulkan submission during replay restart
 
 The private Windows preview tested submitting queued Vulkan work on every 512th 32-byte gather instead of every 1,024th. With the shorter interval throughout the route, sampled video thread cost rose from 11.97 to 12.43 million cycles per original in the same 620 cutscene intervals. The limited trial uses the shorter batches only during the first 16 originals of a replacement stream. Each FIFO drain starts a fresh counter. No extra wait, guest command removal or clock adjustment is requested. The default stays at 1,024 gathers.

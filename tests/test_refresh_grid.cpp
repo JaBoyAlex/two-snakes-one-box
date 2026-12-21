@@ -6,6 +6,7 @@
 #include "../src/preview_pose_pacing.h"
 
 #include <cstdint>
+#include <cstring>
 #include <optional>
 
 constexpr bool CheckPreviewFrameRate()
@@ -197,7 +198,14 @@ static_assert(RefreshPreviewPresentMode(activated, false, true).sync_interval ==
 // An unsupported or rejected chain cannot be upgraded by a later probe.
 static_assert(IsSynchronized(RefreshPreviewPresentMode({}, true, true)));
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, false, true, true)));
-static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, true, false, true)));
+constexpr auto fixed_output = twin_snakes::PreviewPresentMode(true, true, false, true);
+static_assert(fixed_output.sync_interval == 1 && fixed_output.present_flags == 0);
+static_assert(RefreshPreviewPresentMode(fixed_output, true, true).present_flags ==
+              DXGI_PRESENT_ALLOW_TEARING);
+constexpr auto unknown_output = twin_snakes::PreviewPresentMode(true, true, false, false);
+static_assert(unknown_output.sync_interval == 1 && unknown_output.present_flags == 0);
+static_assert(RefreshPreviewPresentMode(unknown_output, true, false).sync_interval == 1);
+static_assert(RefreshPreviewPresentMode(unknown_output, true, true).sync_interval == 0);
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(false, true, true, true)));
 #endif
 
@@ -1269,8 +1277,42 @@ bool CheckReplayPolling()
   return elapsed == 16ms;
 }
 
-int main()
+#ifdef _WIN32
+// Opt in on a desktop with physical displays. Keep headless CI independent of window creation.
+static BOOL CALLBACK CheckPreviewOutput(HMONITOR monitor, HDC, LPRECT bounds, LPARAM data)
 {
+  const auto window = reinterpret_cast<HWND>(data);
+  MONITORINFOEXA expected{};
+  expected.cbSize = sizeof(expected);
+  if (!GetMonitorInfoA(monitor, &expected) ||
+      !SetWindowPos(window, nullptr, bounds->left, bounds->top, 32, 32,
+                    SWP_NOACTIVATE | SWP_NOZORDER))
+    return FALSE;
+  return std::strcmp(expected.szDevice, twin_snakes::PreviewMonitor(window).szDevice) == 0;
+}
+
+static bool CheckPreviewDisplays()
+{
+  const HWND window = CreateWindowExW(WS_EX_NOACTIVATE, L"STATIC", L"", WS_POPUP, 0, 0, 32, 32,
+                                     nullptr, nullptr, nullptr, nullptr);
+  if (!window)
+    return false;
+  const BOOL ok = EnumDisplayMonitors(nullptr, nullptr, CheckPreviewOutput,
+                                      reinterpret_cast<LPARAM>(window));
+  const bool found = twin_snakes::PreviewMonitor(window).szDevice[0] != 0;
+  DestroyWindow(window);
+  return ok && found && !twin_snakes::PreviewMonitor(window).szDevice[0];
+}
+#endif
+
+int main(int argc, char** argv)
+{
+#ifdef _WIN32
+  if (twin_snakes::PreviewMonitor(nullptr).szDevice[0])
+    return 1;
+  if (argc == 2 && std::strcmp(argv[1], "--monitors") == 0)
+    return CheckPreviewDisplays() ? 0 : 1;
+#endif
   if (!CheckRestartReserve())
     return 1;
   return CheckReplayPolling() && CheckPublishedCommands() && CheckCaptureShadow() ? 0 : 1;
