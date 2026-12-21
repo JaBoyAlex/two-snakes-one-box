@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Audio coverage and large texture trials
+
+The pacing check now reports a full recording failure if an otherwise continuous loopback ends after the chosen interval but before or exactly at the final original submission return. A valid shorter interval retains its own metrics. When an ordered recording fails after a continuous prefix, the report also locates the end of the last packet above the noise floor relative to the final original.
+
+Across eight private Windows Mantis and Heliport captures, each timing gap began 50 to 100 ms after the final packet with peak above 1. The first packet after the gap arrived 355 to 432 ms after the stop request. In the two Heliport captures, signal ended 53.9043 and 78.6514 ms after the final original. Both retained their full recording failures. These measurements localize the errors to quiet shutdown packets and do not establish their cause.
+
+The Mantis texture trial found 3,660 consecutive address repeats in 3,720 reads of 448 KiB. Each read still needs current bytes. Prefetching 2 KiB ahead looked promising in a separate loop. Adding it to the existing AVX2 loop saved only 1.6% on 2,837 paired 448 KiB comparisons and saved 5.2% on 235 other large reads. On the smaller sample the loop that ran first cost roughly twice as much in either order. All 3,072 results agreed with the original loop. Prefetching was dropped.
+
 ## Small vertex reads
 
 During the private Windows Mantis test, 720,896 range checks found no stale page proofs. On reads of 4 KiB and above, tracking used 24.9 million timestamp-counter ticks while byte comparison of the hits alone used 216.0 million. Large reads retain tracking.

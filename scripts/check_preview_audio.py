@@ -61,7 +61,10 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
         raise ValueError("loopback ended before final submission completed")
     result = dict(packets=count, max_packet_error_us=error / 10)
     try:
-        audio_span(rows, rate, last_original_us=last_us, reference="selected submission end")
+        _, full_end, _, _ = audio_span(rows, rate, last_original_us=last_us,
+                                       reference="selected submission end")
+        if final_original_us is not None and full_end <= final_original_us * 10:
+            raise ValueError("loopback ended before the final original submission completed")
     except ValueError as exc:
         result["full_recording_error"] = str(exc)
         # Keep the full failure, even when only the shutdown tail was affected.
@@ -74,6 +77,15 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
                 result["continuous_through_final_original"] = False
             else:
                 result["continuous_through_final_original"] = covered > cutoff
+                if covered > cutoff:
+                    # A quiet tail can still contain a device clock failure.
+                    # Report signal location without clearing that failure.
+                    last_signal = next(row for row in reversed(rows)
+                                       if int(row["flags"]) == 0 and int(row["peak"]) > 1)
+                    signal_end = int(last_signal["qpc_100ns"]) + round(
+                        int(last_signal["frames"]) * 10_000_000 / rate)
+                    result["last_signal_end_relative_to_final_original_ms"] = (
+                        signal_end - cutoff) / 10_000
     return result
 
 

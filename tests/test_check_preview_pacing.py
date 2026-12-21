@@ -107,7 +107,10 @@ class PreviewPacingTests(unittest.TestCase):
     def test_audio_covers_first_publication_through_final_submit_return(self):
         rows = [dict(qpc_100ns=i * 5_000, frames=24, flags=0, peak=15) for i in range(1, 6)]
         audio = measure(trace(), 0, 1, audio=iter(rows))["audio"]
-        self.assertEqual(audio, dict(packets=3, max_packet_error_us=0))
+        self.assertEqual(audio["packets"], 3)
+        self.assertEqual(audio["max_packet_error_us"], 0)
+        self.assertIn("final original", audio["full_recording_error"])
+        self.assertFalse(audio["continuous_through_final_original"])
         # Last source publication is at 2 ms but the submission ends at 2.12 ms.
         with self.assertRaisesRegex(ValueError, "ended before"):
             measure(trace(), 0, 1, audio=rows[:3])
@@ -118,6 +121,17 @@ class PreviewPacingTests(unittest.TestCase):
         rows[3]["flags"] = 1
         with self.assertRaisesRegex(ValueError, "discontinuity"):
             measure(trace(), 0, 1, audio=rows)
+
+    def test_audio_must_cover_final_original_return_even_after_selected_interval(self):
+        rows = [dict(qpc_100ns=i * 5_000, frames=24, flags=0, peak=15) for i in range(1, 2007)]
+        self.assertEqual(measure(trace(), 0, 1, audio=rows)["audio"],
+                         dict(packets=3, max_packet_error_us=0))
+        # Last packet begins at 1003 ms. Ending at the 1003.2 ms return
+        # leaves the return instant outside the half-open packet interval.
+        rows[-1]["qpc_100ns"] -= 3000
+        result = measure(trace(), 0, 1, audio=rows)["audio"]
+        self.assertIn("final original", result["full_recording_error"])
+        self.assertFalse(result["continuous_through_final_original"])
 
     def test_audio_does_not_hide_full_recording_failures(self):
         rows = [dict(qpc_100ns=i * 5_000, frames=24, flags=0, peak=15) for i in range(1, 6)]
@@ -135,6 +149,13 @@ class PreviewPacingTests(unittest.TestCase):
         result = measure(trace(), 0, 1, audio=rows)["audio"]
         self.assertIn("full_recording_error", result)
         self.assertTrue(result["continuous_through_final_original"])
+        key = "last_signal_end_relative_to_final_original_ms"
+        self.assertEqual(result[key], 7.3)
+        rows[-1]["flags"] = 2
+        rows[-2]["peak"] = 1
+        quiet = measure(trace(), 0, 1, audio=rows)["audio"]
+        self.assertEqual(quiet[key], 0.3)
+        self.assertIn("timing error", quiet["full_recording_error"])
         del rows[100:110]
         self.assertFalse(measure(trace(), 0, 1, audio=rows)["audio"]["continuous_through_final_original"])
 
