@@ -100,8 +100,8 @@ def guest_interval(ticks, resets, first, last):
     return a, b
 
 
-def capture_profile(lines, ticks, originals, first, last):
-    """Count only intervals between accepted originals in the same capture."""
+def capture_ranges(lines, ticks, originals):
+    """Validate complete sessions before clipping, including single-frame captures."""
     starts, drains = [], []
     for line in lines:
         if "[gx capture start]" in line:
@@ -122,12 +122,18 @@ def capture_profile(lines, ticks, originals, first, last):
         raise ValueError("missing capture drain")
 
     previous = -1
-    spans = []
-    elapsed = guest = 0
     for tick, (left, right) in zip(starts, drains):
         if left <= previous or right >= len(originals) or ticks.get(left - 1) != tick:
             raise ValueError("capture boundaries disagree with original frames")
         previous = right
+    return drains
+
+
+def capture_profile(lines, ticks, originals, first, last):
+    """Count only intervals between accepted originals in the same capture."""
+    spans = []
+    elapsed = guest = 0
+    for left, right in capture_ranges(lines, ticks, originals):
         left, right = max(first, left), min(last, right)
         if left >= right:
             continue

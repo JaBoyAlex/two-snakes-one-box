@@ -124,28 +124,35 @@ def compare(folders, first, last, *, worst_intervals=None):
     return results
 
 
-def recording_windows(source, first, last, session):
+def recording_windows(source, first, last, session, *, paused=False):
     if __package__:
-        from .check_preview_pacing import capture_profile
+        from .check_preview_pacing import capture_ranges
     else:
-        from check_preview_pacing import capture_profile
+        from check_preview_pacing import capture_ranges
 
     selected = window(source, first, last)
     frames = source_frames(source)
     begin = frames.index(selected[0])
     ticks = dict(enumerate(tick for tick, _ in frames))
     originals = [(i, ns // 1000) for i, (_, ns) in enumerate(frames)]
-    profile = capture_profile(session, ticks, originals, begin, begin + len(selected) - 1)
-    return [(ticks[s['first']], ticks[s['last']]) for s in profile['spans']]
+    ranges = capture_ranges(session, ticks, originals)
+    if paused:
+        # Exclude both transitions and unbounded gaps at startup and shutdown.
+        ranges = [(end + 1, start - 2) for (_, end), (start, _) in zip(ranges, ranges[1:])]
+    finish = begin + len(selected) - 1
+    return [(ticks[max(begin, a)], ticks[min(finish, b)]) for a, b in ranges
+            if max(begin, a) < min(finish, b)]
 
 
-def compare_capture(folders, first, last, session, *others, sustained=False):
+def compare_capture(folders, first, last, session, *others, sustained=False, paused_control=False):
     """Intersect accepted intervals by guest tick. Remaining folders are controls."""
+    if paused_control and (sustained or len(folders) != 2 or len(others) != 1):
+        raise ValueError('Paused control requires two folders and two sessions without --sustained')
     if len(others) >= len(folders):
         raise ValueError('More capture sessions than trace folders')
     windows = recording_windows(folders[0], first, last, session)
     for folder, lines in zip(folders[1:], others):
-        active = recording_windows(folder, first, last, lines)
+        active = recording_windows(folder, first, last, lines, paused=paused_control)
         windows = [(max(a, x), min(b, y)) for a, b in windows for x, y in active
                    if max(a, x) < min(b, y)]
     if sustained and (len(others) + 1 != len(folders) or windows != [(first, last)]):
@@ -185,7 +192,11 @@ if __name__ == '__main__':
                         help='also measure each run at its slowest rolling window of N intervals')
     parser.add_argument('--sustained', action='store_true',
                         help='require uninterrupted recording of the full window in every run')
+    parser.add_argument('--paused-control', action='store_true',
+                        help='match active capture in the first run to bounded pauses in the second')
     args = parser.parse_args()
+    if args.paused_control and not args.capture_session:
+        parser.error('--paused-control requires two capture sessions')
     if args.sustained and not args.capture_session:
         parser.error('--sustained requires --capture-session for each folder')
     try:
@@ -193,7 +204,7 @@ if __name__ == '__main__':
             sessions = [path.read_text(encoding='utf-8', errors='replace').splitlines()
                         for path in args.capture_session]
             result = compare_capture(args.folder, args.first_tick, args.last_tick, *sessions,
-                                     sustained=args.sustained)
+                                     sustained=args.sustained, paused_control=args.paused_control)
         else:
             result = compare(args.folder, args.first_tick, args.last_tick,
                              worst_intervals=args.worst_intervals)

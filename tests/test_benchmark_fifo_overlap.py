@@ -70,6 +70,39 @@ class FifoOverlapTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'timestamps differ'):
             compare_capture([self.folder, control], 1458, 4374, session)
 
+    def test_paused_control_excludes_transitions_and_one_frame_restarts(self):
+        (self.folder / 'source-frames.csv').write_text('count,16,capacity,17\n' + ''.join(
+            f'{486*i},{i}\n' for i in range(1, 17)))
+        for suffix in ['cpu', 'cycles']:
+            (self.folder / f'fifo-phases.csv.{suffix}').write_text(''.join(
+                f'{i},{i+500},{i},{i+1}\n' for i in range(0, 17000, 500)))
+
+        def session(*ranges):
+            lines = []
+            for start, end in ranges:
+                count = end - start + 1
+                lines.extend([f'[gx capture start] observed={486*start}',
+                              f'[capture drain] original={end} accepted={count} published={count} '
+                              'queued=0 failed=0'])
+            return lines
+
+        active = session((1, 15))
+        paused = session((2, 3), (8, 8), (13, 14))
+        args = ([self.folder, self.folder], 486, 7776, active)
+        result = compare_capture(*args, paused, paused_control=True)
+        self.assertEqual([(s['first_tick'], s['last_tick']) for s in result['spans']],
+                         [(486*5, 486*7), (486*10, 486*12)])
+        self.assertEqual(result['matched_intervals'], 4)
+        self.assertEqual([t['wall_ns'] for t in result['totals']], [4000, 4000])
+        with self.assertRaisesRegex(ValueError, 'No recorded'):
+            compare_capture(*args, active, paused_control=True)
+        with self.assertRaisesRegex(ValueError, 'missing capture drain'):
+            compare_capture(*args, paused[:-1], paused_control=True)
+        with self.assertRaisesRegex(ValueError, 'Paused control'):
+            compare_capture(*args, paused_control=True)
+        with self.assertRaisesRegex(ValueError, 'Paused control'):
+            compare_capture(*args, paused, paused_control=True, sustained=True)
+
     def test_touching_and_equal_ends(self):
         spans = [(1, 3, 0, 1), (4, 6, 3, 4)]
         result = summarize(spans, [(3, 4, 2, 0), (4, 6, 1, 1)], 0, 7)

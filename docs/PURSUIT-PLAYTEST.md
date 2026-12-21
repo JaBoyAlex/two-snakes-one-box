@@ -1,5 +1,21 @@
 # Pursuit playtest
 
+## Matched Mantis recording pauses
+
+Use `scripts/benchmark_fifo_overlap.py FIRST LAST ACTIVE CONTROL --capture-session ACTIVE_LOG --capture-session CONTROL_LOG --paused-control` for an active recorder against a run that paused. It checks both capture histories, intersects accepted originals with gaps bounded by two captures in the control and excludes the last accepted original and the next start observation. Even a one-frame restart splits the gap. Inspect the retirement reason in the session log before attributing pauses to pressure.
+
+A hidden Windows Vulkan run retired recording three times under game speed pressure. Across the same 288 original intervals (46,553,559,624 to 47,323,829,124 and 47,534,639,724 to 49,099,503,024 guest ticks), two forced recording runs measured 82.669% and 81.371% speed against 102.250% during the pauses. This control covers recovery periods and is not a steady-state speed estimate.
+
+| Run | Elapsed ms | Waiting for graphics ms | Sampled decode during wait ms |
+| --- | ---: | ---: | ---: |
+| Recording A | 5812 | 2644 | 2620 |
+| Recording B | 5905 | 2683 | 2666 |
+| Paused | 4699 | 1426 | 1419 |
+
+The extra wait averaged 4.23 and 4.36 ms per interval. Focus on decoding and recording on the graphics thread. Preserve the game thread's synchronization point.
+
+Separately, the two optional vector JIT ranges measured 82.268% versus 84.116% and 83.564% versus 82.544% at default routing over 184 continuously recorded intervals from ticks 47,007,613,224 to 48,499,503,624. No repeatable gain. Both workers received all 378 packets on the second vector trial. The loop had no completed packet pending at exit and the writer finished with zero queued and zero failed.
+
 ## Reserving the next command buffer
 
 A hidden Windows Vulkan Mantis sample found 1,150,696 adjacent source spans in 1,572,864 command flushes. However, the 51,702 spans at least 1 KiB long accounted for 395,827,392 bytes and none started where the previous span ended. A private trial retained commands across gathers and flushed before buffer compaction, queued video events and drain exit. It measured 83.850% speed versus 84.327% for ordinary flushing. Keep ordinary flushing.
