@@ -285,6 +285,25 @@ void CheckTransforms(std::uint8_t* guarded, unsigned page_size)
               !capture(0, 0, 63, bytes) && !capture(1, words, 63, bytes) &&
               marked == bytes && emitted == bytes,
           "unsupported and truncated loads keep the recorder fallback");
+
+    // Simulate a game write during invalidation. A later request must see
+    // that write, but it must not change this command's recorded matrix.
+    std::fill_n(live, bytes, 0x55);
+    unsigned updates = 0;
+    for (unsigned pass = 0; pass < 3; ++pass)
+    {
+      const auto expected = pass == 0 ? 0x55 : 0xaa;
+      Check(CaptureTransform(0, words, 63, live, shadow.data(), bytes,
+                             [&](unsigned, unsigned) { std::fill_n(live, bytes, 0xaa); },
+                             [&](unsigned, const std::uint8_t* data, unsigned size) {
+                               Check(size == bytes && std::all_of(data, data + size,
+                                     [&](auto value) { return value == expected; }),
+                                     "transform retains its compared bytes");
+                               ++updates;
+                             }),
+            "capture while live transform changes");
+      Check(updates == std::min(2u, pass + 1), "emit each transform change exactly once");
+    }
   }
 }
 

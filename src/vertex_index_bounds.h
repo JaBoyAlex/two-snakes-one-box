@@ -188,11 +188,15 @@ inline bool CaptureTransform(std::uint32_t address, unsigned words, std::uint32_
   if (offset >= ram_size || bytes > ram_size - offset || bytes - 1 > ram_mask - offset)
     return false;
 
+  // Retain the exact bytes compared. The game can update the live matrix
+  // while mark() invalidates page tracking for the recorder's shadow.
   const auto capture = [&](unsigned size) {
-    if (std::memcmp(shadow + offset, live + offset, size) != 0)
+    std::uint8_t sample[48];
+    std::memcpy(sample, live + offset, size);
+    if (std::memcmp(shadow + offset, sample, size) != 0)
     {
       mark(address, size);
-      std::memcpy(shadow + offset, live + offset, size);
+      std::memcpy(shadow + offset, sample, size);
       emit(address, shadow + offset, size);
     }
   };

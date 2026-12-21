@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Retaining indexed transform bytes
+
+The private preview previously compared a 36- or 48-byte transform with its shadow and read the live matrix again after invalidating page tracking. The [recorder](../src/vertex_index_bounds.h) now retains the first sample through comparison, marking and emission. The native test changes every live byte during marking, requires the first payload to retain the compared sample, then checks that the next request emits the new matrix only once. This closes the second-read window. It cannot guarantee an atomic guest write during the initial copy.
+
+A hidden Windows Vulkan Mantis run at guest ticks 47,007,613,224 to 48,499,503,624 measured 83.515% speed, 1,683 ms waiting for graphics and zero supplemental submissions over 184 intervals. Earlier controls measured 84.116% and 82.544%. Both workers consumed all 376 packets. Native dispatches reached 28,151,236 with zero ordinary fallback, 30,641 native exceptions and 433,480 hook fallbacks. This is a consistency change with no established speed gain.
+
+Heliport originals 500 through 930 measured 99.981% game speed and 164.163 compositor submissions/s with 748 supplemental submissions, zero speed holds and a 6.470 ms p99 interval. Both workers consumed 759 packets. Loopback stayed continuous through the last signal but the full recording check failed on an 8.373 ms timing error in the quiet tail. Hidden submissions do not measure physical scanout.
+
+A separate probe counted 807,256 six- or seven-index groups among 1,048,576 groups. A trial replacing variable-width tail stores matched all 1,048,576 wide-group comparisons but none used the full-width input branch. Those packed inputs already use constant lane counts. The trial took 84,277,574 timestamp-counter ticks against 82,015,221 with the original code, alternating which ran first. Dropped the change.
+
 ## Matched Mantis recording pauses
 
 Use `scripts/benchmark_fifo_overlap.py FIRST LAST ACTIVE CONTROL --capture-session ACTIVE_LOG --capture-session CONTROL_LOG --paused-control` for an active recorder against a run that paused. It checks both capture histories, intersects accepted originals with gaps bounded by two captures in the control and excludes the last accepted original and the next start observation. Even a one-frame restart splits the gap. Inspect the retirement reason in the session log before attributing pauses to pressure.
