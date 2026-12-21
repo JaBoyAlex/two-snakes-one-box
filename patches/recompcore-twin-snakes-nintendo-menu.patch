@@ -1,0 +1,78 @@
+diff --git a/Source/Core/VideoCommon/TwinSnakesMenu.h b/Source/Core/VideoCommon/TwinSnakesMenu.h
+--- a/Source/Core/VideoCommon/TwinSnakesMenu.h
++++ b/Source/Core/VideoCommon/TwinSnakesMenu.h
+@@ -15,13 +15,32 @@
+ // Use the same video-thread snapshot as the built-in texture prompts.
+ const Pad::PromptBindings& GetMenuBindings();
+ 
++// SDL reports positions. Nintendo labels south/east/west/north as B/A/Y/X.
++inline int PromptFace(const Pad::PromptBindings& bindings, size_t slot)
++{
++  constexpr std::array<int, 4> nintendo_faces{1, 0, 3, 2};
++  const int face = bindings.faces[slot];
++  if (face < 0 || face >= static_cast<int>(nintendo_faces.size()))
++    return -1;
++  return bindings.family == "nintendo" ? nintendo_faces[face] : face;
++}
++
+ inline void DrawTitleControls(const MathUtil::Rectangle<int>& rect)
+ {
+   const auto& bindings = GetMenuBindings();
+   const auto& keys = bindings.card_controls;
+-  if (keys[0].empty() || keys[1].empty() || keys[0] == keys[1] ||
+-      rect.GetWidth() <= 0 || rect.GetHeight() <= 0)
++  if (rect.GetWidth() <= 0 || rect.GetHeight() <= 0)
+     return;
++  const std::array faces{PromptFace(bindings, 0), PromptFace(bindings, 1)};
++  if (bindings.family == "nintendo")
++  {
++    if (faces[0] < 0 || faces[1] < 0 || faces[0] == faces[1])
++      return;
++  }
++  else if (keys[0].empty() || keys[1].empty() || keys[0] == keys[1])
++  {
++    return;
++  }
+ 
+   const auto& glyphs = bindings.family == "playstation" ? PLAYSTATION_GLYPHS : XBOX_GLYPHS;
+   constexpr std::array actions{"Confirm", "Back"};
+@@ -30,7 +49,7 @@
+   float width = em;
+   for (size_t i = 0; i < actions.size(); ++i)
+   {
+-    caps[i] = bindings.faces[i] >= 0 ? em : ImGui::CalcTextSize(keys[i].c_str()).x + 0.6f * em;
++    caps[i] = faces[i] >= 0 ? em : ImGui::CalcTextSize(keys[i].c_str()).x + 0.6f * em;
+     width += caps[i] + 0.35f * em + ImGui::CalcTextSize(actions[i]).x;
+   }
+ 
+@@ -43,7 +62,7 @@
+   constexpr auto fill = IM_COL32(5, 18, 21, 225);
+   for (size_t i = 0; i < actions.size(); ++i)
+   {
+-    if (const int face = bindings.faces[i]; face >= 0)
++    if (const int face = faces[i]; face >= 0)
+     {
+       const auto& glyph = glyphs[face];
+       const auto color = IM_COL32(glyph.ink.r, glyph.ink.g, glyph.ink.b, 255);
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -101,17 +101,14 @@
+       bindings.family != "nintendo")
+     return;
+ 
+-  constexpr std::array<int, 4> nintendo_faces{1, 0, 3, 2};
+   const auto& glyphs = bindings.family == "playstation" ? TwinSnakes::PLAYSTATION_GLYPHS :
+                                                         TwinSnakes::XBOX_GLYPHS;
+   const auto directory = File::GetUserPath(D_CACHE_IDX) + "ButtonGlyphs" DIR_SEP;
+   for (size_t i = 0; i != FACE_PROMPT_IDS.size(); ++i)
+   {
+-    int face = bindings.faces[i];
++    const int face = TwinSnakes::PromptFace(bindings, i);
+     if (face < 0)
+       continue;
+-    if (bindings.family == "nintendo")
+-      face = nintendo_faces[face];
+ 
+     const auto path = fmt::format("{}v1-{}-{}.png", directory, bindings.family, face);
+     RegisterBuiltInPrompt(std::string{FACE_PROMPT_IDS[i]}, path, prompt_ids,

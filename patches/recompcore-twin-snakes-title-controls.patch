@@ -1,0 +1,225 @@
+diff --git a/Source/Core/VideoCommon/HiresTextures.cpp b/Source/Core/VideoCommon/HiresTextures.cpp
+--- a/Source/Core/VideoCommon/HiresTextures.cpp
++++ b/Source/Core/VideoCommon/HiresTextures.cpp
+@@ -25,6 +25,7 @@
+ #include "VideoCommon/OnScreenDisplay.h"
+ #include "VideoCommon/TextureDecoder.h"
+ #include "VideoCommon/TwinSnakesButtonGlyphs.h"
++#include "VideoCommon/TwinSnakesMenu.h"
+ #include "VideoCommon/Resources/CustomResourceManager.h"
+ #include "VideoCommon/VideoConfig.h"
+ 
+@@ -42,6 +43,12 @@
+ static bool s_has_controller_prompt_pack = false;
+ static u32 s_prompt_binding_revision = 0;
+ static Pad::PromptBindings s_prompt_bindings;
++
++const Pad::PromptBindings& TwinSnakes::GetMenuBindings()
++{
++  return s_prompt_bindings;
++}
++
+ static auto s_file_library = std::make_shared<VideoCommon::DirectFilesystemAssetLibrary>();
+ 
+ namespace
+diff --git a/Source/Core/VideoCommon/Present.cpp b/Source/Core/VideoCommon/Present.cpp
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -20,6 +20,7 @@
+ #include "VideoCommon/OnScreenUI.h"
+ #include "VideoCommon/PostProcessing.h"
+ #include "VideoCommon/TwinSnakesTitleScreen.h"
++#include "VideoCommon/TwinSnakesMenu.h"
+ #include "VideoCommon/VertexManagerBase.h"
+ #include "VideoCommon/VideoConfig.h"
+ #include "VideoCommon/VideoEvents.h"
+@@ -993,6 +994,12 @@
+ 
+   if (m_onscreen_ui)
+   {
++    if (backbuffer_bound && m_xfb_entry && m_xfb_entry->show_title_controls &&
++        TwinSnakes::IsTitleScreen())
++    {
++      auto lock = m_onscreen_ui->GetImGuiLock();
++      TwinSnakes::DrawTitleControls(GetTargetRectangle());
++    }
+     m_onscreen_ui->Finalize();
+     if (backbuffer_bound)
+       m_onscreen_ui->DrawImGui();
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -135,6 +135,7 @@
+ 
+ void TextureCacheBase::Invalidate()
+ {
++  m_title_labels = 0;
+   FlushEFBCopies();
+   TMEM::InvalidateAll();
+ 
+@@ -1265,18 +1266,15 @@
+ 
+ TCacheEntry* TextureCacheBase::Load(u32 stage)
+ {
+-  if (auto entry = LoadImpl(stage, false))
+-  {
+-    if (!DidLinkedAssetsChange(*entry))
+-    {
+-      return entry;
+-    }
+-
++  auto* entry = LoadImpl(stage, false);
++  if (entry && DidLinkedAssetsChange(*entry))
++  {
+     InvalidateTexture(GetTexCacheIter(entry));
+-    return LoadImpl(stage, true);
+-  }
+-
+-  return nullptr;
++    entry = LoadImpl(stage, true);
++  }
++  if (entry && entry->title_label)
++    m_title_labels |= entry->title_label;
++  return entry;
+ }
+ 
+ TCacheEntry* TextureCacheBase::LoadImpl(u32 stage, bool force_reload)
+@@ -1636,6 +1634,16 @@
+                          has_arbitrary_mipmaps, skip_texture_dump);
+   entry->hires_texture = std::move(hires_texture);
+   entry->last_load_time = load_time;
++  // Identify the original NEW GAME and SPECIAL labels even with a replacement pack.
++  const auto width = texture_info.GetRawWidth();
++  if (texture_info.GetRawHeight() == 14 && (width == 128 || width == 112))
++  {
++    const auto name = texture_info.CalculateTextureName().GetFullName();
++    if (name == "tex1_128x14_88e7c976ae31c6a7_e372591d1e474ba9_8")
++      entry->title_label = 1;
++    else if (name == "tex1_112x14_a9100576878101c4_e372591d1e474ba9_8")
++      entry->title_label = 2;
++  }
+   entry->texture_info_name = std::move(texture_name);
+   return entry;
+ }
+@@ -2225,6 +2233,9 @@
+   // Disadvantage of all methods: Calling this function requires the GPU to perform a pipeline flush
+   // which stalls any further CPU processing.
+   const bool is_xfb_copy = !is_depth_copy && !isIntensity && dstFormat == EFBCopyFormat::XFB;
++  const bool title_controls = is_xfb_copy && m_title_labels == 3;
++  if (is_xfb_copy)
++    m_title_labels = 0;
+   bool copy_to_vram = g_backend_info.bSupportsCopyToVram && !g_ActiveConfig.bDisableCopyToVRAM;
+   bool copy_to_ram =
+       !(is_xfb_copy ? g_ActiveConfig.bSkipXFBCopyToRam : g_ActiveConfig.bSkipEFBCopyToRam) ||
+@@ -2351,6 +2362,7 @@
+       {
+         entry->should_force_safe_hashing = is_xfb_copy;
+         entry->SetXfbCopy(dstStride);
++        entry->show_title_controls = title_controls && TwinSnakes::IsTitleScreen();
+         entry->use_native_aspect =
+             g_ActiveConfig.bTwinSnakesPreserve2DAspect &&
+             (g_vertex_manager->FrameUsesNativeAspect() || TwinSnakes::IsTitleScreen());
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.h b/Source/Core/VideoCommon/TextureCacheBase.h
+--- a/Source/Core/VideoCommon/TextureCacheBase.h
++++ b/Source/Core/VideoCommon/TextureCacheBase.h
+@@ -137,6 +137,8 @@
+   bool should_force_safe_hashing = false;  // for XFB
+   bool is_xfb_copy = false;
+   bool use_native_aspect = false;
++  u8 title_label = 0;
++  bool show_title_controls = false;
+   bool is_xfb_container = false;
+   u64 id = 0;
+   u32 content_semaphore = 0;  // Counts up
+@@ -422,6 +424,7 @@
+   // m_bound_textures are actually active in the current draw
+   // It's valid for textures to be in here after they've been invalidated
+   std::array<RcTcacheEntry, 8> m_bound_textures{};
++  u8 m_title_labels = 0;
+ 
+   TexPool m_texture_pool;
+   u64 m_last_entry_id = 0;
+diff --git a/Source/Core/VideoCommon/TwinSnakesMenu.h b/Source/Core/VideoCommon/TwinSnakesMenu.h
+new file mode 100644
+--- /dev/null
++++ b/Source/Core/VideoCommon/TwinSnakesMenu.h
+@@ -0,0 +1,79 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <imgui.h>
++
++#include "Common/MathUtil.h"
++#include "Core/HW/GCPad.h"
++#include "VideoCommon/TwinSnakesButtonGlyphs.h"
++
++namespace TwinSnakes
++{
++// Use the same video-thread snapshot as the built-in texture prompts.
++const Pad::PromptBindings& GetMenuBindings();
++
++inline void DrawTitleControls(const MathUtil::Rectangle<int>& rect)
++{
++  const auto& bindings = GetMenuBindings();
++  const auto& keys = bindings.card_controls;
++  if (keys[0].empty() || keys[1].empty() || keys[0] == keys[1] ||
++      rect.GetWidth() <= 0 || rect.GetHeight() <= 0)
++    return;
++
++  const auto& glyphs = bindings.family == "playstation" ? PLAYSTATION_GLYPHS : XBOX_GLYPHS;
++  constexpr std::array actions{"Confirm", "Back"};
++  const float em = ImGui::GetFontSize();
++  std::array<float, 2> caps;
++  float width = em;
++  for (size_t i = 0; i < actions.size(); ++i)
++  {
++    caps[i] = bindings.faces[i] >= 0 ? em : ImGui::CalcTextSize(keys[i].c_str()).x + 0.6f * em;
++    width += caps[i] + 0.35f * em + ImGui::CalcTextSize(actions[i]).x;
++  }
++
++  const float scale = std::min(rect.GetHeight() * 0.032f / em, rect.GetWidth() * 0.9f / width);
++  const float font = scale * em;
++  float x = (rect.left + rect.right - width * scale) * 0.5f;
++  const float y = rect.bottom - rect.GetHeight() * 0.09f;
++  auto* draw = ImGui::GetBackgroundDrawList();
++  constexpr auto ink = IM_COL32(220, 240, 240, 255);
++  constexpr auto fill = IM_COL32(5, 18, 21, 225);
++  for (size_t i = 0; i < actions.size(); ++i)
++  {
++    if (const int face = bindings.faces[i]; face >= 0)
++    {
++      const auto& glyph = glyphs[face];
++      const auto color = IM_COL32(glyph.ink.r, glyph.ink.g, glyph.ink.b, 255);
++      const ImVec2 center{x + font / 2, y + font / 2};
++      draw->AddCircleFilled(center, font * 0.58f, fill);
++      draw->AddCircle(center, font * 0.58f, color, 0, std::max(1.f, font / 20));
++      const float dot = font / 10;
++      for (size_t row = 0; row < glyph.rows.size(); ++row)
++      {
++        for (size_t col = 0; col < glyph.rows[row].size(); ++col)
++        {
++          if (glyph.rows[row][col] != '#')
++            continue;
++          const float left = x + (col + 2.5f) * dot;
++          const float top = y + (row + 1.5f) * dot;
++          draw->AddRectFilled({left, top}, {left + dot, top + dot}, color);
++        }
++      }
++    }
++    else
++    {
++      const ImVec2 end{x + caps[i] * scale, y + font};
++      draw->AddRectFilled({x, y}, end, fill, font * 0.12f);
++      draw->AddRect({x, y}, end, ink, font * 0.12f);
++      draw->AddText(ImGui::GetFont(), font, {x + 0.3f * font, y}, ink, keys[i].c_str());
++    }
++    x += caps[i] * scale + 0.35f * font;
++    draw->AddText(ImGui::GetFont(), font, {x + 1, y + 1}, IM_COL32_BLACK, actions[i]);
++    draw->AddText(ImGui::GetFont(), font, {x, y}, ink, actions[i]);
++    x += ImGui::CalcTextSize(actions[i]).x * scale + font;
++  }
++}
++}  // namespace TwinSnakes

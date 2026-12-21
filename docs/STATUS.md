@@ -42,7 +42,9 @@ The installer component tests used isolated directories on the same Windows acco
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-Private [texture trial](PURSUIT-PLAYTEST.md#live-texture-comparison) measured 75.98% active Mantis speed and 100.68% overall. [Startup guard](PURSUIT-PLAYTEST.md#recording-startup-pressure) retained 164+ submissions/s in Heliport and Disc 2. Audio gaps occurred during shutdown.
+[Title hints](BUILDING.md#title-menu-controls) from 8cd28a9 passed the ImGui test. All 156 Dolphin patches applied and four affected units compiled. Combined Play pending.
+
+[Preview](PURSUIT-PLAYTEST.md#live-texture-comparison) Mantis speed was 75.98% active and 100.68% overall.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

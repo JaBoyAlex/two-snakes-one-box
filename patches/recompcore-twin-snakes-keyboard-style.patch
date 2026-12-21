@@ -1,0 +1,17 @@
+diff --git a/Source/Core/Core/HW/GCPad.cpp b/Source/Core/Core/HW/GCPad.cpp
+--- a/Source/Core/Core/HW/GCPad.cpp
++++ b/Source/Core/Core/HW/GCPad.cpp
+@@ -267,7 +267,13 @@
+     for (const std::string_view allowed : {"xbox", "playstation", "nintendo", "gamecube"})
+     {
+       if (value == allowed)
++      {
++        // A gamepad style cannot name a keyboard or mouse binding. Keep the
++        // preference for reconnect and respect the original GameCube mode.
++        if (value != "gamecube" && GetControllerFamily(device) == "keyboard")
++          return "keyboard";
+         return std::string{allowed};
++      }
+     }
+   }
+ 
