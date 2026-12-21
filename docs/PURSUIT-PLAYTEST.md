@@ -11,7 +11,7 @@ Across the same 617-original Mantis interval, early retirement alone raised over
 | Heliport movement | 500-930 | 100.002% | 164.724 | 6.358 ms | 751 |
 | Disc 2 after Continue | 1700-2470 | 100.005% | 164.337 | 6.474 ms | 1343 |
 
-Both workers consumed the complete final streams (758 and 905 packets). Loopback timestamps were continuous from the measured starts through the last originals (1058 and 2569). Full recordings failed the audio check with 8.167 and 2.412 ms timing errors respectively, both about 180 ms after the last submission. Disc 2 logged a chunk verification mismatch at 0x800495E0 and interpreter routing until invalidation despite a zero fallback counter. These are submission measurements only. Visible pacing and sustained high refresh across gameplay remain unverified.
+Both workers consumed the complete final streams (758 and 905 packets). Loopback timestamps were continuous from the measured starts through the last originals (1058 and 2569). Full recordings failed the audio check with 8.167 and 2.412 ms timing errors respectively, both about 180 ms after the last submission. The pacing checker now reports whether the entire loopback prefix remained continuous through the final original when a full recording fails. All three trials passed this prefix check. Gaps occurred after the stop request and before process exit. Full recording failures still return a nonzero status. Disc 2 logged a chunk verification mismatch at 0x800495E0 and interpreter routing until invalidation despite a zero fallback counter. These are submission measurements only. Visible pacing and sustained high refresh across gameplay remain unverified.
 
 ## Indexed transforms and first capture
 

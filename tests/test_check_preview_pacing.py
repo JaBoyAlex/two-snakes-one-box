@@ -125,8 +125,18 @@ class PreviewPacingTests(unittest.TestCase):
         result = measure(trace(), 0, 1, audio=rows)["audio"]
         self.assertEqual(result["packets"], 3)
         self.assertIn("timing error", result["full_recording_error"])
+        self.assertFalse(result["continuous_through_final_original"])
         with self.assertRaisesRegex(ValueError, "reversal"):
             measure(trace(), 0, 1, audio=rows + rows[-2:-1])
+
+    def test_audio_shutdown_gap_preserves_failure_and_checks_entire_prefix(self):
+        rows = [dict(qpc_100ns=i * 5_000, frames=24, flags=0, peak=15) for i in range(1, 2008)]
+        rows.append(dict(qpc_100ns=10_100_000, frames=24, flags=0, peak=15))
+        result = measure(trace(), 0, 1, audio=rows)["audio"]
+        self.assertIn("full_recording_error", result)
+        self.assertTrue(result["continuous_through_final_original"])
+        del rows[100:110]
+        self.assertFalse(measure(trace(), 0, 1, audio=rows)["audio"]["continuous_through_final_original"])
 
     def test_gameplay_retry_needs_fresh_submissions_from_both_workers(self):
         session = [

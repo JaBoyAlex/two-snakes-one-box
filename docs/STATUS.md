@@ -42,7 +42,7 @@ The installer component tests used isolated directories on the same Windows acco
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-Private [startup guard](PURSUIT-PLAYTEST.md#recording-startup-pressure) restored Mantis to 100.07% overall by recording less (76.58% active). Heliport and Disc 2 Continue exceeded 164 submissions/s. Audio warnings followed the final submissions.
+Private [startup guard](PURSUIT-PLAYTEST.md#recording-startup-pressure) restored Mantis to 100.07% overall by recording less (76.58% active). Heliport and Disc 2 Continue exceeded 164 submissions/s. All three loopback traces stayed continuous through the last original and failed during shutdown.
 
 At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
 

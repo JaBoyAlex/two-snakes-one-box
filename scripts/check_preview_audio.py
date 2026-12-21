@@ -38,7 +38,7 @@ def audio_span(rows, rate, *, last_original_us=None, reference='last original'):
     return start, end, count, max_error
 
 
-def window_audio(rows, first_us, last_us, rate=48_000):
+def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None):
     """Check every packet overlapping the selected source-to-display interval."""
     if rate <= 0 or first_us >= last_us:
         raise ValueError("invalid audio interval")
@@ -64,6 +64,16 @@ def window_audio(rows, first_us, last_us, rate=48_000):
         audio_span(rows, rate, last_original_us=last_us, reference="selected submission end")
     except ValueError as exc:
         result["full_recording_error"] = str(exc)
+        # Keep the full failure, even when only the shutdown tail was affected.
+        if final_original_us is not None:
+            cutoff = final_original_us * 10
+            prefix = rows[:bisect_right(stamps, cutoff)]
+            try:
+                _, covered, _, _ = audio_span(prefix, rate)
+            except ValueError:
+                result["continuous_through_final_original"] = False
+            else:
+                result["continuous_through_final_original"] = covered > cutoff
     return result
 
 

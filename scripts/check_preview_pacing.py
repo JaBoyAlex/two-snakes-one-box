@@ -258,7 +258,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
             min_return_to_submit_us=min(submissions[i + 1] - present_returns[i]
                                         for i in range(begin, finish)))
     if audio is not None:
-        result["audio"] = window_audio(audio, source_begin, original_ends[last])
+        result["audio"] = window_audio(audio, source_begin, original_ends[last],
+                                       final_original_us=original_ends[-1])
     if cpu is not None:
         window = (originals[slowest["first"]][1], originals[slowest["last"]][1]) if slowest else None
         result.update(cpu_profile(cpu, source_begin, source_end, guest_seconds, window))
