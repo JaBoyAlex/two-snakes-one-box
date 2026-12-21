@@ -288,6 +288,64 @@ void CheckTransforms(std::uint8_t* guarded, unsigned page_size)
   }
 }
 
+void CheckVertexPages()
+{
+  constexpr unsigned page = 4096;
+  std::vector<std::uint8_t> live(3 * page), shadow(3 * page);
+  for (unsigned offset : {0u, 1u, 1024u, 3584u, 3585u, 4095u})
+  {
+    for (unsigned size : {2047u, 2048u, 4095u, 4096u, 4097u, 8191u, 8192u})
+    {
+      const bool split = size >= 2048 && size < 8192 && offset + size > page;
+      for (unsigned protected_pages = 0; protected_pages < 8; ++protected_pages)
+      {
+        unsigned skipped = 0, compared = 0, comparisons = 0;
+        const auto verify = [&](unsigned start, unsigned bytes) {
+          Check(split && bytes >= 512 && start / page == (start + bytes - 1) / page,
+                "verify only eligible single-page spans");
+          Check(start == offset + skipped + compared, "ordered page checks");
+          if (!(protected_pages & (1u << (start / page))))
+            return false;
+          skipped += bytes;
+          return true;
+        };
+        const auto equal = [&](const auto* a, const auto* b, unsigned bytes) {
+          const unsigned start = offset + skipped + compared;
+          Check(a == live.data() + start && b == shadow.data() + start &&
+                    start + bytes <= offset + size, "exact unverified span");
+          ++comparisons;
+          compared += bytes;
+          return std::memcmp(a, b, bytes) == 0;
+        };
+        const auto scan = [&] {
+          skipped = compared = comparisons = 0;
+          return CapturedVertexIndices::CompareVertexPages(
+              live.data() + offset, shadow.data() + offset, offset, size, verify, equal);
+        };
+        Check(scan() && skipped + compared == size, "cover the entire range");
+        if (split && protected_pages == 7)
+          Check(skipped > 0, "reuse verified fragments");
+        if (!split)
+          Check(compared == size && comparisons == 1, "single comparison outside the split range");
+        for (unsigned i = offset; i < offset + size;)
+        {
+          const auto end = std::min(offset + size, (i / page + 1) * page);
+          if (!(protected_pages & (1u << (i / page))))
+          {
+            for (unsigned index : {i, end - 1})
+            {
+              live[index] = 1;
+              Check(!scan(), "observe changes at either edge of a writable page");
+              live[index] = 0;
+            }
+          }
+          i = end;
+        }
+      }
+    }
+  }
+}
+
 void CheckByteTriples(std::uint8_t* guarded, unsigned page_size)
 {
   std::array<Bounds, 4> result{};
@@ -328,6 +386,7 @@ void CheckByteTriples(std::uint8_t* guarded, unsigned page_size)
 int main()
 {
   CheckRanges();
+  CheckVertexPages();
   SYSTEM_INFO info{};
   GetSystemInfo(&info);
   const auto page_size = info.dwPageSize;

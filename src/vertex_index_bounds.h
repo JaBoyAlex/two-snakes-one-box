@@ -107,6 +107,34 @@ private:
   std::uint8_t m_pages[window / page_size]{};
 };
 
+// After a whole-range proof misses, compare mixed protected and writable
+// pages in address order. Both pointers already point at the first byte of
+// a bounded, non-wrapping range. Never carry a proof across fragments.
+template <typename Verified, typename Equal>
+inline bool CompareVertexPages(const std::uint8_t* live, const std::uint8_t* shadow,
+                               std::uint32_t offset, std::uint32_t size,
+                               Verified verified, Equal equal)
+{
+  constexpr std::uint32_t page = 4096;
+  auto chunk = page - offset % page;
+  if (size < 2048 || size >= 8192 || chunk >= size)
+    return equal(live, shadow, size);
+
+  while (size)
+  {
+    if (chunk > size)
+      chunk = size;
+    if ((chunk < 512 || !verified(offset, chunk)) && !equal(live, shadow, chunk))
+      return false;
+    live += chunk;
+    shadow += chunk;
+    offset += chunk;
+    size -= chunk;
+    chunk = page;
+  }
+  return true;
+}
+
 struct CompareBytes
 {
   bool operator()(const std::uint8_t* a, const std::uint8_t* b, std::size_t size) const

@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Mixed vertex pages
+
+A Windows Mantis profile sampled roughly one in 32 calls over 288 recorded frames. Estimated timestamp-counter ticks per frame were 4.54 million in vertex capture, 1.57 million flushing command spans, 1.41 million reading textures of at least 256 KiB, 1.10 million reading smaller textures and 1.00 million in indexed transforms. Timers add overhead and nested categories can overlap. Of 1,023,885 vertex requests from 8 KiB to below 32 KiB in a separate run, the existing tracker already verified 1,016,960. In contrast, 491,698 of 1,599,467 requests from 2 KiB to below 8 KiB needed a comparison.
+
+For that middle range, [CompareVertexPages](../src/vertex_index_bounds.h) tries individual pages after a whole-range miss. It compares every unverified fragment in order. A mismatch still passes the complete original range to the recorder. One trial avoided comparing 984,583,750 of 1,792,375,021 bytes over 458,752 crossing requests. Another trial alternated execution order on the same data. At 458,752 comparisons both paths agreed throughout, using 120,790,646 elapsed timestamp-counter ticks for whole reads and 107,516,985 for fragments.
+
+With comparison timers removed, the fragment trial reached 84.468% speed and 1,104 ms of graphics waits versus 84.327% and 1,101 ms for the original path. Both trials covered ticks 47,502,207,324 through 48,499,503,624, with both lanes held throughout and all accepted packets consumed. Keep this experimental helper outside the default recorder. The aggregate difference is inconclusive.
+
+The same trial in Heliport measured 99.998% speed, 164.580 compositor submissions/s, 750 supplemental submissions and a 6.456 ms p99 interval across originals 500 through 930. Both workers consumed 760 packets. Loopback passed through the last detectable signal with a 3.451 ms gap in the quiet tail. Hidden tests do not establish physical refresh pacing.
+
 ## Mantis worker controls
 
 Four hidden Windows trials kept capture active through guest ticks 47,502,207,324 to 48,499,503,624 (123 intervals). Both lanes were held throughout. In the diagnostic control, each worker validated packet headers and released buffers without replay after ten packets. This discards graphics history and must stay out of gameplay. All four runs published and consumed every accepted packet on both workers with no remaining queue.
