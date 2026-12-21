@@ -1,5 +1,21 @@
 # Pursuit playtest
 
+## Mantis CPU placement
+
+Five hidden Windows Vulkan runs used the same producer and two below-normal-priority Direct3D 11 workers on an i5-11400. Windows reported six physical cores with two logical processors each. The compositor and loopback retained all twelve logical processors. The sustained diagnostic below kept recording active. Each run covered guest ticks 47,007,613,224 to 48,499,503,624.
+
+| Producer placement | Worker placement | Game speed | CPU waiting for graphics |
+| --- | --- | ---: | ---: |
+| Four cores, both threads | Remaining two cores | 83.107% | 1,648 ms |
+| Unrestricted | Unrestricted | 78.510% | 1,770 ms |
+| Four cores, one thread each | Remaining two cores | 83.749% | 1,643 ms |
+| Four cores, one thread each | Remaining two cores | 79.994% | 1,724 ms |
+| Unrestricted | Unrestricted | 82.585% | 1,685 ms |
+
+The [pacing checker](../scripts/check_preview_pacing.py) now reports how many intervals and individual supplemental lanes the guest speed guard held. For all five windows it held both lanes in all 184 intervals. There were zero supplemental submissions. Both workers consumed all accepted packets. These tests measure recording under pressure and cannot estimate the cost of active supplemental drawing. Preview CPU usage ranged from 2.04 to 2.17 CPU seconds per wall second, with outside load ranging from 1.19 to 2.10. Placement results overlapped, so leave scheduling unrestricted.
+
+Audio was continuous through the last original in each run. Four full recordings reported timing errors during shutdown. Reading one CSV before the loopback process stopped exposed a diagnostic crash on a partial packet. The checker now reports malformed fields and preserves earlier timing errors if a truncated suffix prevents locating the last signal.
+
 ## Sustained Mantis recording
 
 Use [the overlap benchmark](../scripts/benchmark_fifo_overlap.py) with `--sustained` and one `--capture-session` per folder, in order. It rejects incomplete windows and restarts. Ordinary comparisons now report matched and requested interval counts. The normal speed guard left only 14 and 3 shared intervals with two earlier runs, too little to evaluate the short-read trial.

@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_preview_audio import check, report
+from check_preview_audio import check, report, window_audio
 
 
 class PreviewAudioTests(unittest.TestCase):
@@ -15,6 +15,27 @@ class PreviewAudioTests(unittest.TestCase):
                         "lane=0 seq=6 host_us=31000 guest_ticks=9720000",
                         "lane=0 seq=7 host_us=51000 guest_ticks=19440000"]
         self.workers = [["lane=1 seq=6 host_us=32000"], ["lane=2 seq=7 host_us=53000"]]
+
+    def test_truncated_shutdown_packet_preserves_prefix_and_first_error(self):
+        for field in ("frames", "flags", "peak"):
+            for value in (None, "", "partial"):
+                tail = dict(self.rows[-1], qpc_100ns=600_000)
+                tail[field] = value
+                result = window_audio(self.rows + [tail], 11_000, 31_000, final_original_us=51_000)
+                self.assertIn(field, result["full_recording_error"])
+                self.assertTrue(result["continuous_through_final_original"])
+                self.assertNotIn("last_signal_end_relative_to_final_original_ms", result)
+                tail["qpc_100ns"] = 900_000
+                gap = dict(self.rows[-1], qpc_100ns=750_000)
+                result = window_audio(self.rows + [gap, tail], 11_000, 31_000,
+                                      final_original_us=51_000)
+                self.assertIn("timing error", result["full_recording_error"])
+                self.assertNotIn("last_signal_end_relative_to_final_original_ms", result)
+
+    def test_invalid_selected_packet_fails_validation(self):
+        for field in ("qpc_100ns", "frames", "flags", "peak"):
+            with self.assertRaisesRegex(ValueError, field):
+                window_audio([dict(self.rows[0], **{field: None}), *self.rows[1:]], 11_000, 31_000)
 
     def test_waits_for_both_lanes_and_counts_silent_packets(self):
         self.rows[2]["flags"] = 2

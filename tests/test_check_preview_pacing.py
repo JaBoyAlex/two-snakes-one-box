@@ -104,6 +104,14 @@ class PreviewPacingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "match submission"):
             measure(rows, 0, 1)
 
+    def test_guest_speed_holds_count_lanes_and_intervals_separately(self):
+        rows = trace() + [["held_guest_speed", "2", lane] for lane in ("1", "2")]
+        self.assertEqual(measure(rows, 1, 2)["guest_speed_holds"], dict(intervals=1, lanes=2))
+        self.assertEqual(measure(rows, 0, 1)["guest_speed_holds"], dict(intervals=0, lanes=0))
+        for entry in (["2", "1"], ["2", "0"], ["3", "1"]):
+            with self.assertRaisesRegex(ValueError, "guest speed hold"):
+                measure(rows + [["held_guest_speed", *entry]], 0, 2)
+
     def test_audio_covers_first_publication_through_final_submit_return(self):
         rows = [dict(qpc_100ns=i * 5_000, frames=24, flags=0, peak=15) for i in range(1, 6)]
         audio = measure(trace(), 0, 1, audio=iter(rows))["audio"]

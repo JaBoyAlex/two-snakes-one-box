@@ -138,6 +138,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         raise ValueError("select at least two consecutive originals")
     ticks, slots, originals, submissions = {}, {}, [], []
     resets = set()
+    speed_holds = set()
     original_ends = []
     present_calls = []
     present_returns = []
@@ -152,6 +153,11 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
             if sequence in ticks:
                 raise ValueError("duplicate original image")
             ticks[sequence] = tick
+        elif row[0] == "held_guest_speed":
+            sequence, lane = map(int, row[1:])
+            if lane not in (1, 2) or sequence < 0 or (sequence, lane) in speed_holds:
+                raise ValueError("invalid guest speed hold")
+            speed_holds.add((sequence, lane))
         elif row[0] == "held_restored_clock":
             resets.add(int(row[1]))
         elif row[0] == "original_grid_slot":
@@ -203,6 +209,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         raise ValueError("incomplete submission trace")
     if ticks.keys() != slots.keys() or ticks.keys() != set(range(count)):
         raise ValueError("missing original timing")
+    if any(i >= count for i, _ in speed_holds):
+        raise ValueError("guest speed hold outside original stream")
     if any(i < 0 or i >= count for i in resets):
         raise ValueError("invalid restored clock sequence")
     if guest_ticks:
@@ -242,6 +250,10 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   p99_us=gaps[math.ceil(len(gaps) * .99) - 1], max_us=gaps[-1],
                   largest_source_gap=largest, slowest_half_second=slowest,
                   supplemental=len(gaps) - (last - first))
+    # Supplemental lanes for sequence N fall between originals N-1 and N.
+    # A sustained recorder can still have every extra submission withheld.
+    held = [i for i, _ in speed_holds if first < i <= last]
+    result["guest_speed_holds"] = dict(intervals=len(set(held)), lanes=len(held))
     if present_calls:
         # Submission starts before draw work. Present entry is a separate
         # pacing measurement and still cannot establish physical scanout.

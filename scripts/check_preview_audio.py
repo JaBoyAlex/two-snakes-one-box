@@ -8,12 +8,19 @@ from pathlib import Path
 import re
 
 
+def packet_int(row, field):
+    try:
+        return int(row[field])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"missing or invalid audio packet field {field}") from exc
+
+
 def audio_span(rows, rate, *, last_original_us=None, reference='last original'):
     """Use 100 ns QPC timestamps. Silent packets still advance the device clock."""
     start = end = None
     count = peak = max_error = 0
     for row in rows:
-        stamp, frames, flags = (int(row[k]) for k in ("qpc_100ns", "frames", "flags"))
+        stamp, frames, flags = (packet_int(row, k) for k in ("qpc_100ns", "frames", "flags"))
         if stamp <= 0 or frames <= 0 or rate <= 0 or flags & ~2:
             raise ValueError("invalid audio packet, discontinuity or unreliable timestamp")
         if start is None:
@@ -29,7 +36,7 @@ def audio_span(rows, rate, *, last_original_us=None, reference='last original'):
                                  f"or clock reversal{detail}")
             max_error = max(max_error, error)
         if not flags & 2:
-            peak = max(peak, int(row["peak"]))
+            peak = max(peak, packet_int(row, "peak"))
         end = stamp + round(frames * 10_000_000 / rate)
         previous = stamp
         count += 1
@@ -43,7 +50,7 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
     if rate <= 0 or first_us >= last_us:
         raise ValueError("invalid audio interval")
     rows = list(rows)
-    stamps = [int(row["qpc_100ns"]) for row in rows]
+    stamps = [packet_int(row, "qpc_100ns") for row in rows]
     if any(a >= b for a, b in zip(stamps, stamps[1:])):
         raise ValueError("audio timestamp reversal")
     # Keep the packet containing the first publication, including when it
@@ -53,7 +60,7 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
     finish = bisect_right(stamps, last)
     if begin < 0 or finish <= begin:
         raise ValueError("loopback does not cover the selected interval")
-    first_end = stamps[begin] + round(int(rows[begin]["frames"]) * 10_000_000 / rate)
+    first_end = stamps[begin] + round(packet_int(rows[begin], "frames") * 10_000_000 / rate)
     if first_end <= first:
         raise ValueError("loopback gap at first publication")
     _, end, count, error = audio_span(rows[begin:finish], rate)
@@ -80,12 +87,22 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
                 if covered > cutoff:
                     # A quiet tail can still contain a device clock failure.
                     # Report signal location without clearing that failure.
-                    last_signal = next(row for row in reversed(rows)
-                                       if int(row["flags"]) == 0 and int(row["peak"]) > 1)
-                    signal_end = int(last_signal["qpc_100ns"]) + round(
-                        int(last_signal["frames"]) * 10_000_000 / rate)
-                    result["last_signal_end_relative_to_final_original_ms"] = (
-                        signal_end - cutoff) / 10_000
+                    try:
+                        for row in reversed(rows):
+                            flags = packet_int(row, "flags")
+                            frames = packet_int(row, "frames")
+                            if flags & ~2 or frames <= 0:
+                                break
+                            if flags == 0 and packet_int(row, "peak") > 1:
+                                signal_end = packet_int(row, "qpc_100ns") + round(
+                                    frames * 10_000_000 / rate)
+                                result["last_signal_end_relative_to_final_original_ms"] = (
+                                    signal_end - cutoff) / 10_000
+                                break
+                    except ValueError:
+                        # An incomplete tail cannot locate the last signal.
+                        # Preserve the original error and the verified prefix.
+                        pass
     return result
 
 
@@ -189,7 +206,7 @@ def report(session, workers, audio, rate=48_000, *, require_settled=False):
         audio_span(rows, rate, last_original_us=end)
     except ValueError as error:
         # Only split an ordered suffix. Never discard an in-game reversal.
-        stamps = [int(row["qpc_100ns"]) for row in rows]
+        stamps = [packet_int(row, "qpc_100ns") for row in rows]
         if any(a >= b for a, b in zip(stamps, stamps[1:])):
             raise
         active = [row for row, stamp in zip(rows, stamps) if stamp <= end * 10]
