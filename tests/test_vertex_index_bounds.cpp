@@ -288,6 +288,43 @@ void CheckTransforms(std::uint8_t* guarded, unsigned page_size)
   }
 }
 
+void CheckByteTriples(std::uint8_t* guarded, unsigned page_size)
+{
+  std::array<Bounds, 4> result{};
+  result.fill({0x1234, 0xabcd});
+  for (unsigned count = 0; count < 6; ++count)
+    Check(!CapturedVertexIndices::ScanByteTriples(nullptr, count, result.data()),
+          "short triples use scalar path");
+
+  for (unsigned count = 6; count <= 128; ++count)
+  {
+    auto* data = guarded + page_size - 3 * count;
+    for (unsigned position = 0; position < count; ++position)
+    {
+      std::fill_n(data, 3 * count, 255);
+      data[3 * position] = 0;
+      data[3 * position + 1] = 254;
+      data[3 * (count - 1 - position) + 1] = 127;
+      Check(CapturedVertexIndices::ScanByteTriples(data, count, result.data()), "scan triples");
+      Check(result[0].minimum == 0 && result[0].maximum == 0, "zero index");
+      const unsigned maximum = position == count - 1 - position ? 127 : 254;
+      Check(result[1].minimum == 127 && result[1].maximum == maximum, "unsigned triple bounds");
+      Check(result[2].minimum == 65535 && result[2].maximum == 0, "all-skipped triple lane");
+      Check(result[3].minimum == 0x1234 && result[3].maximum == 0xabcd, "triple output extent");
+    }
+  }
+
+  // An unaligned maximum-length draw covers all byte values, including skips.
+  constexpr unsigned count = 65535;
+  std::vector<std::uint8_t> draw(1 + count * 3);
+  for (unsigned i = 0; i < draw.size(); ++i)
+    draw[i] = static_cast<std::uint8_t>(i);
+  Check(CapturedVertexIndices::ScanByteTriples(draw.data() + 1, count, result.data()),
+        "long packed draw");
+  for (unsigned lane = 0; lane < 3; ++lane)
+    Check(result[lane].minimum == 0 && result[lane].maximum == 254, "long triple bounds");
+}
+
 int main()
 {
   CheckRanges();
@@ -301,6 +338,7 @@ int main()
   Check(VirtualProtect(guarded + page_size, page_size, PAGE_NOACCESS, &old) != 0, "arm guard page");
   CheckImmediateRanges(guarded, page_size);
   CheckTransforms(guarded, page_size);
+  CheckByteTriples(guarded, page_size);
   std::mt19937 rng(27);
   std::uint64_t compared = Compare(nullptr, 14, 1, 0, 6);
   using CapturedVertexIndices::CanGroupPrimitive;

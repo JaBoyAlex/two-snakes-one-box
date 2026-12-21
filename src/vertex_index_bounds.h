@@ -21,6 +21,42 @@ struct Bounds
   std::uint16_t maximum;
 };
 
+// Three contiguous 8-bit indices per vertex. A full load covers five
+// vertices plus one byte. End the final load at the last vertex and shift
+// out the extra leading byte. Overlap is harmless for min and max.
+inline bool ScanByteTriples(const std::uint8_t* vertices, unsigned count, Bounds* out)
+{
+  if (count < 6)
+    return false;
+
+  const auto one = _mm_set1_epi8(1);
+  const auto* end = vertices + std::size_t{count} * 3;
+  auto low = _mm_srli_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(end - 16)), 1);
+  // Adding one wraps the skip value to zero, below every real index.
+  auto high = _mm_add_epi8(low, one);
+  for (const auto* p = vertices; p < end - 15; p += 15)
+  {
+    const auto values = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p));
+    low = _mm_min_epu8(low, values);
+    high = _mm_max_epu8(high, _mm_add_epi8(values, one));
+  }
+
+  // Reduce the first four triples, then fold in the fifth. Byte 15
+  // belongs to the next vertex and must never enter the result.
+  const auto low_pair = _mm_min_epu8(low, _mm_srli_si128(low, 6));
+  const auto high_pair = _mm_max_epu8(high, _mm_srli_si128(high, 6));
+  low = _mm_min_epu8(_mm_min_epu8(low_pair, _mm_srli_si128(low_pair, 3)), _mm_srli_si128(low, 12));
+  high = _mm_max_epu8(_mm_max_epu8(high_pair, _mm_srli_si128(high_pair, 3)), _mm_srli_si128(high, 12));
+
+  // Extend a skipped minimum to 0xffff and preserve a zero maximum
+  // for all-skipped lanes, matching the scalar reader.
+  const auto mins = _mm_unpacklo_epi8(low, _mm_cmpeq_epi8(low, _mm_set1_epi8(-1)));
+  const auto maxs = _mm_unpacklo_epi8(_mm_subs_epu8(high, one), _mm_setzero_si128());
+  const auto bounds = _mm_unpacklo_epi16(mins, maxs);
+  std::memcpy(out, &bounds, 3 * sizeof(Bounds));
+  return true;
+}
+
 // For already scanned, contiguous index groups only. The recorder still
 // observes each component in order, even when two arrays share a base.
 template <typename Components, typename Arrays, typename Visit>

@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Packed byte indices
+
+In two Mantis traces the combined pose workers used 0.052 and 0.050 CPU seconds per second during their longest recording pauses. The main opportunity remains active recording. A separate sample found 2,890,086 individual byte indices in 33,477 draws using three adjacent one-byte indices.
+
+The private recorder now uses [ScanByteTriples](../src/vertex_index_bounds.h) for groups of at least six vertices with a three-byte stride and exactly three indexed bytes at offsets zero through two. Other layouts retain their previous paths. Live array reads remain in component order. The scanner uses SSE2 and treats 255 as a skip in each lane independently. The native test covers guarded buffers, an unaligned 65,535-vertex draw and the short-draw fallback.
+
+Alternating execution order on identical Mantis commands produced 32,768 matching comparisons over 1,058,416 vertices. The three scalar scans took 8,089,132 timestamp-counter ticks versus 2,232,046 for the packed scan including measurement overhead. The savings apply only to this operation.
+
+With instrumentation removed and normal speed protection enabled, guest ticks 46,107,614,124 through 51,994,094,724 measured 99.896% average speed, 64.020 submissions/s and 50 extra submissions. The slowest half-second still fell to 77.929% with a peak deficit of 185.748 ms over the selection. This run does not establish an overall speedup.
+
+Heliport originals 500 through 930 measured 100.002% game speed, 163.999 submissions/s, 747 extra submissions, zero speed holds and a 6.532 ms p99 interval. Both workers consumed 760 packets. Windows loopback was continuous through each final original. Full recordings still failed with timing errors during shutdown (4.846 ms Mantis and 9.264 ms Heliport). Hidden tests do not verify physical display pacing.
+
 ## Slow recording restarts
 
 The preview [startup guard](../src/guest_speed_guard.h) still stops recording after two consecutive samples below 85% game speed. It now also stops after three consecutive samples below 93%. Each sample covers at least 133.33 ms of guest time and four intervals, discounting the largest hitch. Recovery ends this startup check. Pauses and discontinuities leave the decision to the ordinary guard.
