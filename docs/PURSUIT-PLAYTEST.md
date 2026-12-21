@@ -1,5 +1,25 @@
 # Pursuit playtest
 
+## Pacing replacement workers
+
+In the private Windows preview a slow Vulkan fence wait led back through staging texture readback to the pending EFB copies to guest RAM. Stack captures identified that path in Mantis (53.482 ms) and Disc 2 escape (49.705 ms). The compositor's 45.252 ms Mantis Present call fit inside the fence wait. The Disc 2 GPU reported 255 MHz graphics and 405 MHz memory before the wait, then 1,695 and 7,001 MHz after it. These are sampled clocks, not evidence that a particular power transition caused the wait. The original renderer still completes every required guest copy.
+
+The [D3D11 worker helper](../src/preview_pose_pacing.h) issues an event after releasing each of the first 12 replacement packets and handling its image. It polls without repeatedly flushing. Completion, query failure or a 16 ms polling deadline releases the worker to process more commands. Driver calls and scheduling can exceed that deadline. No wait is added to the original renderer, compositor, initial stream or later packets. This does not change system settings. Lowering worker GPU priority alone still left a 37.341 ms fence wait and is excluded.
+
+Use `scripts/check_preview_pacing.py CASE ARM END --original-step 8108100 --decode-overlap --streams --audio --cpu` from the logged replacement arm through ARM + 34. These Windows tests targeted 165.003 Hz at 1x on an RTX 3060 Ti. The trigger varied by several originals. Longer Disc 2 windows cover 420 intervals from the same arm.
+
+| Disc 2 run | Peak original gap (ms) | Peak Present entry gap (ms) | Peak Present duration (ms) | Extras | Longer game speed | Longer submissions/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 45.067 | 35.777 | 32.390 | 50 | 100.002% | 163.009 |
+| Control with stack sampling | 57.590 | 44.090 | 40.875 | 43 | 99.976% | 161.576 |
+| Worker event probe | 23.475 | 24.154 | 0.096 | 47 | 99.997% | 162.862 |
+| Worker event repeat | 36.013 | 18.330 | 9.186 | 50 | 100.000% | 163.290 |
+| Worker helper | 25.958 | 18.352 | 0.134 | 39 | 100.004% | 162.004 |
+
+All five Disc 2 runs kept all 420 single-field steps and passed the stream checks. Both workers consumed all 494 replacement packets with the helper. The tradeoff was fewer supplemental frames during startup in that run. Host load and GPU clocks varied. The data supports further testing in the private preview.
+
+Mantis also reduced the 34-interval peak original gap from 66.932 to 22.080 ms and the peak Present entry gap from 48.507 to 18.270 ms. The final build recovered after an earlier game-speed retirement and both workers drained all 777 replacement packets. Over 420 intervals it reached 100.001% game speed and 163.011 submissions/s. Like the control, one interval lasted three fields. The longer window still had a 51.234 ms original gap. Omit the fixed step when inspecting this mixed window. An earlier event probe stopped recording under game-speed pressure near shutdown and failed the stream check. The successful runs had continuous loopback through the last signal but later quiet-tail timing errors. Physical refresh pacing and visual equivalence remain unverified.
+
 ## Gameplay restart spacing
 
 On Windows with the private hybrid profile, the video thread spent 42.870 ms on the last 250 gathers of a Mantis drain while consuming 0.921 million thread cycles. A compositor Present call overlapped 35.565 ms of that span. Disc 2 showed 31.330 ms of overlap with a 38.429 ms sample. These elapsed times overlap and cannot be added. The checker reports intersection time in nanoseconds and keeps cycle and gather counts for the entire sample. Removing recorder timing probes still produced 44.467 ms of overlap in Mantis. Keep the probes available.

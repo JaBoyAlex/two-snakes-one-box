@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Hybrid routing](PURSUIT-PLAYTEST.md#recording-recovery-across-transitions) recovered both workers. [Delaying restart](PURSUIT-PLAYTEST.md#gameplay-restart-spacing) still left 34 and 29 ms of overlapping Present and decode time. Keep private.
+[Worker pacing](PURSUIT-PLAYTEST.md#pacing-replacement-workers) reduced peak restart gaps to 18.352 ms between Present calls on Disc 2 and 18.270 ms in Mantis. The longer Mantis run still had a three-field step. Private preview only.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 

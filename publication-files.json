@@ -33,6 +33,7 @@
   "src/pose_fade.h",
   "src/pose_frame_schedule.h",
   "src/preview_frame_rate.h",
+  "src/preview_pose_pacing.h",
   "src/preview_pose_plan_ready.h",
   "src/preview_producer_exit.h",
   "src/preview_trace.h",

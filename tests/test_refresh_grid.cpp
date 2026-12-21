@@ -3,6 +3,7 @@
 #include "../src/preview_frame_rate.h"
 #include "../src/pose_copy_boundary.h"
 #include "../src/pose_fade.h"
+#include "../src/preview_pose_pacing.h"
 
 #include <cstdint>
 #include <optional>
@@ -1150,7 +1151,35 @@ bool CheckCaptureShadow()
          full_reset(128, ram.data(), 32) && full_reset(0, ram.data(), 0);
 }
 
+static_assert(!twin_snakes::PacePoseReplay(0, 0));
+static_assert(!twin_snakes::PacePoseReplay(1, 0));
+static_assert(twin_snakes::PacePoseReplay(2, 0));
+static_assert(twin_snakes::PacePoseReplay(4, 11));
+static_assert(!twin_snakes::PacePoseReplay(4, 12));
+
+bool CheckReplayPolling()
+{
+  using namespace std::chrono_literals;
+  auto elapsed = 0us;
+  const auto now = [&] { return elapsed; };
+  const auto sleep = [&](auto delay) { elapsed += delay; };
+  twin_snakes::PollPoseReplay([] { return false; }, now, sleep);
+  if (elapsed != 0us)
+    return false;
+  twin_snakes::PollPoseReplay([&] { return elapsed < 750us; }, now, sleep);
+  if (elapsed != 750us)
+    return false;
+  // Account for time inside the query and truncate the last sleep.
+  elapsed = 0us;
+  twin_snakes::PollPoseReplay([&] {
+    if (elapsed == 0us)
+      elapsed += 99us;
+    return true;
+  }, now, sleep);
+  return elapsed == 16ms;
+}
+
 int main()
 {
-  return CheckPublishedCommands() && CheckCaptureShadow() ? 0 : 1;
+  return CheckReplayPolling() && CheckPublishedCommands() && CheckCaptureShadow() ? 0 : 1;
 }
