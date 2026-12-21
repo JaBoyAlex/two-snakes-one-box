@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Mantis vertex reads
+
+In one hidden Mantis replay the recorder classified 6,722,130,560 texture bytes. Only 1,030,316,224 bytes fell in writable spans submitted for comparison. The callback sampler also disables grouped immediate vertex reads, so its per-component counts cannot estimate the normal cost of those groups.
+
+For an immediate vertex request of at least 128 bytes, [the group visitor](../src/vertex_index_bounds.h) first asks the page tracker for proof that the bytes match. A writable page used to send even unchanged data back through the recorder, which repeated the lookup. The visitor now compares the requested bytes on a miss when both buffers cover the entire range. Changes still reach the recorder in order, including changes at overlapping addresses. Guard-page tests cover every one-byte difference and equal inputs for lengths 1 through 512.
+
+One Windows Vulkan recording interleaved the two implementations across eligible groups. The previous path recorded 293,320 fallback calls for 400,917 groups and averaged 822.9 elapsed timestamp-counter ticks per group. The revised path recorded 8,733 for 400,916 groups and averaged 744.0 ticks. The 9.6% reduction includes instrumentation and thread interruptions. The two samples contain different groups. Neither the per-group result nor the call count measures end-to-end speed.
+
+With the revised visitor alone and no group timing probes, the 617-original Mantis interval ran at 96.78% game speed against 96.90% previously. Three streams stopped under pressure and a fourth was active at exit. All 154 accepted packets were published, with zero ordinary interpreter fallback. This does not demonstrate a sustained gameplay gain. In an earlier phase trace the graphics decoder averaged 10.76 ms over originals 700 to 720 during capture versus 5.00 ms over 600 to 620 without capture. The next useful split is command recording versus replay load.
+
 ## Vulkan FIFO submission during Mantis
 
 The Mantis, Heliport and recent Continue tests used Vulkan for original frames and D3D11 for pose workers and composition. Earlier DX11 labels referred to the output side. The private preview checks the [submission counter](../src/fifo_submission.h) before decoding each 32-byte gather in a continuous graphics FIFO drain. When enabled on Vulkan it calls the backend flush every 1,024 gathers. It leaves guest cycles, command order and RAM copies intact. The stable release has no change.

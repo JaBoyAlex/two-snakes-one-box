@@ -154,9 +154,29 @@ void CheckImmediateRanges(std::uint8_t* guarded, unsigned page_size)
       {0x3000, 124}, {0x3001, 124}, {0x10002000, 4}, {0x3fc0, 124}};
   Check(requests == fallback, "short reads respect physical RAM, aliases and shadow changes");
 
+  // A missed page proof must compare only the requested bytes. Overlapping
+  // requests observe the fallback's update before comparing again.
+  live.resize(0x3080);
+  shadow.resize(live.size());
+  live.back() = 17;
+  requests.clear();
+  const Bounds large_bounds[] = {{0, 31}, {0, 31}, {0, 31}, {0, 31}, {0, 31}};
+  CapturedVertexIndices::VisitImmediateRanges(
+      small, arrays, large_bounds, 5, 0x3fff,
+      [](unsigned, unsigned) { return false; },
+      [&](unsigned address, unsigned size) {
+        requests.emplace_back(address, size);
+        if (address == 0x3000)
+          shadow.back() = live.back();
+      },
+      live.data(), shadow.data(), live.size());
+  const std::vector<std::pair<unsigned, unsigned>> large_fallback = {
+      {0x3000, 128}, {0x3001, 128}, {0x10002000, 128}, {0x3fc0, 128}};
+  Check(requests == large_fallback, "page misses preserve ordered changes and bounds");
+
   // End each comparison immediately before the inaccessible page. A mismatch
   // at any byte must still send the entire request to the recorder.
-  std::uint8_t zeros[127]{};
+  std::uint8_t zeros[512]{};
   const Bounds one[] = {{0, 0}};
   arrays.array_bases[0] = 0x80000000;
   for (unsigned size = 1; size <= sizeof(zeros); ++size)
@@ -172,11 +192,11 @@ void CheckImmediateRanges(std::uint8_t* guarded, unsigned page_size)
       CapturedVertexIndices::VisitImmediateRanges(
           component, arrays, one, 1, 0x3fff, [](unsigned, unsigned) { return false; },
           [&](unsigned address, unsigned length) {
-            Check(address == 0x80000000 && length == size, "preserve short request");
+            Check(address == 0x80000000 && length == size, "preserve immediate request");
             ++recorded;
           },
           bytes, zeros, size);
-      Check(recorded == unsigned(difference < size), "exact short comparison");
+      Check(recorded == unsigned(difference < size), "exact immediate comparison");
       if (difference < size)
         bytes[difference] = 0;
     }

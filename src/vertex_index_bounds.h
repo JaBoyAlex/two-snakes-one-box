@@ -32,8 +32,8 @@ inline void VisitRanges(const Components& components, const Arrays& arrays,
   }
 }
 
-// The page tracker handles requests of at least 128 bytes. For shorter
-// reads the caller may supply live and shadow buffers valid for ram_size
+// The page tracker handles requests of at least 128 bytes. On a miss, or
+// for shorter reads, compare live and shadow buffers valid for ram_size
 // bytes throughout the group. Compare in order since recording a mismatch
 // may update overlapping shadow bytes before the next request.
 template <typename Components, typename Arrays, typename Verified, typename Record>
@@ -49,14 +49,12 @@ inline void VisitImmediateRanges(const Components& components, const Arrays& arr
       record(start, size);
       return;
     }
-    if (size < 128)
-    {
-      if (!live || !shadow || offset >= ram_size || size > ram_size - offset ||
-          std::memcmp(live + offset, shadow + offset, size) != 0)
-        record(start, size);
+    if (size >= 128 && verified(offset, size))
       return;
-    }
-    if (!verified(offset, size))
+    // A writable page cannot prove equality. An exact comparison here
+    // avoids repeating the page lookup in the recorder for unchanged data.
+    if (!live || !shadow || offset >= ram_size || size > ram_size - offset ||
+        std::memcmp(live + offset, shadow + offset, size) != 0)
       record(start, size);
   });
 }
