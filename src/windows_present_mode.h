@@ -11,6 +11,19 @@ struct WindowsPresentMode
   UINT present_flags = 0;
 };
 
+// Optional draws can be retired when the queue is full. Originals must
+// still wait for acceptance, including after a synchronized fallback.
+constexpr UINT PreviewPresentFlags(WindowsPresentMode mode, unsigned lane)
+{
+  return mode.present_flags | (lane == 1 || lane == 2 ? DXGI_PRESENT_DO_NOT_WAIT : 0u);
+}
+
+constexpr bool BusyPreviewPose(HRESULT result, unsigned lane, UINT flags)
+{
+  return result == DXGI_ERROR_WAS_STILL_DRAWING && (lane == 1 || lane == 2) &&
+         (flags & DXGI_PRESENT_DO_NOT_WAIT);
+}
+
 // Resolve the window on every driver probe. A move or display reconnect can
 // change both the monitor and its driver ID during the lifetime of the chain.
 inline MONITORINFOEXA PreviewMonitor(HWND window)

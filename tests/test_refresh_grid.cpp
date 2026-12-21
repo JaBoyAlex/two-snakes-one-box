@@ -181,6 +181,17 @@ constexpr auto variable_mode = twin_snakes::PreviewPresentMode(true, true, true,
 static_assert(variable_mode.swap_chain_flags == DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
 static_assert(variable_mode.sync_interval == 0);
 static_assert(variable_mode.present_flags == DXGI_PRESENT_ALLOW_TEARING);
+using twin_snakes::PreviewPresentFlags;
+using twin_snakes::BusyPreviewPose;
+static_assert(PreviewPresentFlags({}, 0) == 0);
+static_assert(PreviewPresentFlags(variable_mode, 0) == DXGI_PRESENT_ALLOW_TEARING);
+static_assert(PreviewPresentFlags({}, 1) == DXGI_PRESENT_DO_NOT_WAIT);
+static_assert(PreviewPresentFlags(variable_mode, 2) ==
+              (DXGI_PRESENT_ALLOW_TEARING | DXGI_PRESENT_DO_NOT_WAIT));
+static_assert(BusyPreviewPose(DXGI_ERROR_WAS_STILL_DRAWING, 1, PreviewPresentFlags({}, 1)));
+static_assert(!BusyPreviewPose(DXGI_ERROR_WAS_STILL_DRAWING, 0, DXGI_PRESENT_DO_NOT_WAIT));
+static_assert(!BusyPreviewPose(DXGI_ERROR_WAS_STILL_DRAWING, 2, 0));
+static_assert(!BusyPreviewPose(DXGI_ERROR_DEVICE_REMOVED, 1, DXGI_PRESENT_DO_NOT_WAIT));
 constexpr bool IsSynchronized(twin_snakes::WindowsPresentMode mode)
 {
   return mode.swap_chain_flags == 0 && mode.sync_interval == 1 && mode.present_flags == 0;

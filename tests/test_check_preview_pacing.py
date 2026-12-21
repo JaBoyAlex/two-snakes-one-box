@@ -246,6 +246,44 @@ class PreviewPacingTests(unittest.TestCase):
         self.assertEqual(report["slowest_half_second"],
                          dict(first=0, last=1, host_us=500000, percent=50))
 
+    def test_busy_optional_requires_confirmed_drop_and_never_counts_as_a_frame(self):
+        rows = []
+        for row in trace():
+            if row[0] == "submit":
+                if row[1] == "1":
+                    index = len(rows)
+                    rows.extend([["present_call", 1, 1, 1500, 1520, "887a000a", "8", "0"],
+                                 ["pose_present_busy", 1, 1]])
+                    continue
+                rows.append(["present_call", *row[1:3], row[4], row[5], "00000000",
+                             "8" if row[1] != "0" else "0", "0"])
+            if row[0] == "live_summary":
+                row[2] = "1"
+            rows.append(row)
+        with self.assertRaises(ValueError):
+            measure(rows, 0, 2)
+        report = measure(rows, 0, 2, nonblocking_poses=True)
+        self.assertEqual(report["busy_pose_drops"], 1)
+        self.assertEqual(report["supplemental"], 1)
+        self.assertEqual(measure(rows, 1, 2, nonblocking_poses=True)["busy_pose_drops"], 0)
+        with self.assertRaisesRegex(ValueError, "require Present telemetry"):
+            measure(trace(), 0, 2, nonblocking_poses=True)
+        original = next(row for row in rows if row[0] == "present_call")
+        original[6] = "8"
+        with self.assertRaisesRegex(ValueError, "unexpected nonblocking"):
+            measure(rows, 0, 2, nonblocking_poses=True)
+        original[6] = "0"
+        call, drop = rows[index:index + 2]
+        for column, value in ((1, 0), (1, 2), (2, 2), (3, 1110), (4, 1801),
+                              (5, "887a0001"), (6, 0), (7, 1)):
+            bad = [*call]
+            bad[column] = value
+            with self.subTest(column=column, value=value), self.assertRaises(ValueError):
+                measure(rows[:index] + [bad] + rows[index + 1:], 0, 2, nonblocking_poses=True)
+        for replacement in ([call], [drop], [call, drop, drop], [call, ["pose_present_busy", 2, 1]]):
+            with self.assertRaises(ValueError):
+                measure(rows[:index] + replacement + rows[index + 2:], 0, 2, nonblocking_poses=True)
+
     def test_present_entry_is_distinct_and_requires_complete_success(self):
         rows = []
         for row in trace():

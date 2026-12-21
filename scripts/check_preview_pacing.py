@@ -248,7 +248,7 @@ def present_decode_overlap(path, entries, returns, begin, finish):
 
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
             original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None,
-            gpu_clocks=None):
+            gpu_clocks=None, nonblocking_poses=False):
     if workers is not None and capture is None:
         raise ValueError("stream check needs capture logs")
     restarts, poses = [], []
@@ -263,11 +263,21 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     present_calls = []
     present_returns = []
     pending = None
+    busy_pending = None
+    busy = []
+    last_busy_return = 0
     drained = summary = None
     previous_lane = 0
     for row in rows:
         if not row:
             continue
+        if busy_pending is not None:
+            if row[0] != "pose_present_busy" or tuple(map(int, row[1:])) != busy_pending:
+                raise ValueError("missing busy pose disposition")
+            busy_pending = None
+            continue
+        if row[0] == "pose_present_busy":
+            raise ValueError("unexpected busy pose disposition")
         if row[0] == "scheduled_image" and row[1] == "0":
             sequence, tick = map(int, row[2:4])
             if sequence in ticks:
@@ -288,8 +298,29 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                 raise ValueError("duplicate grid slot")
             slots[sequence] = slot
         elif row[0] == "present_call":
+            # DXGI_ERROR_WAS_STILL_DRAWING is a dropped optional draw only
+            # when DO_NOT_WAIT was used and the compositor confirms the drop.
+            if nonblocking_poses and len(row) == 8 and row[5] == "887a000a":
+                lane, sequence, entered, returned = map(int, row[1:5])
+                if (pending is not None or drained is not None or lane not in (1, 2)
+                        or sequence != len(originals) or lane <= previous_lane
+                        or int(row[6]) not in (8, 8 | 512) or row[7] != "0"
+                        or not present_returns or entered < max(present_returns[-1], last_busy_return)
+                        or returned < entered):
+                    raise ValueError("invalid nonblocking pose rejection")
+                busy_pending = lane, sequence
+                previous_lane = lane
+                last_busy_return = returned
+                busy.append(sequence)
+                continue
             if pending is not None or len(row) < 6 or row[5] != "00000000":
                 raise ValueError("duplicate or unsuccessful Present call")
+            if nonblocking_poses:
+                # DXGI_PRESENT_DO_NOT_WAIT (8) is reserved for optional lanes.
+                # DXGI_PRESENT_ALLOW_TEARING (512) is independent of lane.
+                required = 8 if int(row[1]) else 0
+                if len(row) != 8 or int(row[6]) not in (required, required | 512) or row[7] != "0":
+                    raise ValueError("unexpected nonblocking Present flags")
             pending = tuple(map(int, row[1:5]))
         elif row[0] == "submit":
             lane, sequence, source, start, end, late = map(int, row[1:])
@@ -302,7 +333,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                 raise ValueError("invalid submission time")
             if pending is not None:
                 pl, ps, entered, returned = pending
-                if ((pl, ps) != (lane, sequence) or not start <= entered <= returned <= end
+                if ((pl, ps) != (lane, sequence) or not last_busy_return <= start <= entered <= returned <= end
                         or len(present_calls) != len(submissions)
                         or (present_calls and (entered <= present_calls[-1] or start < present_returns[-1]))):
                     raise ValueError("Present call does not match submission")
@@ -326,6 +357,10 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
             if summary is not None or drained is None:
                 raise ValueError("unexpected summary")
             summary = tuple(map(int, row[1:3]))
+    if nonblocking_poses and not present_calls:
+        raise ValueError("nonblocking poses require Present telemetry")
+    if busy_pending is not None or (busy and busy[-1] >= len(originals)):
+        raise ValueError("incomplete busy pose interval")
     if pending is not None:
         raise ValueError("unpaired Present call")
     count = len(originals)
@@ -409,6 +444,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     # A sustained recorder can still have every extra submission withheld.
     held = [i for i, _ in speed_holds if first < i <= last]
     result["guest_speed_holds"] = dict(intervals=len(set(held)), lanes=len(held))
+    if nonblocking_poses:
+        result["busy_pose_drops"] = sum(first < i <= last for i in busy)
     if present_calls:
         # Submission starts before draw work. Present entry is a separate
         # pacing measurement and still cannot establish physical scanout.
@@ -690,6 +727,8 @@ def main():
                         help="Select by 486 MHz guest ticks instead of original sequence numbers")
     parser.add_argument("--original-step", type=int,
                         help="Require a fixed tick step and exact boundaries on a known constant-cadence route")
+    parser.add_argument("--nonblocking-poses", action="store_true",
+                        help="Account for confirmed busy optional presents separately from submissions")
     parser.add_argument("--source-pairs", action="store_true",
                         help="Check every submitted pair against full RGB readback in this interval")
     parser.add_argument("--cadence-control", type=Path,
@@ -731,6 +770,7 @@ def main():
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
                              guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
                              workers=workers, decode_path=decode_path, cadence=cadence,
+                             nonblocking_poses=args.nonblocking_poses,
                              gpu_clocks=csv.reader(open_trace("clocks.csv")) if args.gpu_clocks else None,
                              sound_clock=sound_clock,
                              audio=csv.DictReader(open_trace("windows-audio.csv"))

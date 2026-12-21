@@ -1,5 +1,18 @@
 # Pursuit playtest
 
+## Nonblocking optional presentation
+
+The hidden Windows preview tested synchronized DXGI with DO_NOT_WAIT on lanes 1 and 2 only. Originals keep normal presentation. The last trial uses [the shared helper](../src/windows_present_mode.h). A busy result retires an optional pose without counting it as submitted. The pacing checker requires explicit `--nonblocking-poses` for these traces. It validates the flags, rejects injected results and requires a matching drop record before advancing. Other Present errors still fail.
+
+| Mode | Longest optional call (ms) | Busy drops | After cut submissions/s | After cut longest gap (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Blocking | 8.320 | 0 | 157.356 | 24.133 |
+| Nonblocking | 0.163 | 7 | 156.459 | 36.366 |
+| Repeat | 0.301 | 4 | 158.550 | 30.309 |
+| Shared helper | 0.246 | 10 | 158.391 | 36.564 |
+
+Call durations and drops cover the whole measured route. After-cut measurements cover 400 gameplay intervals. Each run matched all 1,579 original intervals and 1,124 gameplay polls. Both workers drained. Audio remained continuous through the last signal but the full recording checks failed. The worst after-cut gaps ended at originals 1489, 1493, 1492 and 1489 respectively. None contained a busy rejection. This limits optional blocking in these samples but does not establish better overall pacing or physical scanout. Keep it isolated to the preview.
+
 ## Preview monitor selection
 
 Run `test_refresh_grid.exe --monitors` on a Windows desktop to move a hidden window to each monitor and check its GDI device name. The private preview resolves that name to a fresh NVAPI display ID at creation and on each driver probe. A missing monitor or failed lookup keeps presents synchronized. When requested and supported by DXGI, reserve the swap chain flag even if the initial output lacks VRR. Only permit tearing on a capable output with driver permission. A rejected chain still falls back to synchronized presentation.
