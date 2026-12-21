@@ -11,8 +11,10 @@ import re
 from pathlib import Path
 
 if __package__:
+    from .benchmark_fifo_overlap import samples
     from .check_preview_audio import window_audio
 else:
+    from benchmark_fifo_overlap import samples
     from check_preview_audio import window_audio
 
 
@@ -187,8 +189,35 @@ def capture_spans(ranges, ticks, originals, first, last):
                 guest_speed_percent=round(guest * 100 / (486 * elapsed), 3) if elapsed else None)
 
 
+def present_decode_overlap(path, entries, returns, begin, finish):
+    """Intersect actual Present calls with video samples on the host clock."""
+    if not entries:
+        raise ValueError("decode overlap requires Present telemetry")
+    # The closing original starts the next gap. Keep full sample counters
+    # separate from the time spent inside a possibly much shorter call.
+    spans = samples(path, entries[begin] * 1000, entries[finish] * 1000, cpu=False)
+    total = index = 0
+    peak = None
+    for call in range(begin, finish):
+        start, end = entries[call] * 1000, returns[call] * 1000
+        while index < len(spans):
+            a, b, cycles, gathers = spans[index]
+            if a >= end:
+                break
+            overlap = min(end, b) - max(start, a)
+            if overlap > 0:
+                total += overlap
+                if peak is None or overlap > peak["overlap_ns"]:
+                    peak = dict(submission=call, overlap_ns=overlap, present_us=(end - start) // 1000,
+                                sample_ns=b - a, sample_cycles=cycles, sample_gathers=gathers)
+            if b > end:
+                break
+            index += 1
+    return dict(total_ns=total, largest_pair=peak)
+
+
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
-            original_step=None, workers=None):
+            original_step=None, workers=None, decode_path=None):
     if workers is not None and capture is None:
         raise ValueError("stream check needs capture logs")
     restarts, poses = [], []
@@ -358,6 +387,9 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
             total_us=sum(blocked),
             min_return_to_submit_us=min(submissions[i + 1] - present_returns[i]
                                         for i in range(begin, finish)))
+    if decode_path is not None:
+        result["present_decode_overlap"] = present_decode_overlap(
+            decode_path, present_calls, present_returns, begin, finish)
     if audio is not None:
         result["audio"] = window_audio(audio, source_begin, original_ends[last],
                                        final_original_us=original_ends[-1])
@@ -506,6 +538,8 @@ def main():
                         help="Check 48 kHz Windows loopback through the last submission")
     parser.add_argument("--capture", action="store_true",
                         help="Measure game speed within each completed recording span")
+    parser.add_argument("--decode-overlap", action="store_true",
+                        help="Intersect Present calls with sampled video-thread decoding")
     parser.add_argument("--streams", action="store_true",
                         help="Verify recording offsets, supplemental submissions and final worker drain")
     parser.add_argument("--retry", action="store_true",
@@ -523,9 +557,11 @@ def main():
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
                 capture = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
             workers = [open_trace(f"worker-{lane}.log") for lane in (1, 2)] if args.streams else None
+            decode_path = args.directory / "fifo-phases.csv.cycles" if args.decode_overlap else None
             result = measure(csv.reader(open_trace("display.log")), args.first, args.last,
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
-                             guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step, workers=workers,
+                             guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
+                             workers=workers, decode_path=decode_path,
                              audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
             if args.retry or args.retry_drain:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")

@@ -1,5 +1,27 @@
 # Pursuit playtest
 
+## Gameplay restart spacing
+
+On Windows with the private hybrid profile, the video thread spent 42.870 ms on the last 250 gathers of a Mantis drain while consuming 0.921 million thread cycles. A compositor Present call overlapped 35.565 ms of that span. Disc 2 showed 31.330 ms of overlap with a 38.429 ms sample. These elapsed times overlap and cannot be added. The checker reports intersection time in nanoseconds and keeps cycle and gather counts for the entire sample. Removing recorder timing probes still produced 44.467 ms of overlap in Mantis. Keep the probes available.
+
+A private trial waited eight original frames from the first eligible four-frame polling slot before asking for a replacement gameplay recording. It observed every original and reset when readiness dropped or the sequence broke. Only supplemental recording waited. Initial capture, cutscene scheduling and the game clock are unchanged.
+
+Use `scripts/check_preview_pacing.py CASE FIRST LAST --guest-ticks --original-step 8108100 --decode-overlap --streams --audio --cpu` for the matched 34 intervals. Mantis starts at 60,783,275,124 ticks and Disc 2 at 143,112,922,524. Add 275,675,400 ticks for each end. Compare the maximum gap between original publications, maximum time between Present entries and supplemental submissions across that same window.
+
+| Route | Additional originals before rearm | Original gap (ms) | Present gap (ms) | Extras |
+| --- | ---: | ---: | ---: | ---: |
+| Mantis | 0 | 61.148 / 21.175 | 38.849 / 18.331 | 44 / 49 |
+| Mantis without probes | 0 | 57.762 | 48.568 | 40 |
+| Mantis without probes | 4 | 25.779 | 18.600 | 42 |
+| Mantis without probes | 8 | 21.302 | 18.308 | 42 |
+| Disc 2 | 0 | 44.772 | 34.526 | 48 |
+| Disc 2 without probes | 4 | 44.961 | 20.742 | 41 |
+| Disc 2 without probes | 8 | 20.077 | 18.263 | 40 |
+| Mantis repeat with probes | 8 | 55.176 | 39.447 | 33 |
+| Disc 2 repeat with probes | 8 | 44.921 | 34.250 | 30 |
+
+All ten runs preserved the 34 single-field intervals and passed the stream checks. Loopback stayed continuous through the last signal but failed later in each recording. The last two trials used consecutive readiness checks and restored the normal recorder instrumentation. Their largest individual overlaps reached 34.018 and 29.042 ms. Outside load and restart alignment varied. A fixed delay lost supplemental frames without reliably removing the stall, so keep the current polling behavior. Investigate which graphics operation blocks both paths before changing game timing.
+
 ## Recording recovery across transitions
 
 Use `scripts/check_preview_pacing.py CASE FIRST LAST --streams --audio --cpu` on the Windows preview. Timing uses the selected originals. Stream checks cover the entire session. They match every recording offset with both worker logs and each display restart, reject supplemental submissions outside the active recording and require both workers to submit again and consume the entire last recording through shutdown. Earlier retired recordings have publication counts but no final consumption counters. Keep using `--retry-drain` for the specific inactive, room return and readiness sequence. A same-room restart alone cannot establish that sequence.

@@ -1,6 +1,7 @@
 import csv
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -157,6 +158,30 @@ class PreviewPacingTests(unittest.TestCase):
                                 [[*row[:3], 0, *row[4:]]]):
                 with self.subTest(i=i, replacement=replacement), self.assertRaises(ValueError):
                     measure(rows[:i] + replacement + rows[i + 1:], 0, 1)
+
+    def test_decode_overlap_uses_call_boundaries_and_whole_sample_counters(self):
+        rows = []
+        for row in trace():
+            if row[0] == "submit":
+                rows.append(["present_call", *row[1:3], row[4], row[5], "00000000"])
+            rows.append(row)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "cycles"
+            # One sample spans two calls. The last call covers two samples.
+            path.write_text("900000,1530500,123,42\n1700000,1810000,7,2\n"
+                            "1810000,2200000,93,9\n", encoding="ascii")
+            report = measure(rows, 0, 1, decode_path=path)["present_decode_overlap"]
+            self.assertEqual(report, dict(total_ns=70500, largest_pair=dict(
+                submission=1, overlap_ns=30500, present_us=50, sample_ns=630500,
+                sample_cycles=123, sample_gathers=42)))
+            with self.assertRaisesRegex(ValueError, "Present telemetry"):
+                measure(trace(), 0, 1, decode_path=path)
+            path.write_text("1000000,1100000,0,0\n1200000,1499000,0,0\n"
+                            "1820000,2100000,0,0\n", encoding="ascii")
+            self.assertEqual(measure(rows, 0, 1, decode_path=path)["present_decode_overlap"],
+                             dict(total_ns=0, largest_pair=None))
+            with self.assertRaisesRegex(ValueError, "coverage"):
+                measure(rows, 0, 2, decode_path=path)
 
     def test_present_duration_counts_only_calls_before_the_closing_original(self):
         rows = []
