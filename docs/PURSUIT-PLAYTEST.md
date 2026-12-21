@@ -3693,3 +3693,16 @@ The exact-gap run submitted all 4,234 originals in order and 5,284 supplemental 
 The earlier combat-state label combines several reasons for withholding frames. In the exact run, the guest-speed guard stopped capture at original 1,193 and cleared at 1,209. Twelve three-field intervals were under pressure. Another 20 had recovered speed but no active recorder. The producer deferred five snapshot attempts on long intervals before resuming at 1,233. Two repeated originals and one missed deadline account for the other three gaps without a supplemental submission. The replay matched all 6,071 input polls and recorded zero ordinary interpreter steps, one failed chunk at shutdown and no detected loopback discontinuities or gaps over 2 ms.
 
 A second private build checked the preceding refresh as well as the last retry. No worker image was ready at the earlier check in seven attempts. Two made the final retry. The 53 original and seven worker image samples still matched, but gameplay averaged 89.75 hidden submissions/s at 97.50% speed. Each worker had one terminal packet pending. The workloads differed in capture restarts and source timing, so the results cannot isolate the cost of the earlier check. Retain the single final retry. The exact-gap helper is available to the private preview only. No shipping display or speed setting changed.
+
+## Cache-loop routing at original speed
+
+On Windows build 2bb7cb7, eight 12-second Vulkan 1× samples compared the verified USA cache-loop range with standard routing. Each pair used one checkpoint, the same shader seed, normal priority, separate CPU and video threads, a 486 MHz guest clock and Cubeb. The second pair reversed the order for each checkpoint. CPU figures are process milliseconds per matched guest second. The private replay supplied the profile ranges after clearing inherited overrides. CPU cache batching stayed off.
+
+| Checkpoint | Standard / JIT CPU, pair 1 | Standard / JIT CPU, pair 2 | Standard / JIT speed, pair 1 | Standard / JIT speed, pair 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Ocelot | 1,828 / 1,772 | 1,622 / 1,632 | 98.20% / 100.26% | 100.26% / 100.14% |
+| Tower A | 1,633 / 1,144 | 1,555 / 1,118 | 99.29% / 99.99% | 99.99% / 100.12% |
+
+Tower A used 29.9% and 28.1% less CPU, with instruction fallback calls dropping from over 106 million to under 248 thousand per run. Ocelot showed no repeatable CPU saving. All eight passed with zero ordinary interpreter steps, no detected audio discontinuities or capture gaps over 2 ms and a maximum VBlank gap of 32.679 ms. Aligned DSP audio matched byte for byte for at least 15.35 seconds per pair. Keep this opt-in pending longer gameplay and transition checks.
+
+A Direct3D 11 follow-up used the new benchmark range parameter on the same runner. Tower A fell from 1,705 to 1,255 CPU ms per guest second (26.4% less). Ocelot fell from 1,865 to 1,718 in this one pair. All four runs passed at 99.71–100.12% speed with zero ordinary interpreter steps, no detected audio discontinuities or gaps over 2 ms and a maximum VBlank gap of 33.031 ms. Aligned DSP audio matched for 15.387 and 15.463 seconds. The launcher and benchmark leave the profile disabled unless requested. These measurements predate the standalone keycap patch.

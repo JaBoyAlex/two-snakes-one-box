@@ -1,8 +1,8 @@
 # Compatibility and validation
 
-## Windows integration candidate 3864fa9
+## Windows v0.1.3 release decision
 
-Private development build. Runtime 6728722 passed the audit of 40 pinned checkouts and 174 patched files. The earlier incomplete source cache failed the audit and was excluded. The launcher and pack controls use 3864fa9. Runtime sources and dependency pins matched across these revisions. All 308 Python tests, 10 native tests, the ImGui control test and launcher manifest passed.
+Qualified at original timing with Vulkan and Direct3D 11 on the tested Windows 11 Pro system (build 26300, Core i5-11400, RTX 3060 Ti). The high-refresh and temporal previews are excluded. Runtime 6728722 passed the audit of 40 pinned checkouts and 174 patched files. The earlier incomplete source cache failed the audit and was excluded. The launcher and pack controls use 3864fa9. Runtime sources and dependency pins matched across these revisions. All 308 Python tests, 10 native tests, the ImGui control test and launcher manifest passed.
 
 Windows x64 ZIP SHA-256 is `46f5cebc95d3db8eeffabea54137d92af31a5d6ffbd439ca1b9bafb7993ee5b2`. All 10,399 indexed files matched. The isolated RecompLauncher installer component fetched the ZIP from loopback. Fresh installation took 43.8 seconds. Update from v0.1.2 took 74.2 seconds and retained all four player fixtures. The packaged Windows Mods menu disabled and restored a graphics mod, a texture pack and a Dynamic Input Texture pack.
 
@@ -10,7 +10,22 @@ Two isolated RTX 3060 Ti Vulkan sessions at 1x and 486 MHz used the exact 2560x1
 
 The updated installation extracted both USA revision 0 discs and built one native module in 138.08 seconds. Repeat setup took 2.52 seconds. Play detected a deliberately damaged Disc 2 cache copy in 0.25 seconds. Repair took 5.52 seconds and preserved the compiled module, profile and test save. At 486 MHz, Disc 1 produced 129 Direct3D 11 and 121 Vulkan framebuffers. Disc 2 produced 130 OpenGL framebuffers. These are boot checks.
 
-The installed Disc 2 post-Raven Direct3D 11 replay reached Codec opening, late conversation and warehouse return. Image distances were 0.79, 0.61 and 3.65 against a limit of 15. The 268.73-second audio dump had signal in 265 one-second chunks. The save was unchanged. Story progression mounted Disc 2 automatically and produced another 2,417 framebuffers at Tower A. A fresh process loaded the new Mei Ling save and replayed steering at progress 209. Both save files retained their exact bytes. The Codec and handoff runs reported zero ordinary interpreter fallbacks and normal shutdown. Timing repeats and the ending remain pending for this ZIP.
+The installed Disc 2 post-Raven Direct3D 11 replay reached Codec opening, late conversation and warehouse return. Image distances were 0.79, 0.61 and 3.65 against a limit of 15. The 268.73-second audio dump had signal in 265 one-second chunks. The save was unchanged. Story progression mounted Disc 2 automatically and produced another 2,417 framebuffers at Tower A. A fresh process loaded the new Mei Ling save and replayed steering at progress 209. Both save files retained their exact bytes. The Codec and handoff runs reported zero ordinary interpreter fallbacks and normal shutdown. The final encounter passed and the credits reached the score screen. The ending took 1,408.69 wall seconds for 1,394.78 guest seconds to the cleared save. A fresh process loaded the 24,640-byte file. Both card files were preserved.
+
+### Installed Windows timing
+
+Two 24-second samples per checkpoint used 1x, normal priority, separate CPU and video threads, 486 MHz and Cubeb. All eight passed the 97-103% speed check.
+
+| Backend | Checkpoint | First | Repeat | Maximum VBlank gap |
+| --- | --- | ---: | ---: | ---: |
+| Vulkan | Ocelot | 100.06% | 99.98% | 30.259 ms |
+| Vulkan | Tower A | 100.05% | 100.06% | 23.962 ms |
+| Direct3D 11 | Ocelot | 98.53% | 98.74% | 32.282 ms |
+| Direct3D 11 | Tower A | 100.19% | 100.12% | 21.089 ms |
+
+Each sample had native execution, JIT routing, zero ordinary interpreter steps and zero failed chunks at shutdown. Loopback covered 23.86 to 24.08 seconds per sample with no discontinuities or gaps over 2 ms. Coverage is checkpoint-based. Higher scales and heavier background loads may reduce speed. Installer tests used isolated profiles on the same account. Public launcher indexing is separate.
+
+The matching source ZIP contains 312 project files. Both checksums and 45 runtime notices passed verification. Source SHA-256 is `630e55166187cacebcf7c0c09d791ca85dd8e951562c2020125177d88e68f7b6`.
 
 ## Windows v0.1.2 release decision
 
@@ -69,18 +84,7 @@ The Ocelot vector sample failed the 97% minimum. All four exited cleanly with na
 
 Reversing Ocelot order produced 99.02% with the vector profile and 100.40% by default, with 1,795 versus 1,792 CPU ms per guest second over 11.411 matched seconds. Both passed and aligned DSP audio matched for 14.863 seconds. The severe slowdown did not repeat. There is no measured CPU benefit to justify a default change. These are original-timing tests and do not validate unlocked presentation.
 
-### Cache-loop routing at original speed
-
-On Windows build 2bb7cb7, eight 12-second Vulkan 1× samples compared the verified USA cache-loop range with standard routing. Each pair used one checkpoint, the same shader seed, normal priority, separate CPU and video threads, a 486 MHz guest clock and Cubeb. The second pair reversed the order for each checkpoint. CPU figures are process milliseconds per matched guest second. The private replay supplied the profile ranges after clearing inherited overrides. CPU cache batching stayed off.
-
-| Checkpoint | Standard / JIT CPU, pair 1 | Standard / JIT CPU, pair 2 | Standard / JIT speed, pair 1 | Standard / JIT speed, pair 2 |
-| --- | ---: | ---: | ---: | ---: |
-| Ocelot | 1,828 / 1,772 | 1,622 / 1,632 | 98.20% / 100.26% | 100.26% / 100.14% |
-| Tower A | 1,633 / 1,144 | 1,555 / 1,118 | 99.29% / 99.99% | 99.99% / 100.12% |
-
-Tower A used 29.9% and 28.1% less CPU, with instruction fallback calls dropping from over 106 million to under 248 thousand per run. Ocelot showed no repeatable CPU saving. All eight passed with zero ordinary interpreter steps, no detected audio discontinuities or capture gaps over 2 ms and a maximum VBlank gap of 32.679 ms. Aligned DSP audio matched byte for byte for at least 15.35 seconds per pair. Keep this opt-in pending longer gameplay and transition checks.
-
-A Direct3D 11 follow-up used the new benchmark range parameter on the same runner. Tower A fell from 1,705 to 1,255 CPU ms per guest second (26.4% less). Ocelot fell from 1,865 to 1,718 in this one pair. All four runs passed at 99.71–100.12% speed with zero ordinary interpreter steps, no detected audio discontinuities or gaps over 2 ms and a maximum VBlank gap of 33.031 ms. Aligned DSP audio matched for 15.387 and 15.463 seconds. The launcher and benchmark leave the profile disabled unless requested. These measurements predate the standalone keycap patch.
+[Cache-loop routing at original speed](PURSUIT-PLAYTEST.md#cache-loop-routing-at-original-speed) remains opt-in.
 
 [Three-field cutscene holds and guarded NTSC replay](PURSUIT-PLAYTEST.md#three-field-cutscene-holds-in-the-private-preview) include the timing correction for diagnostic pauses.
 
