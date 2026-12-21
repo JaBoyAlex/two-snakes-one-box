@@ -152,13 +152,23 @@ constexpr bool HoldUnpairedPose(unsigned lane, bool sharing_poses, bool shared_o
   return lane != 0 && sharing_poses && shared_original && !shared_pose;
 }
 
-// One instance per worker at initial cutscene entry. Count changed position
+// One instance per worker, reset for each cutscene recording. Count changed position
 // matrices, not indexed loads or normal corrections. In the pursuit opening
 // the first five multi-matrix intervals had near-duplicates of the next
 // original. Continue replaying packets during this hold.
 class CutsceneMotionWarmup
 {
 public:
+  constexpr void BeginStream(std::uint32_t segment)
+  {
+    if (segment != m_segment)
+    {
+      m_segment = segment;
+      m_previous = 0;
+      m_count = 0;
+    }
+  }
+
   constexpr bool CanShow(std::uint32_t original, unsigned shifted_positions)
   {
     if (m_count == required)
@@ -175,6 +185,7 @@ public:
 
 private:
   static constexpr unsigned required = 6;
+  std::uint32_t m_segment = 0;
   std::uint32_t m_previous = 0;
   unsigned m_count = 0;
 };

@@ -134,6 +134,7 @@ static_assert(!HoldUnpairedPose(2, true, true, true));
 constexpr bool CheckCutsceneMotionWarmup()
 {
   twin_snakes::CutsceneMotionWarmup entry;
+  entry.BeginStream(1);
   for (unsigned i = 518; i < 558; ++i)
     if (entry.CanShow(i, 1))
       return false;
@@ -141,6 +142,17 @@ constexpr bool CheckCutsceneMotionWarmup()
     if (entry.CanShow(i, 2) || entry.CanShow(i, 2))
       return false;
   if (!entry.CanShow(563, 2) || entry.CanShow(564, 0) || !entry.CanShow(565, 1))
+    return false;
+
+  // The next cutscene may be a replacement after several gameplay streams.
+  for (unsigned i = 566; i <= 571; ++i)
+  {
+    entry.BeginStream(4);
+    if (entry.CanShow(i, 2) != (i == 571))
+      return false;
+  }
+  entry.BeginStream(1);
+  if (entry.CanShow(1, 2))
     return false;
 
   twin_snakes::CutsceneMotionWarmup interrupted;

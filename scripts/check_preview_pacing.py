@@ -407,6 +407,35 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     return result
 
 
+def check_source_pairs(rows, first, last):
+    """Require distinct RGB in every submitted two-pose gap in a readback window."""
+    samples = {}
+    previous_early = None
+    expected = set()
+    for row in rows:
+        if row[:1] == ["submit"]:
+            lane, sequence = map(int, row[1:3])
+            # measure() has already verified submission order and lane uniqueness.
+            if first < sequence <= last and lane == 2 and previous_early == sequence:
+                expected.add(sequence)
+            previous_early = sequence if lane == 1 else None
+        elif row[:1] == ["source_rgb"]:
+            sequence, size, changed, peak, total = map(int, row[1:])
+            if not first < sequence <= last:
+                continue
+            if (sequence in samples or size <= 0 or not 0 <= changed <= size or
+                    not 0 <= peak <= 255 or bool(peak) != bool(changed) or
+                    not max(0, changed + peak - 1) <= total <= 3 * changed * peak):
+                raise ValueError("duplicate or invalid source RGB comparison")
+            samples[sequence] = changed
+    if not expected or samples.keys() != expected:
+        raise ValueError("source RGB probes must cover exactly the submitted pairs")
+    duplicates = sorted(sequence for sequence, changed in samples.items() if not changed)
+    if duplicates:
+        raise ValueError(f"{len(duplicates)} identical source RGB pairs, first at {duplicates[0]}")
+    return dict(distinct_pairs=len(samples), minimum_changed_pixels=min(samples.values()))
+
+
 def check_retry_drain(lines, lane, offset, segment, count):
     """Check the replacement worker consumed every packet through producer exit."""
     markers = (
@@ -614,6 +643,8 @@ def main():
                         help="Select by 486 MHz guest ticks instead of original sequence numbers")
     parser.add_argument("--original-step", type=int,
                         help="Require a fixed tick step and exact boundaries on a known constant-cadence route")
+    parser.add_argument("--source-pairs", action="store_true",
+                        help="Check every submitted pair against full RGB readback in this interval")
     parser.add_argument("--cadence-control", type=Path,
                         help="Match ordered original ticks across mixed rates to an originals-only run")
     parser.add_argument("--poll-control", type=Path,
@@ -648,6 +679,9 @@ def main():
                              guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
                              workers=workers, decode_path=decode_path, cadence=cadence,
                              audio=csv.DictReader(open_trace("windows-audio.csv")) if args.audio else None)
+            if args.source_pairs:
+                result["source_rgb"] = check_source_pairs(
+                    csv.reader(open_trace("display.log")), result["first"], result["last"])
             if args.cadence_control:
                 result["matched_original_intervals"] = check_cadence_control(args.cadence_control, result, cadence)
             if args.poll_control:

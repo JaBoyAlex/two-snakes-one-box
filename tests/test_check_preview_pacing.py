@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from check_preview_pacing import (capture_profile, check_cadence_control,
-                                  check_gameplay_retry, check_poll_control,
+                                  check_gameplay_retry, check_poll_control, check_source_pairs,
                                   compare_gameplay_polls,
                                   guest_interval, measure)
 
@@ -75,6 +75,22 @@ class PreviewPacingTests(unittest.TestCase):
                         [poll(10).replace("206", "256")], ["[poll410] truncated"]):
             with self.assertRaises(ValueError):
                 compare_gameplay_polls(invalid, invalid, 10, 30, 10)
+
+    def test_source_pairs_require_distinct_pixels_and_complete_readback(self):
+        probe = ["source_rgb", "1", "229376", "20", "5", "45"]
+        rows = trace() + [probe, ["source_rgb", "3", "229376", "0", "0", "0"]]
+        self.assertEqual(check_source_pairs(rows, 0, 2),
+                         {"distinct_pairs": 1, "minimum_changed_pixels": 20})
+        with self.assertRaisesRegex(ValueError, "identical"):
+            check_source_pairs(trace() + [probe[:3] + ["0", "0", "0"]], 0, 2)
+        for incomplete in (trace(), rows[:3] + rows[4:], rows[:4] + rows[5:]):
+            with self.assertRaisesRegex(ValueError, "cover exactly"):
+                check_source_pairs(incomplete, 0, 2)
+        for bad in (probe, ["source_rgb", "2", "2", "3", "1", "3"],
+                    ["source_rgb", "2", "2", "2", "5", "5"],
+                    ["source_rgb", "2", "2", "1", "1", "4"]):
+            with self.assertRaisesRegex(ValueError, "duplicate or invalid"):
+                check_source_pairs(rows + [bad], 0, 2)
 
     def test_mixed_cadence_requires_order_and_exact_coverage(self):
         with TemporaryDirectory() as folder:

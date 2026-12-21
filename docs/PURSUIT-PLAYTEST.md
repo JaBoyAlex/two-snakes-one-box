@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Replacement cutscene motion
+
+The [earlier crop matches](#escape-cutscene-rendering) came from the replay textures themselves. Different transform writes did not guarantee different visible RGB. The private Windows workers had applied their six-interval motion check only to recording one. They now read the published stage on each original and reset motion history when the stream changes. They replay the cutscene opening without displaying extra poses until enough changed positions have accumulated. Gameplay keeps its ordinary geometry check.
+
+The diagnostic compositor compared all 229,376 RGB pixels of each pair of worker textures before scaling. In three windows aligned by guest time the earlier workers produced 39 identical pairs among 54 in the opening and zero among 37 later. The replacement produced zero among 20 in the opening and zero among 39 later. The smallest difference covered 1,619 pixels. Across the entire instrumented windows, including their unmatched edges, all 63 replacement pairs differed. These tests cover only intervals with both workers submitted. RGB differences alone cannot verify smooth motion or correct geometry.
+
+Use check_preview_pacing.py --guest-ticks --source-pairs with a private readback trace. Each source_rgb record contains the original number, pixel count, changed pixel count, peak absolute channel difference and sum of absolute RGB differences. The check requires a comparison for every two-pose interval and rejects identical pairs, unpaired probes and empty coverage. Performance measurements exclude the readbacks.
+
+Without readback the same 715 single-field intervals averaged 147.061 submissions/s at 100.022% guest speed, down from 157.203 submissions/s with the duplicate-prone opening. The last 620 averaged 160.460 submissions/s. Gameplay before and after the cut averaged 140.474 and 161.846 submissions/s. The short pre-cut span cost 1,113 producer CPU ms per guest second, up from 709 in the earlier run. Repeat that comparison before attributing the difference to worker changes. All 1,579 original intervals and 1,124 gameplay polls matched, both workers drained, and the 3,395 measured audio packets had zero timing error. The complete route averaged 100.042% game speed.
+
 ## Escape cutscene rendering
 
 The private 165 Hz preview now tests the full unskipped Disc 2 escape cutscene with its own replacement recording. It retires gameplay commands on entry and cutscene commands on return. Previously, geometry from a repeated 146-field interval counted toward a restart at original 466, one frame before a six-field hold. Both initial and replacement recording now require two consecutive indexed samples with a clean camera and one new field each. In this test recording resumed at 469.
