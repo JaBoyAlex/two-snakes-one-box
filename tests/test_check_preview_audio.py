@@ -25,12 +25,40 @@ class PreviewAudioTests(unittest.TestCase):
                 self.assertIn(field, result["full_recording_error"])
                 self.assertTrue(result["continuous_through_final_original"])
                 self.assertNotIn("last_signal_end_relative_to_final_original_ms", result)
+                self.assertNotIn("continuous_through_last_signal", result)
                 tail["qpc_100ns"] = 900_000
                 gap = dict(self.rows[-1], qpc_100ns=750_000)
                 result = window_audio(self.rows + [gap, tail], 11_000, 31_000,
                                       final_original_us=51_000)
                 self.assertIn("timing error", result["full_recording_error"])
                 self.assertNotIn("last_signal_end_relative_to_final_original_ms", result)
+                self.assertNotIn("continuous_through_last_signal", result)
+
+    def test_last_signal_may_outlast_final_original(self):
+        tail = [dict(self.rows[-1], qpc_100ns=600_000),
+                dict(self.rows[-1], qpc_100ns=700_000, peak=1),
+                dict(self.rows[-1], qpc_100ns=880_000, flags=2)]
+        quiet = window_audio(self.rows + tail, 11_000, 31_000, final_original_us=51_000)
+        self.assertTrue(quiet["continuous_through_final_original"])
+        self.assertTrue(quiet["continuous_through_last_signal"])
+        self.assertEqual(quiet["last_signal_end_relative_to_final_original_ms"], 19)
+        self.assertIn("timing error", quiet["full_recording_error"])
+
+        # Even if the packet at the gap is silent, later signal rules out a
+        # failure confined to the quiet tail.
+        tail.append(dict(self.rows[-1], qpc_100ns=980_000))
+        resumed = window_audio(self.rows + tail, 11_000, 31_000, final_original_us=51_000)
+        self.assertTrue(resumed["continuous_through_final_original"])
+        self.assertFalse(resumed["continuous_through_last_signal"])
+        self.assertEqual(resumed["full_recording_error"], quiet["full_recording_error"])
+
+    def test_only_signal_packet_precedes_final_original(self):
+        rows = [self.rows[0]] + [dict(row, peak=1) for row in self.rows[1:]]
+        rows.append(dict(rows[-1], qpc_100ns=700_000))
+        result = window_audio(rows, 11_000, 31_000, final_original_us=51_000)
+        self.assertTrue(result["continuous_through_last_signal"])
+        self.assertEqual(result["last_signal_end_relative_to_final_original_ms"], -31)
+        self.assertIn("timing error", result["full_recording_error"])
 
     def test_invalid_selected_packet_fails_validation(self):
         for field in ("qpc_100ns", "frames", "flags", "peak"):

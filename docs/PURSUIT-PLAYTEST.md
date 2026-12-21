@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Loopback at stream closure
+
+Rechecking nine Mantis and three Heliport Windows recordings found continuous packet timing through the last above-floor packet in all twelve. One recording passed throughout. Eleven retained a full-recording failure, each a single 3.003 to 15.129 ms timestamp gap 6 to 14 packets after the last signal packet. In those eleven runs that packet ended 45.2 to 106.6 ms after the final original submission returned.
+
+A separate silent control captured its own process with WASAPI loopback at 48 kHz while opening, stopping and releasing three shared-mode render clients. The process continued recording for about 260 ms between each stop and release. Of 943 packets, three gaps coincided with starts and three with releases. The three gaps measured 11.843, 9.185 and 13.769 ms. Each following packet carried a timestamp within 1 ms of the corresponding release. No gap coincided with stopping alone. This reproduces the symptom without game playback. It does not establish the cause of every game trace or validate audible quality.
+
+On full-recording failure with verified coverage through the final original, the [audio checker](../scripts/check_preview_audio.py) now reports `continuous_through_last_signal` when the tail can be read reliably. It checks intervening silence if signal returns. A packet has signal when its peak exceeds one and it is not flagged silent. Keep the full failure and the existing 2 ms tolerance. Give priority to timing errors during playback, including any continuing signal after the final image.
+
 ## Packed byte indices
 
 In two Mantis traces the combined pose workers used 0.052 and 0.050 CPU seconds per second during their longest recording pauses. The main opportunity remains active recording. A separate sample found 2,890,086 individual byte indices in 33,477 draws using three adjacent one-byte indices.

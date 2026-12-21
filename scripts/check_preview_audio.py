@@ -45,6 +45,39 @@ def audio_span(rows, rate, *, last_original_us=None, reference='last original'):
     return start, end, count, max_error
 
 
+def report_signal_coverage(result, rows, rate, cutoff, verified_count):
+    """Locate the last signal packet and check continuity up to and including it."""
+    # A malformed tail cannot establish which packet was the last signal.
+    try:
+        for i in range(len(rows) - 1, -1, -1):
+            row = rows[i]
+            flags = packet_int(row, "flags")
+            frames = packet_int(row, "frames")
+            if flags & ~2 or frames <= 0:
+                return
+            if not flags and packet_int(row, "peak") > 1:
+                break
+        else:
+            return
+    except ValueError:
+        return
+
+    signal_end = packet_int(row, "qpc_100ns") + round(frames * 10_000_000 / rate)
+    result["last_signal_end_relative_to_final_original_ms"] = (signal_end - cutoff) / 10_000
+    # A gap after the last original can still interrupt trailing game audio.
+    # Start at the last verified packet to check the join and any intervening
+    # silence. Earlier packets already passed the final-original check.
+    if i < verified_count:
+        result["continuous_through_last_signal"] = True
+        return
+    try:
+        audio_span(rows[verified_count - 1:i + 1], rate)
+    except ValueError:
+        result["continuous_through_last_signal"] = False
+    else:
+        result["continuous_through_last_signal"] = True
+
+
 def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None):
     """Check every packet overlapping the selected source-to-display interval."""
     if rate <= 0 or first_us >= last_us:
@@ -85,24 +118,7 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
             else:
                 result["continuous_through_final_original"] = covered > cutoff
                 if covered > cutoff:
-                    # A quiet tail can still contain a device clock failure.
-                    # Report signal location without clearing that failure.
-                    try:
-                        for row in reversed(rows):
-                            flags = packet_int(row, "flags")
-                            frames = packet_int(row, "frames")
-                            if flags & ~2 or frames <= 0:
-                                break
-                            if flags == 0 and packet_int(row, "peak") > 1:
-                                signal_end = packet_int(row, "qpc_100ns") + round(
-                                    frames * 10_000_000 / rate)
-                                result["last_signal_end_relative_to_final_original_ms"] = (
-                                    signal_end - cutoff) / 10_000
-                                break
-                    except ValueError:
-                        # An incomplete tail cannot locate the last signal.
-                        # Preserve the original error and the verified prefix.
-                        pass
+                    report_signal_coverage(result, rows, rate, cutoff, len(prefix))
     return result
 
 
