@@ -27,6 +27,15 @@ class DisplayCaptureTests(unittest.TestCase):
         for state in ("active", "inactive", "unknown"):
             self.assertEqual(result["vrr_surface_" + state], 1)
 
+    def test_surface_probe_survives_mode_change_but_not_an_unrelated_event(self):
+        rows = []
+        for tick, event in enumerate((["preview_present_mode", "fixed", "driver_change=1"],
+                                      ["preview_present_mode", "tearing-permitted", "driver_change=1"],
+                                      ["unrelated"])):
+            rows.extend([["present_call", "0", "1", "0", str(tick), "00000000"],
+                         ["vrr_driver", "status=0"], event, ["vrr_surface", "status=0", "active=0"]])
+        self.assertEqual(read_display_log(rows)[3], [(0, "inactive"), (1, "inactive")])
+
     def test_gpu_crops_match_lane_and_original_despite_reverse_readback_order(self):
         submissions = [Submission(0, 0, 0), Submission(1, 1, 1), Submission(0, 1, 2)]
         samples = [Capture(2, 1, "a" * 16), Capture(3, 2, "b" * 16)]

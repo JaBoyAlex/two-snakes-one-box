@@ -1,5 +1,11 @@
 # Pursuit playtest
 
+## Late variable refresh detection
+
+The private Windows preview can now start synchronized on a VRR-capable flip chain and change the interval and flags of later presents. Creation still requires an explicit preview request, DXGI tearing support and a capable output to reserve the flag. The visible compositor checks the driver at half-second intervals. A failed query or loss of driver permission restores synchronized presentation. A rejected chain or rejected variable present disables further switching for that chain. The display checker keeps the surface observation paired with the preceding present across a mode decision.
+
+Two hidden 2560 x 1440 Windows trials used the unskipped [escape route](#disc-2-escape-transition-timing). The first stayed synchronized with 2,952 successful calls. In the second a test hook alternated the request bit at probe time without changing the driver. All 15 changes took effect on the following present. DXGI accepted 1,679 calls with ALLOW_TEARING and 1,284 synchronized calls on the same chain. Both runs matched 1,579 original intervals and 324 plus 800 gameplay polls against the originals-only control at 100.000% and 100.001% game speed respectively. Audio passed through the last signal but failed the quiet tail check. This tests mode changes under load. Actual G-SYNC activity and visible pacing still require a visible surface test.
+
 ## Disc 2 escape transition timing
 
 Windows private 165 Hz tests started after the second gate. Each pair used the same checkpoint and inputs. The reference kept the older CPU routing and disabled supplemental rendering and recording. The candidate also routed two small guest code ranges through the JIT as in the [Mantis tests](#short-vertex-comparisons). Both workers drained the replacement stream on each active run.

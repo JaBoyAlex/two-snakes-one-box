@@ -91,6 +91,12 @@ def read_display_log(rows, verify_crops=False):
     marker_visibility = set()
     present, driver = [], []
     for row in rows:
+        # A mode decision applies to the next present. The surface probe
+        # still describes the preceding call, even on a driver state change.
+        if (driver[:1] == ["vrr_driver"] and len(row) == 3 and
+                row[0] == "preview_present_mode" and row[2] == "driver_change=1" and
+                row[1] in ("tearing-permitted", "fixed")):
+            continue
         if row[:1] == ["submit"]:
             submissions.append(Submission(int(row[1]), int(row[2]), int(row[4])))
         elif verify_crops and row[:1] == ["gpu_crop"]:

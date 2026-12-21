@@ -172,7 +172,18 @@ constexpr bool IsSynchronized(twin_snakes::WindowsPresentMode mode)
 {
   return mode.swap_chain_flags == 0 && mode.sync_interval == 1 && mode.present_flags == 0;
 }
-static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, true, true, false)));
+using twin_snakes::RefreshPreviewPresentMode;
+constexpr auto waiting = twin_snakes::PreviewPresentMode(true, true, true, false);
+static_assert(waiting.swap_chain_flags == variable_mode.swap_chain_flags);
+static_assert(waiting.sync_interval == 1 && waiting.present_flags == 0);
+constexpr auto activated = RefreshPreviewPresentMode(waiting, true, true);
+static_assert(activated.sync_interval == 0 && activated.present_flags == variable_mode.present_flags);
+constexpr auto withdrawn = RefreshPreviewPresentMode(activated, true, false);
+static_assert(withdrawn.sync_interval == 1 && withdrawn.present_flags == 0);
+static_assert(RefreshPreviewPresentMode(withdrawn, true, true).present_flags == variable_mode.present_flags);
+static_assert(RefreshPreviewPresentMode(activated, false, true).sync_interval == 1);
+// An unsupported or rejected chain cannot be upgraded by a later probe.
+static_assert(IsSynchronized(RefreshPreviewPresentMode({}, true, true)));
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, false, true, true)));
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, true, false, true)));
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(false, true, true, true)));
