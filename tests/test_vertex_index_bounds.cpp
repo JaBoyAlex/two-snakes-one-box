@@ -189,13 +189,18 @@ void CheckImmediateRanges(std::uint8_t* guarded, unsigned page_size)
       if (difference < size)
         bytes[difference] = 1;
       unsigned recorded = 0;
+      unsigned range_probes = 0;
       CapturedVertexIndices::VisitImmediateRanges(
-          component, arrays, one, 1, 0x3fff, [](unsigned, unsigned) { return false; },
+          component, arrays, one, 1, 0x3fff, [&](unsigned, unsigned) {
+            ++range_probes;
+            return false;
+          },
           [&](unsigned address, unsigned length) {
             Check(address == 0x80000000 && length == size, "preserve immediate request");
             ++recorded;
           },
           bytes, zeros, size);
+      Check(range_probes == unsigned(size >= 512), "bounded page tracker threshold");
       Check(recorded == unsigned(difference < size), "exact immediate comparison");
       if (difference < size)
         bytes[difference] = 0;

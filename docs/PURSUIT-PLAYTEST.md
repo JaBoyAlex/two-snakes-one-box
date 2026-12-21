@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Small vertex reads
+
+During the private Windows Mantis test, 720,896 range checks found no stale page proofs. On reads of 4 KiB and above, tracking used 24.9 million timestamp-counter ticks while byte comparison of the hits alone used 216.0 million. Large reads retain tracking.
+
+A second run alternated tracking with direct comparison on successive requests within each size band. For 128–255 bytes, 101,450 requests per path took 20,572,463 and 13,824,361 ticks respectively. For 256–511 bytes, 78,774 per path took 15,454,942 and 12,317,774. These are different requests. The preview now compares bounded reads below 512 bytes directly in command order. Tests exercise every mismatch position for sizes 1 through 512 against a guard page.
+
+Without instrumentation, 617 Mantis originals measured 100.783% speed overall, 77.241% while recording and 35 supplemental submissions. All 48 accepted packets were published. Capture stopped under pressure and covered different spans than the prior run. The local savings do not demonstrate a gameplay speedup.
+
+Heliport originals 500 through 930 measured 99.999% speed, 164.929 compositor submissions/s, 753 supplemental submissions and a 6.412 ms p99 interval. Both workers consumed all 760 packets through original 1060. Audio was continuous through that original. The full recording failed with an 11.710 ms packet timing error during shutdown. The hidden run measures submission timing only.
+
 ## Grouped triangle indices
 
 A Windows Vulkan Mantis recorder sample counted a median of 1,265 draws with fewer than four vertices per frame across 47 frames after the first handoff. The previous threshold excluded triangles from the grouped index scan. The [preview eligibility check](../src/vertex_index_bounds.h) now allows three vertices with matching nonzero strides. Display-list bounds replay and detailed profiling retain their per-component path. Grouping still requires adjacent 16-bit indices.

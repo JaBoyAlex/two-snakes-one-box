@@ -40,8 +40,8 @@ inline void VisitRanges(const Components& components, const Arrays& arrays,
   }
 }
 
-// The page tracker handles requests of at least 128 bytes. On a miss, or
-// for shorter reads, compare live and shadow buffers valid for ram_size
+// For bounded reads below 512 bytes, comparing directly costs less than
+// probing the page tracker on Mantis. Keep both buffers valid for ram_size
 // bytes throughout the group. Compare in order since recording a mismatch
 // may update overlapping shadow bytes before the next request.
 template <typename Components, typename Arrays, typename Verified, typename Record>
@@ -57,12 +57,13 @@ inline void VisitImmediateRanges(const Components& components, const Arrays& arr
       record(start, size);
       return;
     }
-    if (size >= 128 && verified(offset, size))
+    const bool bounded = live && shadow && offset < ram_size && size <= ram_size - offset;
+    // Without buffers, preserve the tracker's original 128-byte minimum.
+    if (size >= (bounded ? 512u : 128u) && verified(offset, size))
       return;
     // A writable page cannot prove equality. An exact comparison here
     // avoids repeating the page lookup in the recorder for unchanged data.
-    if (!live || !shadow || offset >= ram_size || size > ram_size - offset ||
-        std::memcmp(live + offset, shadow + offset, size) != 0)
+    if (!bounded || std::memcmp(live + offset, shadow + offset, size) != 0)
       record(start, size);
   });
 }
