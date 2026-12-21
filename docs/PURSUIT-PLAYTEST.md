@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Grouped triangle indices
+
+A Windows Vulkan Mantis recorder sample counted a median of 1,265 draws with fewer than four vertices per frame across 47 frames after the first handoff. The previous threshold excluded triangles from the grouped index scan. The [preview eligibility check](../src/vertex_index_bounds.h) now allows three vertices with matching nonzero strides. Display-list bounds replay and detailed profiling retain their per-component path. Grouping still requires adjacent 16-bit indices.
+
+Alternating successive three-vertex draws produced 57,344 observations per path. The scalar path used 60,153,476 elapsed timestamp-counter ticks and grouped scanning used 30,760,736 (48.9% fewer). This compares different draws. A separate run checked 147,351 grouped component bounds against the scalar reader on the same inputs with zero mismatches. Guard-page tests place the only valid index at each of the three vertex positions in unaligned groups of two through eight lanes.
+
+Without instrumentation, the 617-original Mantis interval measured 99.751% overall and 78.740% during recording, with 72 supplemental submissions and all 88 accepted packets published. The earlier 76.506% recording result covered different spans. Mantis still required pressure stops.
+
+Heliport originals 500 through 930 measured 99.999% game speed, 165.005 compositor submissions/s, 753 supplemental submissions and a 6.349 ms p99 interval. Both workers consumed all 758 packets through original 1058. The full audio check failed on an 8.363 ms timing error after that original. The prefix through the last original was continuous. Hidden submissions do not measure physical scanout.
+
 ## Contiguous framebuffer rows
 
 The private recorder uses [CanCombineEfbRows](../src/pose_copy_boundary.h) when refreshing its shadow of a dynamic framebuffer copy. A single call covers all rows only when stride equals row length and the entire copy fits in physical main RAM. The bounds check uses division before multiplying. Padded and overlapping rows keep their individual addresses. The change does not suppress texture comparisons or alter the game's framebuffer writes.

@@ -7,6 +7,14 @@
 
 namespace CapturedVertexIndices
 {
+// Triangles can use the same adjacent index scan as longer primitives.
+// Display-list replay and detailed profiling need the per-component visitor.
+constexpr bool CanGroupPrimitive(unsigned count, unsigned stride, unsigned layout_stride,
+                                 bool replay_bounds, bool profiling)
+{
+  return count >= 3 && stride != 0 && stride == layout_stride && !replay_bounds && !profiling;
+}
+
 struct Bounds
 {
   std::uint16_t minimum;

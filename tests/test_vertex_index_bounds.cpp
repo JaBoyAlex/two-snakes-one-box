@@ -257,6 +257,34 @@ int main()
   CheckTransforms(guarded, page_size);
   std::mt19937 rng(27);
   std::uint64_t compared = Compare(nullptr, 14, 1, 0, 6);
+  using CapturedVertexIndices::CanGroupPrimitive;
+  static_assert(CanGroupPrimitive(3, 12, 12, false, false));
+  static_assert(CanGroupPrimitive(4, 12, 12, false, false));
+  static_assert(!CanGroupPrimitive(2, 12, 12, false, false));
+  static_assert(!CanGroupPrimitive(3, 0, 0, false, false));
+  static_assert(!CanGroupPrimitive(3, 12, 14, false, false));
+  static_assert(!CanGroupPrimitive(3, 12, 12, true, false));
+  static_assert(!CanGroupPrimitive(3, 12, 12, false, true));
+
+  // Place an unaligned triangle against the guard page. In each lane,
+  // rotate the only non-skip index through all three vertices.
+  for (unsigned lanes = 2; lanes <= 8; ++lanes)
+  {
+    const unsigned stride = 1 + 2 * lanes;
+    auto* start = guarded + page_size - 3 * stride;
+    for (unsigned vertex = 0; vertex < 3; ++vertex)
+    {
+      std::fill_n(start, 3 * stride, 0xff);
+      for (unsigned lane = 0; lane < lanes; ++lane)
+      {
+        auto* value = start + vertex * stride + 1 + lane * 2;
+        value[0] = static_cast<std::uint8_t>(0x7c + lane);
+        value[1] = static_cast<std::uint8_t>(0xfe - lane);
+      }
+      compared += Compare(start, stride, 1, 3, lanes);
+    }
+  }
+
   // Exercise every 16-bit value beside a skip, including both bias wrap points.
   // Each active lane has just one real index, so both extrema must equal it.
   for (unsigned index = 0; index <= 65535; ++index)
