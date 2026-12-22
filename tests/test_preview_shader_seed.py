@@ -1,11 +1,15 @@
+import os
+import shutil
 import struct
+import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from preview_shader_seed import stage_worker_seed
+from preview_shader_seed import generate_worker_seed, stage_worker_seed
 
 
 def cache(revision, keys):
@@ -38,6 +42,38 @@ class WorkerSeedTests(unittest.TestCase):
             self.assertEqual((self.out / name).read_bytes(), (self.worker / name).read_bytes())
         with self.assertRaises(FileExistsError):
             self.stage()
+
+    def test_generate_in_isolated_profile_without_game(self):
+        generator = self.reference / "generator.exe"
+        generator.touch()
+        profiles = []
+
+        def generate(command, *, cwd, env, check, timeout):
+            exe, mode, profile, level = command
+            self.assertEqual((exe, mode, level), (generator, "--generate-d3d-shader-cache", "10.0"))
+            self.assertEqual(cwd, generator.parent)
+            self.assertFalse(profile.exists())
+            self.assertNotIn("TSB_TEST_FIFO_PLAY", env)
+            self.assertTrue(check)
+            self.assertGreater(timeout, 0)
+            profiles.append(profile)
+            shutil.copytree(self.worker, profile / "Cache/Shaders")
+
+        with patch.dict(os.environ, TSB_TEST_FIFO_PLAY="unused"), patch(
+                "preview_shader_seed.subprocess.run", side_effect=generate):
+            generate_worker_seed(self.reference, generator, self.out, b"b" * 40)
+        self.assertEqual(len(profiles), 1)
+        self.assertFalse(profiles[0].exists())
+        self.assertEqual({p.name for p in self.out.iterdir()}, self.names)
+
+    def test_generator_error_does_not_stage_a_seed(self):
+        generator = self.reference / "generator.exe"
+        generator.touch()
+        error = subprocess.CalledProcessError(1, "generator")
+        with patch("preview_shader_seed.subprocess.run", side_effect=error), self.assertRaises(
+                subprocess.CalledProcessError):
+            generate_worker_seed(self.reference, generator, self.out, b"b" * 40)
+        self.assertFalse(self.out.exists())
 
     def test_reject_mismatches_before_writing(self):
         good = cache(b"b" * 40, [1, 2])
