@@ -2,6 +2,44 @@
 
 using twin_snakes::GuestSpeedGuard;
 
+constexpr bool SevereFieldRun()
+{
+  constexpr std::uint64_t field = 8'108'100;
+  GuestSpeedGuard guard;
+  std::uint64_t wall = 0;
+  // The following eight late fields straddle the 16-field speed window.
+  for (unsigned i = 0; i <= 12; ++i)
+    if (guard.Observe(wall = i * 16'683, i * field, false))
+      return false;
+  for (unsigned i = 13; i <= 19; ++i)
+    if (guard.Observe(wall += 32'000, i * field, false))
+      return false;
+  auto restore = guard, repeated = guard, gap = guard, catchup = guard;
+  if (restore.Observe(wall + 32'000, 20 * field, true) ||
+      repeated.Observe(wall + 32'000, 19 * field, false) ||
+      gap.Observe(wall + 100'001, 20 * field, false) ||
+      catchup.Observe(wall + 16'683, 20 * field, false))
+    return false;
+  if (!guard.Observe(wall += 32'000, 20 * field, false))
+    return false;
+  for (unsigned i = 1; i <= 48; ++i)
+    if (guard.Observe(wall += 16'683, (20 + i) * field, false) != (i < 48))
+      return false;
+  return true;
+}
+static_assert(SevereFieldRun());
+
+constexpr bool FieldRunThreshold(unsigned interval)
+{
+  GuestSpeedGuard guard;
+  guard.Observe(0, 0, false);
+  for (unsigned i = 1; i <= 7; ++i)
+    guard.Observe(i * interval, i * 8'108'100ull, false);
+  return guard.Observe(7 * interval + 90'000, 8 * 8'108'100ull, false);
+}
+static_assert(!FieldRunThreshold(30'333));
+static_assert(FieldRunThreshold(30'334));
+
 constexpr bool HoldsUntilGameSpeedRecovers()
 {
   GuestSpeedGuard guard;

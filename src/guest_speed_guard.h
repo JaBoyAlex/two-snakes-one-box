@@ -63,9 +63,21 @@ public:
         FrameClockDiscontinuity(source_us, guest_ticks, m_last_source_us, m_last_guest_ticks))
     {
       StartWindow(source_us, guest_ticks);
+      ResetFieldRun();
       m_slow_windows = 0;
       m_deficit_us = 0;
       return m_holding;
+    }
+
+    // A severe run can straddle two sampling windows. Count only consecutive
+    // late NTSC fields, independently of the regular window boundaries.
+    if (!m_holding && ObserveField(source_us - m_last_source_us, guest_ticks - m_last_guest_ticks))
+    {
+      StartWindow(source_us, guest_ticks);
+      m_slow_windows = 0;
+      m_deficit_us = 0;
+      m_holding = true;
+      return true;
     }
 
     // A restart can briefly slow two windows before the guest catches up.
@@ -133,6 +145,7 @@ public:
           m_slow_windows != 0 && guest_us * 100 >= wall_without_stall_us * slow_percent;
       if (m_slow_windows == 2)
       {
+        ResetFieldRun();
         m_holding = true;
         m_slow_windows = 0;
       }
@@ -141,6 +154,34 @@ public:
   }
 
 private:
+  constexpr void ResetFieldRun()
+  {
+    m_field_samples = 0;
+    m_field_wall_us = m_field_peak_us = 0;
+  }
+
+  constexpr bool ObserveField(std::uint64_t wall_us, std::uint64_t ticks)
+  {
+    constexpr std::uint64_t field = 8'108'100;
+    if (ticks != field || wall_us * 486 * 80 <= field * 100 || wall_us > 100'000)
+    {
+      ResetFieldRun();
+      return false;
+    }
+    m_field_wall_us += wall_us;
+    m_field_peak_us = std::max(m_field_peak_us, wall_us);
+    if (++m_field_samples < 8)
+      return false;
+
+    // Discard the worst field. Require less than 55% speed on the other seven.
+    const bool severe = 7 * field * 100 < (m_field_wall_us - m_field_peak_us) * 486 * 55;
+    ResetFieldRun();
+    return severe;
+  }
+
+  unsigned m_field_samples = 0;
+  std::uint64_t m_field_wall_us = 0, m_field_peak_us = 0;
+
   static constexpr std::uint64_t speed_window_us = 266'666;
 
   constexpr bool SevereSlowdown(std::uint64_t guest_us, std::uint64_t wall_us) const

@@ -14,6 +14,14 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Severe gameplay slowdown
+
+The preview now holds supplemental rendering after eight consecutive NTSC fields below 80% speed when the other seven still average below 55% after excluding the worst interval. A repeat, cadence change, restore, clock discontinuity, interval over 100 ms or recovery interrupts the count. The normal speed guard still handles sustained milder slowdowns and decides when to resume.
+
+Replaying 105,349 original timestamps from 38 private Windows traces through the old and new guards changed one run. In the first quiet run below, the hold moved from original 2,168 to 2,143, 504.062 ms earlier. This is a decision replay. It cannot establish the cause of the slowdown or how much time the earlier hold saves.
+
+The updated hidden Vulkan control kept 2,365 originals in order and submitted 159.705 frames/s at 100.057% guest speed after the cut. A separate diagnostic producer deliberately slept 34 ms on twelve frames. The hold began at original 1,808, recording retired at 1,816, the hold cleared at 1,856 and extra submissions resumed at 1,862. All 2,349 originals remained in order. The post-cut interval including the delay averaged 98.591% game speed. From original 2,000 through the end, submissions averaged 162.420/s at 99.998% game speed over 5.806 seconds. Both runs matched all 1,440 gameplay polls against the earlier control. The deliberate delay is confined to the diagnostic producer.
+
 ## Manual session logging
 
 The quiet preview skips polling and frame state checksums unless TSOB_QA_STATE_CHECKSUMS is set. Cutscene geometry and entry diagnostics follow the frame tracing option. Gameplay input and health checks still run. The original two-worker startup control below and the explicit validation run each recorded 4,526 controller polls and 1,113 frame state lines. All 1,440 post-cut samples across 720 fields matched the control, including one health change, 776 actor states and 272 camera states. The same comparison passed with one or both workers lost before warmup.
