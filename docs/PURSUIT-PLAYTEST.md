@@ -22,6 +22,16 @@ The launcher checks prepared files before startup and selects the worker count f
 
 A hidden Windows Disc 2 run through Play matched all 1,899 reference intervals through the cut and 1,440 gameplay polls. The 720-field sample starting at tick 150102104724 reached 163.002 submissions/s at 100.236% guest speed on a 165.003 Hz schedule. The 99th percentile submission gap was 6.602 ms, with a 30.331 ms outlier. The producer drained all 2,348 originals and exited with zero interpreter fallback and zero failed code checks. This was a single silent checkpoint run. It does not validate visible output, VRR, audio or sustained performance under load.
 
+## Recovery during host stalls
+
+In the 163.002 submissions/s run, a 46.100 ms gap between producer timestamps stretched one 8,108,100-tick field over six refresh slots. The first pose missed slot 2. The second reached slot 5 on retry, leaving 30.331 ms between submissions. The compositor now allows the first pose to use slot 3 if still available. It checks the remaining time against slot 4 before submission. No original deadline moves. This is restricted to two workers, a continuous room and camera, one normal field and an unrestricted producer plan.
+
+A hidden repeat matched 1,899 intervals and 1,440 polls at 100.070% speed and 155.014 submissions/s. It had no first-pose retries. A five-slot interval still had a 30.301 ms gap. There is no free slot between poses 2 and 3 in that case.
+
+A separate test build forced six slots and withheld the first pose until retry. All 11 retries submitted before the second pose, followed by the original in order. This tests the recovery path only. Before the first forced delay at sequence 1,591, the producer repeated the field at tick 150150753324 (sequence 1,486). Twelve poll timestamps and one actor hash differed from the reference. All polls after index 31 matched. The run failed the full cadence check and provides no evidence of a general performance gain.
+
+The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
+
 ## Replay startup and replacement streams
 
 The [command stream supervisor](../scripts/preview_streams.py) reserves one 256 MiB ring plus a 4 KiB control page per stream and initially commits only the control page. The first stream is called late. The supervisor creates at most one pending replacement and signals detached lanes before authorizing capture. It releases the previous mapping only after all surviving readers announce readiness. The [worker launcher](../scripts/preview_worker.py) uses separate temporary renderer profiles with just the three checked generic shader caches. Recording belongs to the producer. A failed process launch leaves the corresponding lane detached, preserving the phase of any surviving worker.

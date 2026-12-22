@@ -242,6 +242,16 @@ constexpr bool CanRetryMidpoint(std::uint64_t gap_ticks, const PoseFramePlan& pl
          gap_ticks == ThreeFieldPoseTicks && first_camera_cut == 0 && !plan.flags;
 }
 
+// When one field spans six refreshes, the two pose slots are 2 and 4.
+// Only slot 3 is free for the first pose. Never move the second deadline.
+constexpr bool CanRetryFirstPose(std::uint64_t gap_ticks, const PoseFramePlan& plan,
+                                 unsigned active_lanes, unsigned lane, std::uint64_t grid_slots,
+                                 std::optional<std::uint64_t> first_camera_cut)
+{
+  return active_lanes == 3 && lane == 1 && grid_slots == 6 && plan.slot >= grid_slots &&
+         gap_ticks == ThreeFieldPoseTicks / 3 && first_camera_cut == 0 && !plan.flags;
+}
+
 // Host jitter can spread one guest field across five or more display slots.
 // After the room check, retry only the later pose, one slot later, with a
 // full refresh still reserved for the original. Never extend a guest step.

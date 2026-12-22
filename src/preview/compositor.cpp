@@ -1661,7 +1661,7 @@ int main(int argc, char** argv)
     const TrialLongDisplayBus::Frame* original = nullptr;
     uint64_t original_deadline_us = 0;
     bool single_pose_slot = false;
-    uint64_t retry_us = 0;
+    uint64_t retry_us = 0, second_pose_deadline_us = 0;
     bool retried = false, single_retry = false, midpoint_retry = false;
     timing.lane = lane;
     timing.sequence = sequence;
@@ -1889,6 +1889,21 @@ int main(int argc, char** argv)
           const uint64_t pose_offset = (grid_slots * lane + active_lanes / 2) / active_lanes;
           deadline_us = grid_deadline(previous_original_grid_slot + pose_offset);
           const auto pose_slot = previous_original_grid_slot + pose_offset;
+          if (active_lanes == 3 && lane == 1 && grid_slots == 6 && valid_plan &&
+              hold_room && hold_camera_cut && skip_late_pose &&
+              original->guest_ticks > previous_original_ticks &&
+              twin_snakes::CanRetryFirstPose(
+                  original->guest_ticks - previous_original_ticks,
+                  {original_grid_slot, static_cast<uint8_t>(record->value)}, active_lanes, lane,
+                  grid_slots, TrialFrameTiming::Cut(original_timing.Read(sequence))))
+          {
+            const auto second_slot = pose_slot + 2;
+            second_pose_deadline_us = grid_deadline(second_slot);
+            retry_us = twin_snakes::LatePoseRetryDeadline(grid_origin_us, refresh_millihertz,
+                                                          pose_slot, second_slot, Microseconds(),
+                                                          minimum_interval_us)
+                           .value_or(0);
+          }
           if (active_lanes == 2 && valid_plan && hold_room && hold_camera_cut && skip_late_pose &&
               grid_slots == 6 && original->guest_ticks > previous_original_ticks &&
               twin_snakes::CanRetryMidpoint(
@@ -1971,6 +1986,8 @@ int main(int argc, char** argv)
       ++skipped;
       continue;
     }
+    const auto retry_limit_us =
+        second_pose_deadline_us ? second_pose_deadline_us : original_deadline_us;
     const bool hold_test_pose =
         test_late_pose && single_pose_slot && lane == 2 && sequence % 17 == 0;
     if (detached[lane] && !(lane == 2 && use_ready_pose && single_pose_slot && !detached[1]))
@@ -2010,7 +2027,8 @@ int main(int argc, char** argv)
         return manual_close_requested ? 0 : 5;
       timing.pump += Microseconds() - pump_start;
       const auto left = due - Clock::now();
-      if (!frame && left <= Clock::duration::zero() && lane == 2 && !hold_test_pose)
+      if (!frame && left <= Clock::duration::zero() && (lane == 2 || second_pose_deadline_us) &&
+          !hold_test_pose)
         frame = ready_to_draw(lane, sequence);
       if (use_ready_pose && single_pose_slot && lane == 2 && !frame &&
           left <= Clock::duration::zero() && due < scheduled + period &&
@@ -2033,9 +2051,10 @@ int main(int argc, char** argv)
       {
         const auto retry_now = Microseconds();
         if (retry_now < retry_us && twin_snakes::PoseFitsBeforeOriginal(
-                                        retry_us, original_deadline_us, minimum_interval_us))
+                                        retry_us, retry_limit_us, minimum_interval_us))
         {
-          FrameTrace(midpoint_retry ? "midpoint_retry,%u,%llu,%llu\n"
+          FrameTrace(second_pose_deadline_us ? "first_retry,%u,%llu,%llu\n"
+                     : midpoint_retry ? "midpoint_retry,%u,%llu,%llu\n"
                      : single_retry ? "single_retry,%u,%llu,%llu\n"
                                     : "three_retry,%u,%llu,%llu\n",
                      sequence, retry_us, original_deadline_us);
@@ -2224,7 +2243,7 @@ int main(int argc, char** argv)
           }
         }
       }
-      if (retried && !twin_snakes::PoseFitsBeforeOriginal(Microseconds(), original_deadline_us,
+      if (retried && !twin_snakes::PoseFitsBeforeOriginal(Microseconds(), retry_limit_us,
                                                           minimum_interval_us))
       {
         retire(lane, sequence);

@@ -331,6 +331,32 @@ constexpr bool RetryOnlyStretchedSingleFields()
 
 static_assert(RetryOnlyStretchedSingleFields());
 
+// A missed first third can use slot 3 only while slot 4 remains available.
+constexpr bool RetryBeforeSecondPose()
+{
+  using twin_snakes::CanRetryFirstPose;
+  constexpr auto field = 8'108'100u;
+  constexpr auto rate = 165'003u;
+  constexpr auto first = twin_snakes::RefreshSlotDeadline(0, rate, 2);
+  constexpr auto middle = twin_snakes::RefreshSlotDeadline(0, rate, 3);
+  constexpr auto second = twin_snakes::RefreshSlotDeadline(0, rate, 4);
+  if (!CanRetryFirstPose(field, {6, 0}, 3, 1, 6, 0) ||
+      CanRetryFirstPose(field, {6, 0}, 3, 2, 6, 0) ||
+      CanRetryFirstPose(field, {6, 0}, 2, 1, 6, 0) ||
+      CanRetryFirstPose(field, {6, 0}, 3, 1, 5, 0) ||
+      CanRetryFirstPose(field, {5, 0}, 3, 1, 6, 0) ||
+      CanRetryFirstPose(field, {6, 0}, 3, 1, 6, std::nullopt) ||
+      CanRetryFirstPose(field, {6, 0}, 3, 1, 6, 1) ||
+      CanRetryFirstPose(field, {6, 2}, 3, 1, 6, 0) ||
+      CanRetryFirstPose(field + 1, {6, 0}, 3, 1, 6, 0))
+    return false;
+  return twin_snakes::LatePoseRetryDeadline(0, rate, 2, 4, first, 3'030) == middle &&
+         !twin_snakes::LatePoseRetryDeadline(0, rate, 2, 4, middle, 3'030) &&
+         !twin_snakes::LatePoseRetryDeadline(0, rate, 2, 4, first, second - middle);
+}
+
+static_assert(RetryBeforeSecondPose());
+
 // Replay a six-slot gap with a worker publication 6,641 us before the
 // original. Publication is only a lower bound on texture readiness.
 constexpr bool RetryWithinOriginalReserve()
