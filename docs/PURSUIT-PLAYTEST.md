@@ -14,6 +14,21 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Segment offset publication
+
+The private Windows preview now queues an immutable original number and guest tick with the first graphics packet. The existing writer closes and checks the temporary offset file before publishing it and only then starts publishing the graphics snapshot. A failed write or rename retires the optional stream. The producer no longer opens, writes or renames this file. The public helper and tests cover the offset protocol. The producer integration remains in the private build.
+
+In three preceding runs, the first packet after the cut took 693, 768 and 744 microseconds to enqueue. In two hidden Vulkan runs with the writer change, it took 63 and 56 microseconds. The writer spent 641 and 695 microseconds publishing that offset. All six offsets across the two runs matched the original frame and tick recorded by the compositor.
+
+| Presentation reserve | Original intervals matched | Gameplay polls matched | Submissions/s | Guest speed | Longest gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Steady trim | 1,899 | 1,440 | 158.840 | 100.101% | 22.994 ms |
+| Default | 1,899 | 1,440 | 160.336 | 100.151% | 36.236 ms |
+
+Intervals start at tick 136861577424. Rates and gaps use the 720 fields after tick 150102104724 with neutral input. Both runs retained 42 extra cutscene draws in the earlier sample. The measurements show less synchronous work at restart. They do not establish better overall pacing or rule out the intermittent missing field below.
+
+A separate fault build rejected the third offset rename. The temporary file and failure marker remained, with no published offset. Both replay workers exited with code zero. All 2,368 originals were submitted in order. The post-cut tail contained 888 originals and no extras over 14.794 s at 100.030% guest speed. All 1,899 reference intervals and 1,440 gameplay polls matched. This tests a failed rename, not a blocked filesystem.
+
 ## Steady field reserve
 
 The opt-in two-worker scheduler can advance an original by one refresh after 32 consecutive single-field intervals. It computes the change from the original projection, keeps at least two slots since the previous original and 25 ms of source lead, and recalculates worker eligibility. The option requires a 40 ms reserve, 144-180 Hz, speed protection and no separate smoothing. It uses cadence rather than a scene identifier. Full-rate cinematics could also qualify.

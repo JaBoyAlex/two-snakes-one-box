@@ -1,7 +1,10 @@
 #include "../src/room_transition.h"
 #include "../src/pose_capture_transition.h"
+#include "../src/pose_segment_start.h"
 
+#include <chrono>
 #include <cstdio>
+#include <string>
 #include <utility>
 
 static_assert(twin_snakes::PoseSnapshotQueueLimit(0, false) == 8);
@@ -664,10 +667,44 @@ bool TestSlowStartupRetry()
   return changed.CanResumeGameplayAt(4170 * ms);
 }
 
+bool TestSegmentOffset()
+{
+  namespace fs = std::filesystem;
+  const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+  const auto root = fs::temp_directory_path() / ("tsob-offset-" + std::to_string(stamp));
+  if (!fs::create_directory(root))
+    return false;
+
+  twin_snakes::PoseSegmentStart live{1485, 150142645224};
+  const auto queued = live;
+  ++live.original;
+  int attempts = 0;
+  const auto publish = [&](const fs::path& pending, const fs::path& ready) {
+    ++attempts;
+    if (pending != root / "segment-offset.tmp" || ready != root / "segment-offset" ||
+        fs::exists(ready))
+      return false;
+    fs::rename(pending, ready);
+    return true;
+  };
+  const bool ok = !queued.PublishOffset(root / "missing", publish) && attempts == 0 &&
+                  !queued.PublishOffset(root, [](const auto&, const auto&) { return false; }) &&
+                  queued.PublishOffset(root, publish) && attempts == 1;
+  std::ifstream file(root / "segment-offset");
+  std::string line;
+  const bool exact = std::getline(file, line) && line == "1485" && !file.eof() &&
+                     file.peek() == EOF;
+  file.close();
+  fs::remove(root / "segment-offset");
+  fs::remove(root / "segment-offset.tmp");
+  fs::remove(root);
+  return ok && exact;
+}
+
 int main()
 {
-  if (TestSlowStartupRetry() && TestSteadyFieldRetry() && TestRestartTimingAfterWait() &&
-      TestRepeatedRecovery() && TestMeasuredRecovery() &&
+  if (TestSegmentOffset() && TestSlowStartupRetry() && TestSteadyFieldRetry() &&
+      TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
       TestRoomTransition() && TestPoseCaptureTransition() && TestDirectGameplayCaptureHistory() &&
       TestInactiveGameplayRetirement() && TestDirectRoomReturn() &&
       TestCutsceneCaptureReadinessAfterRestore() &&

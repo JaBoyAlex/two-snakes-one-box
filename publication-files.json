@@ -29,6 +29,7 @@
   "src/launcher.manifest",
   "src/launcher.rc",
   "src/pose_capture_transition.h",
+  "src/pose_segment_start.h",
   "src/pose_copy_boundary.h",
   "src/pose_fade.h",
   "src/pose_frame_schedule.h",
