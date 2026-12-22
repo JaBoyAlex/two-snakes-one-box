@@ -41,7 +41,7 @@ class WorkerBuildTests(unittest.TestCase):
             root = Path(tmp)
             for unit in ("FifoPlayer", "BPStructs", "XFStructs", "FifoRecorder", "OpcodeDecoding"):
                 (root / (unit + ".cpp.obj")).touch()
-            self.assertEqual(replay_inputs(root), [root / "FifoPlayer.cpp.obj", root / "BPStructs.cpp.obj"])
+            self.assertEqual(replay_inputs(root), [root / "FifoPlayer.cpp.obj"])
 
     def test_missing_replay_inputs_do_not_create_partial_worker(self):
         with tempfile.TemporaryDirectory() as tmp:

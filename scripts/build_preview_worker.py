@@ -17,6 +17,7 @@ UNITS = (
     "Source/Core/VideoBackends/D3D/D3DMain.cpp",
     "Source/Core/VideoCommon/OpcodeDecoding.cpp",
     "Source/Core/VideoCommon/XFStructs.cpp",
+    "Source/Core/VideoCommon/BPStructs.cpp",
 )
 HEADERS = (
     "Source/Core/VideoBackends/D3D/D3DBase.h",
@@ -31,6 +32,7 @@ PATCHES = (
     "recompcore-d3d-shader-seed-feature-level.patch",
     "recompcore-preview-worker-graphics.patch",
     "recompcore-preview-worker-geometry.patch",
+    "recompcore-preview-worker-output.patch",
 )
 RULES = tuple(f"CXX_COMPILER__{target}_unscanned_Release"
               for target in ("core", "videod3d", "videocommon"))
@@ -61,7 +63,7 @@ def compiler_options(arguments):
     return [arg for arg in flags if not arg.startswith(("/Yu", "/Fp")) and arg != "/FIpch.h"]
 
 
-REPLAY_UNITS = ("FifoPlayer", "BPStructs")
+REPLAY_UNITS = ("FifoPlayer",)
 LINK_RULE = "CXX_EXECUTABLE_LINKER__moderngekko-run_Release"
 
 

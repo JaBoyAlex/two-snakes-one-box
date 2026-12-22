@@ -63,7 +63,12 @@ int main()
           visible->Pixels()[3] != static_cast<std::byte>(lane + sequence) ||
           (sequence >= ReusableSlots && consumer.Ready(lane, sequence - ReusableSlots)))
         return 5;
+      if (producer.HasReleased(lane, sequence))
+        return 6;
       consumer.ReleaseThrough(lane, sequence);
+      if (!producer.HasReleased(lane, sequence) || producer.HasReleased(lane, sequence + 1) ||
+          producer.HasReleased(LaneCount, sequence) || producer.HasReleased(lane, UINT32_MAX))
+        return 7;
     }
   }
   return 0;

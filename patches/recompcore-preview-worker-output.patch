@@ -1,0 +1,730 @@
+--- a/Source/Core/VideoCommon/BPStructs.cpp
++++ b/Source/Core/VideoCommon/BPStructs.cpp
+@@ -2,10 +2,27 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/BPStructs.h"
++#include "Core/CoreTiming.h"
++std::uint64_t TwinSnakesTrialPoseHash();
++std::uint32_t TwinSnakesTrialPoseWrites();
++std::uint32_t TwinSnakesTrialResampledJoints();
++#define TSOB_TRIAL_FRAME_COUNT 6400
++#include "TrialDisplayBus.h"
++bool TwinSnakesTrialHasShiftedGeometry();
++bool TwinSnakesTrialIsAuditingPose();
++void ReportTwinSnakesTrialPaletteInterval(u32 dest);
++#include "PoseGpuWriter.h"
++#include "pose_copy_boundary.h"
++#include <utility>
+ 
+ #include <algorithm>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
+ #include <cstring>
++#include <optional>
+ #include <string>
++#include <vector>
+ 
+ #include <fmt/format.h>
+ 
+@@ -20,6 +37,9 @@
+ #include "Core/HW/VideoInterface.h"
+ #include "Core/System.h"
+ 
++#include "VideoCommon/AbstractGfx.h"
++#include "VideoCommon/AbstractStagingTexture.h"
++#include "VideoCommon/AbstractTexture.h"
+ #include "VideoCommon/BPFunctions.h"
+ #include "VideoCommon/BPMemory.h"
+ #include "VideoCommon/BoundingBox.h"
+@@ -31,6 +51,7 @@
+ #include "VideoCommon/PixelEngine.h"
+ #include "VideoCommon/PixelShaderManager.h"
+ #include "VideoCommon/Present.h"
++#include "ReplayMarkers.h"
+ #include "VideoCommon/Statistics.h"
+ #include "VideoCommon/TMEM.h"
+ #include "VideoCommon/TextureCacheBase.h"
+@@ -40,11 +61,399 @@
+ #include "VideoCommon/VideoConfig.h"
+ #include "VideoCommon/VideoEvents.h"
+ #include "VideoCommon/XFStateManager.h"
++#include "VideoCommon/XFMemory.h"
++#include <bit>
++
++void TwinSnakesTrialMarkPoseCopy();
++
++template <size_t N> static std::uint64_t PoseMatrixChecksum(const float (&values)[N])
++{
++  std::uint64_t hash = 14695981039346656037ull;
++  for (float x : values)
++    hash = (hash ^ std::bit_cast<std::uint32_t>(x)) * 1099511628211ull;
++  return hash;
++}
+ 
+ using namespace BPFunctions;
+ 
+ static constexpr Common::EnumMap<float, GammaCorrection::Invalid2_2> s_gammaLUT = {1.0f, 1.7f, 2.2f,
+                                                                                    2.2f};
++
++static std::unique_ptr<AbstractStagingTexture> s_trial_xfb_readback;
++static std::unique_ptr<PoseGpu::Writer> s_pose_gpu_writer;
++
++using PoseCopyTarget = twin_snakes::PoseCopyBoundary::Target;
++
++struct DeferredPoseXfb
++{
++  PoseCopyTarget target;
++  u64 ticks;
++  u64 source_us;
++  u32 sequence;
++  RcTcacheEntry entry;
++  unsigned copies = 1;
++  bool matching = true;
++};
++
++static thread_local std::optional<DeferredPoseXfb> s_deferred_pose;
++static thread_local unsigned chosen_index, chosen_address, seen;
++void SetChosenPose(u32 index, u32 address)
++{
++  chosen_index = index;
++  chosen_address = address;
++  seen = 0;
++}
++static thread_local bool skipped_pose;
++bool OmittedTrialPose() { return skipped_pose; }
++static bool TextureOnlyPose()
++{
++  return g_backend_info.api_type == APIType::D3D && g_ActiveConfig.bSkipXFBCopyToRam &&
++         PoseGpu::frame_context.sequence != UINT32_MAX;
++}
++static thread_local unsigned s_expected_pose_copies = 0;
++static thread_local unsigned s_skipped_worker_presents = 0;
++
++struct WorkerXfbStages
++{
++  unsigned xfb_calls = 0;
++  u64 efb_copy_us = 0;
++  u64 xfb_copy_us = 0;
++  u64 flush_us = 0;
++  u64 present_us = 0;
++};
++
++static thread_local WorkerXfbStages s_worker_xfb;
++
++static bool TraceWorkerXfbStages()
++{
++  static const bool enabled = std::getenv("TSOB_QA_XFB_STAGE_METRICS") != nullptr;
++  return enabled && g_backend_info.api_type == APIType::D3D &&
++         PoseGpu::frame_context.sequence != UINT32_MAX;
++}
++
++void ReportWorkerXfbStages(u32 original, unsigned segment, u32 packet)
++{
++  const auto stages = std::exchange(s_worker_xfb, {});
++  if (!stages.xfb_calls)
++    return;
++  std::fprintf(stderr,
++               "[worker xfb stages] original=%u segment=%u packet=%u count=%u "
++               "efb_us=%llu xfb_us=%llu flush_us=%llu present_us=%llu\n",
++               original, segment, packet, stages.xfb_calls,
++               static_cast<unsigned long long>(stages.efb_copy_us),
++               static_cast<unsigned long long>(stages.xfb_copy_us),
++               static_cast<unsigned long long>(stages.flush_us),
++               static_cast<unsigned long long>(stages.present_us));
++}
++
++unsigned TakeSkippedWorkerPresents() { return std::exchange(s_skipped_worker_presents, 0); }
++
++struct DeferredCopyReport
++{
++  u64 first_copy_us = 0;
++  u64 last_copy_us = 0;
++  u64 texture_lookup_end_us = 0;
++  u64 resolve_begin_us = 0;
++  u64 resolve_end_us = 0;
++  u64 source_us = 0;
++  u32 sequence = 0;
++  unsigned observed = 0;
++  unsigned expected = 0;
++  bool matching = false;
++  bool shared = false;
++};
++
++static thread_local DeferredCopyReport s_copy_report;
++
++static bool TraceDeferredCopyPhases()
++{
++  static const bool enabled = std::getenv("TSOB_TEST_POSE_MULTICOPY_PHASES") != nullptr;
++  return enabled;
++}
++
++void ReportDeferredPoseXfb(u32 sequence, u64 packet_start_us, u64 packet_end_us, u64 publish_us)
++{
++  const auto report = std::exchange(s_copy_report, {});
++  if (report.observed <= 1 || report.sequence != sequence)
++    return;
++
++  std::fprintf(stderr,
++               "[pose deferred xfb] sequence=%u copies=%u matching=%u shared=%u expected=%u\n",
++               report.sequence, report.observed, report.matching, report.shared, report.expected);
++  if (report.resolve_begin_us)
++  {
++    const std::array<u64, 9> stamps{report.source_us,
++                                    packet_start_us,
++                                    report.first_copy_us,
++                                    report.last_copy_us,
++                                    report.texture_lookup_end_us,
++                                    packet_end_us,
++                                    report.resolve_begin_us,
++                                    report.resolve_end_us,
++                                    publish_us};
++    std::fprintf(
++        stderr,
++        "[pose copy phases] sequence=%u source=%llu start=%llu first=%llu last=%llu "
++        "lookup=%llu packet=%llu resolve=%llu ready=%llu publish=%llu\n",
++        sequence, static_cast<unsigned long long>(stamps[0]),
++        static_cast<unsigned long long>(stamps[1]), static_cast<unsigned long long>(stamps[2]),
++        static_cast<unsigned long long>(stamps[3]), static_cast<unsigned long long>(stamps[4]),
++        static_cast<unsigned long long>(stamps[5]), static_cast<unsigned long long>(stamps[6]),
++        static_cast<unsigned long long>(stamps[7]), static_cast<unsigned long long>(stamps[8]));
++  }
++}
++
++void ResetDeferredPoseXfb(unsigned expected_copies)
++{
++  s_deferred_pose.reset();
++  s_copy_report = {};
++  skipped_pose = false;
++  s_expected_pose_copies = expected_copies;
++  s_worker_xfb = {};
++}
++
++static void DeferPoseXfb(PoseCopyTarget target, u64 ticks)
++{
++  const auto& frame = PoseGpu::frame_context;
++  const auto copy_us = TraceDeferredCopyPhases() ? TrialLongDisplayBus::Microseconds() : 0;
++  if (!s_copy_report.first_copy_us)
++    s_copy_report.first_copy_us = copy_us;
++  s_copy_report.last_copy_us = copy_us;
++  ++seen;
++  if (chosen_index && seen != chosen_index)
++    return;
++  if (chosen_index)
++  {
++    if (!target.Matches({chosen_address, 512, 448, 1024}))
++    {
++      std::fprintf(stderr, "[chosen mismatch] seq=%u%c", frame.sequence, 10);
++      return;
++    }
++    s_deferred_pose = DeferredPoseXfb{target, ticks, frame.source_us, frame.sequence, {}};
++    s_deferred_pose->copies = 0;
++  }
++  if (!s_deferred_pose || s_deferred_pose->sequence != frame.sequence)
++  {
++    s_deferred_pose = DeferredPoseXfb{target, ticks, frame.source_us, frame.sequence, {}};
++    return;
++  }
++  auto& pending = *s_deferred_pose;
++  pending.matching = pending.matching && pending.target.Matches(target);
++  pending.target = target;
++  pending.ticks = ticks;
++  ++pending.copies;
++  if (!pending.matching || (!chosen_index && pending.copies != s_expected_pose_copies))
++    return;
++
++  // Keep the direct texture from the confirmed final copy. The packet tail can
++  // invalidate the live cache entry before the display worker publishes it.
++  MathUtil::Rectangle<int> rect{};
++  auto entry = g_texture_cache->GetXFBTexture(target.address, target.width, target.height,
++                                              target.stride, &rect);
++  if (copy_us)
++    s_copy_report.texture_lookup_end_us = TrialLongDisplayBus::Microseconds();
++  if (entry && !entry->is_xfb_container && rect.left == 0 && rect.top == 0 &&
++      rect.GetWidth() == static_cast<int>(PoseGpu::Width) &&
++      rect.GetHeight() == static_cast<int>(PoseGpu::Height))
++    pending.entry = std::move(entry);
++}
++
++void ResolveDeferredPoseXfb()
++{
++  auto pending = std::exchange(s_deferred_pose, std::nullopt);
++  if (!pending)
++    return;
++  const auto& target = pending->target;
++  if (TraceDeferredCopyPhases())
++    s_copy_report.resolve_begin_us = TrialLongDisplayBus::Microseconds();
++  bool shared = false;
++  if (chosen_index)
++    pending->copies = seen;
++  if (chosen_index && seen != s_expected_pose_copies)
++    pending->matching = false;
++  if (pending->copies == s_expected_pose_copies && pending->matching && pending->entry &&
++      !pending->entry->is_xfb_container)
++  {
++    if (!s_pose_gpu_writer)
++    {
++      static const char* bridge = std::getenv("TSOB_POSE_GPU_BUS");
++      static const char* lane = std::getenv("TSB_TEST_DISPLAY_LANE");
++      s_pose_gpu_writer = std::make_unique<PoseGpu::Writer>(
++          bridge, lane ? std::strtoul(lane, nullptr, 10) : 0, APIType::D3D);
++    }
++    shared = s_pose_gpu_writer->Offer(pending->entry->texture.get(), pending->sequence,
++                                      pending->source_us);
++  }
++  if (chosen_index)
++    std::fprintf(stderr, "[chosen pose] seq=%u index=%u seen=%u shared=%u%c", pending->sequence,
++                 chosen_index, seen, shared, 10);
++  const auto source = twin_snakes::SelectPoseCopySource(shared, TextureOnlyPose(), true);
++  if (source == twin_snakes::PoseCopySource::Omit)
++  {
++    skipped_pose = true;
++    TrialLongDisplayBus::last_xfb = {};
++    std::fprintf(stderr, "[missing deferred texture] seq=%u%c", pending->sequence, 10);
++  }
++  else if (source == twin_snakes::PoseCopySource::SharedTexture)
++  {
++    static constexpr std::array<u8, 4> marker{16, 128, 16, 128};
++    TrialLongDisplayBus::Remember(marker.data(), 2, 1, 4, pending->ticks);
++  }
++  else
++  {
++    g_texture_cache->FlushEFBCopies();
++    const auto* pixels = Core::System::GetInstance().GetMemory().GetPointerForRange(
++        target.address, target.height * target.stride);
++    TrialLongDisplayBus::Remember(pixels, target.width, target.height, target.stride,
++                                  pending->ticks);
++  }
++  if (s_copy_report.resolve_begin_us)
++    s_copy_report.resolve_end_us = TrialLongDisplayBus::Microseconds();
++  s_copy_report.source_us = pending->source_us;
++  s_copy_report.sequence = pending->sequence;
++  s_copy_report.observed = pending->copies;
++  s_copy_report.expected = s_expected_pose_copies;
++  s_copy_report.matching = pending->matching;
++  s_copy_report.shared = shared;
++}
++
++struct TrialXfbReadback
++{
++  u32 width;
++  u32 height;
++  u64 ticks;
++  u64 queued_us;
++};
++
++static std::optional<TrialXfbReadback> s_pending_trial_xfb;
++
++static bool RememberTrialGpuXfbPixels(AbstractStagingTexture& staging, u32 width, u32 height,
++                                      u64 ticks, bool reuse, u64 queued_us)
++{
++  const auto wait_started_us = TrialLongDisplayBus::Microseconds();
++  staging.Flush();
++  const auto waited_us = TrialLongDisplayBus::Microseconds() - wait_started_us;
++  if (!staging.Map())
++    return false;
++
++  const auto* mapped = staging.GetMappedPointer();
++  const auto mapped_stride = staging.GetMappedStride();
++  const u32 row_bytes = width * 4;
++  if (!mapped || mapped_stride < row_bytes)
++    return false;
++
++  const auto format = TrialLongDisplayBus::PixelFormat::Rgba8;
++  if (reuse && mapped_stride == row_bytes)
++  {
++    // The offscreen Vulkan staging buffer stays mapped until the replay thread publishes it.
++    TrialLongDisplayBus::Remember(reinterpret_cast<const u8*>(mapped), width, height, row_bytes,
++                                  ticks, format);
++  }
++  else
++  {
++    static thread_local std::vector<u8> pixels;
++    pixels.resize(size_t(row_bytes) * height);
++    for (u32 y = 0; y < height; ++y)
++      std::memcpy(pixels.data() + y * row_bytes, mapped + y * mapped_stride, row_bytes);
++    staging.Unmap();
++    TrialLongDisplayBus::Remember(pixels.data(), width, height, row_bytes, ticks, format);
++  }
++
++  static const bool trace_waits = std::getenv("TSOB_TRACE_GPU_XFB_WAIT") != nullptr;
++  if (trace_waits)
++  {
++    static unsigned sequence = 0;
++    if (sequence % 16 == 0)
++      std::fprintf(stderr, "[gx readback wait] %u,%llu,%llu\n", sequence,
++                   static_cast<unsigned long long>(wait_started_us - queued_us),
++                   static_cast<unsigned long long>(waited_us));
++    ++sequence;
++  }
++  return true;
++}
++
++size_t DiscardRetiredTrialGpuXfbReadback()
++{
++  // Cancel only the compositor's pending CPU view. The D3D11 immediate context preserves
++  // the ordering of already queued copies, and game-visible XFB writes use a different path.
++  if (!s_pending_trial_xfb || g_backend_info.api_type != APIType::D3D || !g_gfx->IsHeadless())
++    return 0;
++
++  const size_t bytes =
++      static_cast<size_t>(s_pending_trial_xfb->width) * s_pending_trial_xfb->height * 4;
++  s_pending_trial_xfb.reset();
++  return bytes;
++}
++
++void CompleteTrialGpuXfbReadback()
++{
++  if (!s_pending_trial_xfb)
++    return;
++
++  const auto request = *s_pending_trial_xfb;
++  s_pending_trial_xfb.reset();
++  if (!RememberTrialGpuXfbPixels(*s_trial_xfb_readback, request.width, request.height,
++                                 request.ticks, true, request.queued_us))
++    std::fprintf(stderr, "[gx display bus] deferred GPU XFB capture failed at %ux%u\n",
++                 request.width, request.height);
++}
++
++void ReleaseTrialGpuXfbReadback()
++{
++  s_pose_gpu_writer.reset();
++  s_deferred_pose.reset();
++  s_pending_trial_xfb.reset();
++  s_trial_xfb_readback.reset();
++}
++
++static bool CaptureTrialGpuXfb(u32 address, u32 width, u32 height, u32 stride, u64 ticks)
++{
++  MathUtil::Rectangle<int> rect{};
++  const auto entry = g_texture_cache->GetXFBTexture(address, width, height, stride, &rect);
++  const u32 scale = TrialRender::Scale();
++  const u32 capture_width = width * scale;
++  const u32 capture_height = height * scale;
++  if (!entry || entry->is_xfb_container ||
++      entry->texture->GetFormat() != AbstractTextureFormat::RGBA8 ||
++      rect.GetWidth() != static_cast<int>(capture_width) ||
++      rect.GetHeight() != static_cast<int>(capture_height) ||
++      !TrialLongDisplayBus::ValidImage(TrialLongDisplayBus::PixelFormat::Rgba8, capture_width,
++                                       capture_height, capture_width * 4))
++    return false;
++  width = capture_width;
++  height = capture_height;
++
++  TextureConfig config{};
++  config.width = width;
++  config.height = height;
++  static const bool reuse = std::getenv("TSOB_POSE_GPU_XFB_REUSE") != nullptr;
++  // Multiple XFB copies may land in a packet. Order the writes to the shared
++  // staging buffer and leave the most recent image pending for publication.
++  if (s_pending_trial_xfb)
++  {
++    s_trial_xfb_readback->Flush();
++    s_pending_trial_xfb.reset();
++    std::fputs("[gx readback wait] replaced pending image\n", stderr);
++  }
++  auto temporary =
++      reuse ? nullptr : g_gfx->CreateStagingTexture(StagingTextureType::Readback, config);
++  if (reuse && (!s_trial_xfb_readback || s_trial_xfb_readback->GetConfig() != config))
++    s_trial_xfb_readback = g_gfx->CreateStagingTexture(StagingTextureType::Readback, config);
++  auto* staging = reuse ? s_trial_xfb_readback.get() : temporary.get();
++  if (!staging)
++    return false;
++  staging->CopyFromTexture(entry->texture.get(), rect, 0, 0, config.GetRect());
++  const auto queued_us = TrialLongDisplayBus::Microseconds();
++  static const bool deferred = std::getenv("TSOB_POSE_GPU_XFB_DEFER") != nullptr;
++  if (deferred && reuse && g_ActiveConfig.bImmediateXFB && g_gfx->IsHeadless())
++  {
++    // ImmediateSwap submits the headless Vulkan command buffer after this copy.
++    // Resolve the pending image at the packet boundary, once the remaining commands run.
++    s_pending_trial_xfb = TrialXfbReadback{width, height, ticks, queued_us};
++    return true;
++  }
++  return RememberTrialGpuXfbPixels(*staging, width, height, ticks, reuse, queued_us);
++}
+ 
+ void BPInit()
+ {
+@@ -297,6 +706,12 @@
+ 
+     const u32 copy_width = srcRect.GetWidth();
+     const u32 copy_height = srcRect.GetHeight();
++    if (TwinSnakesTrialIsAuditingPose())
++    {
++      std::fprintf(stderr, "[pose phase copy] frame=%u kind=%s clear=%u x=%d y=%d width=%u height=%u\n",
++                   PoseGpu::frame_context.sequence, PE_copy.copy_to_xfb ? "XFB" : "texture",
++                   unsigned(PE_copy.clear), srcRect.left, srcRect.top, copy_width, copy_height);
++    }
+ 
+     if (destStride != 0)
+     {
+@@ -306,11 +721,14 @@
+         // bpmem.zcontrol.pixel_format to PixelFormat::Z24 is when the game wants to copy from
+         // ZBuffer (Zbuffer uses 24-bit Format)
+         bool is_depth_copy = bpmem.zcontrol.pixel_format == PixelFormat::Z24;
++        const auto efb_start = TraceWorkerXfbStages() ? TrialLongDisplayBus::Microseconds() : 0;
+         g_texture_cache->CopyRenderTargetToTexture(
+             destAddr, PE_copy.tp_realFormat(), copy_width, copy_height, destStride, is_depth_copy,
+             srcRect, PE_copy.intensity_fmt && PE_copy.auto_conv, PE_copy.half_scale, 1.0f,
+             s_gammaLUT[PE_copy.gamma], bpmem.triggerEFBCopy.clamp_top,
+             bpmem.triggerEFBCopy.clamp_bottom, bpmem.copyfilter.GetCoefficients());
++        if (efb_start)
++          s_worker_xfb.efb_copy_us += TrialLongDisplayBus::Microseconds() - efb_start;
+       }
+       else
+       {
+@@ -335,40 +753,218 @@
+                       destAddr, srcRect.left, srcRect.top, srcRect.right, srcRect.bottom,
+                       bpmem.copyTexSrcWH.x + 1, destStride, height, yScale);
+ 
++        static const bool trace_cadence = std::getenv("TSB_FLASHBACK_RENDER_CADENCE") != nullptr;
++        if (trace_cadence)
++        {
++          const auto host_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
++              std::chrono::steady_clock::now().time_since_epoch()).count();
++          std::fprintf(stderr, "[xfb consume] host=%lld dest=%08x\n",
++                       static_cast<long long>(host_ns), destAddr);
++        }
++
+         bool is_depth_copy = bpmem.zcontrol.pixel_format == PixelFormat::Z24;
++        if (trace_cadence && destAddr == TWIN_SNAKES_TRIAL_XFB_ADDRESS)
++        {
++          std::fprintf(stderr, "[extra xfb command] depth=%u x=%u y=%u width=%u height=%u stride=%u\n",
++                       static_cast<unsigned>(is_depth_copy), static_cast<unsigned>(srcRect.left),
++                       static_cast<unsigned>(srcRect.top), copy_width, height, destStride);
++        }
++        const auto xfb_start = TraceWorkerXfbStages() ? TrialLongDisplayBus::Microseconds() : 0;
+         g_texture_cache->CopyRenderTargetToTexture(
+             destAddr, EFBCopyFormat::XFB, copy_width, height, destStride, is_depth_copy, srcRect,
+             false, false, yScale, s_gammaLUT[PE_copy.gamma], bpmem.triggerEFBCopy.clamp_top,
+             bpmem.triggerEFBCopy.clamp_bottom, bpmem.copyfilter.GetCoefficients());
+-
+-        auto& system = Core::System::GetInstance();
+-
+-        // This is as closest as we have to an "end of the frame"
+-        // It works 99% of the time.
+-        // But sometimes games want to render an XFB larger than the EFB's 640x528 pixel resolution
+-        // (especially when using the 3xMSAA mode, which cuts EFB resolution to 640x264). So they
+-        // render multiple sub-frames and arrange the XFB copies in next to each-other in main
+-        // memory so they form a single completed XFB. See
+-        // https://dolphin-emu.org/blog/2017/11/19/hybridxfb/ for examples and more detail.
+-        system.GetVideoEvents().after_frame_event.Trigger(system);
+-
+-        // Note: Theoretically, in the future we could track the VI configuration and try to detect
+-        //       when an XFB is the last XFB copy of a frame. Not only would we get a clean "end of
+-        //       the frame", but we would also be able to use ImmediateXFB even for these games.
+-        //       Might also clean up some issues with games doing XFB copies they don't intend to
+-        //       display.
+-
+-        if (g_ActiveConfig.bImmediateXFB)
++        if (xfb_start)
+         {
+-          // below div two to convert from bytes to pixels - it expects width, not stride
+-          g_presenter->ImmediateSwap(destAddr, destStride / 2, destStride, height);
++          ++s_worker_xfb.xfb_calls;
++          s_worker_xfb.xfb_copy_us += TrialLongDisplayBus::Microseconds() - xfb_start;
+         }
+-        else
++
++        auto* const pose = TrialLongDisplayBus::current_pose_output;
++        static const bool require_motion =
++            std::getenv("TSOB_TEST_REQUIRE_POSE_GEOMETRY") != nullptr;
++        if (pose && require_motion && destAddr != TWIN_SNAKES_TRIAL_XFB_ADDRESS)
+         {
+-          if (system.GetFifoPlayer().IsRunningWithFakeVideoInterfaceUpdates())
++          if (!TwinSnakesTrialHasShiftedGeometry())
++            pose->retired = true;
++        }
++        if (TwinSnakesTrialIsAuditingPose())
++        {
++          std::fprintf(stderr, "[pose retained XF] frame=%u pos=%016llx normal=%016llx\n",
++                       PoseGpu::frame_context.sequence,
++                       static_cast<unsigned long long>(PoseMatrixChecksum(xfmem.posMatrices)),
++                       static_cast<unsigned long long>(PoseMatrixChecksum(xfmem.normalMatrices)));
++          std::fprintf(stderr, "[pose phase at XFB] frame=%u writes=%u resampled=%u hash=%016llx\n",
++                       PoseGpu::frame_context.sequence, TwinSnakesTrialPoseWrites(),
++                       TwinSnakesTrialResampledJoints(),
++                       static_cast<unsigned long long>(TwinSnakesTrialPoseHash()));
++        }
++        ReportTwinSnakesTrialPaletteInterval(destAddr);
++        if (destAddr != TWIN_SNAKES_TRIAL_XFB_ADDRESS)
++        {
++          TwinSnakesTrialMarkPoseCopy();
++          auto& system = Core::System::GetInstance();
++
++          // This is as closest as we have to an "end of the frame"
++          // It works 99% of the time.
++          // But sometimes games want to render an XFB larger than the EFB's 640x528 pixel
++          // resolution (especially when using the 3xMSAA mode, which cuts EFB resolution to
++          // 640x264). So they render multiple sub-frames and arrange the XFB copies in next to
++          // each-other in main memory so they form a single completed XFB. See
++          // https://dolphin-emu.org/blog/2017/11/19/hybridxfb/ for examples and more detail.
++          const bool active_pose_bus = TrialLongDisplayBus::Active();
++          const bool retired_pose_output =
++              active_pose_bus && TrialLongDisplayBus::RetiredPoseOutput();
++          if (active_pose_bus && !retired_pose_output)
+           {
+-            auto& vi = system.GetVideoInterface();
+-            vi.FakeVIUpdate(destAddr, srcRect.GetWidth(), destStride, height);
++            static const bool raw = std::getenv("TSB_TEST_DISPLAY_XFB_ONLY") != nullptr;
++            static u32 raw_sequence = 0;
++            const u64 ticks = system.GetCoreTiming().GetTicks();
++            if (!raw || (raw_sequence < TrialCaptureLimits::SessionLimit()))
++            {
++              static const bool defer_pose = std::getenv("TSOB_QA_DEFER_SHARED_POSE_D3D") &&
++                                             std::getenv("TSOB_POSE_GPU_METADATA_ONLY") &&
++                                             std::getenv("TSOB_POSE_GPU_BUS");
++              if (defer_pose && s_expected_pose_copies > 1 && !raw &&
++                  g_backend_info.api_type == APIType::D3D &&
++                  PoseGpu::frame_context.sequence != UINT32_MAX && TrialRender::Scale() == 1 &&
++                  !TwinSnakesTrialIsAuditingPose())
++              {
++                DeferPoseXfb({destAddr, copy_width, height, destStride}, ticks);
++              }
++              else
++              {
++                static const bool gpu_xfb = std::getenv("TSOB_POSE_GPU_XFB") != nullptr;
++                bool gpu_offered = false;
++                static const char* bridge_name = std::getenv("TSOB_POSE_GPU_BUS");
++                const auto backend = g_backend_info.api_type;
++                if (bridge_name && PoseGpu::frame_context.sequence != UINT32_MAX &&
++                    backend == APIType::D3D)
++                {
++                  if (!s_pose_gpu_writer)
++                  {
++                    static const auto* lane = std::getenv("TSB_TEST_DISPLAY_LANE");
++                    s_pose_gpu_writer = std::make_unique<PoseGpu::Writer>(
++                        bridge_name, lane ? std::strtoul(lane, nullptr, 10) : 0, backend);
++                  }
++                  MathUtil::Rectangle<int> rect{};
++                  const auto entry = g_texture_cache->GetXFBTexture(destAddr, copy_width, height,
++                                                                    destStride, &rect);
++                  if (entry && !entry->is_xfb_container && rect.left == 0 && rect.top == 0 &&
++                      rect.GetWidth() == static_cast<int>(PoseGpu::Width) &&
++                      rect.GetHeight() == static_cast<int>(PoseGpu::Height))
++                  {
++                    gpu_offered = s_pose_gpu_writer->Offer(entry->texture.get(),
++                                                           PoseGpu::frame_context.sequence,
++                                                           PoseGpu::frame_context.source_us);
++                    if (gpu_offered && PoseGpu::frame_context.sequence == 1)
++                      std::fprintf(stderr, "[pose scale] texture=%ux%u\n",
++                                   entry->texture->GetWidth(), entry->texture->GetHeight());
++                  }
++                  if (!gpu_offered)
++                  {
++                    const auto seq = PoseGpu::frame_context.sequence;
++                    if (PoseGpu::TraceXfbOffer(seq))
++                      std::fprintf(
++                          stderr,
++                          "[pose offer rect] sequence=%u entry=%u container=%u "
++                          "rect=%d,%d,%d,%d tex=%ux%u copy=%ux%u stride=%u\n",
++                          seq, entry != nullptr, entry && entry->is_xfb_container, rect.left,
++                          rect.top, rect.right, rect.bottom, entry ? entry->texture->GetWidth() : 0,
++                          entry ? entry->texture->GetHeight() : 0, copy_width, height, destStride);
++                    else
++                      std::fprintf(stderr, "[pose gpu] copy not queued sequence=%u\n", seq);
++                  }
++                }
++                static const bool metadata_only =
++                    std::getenv("TSOB_POSE_GPU_METADATA_ONLY") != nullptr;
++                const auto source = twin_snakes::SelectPoseCopySource(gpu_offered && metadata_only,
++                                                                      TextureOnlyPose(), false);
++                if (source == twin_snakes::PoseCopySource::SharedTexture)
++                {
++                  // The CPU compositor is a timing observer in this mode.
++                  static constexpr std::array<u8, 4> marker{16, 128, 16, 128};
++                  TrialLongDisplayBus::Remember(marker.data(), 2, 1, 4, ticks);
++                }
++                else if (source == twin_snakes::PoseCopySource::Readback)
++                {
++                  TrialLongDisplayBus::last_xfb = {};
++                  skipped_pose =
++                      !CaptureTrialGpuXfb(destAddr, copy_width, height, destStride, ticks);
++                  std::fprintf(stderr, "[pose readback] seq=%u skipped=%u%c",
++                               PoseGpu::frame_context.sequence, unsigned(skipped_pose), 10);
++                }
++                else if (gpu_xfb &&
++                         (g_backend_info.api_type == APIType::Vulkan ||
++                          (TrialRender::Scale() > 1 && g_backend_info.api_type == APIType::D3D)))
++                {
++                  TrialLongDisplayBus::last_xfb = {};
++                  if (!CaptureTrialGpuXfb(destAddr, copy_width, height, destStride, ticks))
++                  {
++                    std::fprintf(
++                        stderr, "[gx display bus] GPU XFB capture failed at %08x %ux%u stride=%u\n",
++                        destAddr, copy_width, height, destStride);
++                  }
++                }
++                else
++                {
++                  const auto flush_start = xfb_start ? TrialLongDisplayBus::Microseconds() : 0;
++                  g_texture_cache->FlushEFBCopies();
++                  if (flush_start)
++                    s_worker_xfb.flush_us += TrialLongDisplayBus::Microseconds() - flush_start;
++                  const auto* pixels = system.GetMemory().GetPointerForRange(
++                      destAddr, static_cast<u32>(height * destStride));
++                  TrialLongDisplayBus::Remember(pixels, copy_width, height, destStride, ticks);
++                }
++                if (raw)
++                {
++                  CompleteTrialGpuXfbReadback();
++                  TrialLongDisplayBus::Publish(raw_sequence++);
++                }
++              }
++            }
++          }
++          system.GetVideoEvents().after_frame_event.Trigger(system);
++          // Note: Theoretically, in the future we could track the VI configuration and try to
++          // detect
++          //       when an XFB is the last XFB copy of a frame. Not only would we get a clean "end
++          //       of the frame", but we would also be able to use ImmediateXFB even for these
++          //       games. Might also clean up some issues with games doing XFB copies they don't
++          //       intend to display.
++
++          if (g_ActiveConfig.bImmediateXFB)
++          {
++            // below div two to convert from bytes to pixels - it expects width, not stride
++            // A retired offscreen pose still updates EFB/XFB state for later packets.
++            // The Direct3D worker has no visible presenter or swap chain to advance.
++            static const bool skip_worker_present =
++                std::getenv("TSOB_QA_SKIP_SUPPLEMENTAL_D3D_PRESENT") != nullptr;
++            static const bool raw_copy_capture =
++                std::getenv("TSB_TEST_DISPLAY_XFB_ONLY") != nullptr;
++            const bool offscreen_d3d =
++                g_backend_info.api_type == APIType::D3D && g_gfx->IsHeadless();
++            const bool supplemental_d3d = skip_worker_present && offscreen_d3d && active_pose_bus &&
++                                          PoseGpu::frame_context.sequence != UINT32_MAX &&
++                                          !raw_copy_capture && !TwinSnakesTrialIsAuditingPose();
++            // The worker hands its framebuffer to the separate compositor.
++            // Its headless presenter has no swapchain and does not display it.
++            if (supplemental_d3d && !retired_pose_output)
++              ++s_skipped_worker_presents;
++            else if (!offscreen_d3d || (!retired_pose_output && !supplemental_d3d))
++            {
++              const auto present_start = xfb_start ? TrialLongDisplayBus::Microseconds() : 0;
++              g_presenter->ImmediateSwap(destAddr, destStride / 2, destStride, height);
++              if (present_start)
++                s_worker_xfb.present_us += TrialLongDisplayBus::Microseconds() - present_start;
++            }
++          }
++          else
++          {
++            if (system.GetFifoPlayer().IsRunningWithFakeVideoInterfaceUpdates())
++            {
++              auto& vi = system.GetVideoInterface();
++              vi.FakeVIUpdate(destAddr, srcRect.GetWidth(), destStride, height);
++            }
+           }
+         }
+       }
+@@ -1371,3 +1967,9 @@
+   OnPixelFormatChange(g_framebuffer_manager.get(), bpmem.zcontrol.pixel_format,
+                       bpmem.zcontrol.zformat);
+ }
++
++#include "preview_pose_pacing.h"
++void ProbeReplayCompletion(unsigned frame, unsigned segment)
++{
++  twin_snakes::PacePoseWorker(DX11::D3D::device.Get(), DX11::D3D::context.Get(), segment, frame);
++}

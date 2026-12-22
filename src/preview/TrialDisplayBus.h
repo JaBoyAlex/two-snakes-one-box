@@ -145,6 +145,13 @@ public:
   Mapping& operator=(const Mapping&) = delete;
 
   bool Valid() const { return m_data && (!m_use_frame_event || m_frame_ready); }
+  bool HasReleased(unsigned lane, uint32_t sequence)
+  {
+    return Valid() && Reusing() && lane < LaneCount && sequence < LONG_MAX &&
+           InterlockedCompareExchange(&State()->retired[lane], 0, 0) >=
+               static_cast<LONG>(sequence + 1);
+  }
+
   bool Reusing() const { return m_slots == ReusableSlots; }
 
   bool WaitForFrame(DWORD event_timeout_ms, DWORD poll_ms) const
@@ -332,6 +339,36 @@ struct Capture
 };
 
 inline thread_local Capture last_xfb;
+
+struct PoseOutput
+{
+  uint32_t sequence;
+  bool checked{};
+  bool retired{};
+  bool omitted_capture{};
+};
+inline thread_local PoseOutput* current_pose_output{};
+
+inline bool RetiredPoseOutput()
+{
+  auto* output = current_pose_output;
+  if (!output)
+    return false;
+  if (!output->checked)
+  {
+    output->checked = true;
+    static const char* name = std::getenv("TSB_TEST_DISPLAY_BUS");
+    static const char* lane = std::getenv("TSB_TEST_DISPLAY_LANE");
+    static const unsigned lane_number = lane ? std::strtoul(lane, nullptr, 10) : 0;
+    if (name && lane_number > 0 && lane_number < LaneCount)
+    {
+      static Mapping image_bus(name, false);
+      output->retired = image_bus.HasReleased(lane_number, output->sequence);
+    }
+  }
+  output->omitted_capture |= output->retired;
+  return output->retired;
+}
 
 inline bool Active()
 {

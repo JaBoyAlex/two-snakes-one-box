@@ -32,9 +32,15 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Texture transfer
+
+The worker now compiles BP commands and the Direct3D 11 texture writer from source. Only FIFO playback still requires a prebuilt replay object. The producer remains a separate packaging dependency. Both workers imported their texture sets in the initial hidden Windows run. All 1,899 original intervals and 1,440 input polls matched the Disc 2 reference. The 720-field sample reached 162.171 submissions/s at 100.096% game speed.
+
+After checking every texture import before enabling transfers, the repeat matched all intervals and polls at 163.172 submissions/s and 100.091% game speed. The 99th percentile gap was 6.569 ms and the maximum was 18.237 ms. Both workers imported their textures and consumed 868 originals each on the final stream. The producer drained 2,353 originals with zero interpreter fallback or failed code checks. The native display bus test now checks release boundaries across two slot cycles and rejects invalid lanes and wrapped sequence numbers. Failed imports were not injected. The intermittent original repeat below did not recur in these two runs.
+
 ## Replay geometry
 
-The [worker build](BUILDING.md#preview-worker-objects) compiles replay command decoding and transform history from pinned source. It no longer needs a custom recorder. Two private objects remain (FIFO playback and BP commands), plus the separate game producer. An older incremental video library retained prototype tracing code and caused duplicate decoder symbols. A separate runtime build linked successfully. Its 81 feature-level 10.0 shader payloads matched the prior seed byte for byte.
+The [worker build](BUILDING.md#preview-worker-objects) compiles replay command decoding and transform history from pinned source. It no longer needs a custom recorder. This left FIFO playback, BP commands and the separate game producer to build from source. An older incremental video library retained prototype tracing code and caused duplicate decoder symbols. A separate runtime build linked successfully. Its 81 feature-level 10.0 shader payloads matched the prior seed byte for byte.
 
 The first hidden Disc 2 run matched all 1,899 original intervals and 1,440 gameplay polls. The 720-field sample reached 162.088 submissions/s at 100.112% guest speed. After removing scene-specific address checks, the producer repeated an original at tick 150231834324. All controller values matched but the elapsed field count between two original images doubled and state hashes diverged. Both workers drained normally. This run failed the timing check.
 
