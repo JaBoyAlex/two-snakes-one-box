@@ -14,6 +14,19 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Manual worker recovery
+
+The Windows manual preview used to abort the session if either optional rendering process exited. The [supervisor](../scripts/preview_worker_exit.py) now waits for a confirmed process exit, signals the active command stream and carries the loss into pending streams before they become ready. Only surviving workers must acknowledge a restart. The supervisor holds the Windows events open for late consumers and releases obsolete handles.
+
+Two hidden, silent Vulkan pursuit sessions used the 165.003 Hz schedule. The test harness terminated only its own optional worker processes. Both sessions submitted every original from 0 through 2,367 in order and closed normally. After each final loss, all measured guest intervals were 8,108,100 ticks.
+
+| Failure sequence | Surviving worker submissions on stream 3 | Original-only seconds | Originals/s | Guest speed |
+| --- | ---: | ---: | ---: | ---: |
+| First worker then second during gameplay | 237 | 9.079 | 59.921 | 99.968% |
+| Second during cutscene then first after transition | 310 | 7.624 | 59.942 | 100.004% |
+
+The second run confirmed the missing worker stayed detached when stream 3 opened. A control without injected failures submitted 2,367 originals and 3,213 extras. Both workers rearmed twice and exited successfully within 620 ms of the producer. This covers process exit after warmup. A live worker that stalls, failure before initial setup and loss of the compositor itself remain separate cases.
+
 ## Manual input and worker shutdown
 
 The private Windows Disc 2 playtest now combines monitor-based worker selection, the shared DXGI fallback and midpoint retry with the manual input path. It uses the producer without the scripted aim override. The supervisor inherits process affinity instead of requiring the lab machine's 12 logical processors. This remains a checkpoint-specific playtest with private JIT routing.
