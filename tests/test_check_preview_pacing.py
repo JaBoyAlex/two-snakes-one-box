@@ -219,6 +219,19 @@ class PreviewPacingTests(unittest.TestCase):
             with self.subTest(lines=lines), self.assertRaises(ValueError):
                 measure(trace(), 0, 2, capture=lines)
 
+    def test_original_only_runs_respect_selected_boundaries_and_accepted_frames(self):
+        rows = trace()
+        self.assertIsNone(measure(rows, 0, 1)["longest_original_only"])
+        report = measure(rows, 0, 2)
+        self.assertEqual(report["extras_per_interval"], {0: 1, 2: 1})
+        self.assertEqual(report["longest_original_only"],
+                         dict(first=1, last=2, host_us=1001000, guest_ticks=486000000))
+        del rows[3:5]
+        rows[-1][2] = "0"
+        self.assertEqual(measure(rows, 0, 2)["longest_original_only"],
+                         dict(first=0, last=2, host_us=1002000, guest_ticks=486486000))
+        self.assertEqual(measure(rows, 1, 2)["longest_original_only"], report["longest_original_only"])
+
     def test_exact_original_boundaries_and_interpolated_cpu(self):
         cpu = [[0, 1, 0, 0, 0, 0], [2000, 1, .002, .001, .001, .001]]
         report = measure(trace(), 0, 1, cpu)
@@ -471,6 +484,21 @@ class PreviewPacingTests(unittest.TestCase):
         recovery = check_gameplay_retry(timed, session)["recovery"]
         self.assertEqual(recovery["max_present_gap_us"], 800)
         self.assertEqual(recovery["max_present_duration_us"], 5)
+        # A rejected optional pose is not a submission and cannot count
+        # toward a successful restart. Both internal measurements must use
+        # the same Present validation mode as the main trace.
+        nonblocking = []
+        for row in timed:
+            if row[0] == "present_call":
+                if row[2] == 2:
+                    nonblocking.extend([["present_call", 1, 2, 2100, 2110, "887a000a", 8, "0"],
+                                        ["pose_present_busy", 1, 2]])
+                row = [*row, 8 if row[1] else 0, "0"]
+            nonblocking.append(row)
+        with self.assertRaisesRegex(ValueError, "unsuccessful Present"):
+            check_gameplay_retry(nonblocking, session)
+        self.assertEqual(check_gameplay_retry(nonblocking, session, nonblocking_poses=True)["recovery"],
+                         recovery)
         for invalid in (session[:-1], session + ["[tick start] active=1"],
                         session[:2] + [session[2].replace("01a", "01b")] + session[3:]):
             with self.assertRaises(ValueError):

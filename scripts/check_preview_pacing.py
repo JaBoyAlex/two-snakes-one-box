@@ -390,7 +390,21 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     deficit = peak_deficit = 0
     worst_span = None
     original_steps = Counter()
+    extras_per_interval = Counter()
+    longest_original_only = None
+    run_start = first
     for i in range(first + 1, last + 1):
+        # Count only accepted submissions between adjacent originals. This
+        # exposes long drops back to baseline even if both workers drain.
+        extras = originals[i][0] - originals[i - 1][0] - 1
+        extras_per_interval[extras] += 1
+        if extras:
+            run_start = i
+        else:
+            span_us = submissions[originals[i][0]] - submissions[originals[run_start][0]]
+            if longest_original_only is None or span_us > longest_original_only["host_us"]:
+                longest_original_only = dict(first=run_start, last=i, host_us=span_us,
+                                             guest_ticks=ticks[i] - ticks[run_start])
         guest = ticks[i] - ticks[i - 1]
         wall = originals[i][1] - originals[i - 1][1]
         if guest < 0 or wall <= 0 or slots[i] <= slots[i - 1]:
@@ -434,6 +448,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   submissions_per_second=round(len(gaps) * 1e6 / sum(gaps), 3),
                   p99_us=gaps[math.ceil(len(gaps) * .99) - 1], max_us=gaps[-1],
                   original_intervals=last - first,
+                  extras_per_interval=dict(sorted(extras_per_interval.items())),
+                  longest_original_only=longest_original_only,
                   original_tick_steps=dict(sorted(original_steps.items())),
                   largest_guest_deficit=worst_span,
                   largest_source_gap=largest, slowest_half_second=slowest,
@@ -535,7 +551,7 @@ def check_retry_drain(lines, lane, offset, segment, count):
         raise ValueError(f"incomplete worker {lane} retry drain")
 
 
-def check_gameplay_retry(rows, session, workers=None):
+def check_gameplay_retry(rows, session, workers=None, *, nonblocking_poses=False):
     """Verify the first inactive-to-gameplay retry, independent of menu screenshots."""
     rows = list(rows)
     stopped = returned = ready = restart = None
@@ -604,10 +620,10 @@ def check_gameplay_retry(rows, session, workers=None):
     if any(returned < seq <= both for seq in changes):
         raise ValueError("another room change before both workers resumed")
     # Check the entire interval for restores, clock reversals and incomplete drains.
-    measure(rows, stopped, last)
+    measure(rows, stopped, last, nonblocking_poses=nonblocking_poses)
     # Keep the restart separate from the loading screen and subsequent play.
     # A late original and a long Present call need different fixes.
-    startup = measure(rows, restart, both)
+    startup = measure(rows, restart, both, nonblocking_poses=nonblocking_poses)
     recovery = dict(originals=both - restart, largest_source_gap=startup["largest_source_gap"],
                     max_submission_gap_us=startup["max_us"])
     if workers is not None:
@@ -794,7 +810,8 @@ def main():
                     if args.retry_drain:
                         workers = [open_trace(f"worker-{lane}.log") for lane in (1, 2)]
                     result["retry"] = check_gameplay_retry(csv.reader(open_trace("display.log")),
-                                                           game, workers)
+                                                           game, workers,
+                                                           nonblocking_poses=args.nonblocking_poses)
     except (ValueError, IndexError, KeyError, OSError, csv.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

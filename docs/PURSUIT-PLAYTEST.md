@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Sustained Disc 2 return
+
+Two hidden Windows runs at 165.003 Hz and 1x used the same after-second-gate checkpoint and neutral input. One used the earlier CPU routing without capture. The preview used the additional JIT ranges, two workers and nonblocking supplemental presentation. Compare ticks 150102104724 through 177669644724 with `--guest-ticks --original-step 8108100 --poll-control CONTROL --streams --nonblocking-poses --cpu --audio --audio-shutdown`. The 85-second harness limit left 56.72 seconds of matched guest gameplay after the cut. Two earlier controls with incomplete audio and display logs were discarded.
+
+| Post-cut measurement | Originals only | Preview |
+| --- | ---: | ---: |
+| Guest speed | 100.006% | 100.016% |
+| Slowest half second | 98.010% | 96.526% |
+| Submissions/s | 59.937 | 161.160 |
+| P99 submission interval (ms) | 18.477 | 13.592 |
+| Longest submission interval (ms) | 18.965 | 25.241 |
+| Total CPU ms per guest second | 845.18 | 1569.30 |
+
+All 4,579 ordered original intervals starting at tick 136861577424 matched, including the cut. Both gameplay spans matched all 324 and 6,800 polls respectively, including ten post-cut health changes. Of 3,400 post-cut intervals, 2,425 had two extra submissions, 891 had one and 84 had none. The longest original-only stretch was 145.269 ms at restart. The 55 rejected optional presents were excluded. No single-field retry occurred. The slowest half second ended with two source gaps of 27.931 and 22.756 ms. Relative to original 2820, the source was 17.32 ms behind at 2822 and within 0.012 ms by 2829. The largest submission gap was a separate event at 3622.
+
+Both workers drained the final 3,427 packets. Preview shutdown logged 74,388,898 native calls, zero reported fallback and zero failed code verifications with the private JIT routing in use. Loopback remained continuous through the last signal. Full recording timing failed after the selected interval in both runs. These results cover one neutral route and do not verify physical refresh, active steering or all scenes.
+
+The pacing checker reports accepted extras per original interval and the longest stretch with none. Its retry checks now honor the same optional nonblocking mode in both the full and startup windows.
+
 ## Single field retry
 
 In the shared-helper trial below, a 47.481 ms publication gap led to a six-slot interval. Worker 2 published 6.641 ms before the original target. The later pose had missed its intended slot but had 0.58 ms until the last free refresh. Publication alone does not establish GPU readiness.
