@@ -32,6 +32,18 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Slower display
+
+The producer can keep planning at the original rate after a display change. On synchronized output the compositor now limits optional poses to the refreshes available between guest frames on the current monitor, reserving the original. It polls the configured rate on the existing display thread. A matching or faster monitor and nonblocking presentation retain the producer plan.
+
+A hidden Windows test supplied a 165.003 Hz launcher target with a 59.978 Hz desktop. Both runs used the same source-built replay worker and private Vulkan producer. This simulates a stale target. Normal startup still excludes this desktop rate. The post-cut comparison uses original Present completion timestamps for ticks 150102104724 through 155939936724. Speed is guest elapsed time divided by wall time between the first and last available originals in that range.
+
+Before the limit, only 699 of 721 originals were in the window. The first arrived at tick 150118320924. Speed was 92.189% and 116 original Present calls took at least 5 ms (13.626 ms maximum). The initial limit reached 100.001% with 719 originals and no such calls (0.117 ms maximum). Two original intervals still doubled. The initial test therefore failed strict cadence despite recovering average speed.
+
+The revised build released unused poses immediately. The same test reached 100.002% with 720 originals, no original calls over 5 ms and a 0.165 ms maximum. The producer reported a repeated framebuffer at tick 150321023424. The interval doubled and the exact poll comparison failed despite unchanged controller values. The producer detects this when fetching the framebuffer before compositing. The cause remains open.
+
+With the DXGI-only nonblocking test flag, the revised compositor matched all 1,899 intervals and 1,440 gameplay polls. The 720-field sample reached 162.089 submissions/s at 100.077% guest speed, with an 11.743 ms 99th percentile and 24.425 ms maximum gap. No physical monitor move, visible high-refresh output, audio or G-SYNC activation was tested.
+
 ## Live replay worker
 
 The [Windows replay worker](BUILDING.md#preview-worker-objects) now links without prebuilt replay objects. Its live reader checks the sequence tag, command length, update order, type and payload size. An incomplete direct command returns failure to the shared playback loop instead of aborting the process. The worker still uses the configured runtime libraries. The separate game producer remains a private packaging dependency.

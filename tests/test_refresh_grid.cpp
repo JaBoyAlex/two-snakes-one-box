@@ -182,6 +182,26 @@ static_assert(twin_snakes::RefreshMillihertz({60'000, 1001}) == 59'940);
 static_assert(twin_snakes::RefreshMillihertz({120'000, 1001}) == 119'880);
 static_assert(twin_snakes::RefreshMillihertz({165'003, 1000}) == 165'003);
 static_assert(twin_snakes::RefreshMillihertz({165, 0}) == 0);
+using twin_snakes::FixedDisplaySlots;
+static_assert(FixedDisplaySlots(3, 165003, 0, 0, 8108100) == 3);
+static_assert(FixedDisplaySlots(3, 165003, 165003, 0, 8108100) == 3);
+static_assert(FixedDisplaySlots(3, 165003, 59978, 0, 8108100) == 1);
+static_assert(FixedDisplaySlots(3, 165003, 59978, 0, 16216200) == 2);
+static_assert(FixedDisplaySlots(3, 165003, 120000, 0, 8108100) == 2);
+static_assert(FixedDisplaySlots(3, 165003, 60000, 8108100, 0) == 1);
+static_assert(FixedDisplaySlots(3, 165003, 60000, 486000000000000ull,
+                                486000008108100ull) == 1);
+
+// Updating the display budget must preserve fractional refreshes over time.
+constexpr bool CheckFixedDisplayCadence()
+{
+  std::uint64_t frames = 0;
+  for (std::uint64_t i = 1; i <= 1000; ++i)
+    frames += FixedDisplaySlots(3, 165003, 144000, (i - 1) * 8108100, i * 8108100);
+  return frames == 2402;
+}
+static_assert(CheckFixedDisplayCadence());
+
 constexpr auto variable_mode = twin_snakes::PreviewPresentMode(true, true, true, true);
 static_assert(variable_mode.swap_chain_flags == DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
 static_assert(variable_mode.sync_interval == 0);

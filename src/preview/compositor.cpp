@@ -29,6 +29,7 @@ static_assert(TrialCaptureLimits::FrameCount == 6400);
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <new>
 #include <thread>
 #include <vector>
 #include <avrt.h>
@@ -246,11 +247,26 @@ public:
   {
     NvAPI_Status status{};
     NvU32 id{};
+    uint64_t refresh_millihertz{};
     NV_GET_VRR_INFO info{};
   };
   static Result Read(const char* device) noexcept
   {
     Result result{};
+    // Query Windows independently of driver VRR support, off the render thread.
+    wchar_t name[CCHDEVICENAME]{};
+    try
+    {
+      if (MultiByteToWideChar(CP_ACP, 0, device, -1, name, CCHDEVICENAME))
+        result.refresh_millihertz =
+            twin_snakes::RefreshMillihertz(twin_snakes::ConfiguredMonitorRefresh(name));
+    }
+    catch (const std::bad_alloc&)
+    {
+      // Retain the last usable rate if the display configuration cannot be allocated.
+    }
+    if (!std::getenv("TSOB_TEST_ENABLE_VARIABLE_REFRESH"))
+      return result;
     result.info.version = NV_GET_VRR_INFO_VER;
     result.status = NvAPI_DISP_GetDisplayIdByDisplayName(device, &result.id);
     if (result.status == NVAPI_OK)
@@ -402,6 +418,8 @@ public:
     if (display.left == display.right)
       return false;
     m_monitor = display;
+    m_display_millihertz =
+        twin_snakes::RefreshMillihertz(twin_snakes::ConfiguredMonitorRefresh(monitor.szDevice));
     WNDCLASSW cls{};
     cls.lpfnWndProc = Dispatch;
     cls.hInstance = GetModuleHandleW(nullptr);
@@ -779,7 +797,8 @@ float4 ps(Vertex v) : SV_Target {
     FrameTrace("present_call,%u,%u,%llu,%llu,%08lx,%u,%u\n", lane, sequence, present_begin,
                present_end, static_cast<unsigned long>(status),
                flags | m_present_mode.present_flags, injected_busy);
-    if (!m_fullscreen_burst_finished && m_present_mode.swap_chain_flags)
+    if (!m_fullscreen_burst_finished &&
+        (m_present_mode.swap_chain_flags || m_present_mode.sync_interval))
     {
       if (auto sample = m_probe.Poll())
       {
@@ -787,8 +806,15 @@ float4 ps(Vertex v) : SV_Target {
         if (sample->Matches(output) && present_end - m_last_probe < 500000)
         {
           std::printf("vrr_output,name=%s,id=%u\n", output.szDevice, sample->result.id);
-          VrrObservation{}.Sample(m_device.Get(), m_swap.Get(), &m_present_mode, m_window,
-                                  &sample->result);
+          if (sample->result.refresh_millihertz &&
+              sample->result.refresh_millihertz != m_display_millihertz)
+          {
+            m_display_millihertz = sample->result.refresh_millihertz;
+            std::printf("display_refresh_millihertz,%llu\n", m_display_millihertz);
+          }
+          if (m_present_mode.swap_chain_flags)
+            VrrObservation{}.Sample(m_device.Get(), m_swap.Get(), &m_present_mode, m_window,
+                                    &sample->result);
         }
         else
           m_present_mode = twin_snakes::RefreshPreviewPresentMode(m_present_mode, false, false);
@@ -819,6 +845,11 @@ float4 ps(Vertex v) : SV_Target {
     std::swprintf(title, std::size(title), L"Twin Snakes | %u FPS | %u original + %u extra",
                   sample->Total(), sample->originals, sample->supplemental);
     SetWindowTextW(m_window, title);
+  }
+
+  uint64_t FixedDisplayRate() const
+  {
+    return m_present_mode.sync_interval ? m_display_millihertz : 0;
   }
 
   bool FrameWaitEnabled() const { return m_frame_ready != nullptr; }
@@ -1049,6 +1080,7 @@ private:
   twin_snakes::WindowsPresentMode m_present_mode{};
   twin_snakes::PreviewDisplayProbe<VrrObservation::Result> m_probe{VrrObservation::Read};
   uint64_t m_last_probe{};
+  uint64_t m_display_millihertz{};
   bool m_shown{};
   const char* const m_fullscreen_request = std::getenv("TSOB_FULLSCREEN_BURST_REQUEST");
   const char* const m_fullscreen_burst_status = std::getenv("TSOB_FULLSCREEN_BURST_STATUS");
@@ -1868,8 +1900,12 @@ int main(int argc, char** argv)
                                                 ? grid_slots
                                                 : guest_refresh_at(original->guest_ticks) -
                                                       guest_refresh_at(previous_original_ticks);
-        const auto allowed_frames = std::clamp<uint64_t>(interval_refreshes, 1, active_lanes);
-        single_pose_slot = fixed_refresh_grid && grid_slots == 2 && active_lanes == 3;
+        const auto budget = twin_snakes::FixedDisplaySlots(
+            interval_refreshes, refresh_millihertz, output.FixedDisplayRate(),
+            previous_original_ticks, original->guest_ticks);
+        const auto allowed_frames = std::clamp<uint64_t>(budget, 1, active_lanes);
+        single_pose_slot = fixed_refresh_grid && grid_slots == 2 && allowed_frames == 2 &&
+                           active_lanes == 3;
         // Hold the unused earlier pose until the only extra slot has been decided.
         if (lane <= active_lanes - allowed_frames)
         {

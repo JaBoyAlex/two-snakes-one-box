@@ -15,6 +15,28 @@ constexpr std::uint64_t RefreshMillihertz(DISPLAYCONFIG_RATIONAL refresh)
          refresh.Denominator;
 }
 
+// When a synchronized window moves to a slower display, the producer still
+// schedules poses for the original grid. Count the new display's refreshes
+// between guest frames. One slot is always reserved for the original image.
+constexpr std::uint64_t FixedDisplaySlots(std::uint64_t planned,
+                                          std::uint64_t target_millihertz,
+                                          std::uint64_t display_millihertz,
+                                          std::uint64_t previous_ticks,
+                                          std::uint64_t ticks)
+{
+  if (!display_millihertz || display_millihertz >= target_millihertz || planned <= 1)
+    return planned;
+  if (ticks <= previous_ticks)
+    return 1;
+  // Split before multiplying so a long-running session cannot wrap the grid.
+  constexpr std::uint64_t units = 486'000'000'000ull;
+  const auto slot = [=](std::uint64_t t) {
+    return (t / units) * display_millihertz + (t % units) * display_millihertz / units;
+  };
+  const auto available = slot(ticks) - slot(previous_ticks);
+  return available == 0 ? 1 : available < planned ? available : planned;
+}
+
 // This is the configured desktop mode. A variable-refresh display can use other intervals.
 inline DISPLAYCONFIG_RATIONAL ConfiguredMonitorRefresh(const wchar_t* gdi_device_name)
 {
