@@ -8,6 +8,7 @@ import csv
 import json
 import math
 import re
+from statistics import median
 from pathlib import Path
 
 if __package__:
@@ -262,6 +263,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     original_ends = []
     present_calls = []
     present_returns = []
+    surface_samples = set()
+    post_present = []
     pending = None
     busy_pending = None
     busy = []
@@ -326,6 +329,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                 if len(row) != 8 or int(row[6]) not in (required, required | 512) or row[7] != "0":
                     raise ValueError("unexpected nonblocking Present flags")
             pending = tuple(map(int, row[1:5]))
+        elif row[0] == "vrr_surface" and pending is not None:
+            surface_samples.add(len(submissions))
         elif row[0] == "submit":
             lane, sequence, source, start, end, late = map(int, row[1:])
             if (drained is not None or sequence != len(originals) or lane not in (0, 1, 2)
@@ -343,6 +348,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                     raise ValueError("Present call does not match submission")
                 present_calls.append(entered)
                 present_returns.append(returned)
+                post_present.append(end - returned)
                 pending = None
             elif present_calls:
                 raise ValueError("missing Present call")
@@ -473,6 +479,17 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                            for i in range(begin + 1, finish + 1))
         result["present_entry"] = dict(p99_us=intervals[math.ceil(len(intervals) * .99) - 1],
                                        max_us=intervals[-1])
+        # A driver probe after Present can delay the next draw without
+        # appearing in the Present duration. Measure accepted calls only.
+        if surface_samples:
+            def tail(with_probe):
+                values = sorted(post_present[i] for i in range(begin, finish)
+                                if (i in surface_samples) == with_probe)
+                if not values:
+                    return None
+                return dict(count=len(values), median_us=median(values),
+                            max_us=values[-1], over_3ms=sum(t > 3000 for t in values))
+            result["post_present"] = dict(surface_probe=tail(True), ordinary=tail(False))
         # For each gap count the preceding call, including the opening
         # original. The closing call cannot have delayed this interval.
         blocked = sorted(present_returns[i] - present_calls[i] for i in range(begin, finish))

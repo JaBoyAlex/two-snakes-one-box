@@ -1332,6 +1332,45 @@ bool CheckReplayPolling()
 }
 
 #ifdef _WIN32
+static bool CheckDisplayProbe()
+{
+  using Probe = twin_snakes::PreviewDisplayProbe<DWORD>;
+  Probe probe([](const char* name) noexcept -> DWORD {
+    return name[0] == 'A' ? GetCurrentThreadId() : 0;
+  });
+  MONITORINFOEXA output{};
+  if (probe.Request(output) || probe.Poll())
+    return false;
+  output.szDevice[0] = 'A';
+  const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+  for (unsigned i = 0; i < 4; ++i)
+  {
+    while (!probe.Request(output))
+    {
+      if (std::chrono::steady_clock::now() >= limit)
+        return false;
+      std::this_thread::yield();
+    }
+    output.szDevice[0] = 'B';
+    if (probe.Request(output))
+      return false;
+    std::optional<Probe::Sample> sample;
+    while (!(sample = probe.Poll()))
+    {
+      if (std::chrono::steady_clock::now() >= limit)
+        return false;
+      std::this_thread::yield();
+    }
+    if (!sample->result || sample->result == GetCurrentThreadId() ||
+        sample->Matches(output) || sample->Matches({}) || probe.Poll())
+      return false;
+    output.szDevice[0] = 'A';
+    if (!sample->Matches(output))
+      return false;
+  }
+  return true;
+}
+
 // Opt in on a desktop with physical displays. Keep headless CI independent of window creation.
 static BOOL CALLBACK CheckPreviewOutput(HMONITOR monitor, HDC, LPRECT bounds, LPARAM data)
 {
@@ -1362,7 +1401,7 @@ static bool CheckPreviewDisplays()
 int main(int argc, char** argv)
 {
 #ifdef _WIN32
-  if (twin_snakes::PreviewMonitor(nullptr).szDevice[0])
+  if (!CheckDisplayProbe() || twin_snakes::PreviewMonitor(nullptr).szDevice[0])
     return 1;
   if (argc == 2 && std::strcmp(argv[1], "--monitors") == 0)
     return CheckPreviewDisplays() ? 0 : 1;

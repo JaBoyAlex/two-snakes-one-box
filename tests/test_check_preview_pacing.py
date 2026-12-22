@@ -301,6 +301,21 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 measure(rows[:index] + replacement + rows[index + 2:], 0, 2, nonblocking_poses=True)
 
+    def test_surface_probe_cost_is_after_present_and_excludes_closing_frame(self):
+        rows = []
+        for row in trace():
+            if row[0] == "submit":
+                rows.append(["present_call", *row[1:3], row[4], row[4], "00000000"])
+                if row[1] == "0":
+                    rows.append(["vrr_surface", "status=0", "active=0"])
+            rows.append(row)
+        report = measure(rows, 0, 1)
+        self.assertEqual(report["present_duration"]["max_us"], 0)
+        self.assertEqual(report["post_present"]["surface_probe"],
+                         dict(count=1, median_us=20, max_us=20, over_3ms=0))
+        self.assertEqual(report["post_present"]["ordinary"]["count"], 2)
+        self.assertIsNone(measure(rows, 1, 2)["post_present"]["ordinary"])
+
     def test_present_entry_is_distinct_and_requires_complete_success(self):
         rows = []
         for row in trace():

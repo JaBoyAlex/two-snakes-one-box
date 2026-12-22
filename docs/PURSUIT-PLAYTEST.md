@@ -1,5 +1,21 @@
 # Pursuit playtest
 
+## Background display queries
+
+The 25.241 ms gap in the [extended control](#sustained-disc-2-return) followed original 3621. Present returned in 73 microseconds, but the compositor took another 21.769 ms to finish the submission while checking the driver. Both optional deadlines expired. The pacing checker now measures this time separately for accepted presents containing a surface sample, excluding the closing frame.
+
+The private preview uses [one background thread](../src/windows_present_mode.h) for display ID and VRR information queries. Only the copied monitor information crosses to the worker. The compositor polls without waiting, checks the device name again and keeps the swap chain and active surface query on its original thread. The trial falls back to synchronization for a mismatched monitor or a sample at least half a second old. No additional probe can queue behind an outstanding one.
+
+Same hidden 165.003 Hz test, 3,400 post-cut gameplay intervals. Each row covers 113 accepted presents with a surface sample. Times measure the remaining work after Present returns, excluding driver work on the background thread.
+
+| Query | Median (ms) | Maximum (ms) | Submissions/s | P99 gap (ms) | Worst gap (ms) | Slowest half second |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Inline | 10.356 | 21.769 | 161.160 | 13.592 | 25.241 | 96.526% |
+| Background | 0.168 | 0.911 | 159.749 | 12.420 | 36.308 | 81.474% |
+| Background repeat | 0.188 | 0.349 | 163.310 | 6.587 | 18.448 | 97.988% |
+
+The driver check no longer blocked the next submission for several milliseconds in these samples. Overall pacing still varied. In the first background run, other work consumed an estimated 10.688 logical cores during the slowest half second. The speed guard held 48 intervals and resumed. In the repeat that load was 3.429 cores during the slowest gameplay sample. The cutscene still dipped to 88.511% for half a second. Both runs matched all 4,579 original intervals and 6,800 post-cut polls. Both workers drained. Loopback passed through the last signal but the full recording failed in the quiet tail. Active VRR and physical scanout remain unverified.
+
 ## Sustained Disc 2 return
 
 Two hidden Windows runs at 165.003 Hz and 1x used the same after-second-gate checkpoint and neutral input. One used the earlier CPU routing without capture. The preview used the additional JIT ranges, two workers and nonblocking supplemental presentation. Compare ticks 150102104724 through 177669644724 with `--guest-ticks --original-step 8108100 --poll-control CONTROL --streams --nonblocking-poses --cpu --audio --audio-shutdown`. The 85-second harness limit left 56.72 seconds of matched guest gameplay after the cut. Two earlier controls with incomplete audio and display logs were discarded.

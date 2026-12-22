@@ -1,6 +1,11 @@
 #pragma once
 
 #include <dxgi1_5.h>
+#include <condition_variable>
+#include <cstring>
+#include <mutex>
+#include <optional>
+#include <thread>
 
 namespace twin_snakes
 {
@@ -37,6 +42,84 @@ inline MONITORINFOEXA PreviewMonitor(HWND window)
     return {};
   return info;
 }
+
+// Keep slow display-driver queries off the presentation thread. The worker
+// owns only a copied device name and plain driver data, never a window,
+// swap chain or graphics context. One request at a time, no backlog.
+template <typename Result>
+class PreviewDisplayProbe
+{
+public:
+  using Query = Result (*)(const char*) noexcept;
+  struct Sample
+  {
+    MONITORINFOEXA monitor{};
+    Result result{};
+
+    bool Matches(const MONITORINFOEXA& current) const
+    {
+      return current.szDevice[0] && std::strcmp(monitor.szDevice, current.szDevice) == 0;
+    }
+  };
+
+  explicit PreviewDisplayProbe(Query query) : m_query(query), m_thread([this] { Run(); }) {}
+
+  ~PreviewDisplayProbe()
+  {
+    {
+      std::lock_guard lock(m_mutex);
+      m_stop = true;
+    }
+    m_ready.notify_one();
+    m_thread.join();
+  }
+
+  bool Request(const MONITORINFOEXA& monitor)
+  {
+    std::unique_lock lock(m_mutex, std::try_to_lock);
+    if (!lock || !m_query || m_pending || m_sample || !monitor.szDevice[0])
+      return false;
+    m_pending = monitor;
+    m_ready.notify_one();
+    return true;
+  }
+
+  std::optional<Sample> Poll()
+  {
+    std::unique_lock lock(m_mutex, std::try_to_lock);
+    if (!lock || !m_sample)
+      return std::nullopt;
+    const auto result = m_sample;
+    m_sample.reset();
+    return result;
+  }
+
+private:
+  void Run()
+  {
+    std::unique_lock lock(m_mutex);
+    for (;;)
+    {
+      m_ready.wait(lock, [this] { return m_stop || m_pending.has_value(); });
+      if (m_stop)
+        return;
+      const auto monitor = *m_pending;
+      lock.unlock();
+      const auto result = m_query(monitor.szDevice);
+      lock.lock();
+      m_sample = Sample{monitor, result};
+      m_pending.reset();
+    }
+  }
+
+  const Query m_query;
+  std::mutex m_mutex;
+  std::condition_variable m_ready;
+  bool m_stop = false;
+  std::optional<MONITORINFOEXA> m_pending;
+  std::optional<Sample> m_sample;
+  std::thread m_thread;
+};
 
 // A flip-model chain must opt in at creation, before a visible surface
 // exists. Keep synchronized presents until the driver permits VRR.
