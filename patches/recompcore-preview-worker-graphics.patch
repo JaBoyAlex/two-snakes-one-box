@@ -1,0 +1,31 @@
+diff --git a/Source/Core/VideoBackends/D3D/D3DMain.cpp b/Source/Core/VideoBackends/D3D/D3DMain.cpp
+--- a/Source/Core/VideoBackends/D3D/D3DMain.cpp
++++ b/Source/Core/VideoBackends/D3D/D3DMain.cpp
+@@ -25,6 +25,8 @@
+ #include "VideoCommon/TextureCacheBase.h"
+ #include "VideoCommon/VideoCommon.h"
+ #include "VideoCommon/VideoConfig.h"
++
++void ReleaseTrialGpuXfbReadback();
+ 
+ namespace DX11
+ {
+@@ -148,7 +150,8 @@
+ 
+ bool VideoBackend::Initialize(const WindowSystemInfo& wsi)
+ {
+-  return InitializeWithFeatureLevel(wsi, std::nullopt);
++  // The replay worker uses the same shader model as its generic seed.
++  return InitializeWithFeatureLevel(wsi, D3D_FEATURE_LEVEL_10_0);
+ }
+ 
+ bool VideoBackend::InitializeWithFeatureLevel(
+@@ -180,6 +183,8 @@
+ 
+ void VideoBackend::Shutdown()
+ {
++  // Release borrowed textures while the worker still owns a live device.
++  ReleaseTrialGpuXfbReadback();
+   ShutdownShared();
+   D3D::Destroy();
+ }

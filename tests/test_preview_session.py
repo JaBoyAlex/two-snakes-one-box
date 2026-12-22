@@ -47,3 +47,26 @@ class PreviewSessionTests(unittest.TestCase):
             session.kernel.SetEvent.assert_called_once_with(1)
             self.assertEqual((control / "commands/preview-stop.txt").read_text(), "command=stop\n")
             game.terminate.assert_not_called()
+
+    def test_worker_failures_fail_automation_after_drain_but_preserve_visible_play(self):
+        for hidden in (False, True):
+            with self.subTest(hidden=hidden):
+                log = io.StringIO()
+                session = PreviewSession(Path(), Path(), "GGSEA4", {}, log, hidden=hidden)
+                session.kernel = Mock()
+                session.stopped = 1
+                session.display = Mock(returncode=0)
+                late = Mock(returncode=None)
+                session.workers = Mock(processes=[None, late])
+                session.workers.close.side_effect = lambda: setattr(late, "returncode", -1073740940)
+                game = Mock(returncode=0)
+                game.poll.return_value = 0
+                if hidden:
+                    with self.assertRaisesRegex(OSError, "Replay worker failure"):
+                        session.wait(game)
+                else:
+                    self.assertEqual(session.wait(game), 0)
+                session.display.wait.assert_called_once()
+                self.assertIn("lane 1 failed to start", log.getvalue())
+                self.assertIn("lane 2 exited with 0xC0000374", log.getvalue())
+                game.terminate.assert_not_called()

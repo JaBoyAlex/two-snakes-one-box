@@ -194,6 +194,21 @@ class PreviewSession(ExitStack):
             self.display.wait(timeout=5)
         except subprocess.TimeoutExpired:
             self.stop_display()
+        # ExitStack also closes workers on exceptional startup. On a normal
+        # exit collect final codes before the disposable profiles disappear.
+        self.workers.close()
+        failures = []
+        for lane, process in enumerate(self.workers.processes, 1):
+            if process is None:
+                failures.append(f"lane {lane} failed to start")
+            elif process.returncode:
+                failures.append(f"lane {lane} exited with 0x{process.returncode & 0xffffffff:08X}")
+        if failures:
+            message = "Replay worker failure: " + ", ".join(failures)
+            self.log.write(f"[preview] {message}\n")
+            self.log.flush()
+            if self.hidden and game.returncode == 0 and self.display.returncode == 0:
+                raise OSError(message)
         if self.display.returncode and game.returncode == 0:
             raise OSError(f"Preview display exited with code {self.display.returncode}")
         return game.returncode

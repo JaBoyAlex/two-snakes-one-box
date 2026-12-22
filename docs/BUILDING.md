@@ -411,6 +411,8 @@ After building the pinned Release runtime with Ninja, use the same x64 MSVC deve
 python scripts/build_preview_worker.py .local/sources/ModernGekko/vendor/dolphin .local/build/runtime .local/build/worker-boot
 ```
 
-Use a new output directory for each build. The script reads three translation units directly from the locked RecompCore commit, patches a temporary copy and reuses the trusted build's compiler, include paths and ABI flags. It leaves the normal runtime checkout and object files untouched.
+Use a new output directory for each build. The script reads five translation units and two Direct3D headers from the locked RecompCore commit, patches a temporary copy and reuses the trusted build's compiler, include paths and ABI flags. It leaves the normal runtime checkout and object files untouched.
 
-These objects handle the live FIFO request, in-memory stream setup and the reader exit signal for the active segment. They belong only in a separate replay worker. Linking requires the preview FIFO player implementation of `CurrentWorkerPoseSegment` and the remaining renderer changes. This is a partial source build. It cannot yet produce a standalone worker executable.
+The worker objects handle the live FIFO request, in-memory stream setup, active reader exit and Direct3D device creation and shutdown. The worker requests feature level 10.0 to match its generic shader cache. Keep the shared video backend, shader cache and Vulkan objects from the configured runtime. Only the worker uses these Direct3D replacements. Never link them into the game producer.
+
+This is a partial source build. Linking still needs the preview implementations of `CurrentWorkerPoseSegment` and `ReleaseTrialGpuXfbReadback`, the FIFO and draw changes, and the worker entry point. See [worker verification](PURSUIT-PLAYTEST.md#worker-graphics-build).
