@@ -11,10 +11,6 @@ A work-in-progress native recompilation project for **Metal Gear Solid: The Twin
 
 <a href="https://recomplauncher.com/game/two-snakes-one-box"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-**[Windows v0.1.3 stable](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.3)** adds Confirm and Back hints on the title menu, individual mod and texture pack switches, and exact 2560x1080 and 3440x1440 projection presets. Start at 1x internal resolution with separate CPU and video threads. [Test results and limitations](docs/STATUS.md#windows-v013-release-decision)
-
-The GitHub repository dates to November 23, 2026. The same day, the project [documented Windows gameplay](https://github.com/JaBoyAlex/two-snakes-one-box/blob/de536bf88ef011991535e214ee790a4ab5424762/docs/STATUS.md). The [gminustwo/mgs-snakes repository](https://github.com/gminustwo/mgs-snakes) was created five days later.
-
 ## Windows setup
 
 You’ll need both **USA revision 0** discs matching `supported-builds.json`. The project distributes its source and runtime tooling. Setup builds the game from your discs locally.
@@ -33,6 +29,11 @@ To import an existing local build in RecompLauncher beta 68, open Settings and c
 In RecompLauncher, open **Video** and set **Display mode** to **Borderless fullscreen**. If you still see side bars, choose **Screen fit → Fill display (stretched)** to stretch the original picture. To see more of the 3D scene, try the experimental wide projection matching your monitor. Menus, movies and effects can look different in those modes.
 
 Press **F3** while playing to change controller bindings, even in fullscreen. Select the GameCube input you want to change, choose **Detect input**, press the new button and select **Save**.
+
+
+**[Windows v0.1.3 stable](https://github.com/JaBoyAlex/two-snakes-one-box/releases/tag/v0.1.3)** adds Confirm and Back hints on the title menu, individual mod and texture pack switches, and exact 2560x1080 and 3440x1440 projection presets. Start at 1x internal resolution with separate CPU and video threads. [Test results and limitations](docs/STATUS.md#windows-v013-release-decision)
+
+The GitHub repository dates to November 23, 2026. The same day, the project [documented Windows gameplay](https://github.com/JaBoyAlex/two-snakes-one-box/blob/de536bf88ef011991535e214ee790a4ab5424762/docs/STATUS.md). The [gminustwo/mgs-snakes repository](https://github.com/gminustwo/mgs-snakes) was created five days later.
 
 ## Approach
 
