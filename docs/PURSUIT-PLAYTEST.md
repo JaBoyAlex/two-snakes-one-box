@@ -14,6 +14,20 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Replay startup and replacement streams
+
+The [command stream supervisor](../scripts/preview_streams.py) reserves one 256 MiB ring plus a 4 KiB control page per stream and initially commits only the control page. The first stream is called late. The supervisor creates at most one pending replacement and signals detached lanes before authorizing capture. It releases the previous mapping only after all surviving readers announce readiness. The [worker launcher](../scripts/preview_worker.py) uses separate temporary renderer profiles with just the three checked generic shader caches. Recording belongs to the producer. A failed process launch leaves the corresponding lane detached, preserving the phase of any surviving worker.
+
+Three hidden Windows Disc 2 trials used the repository compositor, private Vulkan producer, 165.003 Hz schedule and the same prepared checkpoint. For the two failure trials, pre-existing worker directories forced profile creation to fail before launching those processes. The supervisor did not overwrite them. The first run exercised the launch function and restart handling directly. The failure trials used ReplayWorkers. All three retained the original order, matched 1,899 reference intervals and 1,440 gameplay polls, and reported zero interpreter fallback in the producer.
+
+| Workers started | Original submissions overall | Extra submissions overall | Post-cut submissions/s | Guest speed | Shutdown after producer exit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Both | 2,424 | 2,957 | 152.823 | 100.205% | 589 ms |
+| First only | 2,366 | 1,336 | 104.192 | 100.239% | 427 ms |
+| Neither | 2,314 | 0 | 60.001 | 100.161% | 2 ms |
+
+The post-cut sample spans 720 fields from tick 150102104724. With both workers, both released the third stream at packet 898. The sole surviving worker released the fourth at packet 893. With neither, the producer did not start capture. The original-only path retained the compositor. This does not test compositor failure, audible playback, physical scanout or ordinary Play. The private harness still starts the producer and compositor, restores the checkpoint and controls shutdown. The [prior timing failures](#standalone-compositor) remain unresolved.
+
 ## Standalone compositor
 
 The [optional CMake target](BUILDING.md#experimental-windows-compositor) built on Windows x64 with MSVC in a separate source directory containing only the project's CMake inputs, src, tests and checked dependencies. The executable reported 165003/1000 Hz. The VRR query completed and four invalid argument pairs were rejected. Neither query proves physical presentation pacing. The shared image buffer defaults to a bounded ring when the old linear allocation would overflow a 32-bit mapping size. Its native test publishes and retires two complete turns of all three lanes, rejects invalid writes and verifies stale tags cannot retrieve a replacement image.
