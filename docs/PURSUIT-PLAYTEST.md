@@ -32,9 +32,17 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Replay geometry
+
+The [worker build](BUILDING.md#preview-worker-objects) compiles replay command decoding and transform history from pinned source. It no longer needs a custom recorder. Two private objects remain (FIFO playback and BP commands), plus the separate game producer. An older incremental video library retained prototype tracing code and caused duplicate decoder symbols. A separate runtime build linked successfully. Its 81 feature-level 10.0 shader payloads matched the prior seed byte for byte.
+
+The first hidden Disc 2 run matched all 1,899 original intervals and 1,440 gameplay polls. The 720-field sample reached 162.088 submissions/s at 100.112% guest speed. After removing scene-specific address checks, the producer repeated an original at tick 150231834324. All controller values matched but the elapsed field count between two original images doubled and state hashes diverged. Both workers drained normally. This run failed the timing check.
+
+Repeating the same binary matched all 1,899 intervals and 1,440 polls, with zero interpreter fallback and zero failed code checks. The same 720 fields reached 161.755 submissions/s at 100.094% speed (12.088 ms p99, 24.316 ms maximum gap). The one-field repeat is intermittent. Its cause remains open. These hidden tests measure submissions, not monitor scanout or visual quality.
+
 ## Standard runtime worker
 
-The [private link](BUILDING.md#preview-worker-objects) now uses the runtime build's normal launcher, automation protocol, netplay session and runtime implementation. The worker uses the disc root for metadata only. Its boot path requires the live graphics request, a single root and the stream and mapping settings. The controller and disc swap stay with the game. Five custom replay objects and the separate producer still need source builds before public packaging.
+The [private link](BUILDING.md#preview-worker-objects) now uses the runtime build's normal launcher, automation protocol, netplay session and runtime implementation. The worker uses the disc root for metadata only. Its boot path requires the live graphics request, a single root and the stream and mapping settings. The controller and disc swap stay with the game. At this stage five custom replay objects and the separate producer still needed source builds.
 
 A first hidden Windows trial using the normal runtime matched 1,899 original intervals and 1,440 input polls. Over 720 post-cut fields it reached 162.337 submissions/s at 100.093% guest speed. The producer drained 2,350 originals and reported zero interpreter fallback and zero failed code checks.
 

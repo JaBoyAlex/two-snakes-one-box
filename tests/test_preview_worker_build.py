@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_preview_worker import build_objects, compiler_options, runtime_link_inputs, windows_arguments
+from build_preview_worker import build_objects, compiler_options, replay_inputs, runtime_link_inputs, windows_arguments
 
 
 class WorkerBuildTests(unittest.TestCase):
@@ -34,6 +34,14 @@ class WorkerBuildTests(unittest.TestCase):
         for missing in inputs[:2]:
             with self.assertRaises(ValueError):
                 runtime_link_inputs([arg for arg in args if arg != missing])
+
+    def test_stale_objects_cannot_override_rebuilt_decoder_or_transforms(self):
+        self.assertEqual(replay_inputs(None), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for unit in ("FifoPlayer", "BPStructs", "XFStructs", "FifoRecorder", "OpcodeDecoding"):
+                (root / (unit + ".cpp.obj")).touch()
+            self.assertEqual(replay_inputs(root), [root / "FifoPlayer.cpp.obj", root / "BPStructs.cpp.obj"])
 
     def test_missing_replay_inputs_do_not_create_partial_worker(self):
         with tempfile.TemporaryDirectory() as tmp:

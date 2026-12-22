@@ -15,22 +15,25 @@ UNITS = (
     "Source/Core/Core/FifoPlayer/FifoPlayerCPUCore.cpp",
     "Source/Core/VideoBackends/D3D/D3DBase.cpp",
     "Source/Core/VideoBackends/D3D/D3DMain.cpp",
+    "Source/Core/VideoCommon/OpcodeDecoding.cpp",
+    "Source/Core/VideoCommon/XFStructs.cpp",
 )
 HEADERS = (
     "Source/Core/VideoBackends/D3D/D3DBase.h",
     "Source/Core/VideoBackends/D3D/VideoBackend.h",
 )
 # Use the configured runtime's VideoConfig layout and shared backend.
-# Only the worker's D3D device and boot code need replacement objects.
+# Recording stays on the game producer. The worker only decodes replay commands.
 PATCHES = (
     "recompcore-preview-worker-boot.patch",
     "recompcore-d3d-default-adapter.patch",
     "recompcore-d3d-shader-cache-model.patch",
     "recompcore-d3d-shader-seed-feature-level.patch",
     "recompcore-preview-worker-graphics.patch",
+    "recompcore-preview-worker-geometry.patch",
 )
 RULES = tuple(f"CXX_COMPILER__{target}_unscanned_Release"
-              for target in ("core", "videod3d"))
+              for target in ("core", "videod3d", "videocommon"))
 
 
 def windows_arguments(command):
@@ -58,7 +61,7 @@ def compiler_options(arguments):
     return [arg for arg in flags if not arg.startswith(("/Yu", "/Fp")) and arg != "/FIpch.h"]
 
 
-REPLAY_UNITS = ("OpcodeDecoding", "FifoPlayer", "FifoRecorder", "XFStructs", "BPStructs")
+REPLAY_UNITS = ("FifoPlayer", "BPStructs")
 LINK_RULE = "CXX_EXECUTABLE_LINKER__moderngekko-run_Release"
 
 
@@ -97,9 +100,7 @@ def link_worker(build, work, objects, replay):
     return binary
 
 
-def build_objects(dolphin, build, output, replay_dir=None):
-    if output.exists():
-        raise FileExistsError(output)
+def replay_inputs(replay_dir):
     replay = []
     if replay_dir is not None:
         for name in REPLAY_UNITS:
@@ -107,6 +108,13 @@ def build_objects(dolphin, build, output, replay_dir=None):
             if not obj.is_file():
                 raise FileNotFoundError(obj)
             replay.append(obj)
+    return replay
+
+
+def build_objects(dolphin, build, output, replay_dir=None):
+    if output.exists():
+        raise FileExistsError(output)
+    replay = replay_inputs(replay_dir)
     revision = json.loads((ROOT / "dependencies.lock.json").read_text(encoding="utf-8"))[
         "ModernGekko"]["recompcore_commit"]
     db = json.loads(subprocess.check_output([
@@ -130,7 +138,7 @@ def build_objects(dolphin, build, output, replay_dir=None):
             flags = compiler_options(command)
             obj = work / (Path(unit).name + ".obj")
             objects.append(obj)
-            subprocess.run([command[0], "/ISource/Core", *flags, "/I" + str(ROOT / "src/preview"),
+            subprocess.run([command[0], "/ISource/Core", *flags, "/I" + str(ROOT / "src"), "/I" + str(ROOT / "src/preview"),
                             "/Fo" + obj.name, "/c", unit], cwd=work, check=True)
         if replay:
             objects.append(link_worker(build, work, objects, replay))
@@ -145,7 +153,7 @@ if __name__ == "__main__":
     parser.add_argument("build", type=Path, help="Trusted Release runtime Ninja build directory")
     parser.add_argument("output", type=Path, help="New private object directory")
     parser.add_argument("--replay-objects", type=Path,
-                        help="Link a private worker with five matching replay objects")
+                        help="Link a private worker with two matching replay objects")
     args = parser.parse_args()
     build_objects(args.dolphin.resolve(), args.build.resolve(), args.output.resolve(),
                   args.replay_objects.resolve() if args.replay_objects else None)

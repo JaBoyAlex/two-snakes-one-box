@@ -411,10 +411,12 @@ After building the pinned Release runtime with Ninja, use the same x64 MSVC deve
 python scripts/build_preview_worker.py .local/sources/ModernGekko/vendor/dolphin .local/build/runtime .local/build/worker-boot
 ```
 
-Use a new output directory for each build. The script reads five translation units and two Direct3D headers from the locked RecompCore commit, patches a temporary copy and reuses the trusted build's compiler, include paths and ABI flags. It leaves the normal runtime checkout and object files untouched.
+Use a new output directory for each build. The script reads seven translation units and two Direct3D headers from the locked RecompCore commit, patches a temporary copy and reuses the trusted build's compiler, include paths and ABI flags. It leaves the normal runtime checkout and object files untouched.
 
-The worker objects handle the live FIFO request, in-memory stream setup, active reader exit and Direct3D device creation and shutdown. The worker requests feature level 10.0 to match its generic shader cache. Keep the shared video backend, shader cache and Vulkan objects from the configured runtime. Only the worker uses these Direct3D replacements. Never link them into the game producer.
+Start with a clean runtime build matching `dependencies.lock.json`. Old incremental libraries can contain incompatible decoder objects even after restoring the source. Regenerate the shader seed if the runtime cache revision changes.
 
-For a private integration build, add `--replay-objects PATH` to the command above. The directory must contain matching `OpcodeDecoding.cpp.obj`, `FifoPlayer.cpp.obj`, `FifoRecorder.cpp.obj`, `XFStructs.cpp.obj` and `BPStructs.cpp.obj`. These are still private inputs. The link uses the configured runtime's launcher, automation, netplay and runtime libraries from Ninja's expanded Release link rule. It writes a separate `worker.exe` in the new output directory. Keep it alongside the matching runtime dependencies in the local preview only.
+The worker objects handle replay geometry, the live FIFO request, in-memory stream setup, active reader exit and Direct3D device creation and shutdown. The worker requests feature level 10.0 to match its generic shader cache. Keep the shared video backend, shader cache and Vulkan objects from the configured runtime. Only the worker uses these Direct3D replacements. Never link them into the game producer.
+
+For a private integration build, add `--replay-objects PATH` to the command above. The directory must contain matching `FifoPlayer.cpp.obj` and `BPStructs.cpp.obj`. These are still private inputs. The link uses the configured runtime's launcher, automation, netplay and runtime libraries from Ninja's expanded Release link rule. It writes a separate `worker.exe` in the new output directory. Keep it alongside the matching runtime dependencies in the local preview only.
 
 The worker accepts a single game root for metadata and boots only the supervised live graphics stream. The game producer retains the alternate disc. A worker cannot substitute for the normal game runner. See [worker verification](PURSUIT-PLAYTEST.md#standard-runtime-worker).

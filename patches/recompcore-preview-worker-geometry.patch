@@ -1,0 +1,1271 @@
+diff --git a/Source/Core/VideoCommon/OpcodeDecoding.cpp b/Source/Core/VideoCommon/OpcodeDecoding.cpp
+--- a/Source/Core/VideoCommon/OpcodeDecoding.cpp
++++ b/Source/Core/VideoCommon/OpcodeDecoding.cpp
+@@ -16,7 +16,10 @@
+ 
+ #include "Common/Assert.h"
+ #include "Common/Logging/Log.h"
+-#include "Core/FifoPlayer/FifoRecorder.h"
++#include "DecodedFade.h"
++#include "ReplayMarkers.h"
++
++#include <utility>
+ #include "Core/HW/Memmap.h"
+ #include "Core/System.h"
+ #include "VideoCommon/BPMemory.h"
+@@ -34,6 +37,19 @@
+ {
+ bool g_record_fifo_data = false;
+ 
++namespace
++{
++thread_local u32 pending_draw_owner = 0;
++thread_local u32 pending_metadata = 0;
++
++void ClearOwner()
++{
++  pending_draw_owner = 0;
++  pending_metadata = 0;
++  TwinSnakesTrialSetBoundOwner(0);
++}
++}  // namespace
++
+ template <bool is_preprocess>
+ class RunCallback final : public Callback
+ {
+@@ -98,6 +114,59 @@
+         VertexLoaderManager::g_preprocess_vat_dirty[command & CP_VAT_MASK] = true;
+       }
+     }
++    // Replay streams carry scene boundaries and model ownership alongside CP writes.
++    if (command == TWIN_SNAKES_PALETTE_PROBE_REGISTER)
++    {
++      if ((value & TWIN_SNAKES_FRAME_AUDIT_MASK) == TWIN_SNAKES_FRAME_AUDIT_PREFIX)
++        return;
++      const bool scene = (value & TWIN_SNAKES_POSE_SCENE_MASK) == TWIN_SNAKES_POSE_SCENE_PREFIX;
++      if (scene || value == TWIN_SNAKES_PALETTE_PROBE_CUT)
++      {
++        if constexpr (!is_preprocess)
++        {
++          ClearOwner();
++          if (scene)
++            SetTwinSnakesTrialPoseScene(value);
++          else
++            TwinSnakesTrialClearPoseHistory(TwinSnakesTrialPoseEpoch());
++        }
++        return;
++      }
++      if (value == TWIN_SNAKES_PALETTE_PROBE_SKIP_DRAW || value == TWIN_SNAKES_PALETTE_PROBE_ALLOW_DRAW)
++      {
++        if constexpr (!is_preprocess)
++          SetTwinSnakesTrialOrdinaryDrawSkipped(value == TWIN_SNAKES_PALETTE_PROBE_SKIP_DRAW);
++        return;
++      }
++      if (value == TWIN_SNAKES_PALETTE_PROBE_BEGIN || value == TWIN_SNAKES_PALETTE_PROBE_END)
++      {
++        if constexpr (!is_preprocess)
++          SetTwinSnakesTrialPalettePhase(value == TWIN_SNAKES_PALETTE_PROBE_BEGIN);
++        return;
++      }
++    }
++    if (command == TWIN_SNAKES_OWNER_PROBE_REGISTER &&
++        (value & TWIN_SNAKES_OWNER_PROBE_MASK) == TWIN_SNAKES_OWNER_PROBE_PREFIX)
++    {
++      if (!is_preprocess && !m_in_display_list)
++      {
++        pending_metadata = 0;
++        pending_draw_owner = value & ~TWIN_SNAKES_OWNER_PROBE_MASK;
++      }
++      return;
++    }
++    const u32 asset = (value >> TWIN_SNAKES_MODEL_METADATA_COUNT_BITS) << 2;
++    if (command == TWIN_SNAKES_MODEL_METADATA_REGISTER &&
++        asset >= 0x4000 && asset < TWIN_SNAKES_MODEL_METADATA_ASSET_MAX &&
++        (value & TWIN_SNAKES_MODEL_METADATA_COUNT_MASK) != 0)
++    {
++      if (!is_preprocess && !m_in_display_list && pending_draw_owner)
++        pending_metadata = value;
++      return;
++    }
++    if (!is_preprocess && command == 0xac)
++      TwinSnakesTrialSetBoundOwner(std::exchange(pending_draw_owner, 0),
++                                  std::exchange(pending_metadata, 0));
+     GetCPState().LoadCPReg(command, value);
+   }
+   OPCODE_CALLBACK(void OnBP(u8 command, u32 value))
+@@ -110,6 +179,8 @@
+     }
+     else
+     {
++      if (command == BPMEM_TRIGGER_EFB_COPY && (value & (1u << 14)))
++        ClearOwner();
+       LoadBPReg(command, value, m_cycles);
+       INCSTAT(g_stats.this_frame.num_bp_loads);
+     }
+@@ -129,9 +200,29 @@
+     // load vertices
+     const u32 size = vertex_size * num_vertices;
+ 
++    std::optional<u32> restore;
++    if (!is_preprocess && primitive == OpcodeDecoder::Primitive::GX_DRAW_QUADS && vat == 4 &&
++        vertex_size == 8 && num_vertices == 4 && !m_in_display_list && fade_draw.state.Active())
++    {
++      const auto& reg = bpmem.tevregs[1];
++      const auto& comb = bpmem.combiners[0];
++      const auto opacity = twin_snakes::WhiteFadeOpacity(
++          vat, vertex_data, size, bpmem.genMode.hex, comb.colorC.hex, comb.alphaC.hex,
++          reg.ra.hex, reg.bg.hex, bpmem.bpMask);
++      if (opacity)
++      {
++        if (const auto value = fade_draw.state.Observe(*opacity))
++        {
++          restore = reg.ra.hex;
++          LoadBPReg(BPMEM_TEV_COLOR_RA + 2, (*value << 12) | 0xff, m_cycles);
++        }
++      }
++    }
+     const u32 bytes =
+         VertexLoaderManager::RunVertices<is_preprocess>(vat, primitive, num_vertices, vertex_data);
+ 
++    if (restore)
++      LoadBPReg(BPMEM_TEV_COLOR_RA + 2, *restore, m_cycles);
+     ASSERT(bytes == size);
+ 
+     // 4 GPU ticks per vertex, 3 CPU ticks per GPU tick
+@@ -229,12 +320,9 @@
+     ASSERT(size >= 1);
+     if constexpr (!is_preprocess)
+     {
+-      // Display lists get added directly into the FIFO stream since this same callback is used to
+-      // process them.
+-      if (g_record_fifo_data && static_cast<Opcode>(data[0]) != Opcode::GX_CMD_CALL_DL)
+-      {
+-        Core::System::GetInstance().GetFifoRecorder().WriteGPCommand(data, size);
+-      }
++      if (size >= 2 && static_cast<Opcode>(data[0]) == Opcode::GX_LOAD_BP_REG &&
++          data[1] == BPMEM_TRIGGER_EFB_COPY)
++        TwinSnakesTrialFinishPoseCommand();
+     }
+   }
+ 
+@@ -261,6 +349,17 @@
+ {
+   using CallbackT = RunCallback<is_preprocess>;
+   auto callback = CallbackT{};
++  if constexpr (!is_preprocess)
++  {
++    static thread_local unsigned applied_epoch = 0;
++    const unsigned epoch = TwinSnakesTrialPoseEpoch();
++    if (epoch != applied_epoch)
++    {
++      applied_epoch = epoch;
++      ClearOwner();
++      TwinSnakesTrialClearPoseHistory(epoch);
++    }
++  }
+   u32 size = Run(src.GetPointer(), static_cast<u32>(src.size()), callback);
+ 
+   if (cycles != nullptr)
+diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFStructs.cpp
+--- a/Source/Core/VideoCommon/XFStructs.cpp
++++ b/Source/Core/VideoCommon/XFStructs.cpp
+@@ -3,7 +3,18 @@
+ 
+ #include "VideoCommon/XFStructs.h"
+ 
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <bitset>
++#include <unordered_map>
++#include <vector>
+ #include <bit>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <optional>
++#include <DirectXMath.h>
+ 
+ #include "Common/CommonTypes.h"
+ #include "Common/Logging/Log.h"
+@@ -13,7 +24,10 @@
+ #include "Core/HW/Memmap.h"
+ #include "Core/System.h"
+ 
++#include "Core/CoreTiming.h"
+ #include "VideoCommon/CPMemory.h"
++#include "ReplayMarkers.h"
++#include "pose_frame_schedule.h"
+ #include "VideoCommon/Fifo.h"
+ #include "VideoCommon/GeometryShaderManager.h"
+ #include "VideoCommon/PixelShaderManager.h"
+@@ -21,6 +35,885 @@
+ #include "VideoCommon/VertexManagerBase.h"
+ #include "VideoCommon/XFMemory.h"
+ #include "VideoCommon/XFStateManager.h"
++
++namespace
++{
++struct TrialPaletteInterval
++{
++  u32 position = 0;
++  u32 shifted = 0;
++  u32 busy = 0;
++};
++TrialPaletteInterval palette_interval;
++std::atomic<unsigned> requested_pose_scene{0};
++std::atomic<u64> ready_pose_generation{0};
++thread_local unsigned pose_scene_marker = 0;
++thread_local unsigned ordinary_pose_copies = 0;
++thread_local bool ordinary_draw_skipped = false;
++thread_local bool pose_repeat_already_used = false;
++thread_local bool palette_phase_added = false;
++thread_local bool suppress_pose_solve = false;
++thread_local bool slot_midpoint = false;
++thread_local std::optional<bool> next_slot_midpoint;
++thread_local bool audit_pose = false;
++thread_local u64 audit_hash = 0;
++thread_local u32 audit_writes = 0;
++thread_local u32 audit_resampled = 0;
++
++template <size_t N>
++void AuditPaletteWrite(u32 address, const std::array<u32, N>& words)
++{
++  if (!audit_pose)
++    return;
++  ++audit_writes;
++  audit_hash = (audit_hash ^ address) * 1099511628211ull;
++  for (u32 word : words)
++    audit_hash = (audit_hash ^ word) * 1099511628211ull;
++}
++
++using namespace DirectX;
++using Matrix = std::array<float, 12>;
++
++struct Pose
++{
++  XMFLOAT4 rotation;
++  std::array<float, 3> scale;
++  std::array<float, 3> translation;
++};
++
++std::optional<Pose> Decompose(const Matrix& m)
++{
++  if (!std::all_of(m.begin(), m.end(), [](float v) { return std::isfinite(v); }))
++    return std::nullopt;
++  Pose pose{};
++  std::array<XMVECTOR, 3> axis{};
++  for (unsigned i = 0; i < 3; ++i)
++  {
++    axis[i] = XMVectorSet(m[i], m[i + 4], m[i + 8], 0);
++    pose.scale[i] = XMVectorGetX(XMVector3Length(axis[i]));
++    if (pose.scale[i] < 0.00001f)
++      return std::nullopt;
++    axis[i] = XMVectorScale(axis[i], 1.0f / pose.scale[i]);
++    pose.translation[i] = m[i * 4 + 3];
++  }
++  for (unsigned i = 0; i < 3; ++i)
++  {
++    if (std::abs(XMVectorGetX(XMVector3Dot(axis[i], axis[(i + 1) % 3]))) > 0.001f)
++      return std::nullopt;
++  }
++  if (XMVectorGetX(XMVector3Dot(XMVector3Cross(axis[0], axis[1]), axis[2])) < 0)
++  {
++    pose.scale[0] = -pose.scale[0];
++    axis[0] = XMVectorNegate(axis[0]);
++  }
++
++  // DirectXMath stores axes as rows. GX stores these three axes in columns.
++  const XMMATRIX basis(axis[0], axis[1], axis[2], XMVectorSet(0, 0, 0, 1));
++  XMStoreFloat4(&pose.rotation, XMQuaternionNormalize(XMQuaternionRotationMatrix(basis)));
++  return pose;
++}
++
++// The replay runs with a default SIMD state and has already checked all matrix
++// components for finiteness. Translation does not affect the rotation or scale.
++struct PoseBasisCache
++{
++  using Key = std::array<u32, 9>;
++  struct Entry
++  {
++    Key key;
++    std::optional<Pose> pose;
++  };
++
++  std::array<std::optional<Entry>, 2> entries;
++  unsigned next = 0;
++
++  std::optional<Pose> Lookup(const Matrix& matrix, u64& hits, u64& solves)
++  {
++    const Key key{std::bit_cast<u32>(matrix[0]), std::bit_cast<u32>(matrix[1]),
++                  std::bit_cast<u32>(matrix[2]), std::bit_cast<u32>(matrix[4]),
++                  std::bit_cast<u32>(matrix[5]), std::bit_cast<u32>(matrix[6]),
++                  std::bit_cast<u32>(matrix[8]), std::bit_cast<u32>(matrix[9]),
++                  std::bit_cast<u32>(matrix[10])};
++
++    for (unsigned i = 0; i < entries.size(); ++i)
++    {
++      if (const auto& entry = entries[i]; entry && entry->key == key)
++      {
++        ++hits;
++        next = 1 - i;
++        auto pose = entry->pose;
++        if (pose)
++          pose->translation = {matrix[3], matrix[7], matrix[11]};
++        return pose;
++      }
++    }
++    ++solves;
++    auto pose = Decompose(matrix);
++    entries[next] = Entry{key, pose};
++    next = 1 - next;
++    return pose;
++  }
++};
++
++static bool CacheReplayPoseBasis()
++{
++  static const bool enabled = std::getenv("TSOB_TEST_CACHE_POSE_BASIS") &&
++                              std::getenv("TSB_TEST_FIFO_LIVE_MAPPING");
++  return enabled;
++}
++
++static thread_local u64 s_pose_basis_hits = 0;
++static thread_local u64 s_pose_basis_solves = 0;
++
++enum class PoseTrial { Off, Translation, RotationAndScale, TranslationFallback, Affine };
++
++PoseTrial GetPoseTrial()
++{
++  static const PoseTrial trial = [] {
++    const char* value = std::getenv("TSB_DOCK_ACTOR_MIDPOINT");
++    if (value && value[0] == 't')
++      return PoseTrial::Translation;
++    if (value && value[0] == 'r')
++      return PoseTrial::RotationAndScale;
++    if (value && value[0] == 'a')
++      return PoseTrial::Affine;
++    if (value && value[0] == 'f')
++      return PoseTrial::TranslationFallback;
++    return PoseTrial::Off;
++  }();
++  return trial;
++}
++
++bool ReplayGeometry()
++{
++  static const bool enabled = std::getenv("TSB_TEST_FIFO_REPLAY_GEOMETRY") != nullptr;
++  return enabled;
++}
++
++float ReplayFraction()
++{
++  if (slot_midpoint || !ReplayGeometry())
++    return 0.5f;
++  static const float fraction = [] {
++    const char* setting = std::getenv("TSB_TEST_FIFO_REPLAY_FRACTION");
++    if (!setting)
++      return 0.5f;
++    char* end = nullptr;
++    const float value = std::strtof(setting, &end);
++    return end != setting && *end == '\0' && value > 0.0f && value < 1.0f ? value : 0.5f;
++  }();
++  return fraction;
++}
++
++float BlendPoseComponent(float earlier, float later, float fraction)
++{
++  if (fraction == 0.5f)
++    return 0.5f * (earlier + later);
++  return std::lerp(earlier, later, fraction);
++}
++
++constexpr u64 kMaxHistoryAge = 18'250'000ull;
++
++struct Joint
++{
++  bool seen = false;
++  bool conflict = false;
++  Matrix value{};
++};
++
++using NormalMatrix = std::array<float, 9>;
++struct JointNormals
++{
++  NormalMatrix expected;
++  NormalMatrix midpoint;
++};
++
++struct CachedJoint
++{
++  bool seen = false;
++  float fraction = 0.0f;
++  Matrix input{};
++  std::optional<Matrix> output;
++  bool normals_checked = false;
++  std::optional<JointNormals> normals;
++};
++
++struct PoseHistory
++{
++  std::vector<Joint> ordinary;
++  std::vector<Joint> previous;
++  std::vector<CachedJoint> added;
++  std::vector<PoseBasisCache> basis_cache;
++  u32 ordinary_seen = 0;
++  u32 ordinary_conflicts = 0;
++  u64 previous_ticks = 0;
++  u32 distinct_added = 0;
++  u32 changed_added = 0;
++  u32 rejected = 0;
++  u32 reused = 0;
++  u32 invalid = 0;
++  u32 position_jumps = 0;
++  u32 basis_rejects = 0;
++  u32 handedness_rejects = 0;
++  u32 rotation_jumps = 0;
++  u32 late_history = 0;
++  u32 affine = 0;
++  u32 affine_guard = 0;
++};
++
++struct ModelHistory
++{
++  u32 owner = 0;
++  u32 asset = 0;
++  u32 joints = 0;
++  u32 ordinary_table = 0;
++  u32 added_table = 0;
++  bool conflicting_table = false;
++  PoseHistory pose{};
++};
++
++thread_local std::unordered_map<u32, ModelHistory> models;
++thread_local u32 bound_model = 0;
++thread_local u32 bound_asset = 0;
++thread_local u32 bound_joints = 0;
++thread_local ModelHistory* bound_history = nullptr;
++thread_local unsigned applied_pose_epoch = 0;
++thread_local bool pose_scene_active = false;
++std::atomic<unsigned> pose_epoch{0};
++
++ModelHistory* FindModel(u32 owner, u32 asset, u32 joints)
++{
++  auto found = models.find(owner);
++  if (found == models.end())
++  {
++    constexpr size_t max_active_models = 96;
++    if (models.size() >= max_active_models)
++      return nullptr;
++    found = models.try_emplace(owner).first;
++  }
++  auto& model = found->second;
++  if (model.asset != asset || model.joints != joints)
++  {
++    model = {};
++    model.owner = owner;
++    model.asset = asset;
++    model.joints = joints;
++    model.pose.ordinary.resize(joints);
++    model.pose.previous.resize(joints);
++    model.pose.added.resize(joints);
++    if (CacheReplayPoseBasis() && ReplayGeometry())
++      model.pose.basis_cache.resize(joints);
++  }
++  return &model;
++}
++
++struct PendingNormal
++{
++  u32 index;
++  u32 base;
++  u16 address;
++  float fraction;
++  NormalMatrix expected;
++  NormalMatrix value;
++};
++
++thread_local std::optional<PendingNormal> pending_normal;
++thread_local u32 corrected_normals = 0;
++thread_local u32 normal_mismatches = 0;
++thread_local u32 normal_evaluations = 0;
++thread_local u32 unchanged_basis = 0;
++thread_local u32 bad_basis = 0;
++
++constexpr size_t kShadowWords = 0x460;
++thread_local std::array<u32, kShadowWords> original_xf_words{};
++thread_local std::bitset<kShadowWords> replaced_xf_words;
++
++bool RestoreAddedXF()
++{
++  static const bool enabled = std::getenv("TSB_FLASHBACK_RESTORE_XF") != nullptr;
++  return enabled || ReplayGeometry();
++}
++
++void ObserveRawXFWrite(u32 address, u32 count)
++{
++  if (!RestoreAddedXF() || !replaced_xf_words.any())
++    return;
++  for (u32 i = 0; i < count && address + i < kShadowWords; ++i)
++    replaced_xf_words.reset(address + i);
++}
++
++template <size_t Words>
++void RememberOriginalXF(u32 address, const u32* input, const std::array<u32, Words>& output)
++{
++  if (!RestoreAddedXF() || address + Words > kShadowWords)
++    return;
++  for (size_t i = 0; i < Words; ++i)
++  {
++    const u32 value = Common::swap32(input[i]);
++    original_xf_words[address + i] = value;
++    replaced_xf_words.set(address + i, value != output[i]);
++  }
++}
++
++bool TraceWorkerXF()
++{
++  static const bool trace = std::getenv("TSOB_QA_QUIET_WORKER_XF") == nullptr;
++  return trace;
++}
++
++void RestoreOriginalXF()
++{
++  if (!RestoreAddedXF() || replaced_xf_words.none())
++    return;
++  auto& system = Core::System::GetInstance();
++  auto& xf_manager = system.GetXFStateManager();
++  auto* const words = reinterpret_cast<u32*>(&xfmem);
++  g_vertex_manager->Flush();
++  for (u32 base = 0; base < kShadowWords;)
++  {
++    if (!replaced_xf_words[base])
++    {
++      ++base;
++      continue;
++    }
++    u32 end = base;
++    while (end < kShadowWords && replaced_xf_words[end])
++    {
++      words[end] = original_xf_words[end];
++      ++end;
++    }
++    xf_manager.InvalidateXFRange(base, end);
++    base = end;
++  }
++  if (TraceWorkerXF())
++    std::fprintf(stderr, "[restored XF] words=%zu\n", replaced_xf_words.count());
++  replaced_xf_words.reset();
++}
++
++bool CorrectNormals()
++{
++  static const bool enabled = std::getenv("TSB_DOCK_MATCH_NORMALS") != nullptr;
++  return enabled;
++}
++
++double Determinant(const Matrix& m)
++{
++  return double(m[0]) * (double(m[5]) * m[10] - double(m[6]) * m[9]) -
++         double(m[1]) * (double(m[4]) * m[10] - double(m[6]) * m[8]) +
++         double(m[2]) * (double(m[4]) * m[9] - double(m[5]) * m[8]);
++}
++
++std::optional<NormalMatrix> InverseTranspose(const Matrix& m)
++{
++  ++normal_evaluations;
++  const double a = m[0], b = m[1], c = m[2];
++  const double d = m[4], e = m[5], f = m[6];
++  const double g = m[8], h = m[9], i = m[10];
++  const double det = Determinant(m);
++  if (std::abs(det) < 0.000001 || !std::isfinite(det))
++    return std::nullopt;
++  const std::array<double, 9> cofactors{e * i - f * h, f * g - d * i, d * h - e * g,
++                                       c * h - b * i, a * i - c * g, b * g - a * h,
++                                       b * f - c * e, c * d - a * f, a * e - b * d};
++  NormalMatrix result{};
++  for (size_t word = 0; word < result.size(); ++word)
++    result[word] = static_cast<float>(cofactors[word] / det);
++  return result;
++}
++
++bool EqualBasis(const Matrix& first, const Matrix& last)
++{
++  for (size_t row = 0; row < 3; ++row)
++  {
++    for (size_t column = 0; column < 3; ++column)
++    {
++      const size_t entry = row * 4 + column;
++      if (first[entry] != last[entry])
++        return false;
++    }
++  }
++  return true;
++}
++
++bool BlendAffineBasis(Matrix& output, const Matrix& earlier, const Matrix& later, float fraction)
++{
++  Matrix result = later;
++  for (size_t row = 0; row < 3; ++row)
++  {
++    for (size_t col = 0; col < 3; ++col)
++    {
++      const size_t i = row * 4 + col;
++      result[i] = BlendPoseComponent(earlier[i], later[i], fraction);
++    }
++  }
++  const double first_det = Determinant(earlier);
++  const double last_det = Determinant(later);
++  const double mid_det = Determinant(result);
++  const double smallest = std::min(std::abs(first_det), std::abs(last_det));
++  const double largest = std::max(std::abs(first_det), std::abs(last_det));
++  if (smallest < 0.000001 || std::signbit(first_det) != std::signbit(last_det) ||
++      std::signbit(mid_det) != std::signbit(last_det) ||
++      std::abs(mid_det) < 0.98 * smallest || std::abs(mid_det) > 1.02 * largest)
++    return false;
++
++  for (size_t col = 0; col < 3; ++col)
++  {
++    double before = 0.0;
++    double after = 0.0;
++    double mid = 0.0;
++    for (size_t row = 0; row < 3; ++row)
++    {
++      const size_t i = row * 4 + col;
++      before += double(earlier[i]) * earlier[i];
++      after += double(later[i]) * later[i];
++      mid += double(result[i]) * result[i];
++    }
++    if (mid < 0.98 * std::min(before, after))
++      return false;
++  }
++  output = result;
++  return true;
++}
++
++std::optional<Matrix> Midpoint(PoseHistory& poses, const Matrix& earlier,
++                               const Matrix& later, PoseTrial trial, float fraction, u32 joint)
++{
++  if (!std::all_of(later.begin(), later.end(), [](float v) { return std::isfinite(v); }) ||
++      !std::all_of(earlier.begin(), earlier.end(), [](float v) { return std::isfinite(v); }))
++  {
++    ++poses.invalid;
++    return std::nullopt;
++  }
++
++  for (size_t axis = 0; axis < 3; ++axis)
++  {
++    const size_t translation = axis * 4 + 3;
++    if (std::abs(earlier[translation] - later[translation]) > 300.0f)
++    {
++      ++poses.position_jumps;
++      return std::nullopt;
++    }
++  }
++
++  Matrix blended = later;
++  if (trial == PoseTrial::RotationAndScale || trial == PoseTrial::TranslationFallback ||
++      trial == PoseTrial::Affine)
++  {
++    const auto decompose = [&](const Matrix& matrix) {
++      if (!poses.basis_cache.empty())
++        return poses.basis_cache[joint].Lookup(matrix, s_pose_basis_hits, s_pose_basis_solves);
++      ++s_pose_basis_solves;
++      return Decompose(matrix);
++    };
++    const auto first = decompose(earlier);
++    const auto last = decompose(later);
++    bool basis_safe = false;
++    if (!first || !last)
++    {
++      ++poses.basis_rejects;
++      if (trial == PoseTrial::Affine)
++      {
++        basis_safe = BlendAffineBasis(blended, earlier, later, fraction);
++        if (basis_safe)
++          ++poses.affine;
++        else
++          ++poses.affine_guard;
++      }
++    }
++    else if (std::signbit(first->scale[0]) != std::signbit(last->scale[0]))
++      ++poses.handedness_rejects;
++    else
++    {
++      const XMVECTOR a = XMLoadFloat4(&first->rotation);
++      const XMVECTOR b = XMLoadFloat4(&last->rotation);
++      if (std::abs(XMVectorGetX(XMQuaternionDot(a, b))) < 0.90f)
++        ++poses.rotation_jumps;
++      else
++      {
++        basis_safe = true;
++        XMFLOAT4X4 rotation{};
++        XMStoreFloat4x4(&rotation, XMMatrixRotationQuaternion(XMQuaternionSlerp(a, b, fraction)));
++        for (size_t axis = 0; axis < 3; ++axis)
++        {
++          const float scale = BlendPoseComponent(first->scale[axis], last->scale[axis], fraction);
++          for (size_t row = 0; row < 3; ++row)
++            blended[row * 4 + axis] = rotation.m[axis][row] * scale;
++        }
++      }
++    }
++    // A rejected basis describes a discontinuous joint. Keeping its current
++    // orientation while moving its origin can pull a skinned strip apart.
++    if (!basis_safe && trial != PoseTrial::TranslationFallback)
++      return std::nullopt;
++  }
++  for (size_t axis = 0; axis < 3; ++axis)
++  {
++    const size_t translation = axis * 4 + 3;
++    blended[translation] = BlendPoseComponent(earlier[translation], later[translation], fraction);
++  }
++  return blended;
++}
++
++std::optional<Matrix> EvaluateActorPalette(PoseHistory& poses, u32 index, const u32* wire,
++                                           u64 ticks, PoseTrial trial)
++{
++  if (suppress_pose_solve && palette_phase_added)
++    return std::nullopt;
++
++  Matrix current{};
++  for (size_t i = 0; i < current.size(); ++i)
++    current[i] = std::bit_cast<float>(Common::swap32(wire[i]));
++
++  if (!palette_phase_added)
++  {
++    auto& joint = poses.ordinary[index];
++    if (!joint.seen)
++    {
++      joint.seen = true;
++      joint.value = current;
++      ++poses.ordinary_seen;
++    }
++    else if (!joint.conflict && joint.value != current)
++    {
++      joint.conflict = true;
++      ++poses.ordinary_conflicts;
++    }
++    // Preserve the ordinary transform history for the next deliverable frame.
++    if (suppress_pose_solve || !ReplayGeometry())
++      return std::nullopt;
++  }
++
++  const float fraction = ReplayFraction();
++  auto& entry = poses.added[index];
++  if (entry.seen)
++  {
++    ++poses.reused;
++    if (entry.input != current)
++      return std::nullopt;
++    if (entry.fraction == fraction)
++      return entry.output;
++    // A command packet can prepare transforms for the next XFB.
++    entry = {};
++    if (audit_pose)
++      ++audit_resampled;
++  }
++  ++poses.distinct_added;
++  entry.seen = true;
++  entry.fraction = fraction;
++  entry.input = current;
++  const auto& previous = poses.previous[index];
++  if (!previous.seen || previous.conflict || !poses.previous_ticks ||
++      poses.previous_ticks > ticks || ticks - poses.previous_ticks > kMaxHistoryAge)
++  {
++    ++poses.rejected;
++    ++poses.late_history;
++    return std::nullopt;
++  }
++  if (previous.value == current)
++    return std::nullopt;
++
++  auto output = Midpoint(poses, previous.value, current, trial, fraction, index);
++  if (!output)
++  {
++    ++poses.rejected;
++    return std::nullopt;
++  }
++  bool changed = false;
++  for (size_t i = 0; i < current.size(); ++i)
++    changed |= std::abs((*output)[i] - current[i]) > 0.00001f;
++  if (changed)
++  {
++    ++poses.changed_added;
++    entry.output = std::move(output);
++  }
++  return entry.output;
++}
++
++}
++
++void TwinSnakesTrialSetBoundOwner(unsigned owner, unsigned metadata)
++{
++  bound_model = owner;
++  bound_asset = (metadata >> TWIN_SNAKES_MODEL_METADATA_COUNT_BITS) << 2;
++  bound_joints = metadata & TWIN_SNAKES_MODEL_METADATA_COUNT_MASK;
++  bound_history = nullptr;
++}
++
++void TwinSnakesTrialAuditPose(bool active)
++{
++  audit_pose = active;
++  audit_hash = 14695981039346656037ull;
++  audit_writes = 0;
++  audit_resampled = 0;
++}
++
++u32 TwinSnakesTrialResampledJoints()
++{
++  return audit_resampled;
++}
++
++bool TwinSnakesTrialIsAuditingPose()
++{
++  return audit_pose;
++}
++
++u64 TwinSnakesTrialPoseHash()
++{
++  return audit_hash;
++}
++
++u32 TwinSnakesTrialPoseWrites()
++{
++  return audit_writes;
++}
++
++void TwinSnakesTrialScheduleNextPose(bool valid, bool midpoint)
++{
++  next_slot_midpoint = valid ? std::optional{midpoint} : std::nullopt;
++}
++
++void TwinSnakesTrialBeginPosePreparation()
++{
++  if (next_slot_midpoint)
++  {
++    slot_midpoint = *next_slot_midpoint;
++    next_slot_midpoint.reset();
++  }
++}
++
++void TwinSnakesTrialUseSlotMidpoint(bool midpoint)
++{
++  slot_midpoint = midpoint;
++}
++
++void TwinSnakesTrialSuppressPoseSolve(bool suppress)
++{
++  suppress_pose_solve = suppress;
++}
++
++void TwinSnakesTrialRequestPoseReset()
++{
++  pose_epoch.fetch_add(1, std::memory_order_release);
++}
++
++unsigned TwinSnakesTrialPoseEpoch()
++{
++  return pose_epoch.load(std::memory_order_acquire);
++}
++
++void TwinSnakesTrialClearPoseHistory(unsigned epoch)
++{
++  if (GetPoseTrial() != PoseTrial::Off)
++  {
++    std::fprintf(stderr, "[actor reset] epoch=%u cleared=%zu\n", epoch, models.size());
++  }
++  ordinary_pose_copies = 0;
++  ordinary_draw_skipped = false;
++  pose_repeat_already_used = false;
++  ready_pose_generation.store(0, std::memory_order_release);
++  applied_pose_epoch = epoch;
++  models.clear();
++  replaced_xf_words.reset();
++  TwinSnakesTrialSetBoundOwner(0);
++  pending_normal.reset();
++  palette_interval = {};
++  palette_phase_added = false;
++  corrected_normals = 0;
++  normal_mismatches = 0;
++  normal_evaluations = 0;
++  unchanged_basis = 0;
++  bad_basis = 0;
++}
++
++unsigned RequestTwinSnakesTrialPoseScene(bool active)
++{
++  const unsigned previous = requested_pose_scene.load(std::memory_order_relaxed);
++  const unsigned sequence = ((previous & 0x00fffffe) + 2) & 0x00fffffe;
++  const unsigned marker = TWIN_SNAKES_POSE_SCENE_PREFIX | sequence | static_cast<unsigned>(active);
++  requested_pose_scene.store(marker, std::memory_order_release);
++  return marker;
++}
++
++void SetTwinSnakesTrialPoseScene(unsigned marker)
++{
++  pose_scene_marker = marker;
++  const bool active = (marker & 1) != 0;
++  pose_scene_active = active;
++  TwinSnakesTrialClearPoseHistory(TwinSnakesTrialPoseEpoch());
++  const auto ticks = Core::System::GetInstance().GetCoreTiming().GetTicks();
++  std::fprintf(stderr, "[pose scene] active=%u ticks=%llu marker=%08x\n",
++               static_cast<unsigned>(active), static_cast<unsigned long long>(ticks), marker);
++}
++
++void SetTwinSnakesTrialPalettePhase(bool added)
++{
++  palette_phase_added = added;
++  pending_normal.reset();
++  if (!added)
++  {
++    RestoreOriginalXF();
++    return;
++  }
++  for (auto& [owner, model] : models)
++  {
++    if (!model.owner)
++      continue;
++    model.added_table = 0;
++    auto& poses = model.pose;
++    std::fill(poses.added.begin(), poses.added.end(), CachedJoint{});
++    poses.distinct_added = 0;
++    poses.changed_added = 0;
++    poses.rejected = 0;
++    poses.reused = 0;
++    poses.invalid = 0;
++    poses.position_jumps = 0;
++    poses.basis_rejects = 0;
++    poses.handedness_rejects = 0;
++    poses.rotation_jumps = 0;
++    poses.late_history = 0;
++    poses.affine = 0;
++    poses.affine_guard = 0;
++  }
++}
++
++bool HasTwinSnakesRecentOrdinaryPoseCopies()
++{
++  const unsigned requested = requested_pose_scene.load(std::memory_order_acquire);
++  if (requested == 0)
++    return false;
++  const u64 ready = ready_pose_generation.load(std::memory_order_acquire);
++  const u64 generation = (static_cast<u64>(TwinSnakesTrialPoseEpoch()) << 32) | requested;
++  return ready == generation;
++}
++
++void SetTwinSnakesTrialOrdinaryDrawSkipped(bool skipped)
++{
++  ordinary_draw_skipped = skipped && !palette_phase_added;
++}
++
++thread_local twin_snakes::CutsceneMotionWarmup warmup;
++thread_local bool entry_guard = false;
++thread_local u32 entry_sequence = 0;
++void SetEntryGuard(bool active, unsigned sequence, unsigned segment)
++{
++  warmup.BeginStream(segment);
++  entry_guard = active;
++  entry_sequence = sequence;
++}
++bool TwinSnakesTrialHasShiftedGeometry()
++{
++  if (entry_guard)
++    return warmup.CanShow(entry_sequence, palette_interval.shifted);
++  return palette_interval.shifted != 0;
++}
++
++void ReportTwinSnakesTrialPaletteInterval(u32 dest)
++{
++  const u64 ticks = Core::System::GetInstance().GetCoreTiming().GetTicks();
++  const bool added = dest == TWIN_SNAKES_TRIAL_XFB_ADDRESS;
++  if (!added)
++  {
++    static const bool preserve_repeat = std::getenv("TSB_DOCK_PRESERVE_CONFIRMED_REPEAT") != nullptr;
++    const bool confirmed_repeat = ordinary_draw_skipped && !palette_interval.position;
++    // A marked repeat can preserve ready poses once per real draw. It cannot
++    // build initial history or preserve it through consecutive skipped draws.
++    const bool keep_ready = confirmed_repeat && preserve_repeat && pose_scene_active &&
++                            ordinary_pose_copies == 2 && !pose_repeat_already_used;
++    ordinary_draw_skipped = false;
++    pose_repeat_already_used = keep_ready;
++    if (!keep_ready)
++    {
++      ordinary_pose_copies = palette_interval.position && pose_scene_active ?
++                                 std::min(2u, ordinary_pose_copies + 1u) :
++                                 0u;
++    }
++    if (confirmed_repeat)
++    {
++      std::fprintf(stderr, "[dock skipped copy] ticks=%llu kept=%u\n",
++                   static_cast<unsigned long long>(ticks), static_cast<unsigned>(keep_ready));
++    }
++    const u64 generation = (static_cast<u64>(applied_pose_epoch) << 32) | pose_scene_marker;
++    const u64 ready = ordinary_pose_copies == 2 ? generation : 0;
++    if (ready_pose_generation.load(std::memory_order_relaxed) != ready)
++      ready_pose_generation.store(ready, std::memory_order_release);
++  }
++  static const bool log_model_poses = std::getenv("TSB_DOCK_HIDE_OWNER_LOGS") == nullptr;
++  if (ReplayGeometry())
++  {
++    if (TraceWorkerXF() || normal_mismatches)
++      std::fprintf(stderr, "[gx pose] changed=%u normals=%u normal_mismatches=%u unchanged_basis=%u "
++                           "basis_hits=%llu basis_solves=%llu\n",
++                   palette_interval.shifted, corrected_normals, normal_mismatches, unchanged_basis,
++                   static_cast<unsigned long long>(s_pose_basis_hits),
++                   static_cast<unsigned long long>(s_pose_basis_solves));
++    s_pose_basis_hits = 0;
++    s_pose_basis_solves = 0;
++  }
++  if (GetPoseTrial() != PoseTrial::Off)
++  {
++    for (auto& [owner, model] : models)
++    {
++      if (!model.owner)
++        continue;
++      auto& poses = model.pose;
++      if (log_model_poses && added && poses.distinct_added)
++      {
++        std::fprintf(stderr, "[owned midpoint] epoch=%u ticks=%llu owner=%08x table=%08x seen=%u changed=%u late=%u\n",
++                     applied_pose_epoch, static_cast<unsigned long long>(ticks), model.owner,
++                     model.added_table, poses.distinct_added, poses.changed_added, poses.late_history);
++      }
++      static const bool preserve_on_empty_copy = std::getenv("TSB_KEEP_POSE_ON_EMPTY_COPY") != nullptr;
++      if (ReplayGeometry())
++      {
++        std::fill(poses.added.begin(), poses.added.end(), CachedJoint{});
++        poses.distinct_added = 0;
++        poses.changed_added = 0;
++        poses.rejected = 0;
++        poses.reused = 0;
++        poses.late_history = 0;
++      }
++      if (added || (preserve_on_empty_copy && palette_interval.position == 0))
++        continue;
++      if (poses.ordinary_seen == model.joints && poses.ordinary_conflicts == 0 &&
++          !model.conflicting_table)
++      {
++        poses.previous.swap(poses.ordinary);
++        poses.previous_ticks = ticks;
++        if (log_model_poses)
++        {
++          std::fprintf(stderr, "[owned ordinary] epoch=%u ticks=%llu owner=%08x table=%08x\n",
++                       applied_pose_epoch, static_cast<unsigned long long>(ticks), model.owner,
++                       model.ordinary_table);
++        }
++      }
++      else
++      {
++        poses.previous_ticks = 0;
++      }
++      std::fill(poses.ordinary.begin(), poses.ordinary.end(), Joint{});
++      poses.ordinary_seen = 0;
++      poses.ordinary_conflicts = 0;
++      model.ordinary_table = 0;
++      model.conflicting_table = false;
++    }
++    if (added && CorrectNormals() && palette_interval.shifted)
++    {
++      std::fprintf(stderr, "[owned normals] epoch=%u matched=%u rejected=%u evaluations=%u\n",
++                   applied_pose_epoch, corrected_normals, normal_mismatches, normal_evaluations);
++      std::fprintf(stderr, "[normal basis] unchanged=%u degenerate=%u\n", unchanged_basis, bad_basis);
++    }
++  }
++  if (ReplayGeometry())
++    RestoreOriginalXF();
++  palette_interval = {};
++  palette_phase_added = false;
++  pending_normal.reset();
++  corrected_normals = 0;
++  normal_mismatches = 0;
++  normal_evaluations = 0;
++  unchanged_basis = 0;
++  bad_basis = 0;
++}
+ 
+ static void XFMemWritten(XFStateManager& xf_state_manager, u32 transferSize, u32 baseAddress)
+ {
+@@ -200,6 +1093,7 @@
+ 
+ void LoadXFReg(u16 base_address, u8 transfer_size, const u8* data)
+ {
++  ObserveRawXFWrite(base_address, transfer_size);
+   if (base_address > XFMEM_REGISTERS_END)
+   {
+     WARN_LOG_FMT(VIDEO, "XF load base address past end of address space: {:x} {} bytes",
+@@ -261,23 +1155,167 @@
+   // load stuff from array to address in xf mem
+ 
+   const u32 buf_size = size * sizeof(u32);
+-  u32* currData = reinterpret_cast<u32*>(&xfmem) + address;
+-  u32* newData;
+-  auto& system = Core::System::GetInstance();
+-  auto& fifo = system.GetFifo();
++  u32 *currData = reinterpret_cast<u32 *>(&xfmem) + address;
++  u32 *newData;
++  auto &system = Core::System::GetInstance();
++  auto &fifo = system.GetFifo();
+   if (fifo.UseDeterministicGPUThread())
+   {
+-    newData = static_cast<u32*>(fifo.PopFifoAuxBuffer(buf_size));
++    newData = static_cast<u32 *>(fifo.PopFifoAuxBuffer(buf_size));
+   }
+   else
+   {
+-    auto& memory = system.GetMemory();
+-    newData = reinterpret_cast<u32*>(memory.GetPointerForRange(
++    auto &memory = system.GetMemory();
++    newData = reinterpret_cast<u32 *>(memory.GetPointerForRange(
+         g_main_cp_state.array_bases[array] + g_main_cp_state.array_strides[array] * index,
+         buf_size));
+   }
+ 
+-  auto& xf_state_manager = system.GetXFStateManager();
++  if (!newData)
++  {
++    pending_normal.reset();
++    bound_history = nullptr;
++    return;
++  }
++  auto &xf_state_manager = system.GetXFStateManager();
++  const PoseTrial trial = GetPoseTrial();
++  if (pending_normal)
++  {
++    const PendingNormal normal = *pending_normal;
++    pending_normal.reset();
++    const bool same_source = array == CPArray::XF_B && index == normal.index &&
++                             address == normal.address && size == 9 &&
++                             g_main_cp_state.array_strides[array] == 36 &&
++                             g_main_cp_state.array_bases[array] == normal.base;
++    float normal_error = 0.0f;
++    if (same_source && newData && normal.fraction == ReplayFraction())
++    {
++      bool match = true;
++      std::array<u32, 9> words{};
++      for (size_t i = 0; i < words.size(); ++i)
++      {
++        const float original = std::bit_cast<float>(Common::swap32(newData[i]));
++        const float error = std::abs(original - normal.expected[i]);
++        normal_error = std::max(normal_error, error);
++        match &= std::isfinite(original) && error <= 0.00001f;
++        words[i] = std::bit_cast<u32>(normal.value[i]);
++      }
++      if (match)
++      {
++        ++corrected_normals;
++        AuditPaletteWrite(address, words);
++        RememberOriginalXF(address, newData, words);
++        if (!std::equal(words.begin(), words.end(), currData))
++        {
++          XFMemWritten(xf_state_manager, size, address);
++          std::copy(words.begin(), words.end(), currData);
++        }
++        return;
++      }
++    }
++    ++normal_mismatches;
++    static const bool trace_normal_mismatches =
++        std::getenv("TSOB_TEST_TRACE_NORMAL_MISMATCHES") != nullptr;
++    if (trace_normal_mismatches)
++    {
++      std::fprintf(stderr,
++                   "[normal mismatch] owner=%08x joints=%u actual_array=%u index=%u "
++                   "expected_index=%u match=%d error=%g\n",
++                   bound_model, bound_joints, unsigned(array), index, normal.index, same_source,
++                   normal_error);
++    }
++  }
++  if (array == CPArray::XF_A && size == 12 && address < 120 && address % 12 == 0)
++  {
++    ++palette_interval.position;
++    if (palette_phase_added)
++      ++palette_interval.busy;
++
++    const u32 base = g_main_cp_state.array_bases[array];
++    const u32 joints = bound_joints;
++    const bool same_layout = g_main_cp_state.array_strides[CPArray::XF_B] == 36 &&
++                             g_main_cp_state.array_bases[CPArray::XF_B] == base + joints * 48u;
++    // Only transform an explicitly bound model with its complete normal table.
++    if (ReplayGeometry() && trial != PoseTrial::Off && index < joints &&
++        g_main_cp_state.array_strides[array] == 48 && bound_model && bound_asset && same_layout)
++    {
++      const u64 ticks = system.GetCoreTiming().GetTicks();
++      if (!bound_history)
++        bound_history = FindModel(bound_model, bound_asset, joints);
++      auto *model = bound_history;
++      if (model)
++      {
++        u32 &table = palette_phase_added ? model->added_table : model->ordinary_table;
++        if (table && table != base)
++        {
++          if (!palette_phase_added)
++            model->conflicting_table = true;
++        }
++        else
++        {
++          table = base;
++          auto &poses = model->pose;
++          if (const auto midpoint = EvaluateActorPalette(poses, index, newData, ticks, trial))
++          {
++            std::array<u32, 12> words{};
++            for (size_t i = 0; i < words.size(); ++i)
++              words[i] = std::bit_cast<u32>((*midpoint)[i]);
++            ++palette_interval.shifted;
++            if (CorrectNormals())
++            {
++              auto &joint = poses.added[index];
++              const bool needs_normals = !EqualBasis(joint.input, *midpoint);
++              if (!needs_normals)
++              {
++                ++unchanged_basis;
++              }
++              else
++              {
++                if (!joint.normals_checked)
++                {
++                  const auto expected = InverseTranspose(joint.input);
++                  const auto normal = InverseTranspose(*midpoint);
++                  if (expected && normal)
++                    joint.normals = JointNormals{*expected, *normal};
++                  joint.normals_checked = true;
++                }
++                if (joint.normals)
++                {
++                  pending_normal = PendingNormal{index,
++                                                 g_main_cp_state.array_bases[CPArray::XF_B],
++                                                 static_cast<u16>(0x400 + address / 12 * 9),
++                                                 joint.fraction,
++                                                 joint.normals->expected,
++                                                 joint.normals->midpoint};
++                }
++                else
++                {
++                  ++bad_basis;
++                  for (size_t row = 0; row < 3; ++row)
++                  {
++                    for (size_t column = 0; column < 3; ++column)
++                    {
++                      const size_t entry = row * 4 + column;
++                      words[entry] = std::bit_cast<u32>(joint.input[entry]);
++                    }
++                  }
++                }
++              }
++            }
++            AuditPaletteWrite(address, words);
++            RememberOriginalXF(address, newData, words);
++            if (!std::equal(words.begin(), words.end(), currData))
++            {
++              XFMemWritten(xf_state_manager, size, address);
++              std::copy(words.begin(), words.end(), currData);
++            }
++            return;
++          }
++        }
++      }
++    }
++  }
++  ObserveRawXFWrite(address, size);
+   bool changed = false;
+   for (u32 i = 0; i < size; ++i)
+   {
