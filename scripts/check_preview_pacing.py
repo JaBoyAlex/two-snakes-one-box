@@ -691,7 +691,22 @@ def gameplay_polls(lines, first, last, step):
     return polls
 
 
-def compare_gameplay_polls(candidate, control, first, last, step):
+def check_aim_sweep(polls):
+    """Check both polls against the scripted Disc 2 input, even if both runs lost input."""
+    if len(polls) < 360:
+        raise ValueError("aim sweep requires at least 180 fields")
+    for i, poll in enumerate(polls):
+        field = i // 2
+        phase = field % 120
+        expected = (256 if field % 60 < 30 else 0, 68 + 2 * min(phase, 120 - phase),
+                    152 if field % 180 < 90 else 104)
+        if tuple(map(int, poll[5:])) != expected:
+            raise ValueError(f"aim sweep differs at poll {i}")
+    return dict(fields=len(polls) // 2,
+                button_transitions=sum(a[5] != b[5] for a, b in zip(polls, polls[1:])))
+
+
+def compare_gameplay_polls(candidate, control, first, last, step, *, aim_sweep=False):
     active = gameplay_polls(candidate, first, last, step)
     baseline = gameplay_polls(control, first, last, step)
     fields = ("tick", "player", "health", "actor hash", "camera hash", "buttons", "stick X", "stick Y")
@@ -699,9 +714,14 @@ def compare_gameplay_polls(candidate, control, first, last, step):
         for name, left, right in zip(fields, a, b):
             if left != right:
                 raise ValueError(f"gameplay poll {index} differs in {name}")
-    return dict(matched=len(active), health_changes=sum(a[2] != b[2] for a, b in zip(active, active[1:])),
-                actor_states=len({p[3] for p in active}), camera_states=len({p[4] for p in active}),
-                off_center=sum(p[6:] != ("128", "128") for p in active))
+    report = dict(
+        matched=len(active),
+        health_changes=sum(a[2] != b[2] for a, b in zip(active, active[1:])),
+        actor_states=len({p[3] for p in active}), camera_states=len({p[4] for p in active}),
+        off_center=sum(p[6:] != ("128", "128") for p in active))
+    if aim_sweep:
+        report["aim_sweep"] = check_aim_sweep(active)
+    return report
 
 
 def read_control(control, result, step=None, cadence=None):
@@ -742,14 +762,15 @@ def check_cadence_control(control, result, cadence):
     return len(expected) - 1
 
 
-def check_poll_control(directory, control, result, step):
+def check_poll_control(directory, control, result, step, *, aim_sweep=False):
     if not step or not result["supplemental"]:
         raise ValueError("poll comparison needs --original-step and supplemental submissions")
     reference = read_control(control, result, step)
     session, = (directory / "fresh-profile/logs").glob("session-*.log")
     with session.open(encoding="utf-8", errors="replace") as game, \
             reference.open(encoding="utf-8", errors="replace") as baseline:
-        return compare_gameplay_polls(game, baseline, result["first_tick"], result["last_tick"], step)
+        return compare_gameplay_polls(game, baseline, result["first_tick"], result["last_tick"], step,
+                                      aim_sweep=aim_sweep)
 
 
 def main():
@@ -770,6 +791,8 @@ def main():
                         help="Check every submitted pair against full RGB readback in this interval")
     parser.add_argument("--cadence-control", type=Path,
                         help="Match ordered original ticks across mixed rates to an originals-only run")
+    parser.add_argument("--aim-sweep", action="store_true",
+                        help="Require the Disc 2 aim and button script starting at the first selected field")
     parser.add_argument("--poll-control", type=Path,
                         help="Compare game-thread state to an originals-only gameplay trace with two polls per field")
     parser.add_argument("--audio", action="store_true",
@@ -787,6 +810,8 @@ def main():
     parser.add_argument("--retry-drain", action="store_true",
                         help="Also verify a single replacement through shutdown in both worker logs")
     args = parser.parse_args()
+    if args.aim_sweep and (not args.poll_control or args.original_step != 8108100):
+        parser.error("--aim-sweep requires --poll-control and --original-step 8108100")
     try:
         with ExitStack() as stack:
             def open_trace(name):
@@ -819,7 +844,7 @@ def main():
                 result["matched_original_intervals"] = check_cadence_control(args.cadence_control, result, cadence)
             if args.poll_control:
                 result["gameplay_polls"] = check_poll_control(
-                    args.directory, args.poll_control, result, args.original_step)
+                    args.directory, args.poll_control, result, args.original_step, aim_sweep=args.aim_sweep)
             if args.retry or args.retry_drain:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
                 with session.open(encoding="utf-8", errors="replace") as game:

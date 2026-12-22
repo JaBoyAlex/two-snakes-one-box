@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Background VRR checks](PURSUIT-PLAYTEST.md#background-display-queries) cut median post-Present time from 10.356 to 0.168-0.188 ms on sampled frames. Heavy load still caused dips.
+[Scripted aim](PURSUIT-PLAYTEST.md#disc-2-scripted-aim) matched 1,440 polls at 161.92 submissions/s. A 36.518 ms restart gap remains. [VRR tests](PURSUIT-PLAYTEST.md#background-display-queries)
 
 [Vulkan restart trials](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) gave mixed results. [Audio timing errors](PURSUIT-PLAYTEST.md#audio-shutdown-timing) overlapped shutdown.
 

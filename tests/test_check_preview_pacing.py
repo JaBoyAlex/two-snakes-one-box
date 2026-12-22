@@ -91,6 +91,25 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare_gameplay_polls(invalid, invalid, 10, 30, 10)
 
+    def test_aim_sweep_rejects_identical_lost_input_in_both_runs(self):
+        rows = []
+        for field in range(180):
+            buttons = 256 if field // 30 % 2 == 0 else 0
+            x = 188 - abs(120 - (field % 120) * 2)
+            y = 152 if field < 90 else 104
+            for tick in (field * 10, field * 10 + 1):
+                rows.append(f"[poll410] {tick} 80004000 0050 0123456789abcdef fedcba9876543210 "
+                            f"{buttons} {x} {y}")
+        report = compare_gameplay_polls(rows, rows, 0, 1800, 10, aim_sweep=True)
+        self.assertEqual(report["aim_sweep"], dict(fields=180, button_transitions=5))
+        with self.assertRaisesRegex(ValueError, "180 fields"):
+            compare_gameplay_polls(rows, rows, 0, 1790, 10, aim_sweep=True)
+        for index in (1, 60, 180):
+            bad = rows.copy()
+            bad[index] = bad[index].rsplit(" ", 3)[0] + " 0 128 128"
+            with self.assertRaisesRegex(ValueError, f"aim sweep differs at poll {index}"):
+                compare_gameplay_polls(bad, bad, 0, 1800, 10, aim_sweep=True)
+
     def test_source_pairs_require_distinct_pixels_and_complete_readback(self):
         probe = ["source_rgb", "1", "229376", "20", "5", "45"]
         rows = trace() + [probe, ["source_rgb", "3", "229376", "0", "0", "0"]]

@@ -1,5 +1,23 @@
 # Pursuit playtest
 
+## Disc 2 scripted aim
+
+After the unskipped cut, a private port 1 test changed aim every field for 720 fields starting at tick 150102104724. The horizontal axis swept from 68 to 188 and back over 120 fields. Vertical input alternated between 152 and 104 every 90 fields. The A button alternated between pressed and released every 30 fields. Both runs used the same instrumented producer binary. The control used the older CPU routing with capture off. The preview used two additional JIT ranges and two render workers.
+
+Use `scripts/check_preview_pacing.py ACTIVE 150102104724 155939936724 --guest-ticks --original-step 8108100 --poll-control CONTROL --aim-sweep --streams --nonblocking-poses --cpu --audio --audio-shutdown`. The checker rejects identical missing inputs by checking the expected script as well as comparing both runs. All 1,440 time, player, health, actor, camera and controller samples matched, with 23 button transitions. Compared with the earlier neutral route, the scripted control differed at 1,435 actor and 1,432 camera samples. A separate cadence comparison starting at 136861577424 matched 1,899 intervals including the cut.
+
+| 12.012 guest seconds | Control | Preview |
+| --- | ---: | ---: |
+| Game speed | 100.036% | 100.083% |
+| Slowest half second | 97.897% | 98.842% |
+| Submissions/s | 59.940 | 161.920 |
+| P99 gap (ms) | 18.521 | 12.088 |
+| Maximum gap (ms) | 23.997 | 36.518 |
+
+At original 1489 the source gap was 52.519 ms. The [single-field retry](#single-field-retry) triggered without injection. Worker 2 published 1.897 ms after the retry target. The compositor omitted that pose and started submitting the original 0.190 ms after its unchanged deadline. No speedup from this retry. Both workers drained 741 packets. The preview reported 44,601,238 native calls, zero fallback and no failed code verifications with private JIT routing. Both recordings were continuous through the last signal but failed the quiet tail check. This hidden Windows test does not establish physical input latency or visible delivery.
+
+The earlier 88.511% cutscene sample had a 54.696 ms source gap at original 598, 128 originals after recording resumed. The same gap was 17.000, 16.594 and 16.623 ms in the preceding control and two previews. No repeatable worker-start regression was identified.
+
 ## Background display queries
 
 The 25.241 ms gap in the [extended control](#sustained-disc-2-return) followed original 3621. Present returned in 73 microseconds, but the compositor took another 21.769 ms to finish the submission while checking the driver. Both optional deadlines expired. The pacing checker now measures this time separately for accepted presents containing a surface sample, excluding the closing frame.
