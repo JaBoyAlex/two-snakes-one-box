@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Worker overlap after the cut
+
+Keep the workers independent. A private Windows test used a shared mutex around the first six replay packets of each replacement stream. Only the two optional workers requested it. After an 8 ms timeout the worker continued with normal replay. The same executable ran with the limit on, off and on again. Each run followed the [scripted aim](#disc-2-scripted-aim) route.
+
+| Limit | GPU / memory MHz before original 1489 | Longest source gap (ms) | Longest submission gap (ms) | Extra submissions | Timeouts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| On | 465 / 810 | 20.575 | 18.402 | 30 | 5 |
+| Off | 405 / 810 | 19.966 | 18.585 | 30 | 0 |
+| On | 555 / 810 | 21.131 | 18.361 | 34 | 4 |
+
+The first 34 gameplay intervals showed no reduction in peak source delay. A worker spent up to 9.555 ms waiting including scheduler overhead. The earlier 52.519 ms source delay occurred at 255 / 405 MHz and did not recur here, even without the limit. The low-clock case remains unresolved. Across the full 720 gameplay intervals, the runs reached 162.007, 161.341 and 162.251 submissions/s. All three matched the 1,899 original intervals across the cut and all 1,440 scripted polls. The workers drained and loopback remained continuous through the last signal. Full recording timing failed in the quiet tail.
+
 ## Disc 2 scripted aim
 
 After the unskipped cut, a private port 1 test changed aim every field for 720 fields starting at tick 150102104724. The horizontal axis swept from 68 to 188 and back over 120 fields. Vertical input alternated between 152 and 104 every 90 fields. The A button alternated between pressed and released every 30 fields. Both runs used the same instrumented producer binary. The control used the older CPU routing with capture off. The preview used two additional JIT ranges and two render workers.
