@@ -27,6 +27,19 @@ class DisplayCaptureTests(unittest.TestCase):
         for state in ("active", "inactive", "unknown"):
             self.assertEqual(result["vrr_surface_" + state], 1)
 
+    def test_output_identity_does_not_hide_driver_samples(self):
+        rows = []
+        for stamp, status in enumerate(("00000000", "887a000a", "00000000")):
+            rows.extend([["present_call", "1", "1", "0", stamp, status, "8", "0"],
+                         ["vrr_output", "name=display", "id=42"],
+                         ["vrr_driver", "status=0"],
+                         ["preview_present_mode", "fixed", "driver_change=1"],
+                         ["vrr_surface", "status=0", "active=1"]])
+        self.assertEqual(read_display_log(rows)[3], [(0, "active"), (2, "active")])
+        self.assertEqual(read_display_log(rows[:1] + rows[1:2] + rows[1:])[3], [(2, "active")])
+        rows[1] = ["vrr_output", "invalid"]
+        self.assertEqual(read_display_log(rows)[3], [(2, "active")])
+
     def test_surface_probe_survives_mode_change_but_not_an_unrelated_event(self):
         rows = []
         for tick, event in enumerate((["preview_present_mode", "fixed", "driver_change=1"],

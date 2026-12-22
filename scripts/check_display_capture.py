@@ -90,7 +90,16 @@ def read_display_log(rows, verify_crops=False):
     submissions, crops, probes = [], [], []
     marker_visibility = set()
     present, driver = [], []
+    output_seen = False
     for row in rows:
+        # Background queries identify the output before reporting the
+        # driver state. Keep the actual Present paired across that one row.
+        if (not output_seen and driver[:1] == ["present_call"] and len(row) == 3
+                and row[0] == "vrr_output" and row[1].startswith("name=") and row[1][5:]
+                and row[2].startswith("id=") and row[2][3:].isdigit()):
+            output_seen = True
+            continue
+        output_seen = False
         # A mode decision applies to the next present. The surface probe
         # still describes the preceding call, even on a driver state change.
         if (driver[:1] == ["vrr_driver"] and len(row) == 3 and

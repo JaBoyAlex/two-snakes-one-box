@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Visible scripted aim
+
+On the 165.003 Hz primary monitor, Windows Graphics Capture observed the private two-worker preview during [Disc 2 scripted aim](#disc-2-scripted-aim). The 2560x1440 borderless test used a 1x Vulkan producer and a Direct3D 11 compositor. Over 6.170 seconds, 1,001 independent timestamps spanned 1,007 submitted markers. The sampled picture changed 162.083 times/s at 99.977% guest speed. The 95th percentile gap was 6.062 ms and the longest was 12.124 ms. Of 633 supplemental markers, 624 had comparable neighboring originals. All 624 sampled hashes differed from both neighbors and were unique within their gap. This measures desktop delivery in one gameplay segment. It cannot establish full-frame accuracy, panel scanout or latency.
+
+The analyzer now pairs a successful Present with the surface probe across the output identification row. All 12 in-range probes reported inactive G-SYNC. A separate run without capture recorded 13 visible probes in 6.49 seconds. All reported a capable but inactive surface without foreground focus. Both runs used synchronized presentation. Foreground VRR remains unverified.
+
+The no-capture run matched all 1,899 original intervals through the cut and all 1,440 scripted polls. Audio passed through the last signal but the shutdown check flagged a 4.074 ms packet timing error in the quiet tail. The workers and compositor stopped within 478 ms.
+
 ## Single worker at 120 Hz
 
 The private Windows preview scheduled a hidden surface at the listed rates on a 165.003 Hz desktop. Gameplay covers the same 720 intervals of [scripted aim](#disc-2-scripted-aim). The cutscene column counts accepted extra submissions between ticks 145221028524 and 146331838224, including 37 three-field intervals. Measurements use guest boundaries because restore indices varied.
