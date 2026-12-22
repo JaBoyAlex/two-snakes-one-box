@@ -14,6 +14,20 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Startup recovery and continuous playback
+
+A hidden, silent Windows Vulkan pursuit run on the 165.003 Hz desktop submitted 9,203 originals in order and 15,083 extras. From original 6,400 onward, the preview submitted 164.189 frames/s over 46.745 seconds at 100.004% guest speed. Combined process-tree private memory was 3,025.35 MiB at 60.36 seconds and 3,027.49 MiB at 155.95 seconds. The handle count went from 2,871 to 2,845. This measures one route beyond the 6,400-frame replay length, without proving long-term memory stability.
+
+The private supervisor now finishes warmup once each renderer has either reported ready or exited. The native recorder requires at least one surviving renderer and waits for every survivor. It ignores stale ready markers from exited workers. Tests stopped optional processes immediately after launch, before they wrote ready markers. A separate control left both running. All submitted originals were consecutive. Rates cover gameplay after the cut, beginning at guest tick 150102104724.
+
+| Workers available | Originals | Extras | Post-cut submissions/s | Guest speed |
+| --- | ---: | ---: | ---: | ---: |
+| None | 2,314 | 0 | 59.943 | 100.006% |
+| First only | 2,364 | 1,357 | 104.044 | 100.112% |
+| Both | 2,367 | 3,192 | 161.956 | 100.039% |
+
+These were hidden manual input runs with neutral input. The supervisor handled exits after process creation. Launch errors and compositor loss remain separate cases.
+
 ## Stalled replay worker
 
 The hidden, silent Disc 2 Vulkan preview used two optional renderers at 165.003 Hz. With no intervention, a three-second pause of one renderer let both recover on stream 4. A ten-second pause exceeded the eight-second command writer timeout. Both renderers exited and the final 5.824 measured seconds contained only originals.
@@ -38,7 +52,7 @@ Two hidden, silent Vulkan pursuit sessions used the 165.003 Hz schedule. The tes
 | First worker then second during gameplay | 237 | 9.079 | 59.921 | 99.968% |
 | Second during cutscene then first after transition | 310 | 7.624 | 59.942 | 100.004% |
 
-The second run confirmed the missing worker stayed detached when stream 3 opened. A control without injected failures submitted 2,367 originals and 3,213 extras. Both workers rearmed twice and exited successfully within 620 ms of the producer. This covers process exit after warmup. Failure before initial setup and loss of the compositor itself remain separate cases.
+The second run confirmed the missing worker stayed detached when stream 3 opened. A control without injected failures submitted 2,367 originals and 3,213 extras. Both workers rearmed twice and exited successfully within 620 ms of the producer. This covers process exit after warmup. See [startup recovery](#startup-recovery-and-continuous-playback) for exits before warmup.
 
 ## Manual input and worker shutdown
 

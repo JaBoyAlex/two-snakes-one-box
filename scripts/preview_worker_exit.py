@@ -11,6 +11,11 @@ class PreviewWorkerExit:
         self.events = {}
         self.blocked = BlockedReader()
 
+    def warmup_finished(self, directory):
+        """Only wait for renderer slots that have not reported an exit."""
+        return all(lane in self.exits or (directory / f"consumer-ready-{lane}").is_file()
+                   for lane in self.lanes)
+
     def check_progress(self, processes, now_ms, read_tick, snapshot):
         # Only the private, disposable renderers are eligible. Never release a
         # reader slot until update() has observed the actual process exit.

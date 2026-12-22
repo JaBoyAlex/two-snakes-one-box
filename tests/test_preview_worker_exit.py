@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -83,6 +84,21 @@ class PreviewWorkerExitTests(unittest.TestCase):
         header = [0, 1, 12, 13] + [0] * 32
         self.guard.check_progress(self.workers, 0, read_tick, lambda: header)
         read_tick.assert_not_called()
+
+    def test_warmup_waits_only_for_live_workers(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertFalse(self.guard.warmup_finished(root))
+            self.workers[1].poll.return_value = 1
+            self.guard.update(self.workers)
+            self.assertFalse(self.guard.warmup_finished(root))
+            marker = root / "consumer-ready-1"
+            marker.touch()
+            self.assertTrue(self.guard.warmup_finished(root))
+            marker.unlink()
+            self.workers[0].poll.return_value = 1
+            self.guard.update(self.workers)
+            self.assertTrue(self.guard.warmup_finished(root))
 
     def test_missing_handle_is_not_an_exit(self):
         with self.assertRaises(ValueError):

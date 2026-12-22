@@ -1174,6 +1174,14 @@ constexpr bool SamplePreviewTrace()
 static_assert(SamplePreviewTrace());
 
 using twin_snakes::CanCombineEfbRows;
+static_assert(!twin_snakes::CanStartPoseCapture(3, 1, 0));
+static_assert(twin_snakes::CanStartPoseCapture(3, 3, 0));
+static_assert(twin_snakes::CanStartPoseCapture(3, 1, 2));
+static_assert(twin_snakes::CanStartPoseCapture(3, 2, 1));
+static_assert(!twin_snakes::CanStartPoseCapture(3, 3, 3));
+static_assert(!twin_snakes::CanStartPoseCapture(3, 1, 1));
+static_assert(twin_snakes::CanStartPoseCapture(1, 1, 0));
+static_assert(!twin_snakes::CanStartPoseCapture(1, 1, 1));
 static_assert(CanCombineEfbRows(0x146660, 1024, 1024, 448, 0x01800000));
 static_assert(CanCombineEfbRows(16, 8, 8, 2, 32));
 static_assert(!CanCombineEfbRows(17, 8, 8, 2, 32));

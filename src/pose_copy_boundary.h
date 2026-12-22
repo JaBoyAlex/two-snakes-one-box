@@ -87,6 +87,14 @@ constexpr bool CanCombineEfbRows(std::uint32_t address, std::uint32_t row_bytes,
          rows <= (ram_bytes - address) / row_bytes;
 }
 
+// A failed renderer cannot publish a ready marker. Never start a capture
+// without a live consumer, even if a departed worker left its marker behind.
+constexpr bool CanStartPoseCapture(unsigned expected, unsigned ready, unsigned detached)
+{
+  const unsigned live = expected & ~detached;
+  return live != 0 && (ready & live) == live;
+}
+
 // A requested file needs the recorder's first frame intact. Only a live
 // preview with an independent stream can transfer ownership immediately.
 constexpr bool CanTransferFirstCapture(const char* file, const char* stream, bool live_preview,
