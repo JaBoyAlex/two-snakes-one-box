@@ -32,6 +32,10 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Worker source build
+
+The [worker object build](BUILDING.md#preview-worker-objects) replaces three private inputs to the worker link. The first hidden Windows test with these rebuilt objects matched 1,899 original intervals and 1,440 gameplay polls. It reached 162.084 submissions/s at 100.208% guest speed over 720 post-cut fields. The producer drained 2,345 originals with no interpreter fallback or failed code checks. A second run using the automated build matched the same 1,899 intervals and 1,440 polls. It reached 160.920 submissions/s at 100.178% game speed, with a maximum submission gap of 30.357 ms. Two fresh builds on the same MSVC installation matched all 458 compiled .text section payloads from the automated run. The object files differed in metadata including temporary paths. Both the producer and the remaining worker objects still require private build inputs. This result does not establish package reproducibility.
+
 ## Replay startup and replacement streams
 
 The [command stream supervisor](../scripts/preview_streams.py) reserves one 256 MiB ring plus a 4 KiB control page per stream and initially commits only the control page. The first stream is called late. The supervisor creates at most one pending replacement and signals detached lanes before authorizing capture. It releases the previous mapping only after all surviving readers announce readiness. The [worker launcher](../scripts/preview_worker.py) uses separate temporary renderer profiles with just the three checked generic shader caches. Recording belongs to the producer. A failed process launch leaves the corresponding lane detached, preserving the phase of any surviving worker.

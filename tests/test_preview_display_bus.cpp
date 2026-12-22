@@ -1,7 +1,23 @@
 #define TSOB_TRIAL_FRAME_COUNT 6400
 #include "../src/preview/TrialDisplayBus.h"
 
+#include "../src/preview/LiveFifoBoot.h"
+#include "../src/preview/PoseReaderExit.h"
+#include "../src/preview/TrialPoseStream.h"
+
 #include <string>
+
+static_assert(twin_snakes::IsLiveFifoBoot("twin-snakes-live-fifo:GGSEA4"));
+static_assert(!twin_snakes::IsLiveFifoBoot("twin-snakes-live-fifo:GGSEA4.log"));
+static_assert(!twin_snakes::IsLiveFifoBoot("twin-snakes-live-fifo:GGSEB4"));
+static_assert(!twin_snakes::IsLiveFifoBoot("GGSEA4"));
+static_assert(!twin_snakes::IsLiveFifoBoot(""));
+static_assert(twin_snakes::HasLiveFifoStream("stream", "mapping"));
+static_assert(!twin_snakes::HasLiveFifoStream(nullptr, "mapping"));
+static_assert(!twin_snakes::HasLiveFifoStream("stream", ""));
+static_assert(twin_snakes::ReplayLane("1") == 1 && twin_snakes::ReplayLane("2") == 2);
+static_assert(!twin_snakes::ReplayLane("0") && !twin_snakes::ReplayLane("3"));
+static_assert(!twin_snakes::ReplayLane("1x") && !twin_snakes::ReplayLane(" 2"));
 
 int main()
 {
@@ -9,6 +25,14 @@ int main()
   _putenv_s("TSOB_SPARSE_FRAME_BUFFER", "");
   _putenv_s("TSB_TEST_DISPLAY_REUSE_IMAGES", "");
   const auto name = "Local\\tsob-display-test-" + std::to_string(GetCurrentProcessId());
+  const auto first = name + TrialPoseStream::Suffix(1);
+  const auto replacement = name + TrialPoseStream::Suffix(2);
+  PoseReaderExit previous(first.c_str());
+  PoseReaderExit current(replacement.c_str());
+  if (!PoseReaderExit(replacement.c_str()).Signal(twin_snakes::ReplayLane("2")) ||
+      !current.Detached(2) || current.Detached(1) || previous.Detached(2))
+    return 20;
+
   Mapping consumer(name.c_str(), true);
   if (!consumer.Valid() || !consumer.Reusing())
     return 1;

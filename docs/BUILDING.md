@@ -402,3 +402,15 @@ ctest --test-dir .local/build/compositor -C Release -R preview_display_bus --out
 ```
 
 Configuration checks the SDK headers, import library, xxHash header and notices. Keep both files in the licenses directory alongside the executable. The monitor query prints the configured refresh numerator, denominator and millihertz. It does not measure scanout. See the [isolated build and timing tests](PURSUIT-PLAYTEST.md#standalone-compositor).
+
+## Preview worker objects
+
+After building the pinned Release runtime with Ninja, use the same x64 MSVC developer shell and Ninja executable. From the project root run
+
+```powershell
+python scripts/build_preview_worker.py .local/sources/ModernGekko/vendor/dolphin .local/build/runtime .local/build/worker-boot
+```
+
+Use a new output directory for each build. The script reads three translation units directly from the locked RecompCore commit, patches a temporary copy and reuses the trusted build's compiler, include paths and ABI flags. It leaves the normal runtime checkout and object files untouched.
+
+These objects handle the live FIFO request, in-memory stream setup and the reader exit signal for the active segment. They belong only in a separate replay worker. Linking requires the preview FIFO player implementation of `CurrentWorkerPoseSegment` and the remaining renderer changes. This is a partial source build. It cannot yet produce a standalone worker executable.

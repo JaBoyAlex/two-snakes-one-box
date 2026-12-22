@@ -1,0 +1,112 @@
+diff --git a/Source/Core/Core/FifoPlayer/FifoPlayerCPUCore.cpp b/Source/Core/Core/FifoPlayer/FifoPlayerCPUCore.cpp
+--- a/Source/Core/Core/FifoPlayer/FifoPlayerCPUCore.cpp
++++ b/Source/Core/Core/FifoPlayer/FifoPlayerCPUCore.cpp
+@@ -1,13 +1,21 @@
+ // Copyright 2026 Dolphin Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <cstdlib>
++#include <string>
++
+ #include "Core/FifoPlayer/FifoPlayer.h"
++#include "PoseReaderExit.h"
++#include "TrialPoseStream.h"
++#include "LiveFifoBoot.h"
+ 
+ #include "Common/MsgHandler.h"
+ #include "Core/Core.h"
+ #include "Core/HW/CPU.h"
+ #include "Core/System.h"
+ #include "Core/Host.h"
++
++unsigned CurrentWorkerPoseSegment();
+ 
+ FifoPlayer::CPUCore::CPUCore(FifoPlayer* parent) : m_parent(parent)
+ {
+@@ -31,6 +39,18 @@
+ void FifoPlayer::CPUCore::Shutdown()
+ {
+   IsPlayingBackFifologWithBrokenEFBCopies = false;
++
++  // Notify the producer only after the CPU loop stops borrowing command slots.
++  const char* base = std::getenv("TSOB_POSE_COMMAND_BASE");
++  const char* lane = std::getenv("TSB_TEST_DISPLAY_LANE");
++  if (!base || !*base || !lane || !std::getenv("TSOB_TEST_REUSE_POSE_WORKER"))
++    return;
++
++  const unsigned reader = twin_snakes::ReplayLane(lane);
++  if (!reader)
++    return;
++  const auto mapping = std::string(base) + TrialPoseStream::Suffix(CurrentWorkerPoseSegment());
++  PoseReaderExit(mapping.c_str()).Signal(reader);
+ }
+ 
+ void FifoPlayer::CPUCore::ClearCache()
+diff --git a/Source/Core/Core/Boot/BootParameters.cpp b/Source/Core/Core/Boot/BootParameters.cpp
+--- a/Source/Core/Core/Boot/BootParameters.cpp
++++ b/Source/Core/Core/Boot/BootParameters.cpp
+@@ -2,6 +2,8 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "Core/Boot/Boot.h"
++
++#include "LiveFifoBoot.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -172,6 +174,10 @@
+ {
+   ASSERT(!paths.empty());
+ 
++  if (paths.size() == 1 && twin_snakes::IsLiveFifoBoot(paths.front()))
++    return std::make_unique<BootParameters>(DFF{std::move(paths.front())},
++                                            std::move(boot_session_data_));
++
+   for (std::string& path : paths)
+     UnifyPathSeparators(path);
+ 
+diff --git a/Source/Core/Core/FifoPlayer/FifoDataFile.cpp b/Source/Core/Core/FifoPlayer/FifoDataFile.cpp
+--- a/Source/Core/Core/FifoPlayer/FifoDataFile.cpp
++++ b/Source/Core/Core/FifoPlayer/FifoDataFile.cpp
+@@ -3,7 +3,10 @@
+ 
+ #include "Core/FifoPlayer/FifoDataFile.h"
+ 
++#include "LiveFifoBoot.h"
++
+ #include <algorithm>
++#include <cstdlib>
+ #include <cstring>
+ #include <memory>
+ #include <string>
+@@ -218,6 +221,30 @@
+ 
+ std::unique_ptr<FifoDataFile> FifoDataFile::Load(const std::string& filename, bool flagsOnly)
+ {
++  if (twin_snakes::IsLiveFifoBoot(filename))
++  {
++    const char* stream = std::getenv("TSB_TEST_FIFO_STREAM_WARM");
++    const char* mapping = std::getenv("TSB_TEST_FIFO_LIVE_MAPPING");
++    if (!twin_snakes::HasLiveFifoStream(stream, mapping))
++      return nullptr;
++
++    auto data = std::make_unique<FifoDataFile>();
++    data->m_Version = VERSION_NUMBER;
++    data->m_game_id = twin_snakes::LiveFifoGameId;
++    data->m_ram_size_real = Memory::MEM1_SIZE_RETAIL;
++    data->m_exram_size_real = Memory::MEM2_SIZE_RETAIL;
++    if (flagsOnly)
++    {
++      Config::SetCurrent(Config::MAIN_RAM_OVERRIDE_ENABLE, true);
++      Config::SetCurrent(Config::MAIN_MEM1_SIZE, data->m_ram_size_real);
++      Config::SetCurrent(Config::MAIN_MEM2_SIZE, data->m_exram_size_real);
++    }
++    else
++    {
++      data->AddFrame({});
++    }
++    return data;
++  }
+   File::IOFile file;
+   file.Open(filename, "rb");
+   if (!file)
