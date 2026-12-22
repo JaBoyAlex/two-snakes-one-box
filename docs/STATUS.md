@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Worker overlap](PURSUIT-PLAYTEST.md#worker-overlap-after-the-cut) tests matched 1,440 polls each. Delaying replay did not reduce source gaps. The 36.518 ms low-clock hitch remains open.
+[Single worker](PURSUIT-PLAYTEST.md#single-worker-at-120-hz) reached 118.88 submissions/s at 119.88 Hz with half the worker CPU time. Visible pacing unverified.
 
 [Vulkan restart trials](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) gave mixed results. [Audio timing errors](PURSUIT-PLAYTEST.md#audio-shutdown-timing) overlapped shutdown.
 

@@ -1,5 +1,23 @@
 # Pursuit playtest
 
+## Single worker at 120 Hz
+
+The private Windows preview scheduled a hidden surface at the listed rates on a 165.003 Hz desktop. Gameplay covers the same 720 intervals of [scripted aim](#disc-2-scripted-aim). The cutscene column counts accepted extra submissions between ticks 145221028524 and 146331838224, including 37 three-field intervals. Measurements use guest boundaries because restore indices varied.
+
+| Target (Hz) | Workers | Gameplay submissions/s | Guest speed | Worker CPU ms per guest second | Cutscene extras |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 119.880 | 2 | 118.464 | 100.080% | 565.49 | 31 |
+| 119.880 | 1 | 118.712 | 100.084% | 285.98 | 4 |
+| 119.880 | 1 with retry | 118.881 | 100.072% | 277.09 | 34 |
+| 120.000 | 1 with retry | 118.750 | 100.115% | 244.24 | 32 |
+| 144.000 | 2 | 142.333 | 100.146% | 572.86 | 36 |
+
+At 119.880 Hz two workers consumed all 742 final packets each, but only lane 2 submitted after the cut. The strict two-worker stream check rejected that run. Cadence and input were checked separately. Prefer testing one midpoint worker for this target. Use `--streams --single-worker` to require that worker's complete restart and drain history and reject unexpected lanes. The other four runs passed their stream checks. All five matched 1,899 original intervals and 1,440 controller and state samples. Loopback timing passed through the last signal but failed in the quiet tail.
+
+The single worker initially published the cutscene images a median 18.948 ms before their originals. The intended midpoint needed about 25 ms of lead. [CanRetryMidpoint](../src/pose_frame_schedule.h) allows one more display slot for a missed midpoint only on continuous three-field intervals spanning six refreshes, after room and camera checks and with no exclusion flags. The presenter rechecks the deadline and keeps two slots for the original. At 119.880 Hz, 23 of 28 retries submitted, at least 16.198 ms before the original target. At 120 Hz, 25 of 32 submitted with at least 16.313 ms left. All 60 original targets stayed unchanged.
+
+The native grid test simulates 36,000 fields each at 119.880 and 120 Hz and checks alignment with every other refresh at 239.760 and 240 Hz. It does not test 240 FPS rendering. Visible pacing and cutscene motion quality still need verification.
+
 ## Worker overlap after the cut
 
 Keep the workers independent. A private Windows test used a shared mutex around the first six replay packets of each replacement stream. Only the two optional workers requested it. After an 8 ms timeout the worker continued with normal replay. The same executable ran with the limit on, off and on again. Each run followed the [scripted aim](#disc-2-scripted-aim) route.

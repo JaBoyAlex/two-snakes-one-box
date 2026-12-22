@@ -178,16 +178,19 @@ def check_streams(ranges, count, workers, restarts, poses):
     offsets = [left for left, _ in ranges]
     if restarts != list(enumerate(offsets[1:], 2)):
         raise ValueError("display restart disagrees with recording offsets")
-    streams = [dict(first=a, last=b, submissions=[0, 0]) for a, b in ranges]
+    if len(workers) not in (1, 2):
+        raise ValueError("expected one or two pose workers")
+    streams = [dict(first=a, last=b, submissions=[0] * len(workers)) for a, b in ranges]
     for segment, sequence, lane in poses:
+        if not 1 <= lane <= len(workers):
+            raise ValueError("submission from unconfigured worker")
         stream = streams[segment - 1]
         if not stream["first"] <= sequence <= stream["last"]:
             raise ValueError("pose submitted outside its recording")
         stream["submissions"][lane - 1] += 1
     if not all(streams[-1]["submissions"]):
-        raise ValueError("both workers must resume before shutdown")
-    left, right = workers
-    for lane, lines in enumerate((left, right), 1):
+        raise ValueError("all configured workers must resume before shutdown")
+    for lane, lines in enumerate(workers, 1):
         markers = ("[capture segment]", "[pose worker reused]", "[pose producer completed]",
                    "[pose recovery] reader relinquished")
         events = [line for line in lines if line.startswith(markers)]
@@ -307,6 +310,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         elif row[0] == "present_call":
             # DXGI_ERROR_WAS_STILL_DRAWING is a dropped optional draw only
             # when DO_NOT_WAIT was used and the compositor confirms the drop.
+            if workers is not None and int(row[1]) > len(workers):
+                raise ValueError("Present from unconfigured worker")
             if nonblocking_poses and len(row) == 8 and row[5] == "887a000a":
                 lane, sequence, entered, returned = map(int, row[1:5])
                 if (pending is not None or drained is not None or lane not in (1, 2)
@@ -803,6 +808,8 @@ def main():
                         help="Measure game speed within each completed recording span")
     parser.add_argument("--decode-overlap", action="store_true",
                         help="Intersect Present calls with sampled video-thread decoding")
+    parser.add_argument("--single-worker", action="store_true",
+                        help="Validate a single midpoint worker with --streams (default is two)")
     parser.add_argument("--streams", action="store_true",
                         help="Verify recording offsets, supplemental submissions and final worker drain")
     parser.add_argument("--retry", action="store_true",
@@ -810,6 +817,8 @@ def main():
     parser.add_argument("--retry-drain", action="store_true",
                         help="Also verify a single replacement through shutdown in both worker logs")
     args = parser.parse_args()
+    if args.single_worker and (not args.streams or args.retry or args.retry_drain):
+        parser.error("--single-worker requires --streams without the two-worker retry checks")
     if args.aim_sweep and (not args.poll_control or args.original_step != 8108100):
         parser.error("--aim-sweep requires --poll-control and --original-step 8108100")
     try:
@@ -825,7 +834,8 @@ def main():
             if args.capture or args.streams:
                 session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
                 capture = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
-            workers = [open_trace(f"worker-{lane}.log") for lane in (1, 2)] if args.streams else None
+            lanes = (1,) if args.single_worker else (1, 2)
+            workers = [open_trace(f"worker-{lane}.log") for lane in lanes] if args.streams else None
             decode_path = args.directory / "fifo-phases.csv.cycles" if args.decode_overlap else None
             cadence = [] if args.cadence_control else None
             result = measure(csv.reader(open_trace("display.log")), args.first, args.last,

@@ -277,6 +277,30 @@ static_assert(!PoseGapExceedsLimit(27'567'572, true, 0));
 static_assert(!PoseGapExceedsLimit(29'160'000, true, 0));
 static_assert(PoseGapExceedsLimit(29'160'001, true, 0));
 
+constexpr bool RetryOnlySingleWorkerMidpoints()
+{
+  using twin_snakes::CanRetryMidpoint;
+  constexpr auto gap = twin_snakes::ThreeFieldPoseTicks;
+  constexpr PoseFramePlan plan{100, 0};
+  if (!CanRetryMidpoint(gap, plan, 2, 1, 6, 0) ||
+      CanRetryMidpoint(gap, plan, 3, 1, 6, 0) ||
+      CanRetryMidpoint(gap, plan, 2, 2, 6, 0) ||
+      CanRetryMidpoint(gap, plan, 2, 1, 6, std::nullopt) ||
+      CanRetryMidpoint(gap, plan, 2, 1, 6, 1) ||
+      CanRetryMidpoint(gap, {5, 0}, 2, 1, 6, 0) ||
+      CanRetryMidpoint(gap - 1, plan, 2, 1, 6, 0) ||
+      CanRetryMidpoint(gap + 1, plan, 2, 1, 6, 0))
+    return false;
+  for (auto slots : {0u, 2u, 4u, 5u, 7u, 8u})
+    if (CanRetryMidpoint(gap, plan, 2, 1, slots, 0))
+      return false;
+  for (unsigned flag = 1; flag <= 128; flag *= 2)
+    if (CanRetryMidpoint(gap, {100, static_cast<std::uint8_t>(flag)}, 2, 1, 6, 0))
+      return false;
+  return true;
+}
+static_assert(RetryOnlySingleWorkerMidpoints());
+
 constexpr bool RetryOnlyStretchedSingleFields()
 {
   using twin_snakes::CanRetrySingleFieldPose;
@@ -1035,6 +1059,40 @@ static_assert(RestartField(true, 165'003, 40'000, false, 1, false, false, true).
 static_assert(RestartField(true, 165'003, 40'000, false, 1, false, false, false, 95'000)
                   .HoldsLateInterval());
 
+// A half-rate 240 Hz preview uses a 120 Hz schedule. Every planned
+// original and midpoint must still land on an actual refresh boundary.
+bool CheckHalfRateGrid()
+{
+  for (const auto rate : {119'880u, 120'000u})
+  {
+    PoseFrameSchedule schedule({rate, 40'000, true, true, true});
+    std::uint64_t last = 0;
+    unsigned doubled = 0;
+    for (std::uint64_t i = 0; i <= 36'000; ++i)
+    {
+      const auto ticks = i * 8'108'100;
+      const auto source = ticks / 486;
+      const auto plan = schedule.Plan(source, ticks, false);
+      const auto deadline = RefreshSlotDeadline(40'000, rate, plan.slot);
+      if (deadline != RefreshSlotDeadline(40'000, rate * 2, plan.slot * 2) ||
+          deadline < source + 31'000 || deadline > source + 45'000 ||
+          (i && plan.slot <= last))
+        return false;
+      if (i && plan.slot == last + 2)
+      {
+        ++doubled;
+        if (plan.Excludes(1) || RefreshSlotDeadline(40'000, rate, last + 1) !=
+                                    RefreshSlotDeadline(40'000, rate * 2, 2 * (last + 1)))
+          return false;
+      }
+      last = plan.slot;
+    }
+    if (doubled < 35'900)
+      return false;
+  }
+  return true;
+}
+
 bool CheckRestartReserve()
 {
   constexpr std::uint64_t field = 8'108'100;
@@ -1406,7 +1464,7 @@ int main(int argc, char** argv)
   if (argc == 2 && std::strcmp(argv[1], "--monitors") == 0)
     return CheckPreviewDisplays() ? 0 : 1;
 #endif
-  if (!CheckRestartReserve())
+  if (!CheckHalfRateGrid() || !CheckRestartReserve())
     return 1;
   return CheckReplayPolling() && CheckPublishedCommands() && CheckCaptureShadow() ? 0 : 1;
 }

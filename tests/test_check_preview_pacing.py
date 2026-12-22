@@ -63,6 +63,16 @@ class PreviewPacingTests(unittest.TestCase):
         result = measure(rows, 0, 1, capture=session, workers=workers)
         self.assertEqual(result["capture"]["streams"], [
             dict(first=1, last=1, submissions=[1, 1]), dict(first=2, last=2, submissions=[1, 1])])
+        with self.assertRaisesRegex(ValueError, "unconfigured worker"):
+            measure(rows, 0, 1, capture=session, workers=workers[:1])
+        single = [row[:] for row in rows if row[:2] != ["submit", "2"]]
+        single[-1][2] = "2"
+        checked = measure(single, 0, 1, capture=session, workers=workers[:1])
+        self.assertEqual(checked["capture"]["streams"][-1]["submissions"], [1])
+        with self.assertRaisesRegex(ValueError, "resume before shutdown"):
+            measure(single, 0, 1, capture=session, workers=workers)
+        with self.assertRaisesRegex(ValueError, "worker 1"):
+            measure(single, 0, 1, capture=session, workers=[workers[0][:-1]])
         for invalid in (rows[:8] + rows[9:], rows[:8] + [["pose_stream_restarted", "3"]] + rows[9:]):
             with self.assertRaisesRegex(ValueError, "display restart"):
                 measure(invalid, 0, 1, capture=session, workers=workers)
