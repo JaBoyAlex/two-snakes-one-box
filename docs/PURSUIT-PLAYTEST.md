@@ -14,6 +14,19 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Standalone compositor
+
+The [optional CMake target](BUILDING.md#experimental-windows-compositor) built on Windows x64 with MSVC in a separate source directory containing only the project's CMake inputs, src, tests and checked dependencies. The executable reported 165003/1000 Hz. The VRR query completed and four invalid argument pairs were rejected. Neither query proves physical presentation pacing. The shared image buffer defaults to a bounded ring when the old linear allocation would overflow a 32-bit mapping size. Its native test publishes and retires two complete turns of all three lanes, rejects invalid writes and verifies stale tags cannot retrieve a replacement image.
+
+The private Disc 2 checkpoint trials used this compositor with the existing producer and replay binaries. Both used a hidden window and silent playback. The one-worker trial requested a 120 Hz schedule on the same 165.003 Hz display. A system-wide CPU snapshot between trials read 80%. There is no continuous load trace attributing the results to other activity.
+
+| Schedule | Submissions/s | Guest speed | Longest gap | Reference comparison |
+| --- | ---: | ---: | ---: | --- |
+| 165.003 Hz | 98.010 | 93.354% | 98.995 ms | First 1,200 gameplay polls matched |
+| 120 Hz | 116.395 | 100.385% | 33.378 ms | Poll 1,191 differed |
+
+Both rows use the first 600 fields from tick 150102104724. The full 720-field check at 165.003 Hz missed original tick 155396694024 and diverged at poll 1,305. At 120 Hz the source repeated tick 154934532324 and the session ended before 720 fields. The cutscene sample fell to 91.897% speed at 120 Hz. Both runs failed qualification. The worker count comparison cannot establish a faster profile from these two samples. The high-refresh producer, replay workers and supervisor still require reproducible builds and launcher integration.
+
 ## Worker shader generation without a game
 
 Build the [generator](../scripts/preview_shader_generator.cpp) with the FL10 replay backend in place of the worker entry point. Stage with `python scripts/preview_shader_seed.py REFERENCE NEW_DIRECTORY --generator GENERATOR_EXE --revision WORKER_REVISION`. Use the Windows package's generic shader seed as the reference. The tool runs the generator in a new temporary profile, strips replay environment switches, verifies the revision and matches the complete generic shader set before staging. It leaves the original runtime alone.

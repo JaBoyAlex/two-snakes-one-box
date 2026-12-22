@@ -382,3 +382,23 @@ The Windows package includes the game's registered Discord Application ID. Turn 
 To use your own application, pass its public Application ID to **TwinSnakes.exe --discord-application-id ID**. Include the installation's **--data PATH** for a RecompLauncher profile. This profile value overrides the package's ID. Pass **--discord-application-id ID** to **scripts/package_windows.py** to override the bundled ID for a build. [Discord Rich Presence documentation](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence)
 
 The local Play session log under `logs` records a missing Application ID, desktop connection failures, activity confirmation, and the cleanup request sent when Play closes.
+
+## Experimental Windows compositor
+
+This standalone CMake target is excluded by default. It builds the Direct3D 11 presenter for the high-refresh prototype. It does not include the frame producer, replay workers or their supervisor. Do not put this executable in the stable ZIP.
+
+From a Windows x64 Visual Studio 2022 developer shell, after bootstrap, run the following in PowerShell. The hash library comes from the pinned runtime checkout. The NVAPI SDK is used for display and surface observations.
+
+```powershell
+git clone --no-checkout https://github.com/NVIDIA/nvapi.git .local/sources/nvapi
+git -C .local/sources/nvapi checkout --detach 51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e
+cmake -S . -B .local/build/compositor -G "Visual Studio 17 2022" -A x64 `
+  -DTSOB_BUILD_PREVIEW_COMPOSITOR=ON `
+  "-DTSOB_NVAPI_DIR=$PWD/.local/sources/nvapi" `
+  "-DTSOB_XXHASH_DIR=$PWD/.local/sources/ModernGekko/vendor/dolphin/Externals/xxhash/xxHash"
+cmake --build .local/build/compositor --config Release --target tsob-compositor test_preview_display_bus
+ctest --test-dir .local/build/compositor -C Release -R preview_display_bus --output-on-failure
+& .local/build/compositor/src/preview/Release/tsob-compositor.exe --monitor-refresh
+```
+
+Configuration checks the SDK headers, import library, xxHash header and notices. Keep both files in the licenses directory alongside the executable. The monitor query prints the configured refresh numerator, denominator and millihertz. It does not measure scanout. See the [isolated build and timing tests](PURSUIT-PLAYTEST.md#standalone-compositor).

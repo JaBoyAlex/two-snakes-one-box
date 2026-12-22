@@ -21,6 +21,7 @@ set(native_test_targets
   test_fifo_submission
   test_guest_speed_guard
   test_preview_controller
+  test_preview_display_bus
   test_preview_producer_exit
   test_vertex_index_bounds)
 if(MSVC AND (MSVC_CXX_ARCHITECTURE_ID STREQUAL "x64" OR MSVC_CXX_ARCHITECTURE_ID STREQUAL "X86"))
@@ -39,10 +40,16 @@ if(TARGET test_texture_snapshot)
   set_tests_properties(test_texture_snapshot PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 add_custom_target(native_tests DEPENDS ${native_test_targets})
+target_compile_definitions(test_preview_display_bus PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_definitions(test_capture_page_group PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_definitions(test_vertex_index_bounds PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 if(MSVC)
   target_link_options(TwinSnakes PRIVATE /MANIFEST:NO)
   set_property(TARGET TwinSnakes PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+option(TSOB_BUILD_PREVIEW_COMPOSITOR "Build the experimental Windows compositor" OFF)
+if(TSOB_BUILD_PREVIEW_COMPOSITOR)
+  add_subdirectory(src/preview)
 endif()
