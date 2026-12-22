@@ -14,6 +14,19 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Replay worker selection
+
+The private Windows supervisor uses [replay_lanes](../scripts/preview_worker_budget.py) before creating streams. For targets above 60 through 120 Hz it launches one midpoint worker. Above 120 through 180 Hz it launches two workers at thirds. An empty selection means no preview. The stable launcher is unchanged. The [119.880 Hz comparison](#single-worker-at-120-hz) motivated this policy.
+
+The same compositor build combined the midpoint retry and shared DXGI fallback. Both hidden runs on a 165.003 Hz desktop matched 1,899 original intervals through the cut and 1,440 gameplay polls. Both passed stream restart and drain checks. Results below cover the 720 scripted gameplay intervals. The different targets preclude attributing their CPU difference solely to worker count.
+
+| Target (Hz) | Workers | Submissions/s | Game speed | Worker CPU ms per guest second | P99 gap (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 165.003 detected | 2 | 161.088 | 100.133% | 571.77 | 12.197 |
+| 100.000 scheduled | 1 | 99.084 | 100.108% | 250.14 | 10.698 |
+
+The 100 Hz run passed the full recording check. At 165 Hz the check failed by 7.165 ms after the last signal. In six preceding recordings the first discontinuity overlapped the Cubeb stop call, 85.411 to 112.377 ms after the last signal. No change to audio output or check tolerances.
+
 ## Single worker at 120 Hz
 
 The private Windows preview scheduled a hidden surface at the listed rates on a 165.003 Hz desktop. Gameplay covers the same 720 intervals of [scripted aim](#disc-2-scripted-aim). The cutscene column counts accepted extra submissions between ticks 145221028524 and 146331838224, including 37 three-field intervals. Measurements use guest boundaries because restore indices varied.

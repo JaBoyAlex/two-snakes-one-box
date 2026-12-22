@@ -3,10 +3,18 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from preview_worker_budget import WorkerStartupBudget
+from preview_worker_budget import WorkerStartupBudget, replay_lanes
 
 
 class WorkerBudgetTests(unittest.TestCase):
+    def test_replay_lanes(self):
+        for rate in (59_940, 60_000, 180_001, 0, -1, None, "120000", 120000.5):
+            self.assertEqual(replay_lanes(rate), (), rate)
+        for rate in (75_000, 100_000, 119_880, 120_000):
+            self.assertEqual(replay_lanes(rate), (1,), rate)
+        for rate in (120_001, 144_000, 165_003, 180_000):
+            self.assertEqual(replay_lanes(rate), (1, 2), rate)
+
     def busy(self):
         budget = WorkerStartupBudget()
         self.assertFalse(budget.observe(0, 10, 10))

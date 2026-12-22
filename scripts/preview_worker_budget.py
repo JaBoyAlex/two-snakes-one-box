@@ -1,6 +1,17 @@
-"""Optional startup CPU policy for the two private replay workers."""
+"""Replay worker selection and startup CPU budget for the private preview."""
 
 import math
+
+
+def replay_lanes(millihertz):
+    """Choose the workers before allocating their streams or starting processes.
+
+    A 59.94 Hz source needs only a midpoint up to nominal 120 Hz.
+    Above that, use both thirds. Outside the preview range keep originals.
+    """
+    if type(millihertz) is not int or not 60_000 < millihertz <= 180_000:
+        return ()
+    return (1,) if millihertz <= 120_000 else (1, 2)
 
 
 class WorkerStartupBudget:
