@@ -5,7 +5,7 @@ import urllib.request
 import jsonschema
 
 ROOT = Path(__file__).resolve().parents[1]
-URL = 'https://raw.githubusercontent.com/elripalda/RecompLauncher-SDK/main/schema/recomplauncher.json'
+URL = 'https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/recomplauncher.schema.json'
 
 
 def main():
