@@ -58,7 +58,11 @@ public:
 
     bool Matches(const MONITORINFOEXA& current) const
     {
-      return current.szDevice[0] && std::strcmp(monitor.szDevice, current.szDevice) == 0;
+      // Windows can keep the same GDI name across a resolution or layout
+      // change. Discard an in-flight result from the previous display mode.
+      return current.szDevice[0] && std::strcmp(monitor.szDevice, current.szDevice) == 0 &&
+             EqualRect(&monitor.rcMonitor, &current.rcMonitor) &&
+             monitor.dwFlags == current.dwFlags;
     }
   };
 

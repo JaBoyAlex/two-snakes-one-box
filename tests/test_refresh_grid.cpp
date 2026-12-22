@@ -1425,6 +1425,19 @@ static bool CheckDisplayProbe()
     output.szDevice[0] = 'A';
     if (!sample->Matches(output))
       return false;
+    auto changed = output;
+    changed.rcMonitor.right += 640;
+    if (sample->Matches(changed))
+      return false;
+    changed = output;
+    changed.dwFlags ^= MONITORINFOF_PRIMARY;
+    if (sample->Matches(changed))
+      return false;
+    // Taskbar changes do not change the presentation target.
+    changed = output;
+    changed.rcWork.bottom -= 40;
+    if (!sample->Matches(changed))
+      return false;
   }
   return true;
 }
