@@ -28,6 +28,33 @@ live_summary,3,2,1""".splitlines()))
 
 
 class PreviewPacingTests(unittest.TestCase):
+    def test_manual_close_requires_explicit_terminal_marker_and_complete_originals(self):
+        rows = trace()
+        rows[-2:-1] = [["original_grid_slot", "3", "3004"], ["manual_window_closed"]]
+        report = measure(rows, 0, 2, manual_close=True)
+        self.assertEqual(report["manual_close"], dict(submitted_originals=3, producer_drained=False))
+        with self.assertRaises(ValueError):
+            measure(rows, 0, 2)
+        for bad in (trace(), rows[:-1], rows + [rows[-1]], rows[:-2] + rows[-1:],
+                    rows[:-2] + [["scheduled_image", "0", "3", "487458000"]] + rows[-2:],
+                    rows[:-2] + [["original_grid_slot", "4", "3005"]] + rows[-2:]):
+            with self.assertRaises(ValueError):
+                measure(bad, 0, 2, manual_close=True)
+        with self.assertRaisesRegex(ValueError, "worker drains"):
+            measure(rows, 0, 2, manual_close=True, workers=[], capture=[])
+
+    def test_source_decode_clips_elapsed_but_counts_only_complete_samples(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "cycles"
+            path.write_text("900000,1200000,999,20\n1300000,1700000,400,7\n"
+                            "1900000,2200000,888,30\n", encoding="ascii")
+            gap = measure(trace(), 0, 1, source_decode=path)["largest_source_gap"]
+            self.assertEqual(gap["video_decode"], dict(
+                sampled_ns=700000, outside_samples_ns=300000, longest_overlap_ns=400000,
+                complete_samples=1, complete_cycles=400, complete_gathers=7))
+            with self.assertRaisesRegex(ValueError, "Missing thread trace coverage"):
+                measure(trace(), 0, 2, source_decode=path)
+
     def test_gpu_clocks_bracket_original_sources_not_presents(self):
         clocks = [[900, 950, 300, 405], [1900, 2000, 345, 405], [2010, 2020, 380, 405],
                   [1002990, 1003010, 430, 810], [1003050, 1003070, 510, 810]]

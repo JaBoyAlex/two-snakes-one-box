@@ -85,6 +85,21 @@ def cpu_profile(rows, start, end, guest_seconds, slow_window, deficit_window=Non
     return result
 
 
+def source_gap_decode(path, start_us, end_us):
+    """Measure sampled video-thread work between original publications."""
+    start, end = start_us * 1000, end_us * 1000
+    spans = samples(path, start, end, cpu=False)
+    # Clip elapsed time only. Cycles can include work on either side of
+    # the gap, so count only samples fully inside it for the work totals.
+    overlap = [min(b, end) - max(a, start) for a, b, *_ in spans]
+    whole = [(cycles, gathers) for a, b, cycles, gathers in spans
+             if start <= a and b <= end]
+    return dict(sampled_ns=sum(overlap), outside_samples_ns=end - start - sum(overlap),
+                longest_overlap_ns=max(overlap), complete_samples=len(whole),
+                complete_cycles=sum(c for c, _ in whole),
+                complete_gathers=sum(g for _, g in whole))
+
+
 def source_gap_clocks(rows, start_us, end_us):
     """Bracket a source stall with complete graphics and memory clock queries."""
     before = after = None
@@ -261,7 +276,8 @@ def original_present_age(originals, present_calls, first, last):
 
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
             original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None,
-            gpu_clocks=None, nonblocking_poses=False):
+            gpu_clocks=None, nonblocking_poses=False, source_decode=None,
+            manual_close=False):
     if workers is not None and capture is None:
         raise ValueError("stream check needs capture logs")
     restarts, poses = [], []
@@ -282,10 +298,15 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     busy = []
     last_busy_return = 0
     drained = summary = None
+    closed = False
+    if manual_close and workers is not None:
+        raise ValueError("manual close cannot certify worker drains")
     previous_lane = 0
     for row in rows:
         if not row:
             continue
+        if closed and (summary is not None or row[0] != "live_summary"):
+            raise ValueError("unexpected event after manual close")
         if busy_pending is not None:
             # The periodic driver probe runs inside Send, before the caller
             # retires a rejected draw. Never skip another frame event here.
@@ -374,12 +395,16 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                 originals.append((len(submissions), source))
                 original_ends.append(end)
             submissions.append(start)
+        elif row[0] == "manual_window_closed":
+            if not manual_close or drained is not None or len(row) != 1:
+                raise ValueError("unexpected manual close")
+            closed = True
         elif row[0] == "producer_drained":
             if drained is not None:
                 raise ValueError("duplicate drain")
             drained = int(row[1])
         elif row[0] == "live_summary":
-            if summary is not None or drained is None:
+            if summary is not None or (drained is None and not closed):
                 raise ValueError("unexpected summary")
             summary = tuple(map(int, row[1:3]))
     if nonblocking_poses and not present_calls:
@@ -389,8 +414,14 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     if pending is not None:
         raise ValueError("unpaired Present call")
     count = len(originals)
-    if drained != count or summary != (count, len(submissions) - count) or (not guest_ticks and last >= count):
+    if manual_close != closed or (not closed and drained != count):
         raise ValueError("incomplete submission trace")
+    if summary != (count, len(submissions) - count) or (not guest_ticks and last >= count):
+        raise ValueError("incomplete submission trace")
+    # WM_CLOSE can interrupt planning the next original. Only allow a
+    # trailing slot without an image, never an unsubmitted original image.
+    if closed and count not in ticks:
+        slots.pop(count, None)
     if ticks.keys() != slots.keys() or ticks.keys() != set(range(count)):
         raise ValueError("missing original timing")
     if any(i >= count for i, _ in speed_holds):
@@ -475,6 +506,12 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   largest_guest_deficit=worst_span,
                   largest_source_gap=largest, slowest_half_second=slowest,
                   supplemental=len(gaps) - (last - first))
+    if closed:
+        result["manual_close"] = dict(submitted_originals=count, producer_drained=False)
+    if source_decode is not None:
+        peak = largest["sequence"]
+        largest["video_decode"] = source_gap_decode(
+            source_decode, originals[peak - 1][1], originals[peak][1])
     if gpu_clocks is not None:
         peak = largest["sequence"]
         largest["gpu_clocks"] = source_gap_clocks(
@@ -795,6 +832,10 @@ def main():
     parser.add_argument("first", type=int)
     parser.add_argument("last", type=int)
     parser.add_argument("--cpu", action="store_true", help="Include process costs and available host load counters")
+    parser.add_argument("--manual-close", action="store_true",
+                        help="Require a window-close summary instead of a producer drain")
+    parser.add_argument("--source-decode", action="store_true",
+                        help="Measure video thread samples during the largest original publication gap")
     parser.add_argument("--gpu-clocks", action="store_true",
                         help="Bracket the largest original publication gap using clocks.csv")
     parser.add_argument("--guest-ticks", action="store_true",
@@ -853,6 +894,9 @@ def main():
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
                              guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
                              workers=workers, decode_path=decode_path, cadence=cadence,
+                             manual_close=args.manual_close,
+                             source_decode=(args.directory / "fifo-phases.csv.cycles"
+                                            if args.source_decode else None),
                              nonblocking_poses=args.nonblocking_poses,
                              gpu_clocks=csv.reader(open_trace("clocks.csv")) if args.gpu_clocks else None,
                              sound_clock=sound_clock,

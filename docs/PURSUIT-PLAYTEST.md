@@ -14,6 +14,28 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Fresh profiles for public high refresh
+
+The release target is an optional high-refresh mode alongside original timing. The private launcher used to copy both a producer cache and two complete replay profiles from previous runs. The fresh-profile trial removed all three copies. The worker rejected the ordinary package's generic Direct3D shader cache because the build revisions differed. With the ordinary seed, the two simultaneous shader compilation waits lasted 63.002 and 62.752 seconds.
+
+For private staging run `python scripts/preview_shader_seed.py REFERENCE GENERATED NEW_DIRECTORY --revision WORKER_REVISION`. Use the trusted Windows runtime's d3d-shader-seed for REFERENCE and the matching FL10 worker build's generated shader folder for GENERATED. Supply the expected revision independently from that build. The tool checks the generic geometry, vertex and pixel files against the package by key and exact bytecode. Both workers matched all 81 entries (18, 9 and 54). It keeps the worker headers intact. No specialized caches, pipelines or profile trees are staged. The inputs and output remain local. A public build must generate these files without a player profile using the matching runtime source.
+
+Two new Windows profiles with only these generic worker shaders reported cache loading times of 36.32 to 40.25 ms and 34.43 to 35.59 ms. The shader queue drained in 0.05 to 0.08 ms per worker. This measures a startup phase, not total time to play. The producer had no copied Vulkan cache. Both runs still used the private prepared installation, checkpoint and silent hidden compositor.
+
+| Trial | 1,899 original intervals | Gameplay polls | Post-cut submissions/s | Guest speed | Cutscene extra draws |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ordinary package seed | Match | 1,440 matched | 163.754 | 100.169% | 15 |
+| Worker seed | Mismatch | 1,440 matched | 155.071 | 98.522% | 0 |
+| Worker seed repeat | Match | 1,440 matched | 162.253 | 100.152% | 36 |
+
+The mismatched run lacked tick 144848055924 and had an extra original at 145229136624. Its peak cutscene submission gap was 98.213 ms. Keep this failure open. Only startup compilation improved consistently. See [restart timing](#restart-pacing) for sampling windows. Public staging still needs a reproducible worker and compositor build, ordinary Play without checkpoint automation, and the [frame-rate checks](ROADMAP.md#5-frame-rate-work).
+
+## Measuring publication stalls
+
+Use `--manual-close --nonblocking-poses` in check_preview_pacing.py for a session ended by closing the preview window. This requires the close marker and terminal summary. It permits one unsubmitted grid slot without an image. It does not certify a producer drain or accept worker drain checks. Ordinary checks still require a drain. For traced builds add `--source-decode` and select the first 34 post-cut intervals with `--guest-ticks --original-step 8108100` and boundaries 150102104724 and 150377780124.
+
+Two Windows traces had peak publication gaps of 22.912 and 33.914 ms. Video decode samples covered 11.211 and 10.955 ms respectively. The second gap included 16.842 ms from the end of decoding until the next sampled async event. The other time cannot be assigned to GPU waits from these counters. A separate trial suppressed 53 expired worker copies but needed six streams and did not establish a pacing benefit.
+
 ## Restart pacing
 
 In the default run below, original 1489 arrived 48.587 ms after 1488. The graphics snapshot had already been published. No extra image was submitted in the resulting 36.236 ms gap. This locates a delay upstream of presentation but does not explain why the source was late.
