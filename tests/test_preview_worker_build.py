@@ -2,10 +2,11 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_preview_worker import compiler_options, windows_arguments
+from build_preview_worker import build_objects, compiler_options, runtime_link_inputs, windows_arguments
 
 
 class WorkerBuildTests(unittest.TestCase):
@@ -20,6 +21,26 @@ class WorkerBuildTests(unittest.TestCase):
                         ["cl.exe", "@file", "/showIncludes"], ["cl.exe", "/Fdexisting", "/showIncludes"]):
             with self.assertRaises(ValueError):
                 compiler_options(command)
+
+    def test_link_uses_standard_runner_and_preserves_library_order(self):
+        inputs = ["path with spaces/moderngekko_run.cpp.obj", "moderngekko_runtime.lib",
+                  "core.lib", "-INCLUDE:enableCompatPatches", "videod3d.lib", "core.lib"]
+        args = ["link.exe", "/nologo", *inputs, "/out:moderngekko-run.exe",
+                "/implib:moderngekko-run.lib", "/MANIFEST:EMBED"]
+        self.assertEqual(runtime_link_inputs(args), inputs)
+        for extra in ("@unknown.rsp", "/out:other.exe", "/WHOLEARCHIVE:other.lib"):
+            with self.assertRaises(ValueError):
+                runtime_link_inputs([*args[:2], extra, *args[2:]])
+        for missing in inputs[:2]:
+            with self.assertRaises(ValueError):
+                runtime_link_inputs([arg for arg in args if arg != missing])
+
+    def test_missing_replay_inputs_do_not_create_partial_worker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(FileNotFoundError):
+                build_objects(root, root, root / "output", root)
+            self.assertFalse((root / "output").exists())
 
     @unittest.skipUnless(os.name == "nt", "Windows command line parsing")
     def test_windows_paths_and_quoted_definitions(self):

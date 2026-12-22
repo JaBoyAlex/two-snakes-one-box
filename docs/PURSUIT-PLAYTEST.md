@@ -32,6 +32,14 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Standard runtime worker
+
+The [private link](BUILDING.md#preview-worker-objects) now uses the runtime build's normal launcher, automation protocol, netplay session and runtime implementation. The worker uses the disc root for metadata only. Its boot path requires the live graphics request, a single root and the stream and mapping settings. The controller and disc swap stay with the game. Five custom replay objects and the separate producer still need source builds before public packaging.
+
+A first hidden Windows trial using the normal runtime matched 1,899 original intervals and 1,440 input polls. Over 720 post-cut fields it reached 162.337 submissions/s at 100.093% guest speed. The producer drained 2,350 originals and reported zero interpreter fallback and zero failed code checks.
+
+The automated link with the dedicated live-only boot path drained 2,346 originals. Both workers completed normally. The sample reached 162.587 submissions/s at 100.102% speed, with a 6.612 ms 99th percentile and 18.408 ms maximum submission gap. All 1,899 intervals matched. The exact poll comparison failed at index 466, two guest ticks early (about 4.1 ns at 486 MHz). The other 1,439 timestamps and all recorded player, health, actor, camera and controller values matched. Separate launches with no live request and a malformed request both returned boot failure before gameplay.
+
 ## Worker graphics build
 
 The separate D3D11 replay worker now builds device startup and shutdown from the locked dependency alongside the three boot objects. It uses the stock runtime core library with its controller implementation, shared backend, shader cache and Vulkan libraries. The tested link still required private entry, FIFO, opcode and draw objects. A trial removing the recorder failed with ten unresolved symbols. No producer, renderer executable, shader data or game files are included here.

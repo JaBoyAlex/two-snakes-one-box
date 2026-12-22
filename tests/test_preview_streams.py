@@ -108,7 +108,8 @@ class PreviewStreamTests(unittest.TestCase):
             (self.root / f"D3D-sm40-{stage}-24612340.cache").touch()
         (self.root / "specialized.cache").touch()
         env = dict(TSB_TEST_FIFO_STREAM_WRITE=str(self.root), TSOB_POSE_COMMAND_BASE="bus",
-                   TSB_TEST_FIFO_RECORD="private", MODERNGEKKO_STATICRECOMP="1")
+                   TSB_TEST_FIFO_RECORD="private", MODERNGEKKO_STATICRECOMP="1",
+                   MODERNGEKKO_ALTERNATE_DISC="disc2")
         with patch.object(subprocess, "CREATE_NO_WINDOW", 1, create=True), \
                 patch.object(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 2, create=True), \
                 patch("preview_worker.subprocess.Popen") as spawn:
@@ -119,6 +120,9 @@ class PreviewStreamTests(unittest.TestCase):
                 self.assertEqual(len(list(shaders.iterdir())), 3)
                 self.assertFalse((shaders / "specialized.cache").exists())
                 child = spawn.call_args.kwargs["env"]
+                self.assertNotIn("MODERNGEKKO_ALTERNATE_DISC", child)
+                self.assertEqual(env["MODERNGEKKO_ALTERNATE_DISC"], "disc2")
+                self.assertEqual(child["TSB_TEST_FIFO_PLAY"], "twin-snakes-live-fifo:GGSEA4")
                 self.assertNotIn("TSB_TEST_FIFO_RECORD", child)
                 self.assertNotIn("TSB_TEST_FIFO_STREAM_WRITE", child)
                 self.assertEqual(child["TSB_TEST_FIFO_STREAM_READ"], str(self.first))

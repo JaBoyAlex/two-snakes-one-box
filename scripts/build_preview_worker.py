@@ -3,6 +3,7 @@
 import argparse
 import ctypes
 import json
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -57,9 +58,55 @@ def compiler_options(arguments):
     return [arg for arg in flags if not arg.startswith(("/Yu", "/Fp")) and arg != "/FIpch.h"]
 
 
-def build_objects(dolphin, build, output):
+REPLAY_UNITS = ("OpcodeDecoding", "FifoPlayer", "FifoRecorder", "XFStructs", "BPStructs")
+LINK_RULE = "CXX_EXECUTABLE_LINKER__moderngekko-run_Release"
+
+
+def runtime_link_inputs(arguments):
+    # Consume only the expanded input list. Never execute Ninja's command
+    # wrapper or forward its output switches into the private link.
+    start = arguments.index("/nologo") + 1
+    end = arguments.index("/out:moderngekko-run.exe", start)
+    inputs = arguments[start:end]
+    if (not any(Path(arg).name == "moderngekko_run.cpp.obj" for arg in inputs)
+            or "moderngekko_runtime.lib" not in inputs
+            or any(arg.startswith(("@", "/", "-")) or not arg.endswith((".obj", ".lib"))
+                   for arg in inputs if arg != "-INCLUDE:enableCompatPatches")):
+        raise ValueError("Expected expanded Windows runtime object and library inputs")
+    return inputs
+
+
+def link_worker(build, work, objects, replay):
+    rows = json.loads(subprocess.check_output(["ninja", "-C", build, "-t", "compdb", "-x", LINK_RULE]))
+    if len(rows) != 1:
+        raise ValueError("Expected one Release runtime link command")
+    # Strip the outer CMake shell wrapper before parsing Windows quoting.
+    _, separator, tail = rows[0]["command"].partition(" -- ")
+    if not separator:
+        raise ValueError("Missing CMake linker separator")
+    arguments = windows_arguments(tail.split(" && ", 1)[0])
+    if Path(arguments[0]).name.lower() != "link.exe":
+        raise ValueError("Expected an MSVC linker")
+    inputs = runtime_link_inputs(arguments)
+    manifest = next(arg for arg in arguments if arg.startswith("/MANIFESTINPUT:"))
+    binary = work / "worker.exe"
+    subprocess.run([arguments[0], "/nologo", *objects, *replay, *inputs, "d3d11.lib", "dxgi.lib",
+                    "/machine:x64", "/INCREMENTAL:NO", "/subsystem:console", "/MANIFEST:EMBED",
+                    manifest, "/out:" + str(binary), "/implib:" + str(work / "worker.lib")],
+                   cwd=build, check=True)
+    return binary
+
+
+def build_objects(dolphin, build, output, replay_dir=None):
     if output.exists():
         raise FileExistsError(output)
+    replay = []
+    if replay_dir is not None:
+        for name in REPLAY_UNITS:
+            obj = replay_dir / (name + ".cpp.obj")
+            if not obj.is_file():
+                raise FileNotFoundError(obj)
+            replay.append(obj)
     revision = json.loads((ROOT / "dependencies.lock.json").read_text(encoding="utf-8"))[
         "ModernGekko"]["recompcore_commit"]
     db = json.loads(subprocess.check_output([
@@ -85,9 +132,11 @@ def build_objects(dolphin, build, output):
             objects.append(obj)
             subprocess.run([command[0], "/ISource/Core", *flags, "/I" + str(ROOT / "src/preview"),
                             "/Fo" + obj.name, "/c", unit], cwd=work, check=True)
+        if replay:
+            objects.append(link_worker(build, work, objects, replay))
         output.mkdir(parents=True, exist_ok=False)
         for obj in objects:
-            (output / obj.name).write_bytes(obj.read_bytes())
+            shutil.copyfile(obj, output / obj.name)
 
 
 if __name__ == "__main__":
@@ -95,5 +144,8 @@ if __name__ == "__main__":
     parser.add_argument("dolphin", type=Path, help="Pinned RecompCore Git checkout")
     parser.add_argument("build", type=Path, help="Trusted Release runtime Ninja build directory")
     parser.add_argument("output", type=Path, help="New private object directory")
+    parser.add_argument("--replay-objects", type=Path,
+                        help="Link a private worker with five matching replay objects")
     args = parser.parse_args()
-    build_objects(args.dolphin.resolve(), args.build.resolve(), args.output.resolve())
+    build_objects(args.dolphin.resolve(), args.build.resolve(), args.output.resolve(),
+                  args.replay_objects.resolve() if args.replay_objects else None)

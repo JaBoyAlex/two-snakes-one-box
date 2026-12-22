@@ -45,26 +45,187 @@ diff --git a/Source/Core/Core/FifoPlayer/FifoPlayerCPUCore.cpp b/Source/Core/Cor
 diff --git a/Source/Core/Core/Boot/BootParameters.cpp b/Source/Core/Core/Boot/BootParameters.cpp
 --- a/Source/Core/Core/Boot/BootParameters.cpp
 +++ b/Source/Core/Core/Boot/BootParameters.cpp
-@@ -2,6 +2,8 @@
- // SPDX-License-Identifier: GPL-2.0-or-later
+@@ -3,7 +3,10 @@
  
  #include "Core/Boot/Boot.h"
-+
+ 
 +#include "LiveFifoBoot.h"
- 
- #include <algorithm>
- #include <array>
-@@ -172,6 +174,10 @@
- {
-   ASSERT(!paths.empty());
- 
-+  if (paths.size() == 1 && twin_snakes::IsLiveFifoBoot(paths.front()))
-+    return std::make_unique<BootParameters>(DFF{std::move(paths.front())},
-+                                            std::move(boot_session_data_));
 +
-   for (std::string& path : paths)
-     UnifyPathSeparators(path);
+ #include <algorithm>
++#include <cstdlib>
+ #include <array>
+ #include <cstring>
+ #include <fstream>
+@@ -40,46 +43,6 @@
+ #include "DiscIO/RiivolutionPatcher.h"
+ #include "DiscIO/VolumeDisc.h"
+ #include "DiscIO/VolumeWad.h"
+-static std::vector<std::string> ReadM3UFile(const std::string& m3u_path,
+-                                            const std::string& folder_path)
+-{
+-  std::vector<std::string> result;
+-  std::vector<std::string> nonexistent;
+-
+-  std::ifstream s;
+-  File::OpenFStream(s, m3u_path, std::ios_base::in);
+-
+-  std::string line;
+-  while (std::getline(s, line))
+-  {
+-    // This is the UTF-8 representation of U+FEFF.
+-    constexpr std::string_view utf8_bom = "\xEF\xBB\xBF";
+-
+-    if (line.starts_with(utf8_bom))
+-    {
+-      WARN_LOG_FMT(BOOT, "UTF-8 BOM in file: {}", m3u_path);
+-      line.erase(0, utf8_bom.length());
+-    }
+-
+-    if (!line.empty() && line.front() != '#')  // Comments start with #
+-    {
+-      const std::string path_to_add = PathToString(StringToPath(folder_path) / StringToPath(line));
+-      (File::Exists(path_to_add) ? result : nonexistent).push_back(path_to_add);
+-    }
+-  }
+-
+-  if (!nonexistent.empty())
+-  {
+-    PanicAlertFmtT("Files specified in the M3U file \"{0}\" were not found:\n{1}", m3u_path,
+-                   fmt::join(nonexistent, "\n"));
+-    return {};
+-  }
+-
+-  if (result.empty())
+-    PanicAlertFmtT("No paths found in the M3U file \"{0}\"", m3u_path);
+-
+-  return result;
+-}
  
+ BootSessionData::BootSessionData()
+ {
+@@ -170,117 +133,12 @@
+ std::unique_ptr<BootParameters> BootParameters::GenerateFromFile(std::vector<std::string> paths,
+                                                                  BootSessionData boot_session_data_)
+ {
+-  ASSERT(!paths.empty());
+-
+-  for (std::string& path : paths)
+-    UnifyPathSeparators(path);
+-
+-  // Check if the file exist, we may have gotten it from a --elf command line
+-  // that gave an incorrect file name
+-  if (!File::Exists(paths.front()))
+-  {
+-    PanicAlertFmtT("The specified file \"{0}\" does not exist", paths.front());
++  // The runtime inspects the disc for metadata. Only the supervisor's live
++  // stream can boot in this separate renderer, never the game executable.
++  const char* request = std::getenv("TSB_TEST_FIFO_PLAY");
++  if (paths.size() != 1 || !request || !twin_snakes::IsLiveFifoBoot(request))
+     return {};
+-  }
+-
+-  std::string folder_path;
+-  std::string extension;
+-  SplitPath(paths.front(), &folder_path, nullptr, &extension);
+-  Common::ToLower(&extension);
+-
+-  if (extension == ".m3u" || extension == ".m3u8")
+-  {
+-    paths = ReadM3UFile(paths.front(), folder_path);
+-    if (paths.empty())
+-      return {};
+-
+-    for (std::string& path : paths)
+-      UnifyPathSeparators(path);
+-
+-    SplitPath(paths.front(), nullptr, nullptr, &extension);
+-    Common::ToLower(&extension);
+-  }
+-
+-  std::string path = paths.front();
+-  if (paths.size() == 1)
+-    paths.clear();
+-
+-#ifdef ANDROID
+-  if (extension.empty() && IsPathAndroidContent(path))
+-  {
+-    const std::string display_name = GetAndroidContentDisplayName(path);
+-    SplitPath(display_name, nullptr, nullptr, &extension);
+-    Common::ToLower(&extension);
+-  }
+-#endif
+-
+-  static const std::unordered_set<std::string> disc_image_extensions = {
+-      {".gcm", ".bin", ".iso", ".tgc", ".wbfs", ".ciso", ".gcz", ".wia", ".rvz", ".nfs", ".dol",
+-       ".elf"}};
+-  if (disc_image_extensions.contains(extension))
+-  {
+-    std::unique_ptr<DiscIO::VolumeDisc> disc = DiscIO::CreateDiscForCore(path);
+-    if (disc)
+-    {
+-      return std::make_unique<BootParameters>(Disc{std::move(path), std::move(disc), paths},
+-                                              std::move(boot_session_data_));
+-    }
+-
+-    if (extension == ".elf")
+-    {
+-      auto elf_reader = std::make_unique<ElfReader>(path);
+-      return std::make_unique<BootParameters>(Executable{std::move(path), std::move(elf_reader)},
+-                                              std::move(boot_session_data_));
+-    }
+-
+-    if (extension == ".dol")
+-    {
+-      auto dol_reader = std::make_unique<DolReader>(path);
+-      return std::make_unique<BootParameters>(Executable{std::move(path), std::move(dol_reader)},
+-                                              std::move(boot_session_data_));
+-    }
+-
+-    PanicAlertFmtT("\"{0}\" is an invalid GCM/ISO file, or is not a GC/Wii ISO.", path);
+-    return {};
+-  }
+-
+-  if (extension == ".dff")
+-    return std::make_unique<BootParameters>(DFF{std::move(path)}, std::move(boot_session_data_));
+-
+-  if (extension == ".wad")
+-  {
+-    std::unique_ptr<DiscIO::VolumeWAD> wad = DiscIO::CreateWAD(path);
+-    if (wad)
+-      return std::make_unique<BootParameters>(std::move(*wad), std::move(boot_session_data_));
+-  }
+-
+-  if (extension == ".json")
+-  {
+-    auto descriptor = DiscIO::ParseGameModDescriptorFile(path);
+-    if (descriptor)
+-    {
+-      auto boot_params = GenerateFromFile(descriptor->base_file, std::move(boot_session_data_));
+-      if (!boot_params)
+-      {
+-        PanicAlertFmtT("Could not recognize file {0}", descriptor->base_file);
+-        return nullptr;
+-      }
+-
+-      if (descriptor->riivolution && std::holds_alternative<Disc>(boot_params->parameters))
+-      {
+-        const auto& volume = *std::get<Disc>(boot_params->parameters).volume;
+-        AddRiivolutionPatches(boot_params.get(),
+-                              DiscIO::Riivolution::GenerateRiivolutionPatchesFromGameModDescriptor(
+-                                  *descriptor->riivolution, volume.GetGameID(),
+-                                  volume.GetRevision(), volume.GetDiscNumber()));
+-      }
+-
+-      return boot_params;
+-    }
+-  }
+-
+-  PanicAlertFmtT("Could not recognize file {0}", path);
+-  return {};
++  return std::make_unique<BootParameters>(DFF{request}, std::move(boot_session_data_));
+ }
+ 
+ BootParameters::IPL::IPL(DiscIO::Region region_) : region(region_)
 diff --git a/Source/Core/Core/FifoPlayer/FifoDataFile.cpp b/Source/Core/Core/FifoPlayer/FifoDataFile.cpp
 --- a/Source/Core/Core/FifoPlayer/FifoDataFile.cpp
 +++ b/Source/Core/Core/FifoPlayer/FifoDataFile.cpp

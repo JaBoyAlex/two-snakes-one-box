@@ -36,7 +36,8 @@ def launch_worker(directory, executable, seed, game_root, game_id, environment, 
         "resolution=640x528\nfullscreen=false\nbackend=D3D\n", encoding="ascii")
 
     env = dict(environment)
-    for flag in ("TSB_TEST_FIFO_STREAM_WRITE", "TSB_TEST_FIFO_RECORD", "TSOB_COLD_SOURCE_FRAMES",
+    for flag in ("MODERNGEKKO_ALTERNATE_DISC", "TSB_TEST_FIFO_STREAM_WRITE",
+                 "TSB_TEST_FIFO_RECORD", "TSOB_COLD_SOURCE_FRAMES",
                  "TSOB_TEST_BOOT_TO_POSES", "TSOB_TEST_CAPTURE_PRESENTED_XFB"):
         env.pop(flag, None)
     stream = os.path.join(streams, "late")

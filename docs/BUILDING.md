@@ -415,4 +415,6 @@ Use a new output directory for each build. The script reads five translation uni
 
 The worker objects handle the live FIFO request, in-memory stream setup, active reader exit and Direct3D device creation and shutdown. The worker requests feature level 10.0 to match its generic shader cache. Keep the shared video backend, shader cache and Vulkan objects from the configured runtime. Only the worker uses these Direct3D replacements. Never link them into the game producer.
 
-This is a partial source build. Linking still needs the preview implementations of `CurrentWorkerPoseSegment` and `ReleaseTrialGpuXfbReadback`, the FIFO and draw changes, and the worker entry point. See [worker verification](PURSUIT-PLAYTEST.md#worker-graphics-build).
+For a private integration build, add `--replay-objects PATH` to the command above. The directory must contain matching `OpcodeDecoding.cpp.obj`, `FifoPlayer.cpp.obj`, `FifoRecorder.cpp.obj`, `XFStructs.cpp.obj` and `BPStructs.cpp.obj`. These are still private inputs. The link uses the configured runtime's launcher, automation, netplay and runtime libraries from Ninja's expanded Release link rule. It writes a separate `worker.exe` in the new output directory. Keep it alongside the matching runtime dependencies in the local preview only.
+
+The worker accepts a single game root for metadata and boots only the supervised live graphics stream. The game producer retains the alternate disc. A worker cannot substitute for the normal game runner. See [worker verification](PURSUIT-PLAYTEST.md#standard-runtime-worker).
