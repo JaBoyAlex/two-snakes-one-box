@@ -29,6 +29,48 @@ constexpr bool BusyPreviewPose(HRESULT result, unsigned lane, UINT flags)
          (flags & DXGI_PRESENT_DO_NOT_WAIT);
 }
 
+inline bool PreviewSupportsTearing(IDXGIFactory2* factory)
+{
+  IDXGIFactory5* features = nullptr;
+  if (!factory || FAILED(factory->QueryInterface(IID_PPV_ARGS(&features))))
+    return false;
+  BOOL supported = FALSE;
+  const HRESULT status = features->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING,
+                                                       &supported, sizeof(supported));
+  features->Release();
+  return SUCCEEDED(status) && supported;
+}
+
+constexpr bool PreviewModeRejected(HRESULT status)
+{
+  return status == DXGI_ERROR_INVALID_CALL || status == DXGI_ERROR_UNSUPPORTED;
+}
+
+// A driver can advertise tearing but reject the specific window or chain.
+// Retry once without VRR, preserving latency flags and optional draw policy.
+// Never retry a busy GPU, occlusion or device loss as a mode change.
+template <typename Create>
+HRESULT CreatePreviewChain(WindowsPresentMode& mode, DXGI_SWAP_CHAIN_DESC1 desc, Create create)
+{
+  desc.Flags |= mode.swap_chain_flags;
+  const HRESULT status = create(desc);
+  if (!PreviewModeRejected(status) || !(mode.swap_chain_flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING))
+    return status;
+  mode = {};
+  desc.Flags &= ~DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+  return create(desc);
+}
+
+template <typename SwapChain>
+HRESULT PresentPreviewFrame(SwapChain& chain, WindowsPresentMode& mode, unsigned lane)
+{
+  const HRESULT status = chain.Present(mode.sync_interval, PreviewPresentFlags(mode, lane));
+  if (!PreviewModeRejected(status) || !(mode.present_flags & DXGI_PRESENT_ALLOW_TEARING))
+    return status;
+  mode = {};
+  return chain.Present(mode.sync_interval, PreviewPresentFlags(mode, lane));
+}
+
 // Resolve the window on every driver probe. A move or display reconnect can
 // change both the monitor and its driver ID during the lifetime of the chain.
 inline MONITORINFOEXA PreviewMonitor(HWND window)

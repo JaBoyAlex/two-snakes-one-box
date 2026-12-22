@@ -8,6 +8,12 @@ The analyzer now pairs a successful Present with the surface probe across the ou
 
 The no-capture run matched all 1,899 original intervals through the cut and all 1,440 scripted polls. Audio passed through the last signal but the shutdown check flagged a 4.074 ms packet timing error in the quiet tail. The workers and compositor stopped within 478 ms.
 
+## Windows presentation fallback
+
+The private compositor now uses the project's DXGI tearing query, swap chain creation and Present helpers. Native fault tests exercise both unsupported and invalid-call responses. A rejected VRR configuration gets one synchronized retry. The retry keeps the frame latency flag at creation and nonblocking behavior for supplemental draws. Device loss and GPU backpressure do not trigger a mode switch.
+
+The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
+
 ## Single worker at 120 Hz
 
 The private Windows preview scheduled a hidden surface at the listed rates on a 165.003 Hz desktop. Gameplay covers the same 720 intervals of [scripted aim](#disc-2-scripted-aim). The cutscene column counts accepted extra submissions between ticks 145221028524 and 146331838224, including 37 three-field intervals. Measurements use guest boundaries because restore indices varied.

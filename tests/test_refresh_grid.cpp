@@ -1390,6 +1390,71 @@ bool CheckReplayPolling()
 }
 
 #ifdef _WIN32
+static bool CheckPreviewFallback()
+{
+  struct Chain
+  {
+    HRESULT first;
+    unsigned calls = 0;
+    UINT interval = 0;
+    UINT flags = 0;
+    HRESULT Present(UINT sync, UINT options)
+    {
+      interval = sync;
+      flags = options;
+      return ++calls == 1 ? first : DXGI_ERROR_DEVICE_REMOVED;
+    }
+  };
+  for (const auto error : {DXGI_ERROR_INVALID_CALL, DXGI_ERROR_UNSUPPORTED})
+  {
+    DXGI_SWAP_CHAIN_DESC1 desc{};
+    desc.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+    auto mode = waiting;
+    unsigned calls = 0;
+    const HRESULT result = twin_snakes::CreatePreviewChain(mode, desc,
+        [&](const DXGI_SWAP_CHAIN_DESC1& config) -> HRESULT {
+          const UINT expected = desc.Flags | (calls == 0 ? waiting.swap_chain_flags : 0u);
+          if (config.Flags != expected)
+            return E_FAIL;
+          return ++calls == 1 ? error : S_OK;
+        });
+    if (result != S_OK || calls != 2 || !IsSynchronized(mode) || mode.swap_chain_flags)
+      return false;
+    for (unsigned lane = 0; lane < 3; ++lane)
+    {
+      mode = variable_mode;
+      Chain chain{error};
+      if (twin_snakes::PresentPreviewFrame(chain, mode, lane) != DXGI_ERROR_DEVICE_REMOVED ||
+          chain.calls != 2 || chain.interval != 1 || !IsSynchronized(mode) ||
+          chain.flags != (lane ? DXGI_PRESENT_DO_NOT_WAIT : 0u) || mode.swap_chain_flags)
+        return false;
+      Chain fixed{error};
+      if (twin_snakes::PresentPreviewFrame(fixed, mode, lane) != error || fixed.calls != 1)
+        return false;
+    }
+  }
+  auto active = variable_mode;
+  unsigned attempts = 0;
+  const HRESULT lost = twin_snakes::CreatePreviewChain(active, {}, [&](const auto&) {
+    ++attempts;
+    return DXGI_ERROR_DEVICE_REMOVED;
+  });
+  if (lost != DXGI_ERROR_DEVICE_REMOVED || attempts != 1 ||
+      active.present_flags != variable_mode.present_flags)
+    return false;
+  for (const HRESULT status : {S_OK, DXGI_STATUS_OCCLUDED, DXGI_ERROR_WAS_STILL_DRAWING,
+                               DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET})
+  {
+    auto mode = variable_mode;
+    Chain chain{status};
+    if (twin_snakes::PresentPreviewFrame(chain, mode, 1) != status || chain.calls != 1 ||
+        chain.interval != 0 || chain.flags != PreviewPresentFlags(variable_mode, 1) ||
+        mode.present_flags != variable_mode.present_flags)
+      return false;
+  }
+  return true;
+}
+
 static bool CheckDisplayProbe()
 {
   using Probe = twin_snakes::PreviewDisplayProbe<DWORD>;
@@ -1472,7 +1537,7 @@ static bool CheckPreviewDisplays()
 int main(int argc, char** argv)
 {
 #ifdef _WIN32
-  if (!CheckDisplayProbe() || twin_snakes::PreviewMonitor(nullptr).szDevice[0])
+  if (!CheckPreviewFallback() || !CheckDisplayProbe() || twin_snakes::PreviewMonitor(nullptr).szDevice[0])
     return 1;
   if (argc == 2 && std::strcmp(argv[1], "--monitors") == 0)
     return CheckPreviewDisplays() ? 0 : 1;
