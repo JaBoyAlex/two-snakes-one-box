@@ -1,0 +1,1309 @@
+--- a/Source/Core/Core/FifoPlayer/FifoPlayer.h
++++ b/Source/Core/Core/FifoPlayer/FifoPlayer.h
+@@ -93,6 +93,11 @@
+ void AnalyzeFifoFrames(FifoDataFile* file, std::vector<AnalyzedFrameInfo>& frame_info);
+ 
+ 
++namespace TrialFifoStream
++{
++struct SharedPacket;
++}
++
+ class FifoPlayer
+ {
+ public:
+@@ -162,6 +167,9 @@
+   CPU::State AdvanceFrame();
+ 
+   void WriteFrame(const FifoFrameInfo& frame, const AnalyzedFrameInfo& info);
++  bool WriteSharedFrame(const TrialFifoStream::SharedPacket& packet);
++  bool WriteDirectSpan(const u8* data, u32 start, u32 end);
++  void PrepareFrameTiming(u32 size);
+   void WriteFramePart(const FramePart& part, u32* next_mem_update, const FifoFrameInfo& frame);
+ 
+   void WriteAllMemoryUpdates();
+--- a/Source/Core/Core/FifoPlayer/FifoPlayer.cpp
++++ b/Source/Core/Core/FifoPlayer/FifoPlayer.cpp
+@@ -1,19 +1,74 @@
+ // Copyright 2011 Dolphin Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++void ProbeReplayCompletion(unsigned, unsigned);
++#include "pose_copy_boundary.h"
++#include "DecodedFade.h"
++#include <thread>
++#include <chrono>
++#include "LiveFifoBoot.h"
++#define TSOB_TRIAL_FRAME_COUNT 6400
++#include "TrialCaptureLimits.h"
++static_assert(TrialCaptureLimits::FrameCount == 6400);
++void TwinSnakesTrialRequestPoseReset();
++void TwinSnakesTrialSuppressPoseSolve(bool suppress);
++#include <cstdint>
++void TwinSnakesTrialUseSlotMidpoint(bool midpoint);
++void TwinSnakesTrialScheduleNextPose(bool valid, bool midpoint);
++void SetEntryGuard(bool active, unsigned sequence, unsigned segment);
++void TwinSnakesTrialAuditPose(bool active);
++std::uint64_t TwinSnakesTrialPoseHash();
++std::uint32_t TwinSnakesTrialPoseWrites();
++static thread_local unsigned playback_offset{};
++#include <atomic>
+ #include "Core/FifoPlayer/FifoPlayer.h"
+ 
+ #include <algorithm>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <filesystem>
++#include <thread>
+ #include <cstring>
++#include <Windows.h>
+ #include <type_traits>
++#include <utility>
+ 
+ #include "Common/Assert.h"
+ #include "Common/CommonTypes.h"
++#include "Common/FPURoundMode.h"
++#include "Common/ScopeGuard.h"
+ #include "Common/MsgHandler.h"
+ #include "Core/Config/MainSettings.h"
+ #include "Core/Core.h"
+ #include "Core/CoreTiming.h"
+ #include "Core/FifoPlayer/FifoDataFile.h"
++#include "TrialSharedCommands.h"
++#include "PoseReaderExit.h"
++#include "Common/Hash.h"
++#include "TrialDisplayBus.h"
++#include "PoseGpuBus.h"
++#include "VideoCommon/VideoConfig.h"
++#include "TrialFrameTiming.h"
++#include "TrialFrameHistory.h"
++#include "TrialPoseStream.h"
++#include "VideoCommon/TextureCacheBase.h"
++#include "VideoCommon/VertexManagerBase.h"
++#include "pose_frame_schedule.h"
++#include "TrialPoseGap.h"
++#include "windows_deadline_timer.h"
++#include "preview_producer_exit.h"
++#include "preview_pose_plan_ready.h"
++
++void CompleteTrialGpuXfbReadback();
++size_t DiscardRetiredTrialGpuXfbReadback();
++void SetChosenPose(u32, u32);
++void ResetDeferredPoseXfb(unsigned expected_copies);
++void ResolveDeferredPoseXfb();
++bool OmittedTrialPose();
++unsigned TakeSkippedWorkerPresents();
++void ReportWorkerXfbStages(u32 original, unsigned segment, u32 packet);
++void ReportDeferredPoseXfb(u32 sequence, u64 packet_start_us, u64 packet_end_us, u64 publish_us);
+ #include "Core/HW/CPU.h"
+ #include "Core/HW/GPFifo.h"
+ #include "Core/HW/Memmap.h"
+@@ -26,6 +81,11 @@
+ #include "Core/System.h"
+ #include "VideoCommon/BPMemory.h"
+ #include "VideoCommon/CommandProcessor.h"
++#include "VideoCommon/DataReader.h"
++#include "VideoCommon/FrameDumper.h"
++#include "VideoCommon/Present.h"
++#include "ReplayMarkers.h"
++#include "VideoCommon/OpcodeDecoding.h"
+ #include "VideoCommon/VideoCommon.h"
+ 
+ // We need to include TextureDecoder.h for the texMem array.
+@@ -33,16 +93,163 @@
+ #include "VideoCommon/TextureDecoder.h"
+ bool IsPlayingBackFifologWithBrokenEFBCopies = false;
+ 
++namespace
++{
++using ReplayClock = std::chrono::steady_clock;
++
++struct LivePoseBoundary
++{
++  bool enabled = false;
++  bool pending = false;
++  bool processed = false;
++  bool use_live_plan = false;
++  unsigned original = 0;
++  unsigned packet = 0;
++  const char* audit_path = nullptr;
++};
++
++thread_local LivePoseBoundary live_pose;
++thread_local unsigned copies_left = 0;
++thread_local twin_snakes::PreparedPosePhase prepared_phase;
++
++TrialFrameHistory& LivePosePlans()
++{
++  static TrialFrameHistory plans(std::getenv("TSB_TEST_DISPLAY_BUS"), "-refresh-budget-v2");
++  return plans;
++}
++
++bool PlanUsesMidpoint(const TrialFrameHistory::Sample& record)
++{
++  return twin_snakes::PoseFramePlan{record.flags, static_cast<u8>(record.value)}.UsesMidpoint();
++}
++
++const twin_snakes::PreviewProducerExit& ProducerExit()
++{
++  static const auto exit = []
++  {
++    const char* supervisor = std::getenv("TSOB_TEST_PREWARM_SUPERVISOR_PID");
++    const auto supervisor_id =
++        supervisor ? static_cast<DWORD>(std::strtoul(supervisor, nullptr, 10)) : 0;
++    return twin_snakes::PreviewProducerExit(std::getenv("TSOB_TEST_DRAIN_ON_PRODUCER_EXIT")
++                                                ? std::getenv("TSB_TEST_DISPLAY_BUS")
++                                                : nullptr,
++                                            supervisor_id);
++  }();
++  return exit;
++}
++const unsigned initial_pose_segment = std::getenv("TSOB_TEST_START_EARLY_POSE_REUSE") ? 0 : 1;
++std::atomic<unsigned> s_active_pose_segment{initial_pose_segment};
++
++struct ReusablePoseStream
++{
++  const char* command_base = std::getenv("TSOB_POSE_COMMAND_BASE");
++  const bool enabled = command_base && std::getenv("TSOB_TEST_REUSE_POSE_WORKER");
++  unsigned segment = initial_pose_segment;
++  bool loaded = false;
++  std::filesystem::path streams;
++  std::string root;
++  std::string command_mapping;
++  std::unique_ptr<TrialFifoStream::LongSharedCommandMapping> active_mapping;
++  std::unique_ptr<TrialFrameHistory> copy_counts, chosen;
++
++  ReusablePoseStream()
++  {
++    if (!enabled)
++      return;
++    if (const char* initial_root = std::getenv("TSB_TEST_FIFO_STREAM_READ"))
++    {
++      root = initial_root;
++      streams = segment ? std::filesystem::path(root).parent_path() : std::filesystem::path(root);
++    }
++    if (const char* initial_mapping = std::getenv("TSB_TEST_FIFO_LIVE_MAPPING"))
++      command_mapping = initial_mapping;
++  }
++};
++
++ReusablePoseStream& CurrentPoseStream()
++{
++  static thread_local ReusablePoseStream stream;
++  return stream;
++}
++
++struct ReplayProfile
++{
++  ReplayClock::duration total{};
++  ReplayClock::duration commands{};
++  ReplayClock::duration gather_flush{};
++  ReplayClock::duration drain{};
++  ReplayClock::duration watermark_wait{};
++  u64 bytes{};
++  u64 updates{};
++  u64 parts{};
++  u64 high_watermark_stalls{};
++  u32 frames{};
++};
++
++ReplayProfile& CurrentReplayProfile()
++{
++  static thread_local ReplayProfile profile;
++  return profile;
++}
++
++bool UseDirectReplay(const Core::System& system)
++{
++  static const bool direct = std::getenv("TSB_TEST_FIFO_DIRECT") != nullptr;
++  return direct && !system.IsDualCoreMode();
++}
++
++bool ReplayBootstrapFromRing()
++{
++  static const bool direct_d3d = std::getenv("TSOB_TEST_D3D_DIRECT_BOOTSTRAP") != nullptr;
++  return g_backend_info.api_type != APIType::D3D || direct_d3d;
++}
++
++bool CopySharedBootstrapFrame(const TrialFifoStream::SharedPacket& packet, FifoFrameInfo& frame)
++{
++  frame.fifoData.assign(packet.commands.begin(), packet.commands.end());
++  frame.memoryUpdates.reserve(packet.count);
++  auto reader = packet.updates;
++  u32 last_position = 0;
++  for (unsigned index = 0; index < packet.count; ++index)
++  {
++    u32 position{}, address{}, kind{};
++    std::span<const u8> data;
++    if (!reader.ReadUpdate(position, address, kind, data, last_position, packet.commands.size()))
++      return false;
++    auto& update = frame.memoryUpdates.emplace_back();
++    update.fifoPosition = position;
++    update.address = address;
++    update.type = static_cast<MemoryUpdate::Type>(kind);
++    update.data.assign(data.begin(), data.end());
++    last_position = position;
++  }
++  return reader.Remaining().empty();
++}
++
++bool ReplayProfileEnabled()
++{
++  static const bool enabled = std::getenv("TSB_TEST_FIFO_PROFILE") != nullptr;
++  return enabled;
++}
++
++double Milliseconds(ReplayClock::duration value)
++{
++  return std::chrono::duration<double, std::milli>(value).count();
++}
++} // namespace
++
++unsigned CurrentWorkerPoseSegment()
++{
++  return s_active_pose_segment.load(std::memory_order_acquire);
++}
++
+ FifoPlayer::FifoPlayer(Core::System& system) : m_system(system)
+ {
+   m_config_changed_callback_id = Config::AddConfigChangedCallback([this] { RefreshConfig(); });
+   RefreshConfig();
+ }
+ 
+-FifoPlayer::~FifoPlayer()
+-{
+-  Config::RemoveConfigChangedCallback(m_config_changed_callback_id);
+-}
++FifoPlayer::~FifoPlayer() { Config::RemoveConfigChangedCallback(m_config_changed_callback_id); }
+ 
+ bool FifoPlayer::Open(const std::string& filename)
+ {
+@@ -71,14 +278,582 @@
+   m_FrameRangeEnd = 0;
+ }
+ 
+-bool FifoPlayer::IsPlaying() const
+-{
+-  return GetFile() != nullptr && Core::IsRunning(m_system);
+-}
+-
++bool FifoPlayer::IsPlaying() const { return GetFile() != nullptr && Core::IsRunning(m_system); }
++
++static thread_local std::optional<unsigned> packet_count;
++static thread_local unsigned empty_packets;
++static bool EmptyPacket()
++{
++  if (OmittedTrialPose())
++    return true;
++  const auto& x = TrialLongDisplayBus::last_xfb;
++  if (!twin_snakes::EmptyPosePacket(packet_count, x.pixels != nullptr, x.width, x.height, x.stride))
++    return false;
++  ++empty_packets;
++  return true;
++}
++
++static bool PublishAuditedPose(unsigned original, unsigned packet, const char* audit_path,
++                               u64 start_us = 0, u64 end_us = 0)
++{
++  ResolveDeferredPoseXfb();
++  static const bool omit_retired_payload =
++      std::getenv("TSOB_QA_SKIP_RETIRED_CPU_PAYLOAD") != nullptr;
++  static const bool omit_retired_map = std::getenv("TSOB_QA_SKIP_RETIRED_STAGING_MAP") != nullptr;
++  const auto retired = [original]
++  {
++    static const char* lane = std::getenv("TSB_TEST_DISPLAY_LANE");
++    static const unsigned lane_number = lane ? twin_snakes::ReplayLane(lane) : 0;
++    static TrialLongDisplayBus::Mapping display_bus(std::getenv("TSB_TEST_DISPLAY_BUS"), false);
++    return lane_number > 0 && display_bus.HasReleased(lane_number, original);
++  };
++  if (omit_retired_map && !audit_path && retired())
++  {
++    if (const size_t bytes = DiscardRetiredTrialGpuXfbReadback())
++    {
++      std::fprintf(stderr, "[retired pose staging] original=%u bytes=%zu\n", original, bytes);
++      TrialLongDisplayBus::last_xfb = {};
++      return false;
++    }
++  }
++  CompleteTrialGpuXfbReadback();
++  if (omit_retired_payload && !audit_path)
++  {
++    if (retired())
++    {
++      const auto& image = TrialLongDisplayBus::last_xfb;
++      const size_t bytes = image.pixels ? static_cast<size_t>(image.stride) * image.height : 0;
++      if (bytes)
++        std::fprintf(stderr, "[retired pose payload] original=%u bytes=%zu\n", original, bytes);
++      TrialLongDisplayBus::last_xfb = {};
++      return false;
++    }
++  }
++  if (audit_path)
++  {
++    const auto& image = TrialLongDisplayBus::last_xfb;
++    if (image.pixels)
++    {
++      const std::array<u32, 4> header{image.width, image.height, image.stride, u32(image.format)};
++      const auto name = std::filesystem::path(audit_path) / (std::to_string(packet) + ".bin");
++      std::ofstream pixels(name, std::ios::binary);
++      pixels.write(reinterpret_cast<const char*>(header.data()), sizeof(header));
++      pixels.write(reinterpret_cast<const char*>(image.pixels),
++                   static_cast<std::streamsize>(size_t(image.stride) * image.height));
++    }
++  }
++  if (EmptyPacket())
++    return false;
++  TrialLongDisplayBus::Publish(original);
++  ReportDeferredPoseXfb(original, start_us, end_us, end_us ? TrialFifoStream::Timestamp() : 0);
++  return true;
++}
++
++void TwinSnakesTrialMarkPoseCopy()
++{
++  if (live_pose.enabled && !live_pose.processed && copies_left && --copies_left == 0)
++    live_pose.pending = true;
++}
++
++static bool DetailedPlanTrace()
++{
++  static const bool trace = TrialCaptureLimits::TraceFrames();
++  return trace;
++}
++
++struct PlanTotals
++{
++  unsigned long long plans{}, reads{}, ready{}, midpoint{}, timeout{}, failed{};
++  void Flush()
++  {
++    if (empty_packets)
++      std::fprintf(stderr, "[pose packets] confirmed_empty=%u%c", std::exchange(empty_packets, 0u),
++                   10);
++    if (plans)
++      std::fprintf(
++          stderr,
++          "[plan totals] plans=%llu reads=%llu ready=%llu midpoint=%llu timeout=%llu failed=%llu%c",
++          plans, reads, ready, midpoint, timeout, failed, 10);
++    *this = {};
++  }
++};
++static thread_local PlanTotals plan_totals;
++
++void TwinSnakesTrialFinishPoseCommand()
++{
++  if (!std::exchange(live_pose.pending, false))
++    return;
++
++  live_pose.processed = true;
++  const bool publish =
++      !TrialLongDisplayBus::RetiredPoseOutput() && TrialLongDisplayBus::Active() &&
++      PublishAuditedPose(live_pose.original, live_pose.packet, live_pose.audit_path);
++  const auto output_us = DetailedPlanTrace() ? TrialFifoStream::Timestamp() : 0;
++  if (live_pose.use_live_plan)
++  {
++    const unsigned next_sequence = live_pose.original + 1;
++    decltype(LivePosePlans().Read(next_sequence)) next;
++    static const twin_snakes::PreviewPosePlanReady plan_signal(std::getenv("TSB_TEST_DISPLAY_BUS"));
++    const auto deadline = ReplayClock::now() + std::chrono::milliseconds(20);
++    unsigned reads = 0;
++    const auto result = ProducerExit().WaitForPlan(plan_signal.Handle(), deadline,
++                                                   [&]
++                                                   {
++                                                     ++reads;
++                                                     next = LivePosePlans().Read(next_sequence);
++                                                     return next.has_value();
++                                                   });
++    ++plan_totals.plans;
++    plan_totals.reads += reads;
++    plan_totals.ready += next.has_value();
++    plan_totals.timeout += result == twin_snakes::PreviewProducerExit::ProgressWait::Timeout;
++    plan_totals.failed += result == twin_snakes::PreviewProducerExit::ProgressWait::Failed;
++    if (DetailedPlanTrace())
++      std::fprintf(stderr, "[plan wait] reads=%u result=%u\n", reads, unsigned(result));
++    const bool successor_midpoint = next && PlanUsesMidpoint(*next);
++    prepared_phase.Prepare(next_sequence, successor_midpoint);
++    TwinSnakesTrialUseSlotMidpoint(successor_midpoint);
++    plan_totals.midpoint += successor_midpoint;
++    if (DetailedPlanTrace())
++      std::fprintf(stderr,
++                   "[live pose lookahead] original=%u next=%u published=%u ready=%u midpoint=%u "
++                   "wait_us=%llu\n",
++                   live_pose.original, next_sequence, unsigned(publish), unsigned(next.has_value()),
++                   unsigned(next && PlanUsesMidpoint(*next)),
++                   static_cast<unsigned long long>(TrialFifoStream::Timestamp() - output_us));
++  }
++}
+ 
+ CPU::State FifoPlayer::AdvanceFrame()
+ {
++  auto& stream = CurrentPoseStream();
++  if (!stream.loaded)
++    return CPU::State::PowerDown;
++
++  static const char* initial_root = std::getenv("TSB_TEST_FIFO_STREAM_READ");
++  const char* stream_root = stream.enabled ? stream.root.c_str() : initial_root;
++  const bool direct_bootstrap = TrialFifoBootstrap::Enabled() && ReplayBootstrapFromRing();
++  if (stream_root && (m_CurrentFrame >= m_File->GetFrameCount() || direct_bootstrap))
++  {
++    if (!UseDirectReplay(m_system))
++    {
++      std::fprintf(stderr, "[gx live read] direct shared-thread decoding is required\n");
++      return CPU::State::PowerDown;
++    }
++    static const char* initial_mapping = std::getenv("TSB_TEST_FIFO_LIVE_MAPPING");
++    const char* mapping_name = stream.enabled ? stream.command_mapping.c_str() : initial_mapping;
++    if (mapping_name)
++    {
++      static const char* lane = std::getenv("TSB_TEST_DISPLAY_LANE");
++      static const unsigned lane_number = lane ? twin_snakes::ReplayLane(lane) : 0;
++      if (lane_number < 1 || lane_number > TrialFifoStream::ConsumerCount)
++        return CPU::State::PowerDown;
++      const unsigned reader = lane_number - 1;
++      static const bool skip_held = std::getenv("TSOB_SKIP_HELD_POSE_READBACK") != nullptr;
++      static const bool hold_long_gap = std::getenv("TSOB_HOLD_ORIGINAL_ACROSS_GAP") != nullptr;
++      static const bool hold_cut = std::getenv("TSOB_HOLD_CAMERA_CUT") != nullptr;
++      static TrialFrameTiming originals(skip_held ? std::getenv("TSB_TEST_DISPLAY_BUS") : nullptr);
++      static const bool hold_room = std::getenv("TSOB_HOLD_ROOM_CHANGE") != nullptr;
++      static const bool hold_combat = std::getenv("TSOB_HOLD_OCELOT_COMBAT") != nullptr;
++      static const auto maximum_pose_gap_ticks =
++          TrialPoseGapTicks(hold_combat && hold_room, hold_cut);
++      static TrialLongFrameRooms rooms(hold_room ? std::getenv("TSB_TEST_DISPLAY_BUS") : nullptr);
++      static uint32_t retired_readbacks = 0;
++      if (!stream.active_mapping)
++      {
++        stream.active_mapping =
++            std::make_unique<TrialFifoStream::LongSharedCommandMapping>(mapping_name, reader);
++        stream.chosen = std::make_unique<TrialFrameHistory>(mapping_name, "-chosen");
++        stream.copy_counts = std::make_unique<TrialFrameHistory>(mapping_name, "-copy-count");
++      }
++      auto& mapping = *stream.active_mapping;
++      if (!mapping.Valid())
++      {
++        std::fprintf(stderr, "[gx live read] shared command mapping unavailable\n");
++        return CPU::State::PowerDown;
++      }
++
++      const auto deadline = TrialFifoStream::Clock::now() + std::chrono::seconds(8);
++      auto bytes = mapping.Ready(m_CurrentFrame);
++      while (bytes.empty())
++      {
++        const LONG terminal = mapping.Terminal();
++        if (terminal)
++        {
++          // Recheck the packet after acquiring the publication of the terminal state.
++          bytes = mapping.Ready(m_CurrentFrame);
++          if (terminal > 0 && bytes.empty() && m_CurrentFrame == static_cast<u32>(terminal))
++          {
++            std::fprintf(stderr, "[gx retired pose] readbacks_omitted=%u\n", retired_readbacks);
++            plan_totals.Flush();
++            std::fprintf(stderr, "[gx live read] complete frames=%u rendered=%d\n", m_CurrentFrame,
++                         g_presenter ? g_presenter->FrameCount() : 0);
++            if (!stream.enabled || !TrialPoseStream::RestartSignal(mapping_name).IsSignaled())
++              return CPU::State::PowerDown;
++
++            // No code from the old stream can run after giving up this mapping.
++            stream.active_mapping.reset();
++            stream.copy_counts.reset();
++            if (!PoseReaderExit(mapping_name).Signal(lane_number))
++              return CPU::State::PowerDown;
++
++            ++stream.segment;
++            const auto suffix = TrialPoseStream::Suffix(stream.segment);
++            const auto next_root = stream.streams / suffix.substr(1);
++            const auto prepared = next_root / "stream-ready";
++            const auto replacement = std::string(stream.command_base) + suffix;
++            const auto expires = ReplayClock::now() + std::chrono::seconds(8);
++            const auto& restart_owner = ProducerExit();
++            static const bool notify_ready = std::getenv("TSOB_TEST_WAIT_REPLACEMENT_EVENT");
++            using Ready = twin_snakes::PreviewPosePlanReady;
++            const Ready replacement_event(
++                notify_ready && restart_owner.HasSupervisor() ? replacement.c_str() : nullptr,
++                Ready::Kind::ReplacementStream);
++            const HANDLE ready_event = replacement_event.Handle();
++            if (ready_event)
++              std::fprintf(stderr, "[pose replacement wait] lane=%u segment=%u mode=event%c",
++                           lane_number, stream.segment, 10);
++            std::error_code error;
++            while (!std::filesystem::is_regular_file(prepared, error))
++            {
++              if (m_system.GetCPU().GetState() == CPU::State::PowerDown ||
++                  (!ready_event && ReplayClock::now() >= expires))
++              {
++                std::fprintf(stderr,
++                             "[pose replacement wait] lane=%u segment=%u ended without stream%c",
++                             lane_number, stream.segment, 10);
++                return CPU::State::PowerDown;
++              }
++              if (ready_event)
++              {
++                using Result = twin_snakes::PreviewProducerExit::ProgressWait;
++                const auto result = restart_owner.WaitForProgress(ready_event, 50);
++                if (result == Result::Timeout)
++                  continue;
++                if (result == Result::Ready && std::filesystem::is_regular_file(prepared, error))
++                  break;
++                if (result == Result::Stopped)
++                  std::fprintf(stderr, "[pose producer completed] before replacement stream%c", 10);
++                else
++                  std::fprintf(stderr, "[pose replacement wait] lane=%u segment=%u wake=%u%c",
++                               lane_number, stream.segment, static_cast<unsigned>(result), 10);
++                return CPU::State::PowerDown;
++              }
++              if (restart_owner.IsAvailable() ? restart_owner.WaitForSignal(2)
++                                              : restart_owner.IsSignaled())
++              {
++                std::fprintf(stderr, "[pose producer completed] before replacement stream%c", 10);
++                return CPU::State::PowerDown;
++              }
++              if (!restart_owner.IsAvailable())
++                std::this_thread::sleep_for(std::chrono::milliseconds(2));
++            }
++
++            if (ready_event && restart_owner.IsSignaled())
++              return CPU::State::PowerDown;
++
++            stream.root = next_root.string();
++            stream.command_mapping = replacement;
++            s_active_pose_segment.store(stream.segment, std::memory_order_release);
++            retired_readbacks = 0;
++            g_vertex_manager->Flush();
++            g_texture_cache->Invalidate();
++            m_system.GetMemory().Clear();
++            TwinSnakesTrialRequestPoseReset();
++            LoadMemory();
++            if (!stream.loaded || m_system.GetCPU().GetState() == CPU::State::PowerDown)
++              return CPU::State::PowerDown;
++
++            std::fprintf(stderr, "[pose worker reused] lane=%u segment=%u pid=%lu\n", lane_number,
++                         stream.segment, GetCurrentProcessId());
++            return CPU::State::Running;
++          }
++          if (terminal < 0 || bytes.empty())
++            return CPU::State::PowerDown;
++          break;
++        }
++        if (ProducerExit().IsSignaled())
++        {
++          bytes = mapping.Ready(m_CurrentFrame);
++          if (!bytes.empty())
++            break;
++          plan_totals.Flush();
++          std::fprintf(stderr, "[pose producer completed] consumed=%u\n", m_CurrentFrame);
++          return CPU::State::PowerDown;
++        }
++        if (m_system.GetCPU().GetState() == CPU::State::PowerDown ||
++            TrialFifoStream::Clock::now() >= deadline || !mapping.Wait(reader))
++        {
++          std::fprintf(stderr, "[gx live read] missing shared frame %u\n", m_CurrentFrame);
++          return CPU::State::PowerDown;
++        }
++        bytes = mapping.Ready(m_CurrentFrame);
++      }
++
++      const auto packet = TrialFifoStream::DecodeShared(bytes, m_CurrentFrame);
++      if (!packet)
++      {
++        std::fprintf(stderr, "[gx live read] invalid shared frame %u\n", m_CurrentFrame);
++        return CPU::State::PowerDown;
++      }
++      static const bool stagger = std::getenv("TSOB_STAGGER_MIDPOINT_REPLAY") != nullptr;
++      const u32 original_sequence = m_CurrentFrame + playback_offset;
++      SetChosenPose(0, 0);
++      const auto metadata =
++          stream.copy_counts ? stream.copy_counts->Read(m_CurrentFrame) : std::nullopt;
++      packet_count = twin_snakes::PoseCopyCount(original_sequence, metadata);
++      if (packet_count.value_or(0) > 1 && stream.chosen && m_CurrentFrame)
++      {
++        const auto c = stream.chosen->Read(m_CurrentFrame);
++        if (c && c->value == original_sequence)
++        {
++          const auto decoded = twin_snakes::PresentedPoseCopies::Decode(c->flags, *packet_count);
++          if (decoded)
++            SetChosenPose(decoded->ordinal, decoded->target.address);
++        }
++      }
++      // The expanded bootstrap uses the ordinary first-frame output path.
++      // Keep that output state while consuming the payload from the shared ring.
++      if (direct_bootstrap && m_CurrentFrame == 0 && g_backend_info.api_type == APIType::D3D)
++      {
++        ResetDeferredPoseXfb(0);
++        PoseGpu::frame_context = {original_sequence, 0};
++        const bool valid = WriteSharedFrame(*packet);
++        PoseGpu::frame_context = {};
++        if (!valid)
++        {
++          std::fprintf(stderr, "[gx live read] invalid shared frame %u\n", m_CurrentFrame);
++          return CPU::State::PowerDown;
++        }
++        mapping.Retire(m_CurrentFrame, reader);
++        if (TrialLongDisplayBus::Active())
++        {
++          ResolveDeferredPoseXfb();
++          CompleteTrialGpuXfbReadback();
++          if (!EmptyPacket())
++            TrialLongDisplayBus::Publish(original_sequence);
++        }
++        ProbeReplayCompletion(m_CurrentFrame, stream.segment);
++        std::fputs("[bootstrap direct ring] packet zero replayed\n", stderr);
++        ++m_CurrentFrame;
++        return CPU::State::Running;
++      }
++      static const bool audit_packets = std::getenv("TSOB_QA_IDENTICAL_REPLAY_PACKETS") != nullptr;
++      const u64 packet_digest =
++          audit_packets ? Common::ComputeCRC32(bytes.data(), bytes.size()) : 0;
++      const auto ready_us = TrialFifoStream::Timestamp();
++      constexpr u64 minimum_source_age_us = 4'000;
++      const u64 release_us = packet->source_us + minimum_source_age_us;
++      if (stagger && ready_us < release_us)
++      {
++        static twin_snakes::WindowsDeadlineTimer timer(true, false);
++        const auto due = ReplayClock::now() + std::chrono::microseconds(release_us - ready_us);
++        while (ReplayClock::now() < due)
++          timer.Wait(due);
++      }
++      static const bool restart_at_player_ready =
++          std::getenv("TSOB_RESET_HISTORY_AT_PLAYER_READY") != nullptr;
++      if (restart_at_player_ready && hold_combat && original_sequence &&
++          rooms.AllowsPose(original_sequence) && !rooms.AllowsPose(original_sequence - 1))
++      {
++        TwinSnakesTrialRequestPoseReset();
++        std::fprintf(stderr, "[pose resume] history reset at original=%u\n", original_sequence);
++      }
++      const auto started_us = TrialFifoStream::Timestamp();
++      ULONG64 replay_start_cycles = 0;
++      const bool have_replay_cycles =
++          audit_packets && QueryThreadCycleTime(GetCurrentThread(), &replay_start_cycles);
++      const char* hold_reason = nullptr;
++      if (skip_held && m_CurrentFrame)
++      {
++        const auto previous_frame = originals.Read(original_sequence - 1);
++        const auto next_frame = originals.Read(original_sequence);
++        const auto previous = previous_frame ? previous_frame->value : 0;
++        const auto next = next_frame ? next_frame->value : 0;
++        const auto room_changed =
++            hold_room ? rooms.Changed(original_sequence) : std::optional{false};
++        if (!room_changed || *room_changed)
++        {
++          hold_reason = room_changed ? "room-change" : "room-unavailable";
++        }
++        else if (hold_combat && !rooms.AllowsPose(original_sequence))
++        {
++          hold_reason = "combat-state";
++        }
++        else if ((hold_long_gap || hold_cut) && (!previous || !next))
++        {
++          hold_reason = "original-ticks-unavailable";
++        }
++        else if (previous && next > previous)
++        {
++          if (hold_long_gap && next - previous > maximum_pose_gap_ticks &&
++              !(hold_cut &&
++                twin_snakes::CanExtendThreeFieldGap(next - previous, hold_room && hold_combat,
++                                                    TrialFrameTiming::Cut(next_frame))))
++            hold_reason = "long-gap";
++          else if (hold_cut)
++          {
++            const auto cut = TrialFrameTiming::Cut(next_frame);
++            if (!cut || *cut)
++              hold_reason = cut ? "camera-cut" : "camera-unavailable";
++          }
++        }
++      }
++      static const bool skip_stale = std::getenv("TSOB_SKIP_STALE_POSE_COPY") != nullptr;
++      constexpr u64 stale_pose_age_us = 120'000;
++      if (skip_stale && !hold_reason && started_us > packet->source_us &&
++          started_us - packet->source_us > stale_pose_age_us)
++        hold_reason = "expired-pose";
++      static const bool use_budget = std::getenv("TSOB_TEST_USE_POSE_BUDGET") != nullptr;
++      if (use_budget && !hold_reason)
++      {
++        const auto budget = LivePosePlans().Read(original_sequence);
++        if (budget && (budget->value & (1ull << lane_number)))
++          hold_reason = "refresh-budget";
++      }
++      const bool continuous = lane_number == 2 && use_budget && !std::getenv("TSOB_QA_PHASE_DUMP");
++      bool use_midpoint = false;
++      if (continuous)
++      {
++        const auto live = LivePosePlans().Read(original_sequence);
++        std::optional<twin_snakes::PoseFramePlan> plan;
++        if (live)
++          plan = twin_snakes::PoseFramePlan{live->flags, static_cast<u8>(live->value)};
++        auto phase = prepared_phase.Consume(original_sequence, m_CurrentFrame == 0, plan);
++        if (!phase && !hold_reason)
++          hold_reason = "unprepared-phase";
++        use_midpoint = phase.value_or(false);
++      }
++      const bool omit_image = hold_reason != nullptr;
++      TrialLongDisplayBus::PoseOutput pose_output{original_sequence, true, omit_image};
++      static const bool require_motion = std::getenv("TSOB_TEST_REQUIRE_POSE_GEOMETRY") != nullptr;
++      TrialLongDisplayBus::current_pose_output =
++          omit_image || require_motion ? &pose_output : nullptr;
++      const unsigned source_copies = packet_count.value_or(0);
++      if (source_copies > 1 && !omit_image)
++        std::fprintf(stderr, "[multiples] seq=%u copies=%u%c", original_sequence, source_copies,
++                     10);
++      const unsigned count = lane_number == 2 ? source_copies : 0;
++      ResetDeferredPoseXfb(source_copies);
++      TakeSkippedWorkerPresents();
++      PoseGpu::frame_context = {original_sequence, packet->source_us};
++      static const bool suppress_held_palette =
++          std::getenv("TSOB_TEST_SKIP_HELD_PALETTE") != nullptr;
++      const bool suppress = omit_image && suppress_held_palette;
++      if (suppress)
++        TwinSnakesTrialSuppressPoseSolve(true);
++      static const char* audit_path = std::getenv("TSOB_QA_PHASE_DUMP");
++      static const bool trial = std::getenv("TSOB_TEST_RENDER_SLOT_MIDPOINT") != nullptr;
++      const bool audit =
++          audit_path && stream.segment == 1 && m_CurrentFrame >= 137 && m_CurrentFrame <= 164;
++      const auto current_plan =
++          trial && audit ? LivePosePlans().Read(original_sequence) : std::nullopt;
++      const bool midpoint = continuous
++                                ? use_midpoint
++                                : (!omit_image && current_plan && PlanUsesMidpoint(*current_plan));
++      auto& fade = fade_draw;
++      fade.sequence = original_sequence;
++      fade.midpoint = midpoint;
++      fade.state.Begin(stream.segment, original_sequence, lane_number,
++                       m_CurrentFrame && UseDirectReplay(m_system) ? source_copies : 0, midpoint,
++                       omit_image);
++      copies_left = count;
++      if (continuous && midpoint && DetailedPlanTrace())
++        std::fprintf(stderr, "[slot midpoint] original=%u held=%u copies=%u\n", original_sequence,
++                     unsigned(omit_image), count);
++      static TrialFrameHistory stages(std::getenv("TSB_TEST_DISPLAY_BUS"), "-original-rooms-v2");
++      const auto stage = stages.Read(original_sequence);
++      SetEntryGuard(stage && (stage->value & 255u) == 'd', original_sequence, stream.segment);
++      TwinSnakesTrialAuditPose(audit);
++      TwinSnakesTrialUseSlotMidpoint(midpoint);
++      live_pose = {audit || continuous,
++                   false,
++                   false,
++                   trial || continuous,
++                   original_sequence,
++                   m_CurrentFrame,
++                   audit ? audit_path : nullptr};
++      static const bool trace_copy_phases =
++          std::getenv("TSOB_TEST_POSE_MULTICOPY_PHASES") != nullptr;
++      const bool valid = WriteSharedFrame(*packet);
++      const auto packet_end_us = trace_copy_phases && count > 1 ? TrialFifoStream::Timestamp() : 0;
++      fade.state.End();
++      const bool output_processed = live_pose.processed;
++      live_pose = {};
++      const auto audit_hash = TwinSnakesTrialPoseHash();
++      const auto audit_writes = TwinSnakesTrialPoseWrites();
++      TwinSnakesTrialUseSlotMidpoint(false);
++      TwinSnakesTrialAuditPose(false);
++      if (audit)
++      {
++        std::fprintf(
++            stderr, "[pose phase audit] original=%u packet=%u midpoint=%u writes=%u hash=%016llx\n",
++            original_sequence, m_CurrentFrame, unsigned(midpoint), audit_writes,
++            static_cast<unsigned long long>(audit_hash));
++      }
++      if (suppress)
++        TwinSnakesTrialSuppressPoseSolve(false);
++      PoseGpu::frame_context = {};
++      TrialLongDisplayBus::current_pose_output = nullptr;
++      if (!valid)
++      {
++        std::fprintf(stderr, "[gx live read] invalid shared frame %u\n", m_CurrentFrame);
++        return CPU::State::PowerDown;
++      }
++      ULONG64 replay_end_cycles = 0;
++      const bool valid_replay_cycles =
++          have_replay_cycles && QueryThreadCycleTime(GetCurrentThread(), &replay_end_cycles) &&
++          replay_end_cycles >= replay_start_cycles;
++      const auto replay_finished_us = audit_packets ? TrialFifoStream::Timestamp() : 0;
++      const size_t packet_bytes = bytes.size();
++      mapping.Retire(m_CurrentFrame, reader);
++      if (audit_packets)
++      {
++        std::fprintf(stderr,
++                     "[pose packet proof] original=%u segment=%u packet=%u bytes=%zu "
++                     "digest=%016llx start_us=%llu finish_us=%llu thread_cycles=%llu "
++                     "skipped_worker_presents=%u\n",
++                     original_sequence, stream.segment, m_CurrentFrame, packet_bytes,
++                     static_cast<unsigned long long>(packet_digest),
++                     static_cast<unsigned long long>(started_us),
++                     static_cast<unsigned long long>(replay_finished_us),
++                     static_cast<unsigned long long>(
++                         valid_replay_cycles ? replay_end_cycles - replay_start_cycles : 0),
++                     TakeSkippedWorkerPresents());
++      }
++      ReportWorkerXfbStages(original_sequence, stream.segment, m_CurrentFrame);
++      static const bool trace_packet_timing =
++          std::getenv("TSOB_TEST_QUIET_POSE_PACKETS") == nullptr;
++      if (pose_output.retired)
++      {
++        if (pose_output.omitted_capture)
++          ++retired_readbacks;
++        if (trace_packet_timing)
++          std::fprintf(stderr, "[gx held pose] sequence=%u reason=%s omitted=%u\n", m_CurrentFrame,
++                       hold_reason ? hold_reason : "unchanged-geometry",
++                       pose_output.omitted_capture);
++      }
++      else if (TrialLongDisplayBus::Active() && !output_processed)
++      {
++        PublishAuditedPose(original_sequence, m_CurrentFrame, audit ? audit_path : nullptr,
++                           started_us, packet_end_us);
++      }
++      ProbeReplayCompletion(m_CurrentFrame, stream.segment);
++      if (trace_packet_timing)
++      {
++        const u64 age_us = TrialFifoStream::Timestamp() - packet->source_us;
++        std::fprintf(stderr, "[gx live read] sequence=%u age_us=%llu ready_us=%llu start_us=%llu\n",
++                     m_CurrentFrame, static_cast<unsigned long long>(age_us),
++                     static_cast<unsigned long long>(ready_us - packet->source_us),
++                     static_cast<unsigned long long>(started_us - packet->source_us));
++      }
++      ++m_CurrentFrame;
++      return CPU::State::Running;
++    }
++
++    return CPU::State::PowerDown;
++  }
++
+   if (m_CurrentFrame > m_FrameRangeEnd)
+   {
+     if (!m_Loop)
+@@ -88,6 +863,8 @@
+     // This ensures that each time the first frame is played back, the state of the
+     // GPU is the same for each playback loop.
+     m_CurrentFrame = m_FrameRangeStart;
++    if (std::getenv("TSB_TEST_FIFO_REPLAY_GEOMETRY"))
++      TwinSnakesTrialClearPoseHistory(TwinSnakesTrialPoseEpoch());
+     LoadRegisters();
+     LoadTextureMemory();
+     FlushWGP();
+@@ -99,7 +876,20 @@
+   if (m_EarlyMemoryUpdates && m_CurrentFrame == m_FrameRangeStart)
+     WriteAllMemoryUpdates();
+ 
++  const u32 original_sequence = m_CurrentFrame + playback_offset;
++  if (stream_root)
++  {
++    ResetDeferredPoseXfb(0);
++    PoseGpu::frame_context = {original_sequence, 0};
++  }
+   WriteFrame(m_File->GetFrame(m_CurrentFrame), m_FrameInfo[m_CurrentFrame]);
++  PoseGpu::frame_context = {};
++  if (stream_root && TrialLongDisplayBus::Active())
++  {
++    ResolveDeferredPoseXfb();
++    CompleteTrialGpuXfbReadback();
++    if (!OmittedTrialPose()) TrialLongDisplayBus::Publish(original_sequence);
++  }
+ 
+   ++m_CurrentFrame;
+   return CPU::State::Running;
+@@ -203,44 +993,152 @@
+ 
+ void FifoPlayer::WriteFrame(const FifoFrameInfo& frame, const AnalyzedFrameInfo& info)
+ {
+-  // Core timing information
++  const bool direct = UseDirectReplay(m_system);
++  // The virtual FIFO still initializes the graphics registers before the first frame
++  // and at each loop boundary. Drain that work before issuing direct commands.
++  if (direct)
++  {
++    WaitForGPUInactive();
++    Common::FPU::SaveSIMDState();
++    Common::FPU::LoadDefaultSIMDState();
++  }
++  const Common::ScopeGuard restore_simd([direct] {
++    if (direct)
++      Common::FPU::LoadSIMDState();
++  });
++
++  static const char* audit_path = std::getenv("TSB_TEST_FIFO_PIXELS");
++  static thread_local u64 captured_frames = 0;
++  if (audit_path && g_frame_dumper &&
++      (m_CurrentFrame == 8 || m_CurrentFrame == 18 || m_CurrentFrame == 38 ||
++       m_CurrentFrame == 48))
++  {
++    const u64 mask = 1ull << m_CurrentFrame;
++    if (!(captured_frames & mask))
++    {
++      const auto path = std::filesystem::path(audit_path) /
++                        ("frame-" + std::to_string(m_CurrentFrame) + ".png");
++      g_frame_dumper->SaveScreenshot(path.string());
++      captured_frames |= mask;
++    }
++  }
++
++  const bool timed = ReplayProfileEnabled();
++  const auto start = timed ? ReplayClock::now() : ReplayClock::time_point{};
++  PrepareFrameTiming(static_cast<u32>(frame.fifoData.size()));
++
++  u32 memory_update = 0;
++  u32 object_num = 0;
++
++  // Skip all memory updates if early memory updates are enabled, as we already wrote them
++  if (m_EarlyMemoryUpdates)
++  {
++    memory_update = (u32)(frame.memoryUpdates.size());
++  }
++
++  for (const FramePart& part : info.parts)
++  {
++    bool show_part;
++
++    if (part.m_type == FramePartType::PrimitiveData)
++    {
++      show_part = m_ObjectRangeStart <= object_num && object_num <= m_ObjectRangeEnd;
++      object_num++;
++    }
++    else
++    {
++      // We always include commands and EFB copies, as commands from earlier objects still apply to
++      // later ones (games generally do not reconfigure everything for each object)
++      show_part = true;
++    }
++
++    if (show_part)
++      WriteFramePart(part, &memory_update, frame);
++  }
++
++  const auto commands_end = timed ? ReplayClock::now() : ReplayClock::time_point{};
++  if (!direct)
++    FlushWGP();
++  const auto flush_end = timed ? ReplayClock::now() : ReplayClock::time_point{};
++  if (!direct)
++    WaitForGPUInactive();
++  if (timed)
++  {
++    const auto end = ReplayClock::now();
++    auto& measurements = CurrentReplayProfile();
++    measurements.total += end - start;
++    measurements.commands += commands_end - start;
++    measurements.gather_flush += flush_end - commands_end;
++    measurements.drain += end - flush_end;
++    measurements.bytes += frame.fifoData.size();
++    measurements.updates += memory_update;
++    measurements.parts += info.parts.size();
++    if (++measurements.frames == 120)
++    {
++      std::fprintf(stderr,
++                   "[gx replay profile] frames=%u total=%.3f commands=%.3f flush=%.3f drain=%.3f"
++                   " watermark=%.3f stalls=%llu bytes=%llu updates=%llu parts=%llu\n",
++                   measurements.frames, Milliseconds(measurements.total),
++                   Milliseconds(measurements.commands), Milliseconds(measurements.gather_flush),
++                   Milliseconds(measurements.drain), Milliseconds(measurements.watermark_wait),
++                   static_cast<unsigned long long>(measurements.high_watermark_stalls),
++                   static_cast<unsigned long long>(measurements.bytes),
++                   static_cast<unsigned long long>(measurements.updates),
++                   static_cast<unsigned long long>(measurements.parts));
++      measurements = {};
++    }
++  }
++}
++
++void FifoPlayer::PrepareFrameTiming(u32 size)
++{
+   auto& vi = m_system.GetVideoInterface();
+   m_CyclesPerFrame = static_cast<u64>(m_system.GetSystemTimers().GetTicksPerSecond()) *
+                      vi.GetTargetRefreshRateDenominator() / vi.GetTargetRefreshRateNumerator();
+   m_ElapsedCycles = 0;
+-  m_FrameFifoSize = static_cast<u32>(frame.fifoData.size());
+-
+-  u32 memory_update = 0;
+-  u32 object_num = 0;
+-
+-  // Skip all memory updates if early memory updates are enabled, as we already wrote them
+-  if (m_EarlyMemoryUpdates)
+-  {
+-    memory_update = (u32)(frame.memoryUpdates.size());
+-  }
+-
+-  for (const FramePart& part : info.parts)
+-  {
+-    bool show_part;
+-
+-    if (part.m_type == FramePartType::PrimitiveData)
+-    {
+-      show_part = m_ObjectRangeStart <= object_num && object_num <= m_ObjectRangeEnd;
+-      object_num++;
+-    }
+-    else
+-    {
+-      // We always include commands and EFB copies, as commands from earlier objects still apply to
+-      // later ones (games generally do not reconfigure everything for each object)
+-      show_part = true;
+-    }
+-
+-    if (show_part)
+-      WriteFramePart(part, &memory_update, frame);
+-  }
+-
+-  FlushWGP();
++  m_FrameFifoSize = size;
++}
++
++bool FifoPlayer::WriteSharedFrame(const TrialFifoStream::SharedPacket& packet)
++{
+   WaitForGPUInactive();
++  Common::FPU::SaveSIMDState();
++  Common::FPU::LoadDefaultSIMDState();
++  const Common::ScopeGuard restore_simd([] { Common::FPU::LoadSIMDState(); });
++
++  const u32 size = static_cast<u32>(packet.commands.size());
++  PrepareFrameTiming(size);
++  auto updates = packet.updates;
++  auto& memory = m_system.GetMemory();
++  u32 previous = 0;
++  u32 last_position = 0;
++  for (u32 i = 0; i < packet.count; ++i)
++  {
++    u32 position{}, address{}, kind{};
++    std::span<const u8> bytes;
++    if (!updates.ReadUpdate(position, address, kind, bytes, last_position, size))
++      return false;
++    const size_t length = bytes.size();
++    last_position = position;
++    if (m_EarlyMemoryUpdates || position == size)
++      continue;
++    if (position > previous && !WriteDirectSpan(packet.commands.data(), previous, position))
++      return false;
++    previous = position;
++    if (bytes.empty())
++      continue;
++
++    const bool extended = (address & 0x10000000) != 0;
++    const u32 offset = address & (extended ? memory.GetExRamMask() : memory.GetRamMask());
++    const u32 capacity = extended ? memory.GetExRamSize() : memory.GetRamSize();
++    auto* ram = extended ? memory.GetEXRAM() : memory.GetRAM();
++    if (!ram || length > capacity || offset > capacity - length)
++      return false;
++    std::memcpy(ram + offset, bytes.data(), bytes.size());
++  }
++  if (!updates.Remaining().empty())
++    return false;
++  return previous == size || WriteDirectSpan(packet.commands.data(), previous, size);
+ }
+ 
+ void FifoPlayer::WriteFramePart(const FramePart& part, u32* next_mem_update,
+@@ -305,8 +1203,41 @@
+   std::ranges::copy(memUpdate.data, mem);
+ }
+ 
++bool FifoPlayer::WriteDirectSpan(const u8* data, u32 start, u32 end)
++{
++  // DataReader's interface predates const spans, but RunFifo only reads from it.
++  auto* first = const_cast<u8*>(data + start);
++  auto* last = const_cast<u8*>(data + end);
++  if (OpcodeDecoder::RunFifo(DataReader(first, last), nullptr) != last)
++  {
++    std::fprintf(stderr, "[gx direct] incomplete command span at %u..%u\n", start, end);
++    return false;
++  }
++
++  u32 elapsed_cycles =
++      static_cast<u32>((static_cast<u64>(end) * m_CyclesPerFrame) / m_FrameFifoSize);
++  auto& downcount = m_system.GetPPCState().downcount;
++  downcount -= elapsed_cycles - m_ElapsedCycles;
++  m_ElapsedCycles = elapsed_cycles;
++
++  // The private shared-stream player runs on the graphics replay thread with
++  // no guest CPU. Service due timing events and synchronize at packet end.
++  static const bool batch_timing =
++      std::getenv("TSB_TEST_REPLAY_DUE_TIMING") && std::getenv("TSB_TEST_FIFO_LIVE_MAPPING");
++  if (!batch_timing || downcount <= 0 || end == m_FrameFifoSize)
++    m_system.GetCoreTiming().Advance();
++  return true;
++}
++
+ void FifoPlayer::WriteFifo(const u8* data, u32 start, u32 end)
+ {
++  if (UseDirectReplay(m_system))
++  {
++    if (!WriteDirectSpan(data, start, end))
++      CurrentPoseStream().loaded = false;
++    return;
++  }
++
+   u32 written = start;
+   u32 lastBurstEnd = end - 1;
+ 
+@@ -315,15 +1246,25 @@
+   auto& gpfifo = m_system.GetGPFifo();
+   auto& ppc_state = m_system.GetPPCState();
+ 
++  const bool timed = ReplayProfileEnabled();
+   // Write up to 256 bytes at a time
+   while (written < end)
+   {
++    ReplayClock::time_point wait_start;
+     while (IsHighWatermarkSet())
+     {
+       if (cpu.GetState() != CPU::State::Running)
+         break;
++      if (timed && wait_start == ReplayClock::time_point{})
++        wait_start = ReplayClock::now();
+       core_timing.Idle();
+       core_timing.Advance();
++    }
++    if (timed && wait_start != ReplayClock::time_point{})
++    {
++      auto& measurements = CurrentReplayProfile();
++      measurements.watermark_wait += ReplayClock::now() - wait_start;
++      ++measurements.high_watermark_stalls;
+     }
+ 
+     u32 burstEnd = std::min(written + 255, lastBurstEnd);
+@@ -429,6 +1370,144 @@
+ 
+ void FifoPlayer::LoadMemory()
+ {
++  auto& stream = CurrentPoseStream();
++  // This also runs within AdvanceFrame when a worker is reused. Report an
++  // incomplete load to that loop so the CPU thread never waits for itself.
++  stream.loaded = false;
++  const char* warm_root =
++      stream.enabled ? stream.root.c_str() : std::getenv("TSB_TEST_FIFO_STREAM_WARM");
++  if (warm_root)
++  {
++    const std::filesystem::path root(warm_root);
++    const bool shared_bootstrap = TrialFifoBootstrap::Enabled();
++    const auto path = root / "initial.dff";
++    const char* mapping_name =
++        stream.enabled ? stream.command_mapping.c_str() : std::getenv("TSB_TEST_FIFO_LIVE_MAPPING");
++    TrialFifoBootstrap::Mapping bootstrap(shared_bootstrap ? mapping_name : nullptr);
++    const char* lane = std::getenv("TSB_TEST_DISPLAY_LANE");
++    const std::string suffix = lane ? "-" + std::string(lane) : std::string{};
++    const auto partial = root / ("consumer.tmp" + suffix);
++    {
++      std::ofstream ready(partial);
++      ready << "graphics context ready\n";
++    }
++    TrialFifoStream::Publish(partial, root / ("consumer-ready" + suffix));
++    // In the Dock replay the Heliport introduction can outlast the usual stream startup window.
++    const bool waiting_for_world_pose =
++        stream.enabled && stream.segment >= 1 && std::getenv("TSOB_TEST_LATE_GEOMETRY_BOOTSTRAP");
++    const auto deadline =
++        TrialFifoStream::Clock::now() + std::chrono::seconds(waiting_for_world_pose ? 95 : 40);
++    const auto ready = [&]
++    { return shared_bootstrap ? bootstrap.Ready() : std::filesystem::exists(path); };
++    const auto& owner = ProducerExit();
++    const bool supervised = owner.HasSupervisor();
++    if (supervised)
++      std::fputs("[pose startup] waiting for first scene under supervisor\n", stderr);
++    while (!ready())
++    {
++      if (owner.IsSignaled())
++      {
++        if (ready())
++          break;
++        std::fputs("[pose producer completed] before snapshot\n", stderr);
++        return;
++      }
++      if (m_system.GetCPU().GetState() == CPU::State::PowerDown ||
++          (!supervised && TrialFifoStream::Clock::now() >= deadline) ||
++          std::filesystem::exists(root / "failed"))
++      {
++        std::fprintf(stderr, "[gx live read] initial state unavailable\n");
++        return;
++      }
++      if (supervised)
++        owner.WaitForSignal(12);
++      else
++        std::this_thread::sleep_for(std::chrono::milliseconds(waiting_for_world_pose ? 12 : 1));
++    }
++    const auto command_deadline =
++        supervised ? TrialFifoStream::Clock::now() + std::chrono::seconds(8) : deadline;
++    const auto ready_us = TrialFifoStream::Timestamp();
++    bool loaded = false;
++    if (shared_bootstrap)
++    {
++      if (!m_EarlyMemoryUpdates && UseDirectReplay(m_system))
++      {
++        m_FrameInfo.clear();
++        if (!ReplayBootstrapFromRing() && lane && (lane[0] == '1' || lane[0] == '2'))
++        {
++          const unsigned reader = static_cast<unsigned>(lane[0] - '1');
++          TrialFifoStream::LongSharedCommandMapping commands(mapping_name, reader);
++          if (commands.Valid())
++          {
++            auto bytes = commands.Ready(0);
++            while (bytes.empty() && commands.Terminal() == 0 &&
++                   m_system.GetCPU().GetState() != CPU::State::PowerDown &&
++                   TrialFifoStream::Clock::now() < command_deadline && commands.Wait(reader))
++              bytes = commands.Ready(0);
++            if (const auto packet = TrialFifoStream::DecodeShared(bytes, 0))
++            {
++              FifoFrameInfo frame;
++              const auto copy_start = TrialFifoStream::Timestamp();
++              if (CopySharedBootstrapFrame(*packet, frame))
++              {
++                const auto copied = TrialFifoStream::Timestamp();
++                m_File = bootstrap.Load(&frame);
++                const auto loaded_us = TrialFifoStream::Timestamp();
++                if (m_File)
++                {
++                  AnalyzeFifoFrames(m_File.get(), m_FrameInfo);
++                  const auto analyzed = TrialFifoStream::Timestamp();
++                  std::fprintf(stderr,
++                               "[bootstrap phases] unpack_us=%llu store_us=%llu analyze_us=%llu "
++                               "updates=%u\n",
++                               static_cast<unsigned long long>(copied - copy_start),
++                               static_cast<unsigned long long>(loaded_us - copied),
++                               static_cast<unsigned long long>(analyzed - loaded_us),
++                               packet->count);
++                  commands.Retire(0, reader);
++                  loaded = true;
++                }
++              }
++            }
++          }
++        }
++        else
++        {
++          m_File = bootstrap.Load();
++          loaded = m_File != nullptr;
++          if (loaded && g_backend_info.api_type == APIType::D3D)
++            std::fputs("[bootstrap direct ring] ready to replay packet zero\n", stderr);
++        }
++        m_FrameRangeStart = m_FrameRangeEnd = 0;
++      }
++    }
++    else
++    {
++      loaded = Open(path.string()) && m_File->GetFrameCount() == 1;
++    }
++    if (!loaded)
++    {
++      std::fprintf(stderr, "[gx live read] initial state invalid\n");
++      return;
++    }
++    m_CurrentFrame = 0;
++    playback_offset = 0;
++    if (std::getenv("TSOB_SPLIT_NATIVE_ORIGINALS"))
++    {
++      std::ifstream metadata(root / "segment-offset");
++      if (!(metadata >> playback_offset) || playback_offset >= TrialCaptureLimits::SessionLimit())
++      {
++        std::fprintf(stderr, "[capture segment] offset=%u limit=%u\n", playback_offset,
++                     TrialCaptureLimits::SessionLimit());
++        return;
++      }
++      std::fprintf(stderr, "[capture segment] worker display offset=%u\n", playback_offset);
++    }
++    IsPlayingBackFifologWithBrokenEFBCopies = !shared_bootstrap && m_File->HasBrokenEFBCopies();
++    std::fprintf(stderr, "[gx bootstrap load] shared=%u ready_us=%llu loaded_us=%llu\n",
++                 shared_bootstrap, static_cast<unsigned long long>(ready_us),
++                 static_cast<unsigned long long>(TrialFifoStream::Timestamp()));
++  }
+   auto& ppc_state = m_system.GetPPCState();
+ 
+   UReg_MSR newMSR;
+@@ -463,6 +1542,10 @@
+   ClearEfb();
+   LoadTextureMemory();
+   FlushWGP();
++  stream.loaded = true;
++  if (std::getenv("TSB_TEST_FIFO_STREAM_WARM"))
++    std::fprintf(stderr, "[gx bootstrap init] time_us=%llu\n",
++                 static_cast<unsigned long long>(TrialFifoStream::Timestamp()));
+ }
+ 
+ void FifoPlayer::LoadRegisters()

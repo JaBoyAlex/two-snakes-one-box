@@ -10,6 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 UNITS = (
+    "Source/Core/Core/FifoPlayer/FifoPlayer.cpp",
     "Source/Core/Core/Boot/BootParameters.cpp",
     "Source/Core/Core/FifoPlayer/FifoDataFile.cpp",
     "Source/Core/Core/FifoPlayer/FifoPlayerCPUCore.cpp",
@@ -20,12 +21,14 @@ UNITS = (
     "Source/Core/VideoCommon/BPStructs.cpp",
 )
 HEADERS = (
+    "Source/Core/Core/FifoPlayer/FifoPlayer.h",
     "Source/Core/VideoBackends/D3D/D3DBase.h",
     "Source/Core/VideoBackends/D3D/VideoBackend.h",
 )
 # Use the configured runtime's VideoConfig layout and shared backend.
 # Recording stays on the game producer. The worker only decodes replay commands.
 PATCHES = (
+    "recompcore-preview-worker-replay.patch",
     "recompcore-preview-worker-boot.patch",
     "recompcore-d3d-default-adapter.patch",
     "recompcore-d3d-shader-cache-model.patch",
@@ -63,7 +66,6 @@ def compiler_options(arguments):
     return [arg for arg in flags if not arg.startswith(("/Yu", "/Fp")) and arg != "/FIpch.h"]
 
 
-REPLAY_UNITS = ("FifoPlayer",)
 LINK_RULE = "CXX_EXECUTABLE_LINKER__moderngekko-run_Release"
 
 
@@ -81,7 +83,7 @@ def runtime_link_inputs(arguments):
     return inputs
 
 
-def link_worker(build, work, objects, replay):
+def link_worker(build, work, objects):
     rows = json.loads(subprocess.check_output(["ninja", "-C", build, "-t", "compdb", "-x", LINK_RULE]))
     if len(rows) != 1:
         raise ValueError("Expected one Release runtime link command")
@@ -95,28 +97,16 @@ def link_worker(build, work, objects, replay):
     inputs = runtime_link_inputs(arguments)
     manifest = next(arg for arg in arguments if arg.startswith("/MANIFESTINPUT:"))
     binary = work / "worker.exe"
-    subprocess.run([arguments[0], "/nologo", *objects, *replay, *inputs, "d3d11.lib", "dxgi.lib",
+    subprocess.run([arguments[0], "/nologo", *objects, *inputs, "d3d11.lib", "dxgi.lib",
                     "/machine:x64", "/INCREMENTAL:NO", "/subsystem:console", "/MANIFEST:EMBED",
                     manifest, "/out:" + str(binary), "/implib:" + str(work / "worker.lib")],
                    cwd=build, check=True)
     return binary
 
 
-def replay_inputs(replay_dir):
-    replay = []
-    if replay_dir is not None:
-        for name in REPLAY_UNITS:
-            obj = replay_dir / (name + ".cpp.obj")
-            if not obj.is_file():
-                raise FileNotFoundError(obj)
-            replay.append(obj)
-    return replay
-
-
-def build_objects(dolphin, build, output, replay_dir=None):
+def build_objects(dolphin, build, output, *, link=False):
     if output.exists():
         raise FileExistsError(output)
-    replay = replay_inputs(replay_dir)
     revision = json.loads((ROOT / "dependencies.lock.json").read_text(encoding="utf-8"))[
         "ModernGekko"]["recompcore_commit"]
     db = json.loads(subprocess.check_output([
@@ -142,8 +132,8 @@ def build_objects(dolphin, build, output, replay_dir=None):
             objects.append(obj)
             subprocess.run([command[0], "/ISource/Core", *flags, "/I" + str(ROOT / "src"), "/I" + str(ROOT / "src/preview"),
                             "/Fo" + obj.name, "/c", unit], cwd=work, check=True)
-        if replay:
-            objects.append(link_worker(build, work, objects, replay))
+        if link:
+            objects.append(link_worker(build, work, objects))
         output.mkdir(parents=True, exist_ok=False)
         for obj in objects:
             shutil.copyfile(obj, output / obj.name)
@@ -154,8 +144,6 @@ if __name__ == "__main__":
     parser.add_argument("dolphin", type=Path, help="Pinned RecompCore Git checkout")
     parser.add_argument("build", type=Path, help="Trusted Release runtime Ninja build directory")
     parser.add_argument("output", type=Path, help="New private object directory")
-    parser.add_argument("--replay-objects", type=Path,
-                        help="Link a private worker with two matching replay objects")
+    parser.add_argument("--link", action="store_true", help="Link a separate preview worker")
     args = parser.parse_args()
-    build_objects(args.dolphin.resolve(), args.build.resolve(), args.output.resolve(),
-                  args.replay_objects.resolve() if args.replay_objects else None)
+    build_objects(args.dolphin.resolve(), args.build.resolve(), args.output.resolve(), link=args.link)

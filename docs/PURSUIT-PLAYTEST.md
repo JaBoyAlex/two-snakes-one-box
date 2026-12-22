@@ -32,9 +32,17 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Live replay worker
+
+The [Windows replay worker](BUILDING.md#preview-worker-objects) now links without prebuilt replay objects. Its live reader checks the sequence tag, command length, update order, type and payload size. An incomplete direct command returns failure to the shared playback loop instead of aborting the process. The worker still uses the configured runtime libraries. The separate game producer remains a private packaging dependency.
+
+Windows reported 59.978 Hz and the normal launcher declined the preview. A hidden harness then supplied a 165.003 Hz target without changing the display. The fixed-refresh path reached 60.072 submissions/s at 92.218% guest speed over 720 fields. The producer retired captures under pressure. The original timeline differed from the reference despite matching all 1,440 post-cut polls. This forced configuration failed pacing and is outside the launcher selection.
+
+The revised worker with shared update checks ran with the same synthetic target and the compositor's DXGI-only test flag. All 1,899 original intervals and 1,440 gameplay polls matched. The 720-field sample reached 162.925 submissions/s at 100.101% game speed, with a 6.478 ms 99th percentile and 24.443 ms maximum gap. The producer drained 2,348 originals with zero interpreter fallback and zero failed code checks. Both workers consumed 867 originals in the final stream. This exercises the nonblocking path only. It does not validate visible refresh, VRR, or audio. Neither override is part of normal Play.
+
 ## Texture transfer
 
-The worker now compiles BP commands and the Direct3D 11 texture writer from source. Only FIFO playback still requires a prebuilt replay object. The producer remains a separate packaging dependency. Both workers imported their texture sets in the initial hidden Windows run. All 1,899 original intervals and 1,440 input polls matched the Disc 2 reference. The 720-field sample reached 162.171 submissions/s at 100.096% game speed.
+The worker now compiles BP commands and the Direct3D 11 texture writer from source. At this stage FIFO playback still required a prebuilt replay object. The producer remains a separate packaging dependency. Both workers imported their texture sets in the initial hidden Windows run. All 1,899 original intervals and 1,440 input polls matched the Disc 2 reference. The 720-field sample reached 162.171 submissions/s at 100.096% game speed.
 
 After checking every texture import before enabling transfers, the repeat matched all intervals and polls at 163.172 submissions/s and 100.091% game speed. The 99th percentile gap was 6.569 ms and the maximum was 18.237 ms. Both workers imported their textures and consumed 868 originals each on the final stream. The producer drained 2,353 originals with zero interpreter fallback or failed code checks. The native display bus test now checks release boundaries across two slot cycles and rejects invalid lanes and wrapped sequence numbers. Failed imports were not injected. The intermittent original repeat below did not recur in these two runs.
 

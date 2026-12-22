@@ -22,6 +22,7 @@ set(native_test_targets
   test_guest_speed_guard
   test_preview_controller
   test_preview_display_bus
+  test_replay_packet
   test_preview_producer_exit
   test_vertex_index_bounds)
 if(MSVC AND (MSVC_CXX_ARCHITECTURE_ID STREQUAL "x64" OR MSVC_CXX_ARCHITECTURE_ID STREQUAL "X86"))
@@ -33,6 +34,7 @@ foreach(test_target IN LISTS native_test_targets)
   add_test(NAME ${test_target} COMMAND ${test_target})
   set_tests_properties(${test_target} PROPERTIES TIMEOUT 60)
 endforeach()
+target_compile_features(test_replay_packet PRIVATE cxx_std_20)
 if(TARGET test_texture_snapshot)
   target_sources(test_texture_snapshot PRIVATE src/texture_snapshot_avx2.cpp)
   set_source_files_properties(src/texture_snapshot_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
