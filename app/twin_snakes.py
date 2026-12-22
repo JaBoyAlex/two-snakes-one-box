@@ -234,7 +234,7 @@ def windows_long_executable(executable):
 
 
 def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=False,
-        presence_id=None):
+        presence_id=None, supervise=None):
     # Always an argument vector. Disc paths never become shell expressions.
     arguments = [str(p) for p in command]
     log.write('\n' + json.dumps(arguments) + '\n')
@@ -268,9 +268,10 @@ def run(command, log, *, env=None, code=22, on_line=None, runtime_diagnostics=Fa
                         log.write(line + '\n')
                         log.flush()
                         on_line(line)
-            result = process.wait()
+            result = supervise(process) if supervise else process.wait()
     except BaseException:
-        process.terminate()
+        if process.poll() is None:
+            process.terminate()
         process.wait()
         raise
     if presence_notes:
@@ -830,6 +831,35 @@ def play(args, runtime, data, log):
     def launch(*, presence_id=None, status_dir=None):
         arguments = [*command, '--status-dir', status_dir] if status_dir else command
         options = dict(code=25, runtime_diagnostics=True, presence_id=presence_id)
+        if getattr(args, 'high_refresh_preview', False):
+            launch_high_refresh = (backend in {'auto', 'vulkan'} and not preview
+                                   and profile and metadata.get('game_id') == 'GGSEA4'
+                                   and metadata.get('revision') == 0 and len(discs) == 2
+                                   and all(d['metadata'].get(k) == profile[k] for d in discs
+                                           for k in ('game_id', 'revision', 'dol_sha256'))
+                                   and player_settings.get('resolution', '640x528') == '640x528')
+            if launch_high_refresh:
+                from preview_session import PreviewSession
+                with ExitStack() as resources:
+                    try:
+                        session = resources.enter_context(PreviewSession(
+                            runtime / 'preview', data / entry['root'], metadata['game_id'], env, log,
+                            control=(args.automation_dir.resolve() if args.automation_dir else
+                                     Path(status_dir) if status_dir else None), hidden=args.headless))
+                    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                        log.write(f'High refresh unavailable. {exc} Using original rendering.\n')
+                    else:
+                        rendering = list(command)
+                        if not args.headless:
+                            rendering.append('--headless')
+                        if not args.automation_dir:
+                            rendering.extend(['--automation-dir', session.control])
+                        run_player([session.producer, *rendering, '--graphics', 'Vulkan'], log,
+                                   env=session.env, automatic_graphics=False,
+                                   supervise=session.wait, **options)
+                        return
+            else:
+                log.write('High refresh requires the USA rev 0 pair, 1x, Vulkan and no temporal preview.\n')
         if preview:
             try:
                 preview_env = temporal_environment(data, runtime, preview, env)
@@ -966,6 +996,10 @@ def main():
     parser.add_argument('--runtime', type=Path)
     parser.add_argument('--temporal-preview', choices=['fsr', 'dlss', 'dlaa'],
                         help='Play with a locally built Windows Vulkan temporal runtime')
+    local_preview = ROOT / 'scripts/preview_session.py'
+    if local_preview.is_file():
+        parser.add_argument('--high-refresh-preview', action='store_true',
+                            help='Use locally staged high-refresh components for this session')
     parser.add_argument('--boot-disc', type=int, choices=[1, 2], default=1)
     parser.add_argument('--allow-interpreter', action='store_true', help='Diagnostic fallback; not proof of native execution')
     parser.add_argument('--headless', action='store_true')
@@ -983,6 +1017,11 @@ def main():
         parser.error('Use player settings separately from disc setup and inspection')
     if configuring_presence and player_action:
         parser.error('Use Discord setup separately from other player settings')
+    if getattr(args, 'high_refresh_preview', False):
+        if (os.name != 'nt' or args.prepare or args.inspect or args.temporal_preview or args.allow_interpreter
+                or player_action or configuring_presence or (args.headless and not args.automation_dir)):
+            parser.error('Use --high-refresh-preview for Windows native play or supervised headless testing')
+        sys.path.insert(0, str(local_preview.parent))
     if args.temporal_preview and (os.name != 'nt' or args.prepare or args.inspect
                                  or player_action or configuring_presence):
         parser.error('--temporal-preview is available when playing on Windows')

@@ -1,0 +1,49 @@
+import io
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from preview_session import PreviewSession, session_environment
+
+
+class PreviewSessionTests(unittest.TestCase):
+    def test_isolate_rate_and_visibility(self):
+        base = {"PATH": "tools", "TSOB_PLAYTEST_HIDE_WINDOW": "1", "TSB_TEST_FIFO_SINGLE_POSE": "1"}
+        env = session_environment(base, Path("test"), "bus", 165000, False)
+        self.assertEqual(env["PATH"], "tools")
+        self.assertEqual(env["TSOB_TEST_POSE_BUDGET_CLOCK"], "165000")
+        self.assertNotIn("TSOB_PLAYTEST_HIDE_WINDOW", env)
+        self.assertNotIn("TSB_TEST_FIFO_SINGLE_POSE", env)
+        self.assertNotIn("TSOB_QA_WINDOWS_AUDIO", base)
+        hidden = session_environment(base, Path("test"), "bus", 119880, True)
+        self.assertEqual(hidden["TSB_TEST_FIFO_SINGLE_POSE"], "1")
+        self.assertEqual(hidden["TSOB_MANUAL_TEST_SILENT"], "1")
+
+    def test_incomplete_install_never_launches_display(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("preview_session.subprocess.Popen") as spawn:
+            with self.assertRaises(FileNotFoundError):
+                with PreviewSession(Path(tmp), Path(tmp), "GGSEA4", {}, io.StringIO()):
+                    self.fail()
+            spawn.assert_not_called()
+
+    def test_close_requests_orderly_stop_before_worker_start(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("preview_session.time.sleep"):
+            control = Path(tmp)
+            (control / "commands").mkdir()
+            (control / "status.txt").write_text("frame_count=10\n")
+            session = PreviewSession(control, control, "GGSEA4", {}, io.StringIO(), control)
+            session.kernel = Mock()
+            session.stopped = 1
+            session.display = Mock(returncode=0)
+            session.display.poll.return_value = 0
+            session.workers = Mock(processes=[])
+            game = Mock(returncode=0)
+            game.poll.side_effect = [None, None, 0]
+            self.assertEqual(session.wait(game), 0)
+            session.workers.start.assert_not_called()
+            session.kernel.SetEvent.assert_called_once_with(1)
+            self.assertEqual((control / "commands/preview-stop.txt").read_text(), "command=stop\n")
+            game.terminate.assert_not_called()

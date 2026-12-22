@@ -993,6 +993,53 @@ class PrepareTests(unittest.TestCase):
         ]})
         return data
 
+    def test_local_high_refresh_startup_and_fallback(self):
+        data = self.prepare_preview_profile()
+        profile = dict(game_id='GGSEA4', revision=0, dol_sha256=self.disc.dol_sha256, rel=None)
+        record = twin_snakes.read_prepared_record(data / 'prepared.json')
+        first = record['discs'][0]
+        first['metadata'] = profile.copy()
+        record['discs'].append(dict(first, metadata=profile.copy()))
+        twin_snakes.atomic_json(data / 'prepared.json', record)
+        args = SimpleNamespace(boot_disc=1, allow_interpreter=False, headless=True,
+                               automation_dir=data / 'control', high_refresh_preview=True,
+                               experimental_vector_routing=False, experimental_cache_loops=False)
+        config = data / 'user/config.ini'
+        config.parent.mkdir()
+        saved = 'resolution=640x528\nbackend=Vulkan\n'
+        config.write_text(saved, encoding='ascii')
+        preview = Mock()
+        session = preview.PreviewSession.return_value.__enter__ = Mock(return_value=Mock(producer=data / 'producer.exe'))
+        preview.PreviewSession.return_value.__exit__ = Mock(return_value=False)
+        with patch.dict(sys.modules, preview_session=preview), patch.object(
+                twin_snakes, 'supported_profile', return_value=profile), patch.object(twin_snakes, 'run') as run:
+            def launch():
+                run.reset_mock()
+                twin_snakes.play(args, data, data, io.StringIO())
+                run.assert_called_once()
+                return run.call_args.args[0]
+
+            command = launch()
+            self.assertIs(command[0], session.return_value.producer)
+            self.assertEqual(command.count('--headless'), 1)
+            self.assertEqual(command.count('--automation-dir'), 1)
+            self.assertEqual(command[-2:], ['--graphics', 'Vulkan'])
+            self.assertIs(run.call_args.kwargs['supervise'], session.return_value.wait)
+            run.side_effect = OSError('after startup')
+            with self.assertRaisesRegex(OSError, 'after startup'):
+                launch()
+            run.assert_called_once()
+            run.side_effect = None
+            session.side_effect = FileNotFoundError('missing compositor')
+            self.assertEqual(launch()[0].name, 'moderngekko-run')
+            self.assertNotIn('supervise', run.call_args.kwargs)
+            session.reset_mock()
+            record['discs'][1]['metadata']['revision'] = 1
+            twin_snakes.atomic_json(data / 'prepared.json', record)
+            self.assertEqual(launch()[0].name, 'moderngekko-run')
+            session.assert_not_called()
+            self.assertEqual(config.read_text(encoding='ascii'), saved)
+
     def test_play_preserves_files_and_native_play_when_preview_directory_is_blocked(self):
         data = self.prepare_preview_profile()
         for name in ('moderngekko-fsr-probe.exe', 'amd_fidelityfx_vk.dll',
