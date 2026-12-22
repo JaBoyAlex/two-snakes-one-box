@@ -14,6 +14,14 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Manual input and worker shutdown
+
+The private Windows Disc 2 playtest now combines monitor-based worker selection, the shared DXGI fallback and midpoint retry with the manual input path. It uses the producer without the scripted aim override. The supervisor inherits process affinity instead of requiring the lab machine's 12 logical processors. This remains a checkpoint-specific playtest with private JIT routing.
+
+Two hidden, silent runs at 165.003 Hz reached live input readiness, rearmed graphics streams twice and closed via a window close message after 42 seconds from the checkpoint. Before the controller change, the compositor counted 2,367 originals and 3,228 supplemental submissions. With the change and inherited affinity it counted 2,361 originals and 3,229 supplemental submissions. The producer, compositor and both workers returned success. The last child stopped 412.5 and 530.4 ms after producer exit respectively. Background input was neutral. These runs check lifecycle, not physical input, audible playback or foreground pacing.
+
+[PreviewController](../src/preview_controller.h) waits 250 ms between checks of disconnected XInput slots. Focus gain and device changes clear that delay. Connected slots and transient failures remain eligible every poll. A native test with 1,000 polls spaced one millisecond apart made 16 empty-slot calls instead of 4,000. A controller in slot three received all 250 consecutive polls. The test also covers disconnect, immediate handoff, clearing stale buttons and retry after a transient error.
+
 ## Faster desktop modes
 
 The private preview divides the reported Windows refresh fraction before rounding to millihertz. It selects the smallest integer divisor that brings the nominal rate to 180 Hz or less, then caps the target at 180 Hz. Nominal rates through 60 Hz keep originals. A nominal 120 Hz target uses one worker even at 120.003 Hz. Producer and compositor receive the same target. This does not change the desktop mode or guest clock.

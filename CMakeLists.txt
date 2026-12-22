@@ -20,6 +20,7 @@ set(native_test_targets
   test_refresh_grid
   test_fifo_submission
   test_guest_speed_guard
+  test_preview_controller
   test_preview_producer_exit
   test_vertex_index_bounds)
 if(MSVC AND (MSVC_CXX_ARCHITECTURE_ID STREQUAL "x64" OR MSVC_CXX_ARCHITECTURE_ID STREQUAL "X86"))
