@@ -14,6 +14,20 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Original frame delay
+
+The [pacing checker](../scripts/check_preview_pacing.py) reports original_present_age from publication to successful DXGI Present entry, including both selected originals and excluding supplemental draws. This interval excludes time before publication and after Present entry. It cannot establish controller latency, panel scanout or G-SYNC activation. Five archived drained traces each supplied 721 original measurements at the normal 40 ms reserve, with medians of 38.630 to 39.970 ms.
+
+A private hidden Windows Vulkan build varied the producer and compositor reserve together on a 165.003 Hz desktop. The manual sessions ended by window close. The same age calculation used their matched successful calls separately from the full producer drain check. Gameplay spans 720 intervals from tick 150102104724 with neutral input. The cutscene sample spans ticks 145221028524 through 146331838224.
+
+| Reserve (ms) | Gameplay age median / p95 (ms) | Present calls/s | Guest speed | Present gap p99 / max (ms) | Cutscene extras |
+| --- | --- | ---: | ---: | --- | ---: |
+| 32 | 31.993 / 34.774 | 159.837 | 100.100% | 17.891 / 24.001 | 34 |
+| 40 | 39.943 / 42.792 | 160.504 | 100.118% | 12.768 / 24.387 | 41 |
+| 32 | 32.008 / 34.813 | 159.921 | 100.096% | 12.223 / 30.977 | 36 |
+
+All original submissions were consecutive. Both shorter runs matched all 1,440 reference gameplay samples. The 40 ms control failed the exact tick check at poll 42 by two guest ticks. All other timestamps and all measured input, actor, health and camera values matched. The shorter reserve saved about 8 ms of buffered time but reduced cutscene coverage in both trials. Keep 40 ms as the default.
+
 ## Severe gameplay slowdown
 
 The preview now holds supplemental rendering after eight consecutive NTSC fields below 80% speed when the other seven still average below 55% after excluding the worst interval. A repeat, cadence change, restore, clock discontinuity, interval over 100 ms or recovery interrupts the count. The normal speed guard still handles sustained milder slowdowns and decides when to resume.

@@ -250,6 +250,15 @@ def present_decode_overlap(path, entries, returns, begin, finish):
     return dict(total_ns=total, largest_pair=peak)
 
 
+def original_present_age(originals, present_calls, first, last):
+    """Publication to DXGI Present entry, excluding input and physical scanout."""
+    ages = sorted(present_calls[index] - source for index, source in originals[first:last + 1])
+    if not ages or ages[0] < 0:
+        raise ValueError("invalid original Present age")
+    return dict(count=len(ages), median_us=median(ages),
+                p95_us=ages[math.ceil(len(ages) * .95) - 1], max_us=ages[-1])
+
+
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
             original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None,
             gpu_clocks=None, nonblocking_poses=False):
@@ -485,6 +494,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                            for i in range(begin + 1, finish + 1))
         result["present_entry"] = dict(p99_us=intervals[math.ceil(len(intervals) * .99) - 1],
                                        max_us=intervals[-1])
+        result["original_present_age"] = original_present_age(originals, present_calls, first, last)
         # A driver probe after Present can delay the next draw without
         # appearing in the Present duration. Measure accepted calls only.
         if surface_samples:

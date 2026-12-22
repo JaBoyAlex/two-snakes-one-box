@@ -346,6 +346,20 @@ class PreviewPacingTests(unittest.TestCase):
         self.assertEqual(report["post_present"]["ordinary"]["count"], 2)
         self.assertIsNone(measure(rows, 1, 2)["post_present"]["ordinary"])
 
+    def test_original_age_uses_selected_originals_and_present_entry(self):
+        rows = []
+        for row in trace():
+            if row[0] == "submit":
+                # Large ages on extra draws and the excluded first original.
+                if row[2] == "0":
+                    row[3] = "200"
+                entered = int(row[4]) + (10 if row[2] == "1" else 5)
+                rows.append(["present_call", *row[1:3], str(entered), row[5], "00000000", "0", "0"])
+            rows.append(row)
+        self.assertEqual(measure(rows, 1, 2)["original_present_age"],
+                         dict(count=2, median_us=107.5, p95_us=110, max_us=110))
+        self.assertNotIn("original_present_age", measure(trace(), 1, 2))
+
     def test_present_entry_is_distinct_and_requires_complete_success(self):
         rows = []
         for row in trace():
