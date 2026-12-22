@@ -1,0 +1,360 @@
+--- a/Source/Core/VideoCommon/VideoState.cpp
++++ b/Source/Core/VideoCommon/VideoState.cpp
+@@ -27,6 +27,8 @@
+ #include "VideoCommon/XFMemory.h"
+ #include "VideoCommon/XFStateManager.h"
+ 
++void NotifyTrialVideoRestore();
++
+ void VideoCommon_DoState(PointerWrap& p)
+ {
+   bool software = false;
+@@ -37,6 +39,9 @@
+     // change mode to abort load of incompatible save state.
+     p.SetVerifyMode();
+   }
++
++  if (p.IsReadMode())
++    NotifyTrialVideoRestore();
+ 
+   // BP Memory
+   p.Do(bpmem);
+--- a/Source/Core/VideoCommon/Fifo.cpp
++++ b/Source/Core/VideoCommon/Fifo.cpp
+@@ -2,6 +2,11 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/Fifo.h"
++
++#include <cstdlib>
++#include "VideoCommon/AbstractGfx.h"
++#include "VideoCommon/VideoConfig.h"
++#include "fifo_submission.h"
+ 
+ #include <atomic>
+ #include <chrono>
+@@ -360,6 +365,9 @@
+           auto& fifo = command_processor.GetFifo();
+           command_processor.SetCPStatusFromGPU();
+ 
++          static const bool batch_submit = std::getenv("TSOB_QA_BATCH_SUBMIT") != nullptr;
++          twin_snakes::FifoSubmission batch(g_backend_info.api_type == APIType::Vulkan, batch_submit);
++
+           // check if we are able to run this buffer
+           while (!command_processor.IsInterruptWaiting() &&
+                  fifo.bFF_GPReadEnable.load(std::memory_order_relaxed) &&
+@@ -368,6 +376,9 @@
+           {
+             if (m_config_sync_gpu && m_sync_ticks.load() < m_config_sync_gpu_min_distance)
+               break;
++
++            if (batch.BeforeGather())
++              g_gfx->Flush();
+ 
+             u32 cyclesExecuted = 0;
+             u32 readPtr = fifo.CPReadPointer.load(std::memory_order_relaxed);
+--- a/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
++++ b/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
+@@ -3,7 +3,11 @@
+ 
+ #include "Core/HW/SI/SI_DeviceGCController.h"
+ 
++#include <cstdio>
++#include <cstdlib>
+ #include <cstring>
++
++#include "PlaytestInput.h"
+ 
+ #include "Common/ChunkFile.h"
+ #include "Common/CommonTypes.h"
+@@ -149,6 +153,35 @@
+   }
+ }
+ 
++// Validation only. Read the same player and camera ranges as the reference
++// trace on the supported USA revision. Never change guest memory.
++static void TracePreviewPoll(Core::System& system, const PlaytestInput::State& input)
++{
++  auto& memory = system.GetMemory();
++  const auto* const ram = memory.GetRAM();
++  const u64 tick = system.GetCoreTiming().GetTicks();
++  if (!ram || memory.GetRamSize() < 0x01800000 || tick <= 46'000'000'000ull)
++    return;
++
++  const auto* ptr = ram + 0x0055780c;
++  const u32 player = (u32(ptr[0]) << 24) | (u32(ptr[1]) << 16) | (u32(ptr[2]) << 8) | ptr[3];
++  if (player < 0x80004000 || player >= 0x817fe000)
++    return;
++  const u32 base = player - 0x80000000;
++  const auto digest = [ram](u32 address, u32 size) {
++    u64 value = 14695981039346656037ull;
++    for (u32 j = 0; j < size; ++j)
++      value = (value ^ ram[address + j]) * 1099511628211ull;
++    return value;
++  };
++  const unsigned health = (ram[base + 0x5b2] << 8) | ram[base + 0x5b3];
++  std::fprintf(stderr, "[poll410] %llu %08x %04x %016llx %016llx %u %u %u\n",
++               static_cast<unsigned long long>(tick), player, health,
++               static_cast<unsigned long long>(digest(base, 0x5b4)),
++               static_cast<unsigned long long>(digest(0x0059915c, 0x80)),
++               unsigned(input.buttons), unsigned(input.x), unsigned(input.y));
++}
++
+ GCPadStatus CSIDevice_GCController::GetPadStatus()
+ {
+   GCPadStatus pad_status = {};
+@@ -159,6 +192,29 @@
+   {
+     const int input = m_system.GetSerialInterface().GetControllerInputIndex(m_device_number);
+     pad_status = Pad::GetStatus(input);
++    // Follow the physical input when the player switches virtual ports.
++    if (input == 0)
++    {
++      static PlaytestInput manual;
++      PlaytestInput::State state;
++      if (manual.Read(state))
++      {
++        pad_status = {};
++        pad_status.button = state.buttons;
++        pad_status.stickX = state.x;
++        pad_status.stickY = state.y;
++        pad_status.substickX = state.cx;
++        pad_status.substickY = state.cy;
++        pad_status.triggerLeft = state.left;
++        pad_status.triggerRight = state.right;
++        pad_status.analogA = state.buttons & PlaytestInput::A ? 255 : 0;
++        pad_status.analogB = state.buttons & PlaytestInput::B ? 255 : 0;
++
++        static const bool trace = std::getenv("TSOB_QA_STATE_CHECKSUMS") != nullptr;
++        if (trace)
++          TracePreviewPoll(m_system, state);
++      }
++    }
+   }
+ 
+   HandleMoviePadStatus(m_system.GetMovie(), m_device_number, &pad_status);
+--- a/Source/Core/VideoCommon/VideoBackendBase.cpp
++++ b/Source/Core/VideoCommon/VideoBackendBase.cpp
+@@ -376,8 +376,12 @@
+   return true;
+ }
+ 
++void ReleaseTrialGpuXfbReadback();
++
+ void VideoBackendBase::ShutdownShared()
+ {
++  // Destroy shared textures and any pending readbacks while the backend is alive.
++  ReleaseTrialGpuXfbReadback();
+   auto& system = Core::System::GetInstance();
+   system.GetCustomResourceManager().Shutdown();
+ 
+--- a/Source/Core/Core/PowerPC/Jit64/Jit_Compile.cpp
++++ b/Source/Core/Core/PowerPC/Jit64/Jit_Compile.cpp
+@@ -3,6 +3,12 @@
+ 
+ #include "Core/PowerPC/Jit64/Jit.h"
+ 
++#include <algorithm>
++#include <array>
++#include <bit>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
+ #include <map>
+ #include <span>
+ #include <sstream>
+@@ -45,8 +51,98 @@
+ #include "Core/PowerPC/StaticRecomp/StaticRecompCore.h"
+ #include "Core/System.h"
+ 
++#include "ReplayMarkers.h"
++#include "TrialCameraPublisher.h"
++
+ using namespace Gen;
+ using namespace PowerPC;
++
++namespace
++{
++// USA revision 0. The producer observes the camera after its transform is updated.
++void SamplePreviewView(Core::System* system)
++{
++  auto& cuts = TrialCameraHistory();
++  const u64 ticks = system->GetCoreTiming().GetTicks();
++  const auto* view = system->GetMemory().GetPointerForRange(0x8059915c, 0xbc);
++  if (!view)
++  {
++    cuts.Invalidate();
++    return;
++  }
++  constexpr std::array<unsigned, 12> fields{0x40, 0x44, 0x48, 0x50, 0x54, 0x58,
++                                             0x60, 0x64, 0x68, 0xb0, 0xb4, 0xb8};
++  std::array<float, fields.size()> current{};
++  for (size_t i = 0; i < fields.size(); ++i)
++  {
++    const unsigned offset = fields[i];
++    const u8* word = view + offset;
++    const u32 bits = (u32(word[0]) << 24) | (u32(word[1]) << 16) | (u32(word[2]) << 8) | word[3];
++    current[i] = std::bit_cast<float>(bits);
++  }
++  if (std::any_of(current.begin(), current.end(), [](float value) { return !std::isfinite(value); }) ||
++      std::all_of(current.begin(), current.begin() + 9, [](float value) { return value == 0.f; }))
++  {
++    cuts.Invalidate();
++    return;
++  }
++  static std::array<float, fields.size()> previous{};
++  static bool initialized = false;
++  static u64 last_camera_tick{};
++  if (!initialized || !cuts.Ready() || ticks < last_camera_tick)
++  {
++    cuts.Reset(ticks);
++    initialized = false;
++    std::fprintf(stderr, "[camera history reset] tick=%llu\n",
++                 static_cast<unsigned long long>(ticks));
++  }
++  last_camera_tick = ticks;
++  bool cut = false;
++  if (initialized)
++  {
++    for (size_t i = 0; i < current.size(); ++i)
++      cut |= std::abs(current[i] - previous[i]) > (i < 9 ? 0.25f : 128.0f);
++  }
++  if (cut && !cuts.Record(ticks))
++    std::fprintf(stderr, "[camera audit] cannot publish cut timestamp\n");
++  previous = current;
++  initialized = true;
++}
++
++void PushTwinSnakesPaletteOwner(Core::System* system)
++{
++  const auto& ppc = system->GetPPCState();
++  const u32 owner = ppc.gpr[30];
++  if (ppc.gpr[3] != 0x15 || ppc.gpr[5] != 48 ||
++      owner < 0x80004000 || owner >= 0x817ffdc0 || (owner & 3))
++    return;
++
++  auto& memory = system->GetMemory();
++  const auto* asset_field = memory.GetPointerForRange(owner + 0x48, 4);
++  if (!asset_field)
++    return;
++  const u32 asset = (u32(asset_field[0]) << 24) | (u32(asset_field[1]) << 16) |
++                    (u32(asset_field[2]) << 8) | asset_field[3];
++  if (asset < 0x80004000 || asset >= 0x817ffdc0 || (asset & 3))
++    return;
++  const auto* count = memory.GetPointerForRange(asset + 0x3c, 2);
++  if (!count)
++    return;
++  const u32 joints = (u32(count[0]) << 8) | count[1];
++  if (joints == 0 || joints > TWIN_SNAKES_MODEL_METADATA_COUNT_MASK)
++    return;
++  const u32 metadata = (((asset & 0x01ffffffu) >> 2) << TWIN_SNAKES_MODEL_METADATA_COUNT_BITS) | joints;
++
++  auto& pipe = system->GetGPFifo();
++  pipe.FastWrite8(0x08);
++  pipe.FastWrite8(TWIN_SNAKES_OWNER_PROBE_REGISTER);
++  pipe.FastWrite32(TWIN_SNAKES_OWNER_PROBE_PREFIX | (owner & 0x01ffffffu));
++  pipe.FastWrite8(0x08);
++  pipe.FastWrite8(TWIN_SNAKES_MODEL_METADATA_REGISTER);
++  pipe.FastWrite32(metadata);
++  pipe.FastCheckGatherPipe();
++}
++}
+ 
+ void Jit64::Jit(u32 em_address)
+ {
+@@ -267,6 +363,14 @@
+     PPCAnalyst::CodeOp& op = m_code_buffer[i];
+ 
+     js.compilerPC = op.address;
++    if (op.address == 0x7f3ae924 && std::getenv("TSOB_HOLD_CAMERA_CUT"))
++    {
++      gpr.Flush(BitSet32(0xFFFFFFFF), RegCache::IgnoreDiscardedRegisters::Yes);
++      const auto caller_saved = CallerSavedRegistersInUse();
++      ABI_PushRegistersAndAdjustStack(caller_saved, 0);
++      ABI_CallFunctionP(&SamplePreviewView, &m_system);
++      ABI_PopRegistersAndAdjustStack(caller_saved, 0);
++    }
+     js.op = &op;
+     js.fpr_is_store_safe = op.fprIsStoreSafeBeforeInst;
+     js.instructionsLeft = (code_block.m_num_instructions - 1) - i;
+@@ -335,6 +439,16 @@
+ 
+     if (HandleFunctionHooking(op.address))
+       break;
++
++
++    if (op.address == 0x7f3ac4ec && std::getenv("TSB_DOCK_OWNER_TAG"))
++    {
++      gpr.Flush(BitSet32(0xFFFFFFFF), RegCache::IgnoreDiscardedRegisters::Yes);
++      const auto caller_saved = CallerSavedRegistersInUse();
++      ABI_PushRegistersAndAdjustStack(caller_saved, 0);
++      ABI_CallFunctionP(&PushTwinSnakesPaletteOwner, &m_system);
++      ABI_PopRegistersAndAdjustStack(caller_saved, 0);
++    }
+ 
+     if (op.skip)
+     {
+--- a/Source/Core/AudioCommon/AudioCommon.cpp
++++ b/Source/Core/AudioCommon/AudioCommon.cpp
+@@ -3,6 +3,9 @@
+ 
+ #include "AudioCommon/AudioCommon.h"
+ 
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
+ #include <fmt/chrono.h>
+ #include <fmt/format.h>
+ 
+@@ -49,8 +52,20 @@
+   return {};
+ }
+ 
++static void StampStream(const char* state)
++{
++  const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count();
++  std::fprintf(stderr, "[sound clock] %s us=%lld\n", state, static_cast<long long>(us));
++}
++
+ void InitSoundStream(Core::System& system)
+ {
++  if (std::getenv("TSOB_QA_WINDOWS_AUDIO") != nullptr)
++  {
++    Config::SetBase(Config::MAIN_AUDIO_BACKEND, std::string(BACKEND_CUBEB));
++    Config::SetBase(Config::MAIN_AUDIO_VOLUME, 1);
++  }
+   std::string backend = Config::Get(Config::MAIN_AUDIO_BACKEND);
+   std::unique_ptr<SoundStream> sound_stream = CreateSoundStreamForBackend(backend);
+ 
+@@ -65,6 +80,7 @@
+   {
+     WARN_LOG_FMT(AUDIO, "Could not initialize backend {}, using {} instead.", backend,
+                  BACKEND_NULLSOUND);
++    StampStream("fallback");
+     sound_stream = std::make_unique<NullSound>();
+     sound_stream->Init();
+   }
+@@ -92,6 +108,7 @@
+ 
+   SetSoundStreamRunning(system, false);
+   system.SetSoundStream(nullptr);
++  StampStream("destroyed");
+ 
+   INFO_LOG_FMT(AUDIO, "Done shutting down sound stream");
+ }
+@@ -190,8 +207,13 @@
+     return;
+   system.SetSoundStreamRunning(running);
+ 
++  StampStream(running ? "start" : "stop");
+   if (sound_stream->SetRunning(running))
+-    return;
++  {
++    StampStream(running ? "started" : "stopped");
++    return;
++  }
++  StampStream("failed");
+   if (running)
+     ERROR_LOG_FMT(AUDIO, "Error starting stream.");
+   else

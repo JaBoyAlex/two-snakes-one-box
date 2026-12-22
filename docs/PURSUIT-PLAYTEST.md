@@ -32,6 +32,18 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Producer integration
+
+The [producer build](BUILDING.md#preview-producer-objects) compiles seven replacements from pinned sources. Ten private object files remain. The [replay worker](#live-replay-worker) already builds from source. Both use the standard runtime link inputs from a separate configured Windows build. These are integration results only.
+
+Mixing the old graphics queue with the newer runtime crashed at FIFO initialization. Removing the old queue and related overrides allowed a checkpoint restore but the private texture writer crashed during process teardown. The updated producer calls the readback release function before destroying the graphics backend. The next run exited normally and matched all 1,899 original intervals and 1,440 gameplay polls. It only reached 59.971 submissions/s because the camera history was unavailable. The compositor correctly withheld extra poses.
+
+Restoring camera sampling and model tags brought the same hidden Disc 2 test to 162.922 submissions/s at 100.099% speed over 720 fields (6.670 ms p99 and 24.370 ms maximum submission gap). All reference intervals and polls matched. Both workers consumed 866 originals in the final stream. The producer drained 2,352 originals with zero interpreter fallback and zero failed code checks.
+
+The scripted build also compiled audio instrumentation and transform tracking. It matched all intervals and polls, drained 2,345 originals, reported zero interpreter fallback and failed code checks, and exited normally. Both workers consumed 860 originals on the final stream. It reached 161.839 submissions/s at 100.082% speed (12.179 ms p99 and 18.364 ms maximum gap). These runs used the synthetic 165.003 Hz target and DXGI-only nonblocking test setup described [below](#slower-display). They did not verify visible output, audible playback, physical input or VRR. The private visible preview still selects Cubeb at 1% volume. The first scripted build omitted the headless timing patch. Its automation status showed zero FPS while the compositor submitted frames.
+
+Restoring the existing headless timing patch brought the original-frame status back to 59.93 FPS during gameplay. The rebuilt worker and producer together matched every reference interval and poll at 161.841 submissions/s and 100.096% game speed in the same synthetic test. The 99th percentile gap was 12.118 ms and the maximum was 18.578 ms. The producer drained 2,344 originals, both workers consumed 863 originals on the final stream and the launcher exited successfully. No interpreter fallback or failed code checks were recorded. The remaining private producer objects and the display and gameplay checks in the [roadmap](ROADMAP.md) still prevent a public high-refresh release.
+
 ## Slower display
 
 The producer can keep planning at the original rate after a display change. On synchronized output the compositor now limits optional poses to the refreshes available between guest frames on the current monitor, reserving the original. It polls the configured rate on the existing display thread. A matching or faster monitor and nonblocking presentation retain the producer plan.

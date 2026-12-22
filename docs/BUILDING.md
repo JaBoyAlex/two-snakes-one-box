@@ -422,3 +422,15 @@ The worker objects handle replay geometry, the live FIFO request, in-memory stre
 For a private integration build, add `--link` to the command above. All worker replacements build from source. No precompiled replay directory is needed. The link uses the configured runtime's launcher, automation, netplay and runtime libraries from Ninja's expanded Release link rule. It writes a separate `worker.exe` in the new output directory. Keep it alongside the matching runtime dependencies in the local preview only.
 
 The worker accepts a single game root for metadata and boots only the supervised live graphics stream. The game producer retains the alternate disc. A worker cannot substitute for the normal game runner. See [worker verification](PURSUIT-PLAYTEST.md#live-replay-worker).
+
+## Preview producer objects
+
+Use the same pinned x64 MSVC and Ninja environment as the [worker build](#preview-worker-objects). Compile into a new private directory.
+
+```powershell
+python scripts/build_preview_producer.py .local/sources/ModernGekko/vendor/dolphin .local/build/runtime .local/build/producer
+```
+
+This compiles the preview's camera and model hooks, input polling, GPU queue, backend shutdown, video restore, transform tracking and audio instrumentation. The camera and controller traces target USA revision 0. These objects are for the preview only. Keep the installed launcher and standard game runtime unchanged.
+
+For local integration only, add `--private-objects PATH` with the matching capture and execution objects named in `PRIVATE_OBJECTS`. The script links a separate `moderngekko-run.exe` against the configured runtime. It ignores unlisted objects and stops before compilation if required files are missing. The ten remaining private inputs prevent a source-only producer build. See [producer testing](PURSUIT-PLAYTEST.md#producer-integration).

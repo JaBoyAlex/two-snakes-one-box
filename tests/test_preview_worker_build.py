@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from build_preview_producer import PRIVATE_OBJECTS, build_producer
 from build_preview_worker import build_objects, compiler_options, runtime_link_inputs, windows_arguments
 
 
@@ -35,6 +36,34 @@ class WorkerBuildTests(unittest.TestCase):
         for missing in inputs[:2]:
             with self.assertRaises(ValueError):
                 runtime_link_inputs([arg for arg in args if arg != missing])
+
+    @patch("build_preview_producer.build_objects")
+    def test_producer_link_uses_only_remaining_inputs(self, compile_objects):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in PRIVATE_OBJECTS:
+                (root / name).touch()
+            (root / "Fifo.cpp.obj").touch()
+            (root / "VideoBackendBase.cpp.obj").touch()
+            build_producer(root, root, root / "output", root)
+            options = compile_objects.call_args.kwargs
+            rebuilt = {Path(unit).name + ".obj" for unit in options["units"]}
+            linked = {path.name for path in options["extra_objects"]}
+            self.assertFalse(rebuilt & linked)
+            self.assertEqual(linked, set(PRIVATE_OBJECTS))
+            self.assertIn("recompcore-headless-frame-timing.patch", options["patches"])
+            self.assertEqual(options["name"], "moderngekko-run")
+            self.assertTrue(options["link"])
+
+    @patch("build_preview_producer.build_objects")
+    def test_missing_producer_input_stops_before_compile(self, compile_objects):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(FileNotFoundError):
+                build_producer(root, root, root / "output", root)
+            compile_objects.assert_not_called()
+            build_producer(root, root, root / "output")
+            self.assertFalse(compile_objects.call_args.kwargs["link"])
 
     def test_existing_worker_is_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:

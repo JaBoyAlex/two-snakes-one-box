@@ -83,7 +83,7 @@ def runtime_link_inputs(arguments):
     return inputs
 
 
-def link_worker(build, work, objects):
+def link_preview(build, work, objects, name):
     rows = json.loads(subprocess.check_output(["ninja", "-C", build, "-t", "compdb", "-x", LINK_RULE]))
     if len(rows) != 1:
         raise ValueError("Expected one Release runtime link command")
@@ -96,33 +96,34 @@ def link_worker(build, work, objects):
         raise ValueError("Expected an MSVC linker")
     inputs = runtime_link_inputs(arguments)
     manifest = next(arg for arg in arguments if arg.startswith("/MANIFESTINPUT:"))
-    binary = work / "worker.exe"
+    binary = work / (name + ".exe")
     subprocess.run([arguments[0], "/nologo", *objects, *inputs, "d3d11.lib", "dxgi.lib",
                     "/machine:x64", "/INCREMENTAL:NO", "/subsystem:console", "/MANIFEST:EMBED",
-                    manifest, "/out:" + str(binary), "/implib:" + str(work / "worker.lib")],
+                    manifest, "/out:" + str(binary), "/implib:" + str(work / (name + ".lib"))],
                    cwd=build, check=True)
     return binary
 
 
-def build_objects(dolphin, build, output, *, link=False):
+def build_objects(dolphin, build, output, *, link=False, units=UNITS, headers=HEADERS,
+                  patches=PATCHES, rules=RULES, name="worker", extra_objects=()):
     if output.exists():
         raise FileExistsError(output)
     revision = json.loads((ROOT / "dependencies.lock.json").read_text(encoding="utf-8"))[
         "ModernGekko"]["recompcore_commit"]
     db = json.loads(subprocess.check_output([
-        "ninja", "-C", build, "-t", "compdb", *RULES]))
+        "ninja", "-C", build, "-t", "compdb", *rules]))
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
-        for unit in (*UNITS, *HEADERS):
+        for unit in (*units, *headers):
             path = work / unit
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_bytes(subprocess.check_output(["git", "-C", dolphin, "show", f"{revision}:{unit}"]))
-        includes = ["--include=" + path for path in (*UNITS, *HEADERS)]
-        for name in PATCHES:
+        includes = ["--include=" + path for path in (*units, *headers)]
+        for patch in patches:
             subprocess.run(["git", "apply", "--no-index", "--whitespace=error", *includes,
-                            ROOT / "patches" / name], cwd=work, check=True)
+                            ROOT / "patches" / patch], cwd=work, check=True)
         objects = []
-        for unit in UNITS:
+        for unit in units:
             matches = [row for row in db if Path(row["file"]).as_posix().endswith("/" + unit)]
             if len(matches) != 1:
                 raise ValueError(f"Expected one Release compile command for {unit}")
@@ -133,7 +134,7 @@ def build_objects(dolphin, build, output, *, link=False):
             subprocess.run([command[0], "/ISource/Core", *flags, "/I" + str(ROOT / "src"), "/I" + str(ROOT / "src/preview"),
                             "/Fo" + obj.name, "/c", unit], cwd=work, check=True)
         if link:
-            objects.append(link_worker(build, work, objects))
+            objects.append(link_preview(build, work, [*extra_objects, *objects], name))
         output.mkdir(parents=True, exist_ok=False)
         for obj in objects:
             shutil.copyfile(obj, output / obj.name)
