@@ -1098,6 +1098,70 @@ bool CheckHalfRateGrid()
   return true;
 }
 
+constexpr bool SteadyReserveOptIn()
+{
+  constexpr std::uint64_t field = 8'108'100;
+  for (auto config : {PoseFrameSchedule::Config{165'003, 40'000, true, true, true},
+                      PoseFrameSchedule::Config{165'003, 40'000, false, false, false},
+                      PoseFrameSchedule::Config{165'003, 40'000, false, false, true, true},
+                      PoseFrameSchedule::Config{165'003, 32'000, false, false, true}})
+  {
+    PoseFrameSchedule control(config);
+    config.trim_steady_reserve = true;
+    PoseFrameSchedule trial(config);
+    for (unsigned i = 0; i < 100; ++i)
+    {
+      const auto tick = i * field;
+      const auto original = control.Plan(tick / 486, tick, false);
+      const auto adjusted = trial.Plan(tick / 486, tick, false);
+      if (adjusted.slot != original.slot || adjusted.flags != original.flags)
+        return false;
+    }
+  }
+  return true;
+}
+static_assert(SteadyReserveOptIn());
+
+bool CheckSteadyReserve()
+{
+  constexpr std::uint64_t field = 8'108'100;
+  for (const auto rate : {120'000u, 144'000u, 165'003u, 180'000u, 240'000u})
+  {
+    PoseFrameSchedule control({rate, 40'000, false, false, true});
+    PoseFrameSchedule trial({rate, 40'000, false, false, true, false, true});
+    const bool enabled = rate >= 144'000 && rate <= 180'000;
+    std::uint64_t previous = 0;
+    unsigned advanced = 0;
+    for (unsigned i = 0; i < 3600; ++i)
+    {
+      const auto tick = (i + (i >= 120 ? 2ull : 0ull)) * field;
+      const auto source = tick / 486;
+      const auto repeated = i == 480 ? std::optional<std::uint64_t>{tick - 1} : std::nullopt;
+      const unsigned restart = i == 600 ? 2 : 0;
+      const auto plan = control.Plan(source, tick, i == 240, repeated, i == 360, restart);
+      const auto adjusted = trial.Plan(source, tick, i == 240, repeated, i == 360, restart);
+      if ((i && adjusted.slot <= previous) || adjusted.slot > plan.slot ||
+          plan.slot - adjusted.slot > 1)
+        return false;
+      if (adjusted.slot != plan.slot)
+      {
+        if (!enabled || i < 32 || (i >= 120 && i < 152) || (i >= 240 && i < 272) ||
+            (i >= 360 && i < 392) ||
+            (i >= 480 && i < 512) || (i >= 600 && i < 632) || adjusted.slot - previous < 2 ||
+            RefreshSlotDeadline(40'000, rate, adjusted.slot) < source + 25'000)
+          return false;
+        if (adjusted.slot - previous == 2 && !adjusted.Excludes(1))
+          return false;
+        ++advanced;
+      }
+      previous = adjusted.slot;
+    }
+    if (enabled && advanced < 3390)
+      return false;
+  }
+  return true;
+}
+
 bool CheckRestartReserve()
 {
   constexpr std::uint64_t field = 8'108'100;
@@ -1555,7 +1619,7 @@ int main(int argc, char** argv)
   if (argc == 2 && std::strcmp(argv[1], "--monitors") == 0)
     return CheckPreviewDisplays() ? 0 : 1;
 #endif
-  if (!CheckHalfRateGrid() || !CheckRestartReserve())
+  if (!CheckHalfRateGrid() || !CheckRestartReserve() || !CheckSteadyReserve())
     return 1;
   return CheckReplayPolling() && CheckPublishedCommands() && CheckCaptureShadow() ? 0 : 1;
 }

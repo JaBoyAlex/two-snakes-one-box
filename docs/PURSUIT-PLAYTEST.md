@@ -14,6 +14,24 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Steady field reserve
+
+The opt-in two-worker scheduler can advance an original by one refresh after 32 consecutive single-field intervals. It computes the change from the original projection, keeps at least two slots since the previous original and 25 ms of source lead, and recalculates worker eligibility. The option requires a 40 ms reserve, 144-180 Hz, speed protection and no separate smoothing. It uses cadence rather than a scene identifier. Full-rate cinematics could also qualify.
+
+A scheduling replay of 105,349 timestamps at 165.003 Hz advanced 95,532 single-field originals and no other intervals. Slots stayed strictly increasing. That replay omitted camera and restart metadata. Native tests cover those exclusions separately.
+
+Three hidden Windows Vulkan runs used the same binary with neutral input. Across the [original delay](#original-frame-delay) measurement window, median publication-to-Present time was 34.508, 39.888 and 34.505 ms. The sampled cutscene retained 41, 42 and 42 extra draws. The first two runs matched all 1,440 polls. The repeat failed exact timing. It contained a two-field interval beginning five fields after the return, 12 differing poll timestamps and one actor hash mismatch at poll 29. These occurred before the new 32-field threshold in that segment. The cause is unresolved.
+
+The following breakdown excludes the first 64 fields to measure steady delivery separately. All 1,312 polls in this shorter interval matched in each run. It does not override the full-window failure.
+
+| Adjustment | Median age (ms) | Present calls/s | Guest speed | Present gap p99 / max (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| On | 34.238 | 161.530 | 100.000% | 12.084 / 24.125 |
+| Off | 39.935 | 161.805 | 100.000% | 12.092 / 20.570 |
+| On | 34.249 | 161.893 | 99.999% | 12.053 / 24.228 |
+
+Keep the adjustment disabled by default. The reduction measures only buffered presentation time. No physical input or panel latency was measured.
+
 ## Original frame delay
 
 The [pacing checker](../scripts/check_preview_pacing.py) reports original_present_age from publication to successful DXGI Present entry, including both selected originals and excluding supplemental draws. This interval excludes time before publication and after Present entry. It cannot establish controller latency, panel scanout or G-SYNC activation. Five archived drained traces each supplied 721 original measurements at the normal 40 ms reserve, with medians of 38.630 to 39.970 ms.

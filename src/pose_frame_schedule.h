@@ -274,6 +274,7 @@ public:
     bool prefer_doubled;
     bool protect_guest_speed;
     bool smooth_single_field_gaps = false;
+    bool trim_steady_reserve = false;
   };
 
   constexpr explicit PoseFrameSchedule(Config config) : m_config(config) {}
@@ -334,6 +335,26 @@ public:
         slot = NextOriginalSlot(projected_us, m_origin_us, rate, m_previous_slot);
       }
 
+      // After sustained single-field delivery, spend one refresh of the
+      // reserve. Always work from the unshifted projection, never from the
+      // previous adjusted deadline. Recompute lane eligibility below.
+      if (m_config.trim_steady_reserve && !m_config.single_pose &&
+          m_config.protect_guest_speed && !m_config.smooth_single_field_gaps &&
+          rate >= 144'000 && rate <= 180'000 && m_config.reserve_us == 40'000)
+      {
+        if (discontinuity || elapsed_ticks != ThreeFieldPoseTicks / 3 || repeated_field ||
+            smooth_repeated_cut || restart_slots || late_interval || m_guest_speed.IsApproachingHold())
+          m_steady_fields = 0;
+        else if (m_steady_fields < 32)
+          ++m_steady_fields;
+        if (m_steady_fields == 32 && slot - m_previous_slot >= 3)
+        {
+          const auto earlier = RefreshSlotDeadline(m_origin_us, rate, slot - 1);
+          if (earlier >= source_us && earlier - source_us >= 25'000)
+            --slot;
+        }
+      }
+
       const auto slots = slot - m_previous_slot;
       if (slots == 1)
         flags = PoseFramePlan::ExtraLanes;
@@ -352,7 +373,10 @@ public:
     const auto stall_excess_us = late_interval ? wall_gap_us - guest_gap_us : 0;
     if (m_config.protect_guest_speed &&
         m_guest_speed.Observe(source_us, tick, discontinuity, stall_excess_us))
+    {
+      m_steady_fields = 0;
       flags = PoseFramePlan::ExtraLanes | PoseFramePlan::SlowGuest;
+    }
     if (missed_original)
       flags = (flags & PoseFramePlan::SlowGuest) | PoseFramePlan::ExtraLanes |
               PoseFramePlan::RepeatedOriginal;
@@ -447,6 +471,7 @@ public:
 
 private:
   Config m_config;
+  unsigned m_steady_fields = 0;
   bool m_previous_on_time = false;
   bool m_smoothed = false;
   GuestSpeedGuard m_guest_speed;
