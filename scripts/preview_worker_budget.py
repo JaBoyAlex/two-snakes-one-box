@@ -3,6 +3,22 @@
 import math
 
 
+def preview_target(numerator, denominator):
+    """Map a DXGI desktop refresh fraction to the two-worker preview budget.
+
+    Select every Nth refresh above the nominal 180 Hz ceiling. Divide the
+    original fraction before rounding to the clocks' shared millihertz unit.
+    """
+    if any(type(v) is not int or not 0 < v <= 0xFFFFFFFF for v in (numerator, denominator)):
+        return 0
+    nominal = (2 * numerator + denominator) // (2 * denominator)
+    if nominal <= 60:
+        return 0
+    stride = (nominal + 179) // 180
+    scale = denominator * stride
+    return min(180_000, (numerator * 1000 + scale // 2) // scale)
+
+
 def replay_lanes(millihertz):
     """Choose the workers before allocating their streams or starting processes.
 
@@ -11,7 +27,9 @@ def replay_lanes(millihertz):
     """
     if type(millihertz) is not int or not 60_000 < millihertz <= 180_000:
         return ()
-    return (1,) if millihertz <= 120_000 else (1, 2)
+    # A nominal 120 Hz mode can report e.g. 120.003 Hz. Keep the measured
+    # rate for pacing without starting a second worker for rounding noise.
+    return (1,) if millihertz < 120_500 else (1, 2)
 
 
 class WorkerStartupBudget:

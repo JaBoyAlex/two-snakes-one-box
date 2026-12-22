@@ -14,9 +14,22 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Faster desktop modes
+
+The private preview divides the reported Windows refresh fraction before rounding to millihertz. It selects the smallest integer divisor that brings the nominal rate to 180 Hz or less, then caps the target at 180 Hz. Nominal rates through 60 Hz keep originals. A nominal 120 Hz target uses one worker even at 120.003 Hz. Producer and compositor receive the same target. This does not change the desktop mode or guest clock.
+
+These hidden tests supplied simulated display fractions on a 165.003 Hz desktop. Both matched 1,899 original intervals and 1,440 input samples. Both drained and passed audio through the last signal. The full recording checks failed in the quiet tail by 7.586 and 4.209 ms respectively.
+
+| Simulated Hz | Scheduled Hz | Workers | Gameplay submissions/s | Game speed | Busy optional draws across run |
+| --- | --- | --- | --- | --- | --- |
+| 240.006 | 120.003 | 1 | 118.337 | 100.109% | 0 |
+| 360 | 180 | 2 | 161.251 | 100.140% | 400 |
+
+The 180 Hz schedule exceeded the physical desktop rate. Neither run verifies visible pacing on a faster monitor. Full 240 or 360 FPS rendering remains outside this two-worker path.
+
 ## Replay worker selection
 
-The private Windows supervisor uses [replay_lanes](../scripts/preview_worker_budget.py) before creating streams. For targets above 60 through 120 Hz it launches one midpoint worker. Above 120 through 180 Hz it launches two workers at thirds. An empty selection means no preview. The stable launcher is unchanged. The [119.880 Hz comparison](#single-worker-at-120-hz) motivated this policy.
+The private Windows supervisor uses [replay_lanes](../scripts/preview_worker_budget.py) before creating streams. For nominal targets above 60 through 120 Hz it launches one midpoint worker. Above nominal 120 through 180 Hz it launches two workers at thirds. An empty selection means no preview. The stable launcher is unchanged. The [119.880 Hz comparison](#single-worker-at-120-hz) motivated this policy.
 
 The same compositor build combined the midpoint retry and shared DXGI fallback. Both hidden runs on a 165.003 Hz desktop matched 1,899 original intervals through the cut and 1,440 gameplay polls. Both passed stream restart and drain checks. Results below cover the 720 scripted gameplay intervals. The different targets preclude attributing their CPU difference solely to worker count.
 
@@ -43,7 +56,7 @@ At 119.880 Hz two workers consumed all 742 final packets each, but only lane 2 s
 
 The single worker initially published the cutscene images a median 18.948 ms before their originals. The intended midpoint needed about 25 ms of lead. [CanRetryMidpoint](../src/pose_frame_schedule.h) allows one more display slot for a missed midpoint only on continuous three-field intervals spanning six refreshes, after room and camera checks and with no exclusion flags. The presenter rechecks the deadline and keeps two slots for the original. At 119.880 Hz, 23 of 28 retries submitted, at least 16.198 ms before the original target. At 120 Hz, 25 of 32 submitted with at least 16.313 ms left. All 60 original targets stayed unchanged.
 
-The native grid test simulates 36,000 fields each at 119.880 and 120 Hz and checks alignment with every other refresh at 239.760 and 240 Hz. It does not test 240 FPS rendering. Visible pacing and cutscene motion quality still need verification.
+The native grid test simulates 36,000 fields each at 119.880, 120 and 120.003 Hz and checks alignment with every other refresh at 239.760, 240 and 240.006 Hz. It does not test 240 FPS rendering. Visible pacing and cutscene motion quality still need verification.
 
 ## Worker overlap after the cut
 

@@ -1063,7 +1063,7 @@ static_assert(RestartField(true, 165'003, 40'000, false, 1, false, false, false,
 // original and midpoint must still land on an actual refresh boundary.
 bool CheckHalfRateGrid()
 {
-  for (const auto rate : {119'880u, 120'000u})
+  for (const auto rate : {119'880u, 120'000u, 120'003u})
   {
     PoseFrameSchedule schedule({rate, 40'000, true, true, true});
     std::uint64_t last = 0;

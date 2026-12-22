@@ -3,16 +3,36 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from preview_worker_budget import WorkerStartupBudget, replay_lanes
+from preview_worker_budget import WorkerStartupBudget, preview_target, replay_lanes
 
 
 class WorkerBudgetTests(unittest.TestCase):
+    def test_monitor_fraction_to_worker_schedule(self):
+        for numerator, denominator, target, workers in (
+            (60_000, 1001, 0, 0), (60, 1, 0, 0), (75, 1, 75_000, 1),
+            (165_003, 1000, 165_003, 2), (180_003, 1000, 180_000, 2),
+            (200, 1, 100_000, 1), (240_000, 1001, 119_880, 1),
+            (240_006, 1000, 120_003, 1), (300, 1, 150_000, 2),
+            (360, 1, 180_000, 2), (480, 1, 160_000, 2),
+            (500, 1, 166_667, 2), (540, 1, 180_000, 2),
+            (600, 1, 150_000, 2),
+        ):
+            with self.subTest(rate=(numerator, denominator)):
+                actual = preview_target(numerator, denominator)
+                self.assertEqual(actual, target)
+                self.assertEqual(len(replay_lanes(actual)), workers)
+
+    def test_bad_monitor_fraction_disables_preview(self):
+        for bad in (0, -1, 2**32, None, True, 1.5, '120'):
+            self.assertEqual(preview_target(bad, 1), 0)
+            self.assertEqual(preview_target(240, bad), 0)
+
     def test_replay_lanes(self):
         for rate in (59_940, 60_000, 180_001, 0, -1, None, "120000", 120000.5):
             self.assertEqual(replay_lanes(rate), (), rate)
-        for rate in (75_000, 100_000, 119_880, 120_000):
+        for rate in (75_000, 100_000, 119_880, 120_000, 120_003, 120_499):
             self.assertEqual(replay_lanes(rate), (1,), rate)
-        for rate in (120_001, 144_000, 165_003, 180_000):
+        for rate in (120_500, 144_000, 165_003, 180_000):
             self.assertEqual(replay_lanes(rate), (1, 2), rate)
 
     def busy(self):
