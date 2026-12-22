@@ -255,10 +255,13 @@ constexpr bool CanRetrySingleFieldPose(std::uint64_t gap_ticks, const PoseFrameP
 
 // Limit the first 16 originals of a replacement stream. Taper the final
 // allowance so a stall at the boundary cannot leave two slots to repay.
-constexpr unsigned RestartAdvanceSlots(unsigned segment, unsigned packet, bool continuous_camera)
+constexpr unsigned RestartAdvanceSlots(unsigned segment, unsigned packet, bool continuous_camera,
+                                       bool deep_restart = false)
 {
   if (segment <= 1 || packet >= 16 || !continuous_camera)
     return 0;
+  if (deep_restart && packet < 14)
+    return 3;
   return packet == 15 ? 1 : 2;
 }
 
@@ -434,10 +437,16 @@ public:
         rate >= 120'000 && rate <= 180'000 && m_config.reserve_us >= 40'000 &&
         wall_gap_us <= guest_gap_us + m_config.reserve_us)
     {
-      for (unsigned i = 0; i < std::min(2u, restart_slots) && slot - m_previous_slot > 4; ++i)
+      // The opt-in third slot is confined to the early restart window.
+      // Leave at least two refresh periods for late images. The projection
+      // stays unchanged and the final two packets taper the advance.
+      const bool deep = restart_slots == 3 && rate >= 144'000;
+      const auto limit = deep ? 3u : std::min(2u, restart_slots);
+      const auto minimum = deep ? 2 * advance_us : 20'000;
+      for (unsigned i = 0; i < limit && slot - m_previous_slot > 4; ++i)
       {
         const auto earlier = RefreshSlotDeadline(m_origin_us, rate, slot - 1);
-        if (earlier < source_us || earlier - source_us < 20'000)
+        if (earlier < source_us || earlier - source_us < minimum)
           break;
         --slot;
       }

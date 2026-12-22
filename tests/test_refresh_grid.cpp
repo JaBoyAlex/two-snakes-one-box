@@ -1041,7 +1041,8 @@ static_assert(RestartAdvanceSlots(3, 16, true) == 0);
 constexpr auto RestartField(bool restart, std::uint64_t rate = 165'003,
                             std::uint64_t reserve = 40'000, bool single = false,
                             unsigned fields = 1, bool restore = false, bool cut = false,
-                            bool repeated = false, std::uint64_t source = 84'000)
+                            bool repeated = false, std::uint64_t source = 84'000,
+                            unsigned allowance = 2)
 {
   constexpr std::uint64_t field = 8'108'100;
   PoseFrameSchedule schedule({rate, reserve, single, false, true});
@@ -1049,7 +1050,7 @@ constexpr auto RestartField(bool restart, std::uint64_t rate = 165'003,
   schedule.Plan(16'683, field, false);
   schedule.Plan(33'367, field * 2, false);
   return schedule.Plan(source, (2 + fields) * field, restore,
-                       repeated ? std::optional{field * 2 + 1} : std::nullopt, cut, restart ? 2u : 0u);
+                       repeated ? std::optional{field * 2 + 1} : std::nullopt, cut, restart ? allowance : 0u);
 }
 
 static_assert(RestartField(false).slot == 13);
@@ -1063,6 +1064,11 @@ static_assert(RestartField(true, 165'003, 40'000, false, 1, false, true).slot ==
 static_assert(RestartField(true, 165'003, 40'000, false, 1, false, false, true).slot == 13);
 static_assert(RestartField(true, 165'003, 40'000, false, 1, false, false, false, 95'000)
                   .HoldsLateInterval());
+
+// Same delayed field, with one additional refresh available before the taper.
+static_assert(RestartField(true, 165'003, 40'000, false, 1, false, false, false, 84'000, 3).slot == 10);
+static_assert(RestartField(true, 165'003, 40'000, false, 1, false, true, false, 84'000, 3).slot == 13);
+static_assert(RestartField(true, 165'003, 40'000, false, 1, false, false, true, 84'000, 3).slot == 13);
 
 // A half-rate 240 Hz preview uses a 120 Hz schedule. Every planned
 // original and midpoint must still land on an actual refresh boundary.
@@ -1162,9 +1168,17 @@ bool CheckSteadyReserve()
   return true;
 }
 
-bool CheckRestartReserve()
+static_assert(RestartAdvanceSlots(1, 0, true, true) == 0);
+static_assert(RestartAdvanceSlots(2, 0, false, true) == 0);
+static_assert(RestartAdvanceSlots(2, 13, true, true) == 3);
+static_assert(RestartAdvanceSlots(2, 14, true, true) == 2);
+static_assert(RestartAdvanceSlots(2, 15, true, true) == 1);
+static_assert(RestartAdvanceSlots(2, 16, true, true) == 0);
+
+bool CheckRestartReserve(bool deep)
 {
   constexpr std::uint64_t field = 8'108'100;
+  bool used_third = false;
   for (const auto rate : {119'880u, 120'000u, 144'000u, 165'003u, 180'000u, 240'000u})
   {
     for (unsigned delayed = 3; delayed <= 16; ++delayed)
@@ -1177,12 +1191,20 @@ bool CheckRestartReserve()
         const auto tick = i * field;
         const auto source = tick / 486 + (i >= delayed ? 30'000 : 0) + (i > delayed ? 13'000 : 0);
         const auto original = baseline.Plan(source, tick, false);
-        const auto budget = RestartAdvanceSlots(2, i, true);
+        const auto budget = RestartAdvanceSlots(2, i, true, deep);
+        const bool extended = budget == 3 && rate >= 144'000 && rate <= 180'000;
+        const auto minimum = extended ? 2 * ((1'000'000'000ull + rate - 1) / rate) : 20'000;
         const auto adjusted = trial.Plan(source, tick, false, {}, false, budget);
         if ((i && adjusted.slot <= previous) || adjusted.slot > original.slot ||
             original.slot - adjusted.slot > budget ||
-            RefreshSlotDeadline(40'000, rate, adjusted.slot) < source + 20'000)
+            RefreshSlotDeadline(40'000, rate, adjusted.slot) < source + minimum)
           return false;
+        if (original.slot - adjusted.slot == 3)
+        {
+          if (!extended)
+            return false;
+          used_third = true;
+        }
         if ((rate < 120'000 || rate > 180'000 || i >= 16) && adjusted.slot != original.slot)
           return false;
         if (i == 16 && adjusted.slot - previous > original.slot - previous_baseline + 1)
@@ -1192,7 +1214,7 @@ bool CheckRestartReserve()
       }
     }
   }
-  return true;
+  return used_third == deep;
 }
 
 constexpr auto SmallPublicationDelay(bool enabled, std::uint64_t host)
@@ -1619,7 +1641,8 @@ int main(int argc, char** argv)
   if (argc == 2 && std::strcmp(argv[1], "--monitors") == 0)
     return CheckPreviewDisplays() ? 0 : 1;
 #endif
-  if (!CheckHalfRateGrid() || !CheckRestartReserve() || !CheckSteadyReserve())
+  if (!CheckHalfRateGrid() || !CheckRestartReserve(false) || !CheckRestartReserve(true) ||
+      !CheckSteadyReserve())
     return 1;
   return CheckReplayPolling() && CheckPublishedCommands() && CheckCaptureShadow() ? 0 : 1;
 }

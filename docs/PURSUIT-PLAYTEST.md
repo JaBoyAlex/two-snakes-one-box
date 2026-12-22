@@ -14,6 +14,16 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Restart pacing
+
+In the default run below, original 1489 arrived 48.587 ms after 1488. The graphics snapshot had already been published. No extra image was submitted in the resulting 36.236 ms gap. This locates a delay upstream of presentation but does not explain why the source was late.
+
+The private two-worker trial lets a replacement recording use up to three refreshes of its existing 40 ms reserve on a late single-field original at 144 to 180 Hz. It leaves two refresh periods of lead, tapers to two then one slot on packets 14 and 15, and retains the continuous clock projection. The existing two-slot policy stays the default. Native tests cover camera changes, repeated fields, six refresh rates and the end of the restart window.
+
+Replaying 69,217 original timestamps from 26 sessions at 165.003 Hz reduced gaps above four planned refresh intervals from ten to five across the first 17 originals of each sampled post-cut restart. This replay assumes continuous camera history and omits repeat markers. It includes diagnostic runs. The recorded 48.587 ms delay went from six planned slots to five, followed by four in both plans.
+
+A hidden Windows Vulkan trial had a smaller source delay of 41.566 ms. At that point the timestamp replay predicted five slots with the default and four with the trial. The live trial used four, followed by four, with Present entry gaps of 24.399 and 24.117 ms. All 1,899 original intervals and 1,440 gameplay polls matched the reference. During the same 720-field window as below, submissions averaged 162.670/s at 100.091% guest speed with a 6.676 ms 99th percentile gap. Neither physical scanout nor a fix for rare guest field loss follows from these measurements.
+
 ## Segment offset publication
 
 The private Windows preview now queues an immutable original number and guest tick with the first graphics packet. The existing writer closes and checks the temporary offset file before publishing it and only then starts publishing the graphics snapshot. A failed write or rename retires the optional stream. The producer no longer opens, writes or renames this file. The public helper and tests cover the offset protocol. The producer integration remains in the private build.
