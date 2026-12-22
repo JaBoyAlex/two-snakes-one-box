@@ -4,6 +4,13 @@
 
 namespace twin_snakes
 {
+// State checksums read guest memory on every input poll and frame.
+// Keep explicit validation available without doing that work during play.
+constexpr bool PreviewStateTrace(bool quiet, bool validation)
+{
+  return validation || !quiet;
+}
+
 // Per reporting stream. Sample successful publications, never failures or
 // lifecycle events. Count actual offers because workers can skip frame IDs.
 class PreviewTraceSampler

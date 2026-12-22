@@ -14,6 +14,19 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Manual session logging
+
+The quiet preview skips polling and frame state checksums unless TSOB_QA_STATE_CHECKSUMS is set. Cutscene geometry and entry diagnostics follow the frame tracing option. Gameplay input and health checks still run. The original two-worker startup control below and the explicit validation run each recorded 4,526 controller polls and 1,113 frame state lines. All 1,440 post-cut samples across 720 fields matched the control, including one health change, 776 actor states and 272 camera states. The same comparison passed with one or both workers lost before warmup.
+
+| Hidden session | Session log bytes | Post-cut submissions/s | Guest speed |
+| --- | ---: | ---: | ---: |
+| Prior control | 556,937 | 161.956 | 100.039% |
+| Quiet | 18,195 | 141.790 | 97.950% |
+| Quiet repeat | 15,983 | 160.392 | 100.020% |
+| Explicit checksums | 459,108 | 160.928 | 100.029% |
+
+The first quiet run had a 60.409 ms gap between source images and a 60.598 ms submission gap. Speed protection retired extra capture at original 2,194 and the replacement stream began at 2,281. Both quiet runs preserved original order. The smaller log is reproducible. The measurements do not establish a speedup or explain the source stall.
+
 ## Startup recovery and continuous playback
 
 A hidden, silent Windows Vulkan pursuit run on the 165.003 Hz desktop submitted 9,203 originals in order and 15,083 extras. From original 6,400 onward, the preview submitted 164.189 frames/s over 46.745 seconds at 100.004% guest speed. Combined process-tree private memory was 3,025.35 MiB at 60.36 seconds and 3,027.49 MiB at 155.95 seconds. The handle count went from 2,871 to 2,845. This measures one route beyond the 6,400-frame replay length, without proving long-term memory stability.

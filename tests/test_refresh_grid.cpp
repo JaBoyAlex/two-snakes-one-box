@@ -9,6 +9,11 @@
 #include <cstring>
 #include <optional>
 
+static_assert(!twin_snakes::PreviewStateTrace(true, false));
+static_assert(twin_snakes::PreviewStateTrace(true, true));
+static_assert(twin_snakes::PreviewStateTrace(false, true));
+static_assert(twin_snakes::PreviewStateTrace(false, false));
+
 constexpr bool CheckPreviewFrameRate()
 {
   twin_snakes::PreviewFrameRate rate;

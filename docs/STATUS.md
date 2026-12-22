@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[Visible pursuit](PURSUIT-PLAYTEST.md#visible-scripted-aim) reached 162.08 changes/s at 99.977% speed. G-SYNC inactive. [Startup recovery](PURSUIT-PLAYTEST.md#startup-recovery-and-continuous-playback) passed with 0-2 workers.
+[Visible pursuit](PURSUIT-PLAYTEST.md#visible-scripted-aim) reached 162.08 changes/s at 99.977% speed. G-SYNC inactive. [Quiet logs](PURSUIT-PLAYTEST.md#manual-session-logging) fell below 19 KB. Startup passed with 0-2 workers.
 
 [Vulkan restart trials](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) gave mixed results. [Audio timing errors](PURSUIT-PLAYTEST.md#audio-shutdown-timing) overlapped shutdown.
 
