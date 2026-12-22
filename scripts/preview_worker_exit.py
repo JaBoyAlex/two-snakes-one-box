@@ -9,6 +9,24 @@ class PreviewWorkerExit:
         self.lanes = tuple(restart.lanes)
         self.exits = {}
         self.events = {}
+        self.blocked = BlockedReader()
+
+    def check_progress(self, processes, now_ms, read_tick, snapshot):
+        # Only the private, disposable renderers are eligible. Never release a
+        # reader slot until update() has observed the actual process exit.
+        if self.lanes != (1, 2) or len(processes) != 2 or self.exits:
+            return
+        header = snapshot()
+        # Reading the guest clock can require opening the status file. Most
+        # frames can reject a full-ring stall from the mapped counters alone.
+        if len(header) != 36 or abs(header[2] - header[3]) != 16:
+            self.blocked.pending = None
+            return
+        lane = self.blocked.observe(now_ms, self.restart.generation, read_tick(), header)
+        if lane and all(p.poll() is None for p in processes) and snapshot() == header:
+            processes[lane - 1].terminate()
+            print(f"Stopping stalled replay worker {lane} on stream {self.restart.generation}.",
+                  flush=True)
 
     def _signal(self, generation, lane):
         key = generation, lane
@@ -52,3 +70,41 @@ class PreviewWorkerExit:
         for event in self.events.values():
             self.kernel.CloseHandle(event)
         self.events.clear()
+
+
+class BlockedReader:
+    """Detect one wedged reader before the 16-slot writer times out at 8 s."""
+
+    def __init__(self):
+        self.pending = None
+
+    def observe(self, now_ms, generation, guest_tick, header):
+        """Read a snapshot of SharedStreams and its sixteen tag/length pairs."""
+        previous, self.pending = self.pending, None
+        if generation < 2 or len(header) != 36 or header[0] != 0 or guest_tick <= 0:
+            return None
+        # Tags are one-based. Require a complete ring of consecutive packets,
+        # one established reader stuck exactly a ring behind, and its peer
+        # caught up. Empty streams, initial warmup and joint stalls do not count.
+        tags = header[4::2]
+        latest = max(tags) - 1
+        if latest < 17 or any(tag <= latest - 15 or (tag - 1) % 16 != slot
+                              for slot, tag in enumerate(tags)):
+            return None
+        retired = tuple(header[2:4])
+        if sorted(retired) != [latest - 16, latest]:
+            return None
+        lane = retired.index(latest - 16) + 1
+        identity = generation, lane, latest
+        start, first_tick, last_tick = now_ms, guest_tick, guest_tick
+        if previous:
+            key, since, first, last_ms, last_tick = previous
+            if key == identity and 0 < now_ms - last_ms <= 250 and guest_tick >= last_tick:
+                start, first_tick = since, first
+        self.pending = identity, start, first_tick, now_ms, guest_tick
+        # No action while the whole game is paused or making little progress.
+        if (now_ms - start >= 6000 and guest_tick - first_tick >= 5 * 486_000_000
+                and guest_tick > last_tick):
+            self.pending = None
+            return lane
+        return None

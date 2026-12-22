@@ -14,6 +14,19 @@ The private compositor now uses the project's DXGI tearing query, swap chain cre
 
 The hidden two-worker 165.003 Hz run accepted the tearing-capable chain and stayed synchronized. Across the run, 5,207 presents succeeded and five optional draws returned busy. The run matched all 1,899 original intervals through the cut and all 1,440 gameplay polls. Scripted aim averaged 162.836 submissions/s at 100.080% game speed with a 6.559 ms 99th percentile gap and a 27.237 ms maximum. At the cut into gameplay, the 3.569631 s gap between submissions 1479 and 1480 matched a 3.570233 s source interval. Both workers drained. Shutdown took 543 ms and loopback timing failed by 4.431 ms in the quiet tail after the last signal. Driver rejection was simulated only in tests.
 
+## Stalled replay worker
+
+The hidden, silent Disc 2 Vulkan preview used two optional renderers at 165.003 Hz. With no intervention, a three-second pause of one renderer let both recover on stream 4. A ten-second pause exceeded the eight-second command writer timeout. Both renderers exited and the final 5.824 measured seconds contained only originals.
+
+The [supervisor](../scripts/preview_worker_exit.py) now watches for one established worker exactly 16 packets behind with the other fully caught up. It requires a complete ring of consecutive tags unchanged for six seconds, at least five seconds of guest progress and a fresh clock advance. A new stream, progress, a terminal marker or an observation gap over 250 ms clears the evidence. It checks both processes and rereads the header before stopping the stalled optional process. Slot release still requires confirmed exit. Healthy counter pairs bypass the status file read. This applies only to the private two-worker preview after warmup.
+
+| Stalled worker | Original submissions in order | Guest speed during full queue | Extras from remaining worker after recovery | Measured recovery window |
+| --- | ---: | ---: | ---: | ---: |
+| Second | 2,666 | 99.992% | 381 | 8.503 s |
+| First | 2,666 | 100.039% | 510 | 8.557 s |
+
+Recovery measurements start one second after the last full queue sample. The first-worker trial included one two-field source interval before the injected stall. Both sessions shut down within 550 ms of producer exit. An unmodified gameplay control with the monitor active submitted 2,367 originals and 3,211 extras. Neither worker was stopped early. With the final guard enabled, a three-second pause preserved all 2,367 originals. Both workers recovered and submitted 799 extras over 7.836 seconds. These tests do not cover simultaneous stalls, single-worker stalls or physical display pacing.
+
 ## Manual worker recovery
 
 The Windows manual preview used to abort the session if either optional rendering process exited. The [supervisor](../scripts/preview_worker_exit.py) now waits for a confirmed process exit, signals the active command stream and carries the loss into pending streams before they become ready. Only surviving workers must acknowledge a restart. The supervisor holds the Windows events open for late consumers and releases obsolete handles.
@@ -25,7 +38,7 @@ Two hidden, silent Vulkan pursuit sessions used the 165.003 Hz schedule. The tes
 | First worker then second during gameplay | 237 | 9.079 | 59.921 | 99.968% |
 | Second during cutscene then first after transition | 310 | 7.624 | 59.942 | 100.004% |
 
-The second run confirmed the missing worker stayed detached when stream 3 opened. A control without injected failures submitted 2,367 originals and 3,213 extras. Both workers rearmed twice and exited successfully within 620 ms of the producer. This covers process exit after warmup. A live worker that stalls, failure before initial setup and loss of the compositor itself remain separate cases.
+The second run confirmed the missing worker stayed detached when stream 3 opened. A control without injected failures submitted 2,367 originals and 3,213 extras. Both workers rearmed twice and exited successfully within 620 ms of the producer. This covers process exit after warmup. Failure before initial setup and loss of the compositor itself remain separate cases.
 
 ## Manual input and worker shutdown
 
