@@ -1,0 +1,1513 @@
+--- a/Source/Core/Core/FifoPlayer/FifoRecorder.cpp
++++ b/Source/Core/Core/FifoPlayer/FifoRecorder.cpp
+@@ -1,7 +1,8 @@
+ // Copyright 2011 Dolphin Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+-#include "Core/FifoPlayer/FifoRecorder.h"
++#include "CaptureSession.h"
++#include "CaptureWriter.h"
+ 
+ #include <algorithm>
+ #include <cstring>
+@@ -19,6 +20,58 @@
+ #include "VideoCommon/TextureDecoder.h"
+ #include "VideoCommon/VideoEvents.h"
+ #include "VideoCommon/XFMemory.h"
++
++#include "vertex_index_bounds.h"
++static thread_local CapturedVertexIndices::PageProbeMisses missed_pages;
++
++namespace
++{
++enum class AdjacentScanMode
++{
++  Off,
++  Audit,
++  Enabled
++};
++
++AdjacentScanMode AdjacentVertexScan()
++{
++  static const auto mode = []
++  {
++    const auto* value = std::getenv("TSOB_QA_ADJACENT_VERTEX_INDICES");
++    if (value && std::strcmp(value, "audit") == 0)
++      return AdjacentScanMode::Audit;
++    if (value && std::strcmp(value, "enabled") == 0)
++      return AdjacentScanMode::Enabled;
++    return AdjacentScanMode::Off;
++  }();
++  return mode;
++}
++
++struct NarrowGroupMetrics
++{
++  u64 groups = 0;
++  u64 indices = 0;
++  u64 audits = 0;
++  ~NarrowGroupMetrics()
++  {
++    std::fprintf(stderr, "[gx narrow groups] merged=%llu indices=%llu audited=%llu\n", groups,
++                 indices, audits);
++  }
++};
++
++struct AdjacentScanAudit
++{
++  u64 full_layout_components{};
++  u64 vectorized_components{};
++  u64 vectorized_indices{};
++  ~AdjacentScanAudit()
++  {
++    std::fprintf(stderr,
++                 "[gx adjacent indices] layout_components=%llu vectorized=%llu indices=%llu\n",
++                 full_layout_components, vectorized_components, vectorized_indices);
++  }
++};
++} // namespace
+ 
+ class FifoRecorder::FifoRecordAnalyzer : public OpcodeDecoder::Callback
+ {
+@@ -49,19 +102,126 @@
+ 
+   OPCODE_CALLBACK(CPState& GetCPState()) { return m_cpmem; }
+ 
++  OPCODE_CALLBACK(u32 GetVertexSize(u8 vat))
++  {
++    if (!UseCachedLayouts())
++      return VertexLoaderBase::GetVertexSize(CaptureCPState().vtx_desc,
++                                             CaptureCPState().vtx_attr[vat]);
++    return GetVertexLayout(vat).stride;
++  }
++
+ private:
++  static bool UseCachedLayouts()
++  {
++    static const bool enabled = std::getenv("TSB_TEST_FIFO_CACHE_LAYOUTS") != nullptr;
++    return enabled;
++  }
++
++  struct IndexedComponent
++  {
++    CPArray array;
++    VertexComponentFormat format;
++    u32 offset;
++    u32 size;
++    u32 array_offset;
++  };
++
++  struct VertexLayout
++  {
++    std::array<u32, 5> key{};
++    std::array<IndexedComponent, 14> components{};
++    std::array<u8, 14> adjacent_indices{};
++    u32 count{};
++    u32 stride{};
++    bool initialized{};
++  };
++
++  VertexLayout& GetVertexLayout(u8 vat);
++  VertexLayout* m_building_layout{};
++  std::array<VertexLayout, CP_NUM_VAT_REG> m_vertex_layouts{};
+   void ProcessVertexComponent(CPArray array_index, VertexComponentFormat array_type,
+                               u32 component_offset, u32 component_size, u32 vertex_size,
+-                              u16 num_vertices, const u8* vertex_data, u32 byte_offset = 0);
++                              u16 num_vertices, const u8* vertex_data, u32 byte_offset = 0,
++                              const CapturedVertexIndices::Bounds* scanned = nullptr);
+ 
+   FifoRecorder* const m_owner;
++  const CPState& CaptureCPState() const
++  {
++    return FifoRecorder::UseLiveCommandDecoder() ? g_main_cp_state : m_cpmem;
++  }
++
+   CPState m_cpmem;
+ };
+ 
+ void FifoRecorder::FifoRecordAnalyzer::OnIndexedLoad(CPArray array, u32 index, u16 address, u8 size)
+ {
+-  const u32 load_address = m_cpmem.array_bases[array] + m_cpmem.array_strides[array] * index;
+-
++  const u32 load_address =
++      CaptureCPState().array_bases[array] + CaptureCPState().array_strides[array] * index;
++
++  static const bool active = std::getenv("TSOB_QA_FAST_XF") != nullptr;
++  static const bool audit = std::getenv("TSOB_QA_COMPARE_XF") != nullptr;
++  if (active && !s_defer_capture && s_use_contiguous_updates && !s_audit_contiguous_updates &&
++      s_contiguous_updates.encode && !ProfileCapture() && !s_callbacks.window &&
++      !ProducerSpans::Focused())
++  {
++    auto& memory = m_owner->m_system.GetMemory();
++    const auto mask = memory.GetRamMask();
++    auto* shadow = m_owner->m_Ram.data();
++    auto* live = memory.GetRAM();
++    auto limit = std::min<size_t>(memory.GetRamSize(), m_owner->m_Ram.size());
++    auto& packet = s_contiguous_updates.packed;
++    auto pos = static_cast<u32>(m_owner->m_FifoData.size() + s_command_span.size);
++    auto capture = [&]()
++    {
++      return CapturedVertexIndices::CaptureTransform(
++          load_address, size, mask, live, shadow, limit, [&](u32 a, u32 n)
++          { MarkRecorderShadowWrite(a, mask, n); }, [&](u32 a, const u8* data, u32 n)
++          { packet.Append(pos, a, MemoryUpdate::Type::XFData, std::span<const u8>(data, n)); });
++    };
++    if (!audit)
++    {
++      if (capture())
++        return;
++    }
++    else if ((size == 9 || size == 12) && !(load_address & 0x10000000) && limit >= 64 &&
++             (load_address & mask) <= limit - 64)
++    {
++      struct Metric
++      {
++        u64 n[2]{}, elapsed[2]{}, updates[2]{}, next{}, failed{};
++        ~Metric()
++        {
++          for (int i = 0; i < 2; i++)
++            std::fprintf(stderr,
++                         "[xf profile] opt=%d n=%llu cycles=%llu updates=%llu mismatch=%llu%c", i,
++                         n[i], elapsed[i], updates[i], failed, 10);
++        }
++      };
++      static thread_local Metric m;
++      const bool fast = ((m.next++ * 2654435761u) >> 12) & 1;
++      const auto offset = load_address & mask;
++      const u32 bytes = size * 4;
++      const u32 header[] = {pos, load_address, static_cast<u32>(MemoryUpdate::Type::XFData), bytes};
++      u8 expected[48];
++      std::memcpy(expected, live + offset, bytes);
++      bool changed = std::memcmp(expected, shadow + offset, bytes) != 0;
++      auto old = packet.used;
++      _mm_lfence();
++      auto begin = __rdtsc();
++      if (!fast || !capture())
++        m_owner->UseMemory(load_address, bytes, MemoryUpdate::Type::XFData);
++      _mm_lfence();
++      m.elapsed[fast] += __rdtsc() - begin;
++      ++m.n[fast];
++      m.updates[fast] += changed;
++      if (packet.used != old + (changed ? 16 + bytes : 0) ||
++          std::memcmp(shadow + offset, expected, bytes) ||
++          (changed && (std::memcmp(packet.storage.get() + old, header, 16) ||
++                       std::memcmp(packet.storage.get() + old + 16, expected, bytes))))
++        ++m.failed;
++      return;
++    }
++  }
+   m_owner->UseMemory(load_address, size * sizeof(u32), MemoryUpdate::Type::XFData);
+ }
+ 
+@@ -72,12 +232,254 @@
+ #include "VideoCommon/VertexLoader_Position.h"
+ #include "VideoCommon/VertexLoader_TextCoord.h"
+ 
++FifoRecorder::FifoRecordAnalyzer::VertexLayout&
++FifoRecorder::FifoRecordAnalyzer::GetVertexLayout(u8 vat)
++{
++  auto& layout = m_vertex_layouts[vat];
++  const auto& attr = CaptureCPState().vtx_attr[vat];
++  const std::array<u32, 5> key{CaptureCPState().vtx_desc.low.Hex,
++                               CaptureCPState().vtx_desc.high.Hex, attr.g0.Hex, attr.g1.Hex,
++                               attr.g2.Hex};
++  if (layout.initialized && layout.key == key)
++    return layout;
++
++  layout.count = 0;
++  layout.key = key;
++  layout.stride = VertexLoaderBase::GetVertexSize(CaptureCPState().vtx_desc, attr);
++  m_building_layout = &layout;
++  OnPrimitiveCommand(OpcodeDecoder::Primitive::GX_DRAW_POINTS, vat, layout.stride, 0, nullptr);
++  m_building_layout = nullptr;
++  if (AdjacentVertexScan() != AdjacentScanMode::Off)
++  {
++    for (u32 i = 0; i < layout.count;)
++    {
++      const auto& first = layout.components[i];
++      const u32 max_lanes = layout.stride >= first.offset + 16 ? 8 : 4;
++      u32 lanes = 1;
++      if (first.format == VertexComponentFormat::Index16)
++      {
++        while (i + lanes < layout.count && lanes < max_lanes &&
++               layout.components[i + lanes].format == VertexComponentFormat::Index16 &&
++               layout.components[i + lanes].offset == first.offset + 2 * lanes &&
++               first.offset + 2 * (lanes + 1) <= layout.stride)
++          ++lanes;
++      }
++      layout.adjacent_indices[i] = static_cast<u8>(lanes);
++      i += lanes;
++    }
++  }
++  layout.initialized = true;
++  return layout;
++}
++
++namespace
++{
++struct IndexBounds
++{
++  u16 minimum = std::numeric_limits<u16>::max();
++  u16 maximum = 0;
++};
++
++template <typename Index, typename Read>
++IndexBounds ScanVertexIndices(u32 component_offset, u32 vertex_size, u16 count, const u8* vertices,
++                              Read&& read)
++{
++  IndexBounds bounds;
++  for (u16 vertex = 0; vertex < count; ++vertex)
++  {
++    const Index index = read(vertices + component_offset);
++    vertices += vertex_size;
++    if (index != std::numeric_limits<Index>::max())
++    {
++      bounds.minimum = std::min(bounds.minimum, static_cast<u16>(index));
++      bounds.maximum = std::max(bounds.maximum, static_cast<u16>(index));
++    }
++  }
++  return bounds;
++}
++
++IndexBounds ScanVertexBounds(VertexComponentFormat format, u32 component_offset, u32 vertex_size,
++                             u16 count, const u8* vertices)
++{
++  if (format == VertexComponentFormat::Index8)
++  {
++    return ScanVertexIndices<u8>(component_offset, vertex_size, count, vertices,
++                                 [](const u8* index) { return *index; });
++  }
++  return ScanVertexIndices<u16>(component_offset, vertex_size, count, vertices,
++                                [](const u8* index) { return Common::swap16(index); });
++}
++} // namespace
++
+ void FifoRecorder::FifoRecordAnalyzer::OnPrimitiveCommand(OpcodeDecoder::Primitive primitive,
+                                                           u8 vat, u32 vertex_size, u16 num_vertices,
+                                                           const u8* vertex_data)
+ {
+-  const auto& vtx_desc = m_cpmem.vtx_desc;
+-  const auto& vtx_attr = m_cpmem.vtx_attr[vat];
++  if (UseCachedLayouts() && !m_building_layout)
++  {
++    const auto& layout = GetVertexLayout(vat);
++    static const bool batch_deferred_vertices = std::getenv("TSB_TEST_FIFO_BATCH_VERTEX_READS") &&
++                                                std::getenv("TSB_TEST_FIFO_NARROW_ARRAYS") &&
++                                                !std::getenv("TSB_TEST_FIFO_SPARSE_ARRAYS") &&
++                                                !ReuseIndexedSnapshotReads() && !ProfileCapture();
++    if (batch_deferred_vertices && s_defer_capture && !s_index_bounds.active)
++    {
++      // These reads share a command position and all take their bytes from the frame boundary.
++      const u32 position = static_cast<u32>(m_owner->m_FifoData.size() + s_command_span.size);
++      const auto& cp = CaptureCPState();
++      for (u32 i = 0; i < layout.count; ++i)
++      {
++        const auto& c = layout.components[i];
++        const auto bounds =
++            ScanVertexBounds(c.format, c.offset, vertex_size, num_vertices, vertex_data);
++        const u32 first = bounds.minimum <= bounds.maximum ? bounds.minimum : 0;
++        const u32 stride = cp.array_strides[c.array];
++        const u32 start = cp.array_bases[c.array] + c.array_offset + stride * first;
++        const u32 size = stride * (bounds.maximum - first) + c.size;
++        s_deferred.ranges.emplace_back(start, size, position, SampleAtHandoff,
++                                       MemoryUpdate::Type::VertexStream, false);
++      }
++      return;
++    }
++    const auto scan = AdjacentVertexScan();
++    if (scan != AdjacentScanMode::Off && CapturedVertexIndices::CanGroupPrimitive(
++                                             num_vertices, vertex_size, layout.stride,
++                                             s_index_bounds.active != nullptr, ProfileCapture()))
++    {
++      AdjacentScanAudit* audit = nullptr;
++      if (scan == AdjacentScanMode::Audit)
++      {
++        static AdjacentScanAudit result;
++        audit = &result;
++        audit->full_layout_components += layout.count;
++      }
++      static const auto* narrow_option = std::getenv("TSOB_QA_NARROW_GROUPS");
++      static const bool audit_narrow = narrow_option && std::strcmp(narrow_option, "audit") == 0;
++      static NarrowGroupMetrics metrics;
++      const bool combine_narrow = narrow_option != nullptr;
++      for (u32 i = 0; i < layout.count;)
++      {
++        u32 lanes = layout.adjacent_indices[i];
++        bool audit_merged = false;
++        if (combine_narrow && lanes == 4 && i + lanes < layout.count)
++        {
++          const u32 offset = layout.components[i].offset;
++          const auto& next = layout.components[i + lanes];
++          if (vertex_size - offset < 16 && next.format == VertexComponentFormat::Index16 &&
++              next.offset == offset + 8)
++          {
++            lanes += layout.adjacent_indices[i + lanes];
++            ++metrics.groups;
++            metrics.indices += u64(lanes) * num_vertices;
++            audit_merged = audit_narrow && (metrics.groups & 255) == 0;
++            if (audit_merged)
++              ++metrics.audits;
++          }
++        }
++        CapturedVertexIndices::Bounds bounds[8];
++        if (vertex_size == 3 && layout.count == 3 && i == 0 &&
++            layout.components[0].format == VertexComponentFormat::Index8 &&
++            layout.components[1].format == VertexComponentFormat::Index8 &&
++            layout.components[2].format == VertexComponentFormat::Index8 &&
++            layout.components[0].offset == 0 && layout.components[1].offset == 1 &&
++            layout.components[2].offset == 2 &&
++            CapturedVertexIndices::ScanByteTriples(vertex_data, num_vertices, bounds))
++        {
++          lanes = 3;
++        }
++        else if (lanes > 1)
++        {
++          CapturedVertexIndices::ScanGroup(vertex_data, vertex_size, layout.components[i].offset,
++                                           num_vertices, lanes, bounds);
++          if (audit)
++          {
++            audit->vectorized_components += lanes;
++            audit->vectorized_indices += u64(lanes) * num_vertices;
++          }
++        }
++        static const bool immediate_ranges =
++            std::getenv("TSOB_IMMEDIATE_RANGES") && std::getenv("TSB_TEST_FIFO_NARROW_ARRAYS") &&
++            !std::getenv("TSB_TEST_FIFO_SPARSE_ARRAYS") &&
++            TrialVertexWriteTracking::PageProofOption() ==
++                TrialVertexWriteTracking::PageProofMode::Reuse &&
++            TrialVertexWriteTracking::ReadMode() == TrialVertexWriteTracking::Mode::Reuse &&
++            !TrialVertexWriteTracking::UseRangePlans() &&
++            !TrialVertexWriteTracking::UseMixedComparison();
++        const bool eligible = immediate_ranges && !s_defer_capture && lanes > 1 && !audit_merged &&
++                              !audit && !s_callbacks.window && !ProducerSpans::Focused();
++        if (eligible)
++        {
++
++          auto& memory = m_owner->m_system.GetMemory();
++          const u32 mask = memory.GetRamMask();
++          const u8* shadow = m_owner->m_Ram.data();
++          static const bool check = std::getenv("TSOB_COMPARE_IMMEDIATE") != nullptr;
++          static const bool wide_vertices =
++              std::getenv("TSOB_TEST_TEXTURE_SIMD") &&
++              !std::getenv("TSOB_TEST_TEXTURE_SIMD_DISABLE_AVX2") &&
++              IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE);
++          CapturedVertexIndices::VisitImmediateRanges(
++              &layout.components[i], CaptureCPState(), bounds, lanes, mask,
++              [&](u32 offset, u32 size)
++              {
++                if (!missed_pages.Verify(offset, size, [&](u32 a, u32 n)
++                                         { return CanReuseVertexPageGenerations(a, n, shadow); }))
++                  return false;
++
++                if (check && std::memcmp(memory.GetRAM() + offset, shadow + offset, size) != 0)
++                {
++                  std::fprintf(stderr, "[vertex group] mismatched memory%c", 10);
++                  return false;
++                }
++                return true;
++              },
++              [&](u32 start, u32 size)
++              { m_owner->UseMemory(start, size, MemoryUpdate::Type::VertexStream); },
++              memory.GetRAM(), shadow, std::min<size_t>(memory.GetRamSize(), m_owner->m_Ram.size()),
++              [](const u8* a, const u8* b, size_t bytes)
++              {
++                return bytes < 512 ? CapturedVertexIndices::EqualShortRange(a, b, bytes)
++                                   : EqualLiveTexture(a, b, bytes, wide_vertices);
++              });
++          i += lanes;
++          continue;
++        }
++        for (u32 lane = 0; lane < lanes; ++lane)
++        {
++          const auto& c = layout.components[i + lane];
++          const auto* scanned = lanes > 1 ? &bounds[lane] : nullptr;
++          if ((audit || audit_merged) && scanned)
++          {
++            const auto reference =
++                ScanVertexBounds(c.format, c.offset, vertex_size, num_vertices, vertex_data);
++            if (scanned->minimum != reference.minimum || scanned->maximum != reference.maximum)
++            {
++              std::fprintf(stderr, "[gx adjacent indices] mismatch offset=%u stride=%u\n", c.offset,
++                           vertex_size);
++              std::abort();
++            }
++          }
++          ProcessVertexComponent(c.array, c.format, c.offset, c.size, vertex_size, num_vertices,
++                                 vertex_data, c.array_offset, scanned);
++        }
++
++        i += lanes;
++      }
++    }
++    else
++    {
++      for (u32 i = 0; i < layout.count; ++i)
++      {
++        const auto& c = layout.components[i];
++        ProcessVertexComponent(c.array, c.format, c.offset, c.size, vertex_size, num_vertices,
++                               vertex_data, c.array_offset);
++      }
++    }
++    return;
++  }
++
++  const auto& vtx_desc = CaptureCPState().vtx_desc;
++  const auto& vtx_attr = CaptureCPState().vtx_attr[vat];
+ 
+   u32 offset = 0;
+ 
+@@ -160,49 +562,141 @@
+ // If a component is indexed, the array it indexes into for data must be saved.
+ void FifoRecorder::FifoRecordAnalyzer::ProcessVertexComponent(
+     CPArray array_index, VertexComponentFormat array_type, u32 component_offset, u32 component_size,
+-    u32 vertex_size, u16 num_vertices, const u8* vertex_data, u32 byte_offset)
++    u32 vertex_size, u16 num_vertices, const u8* vertex_data, u32 byte_offset,
++    const CapturedVertexIndices::Bounds* scanned)
+ {
+   // Skip if not indexed array
+   if (!IsIndexed(array_type))
+     return;
+ 
++  if (m_building_layout)
++  {
++    auto& layout = *m_building_layout;
++    if (layout.count >= layout.components.size())
++      std::abort();
++    layout.components[layout.count++] = {array_index, array_type, component_offset, component_size,
++                                         byte_offset};
++    return;
++  }
++
++  static const bool narrow = std::getenv("TSB_TEST_FIFO_NARROW_ARRAYS") != nullptr;
+   u16 max_index = 0;
+-
+-  // Determine min and max indices
+-  if (array_type == VertexComponentFormat::Index8)
+-  {
+-    for (u16 vertex_num = 0; vertex_num < num_vertices; vertex_num++)
+-    {
+-      const u8 index = vertex_data[component_offset];
+-      vertex_data += vertex_size;
+-
+-      // 0xff skips the vertex
+-      if (index != 0xff)
+-      {
+-        if (index > max_index)
+-          max_index = index;
+-      }
++  u16 min_index = std::numeric_limits<u16>::max();
++  const u64 sample = ProfileCapture() ? __rdtsc() : 0;
++
++  VertexBounds* cached = nullptr;
++  VertexBounds identity{};
++  if (s_index_bounds.active)
++  {
++    identity = {static_cast<u32>(vertex_data - s_index_bounds.source),
++                component_offset,
++                vertex_size,
++                num_vertices,
++                static_cast<u8>(array_type),
++                0,
++                0};
++    auto& entries = s_index_bounds.active->bounds;
++    const size_t index = s_index_bounds.next_component++;
++    if (index == entries.size())
++      entries.emplace_back();
++    cached = &entries[index];
++  }
++  const bool hit = cached && cached->command_offset == identity.command_offset &&
++                   cached->component_offset == component_offset &&
++                   cached->vertex_stride == vertex_size && cached->vertices == num_vertices &&
++                   cached->format == static_cast<u8>(array_type);
++  if (scanned)
++  {
++    min_index = scanned->minimum;
++    max_index = scanned->maximum;
++  }
++  else if (hit)
++  {
++    min_index = cached->minimum;
++    max_index = cached->maximum;
++    ++s_index_bounds.hits;
++    static const bool audit = std::getenv("TSOB_QA_AUDIT_IMMEDIATE_DISPLAY_LIST_BOUNDS") != nullptr;
++    if (audit && (s_index_bounds.hits & 255) == 0)
++    {
++      const auto reference =
++          ScanVertexBounds(array_type, component_offset, vertex_size, num_vertices, vertex_data);
++      if (reference.minimum != min_index || reference.maximum != max_index)
++        std::abort();
++      ++s_index_bounds.audits;
+     }
+   }
+   else
+   {
+-    for (u16 vertex_num = 0; vertex_num < num_vertices; vertex_num++)
+-    {
+-      const u16 index = Common::swap16(&vertex_data[component_offset]);
+-      vertex_data += vertex_size;
+-
+-      // 0xffff skips the vertex
+-      if (index != 0xffff)
+-      {
+-        if (index > max_index)
+-          max_index = index;
+-      }
+-    }
+-  }
+-
+-  const u32 array_start = m_cpmem.array_bases[array_index] + byte_offset;
+-  const u32 array_size = m_cpmem.array_strides[array_index] * max_index + component_size;
+-
++    const auto bounds =
++        ScanVertexBounds(array_type, component_offset, vertex_size, num_vertices, vertex_data);
++    min_index = bounds.minimum;
++    max_index = bounds.maximum;
++  }
++
++  if (cached && !hit)
++  {
++    identity.minimum = min_index;
++    identity.maximum = max_index;
++    *cached = identity;
++    ++s_index_bounds.misses;
++  }
++  static const bool sparse = narrow && std::getenv("TSB_TEST_FIFO_SPARSE_ARRAYS");
++  const u32 first_index = narrow && min_index <= max_index ? min_index : 0;
++  const u32 stride = CaptureCPState().array_strides[array_index];
++  const u32 array_start =
++      CaptureCPState().array_bases[array_index] + byte_offset + stride * first_index;
++  const u32 array_size = stride * (max_index - first_index) + component_size;
++
++  if (sparse && num_vertices && num_vertices <= 128 && stride > 0 && component_size > 0 &&
++      max_index - first_index > 4u * num_vertices)
++  {
++    // The old range includes every index in a broad span. Walk the exact
++    // referenced indices for short, sparse lists and coalesce nearby reads.
++    std::array<u16, 128> indices;
++    size_t count = 0;
++    const u8* vertex = vertex_data;
++    const bool index8 = array_type == VertexComponentFormat::Index8;
++    const u16 sentinel = index8 ? 0xff : 0xffff;
++    for (u16 i = 0; i < num_vertices; ++i, vertex += vertex_size)
++    {
++      const u8* value = vertex + component_offset;
++      const u16 index = index8 ? *value : Common::swap16(value);
++      if (index != sentinel)
++        indices[count++] = index;
++    }
++    std::sort(indices.begin(), indices.begin() + count);
++    if (sample)
++    {
++      s_capture_cost.vertex_cycles += __rdtsc() - sample;
++      ++s_capture_cost.vertex_calls;
++    }
++    if (count)
++    {
++      const u32 base = CaptureCPState().array_bases[array_index] + byte_offset;
++      u32 first = indices[0];
++      u32 last = first;
++      constexpr u32 max_gap = 64;
++      for (size_t i = 1; i < count; ++i)
++      {
++        const u32 index = indices[i];
++        if (stride * (index - last) > component_size + max_gap)
++        {
++          m_owner->UseMemory(base + stride * first, stride * (last - first) + component_size,
++                             MemoryUpdate::Type::VertexStream);
++          first = index;
++        }
++        last = index;
++      }
++      m_owner->UseMemory(base + stride * first, stride * (last - first) + component_size,
++                         MemoryUpdate::Type::VertexStream);
++      return;
++    }
++  }
++  if (sample)
++  {
++    s_capture_cost.vertex_cycles += __rdtsc() - sample;
++    ++s_capture_cost.vertex_calls;
++  }
+   m_owner->UseMemory(array_start, array_size, MemoryUpdate::Type::VertexStream);
+ }
+ 
+@@ -210,6 +704,17 @@
+ {
+ }
+ 
++static thread_local std::function<void()> finish_preview;
++static thread_local std::optional<u32> pending_present;
++namespace Fifo
++{
++void FinishPreviewCapture()
++{
++  if (auto finish = std::exchange(finish_preview, {}))
++    finish();
++  pending_present.reset();
++}
++} // namespace Fifo
+ FifoRecorder::~FifoRecorder() = default;
+ 
+ void FifoRecorder::StartRecording(s32 numFrames, CallbackFunc finishedCb)
+@@ -230,51 +735,215 @@
+   //   - Global variables suck
+   //   - Multithreading with the above two sucks
+   //
++  const auto record_setup_start = TrialFifoStream::Timestamp();
+   auto& memory = m_system.GetMemory();
+-  m_Ram.resize(memory.GetRamSize());
++  if (std::getenv("TSB_TEST_AUDIT_ALIAS_MAPS"))
++  {
++    std::fprintf(stderr, "[gx alias map] capture start fastmem=%u\n",
++                 memory.GetPhysicalBase() != nullptr);
++  }
++
+   // The configured Wii memory size is available even when no EXRAM is mapped.
+   m_ExRam.resize(memory.GetEXRAM() ? memory.GetExRamSize() : 0);
+ 
+-  std::ranges::fill(m_Ram, 0);
++  const bool direct_preview =
++      TrialSplitCapture::Enabled() && !UseBoundaryMemory() && !m_system.IsWii() && !finishedCb;
++  missed_pages.Clear();
++  s_texture_shadow.Clear();
++  cleared_pair.Clear();
++  ResetRecorderShadow(m_Ram, memory.GetRamSize(), direct_preview);
+   std::ranges::fill(m_ExRam, 0);
+-
++  const auto record_shadow_ready = TrialFifoStream::Timestamp();
++  if (TrialSplitCapture::Enabled())
++    std::fprintf(stderr, "[gx recorder EXRAM shadow] mapped=%u ready_bytes=%zu\n",
++                 memory.GetEXRAM() != nullptr, m_ExRam.size());
++
++  if (!UseBoundaryMemory())
++  {
++    TrialVertexWriteTracking::audit_frame = 0;
++    TrialVertexWriteTracking::Start(memory);
++  }
++  if (TrialSplitCapture::Enabled())
++    std::fprintf(
++        stderr, "[gx restart setup] original=%u shadow_us=%llu tracking_us=%llu\n",
++        TrialSplitCapture::last_original,
++        static_cast<unsigned long long>(record_shadow_ready - record_setup_start),
++        static_cast<unsigned long long>(TrialFifoStream::Timestamp() - record_shadow_ready));
+   m_File->SetIsWii(m_system.IsWii());
+ 
+   if (!m_IsRecording)
+   {
+     m_WasRecording = false;
+     m_IsRecording = true;
+-    m_RecordFramesRemaining = numFrames;
++    const bool long_capture =
++        std::getenv("TSB_TEST_FIFO_SUSTAINED_CAPTURE") && std::getenv("TSB_TEST_FIFO_LIVE_MAPPING");
++    m_RecordFramesRemaining =
++        long_capture ? static_cast<s32>(TrialCaptureLimits::SessionLimit()) : numFrames;
+   }
+ 
+   m_RequestedRecordingEnd = false;
+   m_FinishedCb = std::move(finishedCb);
+ 
+-  m_end_of_frame_event =
+-      m_system.GetVideoEvents().after_frame_event.Register([this](const Core::System& system) {
+-        const bool was_recording = OpcodeDecoder::g_record_fifo_data;
+-        OpcodeDecoder::g_record_fifo_data = IsRecording();
+-
+-        if (!OpcodeDecoder::g_record_fifo_data)
++  static unsigned next_segment = std::getenv("TSOB_TEST_BOOT_TO_POSES") ? 1 : 0;
++  const unsigned segment = TrialSplitCapture::TwoSegments() ? next_segment++ : 0;
++  const bool early_segment = TrialSplitCapture::TwoSegments() && segment == 0;
++  const char* xfb_start_setting = std::getenv("TSB_TEST_FIFO_START_XFB_TICK");
++  const u64 xfb_start_tick =
++      segment >= 2 ? 1
++      : segment == 1
++          ? (TrialSplitCapture::RoomTriggered() ? 1 : TrialSplitCapture::LateCaptureTick())
++      : xfb_start_setting && TrialLongDisplayBus::Active()
++          ? std::strtoull(xfb_start_setting, nullptr, 10)
++          : 0;
++  auto capture_frame = [this, xfb_start_tick, segment, early_segment,
++                        reached_start = xfb_start_tick == 0,
++                        previous_tick = u64{}](const Core::System& system) mutable
++  {
++    if (TrialSplitCapture::Enabled() && IsRecording())
++    {
++      const u64 tick = system.GetCoreTiming().GetTicks();
++      const bool restored = s_retire_restored_capture;
++      const bool stage_changed = s_retire_stage_capture;
++      const bool slow_guest = s_retire_slow_capture;
++      if (reached_start && (restored || stage_changed || slow_guest || tick < previous_tick))
++      {
++        s_retire_restored_capture = false;
++        s_retire_stage_capture = false;
++        s_retire_slow_capture = false;
++        // The save state restores GPU and RAM state independently of the live replay stream.
++        // Drain the old stream and keep publishing the authoritative originals.
++        const auto old_stream = CaptureWriters().find(segment);
++        if (old_stream != CaptureWriters().end())
+         {
+-          // Remove this frame end callback when recording finishes
+-          m_end_of_frame_event.reset();
+-          return;
++          auto& writer = *old_stream->second;
++          if (restored || stage_changed || slow_guest)
++            writer.ScheduleRestart(segment);
++          writer.FinishPendingFrames();
+         }
+ 
+-        if (!was_recording)
++        std::lock_guard lock(m_mutex);
++        OpcodeDecoder::g_record_fifo_data = false;
++        TrialSplitCapture::capture_started = false;
++        m_IsRecording = false;
++        m_SkipNextData = true;
++        m_SkipFutureData = true;
++        m_FrameEnded = false;
++        m_FinishedCb = {};
++        m_FifoData.clear();
++        m_CurrentFrame.memoryUpdates.clear();
++        s_command_span = {};
++        s_contiguous_updates.Clear();
++        s_use_contiguous_updates = false;
++        s_defer_capture = false;
++        s_deferred = {};
++        const char* reason = stage_changed ? "stage changed"
++                             : restored    ? "video state restored"
++                             : slow_guest  ? "game speed pressure"
++                                           : "guest clock rewind";
++        TrialVertexWriteTracking::Stop(reason);
++        std::fprintf(stderr, "[gx capture retired] %s at original=%u\n", reason,
++                     TrialSplitCapture::last_original);
++        m_end_of_frame_event.reset();
++        return;
++      }
++      previous_tick = tick;
++    }
++
++    if (!reached_start && IsRecording())
++    {
++      const auto& frame = TrialLongDisplayBus::last_xfb;
++      const bool split = TrialSplitCapture::Enabled();
++      const u64 tick = split ? TrialSplitCapture::last_original_tick : frame.guest_ticks;
++      if ((!split && !frame.pixels) || tick < xfb_start_tick)
++        return;
++      if (split)
++      {
++        TrialSplitCapture::capture_segment = segment;
++        TrialSplitCapture::capture_started = true;
++        const u32 end = early_segment && !TrialSplitCapture::RoomTriggered()
++                            ? TrialSplitCapture::EarlyCaptureEnd()
++                            : TrialCaptureLimits::SessionLimit();
++        m_RecordFramesRemaining = end - TrialSplitCapture::last_original - 1;
++      }
++      reached_start = true;
++      std::fprintf(stderr, "[gx capture start] requested=%llu observed=%llu\n",
++                   static_cast<unsigned long long>(xfb_start_tick),
++                   static_cast<unsigned long long>(tick));
++    }
++    const bool was_recording = OpcodeDecoder::g_record_fifo_data;
++    OpcodeDecoder::g_record_fifo_data = IsRecording();
++
++    if (!OpcodeDecoder::g_record_fifo_data)
++    {
++      // Remove this frame end callback when recording finishes
++      m_end_of_frame_event.reset();
++      return;
++    }
++
++    if (!was_recording)
++    {
++      RecordInitialVideoMemory();
++    }
++
++    const auto& fifo = system.GetCommandProcessor().GetFifo();
++    EndFrame(fifo.CPBase.load(std::memory_order_relaxed),
++             fifo.CPEnd.load(std::memory_order_relaxed));
++  };
++  auto& video_events = m_system.GetVideoEvents();
++  static auto count_event = video_events.after_frame_event.Register(
++      [](const Core::System&)
++      {
++        if (OpcodeDecoder::g_record_fifo_data)
++          ++packet_copies;
++      });
++  if (TrialUsesPresentedXfb())
++  {
++    m_end_of_frame_event = video_events.before_present_event.Register(
++        [this, capture_frame = std::move(capture_frame),
++         previous_original = ~u32{0}](const PresentInfo& frame) mutable
+         {
+-          RecordInitialVideoMemory();
+-        }
+-
+-        const auto& fifo = system.GetCommandProcessor().GetFifo();
+-        EndFrame(fifo.CPBase.load(std::memory_order_relaxed),
+-                 fifo.CPEnd.load(std::memory_order_relaxed));
+-      });
++          // Pair command packets with published originals. A repeated display or an
++          // unselected XFB copy must not advance the pose sequence.
++          const auto sequence = TrialSplitCapture::last_original;
++          if (!frame.has_new_xfb || sequence == previous_original ||
++              TrialSplitCapture::last_original_tick != frame.emulated_timestamp)
++            return;
++          previous_original = sequence;
++          capture_frame(m_system);
++          if (frame.reason == PresentInfo::PresentReason::VideoInterface &&
++              TrialSplitCapture::Enabled())
++          {
++            pending_present = sequence;
++            if (!finish_preview)
++              finish_preview = [this]
++              {
++                const bool drain = twin_snakes::ShouldDrainPresentedPacket(
++                    pending_present, TrialSplitCapture::last_original, m_FrameEnded,
++                    !m_FifoData.empty() || s_command_span.size,
++                    s_retire_restored_capture || s_retire_stage_capture || s_retire_slow_capture ||
++                        m_SkipNextData || !m_IsRecording);
++                std::fprintf(
++                    stderr, "[capture loop exit] original=%u ended=%u size=%zu span=%zu drain=%u%c",
++                    TrialSplitCapture::last_original, unsigned(m_FrameEnded), m_FifoData.size(),
++                    size_t(s_command_span.size), unsigned(drain), 10);
++                if (drain)
++                  WriteGPCommand(nullptr, 0);
++              };
++          }
++          else
++            pending_present.reset();
++        });
++  }
++  else
++  {
++    m_end_of_frame_event = video_events.after_frame_event.Register(std::move(capture_frame));
++  }
+ }
+ 
+ void FifoRecorder::RecordInitialVideoMemory()
+ {
++  s_contiguous_updates.Clear();
++  s_use_contiguous_updates = false;
+   const u32* bpmem_ptr = reinterpret_cast<const u32*>(&bpmem);
+   u32 cpmem[256] = {};
+   // The FIFO recording format splits XF memory into xfmem and xfregs; follow
+@@ -304,13 +973,112 @@
+   return m_File.get();
+ }
+ 
++bool FifoRecorder::ReuseDisplayListBounds()
++{
++  static const bool enabled = std::getenv("TSB_TEST_FIFO_REUSE_INDEX_BOUNDS") &&
++                              std::getenv("TSB_TEST_FIFO_NARROW_ARRAYS") &&
++                              !std::getenv("TSB_TEST_FIFO_SPARSE_ARRAYS");
++  return enabled;
++}
++
++void FifoRecorder::BeginDisplayListBounds(u32 address, const u8* commands, size_t bytes)
++{
++  // Only the deterministic decoder calls this with its immutable list copy.
++  // Index bounds depend on that command copy, while memory capture below still reads live arrays.
++  static const bool reuse_immediate =
++      std::getenv("TSOB_QA_IMMEDIATE_DISPLAY_LIST_BOUNDS") != nullptr;
++  if ((!s_defer_capture && !reuse_immediate) || !bytes || bytes > DisplayListBounds::MaxListSize)
++    return;
++
++  const u32 key = (address >> 3) * 0x9e3779b1u;
++  auto& entry = s_index_bounds.slots[(key ^ (key >> 16)) % DisplayListBounds::SlotCount];
++  if (entry.address != address || entry.commands.size() != bytes ||
++      std::memcmp(entry.commands.data(), commands, bytes) != 0)
++  {
++    entry.address = address;
++    entry.commands.assign(commands, commands + bytes);
++    entry.bounds.clear();
++  }
++  s_index_bounds.active = &entry;
++  s_index_bounds.source = commands;
++  s_index_bounds.next_component = 0;
++}
++
++void FifoRecorder::EndDisplayListBounds()
++{
++  s_index_bounds.active = nullptr;
++}
++
++bool FifoRecorder::UseLiveCommandDecoder()
++{
++  static const bool enabled = std::getenv("TSB_TEST_FIFO_USE_LIVE_DECODER") != nullptr;
++  return enabled;
++}
++
++bool FifoRecorder::CaptureConsumedXF()
++{
++  static const bool enabled =
++      UseLiveCommandDecoder() && std::getenv("TSB_TEST_FIFO_CAPTURE_CONSUMED_XF") != nullptr;
++  return enabled;
++}
++
++void FifoRecorder::CaptureIndexedSnapshot(u32 address, u32 byte_count, const u8* bytes)
++{
++  SampleCaptureCallback callback(SampleCaptureCallback::Kind::IndexedSnapshot, byte_count);
++  if (!m_SkipNextData && bytes)
++    UseMemoryBytes(address, byte_count, MemoryUpdate::Type::XFData, false, bytes);
++}
++
++void FifoRecorder::CaptureIndexed(u32 array, u32 index, u16 target, u8 words)
++{
++  SampleCaptureCallback callback(SampleCaptureCallback::Kind::Indexed);
++  if (!m_SkipNextData)
++    m_record_analyzer->OnIndexedLoad(static_cast<CPArray>(array), index, target, words);
++}
++
++void FifoRecorder::CaptureVertices(u8 primitive, u8 vat, u32 vertex_size, u16 count,
++                                   const u8* vertices)
++{
++  SampleCaptureCallback callback(SampleCaptureCallback::Kind::Primitive);
++  if (!m_SkipNextData)
++    m_record_analyzer->OnPrimitiveCommand(static_cast<OpcodeDecoder::Primitive>(primitive), vat,
++                                          vertex_size, count, vertices);
++}
++
++bool FifoRecorder::BatchLiveCommands()
++{
++  static const bool enabled =
++      UseLiveCommandDecoder() && std::getenv("TSB_TEST_FIFO_BATCH_COMMANDS") != nullptr;
++  return enabled;
++}
++
++void FifoRecorder::FlushCommandSpan()
++{
++  if (!s_command_span.begin)
++    return;
++  SectionCost profile(s_capture_cost.fifo_copy_cycles);
++  const auto* begin = s_command_span.begin;
++  m_FifoData.insert(m_FifoData.end(), begin, begin + s_command_span.size);
++  s_command_span = {};
++  if (ProfileCapture())
++    ++s_capture_cost.copy_batches;
++}
++
+ void FifoRecorder::WriteGPCommand(const u8* data, u32 size)
+ {
+-  if (!m_SkipNextData)
++  SampleCaptureCallback callback(SampleCaptureCallback::Kind::Command, size);
++  if (size && !m_SkipNextData)
+   {
+     // Assumes data contains all information for the command
+     // Calls FifoRecorder::UseMemory
+-    const u32 analyzed_size = OpcodeDecoder::RunCommand(data, size, *m_record_analyzer);
++    static const bool commands_only = std::getenv("TSB_TEST_FIFO_COMMANDS_ONLY") != nullptr;
++    u32 analyzed_size;
++    {
++      SectionCost profile(s_capture_cost.scan_cycles);
++      analyzed_size = commands_only || UseLiveCommandDecoder()
++                          ? size
++                          : OpcodeDecoder::RunCommand(data, size, *m_record_analyzer);
++    }
+ 
+     // Make sure FifoPlayer's command analyzer agrees about the size of the command.
+     if (analyzed_size != size)
+@@ -319,27 +1087,196 @@
+                     analyzed_size, size);
+     }
+ 
+-    // Copy data to buffer
+-    size_t currentSize = m_FifoData.size();
+-    m_FifoData.resize(currentSize + size);
+-    memcpy(&m_FifoData[currentSize], data, size);
+-  }
+-
+-  if (m_FrameEnded && !m_FifoData.empty())
+-  {
+-    m_CurrentFrame.fifoData = m_FifoData;
++    if (BatchLiveCommands())
++    {
++      if (s_command_span.begin && data != s_command_span.begin + s_command_span.size)
++        FlushCommandSpan();
++      if (!s_command_span.begin)
++        s_command_span.begin = data;
++      s_command_span.size += size;
++      if (ProfileCapture())
++        ++s_capture_cost.command_calls;
++    }
++    else
++    {
++      SectionCost profile(s_capture_cost.fifo_copy_cycles);
++      if (ProfileCapture())
++      {
++        ++s_capture_cost.command_calls;
++        ++s_capture_cost.copy_batches;
++      }
++      const size_t currentSize = m_FifoData.size();
++      m_FifoData.resize(currentSize + size);
++      memcpy(&m_FifoData[currentSize], data, size);
++    }
++  }
++
++  if (m_FrameEnded && (!m_FifoData.empty() || s_command_span.size))
++  {
++    SampleCaptureCallback handoff(SampleCaptureCallback::Kind::FrameHandoff);
++    FlushCommandSpan();
++    const bool profile = ProfileCapture();
++    const u64 enqueue_start = profile ? __rdtsc() : 0;
++    static const char* stream_root = std::getenv("TSB_TEST_FIFO_STREAM_WRITE");
++    static const bool transfer = stream_root && std::getenv("TSB_TEST_FIFO_STREAM_TRANSFER");
++    const bool recycle_commands = transfer && RecycleCapturedCommands();
++    const auto recorded_size = m_FifoData.size();
++    if (transfer)
++    {
++      // Hand the completed buffer to the publisher exactly once.
++      m_CurrentFrame.fifoData.swap(m_FifoData);
++      if (!recycle_commands)
++        m_FifoData.reserve(twin_snakes::PublishedCommands::NextFrameSize(recorded_size));
++    }
++    else
++    {
++      m_CurrentFrame.fifoData = m_FifoData;
++    }
+ 
+     {
+       std::lock_guard lk(m_mutex);
+ 
+-      // Copy frame to file
+-      // The file will be responsible for freeing the memory allocated for each frame's fifoData
+-      m_File->AddFrame(m_CurrentFrame);
+-
+-      if (m_FinishedCb && m_RequestedRecordingEnd)
+-        m_FinishedCb();
+-    }
+-
++      static const bool handoff_bootstrap =
++          std::getenv("TSOB_TEST_MOVE_CAPTURE_BOOTSTRAP") != nullptr;
++      static const bool handoff_payload =
++          std::getenv("TSOB_TEST_MOVE_FIRST_BOOTSTRAP_PAYLOAD") != nullptr;
++      // A local capture callback still needs the complete first frame in the file.
++      const bool can_handoff =
++          handoff_bootstrap && transfer && TrialSplitCapture::Enabled() && !m_FinishedCb;
++      const bool needs_first_frame = m_File && m_File->GetFrameCount() == 0;
++      const auto before_stage = stream_root && needs_first_frame ? TrialFifoStream::Timestamp() : 0;
++      const bool separate_bootstrap_payload = handoff_payload && can_handoff && needs_first_frame &&
++                                              TrialFifoBootstrap::Enabled() &&
++                                              LiveWriter::StopFailedCapture();
++      if (separate_bootstrap_payload)
++      {
++        // The shared bootstrap stores the addresses. The shared command ring holds the payload.
++        FifoFrameInfo initial_addresses{};
++        initial_addresses.fifoStart = m_CurrentFrame.fifoStart;
++        initial_addresses.fifoEnd = m_CurrentFrame.fifoEnd;
++        m_File->AddFrame(initial_addresses);
++      }
++      else if (m_File && (!transfer || needs_first_frame))
++      {
++        m_File->AddFrame(m_CurrentFrame);
++      }
++      if (stream_root)
++      {
++        const auto after_stage = before_stage ? TrialFifoStream::Timestamp() : 0;
++        static const char* shared = std::getenv("TSB_TEST_FIFO_LIVE_MAPPING");
++        auto& writers = CaptureWriters();
++        const unsigned segment = TrialSplitCapture::capture_segment;
++        auto& capture = writers[segment];
++        if (!capture)
++        {
++          const auto root = std::filesystem::path(stream_root);
++          const auto suffix = TrialPoseStream::Suffix(segment);
++          const auto mapping = shared ? std::string(shared) + suffix : "";
++          const auto directory = suffix.empty() ? root : root / suffix.substr(1);
++          capture = std::make_unique<LiveWriter>(directory, mapping.c_str(), segment != 0);
++        }
++        const auto after_writer = before_stage ? TrialFifoStream::Timestamp() : 0;
++        auto& writer = *capture;
++        const bool boundary = UseBoundaryMemory() && !m_system.IsWii() &&
++                              m_system.GetMemory().GetRamSizeReal() == BoundaryRamSize &&
++                              m_Ram.size() >= BoundaryRamSize;
++        static const bool contiguous_updates =
++            std::getenv("TSOB_QA_CONTIGUOUS_FIFO_UPDATES") != nullptr;
++        const bool prepare_contiguous = contiguous_updates && can_handoff && shared && !boundary &&
++                                        !s_defer_capture && LiveWriter::StopFailedCapture();
++        const bool queued = writer.Enqueue(
++            m_File, can_handoff, separate_bootstrap_payload, std::move(m_CurrentFrame),
++            m_RequestedRecordingEnd, boundary ? m_system.GetMemory().GetRAM() : nullptr,
++            boundary ? m_Ram.data() : nullptr, m_FifoData, prepare_contiguous);
++        if (before_stage)
++          std::fprintf(
++              stderr,
++              "[gx restart first frame] original=%u at_us=%llu"
++              " stage_us=%llu writer_us=%llu enqueue_us=%llu\n",
++              TrialSplitCapture::last_original, static_cast<unsigned long long>(before_stage),
++              static_cast<unsigned long long>(after_stage - before_stage),
++              static_cast<unsigned long long>(after_writer - after_stage),
++              static_cast<unsigned long long>(TrialFifoStream::Timestamp() - after_writer));
++        if (!queued && LiveWriter::StopFailedCapture() && TrialSplitCapture::Enabled())
++        {
++          // Original-frame publication is independent of this optional command stream.
++          m_RequestedRecordingEnd = true;
++          m_IsRecording = false;
++          m_SkipFutureData = true;
++          m_FinishedCb = {};
++          s_deferred = {};
++          s_contiguous_updates.Clear();
++          s_use_contiguous_updates = false;
++          if (s_queue_restart_pending)
++          {
++            OpcodeDecoder::g_record_fifo_data = false;
++            m_SkipNextData = true;
++          }
++          else
++          {
++            std::fprintf(stderr, "[gx capture aborted] snapshot_bytes=%llu\n",
++                         static_cast<unsigned long long>(writer.SnapshotBytes()));
++          }
++        }
++        if (recycle_commands && !m_RequestedRecordingEnd)
++          writer.ReserveCommandCapacity(m_FifoData, recorded_size);
++        if (boundary && !s_defer_capture && !m_RequestedRecordingEnd)
++        {
++          s_deferred.ranges.reserve(48'000);
++          s_texture_snapshots.Advance();
++          s_defer_capture = true;
++        }
++        if (m_RequestedRecordingEnd)
++        {
++          s_defer_capture = false;
++          TrialSplitCapture::capture_started = false;
++        }
++      }
++
++      if (m_RequestedRecordingEnd)
++      {
++        if (ReuseDisplayListBounds())
++          std::fprintf(stderr, "[gx display list bounds] hits=%llu misses=%llu\n",
++                       static_cast<unsigned long long>(s_index_bounds.hits),
++                       static_cast<unsigned long long>(s_index_bounds.misses));
++        TrialVertexWriteTracking::ReportRangePlans();
++        TrialVertexWriteTracking::Stop("capture complete");
++        if (m_FinishedCb)
++          m_FinishedCb();
++      }
++    }
++
++    if (profile)
++    {
++      auto& c = s_capture_cost;
++      c.enqueue_cycles += __rdtsc() - enqueue_start;
++      std::fprintf(
++          stderr,
++          "[gx recorder cost] command_calls=%llu scan=%llu array_calls=%llu array_scan=%llu"
++          " memory_calls=%llu memory=%llu bytes=%llu changed=%llu command_copy=%llu enqueue=%llu "
++          "write_cache=%llu"
++          " copy_batches=%llu\n",
++          c.command_calls, c.scan_cycles, c.vertex_calls, c.vertex_cycles, c.memory_calls,
++          c.memory_cycles, c.bytes_inspected, c.bytes_changed, c.fifo_copy_cycles, c.enqueue_cycles,
++          c.write_cache_cycles, c.copy_batches);
++      c = {};
++    }
++
++    if (TrialVertexWriteTracking::audit_frame++ < 12 || TrialVertexWriteTracking::group_pages)
++    {
++      std::fprintf(stderr,
++                   "[capture pages] seq=%u groups=%llu pages=%llu checked=%llu failed=%llu\n",
++                   TrialSplitCapture::last_original, TrialVertexWriteTracking::protected_groups,
++                   TrialVertexWriteTracking::group_pages, TrialVertexWriteTracking::verified_groups,
++                   TrialVertexWriteTracking::failed_groups);
++      TrialVertexWriteTracking::verified_groups = TrialVertexWriteTracking::protected_groups =
++          TrialVertexWriteTracking::group_pages = TrialVertexWriteTracking::failed_groups = 0;
++    }
++    missed_pages.Clear();
++    TrialVertexWriteTracking::NextFrame();
++    s_vertex_reuse.Next();
++    s_page_cache.Next();
++    s_contiguous_updates.Clear();
+     m_CurrentFrame.memoryUpdates.clear();
+     m_FifoData.clear();
+     m_FrameEnded = false;
+@@ -350,39 +1287,265 @@
+ 
+ void FifoRecorder::UseMemory(u32 address, u32 size, MemoryUpdate::Type type, bool dynamicUpdate)
+ {
+-  if (size == 0)
++  const ProducerSpans::Scope call_trace(ProducerSpans::Kind::TextureRecord,
++                                        ProducerSpans::Focused());
++  UseMemoryBytes(address, size, type, dynamicUpdate, nullptr);
++}
++
++void FifoRecorder::UseMemoryBytes(u32 address, u32 size, MemoryUpdate::Type type,
++                                  bool dynamicUpdate, const u8* snapshot)
++{
++  if (!size)
+     return;
+-
+   auto& memory = m_system.GetMemory();
+   const bool use_exram = (address & 0x10000000) != 0;
+   auto& shadow = use_exram ? m_ExRam : m_Ram;
+   const u8* ram = use_exram ? memory.GetEXRAM() : memory.GetRAM();
+-  const u32 offset = address & (use_exram ? memory.GetExRamMask() : memory.GetRamMask());
+-  if (!ram || offset >= shadow.size() || size > shadow.size() - offset)
++  const u32 ram_offset = address & (use_exram ? memory.GetExRamMask() : memory.GetRamMask());
++  if (!ram || ram_offset >= shadow.size() || size > shadow.size() - ram_offset)
+     return;
+ 
+-  u8* curData = shadow.data() + offset;
+-  const u8* newData = ram + offset;
+-
+-  if (!dynamicUpdate && memcmp(curData, newData, size) != 0)
+-  {
++  SampleCaptureCallback callback(type, size);
++  if (s_defer_capture)
++  {
++    const u32 position = static_cast<u32>(m_FifoData.size() + s_command_span.size);
++    u32 immediate_offset = SampleAtHandoff;
++    const bool move_read =
++        type == MemoryUpdate::Type::VertexStream || type == MemoryUpdate::Type::XFData;
++    if ((snapshot || dynamicUpdate || !move_read) && !(address & 0x10000000))
++    {
++      const u32 offset = address & 0x01ffffff;
++      if (size <= BoundaryRamSize && offset <= BoundaryRamSize - size)
++      {
++        const auto* bytes = snapshot ? snapshot : m_system.GetMemory().GetRAM() + offset;
++        auto& immediate = s_deferred.immediate;
++        immediate_offset = static_cast<u32>(immediate.size());
++        static const bool reuse = std::getenv("TSOB_REUSE_TEXTURE_CAPTURES") != nullptr;
++        bool identical = false;
++        if (reuse && type == MemoryUpdate::Type::TextureMap && !snapshot && !dynamicUpdate &&
++            size != 0)
++        {
++          auto& cache = s_texture_snapshots;
++          const u64 key = (static_cast<u64>(offset) << 32) | size;
++          const u32 hash = (offset * 0x9e3779b1u) ^ (size * 0x85ebca77u);
++          auto& entry = cache.entries[(hash ^ (hash >> 16)) & (cache.Slots - 1)];
++          if (entry.generation == cache.generation && entry.key == key)
++          {
++            static const bool fast = std::getenv("TSOB_TEXTURE_SNAPSHOT_SSE2") != nullptr;
++            static const bool audit = std::getenv("TSOB_AUDIT_TEXTURE_SNAPSHOT_SSE2") != nullptr;
++            static const bool sample =
++                std::getenv("TSOB_MEASURE_TEXTURE_SNAPSHOT_COMPARE") != nullptr;
++            const auto* captured = immediate.data() + entry.immediate_offset;
++            const bool measure = sample && (++cache.compared_ranges % 128 == 0);
++            const auto started = measure ? TrialFifoStream::Timestamp() : 0;
++            static const auto kernel = []
++            {
++              const bool enabled = std::getenv("TSOB_TEST_TEXTURE_SIMD") != nullptr;
++              const bool avx2 = enabled && !std::getenv("TSOB_TEST_TEXTURE_SIMD_DISABLE_AVX2") &&
++                                IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE);
++              const auto chosen = TextureSnapshot::ChooseKernel(enabled, avx2);
++              if (std::getenv("TSOB_TEST_TEXTURE_DISPATCH_REPORT"))
++                std::fprintf(stderr, "[texture kernel] %s\n",
++                             !enabled ? "default"
++                             : avx2   ? "AVX2"
++                                      : "SSE2");
++              return chosen;
++            }();
++            identical = kernel == TextureSnapshot::Kernel::Standard && fast
++                            ? TextureSnapshot::Equal(captured, bytes, size)
++                            : TextureSnapshot::EqualWithKernel(kernel, captured, bytes, size);
++            if (measure)
++            {
++              cache.sampled_us += TrialFifoStream::Timestamp() - started;
++              cache.sampled_bytes += size;
++              ++cache.sampled_ranges;
++            }
++            if (audit && identical != (std::memcmp(captured, bytes, size) == 0))
++              std::abort();
++          }
++          if (identical)
++          {
++            immediate_offset = entry.immediate_offset;
++            cache.reused_bytes += size;
++          }
++          else
++          {
++            entry = {key, cache.generation, immediate_offset};
++          }
++        }
++        if (!identical)
++        {
++          auto& cache = s_texture_snapshots;
++          cache.copied_bytes += size;
++          cache.growths += size > immediate.capacity() - immediate.size();
++          immediate.insert(immediate.end(), bytes, bytes + size);
++          cache.high_water = std::max(cache.high_water, immediate.size());
++        }
++      }
++    }
++    if (ReuseIndexedSnapshotReads())
++    {
++      if (immediate_offset != SampleAtHandoff || dynamicUpdate || (address & 0x10000000))
++      {
++        // An immediate write can change the bytes previously read at any address.
++        s_indexed_read_cache.Invalidate();
++      }
++      else if (type == MemoryUpdate::Type::XFData && size != 0)
++      {
++        const u32 offset = address & 0x01ffffff;
++        if (size <= BoundaryRamSize && offset <= BoundaryRamSize - size &&
++            s_indexed_read_cache.AlreadyRecorded(offset, size))
++        {
++          // With the same immutable snapshot, the first read already resolved
++          // these bytes. Other deferred writes can only copy identical bytes.
++          return;
++        }
++      }
++    }
++    s_deferred.ranges.emplace_back(address, size, position, immediate_offset, type, dynamicUpdate);
++    return;
++  }
++  SectionCost profile(s_capture_cost.memory_cycles);
++  if (ProfileCapture())
++  {
++    ++s_capture_cost.memory_calls;
++    s_capture_cost.bytes_inspected += size;
++  }
++  u8* curData = shadow.data() + ram_offset;
++  const u8* newData = snapshot ? snapshot : ram + ram_offset;
++
++  using TrialVertexWriteTracking::RangeComparison;
++  auto comparison = RangeComparison::UseOriginal;
++  const auto texture_range_mode =
++      type == MemoryUpdate::Type::TextureMap ? TextureRangePlans() : TextureRangeMode::Off;
++  if (texture_range_mode != TextureRangeMode::Off && !dynamicUpdate && !snapshot &&
++      !(address & 0x10000000))
++  {
++    const u32 offset = address & memory.GetRamMask();
++    comparison =
++        TrialVertexWriteTracking::GroupedCompareRangePlan(offset, size, newData, m_Ram.data());
++    if (comparison != RangeComparison::UseOriginal)
++    {
++      ++s_texture_range_stats.classified;
++      s_texture_range_stats.checked_bytes += size;
++      s_texture_range_stats.unchanged += comparison == RangeComparison::Equal;
++      if (texture_range_mode == TextureRangeMode::Audit)
++      {
++        const bool equal = std::memcmp(curData, newData, size) == 0;
++        s_texture_range_stats.mismatches += equal != (comparison == RangeComparison::Equal);
++        comparison = equal ? RangeComparison::Equal : RangeComparison::Changed;
++      }
++      if (comparison == RangeComparison::Equal)
++        return;
++    }
++  }
++  if (!dynamicUpdate && type == MemoryUpdate::Type::VertexStream && !(address & 0x10000000))
++  {
++    SectionCost probe(s_capture_cost.write_cache_cycles);
++    const u32 offset = address & memory.GetRamMask();
++    if (TrialVertexWriteTracking::UseRangePlans())
++      comparison =
++          TrialVertexWriteTracking::GroupedCompareRangePlan(offset, size, newData, m_Ram.data());
++    else if (TrialVertexWriteTracking::UseMixedComparison())
++      comparison = TrialVertexWriteTracking::CompareMixedRange(offset, size, m_Ram.data());
++    else if (CanReuseVertexPageGenerations(offset, size, m_Ram.data()))
++      comparison = RangeComparison::Equal;
++    if (comparison == RangeComparison::Equal)
++      return;
++  }
++
++  bool page_cache_hit = false;
++  const auto page_cache = GetPageCacheMode();
++  if (page_cache != VertexCacheMode::Off && !dynamicUpdate &&
++      type == MemoryUpdate::Type::VertexStream && !(address & 0x10000000))
++  {
++    page_cache_hit = s_page_cache.CanReuse(address & memory.GetRamMask(), size, memory.GetRAM(),
++                                           m_Ram.data(), memory.GetRamSize());
++    if (page_cache_hit && page_cache == VertexCacheMode::Trial)
++      return;
++  }
++
++  bool vertex_cache_hit = false;
++  const auto vertex_cache = GetVertexCacheMode();
++  if (vertex_cache != VertexCacheMode::Off && !dynamicUpdate &&
++      type == MemoryUpdate::Type::VertexStream && size >= 128 && !(address & 0x10000000))
++  {
++    vertex_cache_hit = s_vertex_reuse.Visit(address & memory.GetRamMask(), size);
++    if (vertex_cache_hit && vertex_cache == VertexCacheMode::Trial)
++      return;
++  }
++
++  if (!dynamicUpdate && type == MemoryUpdate::Type::TextureMap && size >= 256 &&
++      comparison == RangeComparison::UseOriginal)
++  {
++    static const bool use_wide = std::getenv("TSOB_TEST_TEXTURE_SIMD") &&
++                                 !std::getenv("TSOB_TEST_TEXTURE_SIMD_DISABLE_AVX2") &&
++                                 IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE);
++    const bool eligible = !snapshot && !(address & 0x10000000) && size >= 256 * 1024;
++    const bool equal = eligible
++                           ? s_texture_shadow.Equal(m_Ram.data(), address & memory.GetRamMask(),
++                                                    newData, size, use_wide)
++                           : EqualLiveTexture(curData, newData, size, use_wide);
++    if (equal)
++      return;
++    comparison = RangeComparison::Changed;
++  }
++  if (!dynamicUpdate &&
++      (comparison == RangeComparison::Changed || std::memcmp(curData, newData, size) != 0))
++  {
++    if (page_cache_hit)
++      ++s_page_cache.changed_on_hit;
++    if (vertex_cache_hit)
++      ++s_vertex_reuse.changed_on_hit;
++    if (ProfileCapture())
++      s_capture_cost.bytes_changed += size;
++    if (snapshot && !(address & 0x10000000))
++      TrialVertexWriteTracking::InvalidateShadow(address & memory.GetRamMask(), size);
+     // Update current memory
++    MarkRecorderShadowWrite(address, memory.GetRamMask(), size);
+     memcpy(curData, newData, size);
++
++    const u32 position = static_cast<u32>(m_FifoData.size() + s_command_span.size);
++    if (s_use_contiguous_updates)
++    {
++      s_contiguous_updates.Append(position, address, type, std::span<const u8>(curData, size));
++      if (!s_audit_contiguous_updates)
++        return;
++    }
+ 
+     // Record memory update
+     MemoryUpdate memUpdate;
+     memUpdate.address = address;
+-    memUpdate.fifoPosition = (u32)(m_FifoData.size());
++    memUpdate.fifoPosition = position;
+     memUpdate.type = type;
+-    memUpdate.data.resize(size);
+-    // The game can write live memory again after the copy into the recorder's shadow.
+-    std::copy_n(curData, size, memUpdate.data.begin());
++    s_payload_pool.Prepare(memUpdate, size);
++    {
++      SampleCaptureCallback payload(SampleCaptureCallback::Kind::PayloadCopy, size);
++      static const bool assign_payload = std::getenv("TSOB_TEST_ASSIGN_CAPTURE_PAYLOAD") != nullptr;
++      if (assign_payload)
++        memUpdate.data.assign(curData, curData + size);
++      else
++      {
++        memUpdate.data.resize(size);
++        std::copy_n(curData, size, memUpdate.data.begin());
++      }
++    }
+ 
+     m_CurrentFrame.memoryUpdates.push_back(std::move(memUpdate));
+   }
+   else if (dynamicUpdate)
+   {
++    static const bool wide_dynamic = std::getenv("TSOB_TEST_TEXTURE_SIMD") &&
++                                     !std::getenv("TSOB_TEST_TEXTURE_SIMD_DISABLE_AVX2") &&
++                                     IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE);
++    if (!snapshot && !(address & 0x10000000) && size >= 256 * 1024 &&
++        s_texture_shadow.ClearedUpdate(m_Ram.data(), address & memory.GetRamMask(), newData, size,
++                                       wide_dynamic))
++    {
++      return;
++    }
+     // Shadow the data so it won't be recorded as changed by a future UseMemory
++    MarkRecorderShadowWrite(address, memory.GetRamMask(), size);
+     memcpy(curData, newData, size);
+   }
+ }
+@@ -417,12 +1580,16 @@
+ 
+     m_FrameEnded = false;
+ 
++    Chosen::copies = {};
++    packet_copies = 0;
+     m_FifoData.reserve(1024 * 1024 * 4);
+     m_FifoData.clear();
+   }
+ 
+   if (m_RequestedRecordingEnd)
+   {
++    if (std::getenv("TSB_TEST_AUDIT_ALIAS_MAPS"))
++      std::fprintf(stderr, "[gx alias map] capture done\n");
+     // Skip data after the next time WriteFifoData is called
+     m_SkipFutureData = true;
+     // Signal video backend that it should not call this function when the next frame ends

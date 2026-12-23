@@ -7,6 +7,7 @@ from build_preview_worker import RULES, build_objects
 
 
 UNITS = (
+    "Source/Core/Core/FifoPlayer/FifoRecorder.cpp",
     "Source/Core/VideoCommon/BPStructs.cpp",
     "Source/Core/VideoCommon/OpcodeDecoding.cpp",
     "Source/Core/VideoCommon/XFStructs.cpp",
@@ -25,6 +26,9 @@ UNITS = (
 )
 HEADERS = ("Source/Core/Core/FifoPlayer/FifoRecorder.h",)
 PATCHES = (
+    "recompcore-fifo-unmapped-exram.patch",
+    "recompcore-fifo-shadow-payload.patch",
+    "recompcore-preview-recorder.patch",
     "recompcore-bp-early-return.patch",
     "recompcore-preview-original.patch",
     "recompcore-indexed-xf-memory.patch",
@@ -57,21 +61,7 @@ PATCHES = (
 )
 
 
-# Only use these explicitly named inputs from the private integration build.
-# Never glob a directory containing stale copies of rebuilt runtime objects.
-PRIVATE_OBJECTS = (
-    "FifoRecorder.cpp.obj",
-)
-
-
-def build_producer(dolphin, build, output, private=None):
-    objects = []
-    if private is not None:
-        for name in PRIVATE_OBJECTS:
-            path = private.resolve() / name
-            if not path.is_file():
-                raise FileNotFoundError(path)
-            objects.append(path)
+def build_producer(dolphin, build, output, *, link=False):
     build_objects(dolphin, build, output, units=UNITS, headers=HEADERS, patches=PATCHES,
                   rules=(*RULES, "CXX_COMPILER__audiocommon_unscanned_Release",
                          "CXX_COMPILER__videovulkan_unscanned_Release"),
@@ -80,7 +70,7 @@ def build_producer(dolphin, build, output, private=None):
                       dolphin / "Externals/VulkanMemoryAllocator/include",
                   )},
                   local_units=(("texture_snapshot_avx2.cpp", ("/arch:AVX2",)),),
-                  name="moderngekko-run", link=private is not None, extra_objects=objects)
+                  name="moderngekko-run", link=link)
 
 
 if __name__ == "__main__":
@@ -88,8 +78,7 @@ if __name__ == "__main__":
     parser.add_argument("dolphin", type=Path, help="Pinned RecompCore Git checkout")
     parser.add_argument("build", type=Path, help="Trusted Release runtime Ninja build directory")
     parser.add_argument("output", type=Path, help="New private object directory")
-    parser.add_argument("--private-objects", type=Path,
-                        help="Link the test producer using matching private capture objects")
+    parser.add_argument("--link", action="store_true",
+                        help="Link the preview producer against the configured runtime")
     args = parser.parse_args()
-    build_producer(args.dolphin.resolve(), args.build.resolve(), args.output.resolve(),
-                   args.private_objects)
+    build_producer(args.dolphin.resolve(), args.build.resolve(), args.output.resolve(), link=args.link)

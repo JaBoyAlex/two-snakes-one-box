@@ -105,7 +105,7 @@ def link_preview(build, work, objects, name):
 
 
 def build_objects(dolphin, build, output, *, link=False, units=UNITS, headers=HEADERS,
-                  patches=PATCHES, rules=RULES, name="worker", extra_objects=(), local_units=(),
+                  patches=PATCHES, rules=RULES, name="worker", local_units=(),
                   unit_includes=None):
     if output.exists():
         raise FileExistsError(output)
@@ -150,7 +150,7 @@ def build_objects(dolphin, build, output, *, link=False, units=UNITS, headers=HE
                             "/Fo" + obj.name, "/c", ROOT / "src" / filename], cwd=work, check=True)
             objects.append(obj)
         if link:
-            objects.append(link_preview(build, work, [*extra_objects, *objects], name))
+            objects.append(link_preview(build, work, objects, name))
         output.mkdir(parents=True, exist_ok=False)
         for obj in objects:
             shutil.copyfile(obj, output / obj.name)

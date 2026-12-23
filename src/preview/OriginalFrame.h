@@ -7,11 +7,7 @@
 #include <memory>
 #include <vector>
 
-namespace TrialSplitCapture
-{
-inline thread_local std::uint32_t last_original{};
-inline thread_local std::uint64_t last_original_tick{};
-}
+#include "TrialSplitCapture.h"
 
 void ReportTwinSnakesTrialPaletteInterval(u32 destination);
 void PublishTrialOriginal(u32 sequence, const u8* ram);
@@ -96,11 +92,6 @@ void ReleaseTrialGpuXfbReadback()
   s_readback.reset();
   std::vector<u8>().swap(s_pixels);
 }
-
-// The legacy recorder also accepts queued readbacks. Presented originals
-// are complete when passed to the recorder, so use its synchronous path.
-void PrepareTrialOriginalImage(u32) {}
-bool EnqueueTrialOriginalReadback(u32, float) { return false; }
 
 void TraceTrialXfbFetch(u64)
 {

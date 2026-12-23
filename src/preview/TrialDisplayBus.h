@@ -382,7 +382,7 @@ inline void Remember(const uint8_t* source, uint32_t width, uint32_t height, uin
   last_xfb = {source, width, height, stride, format, Microseconds(), ticks};
 }
 
-inline void Publish(uint32_t sequence)
+inline void Publish(uint32_t sequence, float display_aspect = 0.0f)
 {
   static const char* name = std::getenv("TSB_TEST_DISPLAY_BUS");
   static const char* lane = std::getenv("TSB_TEST_DISPLAY_LANE");
@@ -418,10 +418,15 @@ inline void Publish(uint32_t sequence)
   frame.height = xfb.height;
   frame.stride = xfb.stride;
   frame.format = xfb.format;
+  frame.display_aspect = display_aspect;
   frame.source_us = xfb.source_us;
   frame.guest_ticks = xfb.guest_ticks;
   std::memcpy(frame.Pixels(), xfb.pixels, payload_bytes);
   mapping.Commit(frame, sequence);
+  static const bool suppress_source_hash = TrialCaptureLimits::Continuous() &&
+                                           std::getenv("TSOB_TEST_SUPPRESS_SOURCE_CHECKSUM");
+  if (lane_number == 0 && suppress_source_hash)
+    return;
   uint64_t check = 14695981039346656037ull;
   const auto byte_count = size_t(xfb.stride) * xfb.height;
   for (size_t i = 0; i < byte_count; i += 89)

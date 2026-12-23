@@ -425,12 +425,12 @@ The worker accepts a single game root for metadata and boots only the supervised
 
 ## Preview producer objects
 
-Use the same pinned x64 MSVC and Ninja environment as the [worker build](#preview-worker-objects). Compile into a new private directory.
+Use the x64 MSVC and Ninja environment described in [worker build](#preview-worker-objects). The producer and worker each need their own new output directory.
 
 ```powershell
-python scripts/build_preview_producer.py .local/sources/ModernGekko/vendor/dolphin .local/build/runtime .local/build/producer
+python scripts/build_preview_producer.py .local/sources/ModernGekko/vendor/dolphin .local/build/runtime .local/build/producer --link
 ```
 
-This compiles the preview's camera and model hooks, input polling, GPU queue, backend shutdown, video restore, transform tracking and audio instrumentation. The camera and controller traces target USA revision 0. These objects are for the preview only. Keep the installed launcher and standard game runtime unchanged.
+The script builds 16 pinned runtime translation units and a local texture snapshot helper. Only the helper uses the AVX2 compiler option. The pixel pipeline also uses Vulkan headers and allocator includes from the Dolphin checkout. Omitting `--link` compiles the objects alone. Linking uses the configured runtime libraries and produces a separate `moderngekko-run.exe`. No precompiled preview objects are needed.
 
-For local integration only, add `--private-objects PATH` with the matching capture and execution objects named in `PRIVATE_OBJECTS`. The script links a separate `moderngekko-run.exe` against the configured runtime. It ignores unlisted objects and stops before compilation if required files are missing. Only FifoRecorder.cpp.obj remains private. The pixel pipeline uses the pinned Vulkan headers and allocator includes from the Dolphin checkout. The producer builds the command decoder and indexed transform loader with matching recorder declarations. The integration build uses the original preview runtime headers, before the EFB readback return type changed and title controls were added. The AVX2 option applies only to the texture snapshot helper. See [producer testing](PURSUIT-PLAYTEST.md#original-transfer).
+The tested configuration uses the earlier preview runtime interface, before the EFB readback return type changed and title controls were added. Integration against the current standard runtime is pending. The camera and controller traces target USA revision 0. Keep these binaries separate from the installed launcher and the standard runtime. See [producer testing](PURSUIT-PLAYTEST.md#recorder-build).

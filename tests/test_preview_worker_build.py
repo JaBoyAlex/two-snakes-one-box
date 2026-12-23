@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_preview_producer import PRIVATE_OBJECTS, build_producer
+from build_preview_producer import build_producer
 from build_preview_worker import build_objects, compiler_options, runtime_link_inputs, windows_arguments
 
 
@@ -38,26 +38,19 @@ class WorkerBuildTests(unittest.TestCase):
                 runtime_link_inputs([arg for arg in args if arg != missing])
 
     @patch("build_preview_producer.build_objects")
-    def test_producer_link_uses_only_remaining_inputs(self, compile_objects):
+    def test_producer_link_rebuilds_capture_from_source(self, compile_objects):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for name in PRIVATE_OBJECTS:
-                (root / name).touch()
-            (root / "BPStructs.cpp.obj").touch()
-            (root / "OpcodeDecoding.obj").touch()
-            (root / "XFStructs.cpp.obj").touch()
-            (root / "Fifo.cpp.obj").touch()
-            (root / "VideoBackendBase.cpp.obj").touch()
-            build_producer(root, root, root / "output", root)
+            build_producer(root, root, root / "output", link=True)
             options = compile_objects.call_args.kwargs
             rebuilt = {Path(unit).name + ".obj" for unit in options["units"]}
-            linked = {path.name for path in options["extra_objects"]}
-            self.assertFalse(rebuilt & linked)
+            self.assertNotIn("extra_objects", options)
+            self.assertEqual(len(rebuilt), len(options["units"]))
+            self.assertIn("FifoRecorder.cpp.obj", rebuilt)
             self.assertTrue({"VulkanContext.cpp.obj", "CommandBufferManager.cpp.obj",
                              "StaticRecompCore_Run.cpp.obj", "Present.cpp.obj",
                              "TextureCacheBase.cpp.obj"} <= rebuilt)
             self.assertTrue({"OpcodeDecoding.cpp.obj", "XFStructs.cpp.obj"} <= rebuilt)
-            self.assertNotIn("OpcodeDecoding.obj", linked)
             self.assertIn("BPStructs.cpp.obj", rebuilt)
             self.assertEqual(options["unit_includes"], {
                 "Source/Core/VideoCommon/BPStructs.cpp": (
@@ -69,24 +62,23 @@ class WorkerBuildTests(unittest.TestCase):
             patches = options["patches"]
             self.assertLess(patches.index("recompcore-bp-early-return.patch"),
                             patches.index("recompcore-preview-original.patch"))
+            for prerequisite in ("recompcore-fifo-unmapped-exram.patch",
+                                 "recompcore-fifo-shadow-payload.patch"):
+                self.assertLess(patches.index(prerequisite),
+                                patches.index("recompcore-preview-recorder.patch"))
             for prerequisite in ("recompcore-indexed-xf-memory.patch",
                                  "recompcore-display-list-range.patch"):
                 self.assertLess(patches.index(prerequisite),
                                 patches.index("recompcore-preview-capture.patch"))
-            self.assertNotIn("TextureSnapshotAvx2.obj", linked)
             self.assertEqual(options["local_units"], (("texture_snapshot_avx2.cpp", ("/arch:AVX2",)),))
-            self.assertEqual(linked, set(PRIVATE_OBJECTS))
             self.assertIn("recompcore-headless-frame-timing.patch", options["patches"])
             self.assertEqual(options["name"], "moderngekko-run")
             self.assertTrue(options["link"])
 
     @patch("build_preview_producer.build_objects")
-    def test_missing_producer_input_stops_before_compile(self, compile_objects):
+    def test_producer_compiles_without_linking_by_default(self, compile_objects):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with self.assertRaises(FileNotFoundError):
-                build_producer(root, root, root / "output", root)
-            compile_objects.assert_not_called()
             build_producer(root, root, root / "output")
             self.assertFalse(compile_objects.call_args.kwargs["link"])
 

@@ -61,6 +61,23 @@ public:
 
   bool Ready() const { return m_state && InterlockedCompareExchange(&m_state->ready, 0, 0) == 1; }
 
+  bool Save(FifoDataFile& file)
+  {
+    if (!Valid() || file.GetFrameCount() != 1 || Ready())
+      return false;
+    const auto& frame = file.GetFrame(0);
+    m_state->wii = file.GetIsWii();
+    m_state->fifo_start = frame.fifoStart;
+    m_state->fifo_end = frame.fifoEnd;
+    std::memcpy(m_state->bp.data(), file.GetBPMem(), sizeof(m_state->bp));
+    std::memcpy(m_state->cp.data(), file.GetCPMem(), sizeof(m_state->cp));
+    std::memcpy(m_state->xf.data(), file.GetXFMem(), sizeof(m_state->xf));
+    std::memcpy(m_state->xf_registers.data(), file.GetXFRegs(), sizeof(m_state->xf_registers));
+    std::memcpy(m_state->texture.data(), file.GetTexMem(), sizeof(m_state->texture));
+    InterlockedExchange(&m_state->ready, 1);
+    return true;
+  }
+
   std::unique_ptr<FifoDataFile> Load(FifoFrameInfo* stored_frame = nullptr) const
   {
     if (!Ready())

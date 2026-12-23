@@ -32,9 +32,20 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Recorder build
+
+Both [producer](BUILDING.md#preview-producer-objects) and [worker](BUILDING.md#preview-worker-objects) linked on Windows using their own freshly compiled replacements and the configured runtime libraries. No legacy preview objects were supplied. The recorder now uses the same display queue, bootstrap layout and capture limits as the worker. It checks mapped memory and shadow bounds before deferred reads. The standard runtime and launcher package are unchanged.
+
+In a hidden, silent Disc 2 test the launcher selected 165.003 Hz with a 1x Vulkan producer and two D3D11 replay workers. The existing compositor and shader seed were reused. The run submitted all 2,353 originals in order and 3,161 supplemental images. Both workers drained 864 packets. The hybrid execution path reported zero interpreter fallback steps and no failed code verification.
+
+- All 1,951 original intervals after restore matched the reference. Input, health, player and actor and camera hashes matched over 4,168 common polls. Fourteen pre-gameplay poll timestamps differed by up to 83 guest ticks.
+- All 1,440 post-cut polls matched exactly. The 720 gameplay intervals measured 100.075% guest speed, 161.509 submissions/s, 12.125 ms p99 and 24.243 ms maximum gap.
+
+The earlier configured runtime predates the current EFB readback interface and title controls. Rebuild against current runtime libraries and repeat the restore, readback and pacing checks before packaging. The [restore differences](#command-capture) and [transition wait](#transition-readback) remain open. This run did not test visible delivery, variable refresh or audio.
+
 ## Original transfer
 
-The Windows preview builds the pixel pipeline from pinned sources. Only the recorder still requires a private object. The Vulkan producer verifies the adapter, imports the six shared textures and flushes the copy before signaling the display process. With no compatible free slot it reads the source rectangle through a reusable staging texture and publishes packed RGBA rows. The recorder still uses the synchronous publication interface.
+The Windows preview builds the pixel pipeline from pinned sources. At this stage only the recorder still required a private object. The Vulkan producer verifies the adapter, imports the six shared textures and flushes the copy before signaling the display process. With no compatible free slot it reads the source rectangle through a reusable staging texture and publishes packed RGBA rows. The recorder still uses the synchronous publication interface.
 
 - The hidden Disc 2 test submitted all 2,352 originals in order, with 2,351 GPU draws of originals and 3,149 supplemental submissions. Both workers drained 867 packets. All 1,951 reference intervals matched after restore. Across 4,168 common polls all inputs and state hashes matched, with 13 timestamps differing by at most 77 guest ticks before the gameplay sample.
 - All 1,440 post-cut polls matched exactly. The 720 gameplay intervals measured 100.081% guest speed, 163.087 submissions/s, 6.513 ms p99 and 24.245 ms maximum gap. The hybrid runtime reported zero interpreter fallback and no failed code verification.
