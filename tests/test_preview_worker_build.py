@@ -43,6 +43,8 @@ class WorkerBuildTests(unittest.TestCase):
             root = Path(tmp)
             for name in PRIVATE_OBJECTS:
                 (root / name).touch()
+            (root / "OpcodeDecoding.obj").touch()
+            (root / "XFStructs.cpp.obj").touch()
             (root / "Fifo.cpp.obj").touch()
             (root / "VideoBackendBase.cpp.obj").touch()
             build_producer(root, root, root / "output", root)
@@ -53,6 +55,14 @@ class WorkerBuildTests(unittest.TestCase):
             self.assertTrue({"VulkanContext.cpp.obj", "CommandBufferManager.cpp.obj",
                              "StaticRecompCore_Run.cpp.obj", "Present.cpp.obj",
                              "TextureCacheBase.cpp.obj"} <= rebuilt)
+            self.assertTrue({"OpcodeDecoding.cpp.obj", "XFStructs.cpp.obj"} <= rebuilt)
+            self.assertNotIn("OpcodeDecoding.obj", linked)
+            self.assertIn("Source/Core/Core/FifoPlayer/FifoRecorder.h", options["headers"])
+            patches = options["patches"]
+            for prerequisite in ("recompcore-indexed-xf-memory.patch",
+                                 "recompcore-display-list-range.patch"):
+                self.assertLess(patches.index(prerequisite),
+                                patches.index("recompcore-preview-capture.patch"))
             self.assertNotIn("TextureSnapshotAvx2.obj", linked)
             self.assertEqual(options["local_units"], (("texture_snapshot_avx2.cpp", ("/arch:AVX2",)),))
             self.assertEqual(linked, set(PRIVATE_OBJECTS))

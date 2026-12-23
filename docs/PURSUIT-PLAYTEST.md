@@ -32,6 +32,18 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Command capture
+
+The private preview now builds the producer's opcode decoder and transform loader from pinned sources. The capture patch follows the indexed memory and display list range checks. It records commands before the source buffer changes and tracks position matrices per original copy. Supplemental pose calculations remain in the replay workers. Two precompiled inputs remain, the recording implementation and pixel pipeline commands.
+
+For Disc 2 compare original timestamps from tick 136439956224 through 155939936724. Starting at 136861577424 misses the first 52 intervals after restore. Compare the reference controller trace from its first common poll at tick 136471214880 and check gameplay separately from 150102104724.
+
+- The prior instrumented control first missed original tick 136512929124. Its actor hash first differed at zero-based poll 17 after restore, before the first replay recording. The long Vulkan wait near the return to gameplay cannot explain that earlier difference.
+- The first rebuilt run missed original tick 136464280524 before recording and later skipped one gameplay field. The 720-interval check rejected the double step. The repeat requested restore by guest time instead of presentation count. This is a change in test conditions, not evidence of a fix.
+- The repeat matched 1,951 original intervals and all input, health, player, actor and camera values across 4,168 common polls. Eleven timestamps differed by up to 83 guest ticks before the gameplay window. All 1,440 post-cut polls matched exactly. The 720 intervals measured 100.070% game speed, 162.004 submissions/s, 12.120 ms p99 and 24.243 ms maximum gap. Both workers drained 866 packets. The hybrid run reported zero interpreter fallback and no failed code verification.
+
+Both tests used hidden, silent 1x Vulkan on a 165.003 Hz desktop. Restore timing and the [readback wait](#transition-readback) remain separate issues. No stable runtime change.
+
 ## Transition readback
 
 Private Disc 2 runs at 165.003 Hz, 1x Vulkan and two replay workers captured the return to gameplay. Original 1489 took 39.102 ms between fetches in the first trace. Graphics command decoding spent 32.543 ms inside a CPU slice lasting 35.848 ms. Those times overlap. A second trace measured 32.895 ms inside vkWaitForFences. The call stack led from FlushEFBCopies through WriteEFBCopyToRAM and the Vulkan staging texture. Keep guest writes intact. This locates the wait but does not identify which GPU workload or driver behavior delayed the fence.
@@ -53,7 +65,7 @@ The initial timing trace and first two rows matched 1,899 reference intervals th
 
 The isolated Windows producer now compiles 12 pinned runtime units and one local AVX2 helper. The six replacements cover hybrid execution, Vulkan device setup and submission, texture snapshots, presentation and texture capture. Only the helper gets the AVX2 compiler option. The shared texture path attaches the keyed mutex to the existing Vulkan submission chain. The recorder combines consecutive rows only when their stride matches and the complete range fits in RAM.
 
-The four remaining private inputs cover FIFO recording, opcode decoding, transform commands and pixel pipeline commands. This integration still uses the older preview runtime interface. Reconcile the current EFB readback and title controls patches before combining it with the standard runtime.
+At this stage the four private inputs covered FIFO recording, opcode decoding, transform commands and pixel pipeline commands. This integration still uses the older preview runtime interface. Reconcile the current EFB readback and title controls patches before combining it with the standard runtime.
 
 Both the six-object intermediate build and the four-object build matched all 1,899 original intervals and 1,440 scripted gameplay polls against the reference across the cut. The 720 intervals after the cut measured as follows.
 

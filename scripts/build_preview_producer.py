@@ -7,6 +7,8 @@ from build_preview_worker import RULES, build_objects
 
 
 UNITS = (
+    "Source/Core/VideoCommon/OpcodeDecoding.cpp",
+    "Source/Core/VideoCommon/XFStructs.cpp",
     "Source/Core/VideoCommon/TextureCacheBase.cpp",
     "Source/Core/VideoCommon/Present.cpp",
     "Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp",
@@ -20,7 +22,11 @@ UNITS = (
     "Source/Core/VideoCommon/VideoBackendBase.cpp",
     "Source/Core/VideoCommon/VideoState.cpp",
 )
+HEADERS = ("Source/Core/Core/FifoPlayer/FifoRecorder.h",)
 PATCHES = (
+    "recompcore-indexed-xf-memory.patch",
+    "recompcore-display-list-range.patch",
+    "recompcore-preview-capture.patch",
     "recompcore-efb-copy-allocation-recovery.patch",
     "recompcore-xfb-allocation-recovery.patch",
     "recompcore-presented-xfb-view.patch",
@@ -51,9 +57,7 @@ PATCHES = (
 # Only use these explicitly named inputs from the private integration build.
 # Never glob a directory containing stale copies of rebuilt runtime objects.
 PRIVATE_OBJECTS = (
-    "OpcodeDecoding.obj",
     "FifoRecorder.cpp.obj",
-    "XFStructs.cpp.obj",
     "BPStructs.cpp.obj",
 )
 
@@ -66,7 +70,7 @@ def build_producer(dolphin, build, output, private=None):
             if not path.is_file():
                 raise FileNotFoundError(path)
             objects.append(path)
-    build_objects(dolphin, build, output, units=UNITS, headers=(), patches=PATCHES,
+    build_objects(dolphin, build, output, units=UNITS, headers=HEADERS, patches=PATCHES,
                   rules=(*RULES, "CXX_COMPILER__audiocommon_unscanned_Release",
                          "CXX_COMPILER__videovulkan_unscanned_Release"),
                   local_units=(("texture_snapshot_avx2.cpp", ("/arch:AVX2",)),),

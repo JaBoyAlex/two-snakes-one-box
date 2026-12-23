@@ -1,0 +1,202 @@
+--- a/Source/Core/VideoCommon/OpcodeDecoding.cpp
++++ b/Source/Core/VideoCommon/OpcodeDecoding.cpp
+@@ -13,6 +13,8 @@
+ // vertices.
+ 
+ #include "VideoCommon/OpcodeDecoding.h"
++
++#include <cstdlib>
+ 
+ #include "Common/Assert.h"
+ #include "Common/Logging/Log.h"
+@@ -121,7 +123,13 @@
+     if constexpr (is_preprocess)
+       PreprocessIndexedXF(array, index, address, size);
+     else
++    {
+       LoadIndexedXF(array, index, address, size);
++      if (g_record_fifo_data && FifoRecorder::UseLiveCommandDecoder() &&
++          !FifoRecorder::CaptureConsumedXF())
++        Core::System::GetInstance().GetFifoRecorder().CaptureIndexed(
++            static_cast<u32>(array), index, address, size);
++    }
+   }
+   OPCODE_CALLBACK(void OnPrimitiveCommand(OpcodeDecoder::Primitive primitive, u8 vat,
+                                           u32 vertex_size, u16 num_vertices, const u8* vertex_data))
+@@ -133,6 +141,12 @@
+         VertexLoaderManager::RunVertices<is_preprocess>(vat, primitive, num_vertices, vertex_data);
+ 
+     ASSERT(bytes == size);
++    if constexpr (!is_preprocess)
++    {
++      if (g_record_fifo_data && FifoRecorder::UseLiveCommandDecoder())
++        Core::System::GetInstance().GetFifoRecorder().CaptureVertices(
++            static_cast<u8>(primitive), vat, vertex_size, num_vertices, vertex_data);
++    }
+ 
+     // 4 GPU ticks per vertex, 3 CPU ticks per GPU tick
+     m_cycles += num_vertices * 4 * 3 + 6;
+@@ -187,10 +201,21 @@
+         // Avoid the crash if memory.GetPointerForRange failed ..
+         if (start_address != nullptr)
+         {
+-          // temporarily swap dl and non-dl (small "hack" for the stats)
++          // A command span borrows bytes from just one buffer. Finish it
++          // before entering a nested source and before returning to the FIFO.
++          const bool batch = g_record_fifo_data && FifoRecorder::BatchLiveCommands();
++          if (batch)
++            system.GetFifoRecorder().FlushCommandSpan();
++          const bool reuse_bounds = batch && fifo.UseDeterministicGPUThread() &&
++                                    FifoRecorder::ReuseDisplayListBounds();
++          if (reuse_bounds)
++            FifoRecorder::BeginDisplayListBounds(address, start_address, size);
+           g_stats.SwapDL();
+-
+           Run(start_address, size, *this);
++          if (reuse_bounds)
++            FifoRecorder::EndDisplayListBounds();
++          if (batch)
++            system.GetFifoRecorder().FlushCommandSpan();
+           INCSTAT(g_stats.this_frame.num_dlists_called);
+ 
+           // un-swap
+@@ -236,7 +261,13 @@
+       // process them.
+       if (g_record_fifo_data && static_cast<Opcode>(data[0]) != Opcode::GX_CMD_CALL_DL)
+       {
+-        Core::System::GetInstance().GetFifoRecorder().WriteGPCommand(data, size);
++        static const bool inline_spans = FifoRecorder::BatchLiveCommands() &&
++                                         std::getenv("TSB_TEST_FIFO_INLINE_SPAN") &&
++                                         !std::getenv("TSB_TEST_FIFO_CAPTURE_PROFILE");
++        if (!m_capture_recorder)
++          m_capture_recorder = &Core::System::GetInstance().GetFifoRecorder();
++        if (!inline_spans || !m_capture_recorder->TryExtendCommandSpan(data, size))
++          m_capture_recorder->WriteGPCommand(data, size);
+       }
+     }
+   }
+@@ -256,6 +287,7 @@
+   }
+ 
+   u32 m_cycles = 0;
++  FifoRecorder* m_capture_recorder = nullptr;
+   bool m_in_display_list = false;
+ };
+ 
+@@ -265,6 +297,11 @@
+   using CallbackT = RunCallback<is_preprocess>;
+   auto callback = CallbackT{};
+   u32 size = Run(src.GetPointer(), static_cast<u32>(src.size()), callback);
++  if constexpr (!is_preprocess)
++  {
++    if (FifoRecorder::BatchLiveCommands())
++      Core::System::GetInstance().GetFifoRecorder().FlushCommandSpan();
++  }
+ 
+   if (cycles != nullptr)
+     *cycles = callback.m_cycles;
+--- a/Source/Core/VideoCommon/XFStructs.cpp
++++ b/Source/Core/VideoCommon/XFStructs.cpp
+@@ -12,6 +12,9 @@
+ #include "Common/Swap.h"
+ 
+ #include "Core/DolphinAnalytics.h"
++#include "Core/FifoPlayer/FifoRecorder.h"
++#include "VideoCommon/OpcodeDecoding.h"
++#include "ReplayMarkers.h"
+ #include "Core/HW/Memmap.h"
+ #include "Core/System.h"
+ 
+@@ -23,6 +26,26 @@
+ #include "VideoCommon/VertexManagerBase.h"
+ #include "VideoCommon/XFMemory.h"
+ #include "VideoCommon/XFStateManager.h"
++
++// Track position matrices on the original GPU thread. Replay workers own
++// the separate pose histories and never modify the producer's matrices.
++namespace
++{
++thread_local bool indexed_since_copy = false;
++thread_local bool original_has_indexed_pose = false;
++}
++
++void ReportTwinSnakesTrialPaletteInterval(u32 destination)
++{
++  if (destination != TWIN_SNAKES_TRIAL_XFB_ADDRESS)
++    original_has_indexed_pose = indexed_since_copy;
++  indexed_since_copy = false;
++}
++
++bool TwinSnakesOriginalHasIndexedPose()
++{
++  return original_has_indexed_pose;
++}
+ 
+ static void XFMemWritten(XFStateManager& xf_state_manager, u32 transferSize, u32 baseAddress)
+ {
+@@ -277,6 +300,16 @@
+         data_size);
+     if (!new_data)
+       return;
++  }
++
++  if (array == CPArray::XF_A && size == 12 && address < 120 && address % 12 == 0)
++    indexed_since_copy = true;
++
++  if (OpcodeDecoder::g_record_fifo_data && FifoRecorder::CaptureConsumedXF())
++  {
++    const u32 source = g_main_cp_state.array_bases[array] +
++                       g_main_cp_state.array_strides[array] * index;
++    system.GetFifoRecorder().CaptureIndexedSnapshot(source, static_cast<u32>(data_size), new_data);
+   }
+ 
+   u32* current_data = reinterpret_cast<u32*>(&xfmem) + address;
+--- a/Source/Core/Core/FifoPlayer/FifoRecorder.h
++++ b/Source/Core/Core/FifoPlayer/FifoRecorder.h
+@@ -39,6 +39,29 @@
+ 
+   // Must write one full GP command at a time
+   void WriteGPCommand(const u8* data, u32 size);
++  void FlushCommandSpan();
++  static bool ReuseDisplayListBounds();
++  static void BeginDisplayListBounds(u32 address, const u8* commands, size_t bytes);
++  static void EndDisplayListBounds();
++
++  bool TryExtendCommandSpan(const u8* data, u32 size)
++  {
++    if (m_FrameEnded || m_SkipNextData || m_SkipFutureData ||
++        !s_command_span.begin || data != s_command_span.begin + s_command_span.size)
++      return false;
++
++    // WriteGPCommand still handles initial commands, discontinuities and frame transitions.
++    s_command_span.size += size;
++    return true;
++  }
++
++  static bool BatchLiveCommands();
++
++  static bool UseLiveCommandDecoder();
++  static bool CaptureConsumedXF();
++  void CaptureIndexedSnapshot(u32 address, u32 byte_count, const u8* bytes);
++  void CaptureIndexed(u32 array, u32 index, u16 target, u8 words);
++  void CaptureVertices(u8 primitive, u8 vat, u32 vertex_size, u16 count, const u8* vertices);
+ 
+   // Track memory that has been used and write it to the fifolog if it has changed.
+   // If memory is updated by the video backend (dynamicUpdate == true) take special care to make
+@@ -60,6 +83,16 @@
+ private:
+   class FifoRecordAnalyzer;
+ 
++  struct CommandSpan
++  {
++    const u8* begin;
++    size_t size;
++  };
++  // Owned by the decoding thread and flushed at every source-buffer boundary.
++  static inline thread_local CommandSpan s_command_span{};
++
++  void UseMemoryBytes(u32 address, u32 size, MemoryUpdate::Type type, bool dynamic_update,
++                      const u8* snapshot);
+   void RecordInitialVideoMemory();
+ 
+   // Accessed from both GUI and video threads

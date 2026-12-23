@@ -184,6 +184,7 @@
   "patches/recompcore-dolphin-tool-long-paths.patch",
   "patches/recompcore-efb-copy-allocation-recovery.patch",
   "patches/recompcore-efb-readback-recovery.patch",
+  "patches/recompcore-preview-capture.patch",
   "patches/recompcore-preview-producer.patch",
   "patches/recompcore-preview-presentation.patch",
   "patches/recompcore-preview-submit.patch",
