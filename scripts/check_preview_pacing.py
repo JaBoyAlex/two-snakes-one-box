@@ -286,6 +286,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     if first < 0 or last <= first:
         raise ValueError("select at least two consecutive originals")
     ticks, slots, originals, submissions = {}, {}, [], []
+    submitted_lanes = bytearray()
     resets = set()
     speed_holds = set()
     original_ends = []
@@ -395,6 +396,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                 originals.append((len(submissions), source))
                 original_ends.append(end)
             submissions.append(start)
+            submitted_lanes.append(lane)
         elif row[0] == "manual_window_closed":
             if not manual_close or drained is not None or len(row) != 1:
                 raise ValueError("unexpected manual close")
@@ -492,7 +494,16 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     guest_seconds = (ticks[last] - ticks[first]) / 486_000_000
     if not guest_seconds:
         raise ValueError("guest clock did not advance")
-    gaps = sorted(submissions[i] - submissions[i - 1] for i in range(begin + 1, finish + 1))
+    gaps = [submissions[i] - submissions[i - 1] for i in range(begin + 1, finish + 1)]
+    # The worst submission gap can fall between poses, far from the slowest
+    # original. Locate its enclosing source interval before sorting the gaps.
+    peak_end = begin + 1 + gaps.index(max(gaps))
+    right = bisect_left(originals, (peak_end,), first + 1, last + 1)
+    submission_gap = dict(first=right - 1, last=right,
+                          from_lane=submitted_lanes[peak_end - 1], to_lane=submitted_lanes[peak_end],
+                          host_us=gaps[peak_end - begin - 1],
+                          source_us=originals[right][1] - originals[right - 1][1])
+    gaps.sort()
     if slowest:
         slowest["percent"] = round(slowest["percent"], 3)
     result = dict(first=first, last=last, first_tick=ticks[first], last_tick=ticks[last],
@@ -504,6 +515,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   longest_original_only=longest_original_only,
                   original_tick_steps=dict(sorted(original_steps.items())),
                   largest_guest_deficit=worst_span,
+                  largest_submission_gap=submission_gap,
                   largest_source_gap=largest, slowest_half_second=slowest,
                   supplemental=len(gaps) - (last - first))
     if closed:

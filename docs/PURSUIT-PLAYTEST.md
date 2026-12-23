@@ -32,6 +32,23 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Transition readback
+
+Private Disc 2 runs at 165.003 Hz, 1x Vulkan and two replay workers captured the return to gameplay. Original 1489 took 39.102 ms between fetches in the first trace. Graphics command decoding spent 32.543 ms inside a CPU slice lasting 35.848 ms. Those times overlap. A second trace measured 32.895 ms inside vkWaitForFences. The call stack led from FlushEFBCopies through WriteEFBCopyToRAM and the Vulkan staging texture. Keep guest writes intact. This locates the wait but does not identify which GPU workload or driver behavior delayed the fence.
+
+The pacing report now includes largest_submission_gap. Its first and last fields identify enclosing originals, lane zero is the game image and lanes one and two are supplemental renders. source_us measures the time between those originals becoming available. For example, the control's largest source delay ended at 1489, but its worst submission gap followed that image.
+
+| Replay GPU priority in test order | Peak fence wait (ms) | Peak source gap (ms) | Peak submission gap (ms) |
+| --- | ---: | ---: | ---: |
+| Normal | 32.895 | 39.924 | 24.053 |
+| Lower | 21.691 | 28.569 | 18.352 |
+| Lower | 30.711 | 39.142 | 24.200 |
+| Normal | 30.773 | 38.460 | 24.172 |
+
+Fence timing covered the transition only. Source and submission gaps cover 720 gameplay intervals. The private experiment requested DXGI priority -3 after packet zero and restored zero after packet 12 on replacement streams. The gain did not repeat, so the change was discarded.
+
+The initial timing trace and first two rows matched 1,899 reference intervals through the cut and 1,440 gameplay polls. The third row differed by ten guest ticks at one poll with matching state. The final control had 1,900 intervals through the cut. All 720 post-cut intervals matched, but 233 actor and 832 camera hashes differed despite matching input and health. Exclude that run from performance conclusions. A repeat without temporary instrumentation matched the full reference at 100.089% speed and 162.755 submissions/s. The peak source gap was 36.730 ms at original 1490. This does not rule out intermittent timing drift.
+
 ## Vulkan submission
 
 The isolated Windows producer now compiles 12 pinned runtime units and one local AVX2 helper. The six replacements cover hybrid execution, Vulkan device setup and submission, texture snapshots, presentation and texture capture. Only the helper gets the AVX2 compiler option. The shared texture path attaches the keyed mutex to the existing Vulkan submission chain. The recorder combines consecutive rows only when their stride matches and the complete range fits in RAM.

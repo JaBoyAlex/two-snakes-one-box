@@ -28,6 +28,31 @@ live_summary,3,2,1""".splitlines()))
 
 
 class PreviewPacingTests(unittest.TestCase):
+    def test_submission_gap_tracks_actual_lanes_and_selected_window(self):
+        rows = trace()
+        rows[3][1] = "2"
+        del rows[4]
+        rows[-1][2] = "1"
+        self.assertEqual(measure(rows, 0, 1)["largest_submission_gap"],
+                         dict(first=0, last=1, from_lane=2, to_lane=0, host_us=600, source_us=1000))
+        self.assertEqual(measure(rows, 1, 2)["largest_submission_gap"],
+                         dict(first=1, last=2, from_lane=0, to_lane=0,
+                              host_us=1001000, source_us=1001000))
+
+    def test_slowest_source_and_slowest_submission_can_differ(self):
+        rows = trace()
+        rows[3][4:6] = ["1250", "1270"]
+        rows[4][4:6] = ["2050", "2070"]
+        rows[10][3:6] = ["3100", "3200", "3220"]
+        # Keep the source gap larger in the second interval but split it
+        # with another pose so its individual submissions are closer.
+        rows.insert(8, ["submit", "1", "2", "2300", "2650", "2670", "0"])
+        rows[-1][2] = "3"
+        report = measure(rows, 0, 2)
+        self.assertEqual(report["largest_source_gap"]["sequence"], 2)
+        self.assertEqual(report["largest_submission_gap"],
+                         dict(first=0, last=1, from_lane=1, to_lane=2, host_us=800, source_us=1000))
+
     def test_manual_close_requires_explicit_terminal_marker_and_complete_originals(self):
         rows = trace()
         rows[-2:-1] = [["original_grid_slot", "3", "3004"], ["manual_window_closed"]]
