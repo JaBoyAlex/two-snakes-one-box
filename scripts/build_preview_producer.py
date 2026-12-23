@@ -7,6 +7,7 @@ from build_preview_worker import RULES, build_objects
 
 
 UNITS = (
+    "Source/Core/VideoCommon/BPStructs.cpp",
     "Source/Core/VideoCommon/OpcodeDecoding.cpp",
     "Source/Core/VideoCommon/XFStructs.cpp",
     "Source/Core/VideoCommon/TextureCacheBase.cpp",
@@ -24,6 +25,8 @@ UNITS = (
 )
 HEADERS = ("Source/Core/Core/FifoPlayer/FifoRecorder.h",)
 PATCHES = (
+    "recompcore-bp-early-return.patch",
+    "recompcore-preview-original.patch",
     "recompcore-indexed-xf-memory.patch",
     "recompcore-display-list-range.patch",
     "recompcore-preview-capture.patch",
@@ -58,7 +61,6 @@ PATCHES = (
 # Never glob a directory containing stale copies of rebuilt runtime objects.
 PRIVATE_OBJECTS = (
     "FifoRecorder.cpp.obj",
-    "BPStructs.cpp.obj",
 )
 
 
@@ -73,6 +75,10 @@ def build_producer(dolphin, build, output, private=None):
     build_objects(dolphin, build, output, units=UNITS, headers=HEADERS, patches=PATCHES,
                   rules=(*RULES, "CXX_COMPILER__audiocommon_unscanned_Release",
                          "CXX_COMPILER__videovulkan_unscanned_Release"),
+                  unit_includes={"Source/Core/VideoCommon/BPStructs.cpp": (
+                      dolphin / "Externals/Vulkan-Headers/include",
+                      dolphin / "Externals/VulkanMemoryAllocator/include",
+                  )},
                   local_units=(("texture_snapshot_avx2.cpp", ("/arch:AVX2",)),),
                   name="moderngekko-run", link=private is not None, extra_objects=objects)
 

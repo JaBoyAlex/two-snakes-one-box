@@ -32,9 +32,19 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Original transfer
+
+The Windows preview builds the pixel pipeline from pinned sources. Only the recorder still requires a private object. The Vulkan producer verifies the adapter, imports the six shared textures and flushes the copy before signaling the display process. With no compatible free slot it reads the source rectangle through a reusable staging texture and publishes packed RGBA rows. The recorder still uses the synchronous publication interface.
+
+- The hidden Disc 2 test submitted all 2,352 originals in order, with 2,351 GPU draws of originals and 3,149 supplemental submissions. Both workers drained 867 packets. All 1,951 reference intervals matched after restore. Across 4,168 common polls all inputs and state hashes matched, with 13 timestamps differing by at most 77 guest ticks before the gameplay sample.
+- All 1,440 post-cut polls matched exactly. The 720 gameplay intervals measured 100.081% guest speed, 163.087 submissions/s, 6.513 ms p99 and 24.245 ms maximum gap. The hybrid runtime reported zero interpreter fallback and no failed code verification.
+- Two offscreen Windows boots forced CPU transfer on frame 83 and frame 3 respectively. Each submitted 179 originals, including 178 GPU draws. Only the selected frame used CPU transfer and the next used GPU sharing. RGBA digests agreed across both runs at frames 0 through 5, 83 and 166.
+
+These tests used 1x Vulkan with a D3D11 compositor. The private probes do not verify other adapters, visible delivery or a resolution change. The [readback hitch](#transition-readback) and intermittent [restore differences](#command-capture) remain open.
+
 ## Command capture
 
-The private preview now builds the producer's opcode decoder and transform loader from pinned sources. The capture patch follows the indexed memory and display list range checks. It records commands before the source buffer changes and tracks position matrices per original copy. Supplemental pose calculations remain in the replay workers. Two precompiled inputs remain, the recording implementation and pixel pipeline commands.
+The private preview now builds the producer's opcode decoder and transform loader from pinned sources. The capture patch follows the indexed memory and display list range checks. It records commands before the source buffer changes and tracks position matrices per original copy. Supplemental pose calculations remain in the replay workers. At this stage two inputs were precompiled, the recorder and pixel pipeline commands.
 
 For Disc 2 compare original timestamps from tick 136439956224 through 155939936724. Starting at 136861577424 misses the first 52 intervals after restore. Compare the reference controller trace from its first common poll at tick 136471214880 and check gameplay separately from 150102104724.
 

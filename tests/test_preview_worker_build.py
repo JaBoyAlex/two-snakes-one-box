@@ -43,6 +43,7 @@ class WorkerBuildTests(unittest.TestCase):
             root = Path(tmp)
             for name in PRIVATE_OBJECTS:
                 (root / name).touch()
+            (root / "BPStructs.cpp.obj").touch()
             (root / "OpcodeDecoding.obj").touch()
             (root / "XFStructs.cpp.obj").touch()
             (root / "Fifo.cpp.obj").touch()
@@ -57,8 +58,17 @@ class WorkerBuildTests(unittest.TestCase):
                              "TextureCacheBase.cpp.obj"} <= rebuilt)
             self.assertTrue({"OpcodeDecoding.cpp.obj", "XFStructs.cpp.obj"} <= rebuilt)
             self.assertNotIn("OpcodeDecoding.obj", linked)
+            self.assertIn("BPStructs.cpp.obj", rebuilt)
+            self.assertEqual(options["unit_includes"], {
+                "Source/Core/VideoCommon/BPStructs.cpp": (
+                    root / "Externals/Vulkan-Headers/include",
+                    root / "Externals/VulkanMemoryAllocator/include",
+                ),
+            })
             self.assertIn("Source/Core/Core/FifoPlayer/FifoRecorder.h", options["headers"])
             patches = options["patches"]
+            self.assertLess(patches.index("recompcore-bp-early-return.patch"),
+                            patches.index("recompcore-preview-original.patch"))
             for prerequisite in ("recompcore-indexed-xf-memory.patch",
                                  "recompcore-display-list-range.patch"):
                 self.assertLess(patches.index(prerequisite),

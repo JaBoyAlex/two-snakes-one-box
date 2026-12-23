@@ -105,7 +105,8 @@ def link_preview(build, work, objects, name):
 
 
 def build_objects(dolphin, build, output, *, link=False, units=UNITS, headers=HEADERS,
-                  patches=PATCHES, rules=RULES, name="worker", extra_objects=(), local_units=()):
+                  patches=PATCHES, rules=RULES, name="worker", extra_objects=(), local_units=(),
+                  unit_includes=None):
     if output.exists():
         raise FileExistsError(output)
     revision = json.loads((ROOT / "dependencies.lock.json").read_text(encoding="utf-8"))[
@@ -134,6 +135,7 @@ def build_objects(dolphin, build, output, *, link=False, units=UNITS, headers=HE
             elif compiler != command[0]:
                 raise ValueError("Preview units must use the same compiler")
             flags = compiler_options(command)
+            flags.extend("/I" + str(path) for path in (unit_includes or {}).get(unit, ()))
             obj = work / (Path(unit).name + ".obj")
             objects.append(obj)
             subprocess.run([compiler, "/ISource/Core", *flags, "/I" + str(ROOT / "src"), "/I" + str(ROOT / "src/preview"),
