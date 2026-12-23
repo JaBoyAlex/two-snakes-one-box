@@ -105,7 +105,7 @@ def link_preview(build, work, objects, name):
 
 
 def build_objects(dolphin, build, output, *, link=False, units=UNITS, headers=HEADERS,
-                  patches=PATCHES, rules=RULES, name="worker", extra_objects=()):
+                  patches=PATCHES, rules=RULES, name="worker", extra_objects=(), local_units=()):
     if output.exists():
         raise FileExistsError(output)
     revision = json.loads((ROOT / "dependencies.lock.json").read_text(encoding="utf-8"))[
@@ -123,16 +123,30 @@ def build_objects(dolphin, build, output, *, link=False, units=UNITS, headers=HE
             subprocess.run(["git", "apply", "--no-index", "--whitespace=error", *includes,
                             ROOT / "patches" / patch], cwd=work, check=True)
         objects = []
+        compiler = None
         for unit in units:
             matches = [row for row in db if Path(row["file"]).as_posix().endswith("/" + unit)]
             if len(matches) != 1:
                 raise ValueError(f"Expected one Release compile command for {unit}")
             command = windows_arguments(matches[0]["command"])
+            if compiler is None:
+                compiler = command[0]
+            elif compiler != command[0]:
+                raise ValueError("Preview units must use the same compiler")
             flags = compiler_options(command)
             obj = work / (Path(unit).name + ".obj")
             objects.append(obj)
-            subprocess.run([command[0], "/ISource/Core", *flags, "/I" + str(ROOT / "src"), "/I" + str(ROOT / "src/preview"),
+            subprocess.run([compiler, "/ISource/Core", *flags, "/I" + str(ROOT / "src"), "/I" + str(ROOT / "src/preview"),
                             "/Fo" + obj.name, "/c", unit], cwd=work, check=True)
+        # Keep architecture-specific optimizations out of the runtime units.
+        # These standalone helpers have no dependency on RecompCore headers.
+        if local_units and not compiler:
+            raise ValueError("Local helpers require a runtime compile command")
+        for filename, options in local_units:
+            obj = work / (filename + ".obj")
+            subprocess.run([compiler, "/nologo", "/O2", "/MD", "/std:c++20", *options,
+                            "/Fo" + obj.name, "/c", ROOT / "src" / filename], cwd=work, check=True)
+            objects.append(obj)
         if link:
             objects.append(link_preview(build, work, [*extra_objects, *objects], name))
         output.mkdir(parents=True, exist_ok=False)

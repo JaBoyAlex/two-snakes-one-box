@@ -1,0 +1,81 @@
+--- a/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VulkanContext.cpp
+@@ -2,6 +2,10 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/VulkanContext.h"
++#include "VulkanPreviewSync.h"
++
++#include <cstdio>
++#include <cstdlib>
+ 
+ #include <algorithm>
+ #include <array>
+@@ -686,6 +690,19 @@
+         AddExtension(VK_EXT_DEPTH_RANGE_UNRESTRICTED_EXTENSION_NAME, false);
+   }
+ 
++  TwinSnakesVkHandoff::enabled = false;
++  if (std::getenv("TSOB_SHARE_ORIGINALS") && std::getenv("TSOB_VULKAN_ORIGINALS"))
++  {
++    VkPhysicalDeviceProperties properties{};
++    vkGetPhysicalDeviceProperties(m_physical_device, &properties);
++    if (properties.apiVersion >= VK_API_VERSION_1_1)
++    {
++      const bool shared = AddExtension(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME, false);
++      TwinSnakesVkHandoff::enabled = shared && AddExtension(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME, false);
++    }
++    std::fprintf(stderr, "[original transfer] Vulkan interop extensions=%d\n", TwinSnakesVkHandoff::enabled);
++  }
++
+   return true;
+ }
+ 
+--- a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
++++ b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
+@@ -2,6 +2,10 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/CommandBufferManager.h"
++#include "VulkanPreviewSync.h"
++
++#include <cstdio>
++#include <cstdlib>
+ 
+ #include <array>
+ #include <charconv>
+@@ -486,6 +490,21 @@
+     submit_info.pSignalSemaphores = &m_present_semaphores[present_image_index];
+   }
+ 
++  const auto memory = TwinSnakesVkHandoff::TakePending(resources.command_buffers[1]);
++  VkWin32KeyedMutexAcquireReleaseInfoKHR keys{
++      VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR};
++  const uint64_t available_key = 0, complete_key = 1;
++  const uint32_t timeout_ms = 100;
++  if (memory != VK_NULL_HANDLE)
++  {
++    keys.acquireCount = keys.releaseCount = 1;
++    keys.pAcquireSyncs = keys.pReleaseSyncs = &memory;
++    keys.pAcquireKeys = &available_key;
++    keys.pAcquireTimeouts = &timeout_ms;
++    keys.pReleaseKeys = &complete_key;
++    keys.pNext = submit_info.pNext;
++    submit_info.pNext = &keys;
++  }
+   VkResult res =
+       vkQueueSubmit(g_vulkan_context->GetGraphicsQueue(), 1, &submit_info, resources.fence);
+   if (res != VK_SUCCESS)
+--- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
++++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
+@@ -223,7 +223,9 @@
+         }
+         // SingleStepInner delivers synchronous exceptions itself; external
+         // interrupts are delivered at slice start, as in Interpreter::Run.
+-        if (m_module_active && IsForcedFallbackAddress(ppc.pc))
++        // The preview observes camera and model updates in the fallback JIT.
++        // Retain the interpreter path when the JIT is unavailable.
++        if (!m_fallback_jit && m_module_active && IsForcedFallbackAddress(ppc.pc))
+         {
+           ppc.downcount -= interpreter.SingleStepInner();
+           ++m_fallback_steps;

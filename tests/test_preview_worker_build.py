@@ -50,6 +50,11 @@ class WorkerBuildTests(unittest.TestCase):
             rebuilt = {Path(unit).name + ".obj" for unit in options["units"]}
             linked = {path.name for path in options["extra_objects"]}
             self.assertFalse(rebuilt & linked)
+            self.assertTrue({"VulkanContext.cpp.obj", "CommandBufferManager.cpp.obj",
+                             "StaticRecompCore_Run.cpp.obj", "Present.cpp.obj",
+                             "TextureCacheBase.cpp.obj"} <= rebuilt)
+            self.assertNotIn("TextureSnapshotAvx2.obj", linked)
+            self.assertEqual(options["local_units"], (("texture_snapshot_avx2.cpp", ("/arch:AVX2",)),))
             self.assertEqual(linked, set(PRIVATE_OBJECTS))
             self.assertIn("recompcore-headless-frame-timing.patch", options["patches"])
             self.assertEqual(options["name"], "moderngekko-run")

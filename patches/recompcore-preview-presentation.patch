@@ -1,0 +1,107 @@
+--- a/Source/Core/VideoCommon/Present.cpp
++++ b/Source/Core/VideoCommon/Present.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/Present.h"
++#include "PreviewCopySelection.h"
+ 
+ #include "Common/ChunkFile.h"
+ #include "Core/Config/GraphicsSettings.h"
+@@ -13,7 +14,6 @@
+ 
+ #include "InputCommon/ControllerInterface/ControllerInterface.h"
+ 
+-#include "Present.h"
+ #include "VideoCommon/AbstractGfx.h"
+ #include "VideoCommon/FrameDumper.h"
+ #include "VideoCommon/FramebufferManager.h"
+@@ -23,6 +23,12 @@
+ #include "VideoCommon/VideoConfig.h"
+ #include "VideoCommon/VideoEvents.h"
+ #include "VideoCommon/Widescreen.h"
++
++bool TrialUsesPresentedXfb();
++void TraceTrialXfbFetch(u64 tick);
++void ObserveTrialRepeatedXfb(u64 tick);
++void PublishTrialPresentedXfb(const AbstractTexture* texture, const MathUtil::Rectangle<int>& rect,
++                              u64 ticks);
+ 
+ std::unique_ptr<VideoCommon::Presenter> g_presenter;
+ 
+@@ -138,6 +144,8 @@
+ 
+ bool Presenter::FetchXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, u64 ticks)
+ {
++  if (TrialUsesPresentedXfb())
++    TraceTrialXfbFetch(ticks);
+   ReleaseXFBContentLock();
+   u64 old_xfb_id = m_last_xfb_id;
+ 
+@@ -163,6 +171,13 @@
+   m_last_xfb_stride = fb_stride;
+   m_last_xfb_height = fb_height;
+ 
++  Chosen::target = {xfb_addr, fb_width, fb_height, fb_stride};
++  Chosen::tick = ticks;
++  if (m_xfb_entry && old_xfb_id != m_last_xfb_id && TrialUsesPresentedXfb())
++  {
++    const auto view = GetPresentedXfb();
++    PublishTrialPresentedXfb(view.texture, view.source_rect, ticks);
++  }
+   return old_xfb_id == m_last_xfb_id;
+ }
+ 
+@@ -170,6 +185,8 @@
+                        TimePoint presentation_time)
+ {
+   bool is_duplicate = FetchXFB(xfb_addr, fb_width, fb_stride, fb_height, ticks);
++  if (is_duplicate && m_xfb_entry && TrialUsesPresentedXfb())
++    ::ObserveTrialRepeatedXfb(ticks);
+ 
+   PresentInfo present_info{
+       .present_count = m_present_count++,
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoCommon/TextureCacheBase.h"
++#include "PreviewCopySelection.h"
+ 
+ #include <algorithm>
+ #include <chrono>
+@@ -2520,14 +2521,25 @@
+   if (OpcodeDecoder::g_record_fifo_data)
+   {
+     // Mark the memory behind this efb copy as dynamically generated for the Fifo log
+-    u32 address = dstAddr;
+-    for (u32 i = 0; i < num_blocks_y; i++)
+-    {
+-      Core::System::GetInstance().GetFifoRecorder().UseMemory(address, bytes_per_row,
+-                                                              MemoryUpdate::Type::TextureMap, true);
+-      address += dstStride;
+-    }
+-  }
++    auto& recorder = system.GetFifoRecorder();
++    if (twin_snakes::CanCombineEfbRows(dstAddr, bytes_per_row, dstStride, num_blocks_y,
++                                       memory.GetRamSize()))
++    {
++      recorder.UseMemory(dstAddr, covered_range, MemoryUpdate::Type::TextureMap, true);
++    }
++    else
++    {
++      u32 address = dstAddr;
++      for (u32 i = 0; i < num_blocks_y; ++i)
++      {
++        recorder.UseMemory(address, bytes_per_row, MemoryUpdate::Type::TextureMap, true);
++        address += dstStride;
++      }
++    }
++  }
++
++  if (is_xfb_copy)
++    Chosen::copies.Add({dstAddr, tex_w, tex_h, dstStride});
+ 
+   // Even if the copy is deferred, still compute the hash. This way if the copy is used as a texture
+   // in a subsequent draw before it is flushed, it will have the same hash.

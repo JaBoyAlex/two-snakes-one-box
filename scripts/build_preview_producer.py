@@ -7,6 +7,11 @@ from build_preview_worker import RULES, build_objects
 
 
 UNITS = (
+    "Source/Core/VideoCommon/TextureCacheBase.cpp",
+    "Source/Core/VideoCommon/Present.cpp",
+    "Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp",
+    "Source/Core/VideoBackends/Vulkan/VulkanContext.cpp",
+    "Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp",
     "Source/Core/AudioCommon/AudioCommon.cpp",
     "Source/Core/VideoCommon/XFStateManager.cpp",
     "Source/Core/Core/PowerPC/Jit64/Jit_Compile.cpp",
@@ -16,6 +21,21 @@ UNITS = (
     "Source/Core/VideoCommon/VideoState.cpp",
 )
 PATCHES = (
+    "recompcore-efb-copy-allocation-recovery.patch",
+    "recompcore-xfb-allocation-recovery.patch",
+    "recompcore-presented-xfb-view.patch",
+    "recompcore-d3d-utility-constant-recovery.patch",
+    "recompcore-xfb-overlapping-copy-hashes.patch",
+    "recompcore-headless-vulkan-submit.patch",
+    "recompcore-headless-vulkan-frame-resources.patch",
+    "recompcore-preview-presentation.patch",
+    "recompcore-verified-virtual-code.patch",
+    "recompcore-fixed-fallback-lookup.patch",
+    "recompcore-vulkan-device-api-version.patch",
+    "recompcore-vulkan-present-semaphore-lifetime.patch",
+    "recompcore-vulkan-present-gap.patch",
+    "recompcore-vulkan-resource-submit-wait.patch",
+    "recompcore-preview-submit.patch",
     "recompcore-headless-frame-timing.patch",
     "recompcore-xf-dirty-matrix-checks.patch",
     "recompcore-fallback-linking.patch",
@@ -31,14 +51,8 @@ PATCHES = (
 # Only use these explicitly named inputs from the private integration build.
 # Never glob a directory containing stale copies of rebuilt runtime objects.
 PRIVATE_OBJECTS = (
-    "StaticRecompCore_Run.cpp.obj",
-    "VulkanContext.cpp.obj",
-    "CommandBufferManager.cpp.obj",
-    "Present.cpp.obj",
-    "TextureCacheBase.cpp.obj",
     "OpcodeDecoding.obj",
     "FifoRecorder.cpp.obj",
-    "TextureSnapshotAvx2.obj",
     "XFStructs.cpp.obj",
     "BPStructs.cpp.obj",
 )
@@ -53,7 +67,9 @@ def build_producer(dolphin, build, output, private=None):
                 raise FileNotFoundError(path)
             objects.append(path)
     build_objects(dolphin, build, output, units=UNITS, headers=(), patches=PATCHES,
-                  rules=(*RULES, "CXX_COMPILER__audiocommon_unscanned_Release"),
+                  rules=(*RULES, "CXX_COMPILER__audiocommon_unscanned_Release",
+                         "CXX_COMPILER__videovulkan_unscanned_Release"),
+                  local_units=(("texture_snapshot_avx2.cpp", ("/arch:AVX2",)),),
                   name="moderngekko-run", link=private is not None, extra_objects=objects)
 
 

@@ -32,9 +32,26 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Vulkan submission
+
+The isolated Windows producer now compiles 12 pinned runtime units and one local AVX2 helper. The six replacements cover hybrid execution, Vulkan device setup and submission, texture snapshots, presentation and texture capture. Only the helper gets the AVX2 compiler option. The shared texture path attaches the keyed mutex to the existing Vulkan submission chain. The recorder combines consecutive rows only when their stride matches and the complete range fits in RAM.
+
+The four remaining private inputs cover FIFO recording, opcode decoding, transform commands and pixel pipeline commands. This integration still uses the older preview runtime interface. Reconcile the current EFB readback and title controls patches before combining it with the standard runtime.
+
+Both the six-object intermediate build and the four-object build matched all 1,899 original intervals and 1,440 scripted gameplay polls against the reference across the cut. The 720 intervals after the cut measured as follows.
+
+| Private objects | Guest speed | Submissions/s | 99th percentile gap | Longest gap |
+| --- | --- | --- | --- | --- |
+| 6 | 100.081% | 163.087 | 6.569 ms | 24.233 ms |
+| 4 | 100.093% | 162.337 | 6.791 ms | 30.049 ms |
+
+The timing match supports the source migration. Both longest submission gaps occurred between originals 1488 and 1489 during the original-only transition. Source timestamps there were 40.906 and 48.259 ms apart respectively against a 16.683 ms guest step. Profile production of original 1489 before tuning supplemental draws.
+
+These were silent, hidden runs at 1x on Windows with the primary monitor reporting 165.003 Hz. Submission rates do not count displayed pictures. The first run returned inactive for all 83 G-SYNC surface samples. Neither run validates foreground VRR, audio playback or a full playthrough. The hybrid runtime used its JIT with zero reported interpreter fallback steps.
+
 ## Producer integration
 
-The [producer build](BUILDING.md#preview-producer-objects) compiles seven replacements from pinned sources. Ten private object files remain. The [replay worker](#live-replay-worker) already builds from source. Both use the standard runtime link inputs from a separate configured Windows build. These are integration results only.
+The [producer build](BUILDING.md#preview-producer-objects) initially compiled seven replacements from pinned sources. Ten private object files remained. The [replay worker](#live-replay-worker) already builds from source. Both use the standard runtime link inputs from a separate configured Windows build. These are integration results only.
 
 Mixing the old graphics queue with the newer runtime crashed at FIFO initialization. Removing the old queue and related overrides allowed a checkpoint restore but the private texture writer crashed during process teardown. The updated producer calls the readback release function before destroying the graphics backend. The next run exited normally and matched all 1,899 original intervals and 1,440 gameplay polls. It only reached 59.971 submissions/s because the camera history was unavailable. The compositor correctly withheld extra poses.
 
