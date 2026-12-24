@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <string>
 
 class PlaytestInput
 {
@@ -90,4 +91,57 @@ public:
 private:
   HANDLE m_mapping{};
   volatile LONG64* m_state{};
+};
+
+// A short key tap can begin and end between emulated SI polls. Keep one
+// pending request outside the packed GameCube input until SI consumes it.
+class PreviewPortSwitch
+{
+public:
+  PreviewPortSwitch()
+  {
+    const char* bus = std::getenv("TSOB_MANUAL_INPUT_BUS");
+    if (!bus || !*bus)
+      return;
+    const auto name = std::string(bus) + "-port-switch";
+    m_mapping = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                   sizeof(Shared), name.c_str());
+    if (m_mapping)
+      m_state = static_cast<Shared*>(
+          MapViewOfFile(m_mapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Shared)));
+  }
+
+  ~PreviewPortSwitch()
+  {
+    if (m_state)
+      UnmapViewOfFile(m_state);
+    if (m_mapping)
+      CloseHandle(m_mapping);
+  }
+
+  PreviewPortSwitch(const PreviewPortSwitch&) = delete;
+  PreviewPortSwitch& operator=(const PreviewPortSwitch&) = delete;
+
+  bool Available() const { return m_state != nullptr; }
+  void Request() const
+  {
+    if (m_state)
+      InterlockedExchange(&m_state->pending, 1);
+  }
+  bool Consume() const { return m_state && InterlockedExchange(&m_state->pending, 0) != 0; }
+  void Report(int port) const
+  {
+    if (m_state)
+      InterlockedExchange(&m_state->port, port);
+  }
+  int Port() const { return m_state ? InterlockedCompareExchange(&m_state->port, 0, 0) : 0; }
+
+private:
+  struct Shared
+  {
+    LONG pending;
+    LONG port;
+  };
+  HANDLE m_mapping{};
+  Shared* m_state{};
 };

@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Mantis input
+
+In the Windows high-refresh preview, press **F2** or click **both sticks together** on the active XInput controller to move the controller from virtual port 1 to port 4. Repeat to return to port 1. The window title indicates port 4 after the game acknowledges the change. The shortcut is always available while the preview has focus.
+
+The preview owns its input window. It now passes a pending request to the game thread separately from the packed controller state. The existing Twin Snakes serial interface handles hotplug and the physical input mapping. A held chord on focus gain or controller change must be released before it can switch ports. The preview avoids polling the same chord twice. The standard release is unchanged.
+
+In a hidden Disc 1 active Mantis run, the private harness injected two requests and stick movements through these mappings. The game reported ports 4 and 1 in order. The controller trace showed 126 downward stick samples on port 4 and 121 upward samples after returning to port 1. The producer drained 1,316 originals with zero interpreter fallback and zero failed code checks. The Windows native test covers press edges, controller changes, pending requests and acknowledgements. Physical keys, a real gamepad, title feedback and combat damage were not verified in this run.
+
+Combat remains a performance concern. Before the input change, one-worker 120 Hz and two-worker 165 Hz runs matched all 1,067 common original timestamps and 2,132 polls against an originals-only run. All three showed a two-field interval after tick 52188689124. The two-worker run retired recording four times and the one-worker run twice. Even the originals-only comparison suffered slowdowns under varying host load. The port-switch test subsequently held back nearly all additional frames after two slow capture starts. This validates input during fallback only. The fight still needs a sustained high-refresh test.
+
 ## Refresh schedules
 
 Windows hidden preview runs used a private test harness to supply 120/1 and 144/1 to launcher refresh selection. The desktop stayed at 165.003 Hz. These measurements cover timer scheduling and accepted compositor submissions. Physical delivery at the requested rates remains open. The 1x Vulkan producer used deterministic scheduling, Windows audio at 2% and one midpoint worker at 120 Hz or two workers at 144 Hz.

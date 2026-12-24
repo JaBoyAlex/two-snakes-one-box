@@ -372,3 +372,48 @@
    if (running)
      ERROR_LOG_FMT(AUDIO, "Error starting stream.");
    else
+--- a/Source/Core/Core/HW/SI/SI.cpp
++++ b/Source/Core/Core/HW/SI/SI.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "Core/HW/SI/SI.h"
++#include "PlaytestInput.h"
+ 
+ #include <array>
+ #include <cstdio>
+@@ -572,11 +573,21 @@
+   if (!m_twin_snakes_port_chord_available)
+     return;
+ 
+-  // Sample the configured host controller even after its guest connection moves to port 4.
+-  const bool pressed = Pad::IsPrimaryStickClickChordPressed();
+-  const bool was_pressed = std::exchange(m_twin_snakes_port_chord_down, pressed);
+-  if (!pressed || was_pressed || !ControlReference::GetInputGate())
+-    return;
++  // The focused compositor owns keyboard and XInput in preview mode.
++  // Polling the native chord as well would toggle the same press twice.
++  static PreviewPortSwitch preview;
++  if (preview.Available())
++  {
++    if (!preview.Consume())
++      return;
++  }
++  else
++  {
++    const bool pressed = Pad::IsPrimaryStickClickChordPressed();
++    const bool was_pressed = std::exchange(m_twin_snakes_port_chord_down, pressed);
++    if (!pressed || was_pressed || !ControlReference::GetInputGate())
++      return;
++  }
+ 
+   const int port = ToggleTwinSnakesControllerPort();
+   if (port == 0)
+@@ -585,6 +596,7 @@
+     return;
+   }
+ 
++  preview.Report(port);
+   Core::DisplayMessage("Controller port " + std::to_string(port), 2000);
+   std::fprintf(stderr, "[input] Primary controller moved to port %d\n", port);
+ }

@@ -104,6 +104,13 @@ std::uint8_t StickAxis(SHORT value)
 }
 
 static twin_snakes::PreviewController controller;
+
+PreviewPortSwitch& ControllerPort()
+{
+  static PreviewPortSwitch port;
+  return port;
+}
+
 void UpdatePlaytestInput()
 {
   static PlaytestInput connection;
@@ -124,6 +131,8 @@ void UpdatePlaytestInput()
       if (controller.Poll(GetTickCount64(), get_state, state))
       {
         const auto& pad = state.Gamepad;
+        if (controller.PortChordPressed(pad.wButtons))
+          ControllerPort().Request();
         output.x = StickAxis(pad.sThumbLX);
         output.y = StickAxis(pad.sThumbLY);
         output.cx = StickAxis(pad.sThumbRX);
@@ -184,6 +193,9 @@ static LRESULT CALLBACK Dispatch(HWND window, UINT msg, WPARAM wp, LPARAM lp)
     {
       if (msg == WM_KEYDOWN && wp == VK_ESCAPE)
         return Dispatch(window, WM_CLOSE, 0, 0);
+      if (msg == WM_KEYDOWN && wp == VK_F2 && !(lp & (1LL << 30)) &&
+          GetForegroundWindow() == window && !std::getenv("TSOB_CHECKPOINT_VALIDATION"))
+        ControllerPort().Request();
       play_keys[wp] = msg == WM_KEYDOWN;
     }
   }
@@ -842,8 +854,9 @@ float4 ps(Vertex v) : SV_Target {
     if (!sample)
       return;
     wchar_t title[128];
-    std::swprintf(title, std::size(title), L"Twin Snakes | %u FPS | %u original + %u extra",
-                  sample->Total(), sample->originals, sample->supplemental);
+    std::swprintf(title, std::size(title), L"Twin Snakes | %u FPS | %u original + %u extra%ls",
+                  sample->Total(), sample->originals, sample->supplemental,
+                  ControllerPort().Port() == 4 ? L" | Controller port 4" : L"");
     SetWindowTextW(m_window, title);
   }
 

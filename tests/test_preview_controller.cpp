@@ -1,4 +1,5 @@
 #include "../src/preview_controller.h"
+#include "../src/preview/PlaytestInput.h"
 
 int main()
 {
@@ -43,5 +44,43 @@ int main()
   status[0] = ERROR_SUCCESS;
   if (!controller.Poll(1252, read, state) || state.Gamepad.wButtons != 1)
     return 8;
+  constexpr WORD both = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+  if (controller.PortChordPressed(both) || controller.PortChordPressed(XINPUT_GAMEPAD_LEFT_THUMB) ||
+      !controller.PortChordPressed(both) || controller.PortChordPressed(both))
+    return 9;
+  controller.PortChordPressed(0);
+  controller.Reset();
+  if (!controller.Poll(1253, read, state) || controller.PortChordPressed(both))
+    return 10;
+  controller.PortChordPressed(0);
+  status[0] = ERROR_DEVICE_NOT_CONNECTED;
+  status[1] = ERROR_SUCCESS;
+  if (!controller.Poll(1254, read, state) || state.Gamepad.wButtons != 2 ||
+      controller.PortChordPressed(both))
+    return 11;
+  if (controller.PortChordPressed(XINPUT_GAMEPAD_RIGHT_THUMB) ||
+      !controller.PortChordPressed(both))
+    return 12;
+
+  const auto name = "Local\\tsob-test-input-" + std::to_string(GetCurrentProcessId());
+  if (_putenv_s("TSOB_MANUAL_INPUT_BUS", name.c_str()) != 0)
+    return 13;
+  PreviewPortSwitch display;
+  PreviewPortSwitch game;
+  if (!display.Available() || !game.Available() || game.Consume() || display.Port())
+    return 14;
+  display.Request();
+  display.Request();
+  if (!game.Consume() || game.Consume())
+    return 15;
+  game.Report(4);
+  if (display.Port() != 4)
+    return 16;
+  display.Request();
+  if (!game.Consume())
+    return 17;
+  game.Report(1);
+  if (display.Port() != 1)
+    return 18;
   return 0;
 }
