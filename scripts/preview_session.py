@@ -71,7 +71,8 @@ def session_environment(base, directory, bus, rate, hidden):
 
 
 def producer_environment(env, hidden):
-    producer = dict(env, TSOB_IMMEDIATE_RANGES="1", TSOB_QA_NARROW_GROUPS="narrow",
+    producer = dict(env, TSOB_PREVIEW_RESTART_EVENT="1",
+                    TSOB_IMMEDIATE_RANGES="1", TSOB_QA_NARROW_GROUPS="narrow",
                     TSOB_TEST_SUPPRESS_SOURCE_CHECKSUM="1", TSOB_QA_VULKAN_PRODUCER="1",
                     TSOB_QA_BATCH_SUBMIT="1", TSOB_QA_FAST_XF="1",
                     TSOB_TEST_CAPTURE_PRESENTED_XFB="1", TSOB_PREVIEW_DETERMINISTIC_FIFO="1")
@@ -192,7 +193,10 @@ class PreviewSession(ExitStack):
                 if self.workers.start_errors:
                     self.log.write(f"[preview] unavailable workers {list(self.workers.start_errors)}\n")
                     self.log.flush()
-            time.sleep(.03)
+            if self.workers.processes:
+                self.workers.streams.wait_for_restart()
+            else:
+                time.sleep(.03)
         if not self.kernel.SetEvent(self.stopped):
             raise ctypes.WinError(ctypes.get_last_error())
         try:

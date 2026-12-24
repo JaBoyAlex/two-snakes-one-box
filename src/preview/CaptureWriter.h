@@ -927,6 +927,10 @@ public:
     // The compositor must see the planned exit before either worker can reach the terminal packet.
     if (!m_restart_signal.Signal())
       return false;
+    // The launcher holds the same manual-reset event for this generation.
+    // Keep file publication off the emulation thread except in legacy probes.
+    if (std::getenv("TSOB_PREVIEW_RESTART_EVENT"))
+      return true;
     const auto pending = m_root / "restart-request.tmp";
     std::ofstream marker(pending);
     marker << segment << '\n';

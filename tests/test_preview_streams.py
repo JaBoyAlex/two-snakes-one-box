@@ -22,7 +22,7 @@ class PreviewStreamTests(unittest.TestCase):
         self.future = self.root / "restore-2"
         self.kernel = Mock()
         self.kernel.CreateEventW.side_effect = lambda *args: args[-1]
-        self.reserve = Mock(side_effect=lambda *args: Mock())
+        self.reserve = Mock(side_effect=lambda *args: Mock(**{"restart_requested.return_value": False}))
         self.streams = ReplayStreams(self.first, "bus", (1, 2), self.kernel, self.reserve)
         self.addCleanup(self.streams.close)
         self.workers = [Mock(), Mock()]
@@ -30,8 +30,19 @@ class PreviewStreamTests(unittest.TestCase):
             worker.poll.return_value = None
 
     def request(self):
-        (self.first / "restart-request").write_text("2\n", encoding="ascii")
+        self.streams.reservation.restart_requested.return_value = True
         self.streams.poll(self.workers)
+
+    def test_wait_for_restart_does_not_spin_while_readers_attach(self):
+        ring = self.streams.reservation
+        self.streams.wait_for_restart()
+        ring.restart_requested.assert_called_once_with(30)
+        self.request()
+        ring.restart_requested.reset_mock()
+        with patch("preview_streams.time.sleep") as sleep:
+            self.streams.wait_for_restart()
+            sleep.assert_called_once_with(.03)
+        ring.restart_requested.assert_not_called()
 
     def test_live_readers_must_attach_before_releasing_old_ring(self):
         first = self.streams.reservation
@@ -74,8 +85,7 @@ class PreviewStreamTests(unittest.TestCase):
 
     def test_wrong_generation_cannot_create_or_replace_a_ring(self):
         (self.first / "restart-request").write_text("3", encoding="ascii")
-        with self.assertRaises(RuntimeError):
-            self.streams.poll(self.workers)
+        self.streams.poll(self.workers)
         self.assertFalse(self.future.exists())
         self.assertEqual(self.reserve.call_count, 1)
 
@@ -102,6 +112,32 @@ class PreviewStreamTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             first.snapshot()
         CommandRing(kernel, name).close()
+
+    @unittest.skipUnless(os.name == "nt", "Windows shared events")
+    def test_restart_event_survives_sender_and_is_scoped_to_active_ring(self):
+        base = "Local\\tsob-test-" + uuid.uuid4().hex
+        kernel = windows_kernel()
+        streams = ReplayStreams(self.first, base, (1, 2), kernel)
+        self.addCleanup(streams.close)
+        first = streams.reservation
+        self.assertFalse(first.restart_requested())
+        sender = kernel.CreateEventW(None, True, False, base + "-late-pose-restart")
+        self.assertTrue(sender)
+        try:
+            self.assertTrue(kernel.SetEvent(sender))
+        finally:
+            kernel.CloseHandle(sender)
+        streams.poll(self.workers)
+        self.assertTrue(first.restart_requested())  # compositor can still observe it
+        for lane in (1, 2):
+            (self.future / f"consumer-ready-{lane}").touch()
+        streams.poll(self.workers)
+        with self.assertRaises(RuntimeError):
+            first.restart_requested()
+        streams.poll(self.workers)
+        self.assertEqual(streams.generation, 2)
+        self.assertIsNone(streams.next_stream)
+        self.assertFalse(streams.reservation.restart_requested())
 
     def test_graphics_process_uses_only_generic_shaders_and_never_records(self):
         for stage in ("gs", "uber-ps", "uber-vs"):
@@ -151,7 +187,7 @@ class PreviewStreamTests(unittest.TestCase):
         self.assertFalse(pool.warmup_finished())
         (self.first / "consumer-ready-2").touch()
         self.assertTrue(pool.warmup_finished())
-        (self.first / "restart-request").write_text("2", encoding="ascii")
+        self.streams.reservation.restart_requested.return_value = True
         pool.poll()
         (self.future / "consumer-ready-2").touch()
         pool.poll()

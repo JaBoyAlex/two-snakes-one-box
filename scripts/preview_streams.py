@@ -30,6 +30,8 @@ def windows_kernel():
     kernel.CreateEventW.argtypes = (ptr, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR)
     kernel.CreateEventW.restype = handle
     kernel.SetEvent.argtypes = (handle,)
+    kernel.WaitForSingleObject.argtypes = (handle, word)
+    kernel.WaitForSingleObject.restype = word
     return kernel
 
 
@@ -38,7 +40,7 @@ class CommandRing:
 
     def __init__(self, kernel, name):
         self.kernel = kernel
-        self.address = None
+        self.address = self.restart_event = None
         page_readwrite, sec_reserve, file_map_write, mem_commit = 4, 0x04000000, 2, 0x1000
         self.handle = kernel.CreateFileMappingW(wintypes.HANDLE(-1), None,
                                                 page_readwrite | sec_reserve, 0, RING_BYTES, name)
@@ -51,9 +53,24 @@ class CommandRing:
             if not self.address or not kernel.VirtualAlloc(self.address, HEADER_BYTES, mem_commit,
                                                            page_readwrite):
                 raise ctypes.WinError(ctypes.get_last_error())
+            # Same manual-reset event as the compositor. Keep it alive until
+            # both readers have moved to the next generation.
+            self.restart_event = kernel.CreateEventW(None, True, False, name + "-pose-restart")
+            if not self.restart_event:
+                raise ctypes.WinError(ctypes.get_last_error())
         except BaseException:
             self.close()
             raise
+
+    def restart_requested(self, timeout_ms=0):
+        if not self.restart_event:
+            raise RuntimeError("Command ring is closed")
+        result = self.kernel.WaitForSingleObject(self.restart_event, timeout_ms)
+        if result == 0x102:  # WAIT_TIMEOUT
+            return False
+        if result != 0:  # WAIT_OBJECT_0
+            raise ctypes.WinError(ctypes.get_last_error())
+        return True
 
     def snapshot(self):
         if not self.address:
@@ -61,6 +78,9 @@ class CommandRing:
         return COUNTERS.unpack(ctypes.string_at(self.address, COUNTERS.size))
 
     def close(self):
+        if self.restart_event:
+            self.kernel.CloseHandle(self.restart_event)
+            self.restart_event = None
         if self.address:
             self.kernel.UnmapViewOfFile(self.address)
             self.address = None
@@ -99,6 +119,14 @@ class ReplayStreams:
             self.guard.check_progress(processes, time.monotonic_ns() // 1_000_000,
                                       read_tick, self.reservation.snapshot)
 
+    def wait_for_restart(self):
+        # Wake as soon as the producer retires a stream. Its manual-reset
+        # event stays signaled while replacement readers are attaching.
+        if self.next_stream is None:
+            self.reservation.restart_requested(30)
+        else:
+            time.sleep(.03)
+
     def update(self):
         # PreviewWorkerExit calls this after carrying any detached lanes
         # forward to the pending generation. Never publish in the same poll
@@ -112,12 +140,9 @@ class ReplayStreams:
                 self.generation += 1
             return
 
-        request = self.active / "restart-request"
-        if not request.is_file():
+        if not self.reservation.restart_requested():
             return
         wanted = self.generation + 1
-        if request.read_text(encoding="ascii").strip() != str(wanted):
-            raise RuntimeError("Out-of-order replay stream request")
         future = self.active.parent / f"restore-{wanted}"
         future.mkdir()
         reservation = self.reserve(self.kernel, self.base + "-" + future.name)

@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Replay recovery
+
+The private Windows launcher now shares the compositor's generation-specific manual-reset event. The producer signals it before draining, skipping a synchronous file write and rename. The launcher waits up to 30 ms on the event in place of periodically checking for a file. Reader readiness and lost-worker handling still gate the next capture. Legacy standalone probes keep the file handoff.
+
+At the Heliport, three consecutive checkpoint reloads reconnected both workers on generations 2 through 4. The first original after retirement still took 127.8 to 129.6 ms, comparable to 126.2 to 132.7 ms with marker writing enabled. The launcher gained the timed event wait after this test.
+
+For a separate test, the hidden Vulkan producer, both replay workers and the compositor shared one logical CPU for two 2.4-second bursts. Three full queues triggered restarts. All 1,369 accepted packets drained across four streams with no failures. The next original arrived after 16.920, 16.592 and 16.684 ms. At originals 1300 to 1750 the preview recovered to 163.671 submissions/s at 100.000% guest speed with a 6.690 ms p99 gap. The file-based launcher comparison had four retirements and 8.617 to 38.284 ms gaps. Both matched the earlier Heliport run across 1,075 original timestamps and 2,146 input/state records. This small sample cannot establish a general speedup.
+
+The original [309 ms hitch](#preview-audio) was a 311 ms source gap immediately after game-speed retirement at original 793. The compositor returned from Present in 211 microseconds on the next original. Queue saturation exercises the same restart notification but a different retirement trigger. The game-speed stall remains unresolved.
+
 ## Preview audio
 
 The private producer uses Cubeb behind the compositor. The visible launch path no longer forces the probe's 1% volume or writes that override into the player profile. Windows tests exercised this audio path with hidden windows and isolated profiles. Doubling the setting from 1% to 2% doubled process-loopback peak amplitude from 74 to 148 at the Heliport and from 328 to 656 on Disc 2. A zero-volume Heliport run stayed at the noise floor. Both settings survived shutdown.

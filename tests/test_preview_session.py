@@ -15,6 +15,8 @@ class PreviewSessionTests(unittest.TestCase):
         producer = producer_environment(env, True)
         self.assertNotIn("STATICRECOMP_PROFILE_FALLBACK_RANGES", env)
         self.assertNotIn("STATICRECOMP_FALLBACK_RANGES", producer)
+        self.assertNotIn("TSOB_PREVIEW_RESTART_EVENT", env)
+        self.assertEqual(producer["TSOB_PREVIEW_RESTART_EVENT"], "1")
         self.assertNotIn("TSOB_PREVIEW_DETERMINISTIC_FIFO", env)
         self.assertEqual(producer["TSOB_PREVIEW_DETERMINISTIC_FIFO"], "1")
         self.assertEqual(producer_environment(env, False)["TSOB_PREVIEW_DETERMINISTIC_FIFO"], "1")
