@@ -149,13 +149,17 @@ class PreviewStreamTests(unittest.TestCase):
         with patch.object(subprocess, "CREATE_NO_WINDOW", 1, create=True), \
                 patch.object(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 2, create=True), \
                 patch("preview_worker.subprocess.Popen") as spawn:
-            for lane, lanes in [(1, (1,)), (2, (1, 2))]:
+            for lane, lanes, hidden in [(1, (1,), False), (2, (1, 2), True)]:
+                flag = "TSOB_PLAYTEST_HIDE_WINDOW" if hidden else "TSOB_POSE_GPU_AUDIT"
+                parent = dict(env, **{flag: "1"})
                 _, control = launch_worker(self.root, "worker.exe", self.root, "game", "GGSEA4",
-                                           env, lane, lanes)
+                                           parent, lane, lanes)
                 shaders = control.parent / "user/Cache/Shaders"
                 self.assertEqual(len(list(shaders.iterdir())), 3)
                 self.assertFalse((shaders / "specialized.cache").exists())
                 child = spawn.call_args.kwargs["env"]
+                self.assertEqual(child.get("TSOB_POSE_GPU_AUDIT"), "1" if hidden else None)
+                self.assertEqual(parent, dict(env, **{flag: "1"}))
                 self.assertNotIn("MODERNGEKKO_ALTERNATE_DISC", child)
                 self.assertEqual(env["MODERNGEKKO_ALTERNATE_DISC"], "disc2")
                 self.assertEqual(child["TSB_TEST_FIFO_PLAY"], "twin-snakes-live-fifo:GGSEA4")

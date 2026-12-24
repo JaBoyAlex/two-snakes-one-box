@@ -1573,6 +1573,8 @@ int main(int argc, char** argv)
   const auto maximum_pose_gap_ticks = TrialPoseGapTicks(hold_combat, hold_camera_cut);
   const bool hold_following_original =
       use_source_clock && std::getenv("TSOB_HOLD_FOLLOWING_ORIGINAL") != nullptr;
+  // Only traces and the optional duplicate-image check consume the pixel hash.
+  const bool need_image_hash = TrialCaptureLimits::TraceFrames() || hold_following_original;
   struct ImageIdentity
   {
     uint64_t hash;
@@ -2211,8 +2213,8 @@ int main(int argc, char** argv)
     {
       const size_t bytes = size_t(frame->height) * frame->stride;
       const auto hash_start = Microseconds();
-      const uint64_t hash =
-          pose ? pose.frame->expected_digest : XXH3_64bits(frame->Pixels(), bytes);
+      const uint64_t hash = pose ? pose.frame->expected_digest :
+                            need_image_hash ? XXH3_64bits(frame->Pixels(), bytes) : 0;
       static const bool audit_original = std::getenv("TSOB_AUDIT_ORIGINAL_RGB") != nullptr;
       if (audit_original && !lane && (sequence <= 5 || sequence % 83 == 0))
       {

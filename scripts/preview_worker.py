@@ -51,11 +51,17 @@ def launch_worker(directory, executable, seed, game_root, game_id, environment, 
         TSB_TEST_FIFO_REPLAY_GEOMETRY="1", TSB_DOCK_FIFO_MARKERS="1",
         TSB_DOCK_HIDE_OWNER_LOGS="1", TSB_TEST_FIFO_REPLAY_FRACTION=str(lane / (1 + len(lanes))),
         TSOB_TEST_REUSE_POSE_WORKER="1", TSOB_SKIP_HELD_POSE_READBACK="1",
-        TSOB_TEST_REQUIRE_POSE_GEOMETRY="1", TSOB_POSE_GPU_AUDIT="1",
+        TSOB_TEST_REQUIRE_POSE_GEOMETRY="1",
         TSOB_POSE_GPU_XFB="1", TSOB_POSE_GPU_XFB_REUSE="1",
         TSOB_TEST_POSE_D3D_FL10="1", TSOB_TEST_LATE_GEOMETRY_BOOTSTRAP="1",
         TSOB_TEST_D3D_DIRECT_BOOTSTRAP="1", TSOB_QA_QUIET_WORKER_XF="1",
         TSOB_TEST_RENDER_SLOT_MIDPOINT="1", TSOB_TEST_PREWARM_SUPERVISOR_PID=str(os.getpid()))
+    # The diagnostic digest synchronously maps a staging texture on the CPU.
+    # The visible compositor consumes the shared texture directly.
+    if env.get("TSOB_PLAYTEST_HIDE_WINDOW") == "1":
+        env["TSOB_POSE_GPU_AUDIT"] = "1"
+    else:
+        env.pop("TSOB_POSE_GPU_AUDIT", None)
     command = [executable, "--game", game_root, "--headless", "--user-dir", user,
                "--automation-dir", control, "--graphics", "D3D", "--no-mods",
                "--allow-interpreter", "--title", "Twin Snakes geometry renderer"]

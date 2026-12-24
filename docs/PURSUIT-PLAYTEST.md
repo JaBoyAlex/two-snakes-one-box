@@ -1,5 +1,11 @@
 # Pursuit playtest
 
+## Visible rendering
+
+Visible preview workers now skip the synchronous D3D11 staging copy, CPU map and pixel digest used by hidden diagnostics. The compositor also skips CPU pixel hashing when neither tracing nor the optional duplicate check needs it. Shared texture rendering and pacing decisions are unchanged.
+
+An earlier 1x Mantis trace contained six diagnostic digests across 536 supplemental submissions, including two workers reading back at once at sequences 498 and 830. Those six 512 by 448 RGBA images account for 5.25 MiB of pixel scans. Hidden runs retain the audits. Windows Release compilation, the display bus test and worker launch checks passed. A visible comparison under light GPU load is still needed to measure the effect on pacing. This change does not address slowdowns when no extra frames are rendered.
+
 ## Windows package
 
 The private dev.650 Windows stage passed all 10,707 file hashes. Its launcher booted the packaged high-refresh runtime and the standard runtime in separate profiles using existing prepared USA revision 0 data. These were headless Vulkan 1x checkpoint tests. Fresh disc setup, visible presentation and VRR remain unverified for this package.
