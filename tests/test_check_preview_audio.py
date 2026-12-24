@@ -22,6 +22,23 @@ class PreviewAudioTests(unittest.TestCase):
         times = (100, 200, 300, 400, 500, 600, 62000, 62500, 63000)
         return [f"[sound clock] {event} us={stamp}" for event, stamp in zip(events, times)]
 
+    def test_playback_checks_every_packet_between_stream_events(self):
+        clock = self.sound_clock()
+        clock[5] = "[sound clock] started us=11000"
+        rows = [dict(self.rows[0], qpc_100ns=10000, frames=240, peak=1),
+                *self.rows, dict(self.rows[-1], qpc_100ns=600000)]
+        result = window_audio(rows, 31000, 51000, sound_clock=clock)
+        self.assertIn("full_recording_error", result)
+        self.assertEqual(result["playback"], {"packets": 6, "max_packet_error_us": 0})
+        rows.pop(2)
+        result = window_audio(rows, 31000, 51000, sound_clock=clock)
+        self.assertIn("timing error", result["playback_error"])
+        self.assertIn("timing error", result["signal_span_error"])
+        rows[1]["peak"] = 1
+        result = window_audio(rows, 31000, 51000, sound_clock=clock)
+        self.assertIn("playback_error", result)
+        self.assertEqual(result["signal_span"], {"packets": 4, "max_packet_error_us": 0})
+
     def test_shutdown_overlap_does_not_clear_recording_failure(self):
         rows = self.rows + [dict(self.rows[-1], qpc_100ns=660000, peak=1)]
         result = window_audio(rows, 11000, 51000, final_original_us=51000,

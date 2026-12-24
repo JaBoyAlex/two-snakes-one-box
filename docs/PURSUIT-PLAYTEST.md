@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Preview audio
+
+The private producer uses Cubeb behind the compositor. The visible launch path no longer forces the probe's 1% volume or writes that override into the player profile. Windows tests exercised this audio path with hidden windows and isolated profiles. Doubling the setting from 1% to 2% doubled process-loopback peak amplitude from 74 to 148 at the Heliport and from 328 to 656 on Disc 2. A zero-volume Heliport run stayed at the noise floor. Both settings survived shutdown.
+
+At 165.003 Hz, 1x Vulkan with two replay workers, these 720-interval gameplay samples measured compositor submissions. The initial probe predates the volume change.
+
+| Checkpoint | Speed | Submissions/s | p99 gap ms | Max gap ms |
+| --- | ---: | ---: | ---: | ---: |
+| Disc 1 Heliport initial probe | 95.943% | 107.821 | 24.245 | 309.132 |
+| Disc 1 Heliport 2% | 100.008% | 165.000 | 6.411 | 7.062 |
+| Disc 1 Heliport muted | 100.002% | 165.006 | 6.367 | 6.686 |
+| Disc 2 pursuit 2% | 100.078% | 162.840 | 6.986 | 24.428 |
+
+All three Heliport runs matched 1,075 original timestamps and 2,146 input/state records. The first dropped supplemental rendering under pressure for 6.09 seconds. The cause of the stall remains open. Both pursuit audio runs matched the deterministic silent reference across 1,951 original intervals and 4,168 input/state records through gameplay reentry.
+
+The 2% runs had zero packet timestamp error from first to last signal, including intervening silence (1,792 Heliport packets and 4,260 pursuit packets at 48 kHz). Full recordings failed the strict check before playback. Coverage also fell short of the backend stop request by 1.373 and 3.448 ms respectively, after signal ended. The checker retains both failures. Packet continuity alone cannot establish lip sync, audible quality or visible presentation. The preview remains outside the stable build.
+
 ## Visible scripted aim
 
 On the 165.003 Hz primary monitor, Windows Graphics Capture observed the private two-worker preview during [Disc 2 scripted aim](#disc-2-scripted-aim). The 2560x1440 borderless test used a 1x Vulkan producer and a Direct3D 11 compositor. Over 6.170 seconds, 1,001 independent timestamps spanned 1,007 submitted markers. The sampled picture changed 162.083 times/s at 99.977% guest speed. The 95th percentile gap was 6.062 ms and the longest was 12.124 ms. Of 633 supplemental markers, 624 had comparable neighboring originals. All 624 sampled hashes differed from both neighbors and were unique within their gap. This measures desktop delivery in one gameplay segment. It cannot establish full-frame accuracy, panel scanout or latency.

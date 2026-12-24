@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from check_preview_pacing import (capture_profile, check_cadence_control,
                                   check_gameplay_retry, check_poll_control, check_source_pairs,
                                   compare_gameplay_polls,
-                                  guest_interval, measure)
+                                  guest_interval, measure, session_log)
 
 
 def trace():
@@ -28,6 +28,20 @@ live_summary,3,2,1""".splitlines()))
 
 
 class PreviewPacingTests(unittest.TestCase):
+    def test_launcher_trace_must_identify_one_session(self):
+        with TemporaryDirectory() as folder:
+            case = Path(folder)
+            with self.assertRaisesRegex(ValueError, "found 0"):
+                session_log(case)
+            for profile in ("data", "fresh-profile"):
+                path = case / profile / "logs/session-test.log"
+                path.parent.mkdir(parents=True)
+                path.touch()
+                if profile == "data":
+                    self.assertEqual(session_log(case), path)
+            with self.assertRaisesRegex(ValueError, "found 2"):
+                session_log(case)
+
     def test_submission_gap_tracks_actual_lanes_and_selected_window(self):
         rows = trace()
         rows[3][1] = "2"

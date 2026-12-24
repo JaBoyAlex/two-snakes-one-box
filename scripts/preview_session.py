@@ -82,7 +82,7 @@ def producer_environment(env, hidden):
     if hidden:
         producer["TSOB_QA_STATE_CHECKSUMS"] = "1"
     else:
-        producer["TSOB_QA_WINDOWS_AUDIO"] = "1"
+        producer["TSOB_PREVIEW_WINDOWS_AUDIO"] = "1"
     return producer
 
 

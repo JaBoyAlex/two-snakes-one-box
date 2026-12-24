@@ -25,6 +25,15 @@ class PreviewSessionTests(unittest.TestCase):
         self.assertIn("TSOB_QA_STATE_CHECKSUMS", producer)
         self.assertNotIn("TSOB_QA_WINDOWS_AUDIO", producer)
 
+    def test_visible_audio_does_not_apply_probe_volume(self):
+        base = {"TSOB_QA_WINDOWS_AUDIO": "1", "TSOB_PREVIEW_WINDOWS_AUDIO": "1"}
+        for hidden in (True, False):
+            env = session_environment(base, Path("test"), "bus", 165000, hidden)
+            producer = producer_environment(env, hidden)
+            self.assertNotIn("TSOB_QA_WINDOWS_AUDIO", producer)
+            self.assertNotIn("TSOB_PREVIEW_WINDOWS_AUDIO", env)
+            self.assertEqual(producer.get("TSOB_PREVIEW_WINDOWS_AUDIO"), None if hidden else "1")
+
     def test_isolate_rate_and_visibility(self):
         base = {"PATH": "tools", "TSOB_PLAYTEST_HIDE_WINDOW": "1", "TSB_TEST_FIFO_SINGLE_POSE": "1"}
         env = session_environment(base, Path("test"), "bus", 165000, False)

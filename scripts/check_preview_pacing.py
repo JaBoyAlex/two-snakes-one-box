@@ -13,10 +13,10 @@ from pathlib import Path
 
 if __package__:
     from .benchmark_fifo_overlap import samples
-    from .check_preview_audio import window_audio
+    from .check_preview_audio import session_log, window_audio
 else:
     from benchmark_fifo_overlap import samples
-    from check_preview_audio import window_audio
+    from check_preview_audio import session_log, window_audio
 
 
 def cpu_profile(rows, start, end, guest_seconds, slow_window, deficit_window=None):
@@ -796,7 +796,7 @@ def read_control(control, result, step=None, cadence=None):
                            original_step=step, cadence=cadence)
     if baseline["supplemental"]:
         raise ValueError("supplemental submissions in gameplay control")
-    path, = (control / "fresh-profile/logs").glob("session-*.log")
+    path = session_log(control)
     with path.open(encoding="utf-8", errors="replace") as reference:
         if any("[gx capture start]" in line for line in reference):
             raise ValueError("recording enabled in gameplay control")
@@ -831,7 +831,7 @@ def check_poll_control(directory, control, result, step, *, aim_sweep=False):
     if not step or not result["supplemental"]:
         raise ValueError("poll comparison needs --original-step and supplemental submissions")
     reference = read_control(control, result, step)
-    session, = (directory / "fresh-profile/logs").glob("session-*.log")
+    session = session_log(directory)
     with session.open(encoding="utf-8", errors="replace") as game, \
             reference.open(encoding="utf-8", errors="replace") as baseline:
         return compare_gameplay_polls(game, baseline, result["first_tick"], result["last_tick"], step,
@@ -892,11 +892,11 @@ def main():
 
             sound_clock = None
             if args.audio_shutdown:
-                session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
+                session = session_log(args.directory)
                 sound_clock = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
             capture = None
             if args.capture or args.streams:
-                session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
+                session = session_log(args.directory)
                 capture = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
             lanes = (1,) if args.single_worker else (1, 2)
             workers = [open_trace(f"worker-{lane}.log") for lane in lanes] if args.streams else None
@@ -923,7 +923,7 @@ def main():
                 result["gameplay_polls"] = check_poll_control(
                     args.directory, args.poll_control, result, args.original_step, aim_sweep=args.aim_sweep)
             if args.retry or args.retry_drain:
-                session, = (args.directory / "fresh-profile/logs").glob("session-*.log")
+                session = session_log(args.directory)
                 with session.open(encoding="utf-8", errors="replace") as game:
                     workers = None
                     if args.retry_drain:
@@ -934,7 +934,7 @@ def main():
     except (ValueError, IndexError, KeyError, OSError, csv.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))
-    if "full_recording_error" in result.get("audio", {}):
+    if {"full_recording_error", "playback_error"}.intersection(result.get("audio", {})):
         raise SystemExit(1)
 
 

@@ -11,6 +11,15 @@ import re
 MAX_PACKET_ERROR_100NS = 20_000
 
 
+def session_log(case):
+    """Require a single unambiguous producer log across both harness layouts."""
+    logs = [log for profile in ("fresh-profile", "data")
+            for log in (case / profile / "logs").glob("session-*.log")]
+    if len(logs) != 1:
+        raise ValueError(f"expected one producer session log, found {len(logs)}")
+    return logs[0]
+
+
 def packet_int(row, field):
     try:
         return int(row[field])
@@ -134,6 +143,22 @@ def shutdown_timing(rows, rate, lifetime, first_us, last_us):
     return result
 
 
+def running_audio(rows, stamps, rate, lifetime):
+    """Check backend playback separately from loopback startup and teardown."""
+    started, stop, _ = lifetime
+    begin = bisect_right(stamps, started * 10) - 1
+    finish = bisect_right(stamps, stop * 10 - 1)
+    if begin < 0 or finish <= begin:
+        raise ValueError("missing loopback at playback start")
+    first_end = stamps[begin] + round(packet_int(rows[begin], "frames") * 10_000_000 / rate)
+    if first_end <= started * 10:
+        raise ValueError("gap at playback start")
+    _, end, count, error = audio_span(rows[begin:finish], rate)
+    if end < stop * 10:
+        raise ValueError(f"gap of {(stop * 10 - end) / 10_000:.3f} ms before playback stop")
+    return dict(packets=count, max_packet_error_us=error / 10)
+
+
 def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None, sound_clock=None):
     """Check every packet overlapping the selected source-to-display interval."""
     if rate <= 0 or first_us >= last_us:
@@ -176,7 +201,23 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
                 if covered > cutoff:
                     report_signal_coverage(result, rows, rate, cutoff, len(prefix))
     if sound_clock is not None:
-        result["shutdown"] = shutdown_timing(rows, rate, stream_lifetime(sound_clock), first_us, last_us)
+        lifetime = stream_lifetime(sound_clock)
+        result["shutdown"] = shutdown_timing(rows, rate, lifetime, first_us, last_us)
+        try:
+            result["playback"] = running_audio(rows, stamps, rate, lifetime)
+        except ValueError as exc:
+            result["playback_error"] = str(exc)
+            # Keep both failures visible when only quiet lead-in/tail packets
+            # are affected. Include all silence between signal packets.
+            signal = [i for i, row in enumerate(rows)
+                      if not packet_int(row, "flags") and packet_int(row, "peak") > 1]
+            if signal:
+                try:
+                    _, _, count, error = audio_span(rows[signal[0]:signal[-1] + 1], rate)
+                except ValueError as signal_error:
+                    result["signal_span_error"] = str(signal_error)
+                else:
+                    result["signal_span"] = dict(packets=count, max_packet_error_us=error / 10)
     return result
 
 
@@ -299,7 +340,7 @@ def main():
                         help="require the two-worker stress run to finish at normal speed with audio coverage")
     args = parser.parse_args()
     case = args.case
-    session, = (case / "fresh-profile/logs").glob("session-*.log")
+    session = session_log(case)
     with (session.open(errors="replace") as game, (case / "worker-1.log").open(errors="replace") as a,
           (case / "worker-2.log").open(errors="replace") as b,
           (case / "windows-audio.csv").open(newline="") as audio):
