@@ -42,6 +42,26 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "found 2"):
                 session_log(case)
 
+    def test_grid_budget_reserves_a_slot_for_each_original(self):
+        rows = trace()
+        rows[5][2] = "2"
+        with self.assertRaisesRegex(ValueError, "original 1 and 2 extra frames exceed 2 grid slots"):
+            measure(rows, 0, 2)
+
+    def test_grid_coverage_separates_planned_slots_from_accepted_draws(self):
+        rows = trace()
+        rows[8][2] = "5"
+        rows.insert(8, ["submit", "1", "2", "2300", "2650", "2670", "0"])
+        del rows[4]
+        result = measure(rows, 0, 2)
+        self.assertEqual(result["grid_slots"], 5)
+        self.assertEqual(result["extras_per_interval"], {1: 2})
+        self.assertEqual(result["grid_coverage"], [
+            dict(slots=2, supplemental=1, intervals=1),
+            dict(slots=3, supplemental=1, intervals=1),
+        ])
+        self.assertEqual(measure(rows, 1, 2)["grid_slots"], 2)
+
     def test_submission_gap_tracks_actual_lanes_and_selected_window(self):
         rows = trace()
         rows[3][1] = "2"

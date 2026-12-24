@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Refresh schedules
+
+Windows hidden preview runs used a private test harness to supply 120/1 and 144/1 to launcher refresh selection. The desktop stayed at 165.003 Hz. These measurements cover timer scheduling and accepted compositor submissions. Physical delivery at the requested rates remains open. The 1x Vulkan producer used deterministic scheduling, Windows audio at 2% and one midpoint worker at 120 Hz or two workers at 144 Hz.
+
+| 720 gameplay intervals | Target Hz | Speed | Submissions/s | p99 gap ms | Max gap ms | Planned slots | Accepted extras | Busy drops |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Heliport | 120 | 100.014% | 119.832 | 8.599 | 16.669 | 1442 | 720 | 0 |
+| Heliport | 144 | 100.002% | 143.836 | 7.243 | 14.130 | 1730 | 1008 | 2 |
+| Pursuit after cut | 120 | 100.146% | 118.917 | 8.803 | 16.851 | 1440 | 707 | 0 |
+| Pursuit after cut | 144 | 100.071% | 142.334 | 7.804 | 20.938 | 1729 | 989 | 5 |
+
+Both Heliport traces matched the 165 Hz reference for 1,075 original timestamps and 2,146 input/state records. Both pursuit traces matched 1,951 intervals and 4,168 records across the transition. The earlier 120 Hz poll divergence did not recur. All workers drained and interpreter fallback remained zero. The selected audio windows had zero packet timing error. Full capture still flagged pre-playback gaps. Only the 120 Hz Heliport recording covered the entire backend playback interval. The others missed the final 2.829 to 7.125 ms in silence.
+
+The pacing checker now groups accepted extras by scheduled interval size and rejects overbooking. All 18 sampled traces passed this accounting check, including pressure and timer trials. A three-slot interval at 120 Hz can have one unfilled slot even when the sole worker submits successfully.
+
+### Deadline timer comparison
+
+Kept the 300 microsecond margin. In separate silent Heliport comparisons, shortening it to 150 reduced compositor cycles per guest second from 307.11 to 293.56 million at 120 Hz and from 352.28 to 349.50 million at 144 Hz. The p99 gaps grew by 0.132 and 0.140 ms respectively. Total process cycles rose in both samples. The 165 Hz comparison was confounded by a game-speed retirement at original 985 in the baseline. The next original arrived 17.725 ms later and recording restarted at 1061. Both workers drained. This does not resolve the prior 309 ms hitch. All six runs matched 1,058 common original timestamps and 2,112 polls.
+
 ## Replay recovery
 
 The private Windows launcher now shares the compositor's generation-specific manual-reset event. The producer signals it before draining, skipping a synchronous file write and rename. The launcher waits up to 30 ms on the event in place of periodically checking for a file. Reader readiness and lost-worker handling still gate the next capture. Legacy standalone probes keep the file handoff.

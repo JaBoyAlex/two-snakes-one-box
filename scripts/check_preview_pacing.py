@@ -445,6 +445,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     worst_span = None
     original_steps = Counter()
     extras_per_interval = Counter()
+    grid_coverage = Counter()
     longest_original_only = None
     run_start = first
     for i in range(first + 1, last + 1):
@@ -463,6 +464,13 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         wall = originals[i][1] - originals[i - 1][1]
         if guest < 0 or wall <= 0 or slots[i] <= slots[i - 1]:
             raise ValueError("select a continuous clock interval")
+        # Grid slots are timer opportunities, not physical display refreshes.
+        # Keep each step separate so a fully used two-slot interval cannot
+        # hide an unused third slot in a different interval at the same rate.
+        step = slots[i] - slots[i - 1]
+        if extras >= step:
+            raise ValueError(f"original {i} and {extras} extra frames exceed {step} grid slots")
+        grid_coverage[step, extras] += 1
         # Count original intervals separately from compositor submissions.
         # Extra poses and catch-up can conceal an altered guest cadence.
         original_steps[guest] += 1
@@ -512,6 +520,9 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   p99_us=gaps[math.ceil(len(gaps) * .99) - 1], max_us=gaps[-1],
                   original_intervals=last - first,
                   extras_per_interval=dict(sorted(extras_per_interval.items())),
+                  grid_slots=slots[last] - slots[first],
+                  grid_coverage=[dict(slots=step, supplemental=extra, intervals=count)
+                                 for (step, extra), count in sorted(grid_coverage.items())],
                   longest_original_only=longest_original_only,
                   original_tick_steps=dict(sorted(original_steps.items())),
                   largest_guest_deficit=worst_span,
