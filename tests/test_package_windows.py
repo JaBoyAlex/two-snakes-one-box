@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PureWindowsPath
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -17,6 +18,66 @@ from package_windows import check_package_tree, copy_game_runtime, copy_setup_to
 
 
 class PackageWindowsTests(unittest.TestCase):
+    def test_preview_never_enters_standard_package_or_runtime(self):
+        for path, runtime in [('runtime/preview/moderngekko-run.exe', False),
+                              ('Preview/moderngekko-run.exe', True),
+                              ('runtime/tsob-compositor.exe', False),
+                              ('worker.exe', True), ('scripts/preview_session.py', False)]:
+            with self.subTest(path=path), TemporaryDirectory() as tmp:
+                file = Path(tmp) / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.touch()
+                with self.assertRaisesRegex(SystemExit, 'High-refresh component'):
+                    check_package_tree(Path(tmp), runtime=runtime)
+        for options in ([], ['--seed-d3d-shaders'], ['--stage-only'],
+                        ['--stage-only', '--seed-d3d-shaders', '--local-temporal-runtime', 'temp']):
+            args = ['package_windows.py', '--tools', 'tools', '--local-high-refresh-runtime', 'local']
+            with patch.object(sys, 'argv', args + options), patch('sys.stderr'), self.assertRaises(SystemExit) as error:
+                package_windows.main()
+            self.assertEqual(error.exception.code, 2)
+
+    def test_local_refresh_stage_only_copies_validated_inputs(self):
+        with TemporaryDirectory() as tmp:
+            source, stage = Path(tmp) / 'source', Path(tmp) / 'stage'
+            runtime = stage / 'runtime'
+            target = runtime / 'preview'
+            (runtime / 'Sys').mkdir(parents=True)
+            (runtime / 'Sys/system.ini').write_bytes(b'clean')
+            for name in package_windows.VC_FILES:
+                (runtime / name).write_bytes(b'clean')
+            for name in package_windows.PREVIEW_COMPONENTS:
+                (source / name).parent.mkdir(exist_ok=True, parents=True)
+                (source / name).write_bytes(b'local')
+            (source / 'player.sav').touch()
+            (source / 'msvcp140.dll').write_bytes(b'untrusted')
+            seed = source / 'worker-shaders'
+            ref = runtime / 'd3d-shader-seed'
+            seed.mkdir()
+            ref.mkdir()
+            (seed / 'specialized.cache').touch()
+            data = b'DCAC' + bytes([4, 0, 1, 0]) + b'a' * 40 + struct.pack('<II4sI', 4, 0, b'DXBC', 1)
+            for shader in ('gs', 'uber-vs', 'uber-ps'):
+                name = f'D3D-sm40-{shader}-24612340.cache'
+                (ref / name).write_bytes(data)
+                (seed / name).write_bytes(data)
+            (seed / name).write_bytes(data.replace(b'a', b'b'))
+            with self.assertRaisesRegex(SystemExit, 'shader seed'):
+                package_windows.stage_local_high_refresh(source, stage)
+            self.assertFalse(target.exists())
+            (seed / name).write_bytes(data)
+            package_windows.stage_local_high_refresh(source, stage)
+            check_package_tree(stage, local_high_refresh=True)
+            self.assertEqual((target / 'msvcp140.dll').read_bytes(), b'clean')
+            self.assertEqual((target / 'Sys/system.ini').read_bytes(), b'clean')
+            self.assertFalse((target / 'player.sav').exists())
+            self.assertEqual(len(list((target / 'worker-shaders').iterdir())), 3)
+            for name in package_windows.PREVIEW_HELPERS:
+                self.assertTrue((stage / 'scripts' / name).is_file())
+            for name in package_windows.PREVIEW_COMPONENTS:
+                self.assertTrue((target / name).is_file())
+            with self.assertRaisesRegex(SystemExit, 'High-refresh component'):
+                check_package_tree(stage)
+
     def test_standard_runtime_skips_leftover_temporal_provider_libraries(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

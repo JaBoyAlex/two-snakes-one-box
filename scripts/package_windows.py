@@ -29,11 +29,22 @@ LOCAL_DLSS_FILES = ('tsb-dlss-probe.dll', 'nvngx_dlss.dll', 'licenses/NVIDIA-RTX
 D3D_GENERIC_SHADER = re.compile(r'D3D-(?:(sm4[01])-)?(uber-vs|uber-ps|gs)-[0-9A-F]{6,8}\.cache')
 
 
-def check_package_tree(root, *, runtime=False, local_temporal_files=()):
+PREVIEW_HELPERS = ('preview_session.py', 'preview_worker.py', 'preview_worker_budget.py',
+                   'preview_streams.py', 'preview_worker_exit.py')
+PREVIEW_COMPONENTS = ('moderngekko-run.exe', 'worker.exe', 'tsob-compositor.exe',
+                      'licenses/NVAPI.txt', 'licenses/xxHash.txt')
+
+
+def check_package_tree(root, *, runtime=False, local_temporal_files=(), local_high_refresh=False):
     local_runtime_paths = {('runtime/' + name).casefold() for name in local_temporal_files}
     for path in root.rglob('*'):
         relative = path.relative_to(root)
         in_runtime = runtime or relative.parts[0].casefold() == 'runtime'
+        runtime_path = relative if runtime else Path(*relative.parts[1:])
+        if not local_high_refresh and (
+                (in_runtime and runtime_path.parts and runtime_path.parts[0].casefold() == 'preview')
+                or path.name.casefold() in ('tsob-compositor.exe', 'worker.exe', *PREVIEW_HELPERS)):
+            raise SystemExit(f'High-refresh component outside local staging: {relative.as_posix()}')
         private_directories = PRIVATE_RUNTIME_DIRECTORIES if in_runtime else PRIVATE_DIRECTORIES
         if any(part.casefold() in private_directories for part in relative.parts):
             raise SystemExit(f'Private path in package input: {relative.as_posix()}')
@@ -101,6 +112,39 @@ def stage_local_temporal_preview(source, stage, files):
     index = next(index for index, item in enumerate(config['settings']) if item['id'] == 'anti_aliasing')
     config['settings'].insert(index + 1, setting)
     manifest.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+
+
+def stage_local_high_refresh(source, stage):
+    """Assemble a private preview from explicit components and the clean staged runtime."""
+    if __package__:
+        from .preview_shader_seed import stage_worker_seed
+    else:
+        from preview_shader_seed import stage_worker_seed
+
+    runtime = stage / 'runtime'
+    target = runtime / 'preview'
+    for name in PREVIEW_COMPONENTS:
+        if not (source / name).is_file() or not (source / name).stat().st_size:
+            raise SystemExit(f'Missing high-refresh input: {name}')
+    # The worker and the supported Windows runtime use the same cache revision.
+    # Compare every shader record even when the on-disk order differs.
+    reference = runtime / 'd3d-shader-seed'
+    revision = (reference / 'D3D-sm40-gs-24612340.cache').read_bytes()[8:48]
+    try:
+        stage_worker_seed(reference, source / 'worker-shaders', target / 'worker-shaders', revision)
+    except (ValueError, OSError) as error:
+        raise SystemExit(f'Invalid high-refresh shader seed: {error}') from error
+    for name in PREVIEW_COMPONENTS:
+        destination = target / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / name, destination)
+    # Never import Sys, DLLs or a user profile from the development folder.
+    shutil.copytree(runtime / 'Sys', target / 'Sys')
+    for name in VC_FILES:
+        shutil.copy2(runtime / name, target / name)
+    (stage / 'scripts').mkdir(exist_ok=True)
+    for name in PREVIEW_HELPERS:
+        shutil.copy2(ROOT / 'scripts' / name, stage / 'scripts' / name)
 
 
 def copy_game_runtime(runtime, destination, builds):
@@ -221,6 +265,8 @@ def main():
                         help='Prepare a local RecompLauncher build folder without creating an archive')
     parser.add_argument('--local-temporal-runtime', type=Path,
                         help='Add an already built Vulkan temporal preview to a stage-only build')
+    parser.add_argument('--local-high-refresh-runtime', type=Path,
+                        help='Stage private high-refresh components with the generated D3D shader seed')
     parser.add_argument('--seed-d3d-shaders', action='store_true',
                         help='Generate generic Direct3D 11 shaders on this Windows build machine')
     args = parser.parse_args()
@@ -231,6 +277,12 @@ def main():
         discord_application_id = (ROOT / discord_id_file).read_text(encoding='ascii').strip()
     if not re.fullmatch(r'[1-9][0-9]{16,19}', discord_application_id):
         parser.error('--discord-application-id must be the numeric ID from the Discord Developer Portal')
+    high_refresh = args.local_high_refresh_runtime is not None
+    if high_refresh:
+        if not args.stage_only or not args.seed_d3d_shaders:
+            parser.error('--local-high-refresh-runtime requires --stage-only and --seed-d3d-shaders')
+        if args.local_temporal_runtime is not None:
+            parser.error('Stage high-refresh and temporal previews separately')
     temporal_files = ()
     if args.local_temporal_runtime is not None:
         if not args.stage_only:
@@ -275,6 +327,8 @@ def main():
         stage_local_temporal_preview(args.local_temporal_runtime, stage, temporal_files)
     if args.seed_d3d_shaders:
         generate_d3d_shader_seed(stage / 'runtime')
+    if high_refresh:
+        stage_local_high_refresh(args.local_high_refresh_runtime, stage)
     copy_setup_tools(args.tools, stage)
     (stage / 'portable.txt').touch()
     # Run the entry points before recording the files in the assembled package.
@@ -282,7 +336,10 @@ def main():
     check_entry_point(stage / 'runtime/moderngekko-run.exe')
     if temporal_files:
         check_entry_point(stage / 'runtime/moderngekko-fsr-probe.exe')
-    check_package_tree(stage, local_temporal_files=temporal_files)
+    if high_refresh:
+        for name in ('moderngekko-run.exe', 'worker.exe'):
+            check_entry_point(stage / 'runtime/preview' / name)
+    check_package_tree(stage, local_temporal_files=temporal_files, local_high_refresh=high_refresh)
     manifest = {}
     for path in sorted(stage.rglob('*')):
         if path.is_file():

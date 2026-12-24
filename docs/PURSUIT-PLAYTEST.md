@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Windows package
+
+The private dev.650 Windows stage passed all 10,707 file hashes. Its launcher booted the packaged high-refresh runtime and the standard runtime in separate profiles using existing prepared USA revision 0 data. These were headless Vulkan 1x checkpoint tests. Fresh disc setup, visible presentation and VRR remain unverified for this package.
+
+At 165.003 Hz with two replay workers, the first Mantis run drained all 1,310 originals. All 1,052 common original timestamps and 2,102 controller and state samples matched the reference. Over 720 consecutive field intervals the game ran at 67.0% speed with 40.16 submissions/s, a 42.29 ms p99 gap and no supplemental frames. The standard runtime averaged about 79.7% speed from status samples over approximately the same span. Both runs exited cleanly with zero interpreter fallback and zero failed code revalidation. Median device utilization was 100% in both runs. A short Windows 3D engine sample during standard gameplay attributed roughly 89 to 93% to other processes.
+
+A repeat preview run matched the same reference, drained 1,317 originals and measured 66.7% speed with no supplemental frames over the same interval. Across 51 samples during the fight, median Windows 3D engine usage was 91.16% for other processes, 1.62% for the producer, 0.13% for the compositor and 0% for the workers. These are per-process running-time counters. They do not measure time waiting for the GPU. Load varied, so the speed difference cannot isolate preview overhead. Repeat under light load before assessing sustained combat performance.
+
 ## Combat pressure
 
 The private preview can now stop recording optional poses after eight consecutive 59.94 Hz intervals at stream startup. At least seven must run below 80% speed, and the eight must average below 75% even after removing the worst excess delay. Other cases retain the longer decision window. Mixed cadence, isolated hitches and resets have native regression coverage. Original rendering and the game clock continue through retirement.

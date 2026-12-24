@@ -403,6 +403,12 @@ ctest --test-dir .local/build/compositor -C Release -R preview_display_bus --out
 
 Configuration checks the SDK headers, import library, xxHash header and notices. Keep both files in the licenses directory alongside the executable. The monitor query prints the configured refresh numerator, denominator and millihertz. It does not measure scanout. See the [isolated build and timing tests](PURSUIT-PLAYTEST.md#standalone-compositor).
 
+## Private Windows high-refresh package
+
+Add `--stage-only --seed-d3d-shaders --local-high-refresh-runtime <directory>` to the Windows packaging command. Supply the preview producer as `moderngekko-run.exe`, the linked `worker.exe`, `tsob-compositor.exe`, `licenses/NVAPI.txt`, `licenses/xxHash.txt` and the generic feature-level 10 shader caches under `worker-shaders/`. The packager checks the caches against the newly generated seed and copies Sys and the VC runtime from the standard stage.
+
+Run the staged `TwinSnakes.exe` with `--high-refresh-preview` and an isolated `--data` profile. Omitting the preview flag selects the standard runtime. This option creates a local folder only. Keep the folder private.
+
 ## Preview worker objects
 
 After building the pinned Release runtime with Ninja, use the same x64 MSVC developer shell and Ninja executable. From the project root run
