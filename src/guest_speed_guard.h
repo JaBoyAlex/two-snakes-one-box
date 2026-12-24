@@ -250,6 +250,13 @@ public:
     m_wall_us += wall;
     m_ticks += ticks;
     m_worst_us = std::max(m_worst_us, wall - std::min(wall, ticks / 486));
+    // Only accelerate the decision on an uninterrupted 59.94 Hz startup.
+    // Count fields below 80% speed independently of the worst delay.
+    constexpr std::uint64_t field = 8'108'100;
+    if (!m_halves && ticks == field && wall * 486 * 80 > field * 100)
+      ++m_slow_fields;
+    if (ticks != field)
+      m_regular_fields = false;
     constexpr std::uint64_t half_window_ticks = 486'000'000ull * 2 / 15;
     if (++m_samples < 4 || m_ticks < half_window_ticks)
       return false;
@@ -260,7 +267,11 @@ public:
     const auto adjusted_ticks = (m_wall_us - m_worst_us) * 486;
     const bool severe = m_ticks * 100 < adjusted_ticks * 85;
     const bool slow = m_ticks * 100 < adjusted_ticks * GuestSpeedGuard::slow_percent;
-    const bool retire = (severe && m_first_severe) || (slow && m_halves == 2);
+    // One or two large stalls cannot qualify. Even with the worst excess
+    // removed, seven slow fields must leave the opening below 75% speed.
+    const bool overloaded = !m_halves && m_regular_fields && m_samples == 8 &&
+                            m_slow_fields >= 7 && m_ticks * 100 < adjusted_ticks * 75;
+    const bool retire = overloaded || (severe && m_first_severe) || (slow && m_halves == 2);
     m_done = retire || !slow;
     m_first_severe = !m_halves && severe;
     ++m_halves;
@@ -272,7 +283,8 @@ public:
 private:
   std::uint64_t m_last_us{}, m_last_tick{}, m_wall_us{}, m_ticks{}, m_worst_us{};
   unsigned m_samples{};
-  unsigned m_halves{};
+  unsigned m_halves{}, m_slow_fields{};
+  bool m_regular_fields = true;
   bool m_started{}, m_first_severe{}, m_done{};
 };
 

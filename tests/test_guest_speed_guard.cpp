@@ -594,6 +594,37 @@ constexpr bool StartupPressure()
 
 static_assert(StartupPressure());
 
+constexpr bool OverloadedRecordingStart()
+{
+  constexpr auto field = 8'108'100ull;
+  using twin_snakes::RecordingStartupGuard;
+  RecordingStartupGuard severe, seven, six, borderline, hitch, mixed, restarted;
+  for (unsigned i = 0; i <= 10; ++i)
+  {
+    const auto tick = i * field;
+    const auto slow = i * 27'000ull;
+    // A single fast interval is allowed, but a burst of six slow fields,
+    // mixed guest cadence and an isolated hitch retain the longer probe.
+    if (severe.Observe(true, slow, tick) != (i == 8) ||
+        seven.Observe(true, slow - (i >= 4 ? 10'000 : 0), tick) != (i == 8) ||
+        six.Observe(true, slow - (i >= 4 ? 10'000 : 0) - (i >= 7 ? 10'000 : 0), tick) ||
+        borderline.Observe(true, i * 23'000ull, tick) ||
+        hitch.Observe(true, i * 16'683ull + (i >= 2 ? 70'000 : 0), tick) ||
+        mixed.Observe(true, slow, tick + (i == 4 ? field / 2 : 0)) ||
+        restarted.Observe(i != 5, slow, tick))
+      return false;
+  }
+  // A retired stream must rearm the guard with a fresh window.
+  if (severe.Observe(false, 0, 0))
+    return false;
+  for (unsigned i = 0; i <= 8; ++i)
+    if (severe.Observe(true, i * 27'000ull, i * field) != (i == 8))
+      return false;
+  return true;
+}
+
+static_assert(OverloadedRecordingStart());
+
 constexpr bool PartialStartupRecovery()
 {
   constexpr auto field = 8'108'100ull;

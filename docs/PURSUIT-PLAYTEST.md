@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Combat pressure
+
+The private preview can now stop recording optional poses after eight consecutive 59.94 Hz intervals at stream startup. At least seven must run below 80% speed, and the eight must average below 75% even after removing the worst excess delay. Other cases retain the longer decision window. Mixed cadence, isolated hitches and resets have native regression coverage. Original rendering and the game clock continue through retirement.
+
+A Windows native comparison replayed 52 recorded stream openings through both guards. Six severely overloaded Mantis openings retired at field eight instead of 16. The other 46 decisions agreed. The comparison uses the same timestamps for both guards, so it cannot measure performance after retiring early.
+
+In a live hidden 165.003 Hz Mantis run, recording started at original 421. All eight intervals ran below 80%, with 73.8% speed after discounting the worst excess. Recording stopped at 429. The next eight intervals averaged 104.5% with the same adjustment during catch-up. Both controller port changes succeeded. All three streams drained (16, 8 and 161 packets), and the game shut down with zero interpreter fallback. The overall restored segment ran at 91.2% with only 222 supplemental submissions. Sustained high refresh in combat remains unverified.
+
+Waiting for both workers to initialize before restoring did not prevent slow starts. A separate overloaded run showed 100% system GPU usage in one sample, averaged 44.1% game speed and made no supplemental submissions. All 1,052 common original timestamps and 2,102 input/state samples matched the original-rendering reference. Guest timing agreement does not imply real-time playback. Host load varied between runs, preventing a comparable throughput estimate.
+
 ## Mantis input
 
 In the Windows high-refresh preview, press **F2** or click **both sticks together** on the active XInput controller to move the controller from virtual port 1 to port 4. Repeat to return to port 1. The window title indicates port 4 after the game acknowledges the change. The shortcut is always available while the preview has focus.
