@@ -53,6 +53,19 @@
  
              u32 cyclesExecuted = 0;
              u32 readPtr = fifo.CPReadPointer.load(std::memory_order_relaxed);
+@@ -552,7 +552,11 @@
+   // We are paused (or not running at all yet), so
+   // it should be safe to change this.
+   bool gpu_thread = false;
+-  switch (Config::GetGPUDeterminismMode())
++  // Keep replay capture independent of when the host GPU finishes a draw.
++  // Limit this to the preview process and retain the dual-core guard below.
++  const auto mode = std::getenv("TSOB_PREVIEW_DETERMINISTIC_FIFO") ?
++                        Config::GPUDeterminismMode::FakeCompletion : Config::GetGPUDeterminismMode();
++  switch (mode)
+   {
+   case Config::GPUDeterminismMode::Auto:
+     gpu_thread = want;
 --- a/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
 +++ b/Source/Core/Core/HW/SI/SI_DeviceGCController.cpp
 @@ -3,7 +3,11 @@

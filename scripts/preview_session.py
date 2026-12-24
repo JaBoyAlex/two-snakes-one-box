@@ -70,6 +70,22 @@ def session_environment(base, directory, bus, rate, hidden):
     return env
 
 
+def producer_environment(env, hidden):
+    producer = dict(env, TSOB_IMMEDIATE_RANGES="1", TSOB_QA_NARROW_GROUPS="narrow",
+                    TSOB_TEST_SUPPRESS_SOURCE_CHECKSUM="1", TSOB_QA_VULKAN_PRODUCER="1",
+                    TSOB_QA_BATCH_SUBMIT="1", TSOB_QA_FAST_XF="1",
+                    TSOB_TEST_CAPTURE_PRESENTED_XFB="1", TSOB_PREVIEW_DETERMINISTIC_FIFO="1")
+    # Route the verified USA rev 0 preview through the standard runtime profile.
+    producer["STATICRECOMP_PROFILE_FALLBACK_RANGES"] = (
+        "80003100-80020000,80025090-8002515c,80025220-800252a4,"
+        "80025c04-80025fd8,80030000-8004be00")
+    if hidden:
+        producer["TSOB_QA_STATE_CHECKSUMS"] = "1"
+    else:
+        producer["TSOB_QA_WINDOWS_AUDIO"] = "1"
+    return producer
+
+
 class PreviewSession(ExitStack):
     def __init__(self, runtime, game_root, game_id, environment, log, control=None, hidden=False):
         super().__init__()
@@ -140,18 +156,7 @@ class PreviewSession(ExitStack):
                     break
                 tail = chunk[-12:]
                 time.sleep(.02)
-        self.env = dict(env, TSOB_IMMEDIATE_RANGES="1", TSOB_QA_NARROW_GROUPS="narrow",
-                        TSOB_TEST_SUPPRESS_SOURCE_CHECKSUM="1", TSOB_QA_VULKAN_PRODUCER="1",
-                        TSOB_QA_BATCH_SUBMIT="1", TSOB_QA_FAST_XF="1",
-                        TSOB_TEST_CAPTURE_PRESENTED_XFB="1")
-        # The prototype runner needs JIT routing for the USA rev 0 dynamic code.
-        self.env["STATICRECOMP_FALLBACK_RANGES"] = (
-            "80003100-80020000,80025090-8002515c,80025220-800252a4,"
-            "80025c04-80025fd8,80030000-8004be00")
-        if self.hidden:
-            self.env["TSOB_QA_STATE_CHECKSUMS"] = "1"
-        else:
-            self.env["TSOB_QA_WINDOWS_AUDIO"] = "1"
+        self.env = producer_environment(env, self.hidden)
         self.log.write(f"[preview] {rate} mHz with {len(lanes)} replay workers\n")
         self.log.flush()
 

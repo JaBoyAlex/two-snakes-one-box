@@ -66,16 +66,3 @@
    VkResult res =
        vkQueueSubmit(g_vulkan_context->GetGraphicsQueue(), 1, &submit_info, resources.fence);
    if (res != VK_SUCCESS)
---- a/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
-+++ b/Source/Core/Core/PowerPC/StaticRecomp/StaticRecompCore_Run.cpp
-@@ -223,7 +223,9 @@
-         }
-         // SingleStepInner delivers synchronous exceptions itself; external
-         // interrupts are delivered at slice start, as in Interpreter::Run.
--        if (m_module_active && IsForcedFallbackAddress(ppc.pc))
-+        // The preview observes camera and model updates in the fallback JIT.
-+        // Retain the interpreter path when the JIT is unavailable.
-+        if (!m_fallback_jit && m_module_active && IsForcedFallbackAddress(ppc.pc))
-         {
-           ppc.downcount -= interpreter.SingleStepInner();
-           ++m_fallback_steps;

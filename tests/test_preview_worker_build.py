@@ -1,3 +1,4 @@
+import ast
 import os
 from pathlib import Path
 import subprocess
@@ -7,11 +8,34 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import build_preview_producer
+import build_preview_worker
+from build_runtime import patch_dependencies
 from build_preview_producer import build_producer
 from build_preview_worker import build_objects, compiler_options, runtime_link_inputs, windows_arguments
 
 
 class WorkerBuildTests(unittest.TestCase):
+    def test_preview_keeps_release_patches_for_each_rebuilt_file(self):
+        # An overlay replaces an entire translation unit in the runtime library.
+        # Omitting a runtime patch here silently removes that fix from the preview.
+        root = Path(__file__).resolve().parents[1]
+        tree = ast.parse((root / "scripts/build_runtime.py").read_bytes())
+        stacks = [node.elts[1] for node in ast.walk(tree)
+                  if isinstance(node, ast.Tuple) and len(node.elts) == 2
+                  and isinstance(node.elts[1], ast.Tuple)
+                  and isinstance(node.elts[0], ast.BinOp)
+                  and getattr(node.elts[0].right, "value", None) == "vendor/dolphin"]
+        self.assertEqual(len(stacks), 1)
+        names = ast.literal_eval(stacks[0])
+        patches = {name: (root / "patches" / name).read_bytes()
+                   for entry in names for name in patch_dependencies(entry)}
+        for target in (build_preview_producer, build_preview_worker):
+            for path in (*target.UNITS, *target.HEADERS):
+                marker = ("--- a/" + path).encode()
+                expected = {name for name, data in patches.items() if marker in data}
+                self.assertFalse(expected.difference(target.PATCHES), (target.__name__, path))
+
     def test_keeps_abi_and_includes_but_isolates_outputs(self):
         flags = ["/TP", "/MD", "-ID:/source checkout", "/DUNICODE", "/FIconfig.h"]
         original = ["cl.exe", *flags, "/Yupch.h", "/FIpch.h", "/Fpprecompiled.pch",

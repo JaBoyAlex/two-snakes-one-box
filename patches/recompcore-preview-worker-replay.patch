@@ -1083,8 +1083,8 @@
  }
  
  void FifoPlayer::WriteFramePart(const FramePart& part, u32* next_mem_update,
-@@ -305,8 +1203,41 @@
-   std::ranges::copy(memUpdate.data, mem);
+@@ -308,8 +1206,41 @@
+   std::ranges::copy(memUpdate.data, ram + offset);
  }
  
 +bool FifoPlayer::WriteDirectSpan(const u8* data, u32 start, u32 end)
@@ -1125,7 +1125,7 @@
    u32 written = start;
    u32 lastBurstEnd = end - 1;
  
-@@ -315,15 +1246,25 @@
+@@ -318,15 +1249,25 @@
    auto& gpfifo = m_system.GetGPFifo();
    auto& ppc_state = m_system.GetPPCState();
  
@@ -1151,7 +1151,7 @@
      }
  
      u32 burstEnd = std::min(written + 255, lastBurstEnd);
-@@ -429,6 +1370,144 @@
+@@ -432,6 +1373,144 @@
  
  void FifoPlayer::LoadMemory()
  {
@@ -1296,7 +1296,7 @@
    auto& ppc_state = m_system.GetPPCState();
  
    UReg_MSR newMSR;
-@@ -463,6 +1542,10 @@
+@@ -466,6 +1545,10 @@
    ClearEfb();
    LoadTextureMemory();
    FlushWGP();

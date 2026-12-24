@@ -32,6 +32,22 @@ A separate test build forced six slots and withheld the first pose until retry. 
 
 The final unmodified Windows build repeated the hidden checkpoint at 162.339 submissions/s and 100.162% guest speed. All 1,899 original intervals and 1,440 polls matched. The 720-field sample had a 7.302 ms 99th percentile submission gap and an 18.599 ms maximum. No first-pose retry triggered in this run.
 
+## Release runtime
+
+The preview producer and replay worker linked against the Windows x64 v0.1.3 runtime libraries. The configured runtime executable SHA-256 matched the 6728722 release receipt. Both builds include the release patches for their replacement files. The producer uses the standard profile JIT routing. Worker transform processing now reads the validity byte used by deterministic FIFO preprocessing and copies valid data into aligned storage.
+
+With ordinary FIFO scheduling, one run missed the first post-cut original and diverged during gameplay. A second run matched the 1,440 post-cut polls but differed earlier in the cutscene. Two tests with deterministic FIFO in isolated profiles then matched one another. A third run enabled it only through the opt-in preview producer, leaving GPUDeterminismMode set to none on disk. This selects the runtime's existing CPU/GPU synchronization mode in dual-core execution. The standard runtime is unchanged.
+
+| Disc 2 test | Gameplay speed | Submissions/s | P99 gap (ms) | Maximum gap (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Isolated profile A | 100.125% | 161.758 | 12.047 | 24.419 |
+| Isolated profile B | 100.097% | 162.420 | 11.852 | 24.228 |
+| Preview launcher | 100.081% | 162.416 | 11.945 | 24.221 |
+
+All three traces agreed exactly on the 1,951 original intervals and 4,168 common polls including guest timestamps. Against the earlier original-frame reference, every original, input and sampled state matched. Before the gameplay window 706 poll timestamps differed by at most 185 guest ticks. All 1,440 gameplay polls matched exactly. The launcher run reported 19,929,575 JIT entries, zero interpreter fallback and no failed code verification. Both replay workers drained 865 packets.
+
+Windows selected 165.003 Hz with a hidden 1x Vulkan producer and Direct3D 11 compositor. The table covers 720 gameplay intervals. Over the full route the launcher run reached 99.920% speed but the slowest half-second fell to 93.857%. The transition hitch remains. Repeat on other checkpoints and verify visible output and audio before release. These are submissions, not measured monitor refreshes.
+
 ## Recorder build
 
 Both [producer](BUILDING.md#preview-producer-objects) and [worker](BUILDING.md#preview-worker-objects) linked on Windows using their own freshly compiled replacements and the configured runtime libraries. No legacy preview objects were supplied. The recorder now uses the same display queue, bootstrap layout and capture limits as the worker. It checks mapped memory and shadow bounds before deferred reads. The standard runtime and launcher package are unchanged.
@@ -41,7 +57,7 @@ In a hidden, silent Disc 2 test the launcher selected 165.003 Hz with a 1x Vulka
 - All 1,951 original intervals after restore matched the reference. Input, health, player and actor and camera hashes matched over 4,168 common polls. Fourteen pre-gameplay poll timestamps differed by up to 83 guest ticks.
 - All 1,440 post-cut polls matched exactly. The 720 gameplay intervals measured 100.075% guest speed, 161.509 submissions/s, 12.125 ms p99 and 24.243 ms maximum gap.
 
-The earlier configured runtime predates the current EFB readback interface and title controls. Rebuild against current runtime libraries and repeat the restore, readback and pacing checks before packaging. The [restore differences](#command-capture) and [transition wait](#transition-readback) remain open. This run did not test visible delivery, variable refresh or audio.
+This earlier configured runtime predates the EFB readback interface and title controls used in the [release runtime](#release-runtime). The [restore differences](#command-capture) and [transition wait](#transition-readback) remain open. This run did not test visible delivery, variable refresh or audio.
 
 ## Original transfer
 

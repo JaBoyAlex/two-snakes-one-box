@@ -6,10 +6,25 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from preview_session import PreviewSession, session_environment
+from preview_session import PreviewSession, producer_environment, session_environment
 
 
 class PreviewSessionTests(unittest.TestCase):
+    def test_preview_uses_runtime_jit_profile_only_for_producer(self):
+        env = session_environment({}, Path("test"), "bus", 165000, True)
+        producer = producer_environment(env, True)
+        self.assertNotIn("STATICRECOMP_PROFILE_FALLBACK_RANGES", env)
+        self.assertNotIn("STATICRECOMP_FALLBACK_RANGES", producer)
+        self.assertNotIn("TSOB_PREVIEW_DETERMINISTIC_FIFO", env)
+        self.assertEqual(producer["TSOB_PREVIEW_DETERMINISTIC_FIFO"], "1")
+        self.assertEqual(producer_environment(env, False)["TSOB_PREVIEW_DETERMINISTIC_FIFO"], "1")
+        self.assertEqual(producer["STATICRECOMP_PROFILE_FALLBACK_RANGES"].split(","), [
+            "80003100-80020000", "80025090-8002515c", "80025220-800252a4",
+            "80025c04-80025fd8", "80030000-8004be00",
+        ])
+        self.assertIn("TSOB_QA_STATE_CHECKSUMS", producer)
+        self.assertNotIn("TSOB_QA_WINDOWS_AUDIO", producer)
+
     def test_isolate_rate_and_visibility(self):
         base = {"PATH": "tools", "TSOB_PLAYTEST_HIDE_WINDOW": "1", "TSB_TEST_FIFO_SINGLE_POSE": "1"}
         env = session_environment(base, Path("test"), "bus", 165000, False)

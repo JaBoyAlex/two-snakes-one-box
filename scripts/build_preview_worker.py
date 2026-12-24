@@ -28,11 +28,16 @@ HEADERS = (
 # Use the configured runtime's VideoConfig layout and shared backend.
 # Recording stays on the game producer. The worker only decodes replay commands.
 PATCHES = (
+    "recompcore-d3d-shader-cache-model.patch",
+    "recompcore-d3d-default-adapter.patch",
+    "recompcore-d3d-shader-seed-feature-level.patch",
+    "recompcore-d3d-driver-threading-setting.patch",
+    "recompcore-fifo-unmapped-exram.patch",
+    "recompcore-bp-early-return.patch",
+    "recompcore-indexed-xf-memory.patch",
+    "recompcore-display-list-range.patch",
     "recompcore-preview-worker-replay.patch",
     "recompcore-preview-worker-boot.patch",
-    "recompcore-d3d-default-adapter.patch",
-    "recompcore-d3d-shader-cache-model.patch",
-    "recompcore-d3d-shader-seed-feature-level.patch",
     "recompcore-preview-worker-graphics.patch",
     "recompcore-preview-worker-geometry.patch",
     "recompcore-preview-worker-output.patch",

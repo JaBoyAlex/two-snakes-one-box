@@ -169,18 +169,19 @@ diff --git a/Source/Core/VideoCommon/OpcodeDecoding.cpp b/Source/Core/VideoCommo
 diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFStructs.cpp
 --- a/Source/Core/VideoCommon/XFStructs.cpp
 +++ b/Source/Core/VideoCommon/XFStructs.cpp
-@@ -3,7 +3,18 @@
+@@ -3,9 +3,19 @@
  
  #include "VideoCommon/XFStructs.h"
  
 +#include <algorithm>
-+#include <array>
+ #include <array>
 +#include <atomic>
 +#include <bitset>
 +#include <unordered_map>
 +#include <vector>
  #include <bit>
 +#include <cmath>
+ #include <cstring>
 +#include <cstdio>
 +#include <cstdlib>
 +#include <optional>
@@ -188,7 +189,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
  
  #include "Common/CommonTypes.h"
  #include "Common/Logging/Log.h"
-@@ -13,7 +24,10 @@
+@@ -15,7 +25,10 @@
  #include "Core/HW/Memmap.h"
  #include "Core/System.h"
  
@@ -199,7 +200,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
  #include "VideoCommon/Fifo.h"
  #include "VideoCommon/GeometryShaderManager.h"
  #include "VideoCommon/PixelShaderManager.h"
-@@ -21,6 +35,885 @@
+@@ -23,6 +36,885 @@
  #include "VideoCommon/VertexManagerBase.h"
  #include "VideoCommon/XFMemory.h"
  #include "VideoCommon/XFStateManager.h"
@@ -1085,7 +1086,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
  
  static void XFMemWritten(XFStateManager& xf_state_manager, u32 transferSize, u32 baseAddress)
  {
-@@ -200,6 +1093,7 @@
+@@ -202,6 +1094,7 @@
  
  void LoadXFReg(u16 base_address, u8 transfer_size, const u8* data)
  {
@@ -1093,40 +1094,39 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
    if (base_address > XFMEM_REGISTERS_END)
    {
      WARN_LOG_FMT(VIDEO, "XF load base address past end of address space: {:x} {} bytes",
-@@ -261,23 +1155,167 @@
-   // load stuff from array to address in xf mem
- 
-   const u32 buf_size = size * sizeof(u32);
--  u32* currData = reinterpret_cast<u32*>(&xfmem) + address;
--  u32* newData;
--  auto& system = Core::System::GetInstance();
--  auto& fifo = system.GetFifo();
-+  u32 *currData = reinterpret_cast<u32 *>(&xfmem) + address;
-+  u32 *newData;
-+  auto &system = Core::System::GetInstance();
-+  auto &fifo = system.GetFifo();
+@@ -266,28 +1159,174 @@
    if (fifo.UseDeterministicGPUThread())
    {
--    newData = static_cast<u32*>(fifo.PopFifoAuxBuffer(buf_size));
-+    newData = static_cast<u32 *>(fifo.PopFifoAuxBuffer(buf_size));
+     const auto* snapshot = static_cast<const u8*>(fifo.PopFifoAuxBuffer(1 + data_size));
+-    if (!snapshot[0])
+-      return;
+-    new_data = snapshot + 1;
++    new_data = snapshot[0] ? snapshot + 1 : nullptr;
    }
    else
    {
--    auto& memory = system.GetMemory();
--    newData = reinterpret_cast<u32*>(memory.GetPointerForRange(
-+    auto &memory = system.GetMemory();
-+    newData = reinterpret_cast<u32 *>(memory.GetPointerForRange(
+     new_data = system.GetMemory().GetPointerForRange(
          g_main_cp_state.array_bases[array] + g_main_cp_state.array_strides[array] * index,
-         buf_size));
-   }
- 
--  auto& xf_state_manager = system.GetXFStateManager();
-+  if (!newData)
+         data_size);
+-    if (!new_data)
+-      return;
+-  }
+-
+-  u32* current_data = reinterpret_cast<u32*>(&xfmem) + address;
++  }
++
++  // The validity byte can leave the wire words unaligned. Copy once so
++  // pose history and the original transform consume the same snapshot.
++  std::array<u32, 16> words_from_fifo;
++  if (!new_data || size > words_from_fifo.size())
 +  {
 +    pending_normal.reset();
 +    bound_history = nullptr;
 +    return;
 +  }
++  std::memcpy(words_from_fifo.data(), new_data, data_size);
++  const u32* newData = words_from_fifo.data();
++  u32* currData = reinterpret_cast<u32*>(&xfmem) + address;
 +  auto &xf_state_manager = system.GetXFStateManager();
 +  const PoseTrial trial = GetPoseTrial();
 +  if (pending_normal)
@@ -1266,6 +1266,16 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
 +    }
 +  }
 +  ObserveRawXFWrite(address, size);
-   bool changed = false;
    for (u32 i = 0; i < size; ++i)
    {
+-    if (current_data[i] == Common::swap32(new_data + i * sizeof(u32)))
++    if (currData[i] == Common::swap32(newData[i]))
+       continue;
+ 
+     XFMemWritten(system.GetXFStateManager(), size, address);
+     for (u32 word = 0; word < size; ++word)
+-      current_data[word] = Common::swap32(new_data + word * sizeof(u32));
++      currData[word] = Common::swap32(newData[word]);
+     return;
+   }
+ }
