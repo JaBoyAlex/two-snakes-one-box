@@ -71,7 +71,8 @@
     "args": [
       "--data",
       "{data}"
-    ]
+    ],
+    "opens": "game"
   },
   "config": [
     {
