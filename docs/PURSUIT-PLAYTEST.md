@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Combat timing
+
+Two Windows USA revision 0 Mantis checkpoint runs used Vulkan 1x, two D3D11 workers and a hidden 165.003 Hz compositor. Other processes used a median 4.12% and 3.58% of Windows 3D engine time during combat. Both runs used tracing. The first omitted the worker pixel audit to exercise the visible worker path. The second retained it. Run order and timing varied, so the difference cannot establish the cost of the audit.
+
+| Worker audit | Game speed | Submissions/s | p99 gap | Slowest half second | Speed guard holds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off | 99.805% | 150.547 | 18.19 ms | 87.35% | 48 fields |
+| On | 99.993% | 159.757 | 17.81 ms | 91.50% | 0 fields |
+
+The same 720 fields in both runs matched the original-only control across all 1,440 polls, including five health changes, 786 actor states and 432 camera states. The controller remained centered. The slowest windows began at originals 330 and 331, about half a second after recording started. The last 560 fields averaged 163.29 and 164.68 submissions/s. Both sessions drained all 1,317 originals with zero interpreter fallback. Each worker consumed 742 packets from originals 301 through 1042 before gameplay became inactive at 1043.
+
+Use the following check for a single recording that retires before shutdown. Leave out `--inactive-drain` for the standard replacement-through-shutdown test.
+
+```powershell
+python scripts/check_preview_pacing.py $run 46310316624 52148148624 --guest-ticks --original-step 8108100 --nonblocking-poses --streams --inactive-drain --cadence-control $control --poll-control $control
+```
+
+This window excludes the restore itself and the later switch to double-field cadence. Startup slowdown remains measurable. Visible frame delivery, variable refresh and audio timing require separate checks.
+
 ## Visible rendering
 
 Visible preview workers now skip the synchronous D3D11 staging copy, CPU map and pixel digest used by hidden diagnostics. The compositor also skips CPU pixel hashing when neither tracing nor the optional duplicate check needs it. Shared texture rendering and pacing decisions are unchanged.

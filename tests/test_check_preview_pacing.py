@@ -129,6 +129,31 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "GPU clock"):
                 measure(trace(), 0, 2, gpu_clocks=bad)
 
+    def test_inactive_drain_requires_complete_readers_and_original_tail(self):
+        session = ["[gx capture start] requested=1 observed=486000",
+                   "[inactive gameplay] retiring at original=2",
+                   "[capture drain] original=1 accepted=1 published=1 queued=0 failed=0"]
+        worker = ["[capture segment] worker display offset=1",
+                  "[gx live read] complete frames=1 rendered=1",
+                  "[pose producer completed] before snapshot"]
+        workers = [worker, worker]
+        result = measure(trace(), 0, 2, capture=session, workers=workers, inactive_drain=True)
+        self.assertEqual(result["capture"]["streams"], [dict(first=1, last=1, submissions=[1, 1])])
+        with self.assertRaisesRegex(ValueError, "replacement recording"):
+            measure(trace(), 0, 2, capture=session, workers=workers)
+        with self.assertRaisesRegex(ValueError, "needs worker logs"):
+            measure(trace(), 0, 2, capture=session, inactive_drain=True)
+        for bad in (session[::2], session + session[1:2], session[::-1],
+                    [session[0], session[1].replace("=2", "=1"), session[2]],
+                    [session[0], session[1].replace("=2", "=3"), session[2].replace("=1 ", "=2 ")]):
+            with self.assertRaises(ValueError):
+                measure(trace(), 0, 2, capture=bad, workers=workers, inactive_drain=True)
+        for bad in (worker[:-1], worker[::-1], worker + worker[:1],
+                    [worker[0], worker[1].replace("frames=1", "frames=2"), worker[2]],
+                    [worker[0], worker[1].replace("rendered=1", "rendered=0"), worker[2]]):
+            with self.assertRaisesRegex(ValueError, "worker 2 inactive drain"):
+                measure(trace(), 0, 2, capture=session, workers=[worker, bad], inactive_drain=True)
+
     def test_restart_history_includes_streams_outside_measurement_window(self):
         rows = trace()
         rows[8:8] = [["pose_stream_restarted", "2"],

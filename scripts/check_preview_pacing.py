@@ -149,10 +149,16 @@ def guest_interval(ticks, resets, first, last):
     return a, b
 
 
-def capture_ranges(lines, ticks, originals):
+def capture_ranges(lines, ticks, originals, *, inactive_drain=False):
     """Validate complete sessions before clipping, including single-frame captures."""
     starts, drains = [], []
+    retired = None
     for line in lines:
+        if inactive_drain and "[inactive gameplay]" in line:
+            match = re.fullmatch(r"\[inactive gameplay\] retiring at original=(\d+)", line.strip())
+            if not match or retired is not None or len(starts) != 1 or drains:
+                raise ValueError("unexpected inactive gameplay retirement")
+            retired = int(match[1])
         if "[gx capture start]" in line:
             match = re.search(r"\[gx capture start\].*? observed=(\d+)\b", line)
             if not match:
@@ -175,20 +181,27 @@ def capture_ranges(lines, ticks, originals):
         if left <= previous or right >= len(originals) or ticks.get(left - 1) != tick:
             raise ValueError("capture boundaries disagree with original frames")
         previous = right
+    if inactive_drain and (len(drains) != 1 or retired != drains[0][1] + 1 or retired >= len(originals)):
+        raise ValueError("expected one inactive retirement followed by original frames")
     return drains
 
 
-def capture_profile(lines, ticks, originals, first, last, *, streams=None):
-    ranges = capture_ranges(lines, ticks, originals)
+def capture_profile(lines, ticks, originals, first, last, *, streams=None, inactive_drain=False):
+    if inactive_drain and streams is None:
+        raise ValueError("inactive drain needs worker logs")
+    ranges = capture_ranges(lines, ticks, originals, inactive_drain=inactive_drain)
     result = capture_spans(ranges, ticks, originals, first, last)
     if streams is not None:
-        result["streams"] = check_streams(ranges, len(originals), *streams)
+        result["streams"] = check_streams(ranges, len(originals), *streams, inactive_drain=inactive_drain)
     return result
 
 
-def check_streams(ranges, count, workers, restarts, poses):
+def check_streams(ranges, count, workers, restarts, poses, *, inactive_drain=False):
     """Correlate the full session even when the measurement window is short."""
-    if len(ranges) < 2 or ranges[-1][1] != count - 1:
+    if inactive_drain:
+        if len(ranges) != 1 or ranges[0][1] >= count - 1:
+            raise ValueError("expected a single retired recording")
+    elif len(ranges) < 2 or ranges[-1][1] != count - 1:
         raise ValueError("expected a replacement recording through shutdown")
     offsets = [left for left, _ in ranges]
     if restarts != list(enumerate(offsets[1:], 2)):
@@ -208,6 +221,19 @@ def check_streams(ranges, count, workers, restarts, poses):
     for lane, lines in enumerate(workers, 1):
         markers = ("[capture segment]", "[pose worker reused]", "[pose producer completed]",
                    "[pose recovery] reader relinquished")
+        if inactive_drain:
+            # A reader that finished the last packet waits for a new snapshot.
+            # It must exit without consuming a second stream.
+            events = [line.strip() for line in lines if line.startswith(markers + ("[gx live read]",))]
+            packets = ranges[0][1] - offsets[0] + 1
+            match = re.fullmatch(r"\[gx live read\] complete frames=(\d+) rendered=(\d+)",
+                                 events[1]) if len(events) == 3 else None
+            if (not match or events[0] != f"[capture segment] worker display offset={offsets[0]}"
+                    or int(match[1]) != packets
+                    or not streams[0]["submissions"][lane - 1] <= int(match[2]) <= packets
+                    or events[2] != "[pose producer completed] before snapshot"):
+                raise ValueError(f"invalid worker {lane} inactive drain")
+            continue
         events = [line for line in lines if line.startswith(markers)]
         expected = []
         for segment, offset in enumerate(offsets, 1):
@@ -277,7 +303,9 @@ def original_present_age(originals, present_calls, first, last):
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
             original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None,
             gpu_clocks=None, nonblocking_poses=False, source_decode=None,
-            manual_close=False):
+            manual_close=False, inactive_drain=False):
+    if inactive_drain and workers is None:
+        raise ValueError("inactive drain needs worker logs")
     if workers is not None and capture is None:
         raise ValueError("stream check needs capture logs")
     restarts, poses = [], []
@@ -588,7 +616,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                                   window(slowest), window(worst_span)))
     if capture is not None:
         streams = (workers, restarts, poses) if workers is not None else None
-        result["capture"] = capture_profile(capture, ticks, originals, first, last, streams=streams)
+        result["capture"] = capture_profile(capture, ticks, originals, first, last, streams=streams,
+                                            inactive_drain=inactive_drain)
     return result
 
 
@@ -887,11 +916,15 @@ def main():
                         help="Validate a single midpoint worker with --streams (default is two)")
     parser.add_argument("--streams", action="store_true",
                         help="Verify recording offsets, supplemental submissions and final worker drain")
+    parser.add_argument("--inactive-drain", action="store_true",
+                        help="With --streams, verify one recording retired by inactive gameplay")
     parser.add_argument("--retry", action="store_true",
                         help="Verify room and worker recovery after inactive gameplay")
     parser.add_argument("--retry-drain", action="store_true",
                         help="Also verify a single replacement through shutdown in both worker logs")
     args = parser.parse_args()
+    if args.inactive_drain and (not args.streams or args.retry or args.retry_drain):
+        parser.error("--inactive-drain requires --streams without retry checks")
     if args.single_worker and (not args.streams or args.retry or args.retry_drain):
         parser.error("--single-worker requires --streams without the two-worker retry checks")
     if args.aim_sweep and (not args.poll_control or args.original_step != 8108100):
@@ -917,7 +950,7 @@ def main():
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
                              guest_ticks=args.guest_ticks, capture=capture, original_step=args.original_step,
                              workers=workers, decode_path=decode_path, cadence=cadence,
-                             manual_close=args.manual_close,
+                             manual_close=args.manual_close, inactive_drain=args.inactive_drain,
                              source_decode=(args.directory / "fifo-phases.csv.cycles"
                                             if args.source_decode else None),
                              nonblocking_poses=args.nonblocking_poses,
