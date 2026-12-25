@@ -845,7 +845,8 @@ def play(args, runtime, data, log):
                         session = resources.enter_context(PreviewSession(
                             runtime / 'preview', data / entry['root'], metadata['game_id'], env, log,
                             control=(args.automation_dir.resolve() if args.automation_dir else
-                                     Path(status_dir) if status_dir else None), hidden=args.headless))
+                                     Path(status_dir) if status_dir else None), hidden=args.headless,
+                            fullscreen=player_settings.get('fullscreen', 'auto')))
                     except (OSError, ValueError, subprocess.SubprocessError) as exc:
                         log.write(f'High refresh unavailable. {exc} Using original rendering.\n')
                     else:

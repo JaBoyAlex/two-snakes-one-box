@@ -955,6 +955,9 @@ private:
 
   void PublishFullscreenBurst(bool finished)
   {
+    // A normal Play session has no diagnostic status file.
+    if (!m_fullscreen_burst_status)
+      return;
     if (auto* status = std::fopen(m_fullscreen_burst_status, "wb"))
     {
       std::fprintf(status, "%s %lu\n", finished ? "hidden" : "visible", m_fullscreen_burst_input);

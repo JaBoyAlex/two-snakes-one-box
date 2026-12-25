@@ -1020,11 +1020,16 @@ class PrepareTests(unittest.TestCase):
                 return run.call_args.args[0]
 
             command = launch()
+            self.assertEqual(preview.PreviewSession.call_args.kwargs["fullscreen"], "auto")
             self.assertIs(command[0], session.return_value.producer)
             self.assertEqual(command.count('--headless'), 1)
             self.assertEqual(command.count('--automation-dir'), 1)
             self.assertEqual(command[-2:], ['--graphics', 'Vulkan'])
             self.assertIs(run.call_args.kwargs['supervise'], session.return_value.wait)
+            saved += "fullscreen=true\n"
+            config.write_text(saved, encoding="ascii")
+            self.assertIs(launch()[0], session.return_value.producer)
+            self.assertEqual(preview.PreviewSession.call_args.kwargs["fullscreen"], "true")
             run.side_effect = OSError('after startup')
             with self.assertRaisesRegex(OSError, 'after startup'):
                 launch()

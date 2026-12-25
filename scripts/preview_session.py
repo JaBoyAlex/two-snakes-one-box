@@ -70,6 +70,18 @@ def session_environment(base, directory, bus, rate, hidden):
     return env
 
 
+def display_environment(env, hidden, fullscreen):
+    display = dict(env, TSOB_TEST_ENABLE_VARIABLE_REFRESH="1")
+    # Match the native runtime's desktop and RecompLauncher Big Picture defaults.
+    mode = fullscreen.lower()
+    if mode in {"true", "1", "on", "yes"} or (
+            mode == "auto" and env.get("RECOMPLAUNCHER_MODE") == "bigpicture"):
+        display["TSB_COMPOSE_MONITOR_SIZE"] = "1"
+    if hidden:
+        display["TSOB_CONTINUOUS_TRACE"] = "1"
+    return display
+
+
 def producer_environment(env, hidden):
     producer = dict(env, TSOB_PREVIEW_RESTART_EVENT="1",
                     TSOB_IMMEDIATE_RANGES="1", TSOB_QA_NARROW_GROUPS="narrow",
@@ -88,7 +100,8 @@ def producer_environment(env, hidden):
 
 
 class PreviewSession(ExitStack):
-    def __init__(self, runtime, game_root, game_id, environment, log, control=None, hidden=False):
+    def __init__(self, runtime, game_root, game_id, environment, log, control=None, hidden=False,
+                 fullscreen="auto"):
         super().__init__()
         self.runtime = runtime
         self.game_root = game_root
@@ -97,6 +110,7 @@ class PreviewSession(ExitStack):
         self.log = log
         self.control = control
         self.hidden = hidden
+        self.fullscreen = fullscreen
 
     def __enter__(self):
         try:
@@ -138,9 +152,7 @@ class PreviewSession(ExitStack):
         self.callback(streams.close)
         self.workers = ReplayWorkers(streams, directory, worker, seed, self.game_root, self.game_id, env)
         self.callback(self.workers.close)
-        display_env = dict(env, TSOB_TEST_ENABLE_VARIABLE_REFRESH="1")
-        if self.hidden:
-            display_env["TSOB_CONTINUOUS_TRACE"] = "1"
+        display_env = display_environment(env, self.hidden, self.fullscreen)
         display_log = self.enter_context((directory / "display.log").open("xb"))
         self.display = subprocess.Popen([compositor, bus, f"{rate / 1000:.3f}", "2"],
                                         env=display_env, stdout=display_log, stderr=subprocess.STDOUT,

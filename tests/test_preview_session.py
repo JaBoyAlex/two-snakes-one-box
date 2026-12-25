@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from preview_session import PreviewSession, producer_environment, session_environment
+from preview_session import PreviewSession, display_environment, producer_environment, session_environment
 
 
 class PreviewSessionTests(unittest.TestCase):
@@ -47,6 +47,22 @@ class PreviewSessionTests(unittest.TestCase):
         hidden = session_environment(base, Path("test"), "bus", 119880, True)
         self.assertEqual(hidden["TSB_TEST_FIFO_SINGLE_POSE"], "1")
         self.assertEqual(hidden["TSOB_MANUAL_TEST_SILENT"], "1")
+
+    def test_display_mode_is_local_to_the_compositor(self):
+        flag = "TSB_COMPOSE_MONITOR_SIZE"
+        for launcher in ("desktop", "bigpicture"):
+            for hidden in (False, True):
+                base = {flag: "1", "RECOMPLAUNCHER_MODE": launcher}
+                env = session_environment(base, Path("test"), "bus", 165000, hidden)
+                for mode, expected in (("auto", launcher == "bigpicture"), ("true", True),
+                                       ("false", False)):
+                    with self.subTest(launcher=launcher, hidden=hidden, mode=mode):
+                        display = display_environment(env, hidden, mode)
+                        self.assertEqual(flag in display, expected)
+                        self.assertEqual("TSOB_CONTINUOUS_TRACE" in display, hidden)
+                        self.assertEqual(display["TSOB_TEST_ENABLE_VARIABLE_REFRESH"], "1")
+                        self.assertNotIn(flag, env)
+                        self.assertNotIn(flag, producer_environment(env, hidden))
 
     def test_incomplete_install_never_launches_display(self):
         with tempfile.TemporaryDirectory() as tmp, patch("preview_session.subprocess.Popen") as spawn:

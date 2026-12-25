@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Borderless output
+
+The private Windows preview now honors the existing fullscreen setting on the primary monitor. Explicit windowed and borderless choices override Automatic. Big Picture selects borderless under Automatic. Only the display process receives this choice. Showing the play window no longer tries to open a missing diagnostic filename.
+
+On the 2560 by 1440 primary display at 165.003 Hz, both the hidden and visible tests created a borderless client and swap target matching the desktop. The producer ran Vulkan at 1x. The hidden Mantis run matched the 720-field reference and both worker drains at 99.996% game speed and 159.177 submissions/s.
+
+A separate silent visible run used the normal display window, tracing and a supervised producer. The center of the monitor hit the game window. The harness hid it on input and requested a clean stop. All 558 originals drained, 415 supplemental frames were submitted and the game reported zero interpreter fallback. Over originals 289 through 529, the original cadence and all 480 polls matched the reference at 100.017% speed, 151.273 submissions/s and an 18.334 ms p99 submission gap.
+
+DXGI frame statistics and media statistics both recorded every Present ID from 565 through 896 over 2.018 seconds. That is 331 advances over 333 refresh intervals, or 164.01 updates/s. These IDs measure display delivery, not pixel uniqueness. Across the wider four-second interval two IDs were unobserved. All 20 NVAPI surface samples reported inactive G-SYNC. The driver reported a capable display with VRR neither requested nor enabled, and the compositor stayed on fixed refresh. Foreground focus was not established. Active VRR, longer visible pacing, secondary display selection and audible playback remain unverified for this preview.
+
 ## Combat timing
 
 Two Windows USA revision 0 Mantis checkpoint runs used Vulkan 1x, two D3D11 workers and a hidden 165.003 Hz compositor. Other processes used a median 4.12% and 3.58% of Windows 3D engine time during combat. Both runs used tracing. The first omitted the worker pixel audit to exercise the visible worker path. The second retained it. Run order and timing varied, so the difference cannot establish the cost of the audit.
