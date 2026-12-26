@@ -115,7 +115,7 @@ public:
     m_require_recovery = false;
     m_hold_start_us = m_stable_start_us = 0;
     m_stable_fields = 0;
-    m_gameplay_restart.reset();
+    m_capture_restart.reset();
     m_active_actor = 0;
     m_cutscene_poll = {};
     m_gameplay_poll.reset();
@@ -140,7 +140,7 @@ public:
     m_require_recovery = false;
     m_hold_start_us = m_stable_start_us = 0;
     m_stable_fields = 0;
-    m_gameplay_restart.reset();
+    m_capture_restart.reset();
     m_active_actor = 0;
     m_cutscene_poll = {};
     m_gameplay_poll.reset();
@@ -149,10 +149,19 @@ public:
 
   Phase CurrentPhase() const { return m_phase; }
 
+  void CutsceneCaptureStarted(std::uint64_t guest_tick)
+  {
+    if (m_phase == Phase::Cutscene)
+      m_capture_restart = guest_tick;
+  }
+
   void HoldCutsceneAfterPressure(std::uint64_t guest_tick)
   {
     if (m_phase == Phase::Cutscene)
+    {
       HoldAfterPressure(guest_tick, cutscene_hold);
+      m_capture_restart.reset();
+    }
   }
 
   // Record actual rearming, not eligibility. A missing stream or a late
@@ -161,7 +170,7 @@ public:
   {
     if (m_phase == Phase::GameplayAfterTransition)
     {
-      m_gameplay_restart = guest_tick;
+      m_capture_restart = guest_tick;
       m_require_recovery = false;
       m_stable_start_us = 0;
       m_stable_fields = 0;
@@ -173,7 +182,7 @@ public:
   // Keep the retry gate active after retirement consumes the start time.
   bool HasGameplayCaptureHistory(std::string_view stage, std::uint32_t original) const
   {
-    return AfterTransition(stage, original) && (m_gameplay_restart || m_pressure_hold);
+    return AfterTransition(stage, original) && (m_capture_restart || m_pressure_hold);
   }
 
   // The combat gate already suppresses extras at zero health. Once the same
@@ -216,16 +225,16 @@ public:
       HoldAfterPressure(guest_tick, 2 * cutscene_hold);
       // A repeat failure within one guest second keeps the full backoff.
       // Longer runs can retry after twice the initial steady-clock window.
-      const bool sustained = m_gameplay_restart && guest_tick >= *m_gameplay_restart &&
-                             guest_tick - *m_gameplay_restart >= ticks_per_second;
+      const bool sustained = m_capture_restart && guest_tick >= *m_capture_restart &&
+                             guest_tick - *m_capture_restart >= ticks_per_second;
       // Only a measured run beyond the repeat-failure window may take the
       // shorter path. Missing start times and repeat failures keep their delay.
-      const bool long_run = sustained && guest_tick - *m_gameplay_restart > 2 * ticks_per_second;
+      const bool long_run = sustained && guest_tick - *m_capture_restart > 2 * ticks_per_second;
       m_stable_start_us = long_run && m_pressure_hold == 2 * cutscene_hold ? source_us : 0;
       m_stable_fields = 0;
       // A second snapshot that fails within a second is costly. Wait out
       // the full delay and require current evidence of normal game speed.
-      const bool early = source_us && m_gameplay_restart && guest_tick >= *m_gameplay_restart &&
+      const bool early = source_us && m_capture_restart && guest_tick >= *m_capture_restart &&
                          !sustained;
       m_require_recovery = early && m_pressure_hold == 4 * cutscene_hold;
       // Only back off further after two independently measured slow starts.
@@ -233,7 +242,7 @@ public:
       if (m_require_recovery && slow_start && m_slow_start)
         m_pressure_hold *= 2;
       m_slow_start = slow_start && early;
-      m_gameplay_restart.reset();
+      m_capture_restart.reset();
       m_hold_start_us = m_last_sample_us =
           m_pressure_hold == 2 * cutscene_hold || sustained || m_require_recovery ? source_us : 0;
       m_measurement_tick = m_last_sample_tick = guest_tick;
@@ -392,12 +401,12 @@ private:
   void HoldAfterPressure(std::uint64_t guest_tick, std::uint64_t initial_hold)
   {
     // Waiting for a stream or a ready scene is not successful capture time.
-    // Keep the deadline estimate for cutscenes and callers without a restart timestamp.
-    const bool measured = m_gameplay_restart && *m_gameplay_restart >= m_pressure_tick &&
-                          *m_gameplay_restart <= guest_tick;
+    // Keep the deadline estimate for callers without a restart timestamp.
+    const bool measured = m_capture_restart && *m_capture_restart >= m_pressure_tick &&
+                          *m_capture_restart <= guest_tick;
     const bool repeated =
         m_pressure_hold && guest_tick >= m_pressure_tick &&
-        (measured ? guest_tick - *m_gameplay_restart <= 2 * ticks_per_second :
+        (measured ? guest_tick - *m_capture_restart <= 2 * ticks_per_second :
                     guest_tick - m_pressure_tick <= m_pressure_hold + 2 * ticks_per_second);
     // Reopening a stream requires a fresh snapshot. Space retries when pressure
     // returns soon after capture resumes.
@@ -429,7 +438,7 @@ private:
   std::uint32_t m_active_actor = 0;
   std::uint64_t m_actor_tick = 0;
   std::uint64_t m_inactive_since = 0;
-  std::optional<std::uint64_t> m_gameplay_restart;
+  std::optional<std::uint64_t> m_capture_restart;
   bool m_require_recovery = false;
   bool m_slow_start = false;
   std::uint64_t m_stable_start_us = 0;

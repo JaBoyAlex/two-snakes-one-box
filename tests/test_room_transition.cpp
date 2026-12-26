@@ -391,6 +391,54 @@ bool TestCutscenePollAfterPressure()
   return capture.PollCutsceneRestart(152, true, 151 * field, 152 * field);
 }
 
+bool TestHeliportRetryTimeline()
+{
+  // NTSC fields relative to the first pressure stop on the Disc 1 elevator
+  // trace. The third restart waited 305 fields but lasted only 64 fields.
+  PoseCaptureTransition capture;
+  capture.ObserveStage("demo02a", 250);
+  capture.HoldCutsceneAfterPressure(0);
+  for (const auto& [start, stop] : {std::pair{62u, 79u}, {175u, 192u}, {497u, 561u}})
+  {
+    if (!capture.CanResumeCutsceneAt(start * field))
+      return false;
+    capture.CutsceneCaptureStarted(start * field);
+    capture.HoldCutsceneAfterPressure(stop * field);
+  }
+  // The old deadline permitted an expensive new snapshot at 609.
+  if (capture.PollCutsceneRestart(1379, true, 608 * field, 609 * field) ||
+      capture.CanResumeCutsceneAt(752 * field) || !capture.CanResumeCutsceneAt(753 * field))
+    return false;
+  capture.ObserveStage("area02a", 1500);
+  return capture.CanResumeGameplayAt(754 * field) &&
+         !capture.HasGameplayCaptureHistory("area02a", 1501);
+}
+
+bool TestCutsceneRetryAfterLateGeometry()
+{
+  constexpr std::uint64_t ms = 486'000;
+  PoseCaptureTransition capture;
+  capture.ObserveStage("demo02a", 1);
+  capture.HoldCutsceneAfterPressure(100 * ms);
+  // The scene spent four seconds waiting for a usable snapshot, then ran
+  // for only 100 ms. Count it as another short failure.
+  capture.CutsceneCaptureStarted(4100 * ms);
+  capture.HoldCutsceneAfterPressure(4200 * ms);
+  if (capture.CanResumeCutsceneAt(5799 * ms) || !capture.CanResumeCutsceneAt(5800 * ms))
+    return false;
+  capture.CutsceneCaptureStarted(5900 * ms);
+  capture.HoldCutsceneAfterPressure(7900 * ms);
+  if (capture.CanResumeCutsceneAt(11099 * ms) || !capture.CanResumeCutsceneAt(11100 * ms))
+    return false;
+  // Sustained rendering resets the delay. Do not reuse the start on the next stop.
+  capture.CutsceneCaptureStarted(11200 * ms);
+  capture.HoldCutsceneAfterPressure(13201 * ms);
+  if (!capture.CanResumeCutsceneAt(14001 * ms))
+    return false;
+  capture.HoldCutsceneAfterPressure(14101 * ms);
+  return !capture.CanResumeCutsceneAt(15700 * ms) && capture.CanResumeCutsceneAt(15701 * ms);
+}
+
 bool TestCutscenePressureBackoff()
 {
   constexpr std::uint64_t ticks_per_ms = 486'000;
@@ -755,7 +803,9 @@ int main()
       TestCutsceneCaptureReadinessAfterRestore() && TestDirectHeliportCutscene() &&
       TestCutsceneEntryAfterRepeatedField(false) && TestCutsceneEntryAfterRepeatedField(true) &&
       TestGameplayRestartPolling() && TestCutscenePollAfterPressure() &&
-      TestCutscenePressureBackoff() && TestGameplayPressureBackoff())
+      TestHeliportRetryTimeline() && TestCutsceneRetryAfterLateGeometry() &&
+      TestCutscenePressureBackoff() &&
+      TestGameplayPressureBackoff())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);
   return 1;

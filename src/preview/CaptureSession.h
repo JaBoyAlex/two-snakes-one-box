@@ -782,6 +782,8 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
             s_callbacks.SetWindow(pressure_tick, true);
             recorder.StartRecording(60, {});
             rearmed_cutscene = restart_in_cutscene;
+            if (restart_in_cutscene && recorder.IsRecording())
+              transition.CutsceneCaptureStarted(pressure_tick);
             if (!restart_in_cutscene && std::getenv("TSOB_MEASURE_REPEATED_RECOVERY"))
               transition.GameplayCaptureStarted(pressure_tick);
             std::fprintf(stderr, "[gx pose restart] capture armed at original=%u%s\n", sequence,

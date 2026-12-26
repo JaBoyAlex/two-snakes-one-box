@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Cutscene retry timing
+
+The recorder now measures the time between a successful rearm and the next speed-related stop. Previously, time waiting for suitable geometry or a replacement stream could count as sustained recording. That reset the delay to 800 ms even after repeated short failures.
+
+On the Disc 1 elevator trace the third rearm waited 305 NTSC fields and lasted only 64 fields. The previous schedule retried at original 1,379 and retired again 417 ms later. The native test replays those field offsets through the real scheduling logic. It rejects the early retry and allows another attempt after 192 fields, about 3.2 seconds. A run lasting longer than two seconds restores the short delay. A stage change or checkpoint restore clears this history.
+
+The revised Windows producer built and exited normally in a 65-second hidden Vulkan run. Across the same originals 250 through 2,364 the baseline reached 100.056% speed, the earlier two-worker preview reached 97.224% with 141 extras and this run reached 89.820% with zero extras. Its half-second low was 35.690%. The guard withheld recording before any retry could occur. Host CPU utilization sampled after exit was 88%. This run cannot establish a performance change. A live comparison under comparable load is still needed.
+
 ## Recovery before the first packet
 
 A Disc 1 direct cutscene restore armed a replacement at original 1,084 and stopped for game speed at 1,085. No writer yet existed to signal the next ring. The workers waited for an initial snapshot until shutdown. That run submitted no extras. The producer now reuses the empty generation on a supervised retry. The first generation goes through the initial reader checks again. Later generations use the already reserved directory. Streams with a writer still drain and advance normally.

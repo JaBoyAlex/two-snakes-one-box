@@ -73,7 +73,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [1440p](PURSUIT-PLAYTEST.md#surface-check) G-SYNC. [120/144 Hz](PURSUIT-PLAYTEST.md#refresh-schedules) timed. [VRR](PURSUIT-PLAYTEST.md#primary-monitor-foreground-delivery) 170/196 ties resolved. Disc 2 matched 6,600 polls, reused 5,152/5,194 buffers and rearmed two frames earlier.
 
-[Vulkan restarts](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Shutdown audio errors](PURSUIT-PLAYTEST.md#audio-shutdown-timing). Disc 1 demo02a low 58.55%. Two retries recovered.
+[Vulkan](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Audio](PURSUIT-PLAYTEST.md#audio-shutdown-timing). Disc 1 lows 58.55%, 35.69% under load. Two retries recovered.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
