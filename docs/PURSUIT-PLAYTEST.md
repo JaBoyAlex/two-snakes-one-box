@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Two-field Heliport entry
+
+The direct demo02a player preview formerly waited for single-field images even during sustained 30 Hz output. The new path recognizes three consecutive two-field intervals with a repeated scan exactly halfway through each, known camera history, no cut and no active pressure. Consecutive indexed geometry, a ready worker, startup speed and replacement backoff remain required. A trial that rejected all repeated scans still started at original 796. The midpoint check moved that to 280.
+
+Windows private producer with packaged launcher, hidden silent 1× Vulkan, 74.889 Hz desktop. Both one-worker runs matched all 1,500 original intervals and 4,514 polls against the originals-only control over originals 250–1,750. The first extra moved from original 804 to 287 (17.53 to 1.22 guest seconds after original 250). The revised run added 422 extras through original 795. All 1,722 packets drained.
+
+| One worker | Mean game speed | Slowest half second | Submissions/s | p99 spacing |
+| --- | ---: | ---: | ---: | ---: |
+| Earlier | 100.181% | 87.891% | 48.676 | 53.22 ms |
+| Revised | 99.670% | 57.432% | 59.614 | 40.36 ms |
+
+The revised run had a 182.77 ms source interval at 406. A diagnostic with two workers and a 165.003 Hz schedule on the same slower desktop took 33.34 ms there. It matched the same 1,500 intervals and 4,514 polls at 100.221% mean speed, with an 84.328% half-second low. It armed again at 1,213 after pressure at 1,178. This diagnostic does not verify physical 165 Hz output.
+
+The one-worker skip, gameplay return and next scene matched 2,770 original intervals and all 7,170 recorded poll rows directly against the originals-only route. This mixed route does not certify two polls per field. Source interval 406 was 33.69 ms. All five recordings drained with zero ordinary fallback. Mean game speed was 100.111% with 660 extras and an 82.215% half-second low. The isolated 183 ms stall remains unexplained. Visible image quality and audio were not assessed.
+
 ## Slower fixed displays
 
 The compositor now shares the current synchronized output rate with the private preview producer. On a slower display the producer flags extra images that cannot fit before the next original. Workers can skip publishing those images while still replaying commands. The compositor checks the current budget again at presentation. A zero rate, including variable presentation, leaves the schedule alone. The hint never changes original deadlines or the guest clock.

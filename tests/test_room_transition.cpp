@@ -415,6 +415,35 @@ bool TestCutsceneEntryAfterRepeatedField(bool replacement)
          sample(474, 160, 161);
 }
 
+constexpr bool TestSteadyDoubleField()
+{
+  using twin_snakes::DoubleFieldInterval;
+  if (!DoubleFieldInterval(field, 3 * field, 0, 2 * field) ||
+      DoubleFieldInterval(field, 3 * field, 0, std::nullopt) ||
+      DoubleFieldInterval(field, 3 * field, 0, 2 * field + 1) ||
+      DoubleFieldInterval(field, 2 * field, 0, 2 * field) ||
+      DoubleFieldInterval(field, 4 * field, 0, 2 * field) ||
+      DoubleFieldInterval(field, 3 * field, std::nullopt, 2 * field) ||
+      DoubleFieldInterval(field, 3 * field, 2 * field, 2 * field))
+    return false;
+
+  twin_snakes::CutsceneCaptureWindow window;
+  window.Enter(true, true, true);
+  const auto sample = [&] { return window.ObserveDoubleField(true); };
+  if (sample() || sample() || window.ObserveDoubleField(false) ||
+      sample() || sample() || !sample() || !sample())
+    return false;
+  window.Enter(true, true, true);
+  if (sample() || sample())
+    return false;
+  window.Close();
+  if (sample())
+    return false;
+  window.Enter(true, true);
+  return !sample() && !sample() && !sample();
+}
+static_assert(TestSteadyDoubleField());
+
 constexpr bool TestDirectSceneScope()
 {
   using Window = twin_snakes::CutsceneCaptureWindow;

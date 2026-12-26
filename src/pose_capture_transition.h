@@ -50,6 +50,17 @@ constexpr bool StableCutsceneField(std::uint64_t previous_tick, std::uint64_t ti
          first_cut == 0 && !repeated;
 }
 
+// At 30 Hz the same image is scanned for a second field. Only count that
+// repeat when it is exactly halfway between two originals with no camera cut.
+constexpr bool DoubleFieldInterval(std::uint64_t previous_tick, std::uint64_t tick,
+                                   std::optional<std::uint64_t> first_cut,
+                                   std::optional<std::uint64_t> repeated)
+{
+  constexpr auto field = PoseGapLimitTicks(true, true, false) / 3;
+  return previous_tick && tick > previous_tick && tick - previous_tick == 2 * field &&
+         first_cut == 0 && repeated == previous_tick + field;
+}
+
 // A restart needs a new graphics snapshot. Avoid charging that work to an
 // already slow three-field cutscene interval. Apply only to optional restarts,
 // never to initial recording, active streams or the original frame itself.
@@ -114,6 +125,7 @@ public:
     m_active = supported && (full_scene || !m_completed);
     m_direct = m_active && full_scene && direct;
     m_missing_pose = 0;
+    m_double_fields = 0;
     m_output = false;
   }
 
@@ -129,6 +141,17 @@ public:
     else if (m_missing_pose < 60)
       return ++m_missing_pose == 60;
     return false;
+  }
+
+  // Require a sustained run before sampling geometry. A lone two-field
+  // interval during a 60 Hz sequence can instead be a missing original.
+  constexpr bool ObserveDoubleField(bool continuous)
+  {
+    if (!Direct() || !continuous)
+      m_double_fields = 0;
+    else if (m_double_fields < 3)
+      ++m_double_fields;
+    return m_double_fields == 3;
   }
 
   constexpr bool BeginOutput()
@@ -151,6 +174,7 @@ private:
   bool m_completed = false;
   bool m_direct = false;
   unsigned m_missing_pose = 0;
+  unsigned m_double_fields = 0;
 };
 
 // Tracks the published originals that a new pose stream may use after a transition.

@@ -1,8 +1,8 @@
 # Compatibility and validation
 
-[Fixed output](PURSUIT-PLAYTEST.md#slower-fixed-displays) zero over-budget publications. Pressure persists.
+[Fixed output](PURSUIT-PLAYTEST.md#slower-fixed-displays) no over-budget output.
 
-[Entry](PURSUIT-PLAYTEST.md#direct-heliport-entry), [reload](PURSUIT-PLAYTEST.md#repeated-heliport-restore), [idle](PURSUIT-PLAYTEST.md#idle-heliport-replay) tested.
+[30 Hz entry](PURSUIT-PLAYTEST.md#two-field-heliport-entry) 16.3 s earlier. One 183 ms stall. [Prior](PURSUIT-PLAYTEST.md#direct-heliport-entry), [reload](PURSUIT-PLAYTEST.md#repeated-heliport-restore), [idle](PURSUIT-PLAYTEST.md#idle-heliport-replay) tested.
 
 [Audio](PURSUIT-PLAYTEST.md#combat-and-transition-audio) shutdown gaps. Dialogue unverified.
 

@@ -360,6 +360,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
     bool slow_guest = false;
     bool severe_entry = false;
     bool camera_ok = false;
+    bool double_field = false;
     {
       static u64 previous_tick{};
       const auto& image = TrialLongDisplayBus::last_xfb;
@@ -427,6 +428,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         static TrialFrameTiming originals(std::getenv("TSB_TEST_DISPLAY_BUS"));
         camera_ok =
             twin_snakes::StableCutsceneField(previous_tick, tick, cut, repeated.has_value());
+        double_field = twin_snakes::DoubleFieldInterval(previous_tick, tick, cut, repeated);
         if (TrialCaptureLimits::TraceFrames() && sequence >= 462 && sequence <= 1485)
           std::fprintf(stderr, "[entry] i=%u gap=%llu repeat=%llu camera=%llu ok=%d\n", sequence,
                        (unsigned long long)(tick - previous_tick),
@@ -722,8 +724,11 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       const bool first_cutscene = !late_capture_started && full_cutscene &&
                                   (start_in_cutscene || cut_window.Direct() ||
                                    (play_session && matches_room("demo27b")));
+      const bool stable_double = cut_window.ObserveDoubleField(
+          play_session && name == "demo02a" && eligible_cutscene && double_field &&
+          !slow_guest && !s_mark_restored_video && !TrialSplitCapture::capture_started);
       const bool can_rearm_cutscene = transition.CanSampleCutscene(
-          eligible_cutscene, camera_ok, first_cutscene, !s_next_pose_stream.empty());
+          eligible_cutscene, camera_ok || stable_double, first_cutscene, !s_next_pose_stream.empty());
       const bool monitor_scene = eligible_cutscene && play_session && name == "demo02a" &&
                                  cut_window.Direct() && TrialSplitCapture::capture_started;
       const bool indexed_pose =
