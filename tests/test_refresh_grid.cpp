@@ -1050,6 +1050,43 @@ constexpr bool CutsceneFieldPressure()
   if (!step(25'380) || guard.WaitingForRecovery())
     return false;
 
+  // Disc 1 elevator, originals 748–753. Check that one large stall
+  // cannot cause the early decision when the remaining fields are mild.
+  guard.BeginScene();
+  step(16'683);
+  step(50'050, 3);
+  for (const auto delay : {19'500, 39'300, 17'100, 21'400, 22'800})
+    if (step(delay))
+      return false;
+  if (!step(21'500) || guard.WaitingForRecovery())
+    return false;
+  guard.BeginScene();
+  step(16'683);
+  step(50'050, 3);
+  for (unsigned i = 0; i < 11; ++i)
+    if (step(i == 1 ? 90'000 : 18'100))
+      return false;
+
+  // Invalidate an earlier change of cadence on a pause, stream break,
+  // two-field interval or scene boundary, even if pressure follows it.
+  for (unsigned boundary = 0; boundary < 4; ++boundary)
+  {
+    guard.BeginScene();
+    step(16'683);
+    step(50'050, 3);
+    if (boundary == 0)
+      step(100'001);
+    else if (boundary == 1)
+      step(16'683, 1, false);
+    else if (boundary == 2)
+      step(33'367, 2);
+    else
+      guard.BeginScene();
+    for (unsigned i = 0; i < 11; ++i)
+      if (step(26'000))
+        return false;
+  }
+
   // Two hitches can exceed the reserve without sustained pressure.
   guard.BeginScene();
   for (unsigned i = 0; i < 32; ++i)

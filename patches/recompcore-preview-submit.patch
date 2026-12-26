@@ -33,10 +33,11 @@
  
 --- a/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
 +++ b/Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp
-@@ -2,6 +2,10 @@
+@@ -2,6 +2,11 @@
  // SPDX-License-Identifier: GPL-2.0-or-later
  
  #include "VideoBackends/Vulkan/CommandBufferManager.h"
++#include "ProducerSpans.h"
 +#include "VulkanPreviewSync.h"
 +
 +#include <cstdio>
@@ -44,7 +45,39 @@
  
  #include <array>
  #include <charconv>
-@@ -486,6 +490,21 @@
+@@ -300,6 +305,7 @@
+ 
+   ASSERT(index != m_current_cmd_buffer);
++  const ProducerSpans::Scope trace(ProducerSpans::Kind::VulkanCounterWait);
+   WaitForCommandBufferCompletion(index);
+ }
+ 
+ void CommandBufferManager::WaitForCommandBufferCompletion(u32 index)
+@@ -309,17 +315,21 @@
+   // Ensure this command buffer has been submitted.
+   if (resources.waiting_for_submit.load(std::memory_order_acquire))
+   {
++    const ProducerSpans::Scope trace(ProducerSpans::Kind::VulkanSubmitWait);
+     if (WaitForResourceSubmissionOnly())
+       resources.waiting_for_submit.wait(true, std::memory_order_acquire);
+     else
+       WaitForWorkerThreadIdle();
+ 
+     ASSERT_MSG(VIDEO, !resources.waiting_for_submit.load(std::memory_order_relaxed),
+                "Command buffer is still waiting for submission!");
+   }
+ 
+   // Wait for this command buffer to be completed.
+-  VkResult res =
+-      vkWaitForFences(g_vulkan_context->GetDevice(), 1, &resources.fence, VK_TRUE, UINT64_MAX);
++  VkResult res;
++  {
++    const ProducerSpans::Scope trace(ProducerSpans::Kind::VulkanFenceWait);
++    res = vkWaitForFences(g_vulkan_context->GetDevice(), 1, &resources.fence, VK_TRUE, UINT64_MAX);
++  }
+   if (res != VK_SUCCESS)
+     LOG_VULKAN_ERROR(res, "vkWaitForFences failed: ");
+@@ -486,6 +496,21 @@
      submit_info.pSignalSemaphores = &m_present_semaphores[present_image_index];
    }
  

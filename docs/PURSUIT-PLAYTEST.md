@@ -1,5 +1,28 @@
 # Pursuit playtest
 
+## Elevator timing
+
+The private producer can now suspend optional cutscene recording sooner after a three-field interval gives way to single fields. During the first 6–11 intervals, at least three quarters must be late, the accumulated deficit must exceed the 40 ms reserve and guest speed must remain below 85% after dropping the worst interval. The usual sliding check follows. A pause over 100 ms, a break in recording, a two-field interval or a new scene clears the early decision. The game clock and recovery policy are unchanged.
+
+Two silent hidden Windows 2× Vulkan pairs used the 165 Hz primary. Both replay workers signaled readiness before the Disc 1 elevator restore. All four started capture at original 280 and matched the reference guest ticks and 3,496 input polls over originals 350–1500 with zero interpreter fallback. The early decision retired capture at 753 in both trials, six originals sooner. Peak delay is the largest increase in host time over guest time from original 747 through 781. Extra images count scheduled supplemental submissions over 747–849.
+
+| Run order | Speed at 747–759 | Peak delay | Extra images | Speed at 350–1500 |
+| --- | ---: | ---: | ---: | ---: |
+| Early | 85.02% | 49.72 ms | 82 | 99.849% |
+| Control | 74.09% | 76.55 ms | 107 | 99.889% |
+| Control | 69.58% | 92.70 ms | 66 | 99.924% |
+| Early | 87.22% | 48.92 ms | 101 | 99.801% |
+
+The benefit was local. Measured from 350, peak delay later in the scene reached 105.2 and 127.6 ms with the early decision versus 86.4 and 95.4 ms in controls. One trial retired capture again at 1049, 1153 and 1210. The other continued recording. Investigate mixed guest intervals at 1125–1235 before release. These runs do not validate visible pacing or audio.
+
+## Vulkan waits
+
+For private producer diagnostics, set TSOB_PRODUCER_SPANS to a private CSV path in the producer environment. Correlate monotonic microseconds with the source clock. The recorder retains intervals of at least 100 µs. Check count against capacity before drawing conclusions. The vk-submit-wait interval covers waiting for submission of the requested command buffer. The vk-fence-wait interval covers vkWaitForFences. The enclosing vk-counter-wait interval identifies requests for completion of a specific counter and includes cleanup. Do not add nested intervals.
+
+On the 165 Hz primary, silent Disc 1 elevator restores at 2× Vulkan slowed to 74.7% hidden and 74.3% foreground over originals 747–759. A separate 1× run reached 70.6%. During the eleven intervals from 748 to 759, a private full trace measured 8.84 ms hidden and 9.44 ms foreground inside fence waits per original. Submission waits averaged about 0.07 ms. The visible run used 2560×1440 fixed refresh. All 80 driver samples reported the window visible and foreground with VRR unavailable. GPU clocks sampled during that section were 570 MHz graphics and 810 MHz memory. Lower clocks coincided with the slowdown, but this experiment cannot establish causation. The same section with a four-millisecond minimum replay packet age measured 10.03 ms of fence waits per original. Keep the normal replay start.
+
+Two later restores under CPU load produced no supplemental images. Both the earlier and instrumented producer also showed late starts with detailed tracing, at originals 844 and 1092. After waiting for both workers before restoring, recording began 30 originals into the cutscene. The instrumented run recorded 3,965 spans within the 32,768 limit. At the equivalent of 748–759, recorded fence waits averaged 7.15 ms inside 7.17 ms of counter waits per original. Guest ticks and 3,496 poll rows matched after aligning the restore. Exclude the delayed starts from paired performance results.
+
 ## Display confirmation
 
 Rebuild both private workers. With TSOB_QA_IDENTICAL_REPLAY_PACKETS, subtract start_us from aligned_us to measure display-copy confirmation and dispatch_us from finish_us for replay including any plan wait. TSOB_CONTINUOUS_TRACE logs the latter wait separately. These diagnostics add work and stay off in ordinary play.

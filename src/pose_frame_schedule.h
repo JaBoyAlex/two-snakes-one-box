@@ -122,9 +122,11 @@ public:
       m_short = shorter;
     }
     const bool following = recording && m_active && valid;
-    const bool field_pressure = ObserveFields(following && tick - m_tick == ThreeFieldPoseTicks / 3,
-                                              source_us - m_source_us);
+    const bool single = following && tick - m_tick == ThreeFieldPoseTicks / 3;
     const bool continuous = following && tick - m_tick == ThreeFieldPoseTicks;
+    if (!single || source_us - m_source_us > 100'000)
+      m_after_long_field = continuous && source_us - m_source_us <= 100'000;
+    const bool field_pressure = ObserveFields(single, source_us - m_source_us);
     const auto elapsed = continuous ? source_us - m_source_us : 0;
     m_active = recording;
     m_source_us = source_us;
@@ -166,19 +168,27 @@ private:
     m_next_field = (m_next_field + 1) % m_fields.size();
     if (m_field_count < m_fields.size())
       ++m_field_count;
-    if (m_field_count < m_fields.size())
+    if (m_field_count < 6 || (!m_after_long_field && m_field_count < m_fields.size()))
       return false;
 
     constexpr auto field_ticks = ThreeFieldPoseTicks / 3;
     std::uint64_t total = 0, peak = 0;
     unsigned slow = 0;
-    for (const auto us : m_fields)
+    for (std::size_t i = 0; i < m_field_count; ++i)
     {
+      const auto us = m_fields[i];
       total += us;
       peak = std::max(peak, us);
       if (us * 486 * GuestSpeedGuard::slow_percent > field_ticks * 100)
         ++slow;
     }
+    // A switch to single fields can exhaust the reserve before the first
+    // full window. Require 75% of fields late and less than 85% speed
+    // even after removing the worst interval. Keep the sliding test below.
+    if (m_field_count < m_fields.size())
+      return slow * 4 >= m_field_count * 3 &&
+             total * 486 > m_field_count * field_ticks + BaselineSourceReserveUs * 486 &&
+             (total - peak) * 486 * 85 > (m_field_count - 1) * field_ticks * 100;
     return slow >= 9 && (total - peak) * 486 >
                             (m_fields.size() - 1) * field_ticks + BaselineSourceReserveUs * 486;
   }
@@ -195,6 +205,7 @@ private:
     m_samples = 0;
   }
 
+  bool m_after_long_field = false;
   bool m_active = false;
   std::uint64_t m_source_us = 0;
   std::uint64_t m_tick = 0;

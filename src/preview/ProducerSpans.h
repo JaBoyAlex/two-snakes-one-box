@@ -36,7 +36,10 @@ enum class Kind : unsigned
   TextureAllocate,
   TextureDecodeGpu,
   DecodeShader,
-  TextureUpload
+  TextureUpload,
+  VulkanSubmitWait,
+  VulkanFenceWait,
+  VulkanCounterWait
 };
 struct Event
 {
@@ -92,7 +95,11 @@ inline void Dump()
                                "texture-allocate",
                                "texture-decode-gpu",
                                "decode-shader",
-                               "texture-upload"};
+                               "texture-upload",
+                               "vk-submit-wait",
+                               "vk-fence-wait",
+                               "vk-counter-wait"};
+  static_assert(sizeof(tags) / sizeof(*tags) == static_cast<unsigned>(Kind::VulkanCounterWait) + 1);
   for (std::size_t i = 0; i < total && i < events.size(); ++i)
   {
     const auto& [kind, begin, end] = events[i];
