@@ -1,12 +1,14 @@
 # Compatibility and validation
 
-[Heliport retry](PURSUIT-PLAYTEST.md#first-cutscene-retry) resumed 133 ms earlier twice. Matched 4,514 polls. Opening lows 78–81%. [Setup](PURSUIT-PLAYTEST.md#heliport-recorder-startup) 4.41 → 0.04–0.05 ms.
+[Shader reuse](PURSUIT-PLAYTEST.md#local-replay-shader-reuse) kept Heliport recording active at startup twice. Cold start still stalls. 4,514 polls matched per run.
 
-[Raven and Hind D](PURSUIT-PLAYTEST.md#disc-2-boss-timing) matched 5,052 polls at 162.11 and 164.96 submissions/s. Silent hidden tests.
+[Retry](PURSUIT-PLAYTEST.md#first-cutscene-retry) 133 ms earlier. [Setup](PURSUIT-PLAYTEST.md#heliport-recorder-startup) 4.41 → 0.04–0.05 ms.
 
-[Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) cost 18.5–19.4% less. Memory checks down 4.0–5.7%. Matched 6,871 polls. Both workers drained.
+[Boss tests](PURSUIT-PLAYTEST.md#disc-2-boss-timing) 5,052 polls, 162.11/164.96 submissions/s, silent hidden.
 
-[Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) matched 1,440 polls at 120/144/165 Hz. Focused 1440p gameplay had 24/24 active G-SYNC probes at 164.50 submissions/s. Audio boundary faults remain.
+[Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) down 18.5–19.4%, memory 4.0–5.7%. Matched 6,871 polls.
+
+[Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) 1,440 polls at 120/144/165 Hz. 1440p G-SYNC 24/24 active at 164.50/s. Audio boundary faults remain.
 
 [Heliport](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 gameplay packets and matched 7,771 polls. Cutscene restart trial rejected after a 92.92 ms hitch.
 

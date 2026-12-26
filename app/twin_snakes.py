@@ -844,6 +844,7 @@ def play(args, runtime, data, log):
                         from preview_session import PreviewSession
                         session = resources.enter_context(PreviewSession(
                             runtime / 'preview', data / entry['root'], metadata['game_id'], env, log,
+                            shader_cache=user / 'Cache' / 'PreviewShaders',
                             control=(args.automation_dir.resolve() if args.automation_dir else
                                      Path(status_dir) if status_dir else None), hidden=args.headless,
                             fullscreen=player_settings.get('fullscreen', 'auto')))

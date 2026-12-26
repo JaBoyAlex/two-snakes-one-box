@@ -1,5 +1,23 @@
 # Pursuit playtest
 
+## Local replay shader reuse
+
+Each private Direct3D renderer previously started with generic shaders only. After all renderers exit successfully, the launcher now keeps the first worker's specialized pixel and vertex shaders in the player's local `user/Cache/PreviewShaders` folder. Each stage is limited to 16 MiB of payload plus a 32-byte checksum. The Heliport test wrote 157,712 bytes including both checksums. Each worker gets a separate disposable copy on its next launch. No specialized shaders are packaged.
+
+Cache misses, incompatible worker revisions or key sizes, incomplete records, failed checksums and file access errors leave generic startup available. The checksum detects accidental damage. The launcher does not authenticate externally supplied shader bytecode. Replacing a file uses a temporary sibling, so a failed write does not destroy an existing cache.
+
+In the silent hidden 165 Hz direct Heliport test, both workers originally took about 68 ms from graphics state initialization to their first display record. Earlier texture import, extra GPU waits and a 65 ms stagger still triggered cutscene pressure. A separate trial reusing only previously compiled specialized shaders avoided the opening interruption. The integrated launcher then ran three times with separate profiles, carrying forward only the two local cache files between runs.
+
+| Profile | First worker / second worker (ms) | Max source gap 790–840 (ms) | Extra submissions (796, 857] | Slowest half-second | Mean speed | Submissions/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fresh | 68.54 / 67.57 | 59.79 | 7 | 75.60% | 100.122% | 73.79 |
+| Reuse | 58.80 / 57.54 | 29.95 | 73 | 87.26% | 100.186% | 75.74 |
+| Reuse again | 56.62 / 57.72 | 27.53 | 76 | 88.44% | 100.173% | 79.24 |
+
+All three matched 1,500 original intervals and 4,514 input and state samples over 250–1750. The fresh run retired after 12 packets. Both repeats kept the opening recording. The first repeat paused later at 1161. The second drained 1,022 packets continuously. The aggregate covers mixed picture lengths. The initial cold run, later stalls, audible play and visible fullscreen timing still need work.
+
+A separate silent comparison gave only the second worker specialized shaders. Both used a fixed midpoint with the normal lane scheduling and display copy alignment disabled. All 912 logged packet digests after bootstrap matched between workers. The five sampled GPU images submitted by both lanes had equal digests. This is a small visual sample. Different launches using the normal variable pose schedules did not consistently produce equal digests at the same original index.
+
 ## First cutscene retry
 
 The first recording of a scene can compete with two replay workers loading the same graphics state. On a six-core i5-11400 the first pose took another 71 and 74 ms after each worker initialized. Both workers were within 10 ms of source publication by original 806, but the recorder had already fallen behind. At 120 Hz a single worker stayed active for 1,016 packets and matched all 4,514 polls. Its slowest half-second still ran at 88.51%. Changing worker count also changes cadence, so this does not isolate a single cause.

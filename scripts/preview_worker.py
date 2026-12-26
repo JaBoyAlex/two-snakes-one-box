@@ -7,7 +7,7 @@ import subprocess
 from preview_shader_seed import WORKER_CACHES
 
 
-def launch_worker(directory, executable, seed, game_root, game_id, environment, lane, lanes):
+def launch_worker(directory, executable, seed, game_root, game_id, environment, lane, lanes, cache=None):
     if tuple(lanes) not in ((1,), (1, 2)) or lane not in lanes or game_id != "GGSEA4":
         raise ValueError("Unsupported replay configuration")
     streams = environment["TSB_TEST_FIFO_STREAM_WRITE"]
@@ -25,6 +25,9 @@ def launch_worker(directory, executable, seed, game_root, game_id, environment, 
     shaders.mkdir(parents=True)
     for name in WORKER_CACHES:
         shutil.copyfile(seed / name, shaders / name)
+
+    if cache is not None:
+        cache.transfer(shaders, save=False)
 
     (config / "Dolphin.ini").write_text(
         "[Core]\nCPUThread = False\nGPUDeterminismMode = auto\nEmulationSpeed = 0\n"
@@ -78,7 +81,8 @@ def launch_worker(directory, executable, seed, game_root, game_id, environment, 
 class ReplayWorkers:
     """Manage the optional renderer processes without touching the game process."""
 
-    def __init__(self, streams, directory, executable, seed, game_root, game_id, environment):
+    def __init__(self, streams, directory, executable, seed, game_root, game_id, environment, cache=None):
+        self.cache = cache
         self.streams = streams
         self.directory = directory
         self.executable = executable
@@ -106,7 +110,7 @@ class ReplayWorkers:
             try:
                 process, control = launch_worker(
                     self.directory, self.executable, self.seed, self.game_root, self.game_id,
-                    self.environment, lane, lanes)
+                    self.environment, lane, lanes, self.cache)
             except OSError as error:
                 # The launch failed before a process was returned. Do not wait
                 # for its ready marker, or change the other lane's pose phase.
@@ -148,6 +152,9 @@ class ReplayWorkers:
                     process.terminate()
                     process.wait(timeout=6)
         try:
+            if self.cache is not None and self.processes and all(
+                    process is not None and process.returncode == 0 for process in self.processes):
+                self.cache.transfer(self.directory / "worker-1/user/Cache/Shaders", save=True)
             if self.environment.get("TSOB_PLAYTEST_HIDE_WINDOW") == "1" and self.streams.generation > 1:
                 # Sample the active ring after the readers exit, before unmapping.
                 # The final packet index is zero-based, unlike the consumed count.

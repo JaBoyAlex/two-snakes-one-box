@@ -181,6 +181,26 @@ class PreviewStreamTests(unittest.TestCase):
         self.addCleanup(pool.close)
         return pool
 
+    def test_only_clean_workers_update_shared_shader_cache(self):
+        pool = self.pool()
+        pool.cache = Mock()
+        pool.processes = self.workers
+        for worker in pool.processes:
+            worker.poll.return_value = worker.returncode = 0
+        pool.close()
+        pool.close()
+        pool.cache.transfer.assert_called_once_with(
+            self.root / "worker-1/user/Cache/Shaders", save=True)
+
+    def test_failed_renderer_preserves_previous_shader_cache(self):
+        pool = self.pool()
+        pool.cache = Mock()
+        pool.processes = self.workers
+        for status, worker in enumerate(pool.processes):
+            worker.poll.return_value = worker.returncode = status
+        pool.close()
+        pool.cache.transfer.assert_not_called()
+
     def test_launch_failure_detaches_only_failed_lane(self):
         pool = self.pool()
         process = self.workers[1]

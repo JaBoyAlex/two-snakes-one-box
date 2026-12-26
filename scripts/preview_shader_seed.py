@@ -1,10 +1,11 @@
 """Check generic D3D shader caches for the local FL10 preview worker."""
 
 import argparse
+import hashlib
 import os
 import struct
 import subprocess
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from pathlib import Path
 
 
@@ -44,6 +45,71 @@ def check_installed_seed(seed: Path):
             revision = data[8:48]
         if not revision.strip(b"\0") or data[8:48] != revision:
             raise ValueError(f"inconsistent worker shader cache revision in {name}")
+    return revision
+
+
+class ReplayShaderCache:
+    """Private specialized D3D bytecode. Workers always write separate copies."""
+
+    # LinearDiskCache key sizes for the pinned D3D SM4 worker. Incompatible
+    # layouts are cache misses. Only the three generic caches ship.
+    stages = {"ps": 348, "vs": 84}
+    limit = 16 * 1024 * 1024
+
+    def __init__(self, directory, revision):
+        self.directory = directory
+        self.revision = revision
+
+    def valid(self, data, key_size):
+        if not 48 < len(data) <= self.limit or data[:8] != struct.pack("<4sHH", b"DCAC", key_size, 1):
+            return False
+        if data[8:48] != self.revision:
+            return False
+        offset = 48
+        index = 1
+        while offset < len(data):
+            code = offset + 4 + key_size
+            if code + 32 > len(data):
+                return False
+            size, = struct.unpack_from("<I", data, offset)
+            end = code + size
+            if (size < 32 or end + 4 > len(data) or data[code:code + 4] != b"DXBC"
+                    or struct.unpack_from("<I", data, code + 24)[0] != size
+                    or struct.unpack_from("<I", data, end)[0] != index):
+                return False
+            index += 1
+            offset = end + 4
+        return True
+
+    def transfer(self, shaders, *, save):
+        for stage, key_size in self.stages.items():
+            local = shaders / f"D3D-sm40-specialized-{stage}-GGSEA4-24612340.cache"
+            stored = self.directory / f"sm40-{stage}.bin"
+            source, target = (local, stored) if save else (stored, local)
+            try:
+                with source.open("rb") as stream:
+                    data = stream.read(self.limit + 33)
+                if not save:
+                    digest, data = data[:32], data[32:]
+                    if digest != hashlib.sha256(data).digest():
+                        continue
+                if not self.valid(data, key_size):
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                temporary = None
+                try:
+                    with NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+                        temporary = Path(stream.name)
+                        if save:
+                            stream.write(hashlib.sha256(data).digest())
+                        stream.write(data)
+                    temporary.replace(target)
+                finally:
+                    if temporary is not None:
+                        temporary.unlink(missing_ok=True)
+            except OSError:
+                # Missing, locked or unwritable caches must never block play.
+                continue
 
 
 def stage_worker_seed(reference: Path, generated: Path, destination: Path, revision: bytes):
