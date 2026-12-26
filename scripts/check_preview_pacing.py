@@ -930,26 +930,32 @@ def compare_gameplay_polls(candidate, control, first, last, step, *, aim_sweep=F
     return report
 
 
-def read_control(control, result, step=None, cadence=None, audio_marks=None):
+def read_control(control, result, step=None, cadence=None, audio_marks=None, *,
+                 audio=None, sound_clock=None):
     first, last = result["first_tick"], result["last_tick"]
     with (control / "display.log").open(encoding="utf-8", newline="") as display:
         baseline = measure(csv.reader(display), first, last, guest_ticks=True,
-                           original_step=step, cadence=cadence, audio_marks=audio_marks)
+                           original_step=step, cadence=cadence, audio_marks=audio_marks,
+                           audio=audio, sound_clock=sound_clock)
     if baseline["supplemental"]:
         raise ValueError("supplemental submissions in gameplay control")
     path = session_log(control)
     with path.open(encoding="utf-8", errors="replace") as reference:
         if any("[gx capture start]" in line for line in reference):
             raise ValueError("recording enabled in gameplay control")
+    if audio is not None:
+        result["control_audio"] = baseline["audio"]
     return path
 
 
-def check_cadence_control(control, result, cadence, audio_marks=None):
+def check_cadence_control(control, result, cadence, audio_marks=None, *,
+                          audio=None, sound_clock=None):
     """Compare every original across loading gaps and deliberate rate changes."""
     if not result["supplemental"]:
         raise ValueError("cadence comparison needs supplemental submissions")
     expected = []
-    read_control(control, result, cadence=expected, audio_marks=audio_marks)
+    read_control(control, result, cadence=expected, audio_marks=audio_marks,
+                 audio=audio, sound_clock=sound_clock)
     offsets = [i for i, (a, b) in enumerate(zip(cadence, expected)) if a != b]
     if offsets or len(cadence) != len(expected):
         # A single missed field can shift many indices until the next rate
@@ -1069,14 +1075,21 @@ def main():
                     csv.reader(open_trace("display.log")), result["first"], result["last"])
             if args.cadence_control:
                 reference = [] if args.audio_offsets else None
-                result["matched_original_intervals"] = check_cadence_control(
-                    args.cadence_control, result, cadence, reference)
+                control_packets = control_clock = None
                 if args.audio_offsets:
                     path = args.cadence_control / "windows-audio.csv"
                     with path.open(encoding="utf-8", newline="") as baseline:
-                        result["audio"]["envelope_windows"] = envelope_offsets(
-                            csv.DictReader(open_trace("windows-audio.csv")), csv.DictReader(baseline),
-                            list(zip(marks, reference, cadence, strict=True)))
+                        control_packets = list(csv.DictReader(baseline))
+                    if args.audio_shutdown:
+                        session = session_log(args.cadence_control)
+                        control_clock = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
+                result["matched_original_intervals"] = check_cadence_control(
+                    args.cadence_control, result, cadence, reference,
+                    audio=control_packets, sound_clock=control_clock)
+                if args.audio_offsets:
+                    result["audio"]["envelope_windows"] = envelope_offsets(
+                        csv.DictReader(open_trace("windows-audio.csv")), control_packets,
+                        list(zip(marks, reference, cadence, strict=True)))
             if args.poll_control:
                 result["gameplay_polls"] = check_poll_control(
                     args.directory, args.poll_control, result, args.original_step, aim_sweep=args.aim_sweep)
@@ -1092,7 +1105,8 @@ def main():
     except (ValueError, IndexError, KeyError, OSError, csv.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))
-    if {"full_recording_error", "playback_error"}.intersection(result.get("audio", {})):
+    if any({"full_recording_error", "playback_error"}.intersection(result.get(key, {}))
+           for key in ("audio", "control_audio")):
         raise SystemExit(1)
 
 

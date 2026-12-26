@@ -1,4 +1,6 @@
 import csv
+import json
+import subprocess
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -309,6 +311,39 @@ class PreviewPacingTests(unittest.TestCase):
                     ["source_rgb", "2", "2", "1", "1", "4"]):
             with self.assertRaisesRegex(ValueError, "duplicate or invalid"):
                 check_source_pairs(rows + [bad], 0, 2)
+
+    def test_audio_offsets_report_control_tail_failure(self):
+        with TemporaryDirectory() as folder:
+            preview = Path(folder)
+            control = preview / "control"
+            logs = control / "fresh-profile/logs"
+            logs.mkdir(parents=True)
+            (logs / "session-test.log").touch()
+            for directory in (preview, control):
+                rows = trace()
+                for row in rows:
+                    if row[:3] == ["submit", "0", "2"]:
+                        row[3:6] = ["4003000", "4003100", "4003200"]
+                if directory == control:
+                    del rows[3:5]
+                    rows[-1][2] = "0"
+                with (directory / "display.log").open("w", newline="") as f:
+                    csv.writer(f).writerows(rows)
+                with (directory / "windows-audio.csv").open("w", newline="") as f:
+                    writer = csv.writer(f)
+                    writer.writerow(["qpc_100ns", "frames", "flags", "peak", "rms"])
+                    for packet in range(410):
+                        if directory == control and packet == 405:
+                            continue
+                        writer.writerow([1000 + 100000 * packet, 480, 0, 12, 5])
+            script = Path(__file__).resolve().parents[1] / "scripts/check_preview_pacing.py"
+            run = subprocess.run([sys.executable, script, preview, "0", "2", "--audio-offsets",
+                                  "--cadence-control", control], text=True, capture_output=True)
+            self.assertEqual(run.returncode, 1, run.stderr)
+            report = json.loads(run.stdout)
+            self.assertNotIn("full_recording_error", report["audio"])
+            self.assertIn("full_recording_error", report["control_audio"])
+            self.assertTrue(report["control_audio"]["continuous_through_final_original"])
 
     def test_mixed_cadence_requires_order_and_exact_coverage(self):
         with TemporaryDirectory() as folder:

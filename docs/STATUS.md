@@ -2,9 +2,9 @@
 
 [Vertex page checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) cost 18.5–19.4% less. Recorder memory checks fell 4.0–5.7%. The longer hidden replay matched 6,871 polls at 100.127% mean speed, low 84.04%. Both workers resumed and drained.
 
-[VRR](PURSUIT-PLAYTEST.md#foreground-surface-probes) inactive without focus at 165 Hz. Earlier focused Disc 2 results below. [DXGI diagnostic recovery](PURSUIT-PLAYTEST.md#dxgi-recovery-and-cutscene-restart) fixed. Rejected a 92.92 ms cutscene restart.
+[Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) matched 1,440 polls at 120/144/165 Hz. Focused 1440p gameplay had 24/24 active G-SYNC probes, 164.50 submissions/s and 99.991% speed. Audio boundary faults remain. [DXGI test recovery](PURSUIT-PLAYTEST.md#dxgi-recovery-and-cutscene-restart) fixed.
 
-[Heliport](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 gameplay packets. All 7,771 polls matched. Cutscene submissions resumed at 150.08/s over 621 intervals. Slowdowns and audio boundary faults remain.
+[Heliport](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 gameplay packets and matched 7,771 polls. Cutscene restart trial rejected after a 92.92 ms hitch.
 
 ## Windows v0.1.3 release decision
 

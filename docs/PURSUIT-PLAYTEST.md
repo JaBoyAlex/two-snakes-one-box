@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Disc 2 schedule comparison
+
+The Windows escape replay used the same producer as the vertex page optimization, Vulkan 1× and a fresh originals-only control. The three hidden schedules used a 59.978 Hz desktop with the DXGI diagnostic. The separate silent foreground run used normal monitor selection and driver policy on the 2560×1440 165.003 Hz primary display. Each preview matched 1,950 original intervals across the transition (250–2200), drained the recordings and matched all 1,440 gameplay polls (1520–2240), including two health changes. These runs recorded native dispatch with zero ordinary fallback. This does not exclude JIT routing or validate the full game.
+
+| Schedule | Gameplay submissions/s | Game speed | p99 gap | Whole route submissions/s |
+| --- | ---: | ---: | ---: | ---: |
+| 120 Hz, one worker | 119.747 | 99.994% | 8.763 ms | 91.518 |
+| 144 Hz, two workers | 143.665 | 99.997% | 7.306 ms | 108.544 |
+| 165.003 Hz, two workers | 164.670 | 99.992% | 6.429 ms | 123.127 |
+| 165.003 Hz, foreground | 164.503 | 99.991% | 6.430 ms | 122.928 |
+
+The gameplay windows had zero busy pose drops. In all three hidden tests the only original-only intervals ended at camera cuts 1603 and 2100. The foreground run reported 68 active G-SYNC surface samples in the route window, including 24/24 active during gameplay. One startup probe was inactive. Across gameplay submission IDs 3305–5280, DXGI media statistics sampled 1,947 of 1,976 IDs and 1,932 distinct refresh counts. Fifteen adjacent samples shared a refresh count. The other 29 IDs lack direct evidence. These statistics cannot establish distinct pictures for every submission. Original 1771 took 29.311 ms to arrive and spanned five scheduled slots.
+
+The hidden runs used 1% Cubeb volume and game-only process loopback. The pacing checker now applies the same packet coverage checks to both recordings with `--audio-offsets` and reports both stream lifetimes with `--audio-shutdown`. A failure on either side makes the strict check fail. The selected windows through the final original were continuous, with 4,262, 4,252 and 4,253 packets respectively versus 4,260 in the control. Each had one fault before stream start, none during playback and one overlapping stop. The final gaps began 2.802, 3.267 and 0.560 ms before stop versus 6.614 ms in the control. Of 13 envelope comparisons per run, 12, 12 and 10 yielded offsets, ranging overall from −10.524 to +13.205 ms. These checks do not establish dialogue sync or certify shutdown.
+
 ## Repeated unprotected vertex pages
 
 The recorder can visit the same writable page many times per frame. When a protection check fails, remember one page on the recording thread. If another vertex range overlaps it, bypass the tracking lock and use the ordinary live byte comparison. The hint cannot authorize reuse or skip that comparison. Recording startup and the next frame clear it before protection retries. The existing positive page checks still require their generation proofs.
