@@ -1,5 +1,6 @@
 [
   ".gitattributes",
+  ".github/FUNDING.yml",
   ".gitignore",
   "AGENTS.md",
   "CMakeLists.txt",
