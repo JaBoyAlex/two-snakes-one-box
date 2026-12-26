@@ -544,6 +544,28 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 measure(rows[:index] + replacement + rows[index + 2:], 0, 2, nonblocking_poses=True)
 
+    def test_surface_activity_needs_same_present_window_state(self):
+        rows = []
+        probes = iter([(1, 1, 0), (None, None, 0), (0, 0, 0), (1, 0, -1), (1, 1, 0)])
+        for row in trace():
+            if row[0] == "submit":
+                shown, focus, status = next(probes)
+                rows.append(["present_call", *row[1:3], row[4], row[4], "00000000"])
+                if shown is not None:
+                    rows.append(["vrr_driver", "in_mode=1", f"shown={shown}", f"foreground={focus}"])
+                    rows.append(["preview_present_mode", "fixed", "driver_change=1"])
+                rows.append(["vrr_surface", f"status={status}", "active=1"])
+            rows.append(row)
+        self.assertEqual(measure(rows, 0, 2)["vrr_surface_by_window"], {
+            "foreground": {"active": 1}, "unclassified": {"active": 1},
+            "hidden": {"active": 1}, "background": {"unknown": 1}})
+        self.assertEqual(measure(rows, 1, 2)["vrr_surface_by_window"],
+                         {"background": {"unknown": 1}})
+        i = next(i for i, row in enumerate(rows) if row[0] == "vrr_surface")
+        rows.insert(i, rows[i])
+        with self.assertRaisesRegex(ValueError, "duplicate surface probe"):
+            measure(rows, 0, 2)
+
     def test_surface_probe_cost_is_after_present_and_excludes_closing_frame(self):
         rows = []
         for row in trace():

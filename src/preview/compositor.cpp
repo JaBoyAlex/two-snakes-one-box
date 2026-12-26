@@ -293,9 +293,13 @@ public:
     if (sample)
       info = sample->info;
     const auto status = sample ? sample->status : DisplayInfo(info, window);
-    std::printf("vrr_driver,status=%d,possible=%u,requested=%u,enabled=%u,in_mode=%u\n", status,
-                info.bIsVRRPossible, info.bIsVRRRequested, info.bIsVRREnabled,
-                info.bIsDisplayInVRRMode);
+    // Sample the actual game window alongside the surface query. The display
+    // can be in VRR mode while this swap chain is in the background.
+    const bool shown = window && IsWindowVisible(window) && !IsIconic(window);
+    std::printf("vrr_driver,status=%d,possible=%u,requested=%u,enabled=%u,in_mode=%u,"
+                "shown=%d,foreground=%d\n", status, info.bIsVRRPossible, info.bIsVRRRequested,
+                info.bIsVRREnabled, info.bIsDisplayInVRRMode, shown,
+                window && GetForegroundWindow() == window);
     if (mode && mode->swap_chain_flags && !std::getenv("TSOB_TEST_VRR_DXGI_ONLY"))
     {
       const auto updated = twin_snakes::RefreshPreviewPresentMode(

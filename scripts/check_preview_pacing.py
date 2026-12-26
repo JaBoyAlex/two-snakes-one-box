@@ -391,7 +391,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     original_ends = []
     present_calls = []
     present_returns = []
-    surface_samples = set()
+    surface_samples = {}
+    window_state = "unclassified"
     post_present = []
     pending = None
     busy_pending = None
@@ -465,8 +466,22 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                 if len(row) != 8 or int(row[6]) not in (required, required | 512) or row[7] != "0":
                     raise ValueError("unexpected nonblocking Present flags")
             pending = tuple(map(int, row[1:5]))
+            window_state = "unclassified"
+        elif row[0] == "vrr_driver" and pending is not None:
+            # Older traces have no window observation. Never infer focus from
+            # display capability, startup visibility or the preceding Present.
+            window_state = {
+                ("shown=1", "foreground=1"): "foreground",
+                ("shown=1", "foreground=0"): "background",
+                ("shown=0", "foreground=0"): "hidden",
+                ("shown=0", "foreground=1"): "hidden",
+            }.get(tuple(row[-2:]), "unclassified")
         elif row[0] == "vrr_surface" and pending is not None:
-            surface_samples.add(len(submissions))
+            if len(submissions) in surface_samples:
+                raise ValueError("duplicate surface probe")
+            active = {("status=0", "active=1"): "active",
+                      ("status=0", "active=0"): "inactive"}.get(tuple(row[1:]), "unknown")
+            surface_samples[len(submissions)] = window_state, active
         elif row[0] == "submit":
             lane, sequence, source, start, end, late = map(int, row[1:])
             if (drained is not None or sequence != len(originals) or lane not in (0, 1, 2)
@@ -659,6 +674,12 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         # A driver probe after Present can delay the next draw without
         # appearing in the Present duration. Measure accepted calls only.
         if surface_samples:
+            by_window = {}
+            for i, (window, state) in surface_samples.items():
+                if begin <= i < finish:
+                    by_window.setdefault(window, Counter())[state] += 1
+            result["vrr_surface_by_window"] = by_window
+
             def tail(with_probe):
                 values = sorted(post_present[i] for i in range(begin, finish)
                                 if (i in surface_samples) == with_probe)

@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Foreground surface probes
+
+The silent 1× Vulkan checkpoint test opened a 2560×1440 borderless compositor on the 165 Hz primary display. Windows reported the window visible, but all 35 independent foreground checks after restore were false. At first show the center marker was covered. All 25 successful display queries reported a capable output in VRR mode with neither requested nor enabled set. The 25 surface probes all returned inactive. Two other display queries failed. Across originals 252–711, 14 probes fell inside the pacing window and the preview submitted 131.86 pictures/s. This cannot establish visible delivery.
+
+The next launch saw only a 1600×900 primary at 59.978 Hz. The preview declined that rate. The isolated test directory lacked the standard player executable, so fallback did not run. This was a preview-only test directory, not a release installation.
+
+The compositor now records shown (visible and not minimized) and foreground state alongside the driver query. The pacing report groups successful Present samples under `vrr_surface_by_window`, separating active, inactive and unknown surface results. Focus expires at each Present. The previous run's 14 samples remain unclassified. The rebuilt compositor's hidden monitor probe reported shown and foreground both zero. A shown window may still be occluded. Repeat with the game focused on a high-refresh display and independent delivery measurements.
+
 ## Heliport idle capture
 
 The Windows Vulkan 1× preview on a 165 Hz schedule kept recording graphics commands during a long hold with a healthy actor but no usable world geometry. After 60 consecutive originals without indexed geometry for the same valid actor, the recorder now drains and waits for normal restart readiness. An indexed frame, actor change, missing original or recording interruption cancels the count. This applies to guarded gameplay only. Original frames, input and guest timing keep running.
