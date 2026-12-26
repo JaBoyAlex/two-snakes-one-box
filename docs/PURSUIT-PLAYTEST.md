@@ -1,5 +1,35 @@
 # Pursuit playtest
 
+## Held midpoints
+
+The first private preview worker now skips the extra joint solve for a withheld pose in both scheduling modes. The worker still replays the commands and records ordinary joint history. This leaves the game process, audio clock and normal renderer alone.
+
+At 74.889 Hz, two Mantis runs at 2× each had 502 held samples over originals 321–989. Median worker thread cycles for those samples fell from 11.53 to 11.08 million, mean from 11.98 to 11.50 million. Treat the roughly 4% difference as indicative only. Input and guest ticks matched but packet digests differed between processes. This measures held work only.
+
+For correctness, a private diagnostic build hashed every submitted pose at a 90 Hz scheduling target on the 165 Hz primary. Compared the same sequence in both runs, excluding images missing on either side. Each pair matched guest ticks at originals 310–1010 and all 1,400 controller polls in that interval. All six game processes shut down with zero interpreter fallback.
+
+| Checkpoint | Matching / comparable poses | Immediately after a shared skip |
+| --- | ---: | ---: |
+| Disc 1 Mantis 1× | 287 / 287 | 284 |
+| Disc 2 Hind 1× | 383 / 383 | 380 |
+| Disc 1 Mantis 2× | 166 / 166 | 163 |
+
+At the native 165.003 Hz target, the first worker skips when only a midpoint fits. The second then changes from two-thirds to a midpoint. Compare worker 2 only where the worker 1 budget decision matched. All raw worker 2 mismatches fell on differing decisions. Each pair again matched guest ticks and 1,400 polls over the same interval with zero interpreter fallback in the game.
+
+| Checkpoint | Worker 1 matches / compared | Worker 2 matches / same budget | Worker 2 differences / excluded |
+| --- | ---: | ---: | ---: |
+| Mantis 1× | 485 / 485 | 621 / 621 | 76 / 76 |
+| Hind 1× | 594 / 594 | 620 / 620 | 508 / 508 |
+| Mantis 2× | 428 / 428 | 538 / 538 | 155 / 155 |
+
+The first pair tried suppression on both workers. Only the first had refresh budget skips, so the next two pairs restricted suppression to that worker. The second stays on the full path. Dense readbacks affect timing and cannot establish visible throughput. The shipped game mode remains unchanged.
+
+## Primary display retest
+
+The desktop briefly exposed only the 1600 × 900 secondary at 74.889 Hz while Windows still detected both monitors. Both private Mantis retests then logged a 2560 × 1440 primary, client and swap target at the origin with a 165 Hz mode. The compositor queried 165.003 Hz. Check the session display list and the actual swap target before attributing a low refresh reading to the game.
+
+The two workers received identical command packets on 671 and 582 matched frames in the respective runs. Only one worker skipped refresh slots in each run. Switching the experimental transform optimization between workers therefore gave no paired skipped frames. The second run also retired capture under game speed pressure at original 754. The subsequent image comparisons above address correctness separately. These measurements establish display selection only. Sustained frame delivery and variable refresh remain unverified.
+
 ## Two times internal resolution
 
 The private preview now passes the 1× or 2× scale to the producer, compositor and disposable Direct3D worker profiles. At 2× the rebuilt worker defers multi-copy output until it can select the intended copy, as at 1×. Previously the first offer could consume the sequence before the chosen image arrived. In a preliminary run the older worker logged 38 unqueued copies followed by 38 readbacks. Rebuild the worker with the updated output patch.

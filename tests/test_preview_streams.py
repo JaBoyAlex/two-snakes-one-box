@@ -141,9 +141,12 @@ class PreviewStreamTests(unittest.TestCase):
         self.assertIsNone(streams.next_stream)
         self.assertFalse(streams.reservation.restart_requested())
 
-    def test_graphics_process_uses_only_generic_shaders_and_never_records(self):
+    def create_shader_seed(self):
         for stage in ("gs", "uber-ps", "uber-vs"):
             (self.root / f"D3D-sm40-{stage}-24612340.cache").touch()
+
+    def test_graphics_process_uses_only_generic_shaders_and_never_records(self):
+        self.create_shader_seed()
         (self.root / "specialized.cache").touch()
         env = dict(TSB_TEST_FIFO_STREAM_WRITE=str(self.root), TSOB_POSE_COMMAND_BASE="bus",
                    TSB_TEST_FIFO_RECORD="private", MODERNGEKKO_STATICRECOMP="1",
@@ -154,6 +157,8 @@ class PreviewStreamTests(unittest.TestCase):
             for lane, lanes, hidden in [(1, (1,), False), (2, (1, 2), True)]:
                 flag = "TSOB_PLAYTEST_HIDE_WINDOW" if hidden else "TSOB_POSE_GPU_AUDIT"
                 parent = dict(env, **{flag: "1"})
+                if len(lanes) == 2:
+                    parent["TSOB_TEST_SKIP_HELD_PALETTE"] = "1"
                 if lane == 2:
                     parent["TSOB_CAPTURE_SCALE"] = "2"
                 before = parent.copy()
@@ -174,6 +179,8 @@ class PreviewStreamTests(unittest.TestCase):
                 self.assertNotIn("TSB_TEST_FIFO_RECORD", child)
                 self.assertNotIn("TSB_TEST_FIFO_STREAM_WRITE", child)
                 self.assertEqual(child["TSB_TEST_FIFO_STREAM_READ"], str(self.first))
+                self.assertEqual(child.get("TSOB_TEST_SKIP_HELD_PALETTE"),
+                                 "1" if lane == 1 else None)
                 self.assertEqual(child["TSB_TEST_FIFO_REPLAY_FRACTION"], str(lane / (1 + len(lanes))))
                 for option in ("TSOB_TEST_ALIGN_DISPLAY_COPY", "TSOB_TEST_PARTIAL_JOINTS",
                                "TSOB_TEST_PRESENTED_HISTORY"):
@@ -181,6 +188,20 @@ class PreviewStreamTests(unittest.TestCase):
                     self.assertNotIn(option, parent)
                 self.assertEqual(child["MODERNGEKKO_STATICRECOMP"], "0")
                 self.assertEqual(env["MODERNGEKKO_STATICRECOMP"], "1")
+
+    def test_two_worker_preview_skips_only_held_first_lane_transforms(self):
+        self.create_shader_seed()
+        env = dict(TSB_TEST_FIFO_STREAM_WRITE=str(self.root), TSOB_POSE_COMMAND_BASE="test")
+        with patch.object(subprocess, "CREATE_NO_WINDOW", 1, create=True), \
+                patch.object(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 2, create=True), \
+                patch("preview_worker.subprocess.Popen") as spawn:
+            for lane in (1, 2):
+                launch_worker(self.root, "worker.exe", self.root, "game", "GGSEA4",
+                              env, lane, (1, 2))
+                child = spawn.call_args.kwargs["env"]
+                self.assertEqual(child.get("TSOB_TEST_SKIP_HELD_PALETTE"),
+                                 "1" if lane == 1 else None)
+        self.assertNotIn("TSOB_TEST_SKIP_HELD_PALETTE", env)
 
     def pool(self):
         pool = ReplayWorkers(self.streams, self.root, "worker.exe", self.root, "game", "GGSEA4", {})

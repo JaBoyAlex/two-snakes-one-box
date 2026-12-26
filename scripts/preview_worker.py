@@ -66,6 +66,12 @@ def launch_worker(directory, executable, seed, game_root, game_id, environment, 
         TSOB_TEST_POSE_D3D_FL10="1", TSOB_TEST_LATE_GEOMETRY_BOOTSTRAP="1",
         TSOB_TEST_D3D_DIRECT_BOOTSTRAP="1", TSOB_QA_QUIET_WORKER_XF="1",
         TSOB_TEST_RENDER_SLOT_MIDPOINT="1", TSOB_TEST_PREWARM_SUPERVISOR_PID=str(os.getpid()))
+    # The scheduler drops lane 1 when only one of two extra poses fits.
+    # Held packets still replay commands and record ordinary joint history.
+    if lane == 1:
+        env["TSOB_TEST_SKIP_HELD_PALETTE"] = "1"
+    else:
+        env.pop("TSOB_TEST_SKIP_HELD_PALETTE", None)
     # The diagnostic digest synchronously maps a staging texture on the CPU.
     # The visible compositor consumes the shared texture directly.
     if env.get("TSOB_PLAYTEST_HIDE_WINDOW") == "1":
