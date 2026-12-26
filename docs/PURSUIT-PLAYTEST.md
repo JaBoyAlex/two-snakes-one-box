@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Single-field cutscene slowdowns
+
+The recorder checks 12 consecutive 59.94 Hz intervals during a real-time cutscene. At least nine must fall below 93% game speed. After removing the longest interval, the remaining eleven must lose more than the compositor's 40 ms reserve. When both conditions hold, the producer retires optional recording and uses the existing retry delay. A cadence change, clock discontinuity or recording stop discards the window. The gameplay speed guard and guest clocks are unchanged.
+
+Replaying 21 archived Disc 2 escape traces through the native pressure check covered 21,357 originals. Only the trace with a 76.534% half-second low crossed the new threshold. Its first crossing was original 1,146, eighteen fields before the recorded stop. This measures detection time. The saved trace cannot tell us how much speed would have recovered.
+
+A silent hidden Windows replay matched all 1,950 original intervals and 1,440 gameplay polls. It reached 100.127% average speed with a 93.292% half-second low. Gameplay reached 163.253 submissions/s over 720 intervals at 100.167% speed. The existing three-field guard fired at 1,202 and recording restarted at 1,232. The single-field slowdown did not recur in this run.
+
+Two private builds added a delay only while recording originals 990–1,019. With 12 ms added per recorded original, the new guard retired capture at 999 and the stream rearmed at 1,047. The half-second low was 88.818%. Subsequent gameplay reached 161.087 submissions/s at 100.066% speed. With 24 ms added, the existing emergency guard took priority at 998 and recording resumed at 1,046. That run also saw a later gameplay dip to 64.587% outside the injection window. Both matched all 1,950 original intervals and 1,440 gameplay polls. Neither delay is included in the repository. These tests verify detection and recovery, leaving audio, visible pacing under load and the later gameplay dip unresolved.
+
 ## Cutscene pressure across scene boundaries
 
 A pressure stop during three-field originals can hold recording until two consecutive shorter intervals arrive. That wait belonged to the scene that triggered it. The producer now clears it on a stage event or checkpoint restore. The native regression checks that an ordinary retirement retains the wait, a new scene clears it and a partial pressure window cannot carry over.

@@ -938,6 +938,56 @@ constexpr bool DirectCutsceneStartupPressure()
 }
 static_assert(DirectCutsceneStartupPressure());
 
+constexpr bool CutsceneFieldPressure()
+{
+  constexpr auto field = twin_snakes::ThreeFieldPoseTicks / 3;
+  twin_snakes::CutsceneCapturePressure guard;
+  std::uint64_t us = 0, tick = 0;
+  const auto step = [&](unsigned elapsed, unsigned fields = 1, bool recording = true) {
+    us += elapsed;
+    tick += fields * field;
+    return guard.Observe(recording, us, tick);
+  };
+
+  // Disc 2 escape, originals 1,135 through 1,146. Include healthy fields
+  // first so the decision must slide across a window boundary.
+  for (unsigned i = 0; i < 19; ++i)
+    if (step(16'683))
+      return false;
+  for (const auto delay : {24'390, 16'398, 19'433, 17'558, 20'616, 23'311,
+                           24'163, 17'484, 20'227, 22'364, 20'192})
+    if (step(delay))
+      return false;
+  if (!step(25'380) || guard.WaitingForRecovery())
+    return false;
+
+  // Two hitches can exceed the reserve without sustained pressure.
+  guard.BeginScene();
+  for (unsigned i = 0; i < 32; ++i)
+    if (step(i == 13 || i == 16 ? 85'000 : 16'683))
+      return false;
+  for (unsigned boundary = 0; boundary < 4; ++boundary)
+  {
+    guard.BeginScene();
+    for (unsigned i = 0; i < 12; ++i)
+      if (step(23'000))
+        return false;
+    if (boundary == 0 && step(33'367, 2))
+      return false;
+    if (boundary == 1 && step(100'001))
+      return false;
+    if (boundary == 2 && step(16'683, 1, false))
+      return false;
+    if (boundary == 3)
+      guard.BeginScene();
+    for (unsigned i = 0; i < 11; ++i)
+      if (step(23'000))
+        return false;
+  }
+  return true;
+}
+static_assert(CutsceneFieldPressure());
+
 constexpr bool LimitsOnlySustainedCutscenePressure()
 {
   using twin_snakes::ThreeFieldPoseTicks;

@@ -1549,7 +1549,7 @@ int main(int argc, char** argv)
   const bool use_source_clock = (active_lanes == 2 || keep_all_originals) &&
                                 !output.FrameWaitEnabled() &&
                                 std::getenv("TSOB_SOURCE_TIMED_OUTPUT") != nullptr;
-  constexpr uint64_t baseline_reserve_us = 40'000;
+  constexpr uint64_t baseline_reserve_us = twin_snakes::BaselineSourceReserveUs;
   const uint64_t period_us = std::chrono::ceil<std::chrono::microseconds>(period).count();
   const bool extra_refresh_reserve =
       use_source_clock && std::getenv("TSOB_EXTRA_REFRESH_RESERVE") != nullptr;

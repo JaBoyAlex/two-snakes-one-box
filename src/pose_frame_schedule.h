@@ -4,6 +4,7 @@
 #include "refresh_grid.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <optional>
 
@@ -81,7 +82,9 @@ private:
 
 inline constexpr std::uint64_t ThreeFieldPoseTicks = 3 * 8'108'100ull;
 
-// Retire optional recording during a sustained three-field cutscene slowdown.
+inline constexpr std::uint64_t BaselineSourceReserveUs = 40'000;
+
+// Retire optional recording during a sustained cutscene slowdown.
 // Ignore the worst interval so a single stall cannot stop a healthy stream.
 // The normal guest speed guard still owns presentation and recovery.
 class CutsceneCapturePressure
@@ -106,7 +109,10 @@ public:
         m_waiting = false;
       m_short = shorter;
     }
-    const bool continuous = recording && m_active && valid && tick - m_tick == ThreeFieldPoseTicks;
+    const bool following = recording && m_active && valid;
+    const bool field_pressure = ObserveFields(following && tick - m_tick == ThreeFieldPoseTicks / 3,
+                                              source_us - m_source_us);
+    const bool continuous = following && tick - m_tick == ThreeFieldPoseTicks;
     const auto elapsed = continuous ? source_us - m_source_us : 0;
     m_active = recording;
     m_source_us = source_us;
@@ -114,7 +120,7 @@ public:
     if (!continuous || overloaded)
     {
       ClearWindow();
-      return overloaded;
+      return overloaded || field_pressure;
     }
     m_total += elapsed;
     m_worst = std::max(m_worst, elapsed);
@@ -134,6 +140,39 @@ public:
   constexpr bool WaitingForRecovery() const { return m_waiting; }
 
 private:
+  // During 59.94 Hz sequences the normal two-window decision can arrive
+  // after the presentation reserve is exhausted. Use a sliding fifth of a
+  // second and require widespread delay even after discounting one hitch.
+  constexpr bool ObserveFields(bool consecutive, std::uint64_t elapsed)
+  {
+    if (!consecutive || elapsed > 100'000)
+    {
+      m_next_field = m_field_count = 0;
+      return false;
+    }
+    m_fields[m_next_field] = elapsed;
+    m_next_field = (m_next_field + 1) % m_fields.size();
+    if (m_field_count < m_fields.size())
+      ++m_field_count;
+    if (m_field_count < m_fields.size())
+      return false;
+
+    constexpr auto field_ticks = ThreeFieldPoseTicks / 3;
+    std::uint64_t total = 0, peak = 0;
+    unsigned slow = 0;
+    for (const auto us : m_fields)
+    {
+      total += us;
+      peak = std::max(peak, us);
+      if (us * 486 * GuestSpeedGuard::slow_percent > field_ticks * 100)
+        ++slow;
+    }
+    return slow >= 9 && (total - peak) * 486 >
+                            (m_fields.size() - 1) * field_ticks + BaselineSourceReserveUs * 486;
+  }
+
+  std::array<std::uint64_t, 12> m_fields{};
+  std::size_t m_next_field = 0, m_field_count = 0;
   RecordingStartupGuard m_startup;
   bool m_waiting = false;
   bool m_short = false;
