@@ -214,6 +214,20 @@ class PreviewStreamTests(unittest.TestCase):
         pool.close()
         self.assertEqual(self.kernel.CloseHandle.call_count, 2)
 
+    def test_hidden_shutdown_reports_only_clean_final_ring_exits(self):
+        pool = self.pool()
+        pool.environment["TSOB_PLAYTEST_HIDE_WINDOW"] = "1"
+        pool.processes = self.workers
+        self.streams.generation = 4
+        self.streams.reservation.snapshot.return_value = (0, 0, 39, 42) + (0,) * 32
+        for worker, code in zip(self.workers, (1, 0)):
+            worker.poll.return_value = worker.returncode = code
+        pool.close()
+        pool.close()
+        self.assertFalse((self.root / "worker-1.log").exists())
+        self.assertEqual((self.root / "worker-2.log").read_text().splitlines(),
+                         ["[pose supervisor] exited lane=2 retired=42 segment=4"])
+
     def test_unresponsive_worker_stopped_after_grace_period(self):
         pool = self.pool()
         process = self.workers[0]

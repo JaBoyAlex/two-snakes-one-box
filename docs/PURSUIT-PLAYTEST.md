@@ -1,5 +1,21 @@
 # Pursuit playtest
 
+## Pursuit audio
+
+Two Windows Disc 2 preview runs matched an originals-only control at every one of 1,951 source intervals through the real-time cutscene and all 1,440 polls over the following 720 gameplay fields. These were hidden 2560 by 1440 targets at 165.003 Hz with Vulkan 1x and 1% Cubeb volume. The control disabled room-triggered recording. All runs include a 3.570 s interval in the guest timeline at tick 148366971324. The overall submission rate includes that interval.
+
+| Run | Overall speed | Gameplay speed | Gameplay submissions/s | Gameplay p99 gap | Continuous signal packets |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Originals only | 99.685% | 100.138% | 60.001 | 18.458 ms | 4,259 |
+| High refresh | 99.937% | 100.243% | 162.750 | 12.064 ms | 4,262 |
+| High refresh repeat | 98.457% | 96.376% | 108.050 | 30.254 ms | 4,305 |
+
+In all three runs, packet timestamps were continuous from first to last signal. The full loopback checks still failed before the final audio stream and across its stop call. Audio continuity does not establish dialogue synchronization. The repeat slowed to 61.9% over its worst half second and retired recording before shutdown. Sustained playback under load remains open.
+
+The current worker reports consumed packets without the older reader release message. Hidden runs now read each worker's final retired packet index from shared memory after a clean process exit. The stream checker requires the exact lane, generation, packet count and retirement index. It still rejects a worker waiting on an unused replacement stream as evidence of recording through shutdown.
+
+A silent repeat passed the full stream check across four recordings. Both workers consumed 873 packets in the fourth stream and retired packet 872. All 2,358 originals drained, with zero interpreter fallback. The 1,951 source intervals and 1,440 gameplay polls matched. The gameplay window reached 159.086 submissions/s at 100.181% speed with an 18.163 ms p99 gap.
+
 ## Combat audio
 
 Two hidden Windows runs used the USA revision 0 Mantis checkpoint, 1x Vulkan, a 2560 by 1440 borderless target, 165.003 Hz scheduling and Cubeb at 1% volume in separate test profiles. The control used the same preview producer with recording deferred and no supplemental submissions. Over 720 fields, all original timestamps and 1,440 gameplay polls matched, including five health changes. Both runs reached 99.999% game speed.

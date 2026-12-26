@@ -144,5 +144,17 @@ class ReplayWorkers:
                 except subprocess.TimeoutExpired:
                     process.terminate()
                     process.wait(timeout=6)
-        self.streams.close()
-        self.closed = True
+        try:
+            if self.environment.get("TSOB_PLAYTEST_HIDE_WINDOW") == "1" and self.streams.generation > 1:
+                # Sample the active ring after the readers exit, before unmapping.
+                # The final packet index is zero-based, unlike the consumed count.
+                counters = self.streams.reservation.snapshot()
+                for lane, process in enumerate(self.processes, 1):
+                    if process is not None and process.returncode == 0:
+                        path = self.directory / f"worker-{lane}.log"
+                        with path.open("a", encoding="ascii") as log:
+                            print(f"[pose supervisor] exited lane={lane} retired={counters[lane + 1]} "
+                                  f"segment={self.streams.generation}", file=log)
+        finally:
+            self.streams.close()
+            self.closed = True

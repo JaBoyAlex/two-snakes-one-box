@@ -180,6 +180,15 @@ class PreviewPacingTests(unittest.TestCase):
         single[-1][2] = "2"
         checked = measure(single, 0, 1, capture=session, workers=workers[:1])
         self.assertEqual(checked["capture"]["streams"][-1]["submissions"], [1])
+        receipt = "[pose supervisor] exited lane=1 retired=0 segment=2"
+        prefix = workers[0][:-1]
+        self.assertEqual(checked, measure(single, 0, 1, capture=session, workers=[prefix + [receipt]]))
+        for bad in (receipt.replace("lane=1", "lane=2"), receipt.replace("retired=0", "retired=1"),
+                    receipt.replace("segment=2", "segment=3")):
+            with self.assertRaisesRegex(ValueError, "worker 1"):
+                measure(single, 0, 1, capture=session, workers=[prefix + [bad]])
+        with self.assertRaisesRegex(ValueError, "worker 1"):
+            measure(single, 0, 1, capture=session, workers=[prefix[:-1] + [receipt]])
         with self.assertRaisesRegex(ValueError, "resume before shutdown"):
             measure(single, 0, 1, capture=session, workers=workers)
         with self.assertRaisesRegex(ValueError, "worker 1"):

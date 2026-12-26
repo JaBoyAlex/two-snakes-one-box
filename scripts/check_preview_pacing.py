@@ -220,7 +220,7 @@ def check_streams(ranges, count, workers, restarts, poses, *, inactive_drain=Fal
         raise ValueError("all configured workers must resume before shutdown")
     for lane, lines in enumerate(workers, 1):
         markers = ("[capture segment]", "[pose worker reused]", "[pose producer completed]",
-                   "[pose recovery] reader relinquished")
+                   "[pose recovery] reader relinquished", "[pose supervisor]")
         if inactive_drain:
             # A reader that finished the last packet waits for a new snapshot.
             # It must exit without consuming a second stream.
@@ -663,7 +663,14 @@ def check_retry_drain(lines, lane, offset, segment, count):
         if index == 0 and line.strip() != markers[0]:
             continue
         if not line.startswith(("[capture segment] worker display offset=", "[pose worker reused]",
-                                "[pose producer completed]", "[pose recovery] reader relinquished")):
+                                "[pose producer completed]", "[pose recovery] reader relinquished",
+                                "[pose supervisor]")):
+            continue
+        # Current renderers exit after reporting consumption. Independently
+        # verify the supervisor observed a clean exit and the final packet.
+        if index == 3 and line.strip() == (
+                f"[pose supervisor] exited lane={lane} retired={count - 1} segment={segment}"):
+            index += 1
             continue
         if index >= len(markers) or (line.strip() != markers[index] and
                                      not (index == 1 and line.startswith(markers[index] + " pid="))):
