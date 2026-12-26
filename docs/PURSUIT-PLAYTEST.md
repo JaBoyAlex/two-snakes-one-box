@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Visible Hind pacing
+
+The private fullscreen preview now requests three swap-chain buffers when using both pose workers. If allocation fails or DXGI rejects that configuration, retry with two buffers before falling back from tearing support. Keep nonblocking pose submission, blocking originals, single-worker and windowed defaults unchanged. A third RGBA8 buffer at 2560 × 1440 adds about 14 MiB before driver overhead.
+
+Disc 2 Hind, Vulkan producer at 2×, Direct3D compositor at 2560 × 1440 on the 165.003 Hz primary. The scripted test raised only its own borderless window above other windows without taking keyboard focus. All 67 center-point samples per run hit the game. Earlier occluded runs had sparse DXGI feedback despite nearly full submission throughput and are excluded. The driver reported a fixed presentation path and no active VRR surface.
+
+The following runs used the same executable with buffer counts selected in reverse order for the second pair. Originals 350–1649 spanned 21.69 seconds per run. All four matched guest timestamps and 2,600 input polls. Count only queued presentation IDs with directly sampled DXGI media statistics where the present and sync refresh counters agree. Each observed ID had a separate refresh counter. Timing below measures submission start to reported sync, excluding earlier input and rendering work.
+
+| Buffers | Game speed | Submitted | Busy poses | Observed IDs | Median / P95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | 99.993% | 3,518 | 58 | 3,517 | 16.94 / 22.89 |
+| 3 | 99.994% | 3,578 | 0 | 3,577 | 13.58 / 13.75 |
+| 3 | 99.995% | 3,578 | 0 | 3,577 | 14.94 / 15.13 |
+| 2 | 99.997% | 3,532 | 46 | 3,532 | 16.29 / 16.47 |
+
+The rebuilt default selected three buffers without an override. Originals 350–2949 took 43.377 seconds at 99.999% speed. DXGI reported 7,154 distinct refreshes for 7,156 submissions (164.93 observed IDs/s), zero busy poses and 13.93 / 14.21 ms median / P95 submission-to-sync time. All 93 window samples hit the game. Guest timestamps and 5,200 controller polls matched the longer 2× occluded control. All five visible game runs shut down with zero interpreter fallback.
+
+DXGI feedback does not establish unique picture content. The benchmark used silent scripted gameplay. Audio sync, active VRR, transitions and sustained delivery in other scenes require separate evidence.
+
 ## Held midpoints
 
 The first private preview worker now skips the extra joint solve for a withheld pose in both scheduling modes. The worker still replays the commands and records ordinary joint history. This leaves the game process, audio clock and normal renderer alone.

@@ -1845,9 +1845,26 @@ static bool CheckPreviewFallback()
         return false;
     }
   }
+  DXGI_SWAP_CHAIN_DESC1 triple{};
+  triple.BufferCount = 3;
+  triple.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+  for (const HRESULT error : {DXGI_ERROR_INVALID_CALL, DXGI_ERROR_UNSUPPORTED, E_OUTOFMEMORY})
+  {
+    auto mode = variable_mode;
+    unsigned calls = 0;
+    const HRESULT result = twin_snakes::CreatePreviewChain(mode, triple,
+        [&](const DXGI_SWAP_CHAIN_DESC1& config) -> HRESULT {
+          if (config.BufferCount != (calls ? 2u : 3u) ||
+              config.Flags != (triple.Flags | variable_mode.swap_chain_flags))
+            return E_FAIL;
+          return ++calls == 1 ? error : S_OK;
+        });
+    if (result != S_OK || calls != 2 || mode.swap_chain_flags != variable_mode.swap_chain_flags)
+      return false;
+  }
   auto active = variable_mode;
   unsigned attempts = 0;
-  const HRESULT lost = twin_snakes::CreatePreviewChain(active, {}, [&](const auto&) {
+  const HRESULT lost = twin_snakes::CreatePreviewChain(active, triple, [&](const auto&) {
     ++attempts;
     return DXGI_ERROR_DEVICE_REMOVED;
   });

@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Held poses](PURSUIT-PLAYTEST.md#held-midpoints) matched 4,122 images. Sustained 165 Hz remains open.
+[165 Hz Hind](PURSUIT-PLAYTEST.md#visible-hind-pacing) improved. VRR and wider gameplay checks remain open.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

@@ -53,7 +53,13 @@ template <typename Create>
 HRESULT CreatePreviewChain(WindowsPresentMode& mode, DXGI_SWAP_CHAIN_DESC1 desc, Create create)
 {
   desc.Flags |= mode.swap_chain_flags;
-  const HRESULT status = create(desc);
+  HRESULT status = create(desc);
+  // Preserve the previous two-buffer path before giving up variable refresh.
+  if (desc.BufferCount == 3 && (PreviewModeRejected(status) || status == E_OUTOFMEMORY))
+  {
+    desc.BufferCount = 2;
+    status = create(desc);
+  }
   if (!PreviewModeRejected(status) || !(mode.swap_chain_flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING))
     return status;
   mode = {};

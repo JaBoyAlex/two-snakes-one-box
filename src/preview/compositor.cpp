@@ -515,8 +515,10 @@ public:
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    desc.BufferCount = std::getenv("TSOB_QA_TRIPLE_BUFFER") ? 3 : 2;
-    std::printf("present_buffer_count,%u\n", desc.BufferCount);
+    // Leave a free back buffer for nonblocking poses between original frames.
+    const bool high_rate_fullscreen = IsManualPlay() && fullscreen &&
+                                      !std::getenv("TSB_TEST_FIFO_SINGLE_POSE");
+    desc.BufferCount = high_rate_fullscreen || std::getenv("TSOB_QA_TRIPLE_BUFFER") ? 3 : 2;
     desc.SwapEffect = std::getenv("TSOB_TEST_FLIP_SEQUENTIAL") ? DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL
                                                                : DXGI_SWAP_EFFECT_FLIP_DISCARD;
     const bool preserve_source =
@@ -534,6 +536,7 @@ public:
         m_present_mode, desc,
         [&](const DXGI_SWAP_CHAIN_DESC1& config)
         {
+          std::printf("present_buffer_count,%u\n", config.BufferCount);
           std::printf("preview_chain_flags,%u\n", config.Flags);
           return factory->CreateSwapChainForHwnd(m_device.Get(), m_window, &config, nullptr,
                                                  nullptr, &m_swap);
