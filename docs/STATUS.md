@@ -1,8 +1,10 @@
 # Compatibility and validation
 
-[Private Windows stage](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) setup 46.86 s, repeat 2.77 s. Silent repeat gameplay reached 164–165 submissions/s. Cold stalls remain.
+[Audio](PURSUIT-PLAYTEST.md#combat-and-transition-audio) matched pauses. Shutdown gaps remain. Dialogue unverified.
 
-[Shader reuse](PURSUIT-PLAYTEST.md#local-replay-shader-reuse) kept Heliport recording twice. [Retry](PURSUIT-PLAYTEST.md#first-cutscene-retry) 133 ms earlier. [Setup](PURSUIT-PLAYTEST.md#heliport-recorder-startup) 4.41 → 0.04–0.05 ms.
+[Private stage](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) setup 46.86 s, repeat 2.77 s. Silent repeats 164–165/s. Cold stalls.
+
+[Shader reuse](PURSUIT-PLAYTEST.md#local-replay-shader-reuse) kept Heliport active twice. [Retry](PURSUIT-PLAYTEST.md#first-cutscene-retry) 133 ms earlier. [Setup](PURSUIT-PLAYTEST.md#heliport-recorder-startup) 4.41 → 0.04–0.05 ms.
 
 [Boss tests](PURSUIT-PLAYTEST.md#disc-2-boss-timing) 5,052 polls. [Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) down 18.5–19.4%.
 

@@ -1035,7 +1035,7 @@ def main():
     parser.add_argument("--poll-control", type=Path,
                         help="Compare two polls per field using --original-step or the same NTSC --cadence-control")
     parser.add_argument("--audio-offsets", action="store_true",
-                        help="Compare 10 ms RMS envelopes against --cadence-control at matched submissions")
+                        help="Compare 10 ms RMS envelopes and report quiet spans against --cadence-control")
     parser.add_argument("--audio", action="store_true",
                         help="Check 48 kHz Windows loopback through the last submission")
     parser.add_argument("--audio-shutdown", action="store_true",
@@ -1112,7 +1112,8 @@ def main():
                 if args.audio_offsets:
                     result["audio"]["envelope_windows"] = envelope_offsets(
                         csv.DictReader(open_trace("windows-audio.csv")), control_packets,
-                        list(zip(marks, reference, cadence, strict=True)))
+                        list(zip(marks, reference, cadence, strict=True)),
+                        quiet=result["audio"].setdefault("quiet_intervals", {}))
             if args.poll_control:
                 if args.original_step is not None:
                     result["gameplay_polls"] = check_poll_control(

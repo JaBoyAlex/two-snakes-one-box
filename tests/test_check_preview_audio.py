@@ -43,6 +43,31 @@ class PreviewAudioTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 envelope_offsets(late, bad, anchors)
 
+    def test_quiet_intervals_keep_silent_packets_and_clip_edges_to_submissions(self):
+        def track(start):
+            return [dict(qpc_100ns=(start + i * 10_000) * 10, frames=480, flags=0,
+                         rms=i ** 3 % 317, peak=400) for i in range(310)]
+
+        preview, control = track(10_000), track(50_000)
+        for i in range(11):
+            preview[i].update(peak=1, rms=0)
+        for i in range(50, 60):
+            preview[i].update(flags=2)
+            control[i].update(peak=0, rms=0)
+        for i in range(294, 310):
+            preview[i].update(peak=1, rms=0)
+        for i in range(90, 99):
+            control[i].update(peak=1, rms=0)
+        anchors = [(15_000, 55_000, 0), (500_000, 540_000, 235_710_000),
+                   (3_055_000, 3_095_000, 1_477_440_000)]
+        quiet = {}
+        envelope_offsets(preview, control, anchors, quiet=quiet)
+        shared = dict(tick=235_710_000, after_submission_ms=10, duration_ms=100)
+        self.assertEqual(quiet["preview"], [
+            dict(tick=0, after_submission_ms=0, duration_ms=105), shared,
+            dict(tick=235_710_000, after_submission_ms=2450, duration_ms=105)])
+        self.assertEqual(quiet["control"], [shared])
+
     def sound_clock(self):
         events = ("start", "started", "stop", "stopped", "start", "started",
                   "stop", "stopped", "destroyed")

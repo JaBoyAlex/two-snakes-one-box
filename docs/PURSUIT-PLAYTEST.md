@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Combat and transition audio
+
+The dev.846 stage ran with its freshly prepared USA rev 0 pair, 1× Vulkan and a hidden 165.003 Hz schedule. A private Python wrapper invoked the staged app, enabled the preview's Windows audio path at 1% game volume and recorded only the producer's process loopback. Each originals-only control used the same producer with capture suppressed. This checks audio timing independently of the graphical launcher and physical speaker output. The first control wrapper timed out waiting for its recorder after the producer drained. The recorder finished separately and the completed log passed the same packet checks as the other sessions.
+
+The pacing checker's `--audio-offsets` report now includes `quiet_intervals` for both recordings. It locates continuous runs of silent packets or peaks no higher than 1 lasting at least 100 ms. Durations are clipped to the selected submission interval. Each start is relative to the previous or coincident original submission and its guest tick. This preserves long gaps between pictures without assuming the display kept updating. The report does not classify quiet content as an audio failure.
+
+| Route and originals | Matched intervals | Speed | Continuous selected packets per run | Matched RMS windows | Preview delay |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mantis 310–1500 | 1,190 | 100.009% | 2,040 | 6/6 | 10.79–16.87 ms |
+| Escape 310–2300 | 1,990 | 100.001% | 4,082 | 4/12 | 9.46–21.83 ms |
+
+Mantis matched 1,584 control polls including seven health changes through original 1040. Both runs had 230 and 310 ms quiet intervals, starting one NTSC field later in the preview. In the escape, the game entered demo27b at 463 and returned at 1480. Both recordings had one 3,290 ms quiet interval after tick 148366971324, starting 305.87 ms after that submission in the preview and 296.23 ms in the control. All three preview streams drained. Originals 1570–2290 matched 1,440 polls including two health changes at 99.997% speed, 164.669 submissions/s and 6.428 ms p99 submission gap.
+
+The strict audio check returned failure for both pairs. Each recording had one timing fault before the final stream started and one overlapping stop. None was wholly inside playback. Uncovered shutdown tails were 8.235 and 5.610 ms for Mantis preview and control, and 9.792 and 4.463 ms for the escape. Packet timestamps remained continuous from the selected start through the last detected signal in each recording. Weak or ambiguous windows remain unscored. These measurements do not establish lip sync or audible quality.
+
 ## Packaged preview on both discs
 
 Private Windows stage dev.846 used the v0.1.3 runtime and launcher, the preview producer with measured cutscene recovery, the existing D3D workers and compositor, and the local shader reuse helpers from f5ee1b1. The packaged entry points passed their launch checks. The manifest's prepare command ran with a fresh non-ASCII data path, isolated profile folders, desktop launcher environment and only Windows directories on PATH. Both USA rev 0 discs extracted in the same setup. After 46.86 s the two entries referenced one native module built with the packaged compiler. Its hash matched the link receipt. Repeating setup after both encounters took 2.77 s and preserved the module and both local shader files. This was a staged folder with launcher environment variables. A public archive and a live RecompLauncher install remain untested for this preview.

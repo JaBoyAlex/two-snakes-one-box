@@ -254,7 +254,35 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
     return result
 
 
-def envelope_offsets(rows, control, anchors):
+def quiet_intervals(packets, marks):
+    """Locate quiet spans of at least 100 ms between matched submissions.
+
+    Input is the continuous 48 kHz, 10 ms packet slice verified below. Include
+    silent packets and clip both edges to avoid counting adjacent gameplay.
+    A quiet span is a comparison point, not by itself evidence of a dropout.
+    """
+    times = [stamp * 10 for stamp, _ in marks]
+    spans = []
+    start = None
+    for row in packets:
+        stamp = packet_int(row, "qpc_100ns")
+        quiet = packet_int(row, "flags") & 2 or packet_int(row, "peak") <= 1
+        if quiet and start is None:
+            start = max(times[0], stamp)
+        if start is None:
+            continue
+        end = min(times[-1], stamp + 100_000 if quiet else stamp)
+        if quiet and end < times[-1]:
+            continue
+        if end - start >= 1_000_000:
+            i = bisect_right(times, start) - 1
+            spans.append(dict(tick=marks[i][1], after_submission_ms=(start - times[i]) / 10_000,
+                              duration_ms=(end - start) / 10_000))
+        start = None
+    return spans
+
+
+def envelope_offsets(rows, control, anchors, *, quiet=None):
     """Compare 3 s RMS windows at matched submissions. Positive means later preview audio."""
     def packets(data, column):
         stamps, levels = [], []
@@ -281,6 +309,9 @@ def envelope_offsets(rows, control, anchors):
             if not math.isfinite(rms) or rms < 0:
                 raise ValueError("invalid packet RMS")
             levels.append(rms)
+        if quiet is not None:
+            marks = [(point[column], point[2]) for point in anchors]
+            quiet["preview" if column == 0 else "control"] = quiet_intervals(data[begin:end], marks)
         return stamps[begin:end], levels
 
     if len(anchors) < 2:
