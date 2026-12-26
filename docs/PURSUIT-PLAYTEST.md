@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Held cutscene transforms
+
+Rebuild the private replay worker. A skipped output can still affect future cutscene pictures. Keep joint calculations active for cutscenes, incomplete room IDs, pressure, repeats, late intervals and non-budget holds. Only the first worker may omit those calculations on an ordinary excluded gameplay slot. The presentation schedule and original game clock are unchanged.
+
+The diagnostic replay fed both workers the same elevator packets with the transform fraction fixed at one half. The workers retained their own slot exclusions and overlay handling. The private build hashed every offered pose and kept recording through cutscene pressure. Each run used a single stream starting at original 281. Guest ticks and 3,696 input polls matched over originals 350–1599.
+
+Compare each worker to the same worker with all joint solves enabled, since the two workers can apply different fades. With unrestricted suppression, the first worker differed on 704 of 925 comparable images, starting at 466 immediately after a repeated original. The second differed on zero of 1,220. With the restriction, all 871 first-worker and 1,218 second-worker images matched the control. Comparing workers within the revised run, all 150 common samples following a first-worker budget skip matched. Five cross-worker differences remained at originals 601–605, inside the 601–606 difference range also present in the control.
+
+Normal 165 Hz scheduling with the revised worker matched all 3,696 polls and original timestamps at each scale. All comparable original crops matched the prior builds (1,177 at 1× and 1,213 at 2×). In the 1× elevator phase Windows reported active VRR on all 61 surface probes. The 2× run lost foreground and all 61 phase probes were inactive. Their longest capture gaps were 73.73 and 78.79 ms respectively. At 2×, restart 1189 had no worker readbacks and a 54.54 ms capture gap. The longest gap instead ended at 1205, where 50.05 ms of guest time took 72.40 ms at the source. This change addresses visual consistency. Sustained transition pacing remains open.
+
+Foreground 2× Hind with the rebuilt worker reported active variable refresh on all 43 probes over originals 350–1649. The game matched 2,600 polls and guest timestamps, and all 2,616 comparable image samples matched the fixed-refresh control. Submissions reached 164.95/s with zero busy responses. Windows Graphics Capture identified 3,575 of 3,577 markers and 123.35 changes/s at independent timestamps. Of 899 timestamp ties, DXGI counters distinguished 852 changes across different refreshes, two shared one refresh and 45 were unresolved. All 851 comparable extra crops differed from both neighboring originals. Some DXGI sync timestamps preceded submission, so do not infer per-frame latency or a precise visible rate from these counters. Active VRR is verified on this configuration, with further pacing checks needed.
+
 ## First replay output
 
 During the 78.78 ms elevator gap at original 1189, the recorder reported 0.52 ms for shadow and tracking setup and 0.74 ms for staging, writer creation and enqueue. The producer delivered originals 53.82 ms apart for 33.37 ms of guest time. Submission starts were 54.55 ms apart and DXGI reported a 13-refresh gap. Both workers failed to queue the first shared texture and read it back to the CPU. Neither first copy was submitted. The timing does not establish readback as the sole cause.

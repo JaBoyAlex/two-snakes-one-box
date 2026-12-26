@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Replay](PURSUIT-PLAYTEST.md#first-replay-output) skips unchanged startup copies. Recovery gaps remain.
+[Cutscene recovery](PURSUIT-PLAYTEST.md#held-cutscene-transforms) matched 2,089 images. Timing gaps remain.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

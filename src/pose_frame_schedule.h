@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 namespace twin_snakes
 {
@@ -52,6 +53,17 @@ struct PoseFramePlan
     return lane >= 1 && lane <= 2 && (flags & (1u << lane)) != 0;
   }
 };
+
+// A withheld cutscene draw can feed a later image. Preserve its transform
+// work, including during pressure recovery and repeated source frames.
+constexpr bool CanSkipHeldPalette(std::string_view stage, unsigned lane, PoseFramePlan plan)
+{
+  return lane == 1 && stage.size() == 7 && stage.substr(0, 4) == "area" &&
+         stage.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyz", 4) ==
+             std::string_view::npos &&
+         plan.Excludes(lane) && !plan.UnderPressure() && !plan.HoldsRepeatedOriginal() &&
+         !plan.HoldsLateInterval() && !plan.ShedsEarlierPose();
+}
 
 // A packet can set up transforms for its successor after the last display
 // copy. Never switch fraction halfway through those transforms. If lookahead

@@ -305,6 +305,20 @@ using twin_snakes::PoseGapExceedsLimit;
 using twin_snakes::ProjectOriginalDeadline;
 using twin_snakes::RefreshSlotDeadline;
 
+using twin_snakes::CanSkipHeldPalette;
+constexpr PoseFramePlan midpoint_only{100, (1u << 1) | PoseFramePlan::Midpoint};
+static_assert(CanSkipHeldPalette("area13a", 1, midpoint_only));
+static_assert(CanSkipHeldPalette("area19a", 1, {100, PoseFramePlan::ExtraLanes}));
+static_assert(!CanSkipHeldPalette("demo02a", 1, midpoint_only));
+static_assert(!CanSkipHeldPalette("area", 1, midpoint_only));
+static_assert(!CanSkipHeldPalette("area??a", 1, midpoint_only));
+static_assert(!CanSkipHeldPalette("area13a", 2, {100, PoseFramePlan::ExtraLanes}));
+static_assert(!CanSkipHeldPalette("area13a", 1, {}));
+static_assert(!CanSkipHeldPalette("area13a", 1, {100, 2 | PoseFramePlan::SlowGuest}));
+static_assert(!CanSkipHeldPalette("area13a", 1, {100, 2 | PoseFramePlan::RepeatedOriginal}));
+static_assert(!CanSkipHeldPalette("area13a", 1, {100, 2 | PoseFramePlan::LateInterval}));
+static_assert(!CanSkipHeldPalette("area13a", 1, {100, 2 | PoseFramePlan::ReducedPoseBudget}));
+
 static_assert(CanExtendThreeFieldGap(24'324'300, true, 0));
 static_assert(!CanExtendThreeFieldGap(24'324'299, true, 0));
 static_assert(!CanExtendThreeFieldGap(24'324'301, true, 0));

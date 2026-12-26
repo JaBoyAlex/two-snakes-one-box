@@ -279,7 +279,7 @@
  
  bool FifoPlayer::Open(const std::string& filename)
  {
-@@ -71,14 +278,610 @@
+@@ -71,14 +278,617 @@
    m_FrameRangeEnd = 0;
  }
  
@@ -742,11 +742,20 @@
 +          started_us - packet->source_us > stale_pose_age_us)
 +        hold_reason = "expired-pose";
 +      static const bool use_budget = std::getenv("TSOB_TEST_USE_POSE_BUDGET") != nullptr;
++      static TrialFrameHistory stages(std::getenv("TSB_TEST_DISPLAY_BUS"), "-original-rooms-v2");
++      const auto stage = stages.Read(original_sequence);
++      bool skip_palette = false;
 +      if (use_budget && !hold_reason)
 +      {
 +        const auto budget = LivePosePlans().Read(original_sequence);
 +        if (budget && (budget->value & (1ull << lane_number)))
++        {
 +          hold_reason = "refresh-budget";
++          if (stage)
++            skip_palette = twin_snakes::CanSkipHeldPalette(
++                std::string_view(reinterpret_cast<const char*>(&stage->value), 7), lane_number,
++                {budget->flags, static_cast<u8>(budget->value)});
++        }
 +      }
 +      const bool continuous = lane_number == 2 && use_budget && !std::getenv("TSOB_QA_PHASE_DUMP");
 +      bool use_midpoint = false;
@@ -776,7 +785,7 @@
 +      PoseGpu::frame_context = {original_sequence, packet->source_us};
 +      static const bool suppress_held_palette =
 +          std::getenv("TSOB_TEST_SKIP_HELD_PALETTE") != nullptr;
-+      const bool suppress = omit_image && suppress_held_palette;
++      const bool suppress = skip_palette && suppress_held_palette;
 +      if (suppress)
 +        TwinSnakesTrialSuppressPoseSolve(true);
 +      static const char* audit_path = std::getenv("TSOB_QA_PHASE_DUMP");
@@ -798,8 +807,6 @@
 +      if (continuous && midpoint && DetailedPlanTrace())
 +        std::fprintf(stderr, "[slot midpoint] original=%u held=%u copies=%u\n", original_sequence,
 +                     unsigned(omit_image), count);
-+      static TrialFrameHistory stages(std::getenv("TSB_TEST_DISPLAY_BUS"), "-original-rooms-v2");
-+      const auto stage = stages.Read(original_sequence);
 +      SetEntryGuard(stage && (stage->value & 255u) == 'd', original_sequence, stream.segment,
 +                    repeated_copies);
 +      TwinSnakesTrialAuditPose(audit);
@@ -895,7 +902,7 @@
    if (m_CurrentFrame > m_FrameRangeEnd)
    {
      if (!m_Loop)
-@@ -88,6 +891,8 @@
+@@ -88,6 +898,8 @@
      // This ensures that each time the first frame is played back, the state of the
      // GPU is the same for each playback loop.
      m_CurrentFrame = m_FrameRangeStart;
@@ -904,7 +911,7 @@
      LoadRegisters();
      LoadTextureMemory();
      FlushWGP();
-@@ -99,7 +904,20 @@
+@@ -99,7 +911,20 @@
    if (m_EarlyMemoryUpdates && m_CurrentFrame == m_FrameRangeStart)
      WriteAllMemoryUpdates();
  
@@ -925,7 +932,7 @@
  
    ++m_CurrentFrame;
    return CPU::State::Running;
-@@ -203,44 +1021,152 @@
+@@ -203,44 +1028,152 @@
  
  void FifoPlayer::WriteFrame(const FifoFrameInfo& frame, const AnalyzedFrameInfo& info)
  {
@@ -1111,7 +1118,7 @@
  }
  
  void FifoPlayer::WriteFramePart(const FramePart& part, u32* next_mem_update,
-@@ -308,8 +1234,41 @@
+@@ -308,8 +1241,41 @@
    std::ranges::copy(memUpdate.data, ram + offset);
  }
  
@@ -1153,7 +1160,7 @@
    u32 written = start;
    u32 lastBurstEnd = end - 1;
  
-@@ -318,15 +1277,25 @@
+@@ -318,15 +1284,25 @@
    auto& gpfifo = m_system.GetGPFifo();
    auto& ppc_state = m_system.GetPPCState();
  
@@ -1179,7 +1186,7 @@
      }
  
      u32 burstEnd = std::min(written + 255, lastBurstEnd);
-@@ -432,6 +1401,144 @@
+@@ -432,6 +1408,144 @@
  
  void FifoPlayer::LoadMemory()
  {
@@ -1324,7 +1331,7 @@
    auto& ppc_state = m_system.GetPPCState();
  
    UReg_MSR newMSR;
-@@ -466,6 +1573,10 @@
+@@ -466,6 +1580,10 @@
    ClearEfb();
    LoadTextureMemory();
    FlushWGP();
