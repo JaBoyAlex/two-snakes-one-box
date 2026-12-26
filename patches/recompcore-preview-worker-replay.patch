@@ -42,7 +42,7 @@
 +#include <cstdint>
 +void TwinSnakesTrialUseSlotMidpoint(bool midpoint);
 +void TwinSnakesTrialScheduleNextPose(bool valid, bool midpoint);
-+void SetEntryGuard(bool active, unsigned sequence, unsigned segment);
++void SetEntryGuard(bool active, unsigned sequence, unsigned segment, unsigned copies);
 +void TwinSnakesTrialAuditPose(bool active);
 +std::uint64_t TwinSnakesTrialPoseHash();
 +std::uint32_t TwinSnakesTrialPoseWrites();
@@ -279,7 +279,7 @@
  
  bool FifoPlayer::Open(const std::string& filename)
  {
-@@ -71,14 +278,602 @@
+@@ -71,14 +278,606 @@
    m_FrameRangeEnd = 0;
  }
  
@@ -612,6 +612,7 @@
 +      const auto metadata =
 +          stream.copy_counts ? stream.copy_counts->Read(m_CurrentFrame) : std::nullopt;
 +      packet_count = twin_snakes::PoseCopyCount(original_sequence, metadata);
++      unsigned repeated_copies = 0;
 +      if (packet_count.value_or(0) > 1 && stream.chosen && m_CurrentFrame)
 +      {
 +        const auto c = stream.chosen->Read(m_CurrentFrame);
@@ -620,6 +621,8 @@
 +          const auto decoded = twin_snakes::PresentedPoseCopies::Decode(c->flags, *packet_count);
 +          if (decoded)
 +            SetChosenPose(decoded->ordinal, decoded->target.address);
++          else if (twin_snakes::PresentedPoseCopies::IsRepeatedDisplay(c->flags, *packet_count))
++            repeated_copies = *packet_count;
 +        }
 +      }
 +      // The expanded bootstrap uses the ordinary first-frame output path.
@@ -793,7 +796,8 @@
 +                     unsigned(omit_image), count);
 +      static TrialFrameHistory stages(std::getenv("TSB_TEST_DISPLAY_BUS"), "-original-rooms-v2");
 +      const auto stage = stages.Read(original_sequence);
-+      SetEntryGuard(stage && (stage->value & 255u) == 'd', original_sequence, stream.segment);
++      SetEntryGuard(stage && (stage->value & 255u) == 'd', original_sequence, stream.segment,
++                    repeated_copies);
 +      TwinSnakesTrialAuditPose(audit);
 +      TwinSnakesTrialUseSlotMidpoint(midpoint);
 +      live_pose = {audit || continuous,
@@ -887,7 +891,7 @@
    if (m_CurrentFrame > m_FrameRangeEnd)
    {
      if (!m_Loop)
-@@ -88,6 +883,8 @@
+@@ -88,6 +887,8 @@
      // This ensures that each time the first frame is played back, the state of the
      // GPU is the same for each playback loop.
      m_CurrentFrame = m_FrameRangeStart;
@@ -896,7 +900,7 @@
      LoadRegisters();
      LoadTextureMemory();
      FlushWGP();
-@@ -99,7 +896,20 @@
+@@ -99,7 +900,20 @@
    if (m_EarlyMemoryUpdates && m_CurrentFrame == m_FrameRangeStart)
      WriteAllMemoryUpdates();
  
@@ -917,7 +921,7 @@
  
    ++m_CurrentFrame;
    return CPU::State::Running;
-@@ -203,44 +1013,152 @@
+@@ -203,44 +1017,152 @@
  
  void FifoPlayer::WriteFrame(const FifoFrameInfo& frame, const AnalyzedFrameInfo& info)
  {
@@ -1103,7 +1107,7 @@
  }
  
  void FifoPlayer::WriteFramePart(const FramePart& part, u32* next_mem_update,
-@@ -308,8 +1226,41 @@
+@@ -308,8 +1230,41 @@
    std::ranges::copy(memUpdate.data, ram + offset);
  }
  
@@ -1145,7 +1149,7 @@
    u32 written = start;
    u32 lastBurstEnd = end - 1;
  
-@@ -318,15 +1269,25 @@
+@@ -318,15 +1273,25 @@
    auto& gpfifo = m_system.GetGPFifo();
    auto& ppc_state = m_system.GetPPCState();
  
@@ -1171,7 +1175,7 @@
      }
  
      u32 burstEnd = std::min(written + 255, lastBurstEnd);
-@@ -432,6 +1393,144 @@
+@@ -432,6 +1397,144 @@
  
  void FifoPlayer::LoadMemory()
  {
@@ -1316,7 +1320,7 @@
    auto& ppc_state = m_system.GetPPCState();
  
    UReg_MSR newMSR;
-@@ -466,6 +1565,10 @@
+@@ -466,6 +1569,10 @@
    ClearEfb();
    LoadTextureMemory();
    FlushWGP();

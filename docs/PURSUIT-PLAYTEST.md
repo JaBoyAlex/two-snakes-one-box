@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Repeated cutscene copies
+
+In the Disc 2 pursuit, some display intervals contain several draws to one framebuffer. Replacing the animation history after every draw gave the final render only the last part of the motion to work with. The preview now identifies packets where all copies match the displayed buffer at the same presentation tick. For those cutscene packets the replay workers clear scratch data after each draw and advance joint history only on the last copy. Different targets, a unique selected copy, missing history and count mismatches retain the previous behavior.
+
+A trial using packet counts alone improved motion but assumed the final copy was displayed. The guarded Windows run confirmed only 42 of the 47 multi-copy packets. Original 1479 explicitly selected its first copy. The guarded run kept all 118 sampled originals byte-identical to the earlier preview. Across the two matched groups near 1190, mean RGB changes at the three steps went from 0.830, 0.128 and 0.129 to 0.776, 0.187 and 0.184. The first step remains larger. All 35 complete groups favored forward pose order. Second-worker output also varied outside this section, so differences between runs cannot all be attributed to history.
+
+The 165 Hz offscreen schedule matched 1,951 original intervals. The full sample ran at 99.903% speed with a half-second low of 92.311%. The 720-field gameplay sample matched 1,440 polls at 100.079% speed with 162.251 submissions/s, 9.570 ms p99 and 24.429 ms maximum spacing.
+
+At 120 Hz, the two steps around the midpoint went from 0.801 and 0.162 to 0.735 and 0.272 across five matched samples near 1190. All 52 common midpoints outside the multi-copy section matched the earlier 120 Hz run byte for byte. All 35 comparable groups passed both cross-schedule [midpoint checks](#partial-joint-history). The 120 Hz run also matched 1,951 source intervals and 1,440 gameplay polls. Gameplay reached 118.086 submissions/s at 100.144% speed with 16.664 ms p99 and 16.899 ms maximum spacing. Both schedules used silent offscreen Vulkan and D3D11 tests. Physical presentation and audio remain separate checks.
+
 ## Partial joint history
 
 The preview discarded all previous transforms whenever a model drew fewer joints than its declared count. During the Disc 2 pursuit, some nine-joint models used only five or eight. The private replay workers now retain the preceding draw's observed joints. Conflicting tables or conflicting transforms still invalidate the model, and unseen, stale or discontinuous joints still use the source pose. The workers also use the [confirmed buffer exchange](#cutscene-display-order) check. Neither option changes the regular player.

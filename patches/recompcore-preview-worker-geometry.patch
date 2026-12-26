@@ -200,7 +200,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
  #include "VideoCommon/Fifo.h"
  #include "VideoCommon/GeometryShaderManager.h"
  #include "VideoCommon/PixelShaderManager.h"
-@@ -23,6 +36,886 @@
+@@ -23,6 +36,895 @@
  #include "VideoCommon/VertexManagerBase.h"
  #include "VideoCommon/XFMemory.h"
  #include "VideoCommon/XFStateManager.h"
@@ -963,11 +963,14 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
 +thread_local twin_snakes::CutsceneMotionWarmup warmup;
 +thread_local bool entry_guard = false;
 +thread_local u32 entry_sequence = 0;
-+void SetEntryGuard(bool active, unsigned sequence, unsigned segment)
++thread_local unsigned remaining_history_copies = 0;
++void SetEntryGuard(bool active, unsigned sequence, unsigned segment, unsigned copies)
 +{
 +  warmup.BeginStream(segment);
 +  entry_guard = active;
 +  entry_sequence = sequence;
++  static const bool presented = std::getenv("TSOB_TEST_PRESENTED_HISTORY") != nullptr;
++  remaining_history_copies = presented && active ? copies : 0;
 +}
 +bool TwinSnakesTrialHasShiftedGeometry()
 +{
@@ -980,6 +983,11 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
 +{
 +  const u64 ticks = Core::System::GetInstance().GetCoreTiming().GetTicks();
 +  const bool added = dest == TWIN_SNAKES_TRIAL_XFB_ADDRESS;
++  // Intermediate copies still clear their scratch joints, but the next draw
++  // starts from the previous displayed pose until this packet is complete.
++  if (!added && remaining_history_copies)
++    --remaining_history_copies;
++  const bool intermediate = remaining_history_copies != 0;
 +  if (!added)
 +  {
 +    static const bool preserve_repeat = std::getenv("TSB_DOCK_PRESERVE_CONFIRMED_REPEAT") != nullptr;
@@ -1044,8 +1052,9 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
 +      if (added || (preserve_on_empty_copy && palette_interval.position == 0))
 +        continue;
 +      static const bool partial = std::getenv("TSOB_TEST_PARTIAL_JOINTS") != nullptr;
-+      if (twin_snakes::KeepPoseHistory(poses.ordinary_seen, model.joints, poses.ordinary_conflicts,
-+                                       model.conflicting_table, partial && ReplayGeometry()))
++      if (!intermediate &&
++          twin_snakes::KeepPoseHistory(poses.ordinary_seen, model.joints, poses.ordinary_conflicts,
++                                      model.conflicting_table, partial && ReplayGeometry()))
 +      {
 +        poses.previous.swap(poses.ordinary);
 +        poses.previous_ticks = ticks;
@@ -1056,7 +1065,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
 +                       model.ordinary_table);
 +        }
 +      }
-+      else
++      else if (!intermediate)
 +      {
 +        poses.previous_ticks = 0;
 +      }
@@ -1087,7 +1096,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
  
  static void XFMemWritten(XFStateManager& xf_state_manager, u32 transferSize, u32 baseAddress)
  {
-@@ -202,6 +1095,7 @@
+@@ -202,6 +1104,7 @@
  
  void LoadXFReg(u16 base_address, u8 transfer_size, const u8* data)
  {
@@ -1095,7 +1104,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
    if (base_address > XFMEM_REGISTERS_END)
    {
      WARN_LOG_FMT(VIDEO, "XF load base address past end of address space: {:x} {} bytes",
-@@ -266,28 +1160,174 @@
+@@ -266,28 +1169,174 @@
    if (fifo.UseDeterministicGPUThread())
    {
      const auto* snapshot = static_cast<const u8*>(fifo.PopFifoAuxBuffer(1 + data_size));

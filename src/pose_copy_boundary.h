@@ -250,6 +250,24 @@ public:
     return (next ^ tag) == ((pair >> 32) | (pair << 32));
   }
 
+  // Only a complete sequence writing the same presented buffer can share
+  // one animation history boundary. This tag cannot decode as an ordinal.
+  constexpr std::uint64_t RepeatedDisplay(Target presented, unsigned expected) const
+  {
+    if (m_overflow || expected < 2 || expected != m_count || presented.width != 512 ||
+        presented.height != 448 || presented.stride != 1024)
+      return 0;
+    for (unsigned i = 0; i < m_count; ++i)
+      if (!presented.Matches(m_targets[i]))
+        return 0;
+    return RepeatTag | expected;
+  }
+
+  static constexpr bool IsRepeatedDisplay(std::uint64_t payload, unsigned expected)
+  {
+    return expected >= 2 && expected <= capacity && payload == (RepeatTag | expected);
+  }
+
   constexpr std::optional<Target> SingleCopy() const
   {
     if (m_overflow || m_count != 1)
@@ -297,6 +315,7 @@ public:
   }
 
 private:
+  static constexpr std::uint64_t RepeatTag = std::uint64_t{1} << 62;
   static constexpr unsigned capacity = 8;
   Target m_targets[capacity]{};
   unsigned m_count = 0;

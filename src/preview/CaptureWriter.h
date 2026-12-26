@@ -987,7 +987,13 @@ public:
     {
       auto choice = Chosen::copies.Select(Chosen::target, copies);
       if (Chosen::tick == TrialSplitCapture::last_original_tick)
-        chosen_code = twin_snakes::PresentedPoseCopies::Encode(choice);
+      {
+        chosen_code = choice ? twin_snakes::PresentedPoseCopies::Encode(choice) :
+                               Chosen::copies.RepeatedDisplay(Chosen::target, copies);
+        if (trace_selection && chosen_code && !choice)
+          std::fprintf(stderr, "[repeat display] seq=%u copies=%u\n",
+                       TrialSplitCapture::last_original, copies);
+      }
       std::fprintf(stderr, "[chosen] seq=%u count=%u choice=%u tick=%u w=%u h=%u stride=%u%c",
                    TrialSplitCapture::last_original, copies, choice ? choice->ordinal : 0,
                    Chosen::tick == TrialSplitCapture::last_original_tick, Chosen::target.width,

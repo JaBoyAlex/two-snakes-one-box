@@ -1441,6 +1441,24 @@ constexpr bool MatchPresentedCopy()
       copies.Select({0x3000, 512, 448, 1024}, 2))
     return false;
   using History = twin_snakes::PresentedPoseCopies;
+  History repeated;
+  repeated.Add(a);
+  if (repeated.RepeatedDisplay(a, 1))
+    return false;
+  repeated.Add(a);
+  const auto marker = repeated.RepeatedDisplay(a, 2);
+  if (!History::IsRepeatedDisplay(marker, 2) || History::IsRepeatedDisplay(marker, 3) ||
+      History::Decode(marker, 2) || repeated.RepeatedDisplay(b, 2) ||
+      repeated.RepeatedDisplay(other_stride, 2) || repeated.RepeatedDisplay(a, 3) ||
+      copies.RepeatedDisplay(a, 2) || History::IsRepeatedDisplay(0, 2))
+    return false;
+  for (unsigned i = 2; i < 8; ++i)
+    repeated.Add(a);
+  if (!History::IsRepeatedDisplay(repeated.RepeatedDisplay(a, 8), 8))
+    return false;
+  repeated.Add(a);
+  if (repeated.RepeatedDisplay(a, 8) || repeated.RepeatedDisplay(a, 9))
+    return false;
   const auto ab = History::DisplayPair(a, b);
   const auto ba = History::DisplayPair(b, a);
   if (!History::Alternates(ab, ba) || !History::Alternates(ba, ab) ||
