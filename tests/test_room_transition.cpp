@@ -150,6 +150,15 @@ bool TestPoseCaptureTransition()
          !capture.AfterTransition("area04a", 305) && capture.AfterTransition("area04a", 306);
 }
 
+using twin_snakes::PositivePlayerHealth;
+static_assert(PositivePlayerHealth(0x00, 0x01));
+static_assert(PositivePlayerHealth(0x01, 0x00));
+static_assert(PositivePlayerHealth(0x7f, 0xff));
+static_assert(!PositivePlayerHealth(0x00, 0x00));
+static_assert(!PositivePlayerHealth(0x80, 0x00));
+static_assert(!PositivePlayerHealth(0xff, 0xf9));  // Ocelot
+static_assert(!PositivePlayerHealth(0xff, 0xff));  // Mantis
+
 bool TestInactiveGameplayRetirement()
 {
   PoseCaptureTransition capture;

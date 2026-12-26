@@ -149,13 +149,25 @@ def guest_interval(ticks, resets, first, last):
     return a, b
 
 
-def capture_ranges(lines, ticks, originals, *, inactive_drain=False, canceled=None):
+def capture_ranges(lines, ticks, originals, *, inactive_drain=False, canceled=None,
+                   pose_frames=None):
     """Validate complete sessions before clipping, including single-frame captures."""
     starts, drains = [], []
     published_segments = 0
     retry_pending = False
     retired = None
     for line in lines:
+        # A pose needs two living endpoints, even during the single field
+        # before the guest clamps a negative health value to zero.
+        if pose_frames is not None and "[state408]" in line:
+            match = re.fullmatch(r"\[state408\] (\d+) [a-f0-9]{8} ([a-f0-9]{4}) "
+                                 r"[a-f0-9]{16} [a-f0-9]{16}", line.strip())
+            if not match:
+                raise ValueError("invalid gameplay state record")
+            if not 0 < int(match[2], 16) < 0x8000:
+                frame = int(match[1])
+                if frame in pose_frames or frame + 1 in pose_frames:
+                    raise ValueError(f"pose touches nonpositive health at original {frame}")
         if inactive_drain and "[inactive gameplay]" in line:
             match = re.fullmatch(r"\[inactive gameplay\] retiring at original=(\d+)", line.strip())
             if not match or retired is not None or len(starts) != 1 or drains:
@@ -206,7 +218,9 @@ def capture_profile(lines, ticks, originals, first, last, *, streams=None, inact
     if inactive_drain and streams is None:
         raise ValueError("inactive drain needs worker logs")
     canceled = {}
-    ranges = capture_ranges(lines, ticks, originals, inactive_drain=inactive_drain, canceled=canceled)
+    pose_frames = {sequence for _, sequence, _ in streams[2]} if inactive_drain else None
+    ranges = capture_ranges(lines, ticks, originals, inactive_drain=inactive_drain,
+                            canceled=canceled, pose_frames=pose_frames)
     result = capture_spans(ranges, ticks, originals, first, last)
     if streams is not None:
         workers, restarts, poses = streams

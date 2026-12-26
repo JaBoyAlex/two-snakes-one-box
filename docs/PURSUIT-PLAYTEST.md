@@ -1,5 +1,18 @@
 # Pursuit playtest
 
+## Lethal hits on Disc 1
+
+The original game briefly reported signed health of −7 during Ocelot and −1 during Mantis before clamping it to zero. The old preview submitted two extra pictures at Ocelot original 1,204 and one at Mantis original 1,013. Gameplay now requires positive health at both ends of each supplemental interval. Only the preview reads this value. The game continues to handle damage and defeat.
+
+The inactive drain checker now rejects submissions touching either endpoint with nonpositive health when state traces are present. It rejected both archived cases and passed both new recordings, including final worker drains. The last supplemental submissions were at 1,203 and 1,012. Both silent hidden Windows Vulkan 1× runs used native dispatch and JIT routing with zero ordinary fallback.
+
+| Fight | Active original intervals | Submissions/s | Game speed | Half-second low | Wider matched intervals | Matching poll records |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ocelot | 903 | 163.410 | 100.004% | 98.350% | 1,550 | 2,515 |
+| Mantis | 712 | 159.536 | 99.922% | 90.076% | 1,200 | 2,133 |
+
+The wider comparisons include the defeat sequence at original cadence. In the first Ocelot run the recording queue filled at 1,036. A 316 ms source gap at 1,096 contributed to a 33.001% half-second low. The recorder resumed at 1,181 while health was still positive. The gap did not recur in the rebuilt run and preceded the health change. Its cause remains unresolved.
+
 ## Repeated cutscene capture
 
 The preview previously kept the first supported cutscene's closed flag until a checkpoint restore. A second supported cutscene could therefore stay at original cadence even after a return to gameplay. Full-scene mode now starts a fresh recording window on each eligible entry. A direct switch between two demo stages closes the previous window. The bounded diagnostic still runs only once. Native tests cover a repeated entry, an unsupported scene, a restore and the bounded case.

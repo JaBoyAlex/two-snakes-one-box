@@ -677,7 +677,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         {
           health_actor = player;
           const u32 health = (player - 0x80000000) + player_health;
-          allow_pose = ram[health] != 0 || ram[health + 1] != 0;
+          allow_pose = twin_snakes::PositivePlayerHealth(ram[health], ram[health + 1]);
           if (allow_pose)
             ready_player = player;
         }

@@ -139,6 +139,15 @@ class PreviewPacingTests(unittest.TestCase):
         workers = [worker, worker]
         result = measure(trace(), 0, 2, capture=session, workers=workers, inactive_drain=True)
         self.assertEqual(result["capture"]["streams"], [dict(first=1, last=1, submissions=[1, 1])])
+        for frame in (0, 1):
+            for health in ("fff9", "ffff", "0000"):
+                state = f"[state408] {frame} 810a0270 {health} 668f60ad75a3ade4 26734433652b9587"
+                with self.assertRaisesRegex(ValueError, "nonpositive health"):
+                    measure(trace(), 0, 2, capture=iter([state, *session]), workers=workers,
+                            inactive_drain=True)
+            live = f"[state408] {frame} 810a0270 0001 668f60ad75a3ade4 26734433652b9587"
+            self.assertEqual(result, measure(trace(), 0, 2, capture=iter([live, *session]),
+                                             workers=workers, inactive_drain=True))
         receipts = [worker + [f"[pose supervisor] exited lane={lane} retired=0 segment=2"]
                     for lane in (1, 2)]
         self.assertEqual(result, measure(trace(), 0, 2, capture=session, workers=receipts,
