@@ -1,5 +1,19 @@
 # Pursuit playtest
 
+## Heliport recorder startup
+
+Starting directly in demo02a under the QA switch can qualify on camera and indexed geometry before a playable actor exists. Prepare the recorder's 32 MiB memory shadow in existing 1 MiB steps during the speed check. The same readiness condition now controls both warmup and speed qualification. No new scenes are enabled.
+
+Silent hidden Windows runs with two workers and a 165 Hz schedule matched all 1,500 original intervals and 4,514 controller polls against originals alone over originals 250–1750. The polls covered 1,223 actor states and 1,609 camera states without steering.
+
+| Run | Shadow setup (µs) | First interval (ms) | Mean speed | Lowest half-second | Submissions/s | p99 gap (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before | 4,409 | 26.525 | 100.192% | 83.963% | 74.094 | 48.187 |
+| Warm | 38 | 22.199 | 100.182% | 83.304% | 75.330 | 42.637 |
+| Repeat | 48 | 24.349 | 100.177% | 82.387% | 76.568 | 42.595 |
+
+All three started at 796, retired after 12 packets and resumed at 857. The warmed runs drained without packet failures. Both had their lowest speed around the first recording. An experimental earlier pressure check still retired at 809 and was removed. The setup savings are repeatable. Sustained recording cost, visible pacing and audio remain unresolved for this start.
+
 ## Disc 2 boss timing
 
 The validation-only controller logger previously ignored ticks through 46 billion (94.65 seconds at 486 MHz). Both checkpoints start earlier. The producer now logs valid player polls whenever the existing QA checksum option is active. Ordinary play does not enable it.

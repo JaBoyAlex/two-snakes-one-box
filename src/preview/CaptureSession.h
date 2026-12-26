@@ -815,14 +815,16 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       bool startup_holding = false;
       if (starting_from_menu && wait_for_normal_speed && !late_capture_started)
       {
-        if ((!playable || !world_ready) && !(first_cutscene && readiness.cutscene))
-          startup_speed = twin_snakes::GuestSpeedGuard{true};
-        if (s_mark_restored_video)
+        // Direct cutscene starts have indexed geometry but no playable actor.
+        // Warm the same recorder shadow while either path waits for steady speed.
+        const bool startup_ready =
+            (playable && world_ready) || (first_cutscene && readiness.cutscene);
+        if (!startup_ready || s_mark_restored_video)
           startup_speed = twin_snakes::GuestSpeedGuard{true};
         const auto& image = TrialLongDisplayBus::last_xfb;
         startup_holding =
             !image.pixels || startup_speed.Observe(image.source_us, image.guest_ticks, false);
-        if (startup_holding && playable && world_ready && !s_mark_restored_video)
+        if (startup_holding && startup_ready && !s_mark_restored_video)
           s_shadow_warmup.Advance();
       }
       if (request_worker_file && playable && world_ready && !late_capture_started)

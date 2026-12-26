@@ -1,5 +1,7 @@
 # Compatibility and validation
 
+[Heliport restore](PURSUIT-PLAYTEST.md#heliport-recorder-startup) setup fell from 4.41 to 0.04–0.05 ms. Both runs matched 4,514 polls. Opening speed dipped to 82–83%. QA only.
+
 [Raven and Hind D](PURSUIT-PLAYTEST.md#disc-2-boss-timing) matched 5,052 polls, reaching 162.11 and 164.96 submissions/s after restore. Silent hidden runs only.
 
 [Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) cost 18.5–19.4% less. Memory checks fell 4.0–5.7%. Matched 6,871 polls. Both workers resumed and drained.
@@ -77,11 +79,11 @@ Installs used separate folders on one account. See [Mods](#mods-menu-through-rec
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
-[Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings checks. Audited 40 pins and 174 files. Windows restored graphics, texture and dynamic packs.
+[Title hints](BUILDING.md#title-menu-controls) and ultrawide tests passed. Audited 40 pins, 174 files. Windows restored graphics and both packs.
 
-[1440p](PURSUIT-PLAYTEST.md#surface-check). [120/144 Hz](PURSUIT-PLAYTEST.md#startup-fallback-and-fixed-schedules). [VRR](PURSUIT-PLAYTEST.md#sustained-primary-monitor-delivery) active 79/79 over 40 s. Disc 2 matched 6,600 polls, reused 5,152/5,194 buffers, rearmed two frames earlier.
+[1440p](PURSUIT-PLAYTEST.md#surface-check) · [120/144 Hz](PURSUIT-PLAYTEST.md#startup-fallback-and-fixed-schedules) · [VRR](PURSUIT-PLAYTEST.md#sustained-primary-monitor-delivery) 79/79 over 40 s. Disc 2 matched 6,600 polls, reused 5,152/5,194 buffers, rearmed two frames earlier.
 
-[Vulkan](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Audio](PURSUIT-PLAYTEST.md#audio-through-the-final-signal) continuous in play, gaps at stop. [Disc 1](PURSUIT-PLAYTEST.md#primary-display-retry) matched 3,187 intervals at 99.69% speed. Low 70.89%. [Disc 2](PURSUIT-PLAYTEST.md#repeated-cutscene-capture) 162.09 submits/s.
+[Vulkan](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Audio](PURSUIT-PLAYTEST.md#audio-through-the-final-signal) gaps at stop only. [Disc 1](PURSUIT-PLAYTEST.md#primary-display-retry) 3,187 matches, 99.69%, low 70.89%. [Disc 2](PURSUIT-PLAYTEST.md#repeated-cutscene-capture) 162.09/s.
 
 [Replay tests](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies) reduced framebuffer, vertex and triangle costs. Audio checks detect truncation.
 
