@@ -5,7 +5,7 @@ from bisect import bisect_left
 import csv
 from dataclasses import dataclass
 from pathlib import Path
-from statistics import quantiles
+from statistics import median, quantiles
 
 
 MARKER_PERIOD = 1 << 16
@@ -167,12 +167,33 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
     supplemental = [sample for sample in samples if submissions[sample.marker - 1].lane]
     # Measure only gaps bounded by two observed extra renders. Count missing
     # markers separately so a capture dropout cannot look like a render hold.
-    gap_metrics = {}
+    # Use the same endpoints for both clocks. A skipped marker means WGC
+    # did not independently observe it, not necessarily that DXGI dropped it.
+    covered = submissions[samples[0].marker - 1:samples[-1].marker]
+    submitted_us = [sub.host_us for sub in covered]
+    if any(b < a for a, b in zip(submitted_us, submitted_us[1:])):
+        raise ValueError("submission timestamps moved backward")
+    submit_span_us = submitted_us[-1] - submitted_us[0]
+    # Signed QPC offsets are to WGC, never a measurement of panel latency.
+    offsets_ms = [(sample.timestamp * 1_000_000 - submissions[sample.marker - 1].host_us * frequency)
+                  / (frequency * 1000) for sample in samples]
+    gap_metrics = {
+        "submission_to_capture_median_ms": median(offsets_ms),
+        "submission_to_capture_p95_ms": quantiles(offsets_ms, n=20, method="inclusive")[18],
+        "submitted_in_sample_span": len(covered),
+        "unobserved_originals": sum(sub.lane == 0 for sub in covered) - len(visible_originals),
+        "unobserved_supplemental": sum(bool(sub.lane) for sub in covered) - len(supplemental),
+        "interval_max_unobserved": after_gap.marker - before_gap.marker - 1,
+        "interval_max_submit_span_ms": (submissions[after_gap.marker - 1].host_us -
+                                        submissions[before_gap.marker - 1].host_us) / 1000,
+    }
+    if submit_span_us:
+        gap_metrics["submitted_per_second"] = (len(covered) - 1) * 1_000_000 / submit_span_us
     if len(supplemental) >= 2:
         gaps = list(zip(supplemental, supplemental[1:]))
         left, right = max(gaps, key=lambda pair: pair[1].timestamp - pair[0].timestamp)
         between = sum(left.marker < sample.marker < right.marker for sample in samples)
-        gap_metrics = {
+        gap_metrics.update({
             "supplemental_gaps_over_100ms": [
                 (submissions[a.marker - 1].original, submissions[b.marker - 1].original,
                  round((b.timestamp - a.timestamp) * 1000 / frequency, 3))
@@ -183,7 +204,7 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
             "supplemental_gap_end_original": submissions[right.marker - 1].original,
             "supplemental_gap_observed_originals": between,
             "supplemental_gap_unobserved_markers": right.marker - left.marker - 1 - between,
-        }
+        })
 
     # Keep guest time separate from the producer's elapsed wall time. A long
     # capture interval may already be present before the compositor gets a frame.

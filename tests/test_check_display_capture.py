@@ -104,6 +104,21 @@ class DisplayCaptureTests(unittest.TestCase):
         self.assertNotIn("lane_1_trailing_ms", cropped)
         self.assertEqual(cropped["lane_2_first_after_ms"], 10)
 
+    def test_observation_gaps_use_common_submission_endpoints(self):
+        subs = [Submission(lane, original, i * 5000) for i, (lane, original) in enumerate(
+            [(0, 0), (0, 1), (1, 2), (0, 2), (2, 3), (0, 3), (0, 4), (0, 5)])]
+        samples = [Capture(i, t, str(i)) for i, t in [(1, 0), (2, 5), (5, 23), (6, 25), (7, 30)]]
+        result = analyze(subs, samples, 1000, [i * 4860000 for i in range(6)], (1, 5))
+        self.assertEqual(result["submitted_in_sample_span"], 6)
+        self.assertEqual(result["submission_to_capture_median_ms"], 0)
+        self.assertAlmostEqual(result["submission_to_capture_p95_ms"], 2.55)
+        self.assertEqual(result["submitted_per_second"], 200)
+        self.assertEqual(result["unobserved_originals"], 1)
+        self.assertEqual(result["unobserved_supplemental"], 1)
+        self.assertEqual(result["interval_max_unobserved"], 2)
+        self.assertEqual(result["interval_max_submit_span_ms"], 15)
+        self.assertEqual(result["interval_max_ms"], 18)
+
     def test_tied_capture_timestamps_count_once(self):
         submissions = [
             Submission(0, 0, 0),

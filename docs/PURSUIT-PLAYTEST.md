@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Background presentation
+
+The Windows capture analyzer now reports submission rate and missing original and supplemental markers over the same independent capture endpoints. It reports signed delays from submission to capture, including p95, and counts missing markers across the longest gap. A marker absent from independent captures cannot establish a dropped presentation.
+
+A silent Disc 2 pursuit replay kept the 2560 by 1440 borderless window behind the active application. Windows Graphics Capture sampled the game window only. It checked the center marker and hashed a 224 by 128 crop excluding that marker. This differs from the earlier [desktop measurement](#visible-scripted-aim). The primary mode was 165.003 Hz. A separate four-second DXGI vertical blank probe averaged 78.73 waits/s on the primary and 74.83 on the secondary while the desktop was in use. Neither that probe nor a background capture establishes foreground scanout.
+
+The first 6.970 seconds of window capture contained 515 independent timestamps spanning 1,029 submissions. The sampled picture changed 73.741 times/s while the compositor submitted 147.498 frames/s. The longest gap measured 50.676 ms between two adjacent submitted markers 18.276 ms apart. Thirteen of fourteen surface probes reported active G-SYNC. A slowdown included a 721 ms gap between observed extra poses. Over the 720-field gameplay sample, speed averaged 99.002% with a half-second low of 71.127%.
+
+A diagnostic build set the DXGI device queue limit to one and verified it by readback. During a second background sample the foreground window changed. Capture reached 89.841 picture changes/s, with intervals clustered around 13.4, 6.1 and 12.1 ms. The submission-to-capture median changed from 17.126 to 16.545 ms and p95 from 25.828 to 25.591 ms. Across the full runs, optional Present calls returning busy increased from 7 to 164. Over the same 720 fields, submissions fell from 150.011 to 144.014/s. Both trials matched all 1,951 original intervals and 1,440 gameplay polls. The different foreground conditions preclude a causal comparison. The trial limit was removed.
+
+For originals 1650 through 1899 in the first run, the compositor submitted 164.753 frames/s at 99.951% guest speed while the sampled picture changed 74.888 times/s. All eight surface probes reported active. The current driver's active flag therefore cannot verify frame delivery by itself. A focused, unobstructed run remains necessary.
+
 ## Audio timing comparison
 
 The private pacing checker accepts `--audio-offsets` with `--cadence-control`. It compares process-loopback RMS levels in 10 ms packets at 48 kHz. Each comparison starts at matched original submissions at least three guest seconds apart. The middle 2.5 seconds are compared over shifts of up to 250 ms either way. Positive offsets mean later sound in the preview relative to submission. A search-edge peak, correlation below 0.8 or a competing match at least 50 ms away within 0.1 of the best correlation yields no estimate. These are diagnostic thresholds. Packet continuity checks still apply. This measures relative changes in the mixed audio, without isolating speech or measuring physical display latency.
