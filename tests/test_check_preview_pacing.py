@@ -30,6 +30,39 @@ live_summary,3,2,1""".splitlines()))
 
 
 class PreviewPacingTests(unittest.TestCase):
+    def test_original_retirement_cost_and_missing_samples(self):
+        rows = []
+        for row in trace():
+            if row[0] == "submit":
+                rows.append(["retire_complete", *row[1:3], int(row[5]) + 10 + int(row[2])])
+            rows.append(row)
+        self.assertEqual(measure(rows, 0, 2)["original_send_through_retire_us"],
+                         dict(count=2, median=71.5, p99=112, maximum=112))
+        last = next(r for r in rows if r[:3] == ["retire_complete", "0", "2"])
+        first = next(r for r in rows if r[:3] == ["retire_complete", "0", "0"])
+        first[-1] = 1501
+        with self.assertRaisesRegex(ValueError, "invalid submission retirement"):
+            measure(rows, 0, 2)
+        first[-1] = 1130
+        last[-1] = 1003199
+        with self.assertRaisesRegex(ValueError, "invalid submission retirement"):
+            measure(rows, 0, 2)
+        rows.remove(last)
+        with self.assertRaisesRegex(ValueError, "missing submission retirement"):
+            measure(rows, 0, 2)
+
+    def test_source_stall_matches_earlier_draw_by_time(self):
+        rows = trace()
+        rows.insert(7, ["send_stall", 0, 1, 1800, 1850, 1880, 1900, 4200])
+        rows.insert(11, ["send_stall", 0, 2, 1003000, 1003000, 1003000, 1003001, 1005800])
+        gap = measure(rows, 0, 2)["largest_source_gap"]
+        self.assertEqual(gap["overlapping_sends"], [
+            dict(lane=0, sequence=1, overlap_us=2200, upload_us=50,
+                 setup_us=30, draw_us=20, flush_us=2300)])
+        rows[7][-1] = 1801
+        with self.assertRaisesRegex(ValueError, "invalid compositor stall"):
+            measure(rows, 0, 2)
+
     def test_launcher_trace_must_identify_one_session(self):
         with TemporaryDirectory() as folder:
             case = Path(folder)

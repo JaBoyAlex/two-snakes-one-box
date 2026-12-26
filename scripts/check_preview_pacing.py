@@ -407,6 +407,9 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     submitted_lanes = bytearray()
     resets = set()
     speed_holds = set()
+    send_stalls = []
+    retired = None
+    send_durations = []
     original_ends = []
     present_calls = []
     present_returns = []
@@ -451,6 +454,17 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
             if lane not in (1, 2) or sequence < 0 or (sequence, lane) in speed_holds:
                 raise ValueError("invalid guest speed hold")
             speed_holds.add((sequence, lane))
+        elif row[0] == "retire_complete":
+            if retired is not None:
+                raise ValueError("duplicate submission retirement")
+            retired = tuple(map(int, row[1:]))
+        elif row[0] == "send_stall":
+            lane, sequence, start, upload, setup, draw, flushed = map(int, row[1:])
+            if (lane not in (0, 1, 2) or sequence < 0
+                    or not 0 <= start <= upload <= setup <= draw <= flushed
+                    or flushed - start < 2000):
+                raise ValueError("invalid compositor stall")
+            send_stalls.append((start, flushed, lane, sequence, upload, setup, draw))
         elif row[0] == "held_restored_clock":
             resets.add(int(row[1]))
         elif row[0] == "original_grid_slot":
@@ -524,6 +538,16 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                 raise ValueError("missing Present call")
             if workers is not None and lane:
                 poses.append((1 + len(restarts), sequence, lane))
+            if retired is not None:
+                rl, rs, completed = retired
+                if ((rl, rs) != (lane, sequence) or completed < end
+                        or len(send_durations) != len(submissions)
+                        or (send_durations and submissions[-1] + send_durations[-1] > start)):
+                    raise ValueError("invalid submission retirement")
+                send_durations.append(completed - start)
+                retired = None
+            elif send_durations:
+                raise ValueError("missing submission retirement")
             previous_lane = lane
             if not lane:
                 originals.append((len(submissions), source))
@@ -553,6 +577,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         raise ValueError("incomplete submission trace")
     if summary != (count, len(submissions) - count) or (not guest_ticks and last >= count):
         raise ValueError("incomplete submission trace")
+    if retired is not None:
+        raise ValueError("unmatched submission retirement")
     # WM_CLOSE can interrupt planning the next original. Only allow a
     # trailing slot without an image, never an unsubmitted original image.
     if closed and count not in ticks:
@@ -664,12 +690,28 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
                   supplemental=len(gaps) - (last - first))
     if closed:
         result["manual_close"] = dict(submitted_originals=count, producer_drained=False)
+    if send_durations:
+        # End after the compositor's retirement pass. This measures host work,
+        # not completion of asynchronous GPU execution or physical scanout.
+        durations = sorted(send_durations[originals[i][0]] for i in range(first + 1, last + 1))
+        result["original_send_through_retire_us"] = dict(
+            count=len(durations), median=median(durations),
+            p99=durations[math.ceil(len(durations) * .99) - 1], maximum=durations[-1])
+    # The compositor can still be processing an earlier frame when the source
+    # stalls. Match by host time, not frame number. Overlap does not imply cause.
+    peak = largest["sequence"]
+    left, right = originals[peak - 1][1], originals[peak][1]
+    for start, flushed, lane, sequence, upload, setup, draw in send_stalls:
+        overlap = min(right, flushed) - max(left, start)
+        if overlap > 0:
+            largest.setdefault("overlapping_sends", []).append(dict(
+                lane=lane, sequence=sequence, overlap_us=overlap,
+                upload_us=upload - start, setup_us=setup - upload,
+                draw_us=draw - setup, flush_us=flushed - draw))
     if source_decode is not None:
-        peak = largest["sequence"]
         largest["video_decode"] = source_gap_decode(
             source_decode, originals[peak - 1][1], originals[peak][1])
     if gpu_clocks is not None:
-        peak = largest["sequence"]
         largest["gpu_clocks"] = source_gap_clocks(
             gpu_clocks, originals[peak - 1][1], originals[peak][1])
     if audio_marks is not None:

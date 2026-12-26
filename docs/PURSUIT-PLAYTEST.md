@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Original frame submission
+
+The preview compositor now lets Present submit the original draw before returning the shared texture. It retains the explicit D3D11 flush for optional shared images and offscreen validation, and flushes a shared original on an unsuccessful or occluded Present. Keyed mutex acquisition and release are unchanged.
+
+The pacing checker now joins compositor stalls to the largest source interval by host timestamp. In the earlier one-worker trace, the 182.77 ms source gap at 406 overlapped 170.21 ms of a send at 403 whose explicit flush took 193.86 ms. The earlier 226.97 ms gap at 4,814 overlapped a 97.75 ms flush at 4,812. Neither overlap establishes the cause of the stall.
+
+Hidden Windows Vulkan 1× Heliport, silent, 74.889 Hz fixed output, one worker. The first pair measured 194 versus 87 µs median through the send call, excluding retirement. A repeat in reverse order included the time to retire the original and reclaim shared textures. The initial reverse control lacked retirement timestamps and was repeated with instrumentation. Over (250, 1500] the instrumented runs matched all original ticks and all 3,894 recorded poll rows. All 2,231 control and 2,248 revised draws across the full traces had matching texture retirements.
+
+| Compositor | Median through retirement | p99 | Maximum | Guest speed | Extra submissions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier | 355 µs | 553 µs | 702 µs | 100.280% | 630 |
+| Revised | 311 µs | 445 µs | 552 µs | 100.104% | 652 |
+
+This measures host work. It does not measure GPU completion, verify scanout or establish that the rare stalls are fixed.
+
+The two-worker diagnostic used a 165.003 Hz schedule on the fixed 74.889 Hz display and matched 2,770 original intervals and 7,170 recorded rows against the originals-only skip route. Game speed averaged 100.037% with a 72.511% half-second low. All 3,987 draws retired, including two busy optional presents. The strict worker-resumption test failed. Both workers consumed the last 157 packets, but lane one had 155 fixed-budget exclusions, one state hold and one camera cut. Only lane two submitted extra images in that stream. This is not a two-worker recovery pass.
+
+The normal 74.889 Hz single-worker route passed the strict stream and cadence checks. It matched all 2,770 original intervals and 7,170 recorded rows directly. All 3,730 draws retired and all five recordings drained with zero ordinary fallback. Game speed averaged 100.109% with an 82.002% half-second low. The mixed route does not verify full input polling coverage, audio or visible delivery.
+
 ## Two-field Heliport entry
 
 The direct demo02a player preview formerly waited for single-field images even during sustained 30 Hz output. The new path recognizes three consecutive two-field intervals with a repeated scan exactly halfway through each, known camera history, no cut and no active pressure. Consecutive indexed geometry, a ready worker, startup speed and replacement backoff remain required. A trial that rejected all repeated scans still started at original 796. The midpoint check moved that to 280.

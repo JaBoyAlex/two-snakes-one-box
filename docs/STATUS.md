@@ -1,8 +1,8 @@
 # Compatibility and validation
 
-[Fixed output](PURSUIT-PLAYTEST.md#slower-fixed-displays) no over-budget output.
+[Compositor](PURSUIT-PLAYTEST.md#original-frame-submission) 355 → 311 µs median through retirement. Rare stalls unresolved.
 
-[30 Hz entry](PURSUIT-PLAYTEST.md#two-field-heliport-entry) 16.3 s earlier. One 183 ms stall. [Prior](PURSUIT-PLAYTEST.md#direct-heliport-entry), [reload](PURSUIT-PLAYTEST.md#repeated-heliport-restore), [idle](PURSUIT-PLAYTEST.md#idle-heliport-replay) tested.
+[Fixed output](PURSUIT-PLAYTEST.md#slower-fixed-displays), [30 Hz entry](PURSUIT-PLAYTEST.md#two-field-heliport-entry) and [reload](PURSUIT-PLAYTEST.md#repeated-heliport-restore) tested.
 
 [Audio](PURSUIT-PLAYTEST.md#combat-and-transition-audio) shutdown gaps. Dialogue unverified.
 

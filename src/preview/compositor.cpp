@@ -715,8 +715,11 @@ float4 ps(Vertex v) : SV_Target {
         return E_FAIL;
     }
     const auto draw_end = TrialLongDisplayBus::Microseconds();
-    // CPU-uploaded frames do not hand a shared texture back to another device.
-    if (pose || (m_offscreen && !std::getenv("TSOB_TEST_DEFER_OFFSCREEN_ORIGINAL_FLUSH")))
+    // An original goes straight to a blocking Present before its keyed mutex
+    // is released. Keep explicit submission for optional and offscreen draws.
+    const bool present_original = pose && lane == 0 && !m_offscreen;
+    if ((pose && !present_original) ||
+        (m_offscreen && !std::getenv("TSOB_TEST_DEFER_OFFSCREEN_ORIGINAL_FLUSH")))
       m_context->Flush();
     const auto flush_end = TrialLongDisplayBus::Microseconds();
     if (flush_end - begin >= 2000)
@@ -813,6 +816,9 @@ float4 ps(Vertex v) : SV_Target {
     if (before && !m_present_mode.present_flags)
       std::printf("preview_present_mode,fixed,present_rejected=1\n");
     const auto present_end = TrialLongDisplayBus::Microseconds();
+    // Occlusion or a failed present may have left the draw queued.
+    if (present_original && status != S_OK)
+      m_context->Flush();
     FrameTrace("present_call,%u,%u,%llu,%llu,%08lx,%u,%u\n", lane, sequence, present_begin,
                present_end, static_cast<unsigned long>(status),
                flags | m_present_mode.present_flags, injected_busy);
@@ -2366,6 +2372,9 @@ int main(int argc, char** argv)
       }
     }
     retire(lane, sequence);
+    if (trace_frames)
+      FrameTrace("retire_complete,%u,%u,%llu\n", lane, sequence,
+                 static_cast<unsigned long long>(TrialLongDisplayBus::Microseconds()));
     if (!offscreen)
     {
       if (trace_frames)
