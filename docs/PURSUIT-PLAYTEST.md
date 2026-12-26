@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Disc 2 boss timing
+
+The validation-only controller logger previously ignored ticks through 46 billion (94.65 seconds at 486 MHz). Both checkpoints start earlier. The producer now logs valid player polls whenever the existing QA checksum option is active. Ordinary play does not enable it.
+
+Use the same originals-only directory for `--cadence-control` and `--poll-control` to compare mixed NTSC picture lengths. The checker first verifies all original timestamps in order and requires whole fields, then compares two polls per 8,108,100 ticks. The explicit `--original-step` check still rejects variable picture lengths. A missing poll inside a held picture fails validation.
+
+Both pairs used silent, hidden Windows Vulkan 1× runs at 165.003 Hz with the same build in preview and original-only mode. Originals 249–1510 include the checkpoint load. Originals 310–1510 cover 1,200 intervals after the recorder started.
+
+| Encounter | Matched polls including load | Mean speed including load | Speed after startup | Submissions/s after startup | p99 gap after startup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Raven | 2,530 | 99.487% | 100.122% | 162.111 | 6.635 ms |
+| Hind D | 2,522 | 99.825% | 99.998% | 164.955 | 6.351 ms |
+
+Raven used two scripted movement and firing sequences with 250 off-center polls. The same four pictures spanned two fields in each run. The Hind D checkpoint used neutral input and included two health changes. Both previews matched every original interval and every poll, including actor and camera checksums. The first original following the restored image took 230.914 ms versus 229.719 ms for Raven and 143.446 ms versus 145.835 ms for Hind D. Both producers drained all accepted packets without failure and logged native dispatch with zero ordinary fallback. Each used one recording, so these runs do not verify replacement streams, visible delivery, audio, or completion of either fight.
+
+Across the earlier seven game-only audio recordings for Heliport and the Disc 2 escape, the last packet above the signal threshold ended 90.56–142.40 ms before the stop request. No signal above that threshold followed the shutdown discontinuity. This supports treating the loopback boundary as separate from sustained gameplay dropout. The strict recording errors remain reported.
+
 ## Disc 2 schedule comparison
 
 The Windows escape replay used the same producer as the vertex page optimization, Vulkan 1× and a fresh originals-only control. The three hidden schedules used a 59.978 Hz desktop with the DXGI diagnostic. The separate silent foreground run used normal monitor selection and driver policy on the 2560×1440 165.003 Hz primary display. Each preview matched 1,950 original intervals across the transition (250–2200), drained the recordings and matched all 1,440 gameplay polls (1520–2240), including two health changes. These runs recorded native dispatch with zero ordinary fallback. This does not exclude JIT routing or validate the full game.

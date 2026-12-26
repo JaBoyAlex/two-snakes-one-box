@@ -372,6 +372,40 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exact original"):
                 measure(trace(), 486001, 486972000, guest_ticks=True, cadence=[])
 
+    def test_two_polls_even_when_one_picture_spans_two_fields(self):
+        field = 8_108_100
+        with TemporaryDirectory() as folder:
+            active, control = Path(folder) / "active", Path(folder) / "control"
+            for directory in (active, control):
+                logs = directory / "fresh-profile/logs"
+                logs.mkdir(parents=True)
+                polls = logs / "session-test.log"
+                lines = [f"[poll410] {field + i * field // 2} 80004000 0050 "
+                         "0123456789abcdef fedcba9876543210 0 128 128\n" for i in range(6)]
+                polls.write_text("".join(lines), encoding="ascii")
+                rows = trace()
+                for row in rows:
+                    if row[0] == "scheduled_image":
+                        row[3] = str(field * (1, 2, 4)[int(row[2])])
+                if directory == control:
+                    del rows[3:5]
+                    rows[-1][2] = "0"
+                with (directory / "display.log").open("w", newline="") as f:
+                    csv.writer(f).writerows(rows)
+            script = Path(__file__).resolve().parents[1] / "scripts/check_preview_pacing.py"
+            args = [sys.executable, script, active, "0", "2", "--cadence-control", control,
+                    "--poll-control", control]
+            run = subprocess.run(args, text=True, capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(json.loads(run.stdout)["gameplay_polls"]["matched"], 6)
+            strict = subprocess.run([*args, "--original-step", str(field)], text=True, capture_output=True)
+            self.assertIn("advanced 16216200 ticks", strict.stderr)
+            other = subprocess.run([*args[:-1], active], text=True, capture_output=True)
+            self.assertIn("same --cadence-control", other.stderr)
+            polls.write_text("".join(lines[:3] + lines[4:]), encoding="ascii")
+            missing = subprocess.run(args, text=True, capture_output=True)
+            self.assertIn("expected two gameplay polls", missing.stderr)
+
     def test_gameplay_control_requires_originals_only_and_no_recording(self):
         result = measure(trace(), 0, 1, original_step=486000)
         with TemporaryDirectory() as folder:

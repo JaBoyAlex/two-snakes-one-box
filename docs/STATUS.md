@@ -1,8 +1,10 @@
 # Compatibility and validation
 
-[Vertex page checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) cost 18.5–19.4% less. Recorder memory checks fell 4.0–5.7%. The longer hidden replay matched 6,871 polls at 100.127% mean speed, low 84.04%. Both workers resumed and drained.
+[Raven and Hind D](PURSUIT-PLAYTEST.md#disc-2-boss-timing) matched 5,052 polls, reaching 162.11 and 164.96 submissions/s after restore. Silent hidden runs only.
 
-[Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) matched 1,440 polls at 120/144/165 Hz. Focused 1440p gameplay had 24/24 active G-SYNC probes, 164.50 submissions/s and 99.991% speed. Audio boundary faults remain. [DXGI test recovery](PURSUIT-PLAYTEST.md#dxgi-recovery-and-cutscene-restart) fixed.
+[Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) cost 18.5–19.4% less. Memory checks fell 4.0–5.7%. Matched 6,871 polls. Both workers resumed and drained.
+
+[Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) matched 1,440 polls at 120/144/165 Hz. Focused 1440p gameplay had 24/24 active G-SYNC probes at 164.50 submissions/s. Audio boundary faults remain.
 
 [Heliport](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 gameplay packets and matched 7,771 polls. Cutscene restart trial rejected after a 92.92 ms hitch.
 

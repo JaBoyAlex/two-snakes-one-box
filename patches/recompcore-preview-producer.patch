@@ -91,7 +91,7 @@
 +  auto& memory = system.GetMemory();
 +  const auto* const ram = memory.GetRAM();
 +  const u64 tick = system.GetCoreTiming().GetTicks();
-+  if (!ram || memory.GetRamSize() < 0x01800000 || tick <= 46'000'000'000ull)
++  if (!ram || memory.GetRamSize() < 0x01800000)
 +    return;
 +
 +  const auto* ptr = ram + 0x0055780c;

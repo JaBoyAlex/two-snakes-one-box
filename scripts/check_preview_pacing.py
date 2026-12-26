@@ -978,6 +978,10 @@ def check_poll_control(directory, control, result, step, *, aim_sweep=False):
     if not step or not result["supplemental"]:
         raise ValueError("poll comparison needs --original-step and supplemental submissions")
     reference = read_control(control, result, step)
+    return compare_poll_logs(directory, reference, result, step, aim_sweep=aim_sweep)
+
+
+def compare_poll_logs(directory, reference, result, step, *, aim_sweep=False):
     session = session_log(directory)
     with session.open(encoding="utf-8", errors="replace") as game, \
             reference.open(encoding="utf-8", errors="replace") as baseline:
@@ -1010,7 +1014,7 @@ def main():
     parser.add_argument("--aim-sweep", action="store_true",
                         help="Require the Disc 2 aim and button script starting at the first selected field")
     parser.add_argument("--poll-control", type=Path,
-                        help="Compare game-thread state to an originals-only gameplay trace with two polls per field")
+                        help="Compare two polls per field using --original-step or the same NTSC --cadence-control")
     parser.add_argument("--audio-offsets", action="store_true",
                         help="Compare 10 ms RMS envelopes against --cadence-control at matched submissions")
     parser.add_argument("--audio", action="store_true",
@@ -1091,8 +1095,21 @@ def main():
                         csv.DictReader(open_trace("windows-audio.csv")), control_packets,
                         list(zip(marks, reference, cadence, strict=True)))
             if args.poll_control:
-                result["gameplay_polls"] = check_poll_control(
-                    args.directory, args.poll_control, result, args.original_step, aim_sweep=args.aim_sweep)
+                if args.original_step is not None:
+                    result["gameplay_polls"] = check_poll_control(
+                        args.directory, args.poll_control, result, args.original_step,
+                        aim_sweep=args.aim_sweep)
+                else:
+                    # The cadence check above verified every original against this
+                    # control. A held picture still needs both polls on each field.
+                    if (not args.cadence_control or
+                            args.cadence_control.resolve() != args.poll_control.resolve()):
+                        raise ValueError("field polls require the same --cadence-control or --original-step")
+                    field = 8_108_100
+                    if any(t <= 0 or t % field for t in result["original_tick_steps"]):
+                        raise ValueError("original cadence is not aligned to NTSC fields")
+                    result["gameplay_polls"] = compare_poll_logs(
+                        args.directory, session_log(args.poll_control), result, field)
             if args.retry or args.retry_drain:
                 session = session_log(args.directory)
                 with session.open(encoding="utf-8", errors="replace") as game:
