@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Heliport idle capture
+
+The Windows Vulkan 1× preview on a 165 Hz schedule kept recording graphics commands during a long hold with a healthy actor but no usable world geometry. After 60 consecutive originals without indexed geometry for the same valid actor, the recorder now drains and waits for normal restart readiness. An indexed frame, actor change, missing original or recording interruption cancels the count. This applies to guarded gameplay only. Original frames, input and guest timing keep running.
+
+In three earlier runs the last extra submission before the hold was at original 2347. The worker still recorded 587 packets from 2237 through 2823. The revised silent run ended at 2410 with 174 packets, saving 413 (70.4% of that segment). Its last extra was also at 2347. Recording resumed at 2829. Across originals 252–3450, all 3,198 intervals and 7,771 polls matched the original-only control. Guest speed averaged 99.40%, with a low of 54.09% near original 1578 while other work overlapped. The second scene reached 150.08 submissions/s with an 18.19 ms p99 gap. These are hidden runs and packet savings do not establish a whole-game speedup.
+
+Before the change, the game-only audio comparison over originals 252–3000 matched 6,871 polls. Preview and control covered the selected interval continuously with 6,692 and 6,712 packets respectively. Of 19 envelope windows, 15 yielded offsets from −11.41 to −1.04 ms. The other four were ambiguous. Both strict checks failed before stream start and across shutdown, with no interior playback faults. This does not verify dialogue sync or visible VRR.
+
+With audio enabled after the change, the same 174 packets drained, extras ended at 2347 and recording resumed at 2829. All 2,748 intervals and 6,871 polls matched. Mean speed was 100.137%, the low was 84.552%, and the route averaged 71.44 submissions/s including original-only stretches. The 417.1 ms guest interval ending at 1579 took 434.1 ms versus 429.2 ms in the control and 707.7 ms in the overlapping silent test. The selected 6,692 packets were continuous. Sixteen windows yielded offsets from −19.35 to +7.15 ms. The strict check still failed before start and across stop (7.05 ms before stop).
+
 ## Consecutive video presentations
 
 A second video presentation can arrive before another graphics command hands the previous packet to the recorder. Overwriting the display selection at that point left a hole in the recording. The Heliport control also produced closely spaced presentations, so shortening recovery alone could not prevent the gaps. An early retry trial failed the recording boundary check and was discarded.

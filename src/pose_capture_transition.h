@@ -147,6 +147,7 @@ public:
     bool actor;
     bool geometry;
     bool cutscene;
+    bool retire_idle = false;
   };
 
   using Event = RoomTransition::Event;
@@ -426,7 +427,7 @@ public:
   Readiness ObserveReadiness(std::string_view stage, std::uint32_t original, std::uint32_t actor,
                              bool require_geometry, bool indexed_geometry,
                              bool accept_first_actor_after_absence = false,
-                             bool eligible_cutscene = false)
+                             bool eligible_cutscene = false, bool recording_gameplay = false)
   {
     const bool gameplay = AfterTransition(stage, original);
     const bool cutscene = eligible_cutscene && m_phase == Phase::Cutscene &&
@@ -443,11 +444,19 @@ public:
                              (actor == m_previous_actor ||
                               (accept_first_actor_after_absence && m_observed_absent_actor));
     const bool geometry_stable = indexed_geometry && m_previous_geometry;
+    // Stop recording a sustained non-world screen. A single indexed frame
+    // cancels retirement even before geometry is stable enough to display.
+    if (recording_gameplay && require_geometry && gameplay && actor &&
+        actor == m_previous_actor && !indexed_geometry)
+      ++m_missing_world;
+    else
+      m_missing_world = 0;
     m_previous_original = original;
     m_previous_actor = gameplay ? actor : 0;
     m_previous_geometry = indexed_geometry;
     m_observed_absent_actor = gameplay && !actor;
-    return {actor_ready, !require_geometry || geometry_stable, cutscene && geometry_stable};
+    return {actor_ready, !require_geometry || geometry_stable, cutscene && geometry_stable,
+            m_missing_world == 60};
   }
 
 private:
@@ -480,6 +489,7 @@ private:
   {
     m_previous_actor = 0;
     m_previous_original = 0;
+    m_missing_world = 0;
     m_previous_geometry = false;
     m_observed_absent_actor = false;
   }
@@ -491,6 +501,7 @@ private:
   std::uint32_t m_entry_original = 0;
   std::uint32_t m_previous_original = 0;
   std::uint32_t m_previous_actor = 0;
+  std::uint32_t m_missing_world = 0;
   std::uint32_t m_active_actor = 0;
   std::uint64_t m_actor_tick = 0;
   std::uint64_t m_inactive_since = 0;

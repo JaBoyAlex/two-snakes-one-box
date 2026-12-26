@@ -189,6 +189,33 @@ bool TestDiscSwap()
   return !state.LeavingForDiscSwap(swap);
 }
 
+bool TestIdleGameplayRetirement()
+{
+  PoseCaptureTransition capture;
+  capture.Restore();
+  capture.ObserveStage("area27b", 0);
+  const auto idle = [](PoseCaptureTransition& state, unsigned i, unsigned actor = 7,
+                       bool indexed = false, bool recording = true) {
+    return state.ObserveReadiness("area27b", i, actor, true, indexed, false, false, recording)
+        .retire_idle;
+  };
+  if (idle(capture, 1, 7, true))
+    return false;
+  for (unsigned i = 2; i <= 60; ++i)
+    if (idle(capture, i))
+      return false;
+  auto resumed = capture;
+  auto stopped = capture;
+  auto changed = capture;
+  auto absent = capture;
+  auto skipped = capture;
+  if (idle(resumed, 61, 7, true) || idle(stopped, 61, 7, false, false) ||
+      idle(changed, 61, 8) || idle(absent, 61, 0) || idle(skipped, 62))
+    return false;
+  return idle(capture, 61) && !idle(resumed, 62) && !idle(stopped, 62) &&
+         !idle(changed, 62) && !idle(absent, 62) && !idle(skipped, 63);
+}
+
 bool TestInactiveGameplayRetirement()
 {
   PoseCaptureTransition capture;
@@ -867,7 +894,8 @@ int main()
   if (TestSegmentOffset() && TestSlowStartupRetry() && TestSteadyFieldRetry() &&
       TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
       TestRoomTransition() && TestPoseCaptureTransition() && TestDirectGameplayCaptureHistory() &&
-      TestDiscSwap() && TestInactiveGameplayRetirement() && TestDirectRoomReturn() &&
+      TestDiscSwap() && TestInactiveGameplayRetirement() && TestIdleGameplayRetirement() &&
+      TestDirectRoomReturn() &&
       TestCutsceneCaptureReadinessAfterRestore() && TestDirectHeliportCutscene() &&
       TestCutsceneEntryAfterRepeatedField(false) && TestCutsceneEntryAfterRepeatedField(true) &&
       TestGameplayRestartPolling() && TestCutscenePollAfterPressure() &&

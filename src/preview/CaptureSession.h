@@ -719,7 +719,15 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
                                 TwinSnakesOriginalHasIndexedPose();
       const auto readiness =
           transition.ObserveReadiness(name, sequence, ready_player, require_world_pose,
-                                      indexed_pose, arm_first_ready, can_rearm_cutscene);
+                                      indexed_pose, arm_first_ready, can_rearm_cutscene,
+                                      tracking_health && all_room_readiness);
+      if (readiness.retire_idle)
+      {
+        std::fprintf(stderr, "[idle gameplay] retiring at original=%u%c", sequence, 10);
+        s_retire_stage_capture = true;
+        OpcodeDecoder::g_record_fifo_data = false;
+        TrialSplitCapture::capture_started = false;
+      }
       if (TrialCaptureLimits::TraceFrames() && sequence >= 462 && sequence <= 1485)
         std::fprintf(stderr, "[geometry] i=%u indexed=%d ready=%d slow=%d\n", sequence,
                      indexed_pose, readiness.cutscene, slow_guest);

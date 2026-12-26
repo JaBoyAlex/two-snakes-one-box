@@ -1,5 +1,7 @@
 # Compatibility and validation
 
+[Heliport preview](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 unused packets. All 7,771 polls matched. Cutscene submissions resumed at 150.08/s over 621 intervals. Brief slowdowns and audio boundary faults remain. Hidden runs do not verify visible VRR.
+
 ## Windows v0.1.3 release decision
 
 Qualified at original timing with Vulkan and Direct3D 11 on the tested Windows 11 Pro system (build 26300, Core i5-11400, RTX 3060 Ti). The high-refresh and temporal previews are excluded. Runtime 6728722 passed the audit of 40 pinned checkouts and 174 patched files. The earlier incomplete source cache failed the audit and was excluded. The launcher and pack controls use 3864fa9. Runtime sources and dependency pins matched across these revisions. All 308 Python tests, 10 native tests, the ImGui control test and launcher manifest passed.
@@ -77,7 +79,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
-[Row copies](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) cost 26.2% less. Mantis 76.51%, Heliport 164.45/s. Audio failed after final original. [Lethal hits](PURSUIT-PLAYTEST.md#lethal-hits-on-disc-1) fixed. [Queue recovery](PURSUIT-PLAYTEST.md#ocelot-queue-recovery) matched 902 intervals twice. Drain 151 ms, signal 1 ms. Prior stall unexplained. [Disc swap](PURSUIT-PLAYTEST.md#automatic-disc-swap) saved 495 packets. All 810 intervals matched. [Scripted input](PURSUIT-PLAYTEST.md#scripted-preview-input) matched 631 polls without a custom input build. [Ocelot victory](PURSUIT-PLAYTEST.md#ocelot-victory-replay) matched 3,624 polls. Return 163.89/s, startup low 80.04%. [Recorder warmup](PURSUIT-PLAYTEST.md#first-capture-memory-cost) cut the first capture interval from 24.50 to 19.47 ms.
+[Earlier replays](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) measured 26.2% cheaper row copies, 495 fewer disc swap packets and recorder warmup down from 24.50 to 19.47 ms. Ocelot matched 3,624 victory polls and twice matched 902 recovery intervals. Startup slowdown, a prior stall and audio shutdown faults remain documented there.
 
 Desktop Vulkan 1×, 486 MHz, normal priority, Cubeb, 12 s each. Ocelot then Tower A default, reverse for vector. CPU matched by guest interval. JIT includes startup.
 
