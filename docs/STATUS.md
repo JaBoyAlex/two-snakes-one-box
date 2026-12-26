@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[165 Hz pictures](PURSUIT-PLAYTEST.md#visible-picture-changes) reached 164.36/s at Hind. Elevator gaps remain.
+[Replay](PURSUIT-PLAYTEST.md#first-replay-output) skips unchanged startup copies. Recovery gaps remain.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

@@ -279,7 +279,7 @@
  
  bool FifoPlayer::Open(const std::string& filename)
  {
-@@ -71,14 +278,606 @@
+@@ -71,14 +278,610 @@
    m_FrameRangeEnd = 0;
  }
  
@@ -625,21 +625,25 @@
 +            repeated_copies = *packet_count;
 +        }
 +      }
-+      // The expanded bootstrap uses the ordinary first-frame output path.
-+      // Keep that output state while consuming the payload from the shared ring.
++      // Packet zero seeds history. Apply the same motion check as later packets so
++      // an unchanged copy never forces a readback while the new stream starts.
 +      if (direct_bootstrap && m_CurrentFrame == 0 && g_backend_info.api_type == APIType::D3D)
 +      {
 +        ResetDeferredPoseXfb(0);
++        TrialLongDisplayBus::PoseOutput first_output{original_sequence, true, false};
++        if (skip_held && std::getenv("TSOB_TEST_REQUIRE_POSE_GEOMETRY"))
++          TrialLongDisplayBus::current_pose_output = &first_output;
 +        PoseGpu::frame_context = {original_sequence, 0};
 +        const bool valid = WriteSharedFrame(*packet);
 +        PoseGpu::frame_context = {};
++        TrialLongDisplayBus::current_pose_output = nullptr;
 +        if (!valid)
 +        {
 +          std::fprintf(stderr, "[gx live read] invalid shared frame %u\n", m_CurrentFrame);
 +          return CPU::State::PowerDown;
 +        }
 +        mapping.Retire(m_CurrentFrame, reader);
-+        if (TrialLongDisplayBus::Active())
++        if (TrialLongDisplayBus::Active() && !first_output.retired)
 +        {
 +          ResolveDeferredPoseXfb();
 +          CompleteTrialGpuXfbReadback();
@@ -891,7 +895,7 @@
    if (m_CurrentFrame > m_FrameRangeEnd)
    {
      if (!m_Loop)
-@@ -88,6 +887,8 @@
+@@ -88,6 +891,8 @@
      // This ensures that each time the first frame is played back, the state of the
      // GPU is the same for each playback loop.
      m_CurrentFrame = m_FrameRangeStart;
@@ -900,7 +904,7 @@
      LoadRegisters();
      LoadTextureMemory();
      FlushWGP();
-@@ -99,7 +900,20 @@
+@@ -99,7 +904,20 @@
    if (m_EarlyMemoryUpdates && m_CurrentFrame == m_FrameRangeStart)
      WriteAllMemoryUpdates();
  
@@ -921,7 +925,7 @@
  
    ++m_CurrentFrame;
    return CPU::State::Running;
-@@ -203,44 +1017,152 @@
+@@ -203,44 +1021,152 @@
  
  void FifoPlayer::WriteFrame(const FifoFrameInfo& frame, const AnalyzedFrameInfo& info)
  {
@@ -1107,7 +1111,7 @@
  }
  
  void FifoPlayer::WriteFramePart(const FramePart& part, u32* next_mem_update,
-@@ -308,8 +1230,41 @@
+@@ -308,8 +1234,41 @@
    std::ranges::copy(memUpdate.data, ram + offset);
  }
  
@@ -1149,7 +1153,7 @@
    u32 written = start;
    u32 lastBurstEnd = end - 1;
  
-@@ -318,15 +1273,25 @@
+@@ -318,15 +1277,25 @@
    auto& gpfifo = m_system.GetGPFifo();
    auto& ppc_state = m_system.GetPPCState();
  
@@ -1175,7 +1179,7 @@
      }
  
      u32 burstEnd = std::min(written + 255, lastBurstEnd);
-@@ -432,6 +1397,144 @@
+@@ -432,6 +1401,144 @@
  
  void FifoPlayer::LoadMemory()
  {
@@ -1320,7 +1324,7 @@
    auto& ppc_state = m_system.GetPPCState();
  
    UReg_MSR newMSR;
-@@ -466,6 +1569,10 @@
+@@ -466,6 +1573,10 @@
    ClearEfb();
    LoadTextureMemory();
    FlushWGP();

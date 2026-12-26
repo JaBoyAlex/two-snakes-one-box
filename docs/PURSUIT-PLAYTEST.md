@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## First replay output
+
+During the 78.78 ms elevator gap at original 1189, the recorder reported 0.52 ms for shadow and tracking setup and 0.74 ms for staging, writer creation and enqueue. The producer delivered originals 53.82 ms apart for 33.37 ms of guest time. Submission starts were 54.55 ms apart and DXGI reported a 13-refresh gap. Both workers failed to queue the first shared texture and read it back to the CPU. Neither first copy was submitted. The timing does not establish readback as the sole cause.
+
+Rebuild the private Direct3D worker. Its direct bootstrap now uses the existing geometry check when held-image suppression and the motion requirement are both enabled. It still replays packet zero, retires the command slot and checks completion. The worker can omit a copy without shifted geometry and skips publishing the omitted image.
+
+In two elevator runs at 1× and 2× and one Hind run at 2× on the 165 Hz primary, both workers replayed all six starts. None of the twelve first outputs were published and neither worker logged a CPU readback. The game shut down with zero interpreter fallback in all three runs. Hind matched 2,600 input polls and 2,590 comparable image samples. The two elevator comparisons each matched 3,696 polls and all original samples. The 1× and 2× maximum capture gaps were 60.62 and 66.67 ms respectively. Different retirement points and variable extra images through the cutscene prevent attributing a timing improvement to this change.
+
+At a diagnostic 120 Hz schedule on the same 165 Hz monitor, the old and new 1× workers matched all 1,299 comparable originals and 1,137 of 1,140 extra images over originals 281–1599. The old worker restarted at 1257 and differed at 1265–1267. A second old-worker control kept cutscene recording active during pressure. It reproduced the same three differences against the restarted run and matched the new worker at those indices. Against the new worker its 16 mismatches out of 1,057 comparable extra images clustered at 1246–1256 and 1566–1573, immediately after its speed holds cleared. All 1,304 comparable original images matched. The control override was diagnostic only. Investigate pose history on recovery separately. These comparisons identify sampled regions, not whole-frame equality.
+
 ## Visible picture changes
 
 At 2560 × 1440 and 165.003 Hz, Windows Graphics Capture sampled a centered 224 × 128 region of the borderless game window. The private sampler excluded the 16 × 8 marker and hashed sampled RGB pixels. Each marker identified a submission. The monitor ran at fixed refresh. The benchmark used scripted input and silent audio. Rates count changes between independently timed captures, including gaps. The adjacent column counts changed / repeated samples only when both DXGI records directly identify consecutive refreshes with increasing sync timestamps. The last column counts remaining pairs, including legitimate multi-refresh holds. These counts exclude comparisons across phase boundaries.
