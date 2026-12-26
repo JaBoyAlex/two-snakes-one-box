@@ -21,7 +21,7 @@ from preview_worker_budget import preview_target, replay_lanes
 _SHARED = """
 TSOB_SPLIT_NATIVE_ORIGINALS TSOB_SPLIT_ORIGINAL_START TSOB_ORIGINAL_TRANSFER_TRIAL
 TSOB_SPARSE_FRAME_BUFFER TSOB_SHARE_ORIGINALS TSOB_CONTINUOUS_PLAYTEST
-TSOB_CAPTURE_SCALE TSOB_CAPTURE_SCALE_POSE TSOB_START_ON_ORIGINALS TSOB_RETIME_ORIGINALS
+TSOB_CAPTURE_SCALE_POSE TSOB_START_ON_ORIGINALS TSOB_RETIME_ORIGINALS
 TSOB_SOURCE_TIMED_OUTPUT TSOB_KEEP_ALL_ORIGINALS TSOB_PACE_FROM_GUEST_CLOCK
 TSOB_FIXED_REFRESH_GRID TSOB_TEST_USE_POSE_BUDGET TSOB_TEST_PUBLISHED_PLAN
 TSOB_TEST_DEFER_OFFSCREEN_ORIGINAL_FLUSH TSOB_TEST_NO_COMPOSITOR_PIXEL_DUMP
@@ -50,14 +50,17 @@ TSOB_TEST_RECOVER_POSE_QUEUE TSOB_TEST_PAUSE_CUTSCENE_CAPTURE_WHEN_SLOW
 """.split()
 
 
-def session_environment(base, directory, bus, rate, hidden):
+def session_environment(base, directory, bus, rate, hidden, scale=1):
+    if type(scale) is not int or scale not in (1, 2):
+        raise ValueError("Unsupported preview scale")
     env = {key: value for key, value in base.items()
            if not key.upper().startswith(("TSOB_", "TSB_TEST_", "TSB_DOCK_", "TSB_COMPOSE_"))}
     env.update(dict.fromkeys(_SHARED, "1"))
     commands = bus + "-commands-v2"
     env.update(
         MODERNGEKKO_STATICRECOMP="1", TSB_TEST_DISPLAY_BUS=bus, TSB_TEST_DISPLAY_LANE="0",
-        TSOB_TEST_POSE_BUDGET_CLOCK=str(rate), TSOB_SPLIT_ROOM_ROUTE="dock-heliport",
+        TSOB_CAPTURE_SCALE=str(scale), TSOB_TEST_POSE_BUDGET_CLOCK=str(rate),
+        TSOB_SPLIT_ROOM_ROUTE="dock-heliport",
         TSB_TEST_FIFO_WRITE_TRACKING="reuse", TSOB_POSE_GPU_BUS=bus + "-gpu",
         TSOB_MANUAL_INPUT_BUS=bus + "-input", TSB_TEST_FIFO_LIVE_MAPPING=commands,
         TSOB_COMPOSITOR_COMMAND_MAPPING=commands + "-late", TSOB_POSE_COMMAND_BASE=commands,
@@ -105,7 +108,8 @@ def producer_environment(env, hidden, *, scripted_input=False):
 
 class PreviewSession(ExitStack):
     def __init__(self, runtime, game_root, game_id, environment, log, control=None, hidden=False,
-                 fullscreen="auto", shader_cache=None):
+                 fullscreen="auto", shader_cache=None, scale=1):
+        self.scale = scale
         self.shader_cache = shader_cache
         super().__init__()
         self.runtime = runtime
@@ -148,7 +152,7 @@ class PreviewSession(ExitStack):
             self.control = directory / "control"
         (self.control / "commands").mkdir(parents=True, exist_ok=True)
         bus = "Local\\TwinSnakesPreview-" + uuid.uuid4().hex
-        env = session_environment(self.environment, directory, bus, rate, self.hidden)
+        env = session_environment(self.environment, directory, bus, rate, self.hidden, self.scale)
         self.kernel = windows_kernel()
         self.stopped = self.kernel.CreateEventW(None, True, False, bus + "-producer-stopped")
         if not self.stopped:

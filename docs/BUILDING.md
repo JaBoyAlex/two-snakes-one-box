@@ -407,7 +407,7 @@ Configuration checks the SDK headers, import library, xxHash header and notices.
 
 Add `--stage-only --seed-d3d-shaders --local-high-refresh-runtime <directory>` to the Windows packaging command. Supply the preview producer as `moderngekko-run.exe`, the linked `worker.exe`, `tsob-compositor.exe`, `licenses/NVAPI.txt`, `licenses/xxHash.txt` and the generic feature-level 10 shader caches under `worker-shaders/`. The packager checks the caches against the newly generated seed and copies Sys and the VC runtime from the standard stage.
 
-Run the staged `TwinSnakes.exe` with `--high-refresh-preview` and an isolated `--data` profile. The preview uses the primary monitor and follows the existing display mode setting. Automatic selects borderless fullscreen in RecompLauncher Big Picture and a window on the desktop. Omitting the preview flag selects the standard runtime. This option creates a local folder only. Keep the folder private.
+Run the staged `TwinSnakes.exe` with `--high-refresh-preview` and an isolated `--data` profile. The preview uses the primary monitor and follows the existing display mode setting. Use the matching rebuilt worker for 2× internal resolution. Both the launcher preset `1280x720` and explicit `1280x1056` select the 2× framebuffer. The default remains 1×. Other scales use the standard renderer. Automatic selects borderless fullscreen in RecompLauncher Big Picture and a window on the desktop. Omitting the preview flag selects the standard runtime. This option creates a local folder only. Keep the folder private.
 
 ## Preview worker objects
 

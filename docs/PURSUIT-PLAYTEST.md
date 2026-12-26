@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Two times internal resolution
+
+The private preview now passes the 1× or 2× scale to the producer, compositor and disposable Direct3D worker profiles. At 2× the rebuilt worker defers multi-copy output until it can select the intended copy, as at 1×. Previously the first offer could consume the sequence before the chosen image arrived. In a preliminary run the older worker logged 38 unqueued copies followed by 38 readbacks. Rebuild the worker with the updated output patch.
+
+Windows hidden Vulkan, one replay worker, 74.889 Hz, silent. Using the launcher's 1280x720 preset in the local Python app produced a 1280 × 1056 internal framebuffer and 1024 × 896 shared image extent. The skip, gameplay return and next scene passed stream checks with 2,770 matched original intervals and 7,170 directly matched poll rows versus the originals-only control. The producer reported native execution and zero ordinary fallback. Mean guest speed was 98.743%, with a 71.61% half-second low. Two originals used CPU upload at restore. The worker selected copy one of two at 749.
+
+An uninterrupted run using explicit 1280x1056 matched all 1,350 original intervals and 4,094 polls against originals-only playback. Mean guest speed was 100.132%, with an 87.967% half-second low and 58.798 submissions/s. The worker reported 54 multi-copy packets, four confirmed first-copy selections and one readback. No extra was submitted for four mismatched three-copy packets or for the unqueued copy at 1,189. Two pressure interruptions recovered. This validates the tested paths only. Visible 2× quality, other scenes and higher refresh displays remain unverified.
+
+## Heliport cutscene audio
+
+Two Windows 1× preview and originals-only pairs used game-process loopback levels at 1% game volume. Each pair matched all 1,650 original intervals and 4,948 polls over originals 250–1,900. The first recordings ended before shutdown. Longer recordings in the second pair had zero packet faults during active playback and continuous coverage from the selected start through the last signal. The strict check still failed. Each had a fault before start and one at stop with uncovered tails of 3.922 ms preview and 5.813 ms control. Twelve of thirteen three-second windows in each pair met the correlation requirements. Matched offsets ranged from −1.821 to +24.850 ms in the first pair and −29.703 to +3.843 ms in the repeat. Neither measurement isolates speech or establishes lip sync.
+
 ## Original frame submission
 
 The preview compositor now lets Present submit the original draw before returning the shared texture. It retains the explicit D3D11 flush for optional shared images and offscreen validation, and flushes a shared original on an unsuccessful or occluded Present. Keyed mutex acquisition and release are unchanged.

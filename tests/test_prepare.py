@@ -1021,11 +1021,19 @@ class PrepareTests(unittest.TestCase):
 
             command = launch()
             self.assertEqual(preview.PreviewSession.call_args.kwargs["fullscreen"], "auto")
+            self.assertEqual(preview.PreviewSession.call_args.kwargs["scale"], 1)
             self.assertIs(command[0], session.return_value.producer)
             self.assertEqual(command.count('--headless'), 1)
             self.assertEqual(command.count('--automation-dir'), 1)
             self.assertEqual(command[-2:], ['--graphics', 'Vulkan'])
             self.assertIs(run.call_args.kwargs['supervise'], session.return_value.wait)
+            for value in ("1280x720", "1280x1056"):
+                config.write_text(saved.replace("640x528", value), encoding="ascii")
+                self.assertIs(launch()[0], session.return_value.producer)
+                self.assertEqual(preview.PreviewSession.call_args.kwargs["scale"], 2)
+            config.write_text(saved.replace("640x528", "1920x1080"), encoding="ascii")
+            self.assertEqual(launch()[0].name, "moderngekko-run")
+            self.assertNotIn("supervise", run.call_args.kwargs)
             saved += "fullscreen=true\n"
             config.write_text(saved, encoding="ascii")
             self.assertIs(launch()[0], session.return_value.producer)

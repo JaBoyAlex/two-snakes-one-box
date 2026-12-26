@@ -832,19 +832,22 @@ def play(args, runtime, data, log):
         arguments = [*command, '--status-dir', status_dir] if status_dir else command
         options = dict(code=25, runtime_diagnostics=True, presence_id=presence_id)
         if getattr(args, 'high_refresh_preview', False):
+            # RecompLauncher stores the legacy 720p preset for the 2x framebuffer.
+            resolution = player_settings.get('resolution', '640x528')
+            scale = {'640x528': 1, '1280x720': 2, '1280x1056': 2}.get(resolution)
             launch_high_refresh = (backend in {'auto', 'vulkan'} and not preview
                                    and profile and metadata.get('game_id') == 'GGSEA4'
                                    and metadata.get('revision') == 0 and len(discs) == 2
                                    and all(d['metadata'].get(k) == profile[k] for d in discs
                                            for k in ('game_id', 'revision', 'dol_sha256'))
-                                   and player_settings.get('resolution', '640x528') == '640x528')
+                                   and scale is not None)
             if launch_high_refresh:
                 with ExitStack() as resources:
                     try:
                         from preview_session import PreviewSession
                         session = resources.enter_context(PreviewSession(
                             runtime / 'preview', data / entry['root'], metadata['game_id'], env, log,
-                            shader_cache=user / 'Cache' / 'PreviewShaders',
+                            scale=scale, shader_cache=user / 'Cache' / 'PreviewShaders',
                             control=(args.automation_dir.resolve() if args.automation_dir else
                                      Path(status_dir) if status_dir else None), hidden=args.headless,
                             fullscreen=player_settings.get('fullscreen', 'auto')))
@@ -861,7 +864,7 @@ def play(args, runtime, data, log):
                                    supervise=session.wait, **options)
                         return
             else:
-                log.write('High refresh requires the USA rev 0 pair, 1x, Vulkan and no temporal preview.\n')
+                log.write('High refresh requires the USA rev 0 pair, 1x or 2x, Vulkan and no temporal preview.\n')
         if preview:
             try:
                 preview_env = temporal_environment(data, runtime, preview, env)

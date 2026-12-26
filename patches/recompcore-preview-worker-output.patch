@@ -577,7 +577,7 @@
 +                                             std::getenv("TSOB_POSE_GPU_BUS");
 +              if (defer_pose && s_expected_pose_copies > 1 && !raw &&
 +                  g_backend_info.api_type == APIType::D3D &&
-+                  PoseGpu::frame_context.sequence != UINT32_MAX && TrialRender::Scale() == 1 &&
++                  PoseGpu::frame_context.sequence != UINT32_MAX && TrialRender::Scale() <= 2 &&
 +                  !TwinSnakesTrialIsAuditingPose())
 +              {
 +                DeferPoseXfb({destAddr, copy_width, height, destStride}, ticks);

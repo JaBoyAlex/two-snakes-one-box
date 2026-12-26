@@ -10,6 +10,10 @@ from preview_shader_seed import WORKER_CACHES
 def launch_worker(directory, executable, seed, game_root, game_id, environment, lane, lanes, cache=None):
     if tuple(lanes) not in ((1,), (1, 2)) or lane not in lanes or game_id != "GGSEA4":
         raise ValueError("Unsupported replay configuration")
+    scale = environment.get("TSOB_CAPTURE_SCALE", "1")
+    if scale not in ("1", "2"):
+        raise ValueError("Unsupported preview scale")
+    resolution = "1280x1056" if scale == "2" else "640x528"
     streams = environment["TSB_TEST_FIFO_STREAM_WRITE"]
     mapping = environment["TSOB_POSE_COMMAND_BASE"]
     root = directory / f"worker-{lane}"
@@ -37,7 +41,7 @@ def launch_worker(directory, executable, seed, game_root, game_id, environment, 
     for ini in ("GGS.ini", game_id + ".ini"):
         (settings / ini).write_text("[Video_Hacks]\n" + hacks, encoding="ascii")
     (user / "config.ini").write_text(
-        "resolution=640x528\nfullscreen=false\nbackend=D3D\n", encoding="ascii")
+        f"resolution={resolution}\nfullscreen=false\nbackend=D3D\n", encoding="ascii")
 
     env = dict(environment)
     for flag in ("MODERNGEKKO_ALTERNATE_DISC", "TSB_TEST_FIFO_STREAM_WRITE",

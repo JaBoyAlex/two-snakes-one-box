@@ -1,10 +1,8 @@
 # Compatibility and validation
 
-[Compositor](PURSUIT-PLAYTEST.md#original-frame-submission) 355 → 311 µs median through retirement. Rare stalls unresolved.
+[Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
-[Fixed output](PURSUIT-PLAYTEST.md#slower-fixed-displays), [30 Hz entry](PURSUIT-PLAYTEST.md#two-field-heliport-entry) and [reload](PURSUIT-PLAYTEST.md#repeated-heliport-restore) tested.
-
-[Audio](PURSUIT-PLAYTEST.md#combat-and-transition-audio) shutdown gaps. Dialogue unverified.
+[Compositor](PURSUIT-PLAYTEST.md#original-frame-submission) 355 → 311 µs median. Rare stalls remain.
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 

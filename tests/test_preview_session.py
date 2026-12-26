@@ -11,6 +11,16 @@ from preview_session import PreviewSession, display_environment, producer_enviro
 
 
 class PreviewSessionTests(unittest.TestCase):
+    def test_scale_is_shared_and_not_inherited(self):
+        base = {"TSOB_CAPTURE_SCALE": "3"}
+        for scale in (1, 2):
+            env = session_environment(base, Path("test"), "bus", 74889, True, scale)
+            self.assertEqual(display_environment(env, True, "auto")["TSOB_CAPTURE_SCALE"], str(scale))
+            self.assertEqual(producer_environment(env, True)["TSOB_CAPTURE_SCALE"], str(scale))
+        for invalid in (True, 0, "2", 3):
+            with self.assertRaises(ValueError):
+                session_environment(base, Path("test"), "bus", 74889, True, invalid)
+
     def test_preview_uses_runtime_jit_profile_only_for_producer(self):
         env = session_environment({}, Path("test"), "bus", 165000, True)
         producer = producer_environment(env, True)

@@ -154,6 +154,9 @@ class PreviewStreamTests(unittest.TestCase):
             for lane, lanes, hidden in [(1, (1,), False), (2, (1, 2), True)]:
                 flag = "TSOB_PLAYTEST_HIDE_WINDOW" if hidden else "TSOB_POSE_GPU_AUDIT"
                 parent = dict(env, **{flag: "1"})
+                if lane == 2:
+                    parent["TSOB_CAPTURE_SCALE"] = "2"
+                before = parent.copy()
                 _, control = launch_worker(self.root, "worker.exe", self.root, "game", "GGSEA4",
                                            parent, lane, lanes)
                 shaders = control.parent / "user/Cache/Shaders"
@@ -161,7 +164,10 @@ class PreviewStreamTests(unittest.TestCase):
                 self.assertFalse((shaders / "specialized.cache").exists())
                 child = spawn.call_args.kwargs["env"]
                 self.assertEqual(child.get("TSOB_POSE_GPU_AUDIT"), "1" if hidden else None)
-                self.assertEqual(parent, dict(env, **{flag: "1"}))
+                self.assertEqual(parent, before)
+                config = (control.parent / "user/config.ini").read_text(encoding="ascii")
+                expected = "1280x1056" if lane == 2 else "640x528"
+                self.assertIn(f"resolution={expected}\n", config)
                 self.assertNotIn("MODERNGEKKO_ALTERNATE_DISC", child)
                 self.assertEqual(env["MODERNGEKKO_ALTERNATE_DISC"], "disc2")
                 self.assertEqual(child["TSB_TEST_FIFO_PLAY"], "twin-snakes-live-fifo:GGSEA4")
