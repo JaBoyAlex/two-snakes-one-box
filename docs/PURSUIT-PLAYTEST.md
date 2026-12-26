@@ -6,6 +6,8 @@ A private Windows Vulkan 1× run delayed only the recorder thread by 300 ms afte
 
 Across originals 301–1,203 the hidden 165 Hz schedule matched all 902 guest intervals against the originals-only control. Game speed averaged 100.032% with a 98.567% half-second low and 155.83 submissions/s including recovery. The longest source interval across 700–765 was 21.67 ms. This did not reproduce the earlier 316 ms stall. It tests recorder pressure in isolation, without measuring visible delivery or audio.
 
+A second run with queue timing enabled matched the same 902 intervals at 100.045% speed and 151.91 submissions/s. The recorder took 150.82 ms from rejection to drain, including the remaining artificial delay, then 1.065 ms to publish completion and wake readers. Original intervals across 700–765 stayed at or below 21.12 ms. The half-second low was 91.875% at 304–332, before the injection. A local build overlapped part of this run, so the throughput difference cannot be attributed to the timing probe. The ordinary preview also compiled and linked without the delay.
+
 The pacing check with `--streams --inactive-drain` now verifies each queue rejection against its accepted prefix and checks the original-only gap, worker reuse, and final retirement. Packet counts reset per recording while each worker’s presenter counter accumulates.
 
 ## Lethal hits on Disc 1

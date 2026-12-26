@@ -1211,6 +1211,7 @@ public:
           m_pending.size() >= pending_limit && ScheduleRestart(TrialSplitCapture::capture_segment))
       {
         // Pending packets are an intact prefix ending before the rejected packet.
+        m_queue_retired_us = TrialFifoStream::Timestamp();
         m_draining_end = sequence;
         s_queue_restart_pending = true;
         std::fprintf(stderr, "[gx capture queue retired] original=%u packet=%u pending=%zu\n",
@@ -1861,9 +1862,22 @@ private:
         if (m_pending.empty())
         {
           const auto ending_frame = m_draining_end;
+          const auto retired_us = m_queue_retired_us;
           guard.unlock();
           if (ending_frame)
+          {
+            const auto drained_us = retired_us ? TrialFifoStream::Timestamp() : 0;
             Marker("complete", *ending_frame);
+            if (retired_us)
+            {
+              const auto finished_us = TrialFifoStream::Timestamp();
+              std::fprintf(stderr,
+                           "[gx queue timing] packet=%u retired_us=%llu drain_us=%llu marker_us=%llu\n",
+                           *ending_frame, static_cast<unsigned long long>(retired_us),
+                           static_cast<unsigned long long>(drained_us - retired_us),
+                           static_cast<unsigned long long>(finished_us - drained_us));
+            }
+          }
           return;
         }
         update = std::move(m_pending.front());
@@ -2105,6 +2119,7 @@ private:
   u32 m_next_sequence{};
   bool m_failed{};
   std::optional<u32> m_draining_end;
+  u64 m_queue_retired_us{};  // Protected by m_mutex until the writer takes the final packet.
   std::vector<BoundaryReads> m_recycled;
   std::vector<std::vector<u8>> m_recycled_commands;
   u64 m_reused_commands{};

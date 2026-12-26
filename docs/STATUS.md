@@ -77,7 +77,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
-[Row copies](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) cost 26.2% less. Mantis 76.51%, Heliport 164.45/s. Audio failed after final original. [Lethal hits](PURSUIT-PLAYTEST.md#lethal-hits-on-disc-1) fixed. [Queue recovery](PURSUIT-PLAYTEST.md#ocelot-queue-recovery) matched 902 intervals. Prior stall unexplained.
+[Row copies](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) cost 26.2% less. Mantis 76.51%, Heliport 164.45/s. Audio failed after final original. [Lethal hits](PURSUIT-PLAYTEST.md#lethal-hits-on-disc-1) fixed. [Queue recovery](PURSUIT-PLAYTEST.md#ocelot-queue-recovery) matched 902 intervals twice. Drain 151 ms, signal 1 ms. Prior stall unexplained.
 
 Desktop Vulkan 1×, 486 MHz, normal priority, Cubeb, 12 s each. Ocelot then Tower A default, reverse for vector. CPU matched by guest interval. JIT includes startup.
 
