@@ -375,7 +375,7 @@ def verify_gpu_crops(submissions, captures, crops, original_range=None):
 
 
 def correlate_refreshes(rows, submissions, captures, original_range=None):
-    """Check adjacent WGC ties against directly sampled DXGI media records."""
+    """Check adjacent captured pictures against directly sampled DXGI media records."""
     ids, media = [], {}
     for row in rows:
         if row[:1] == ["queue"]:
@@ -395,7 +395,9 @@ def correlate_refreshes(rows, submissions, captures, original_range=None):
         raise ValueError("missing or ambiguous queue IDs")
 
     result = dict(tied_distinct_refresh_changes=0, tied_same_refresh=0,
-                  tied_repeated_picture=0, tied_unknown_refresh=0)
+                  tied_repeated_picture=0, tied_unknown_refresh=0,
+                  consecutive_refresh_changes=0, consecutive_refresh_repeats=0,
+                  unconfirmed_refresh_pairs=0)
     previous = None
     for sample in captures:
         index = sample.marker - 1
@@ -403,19 +405,28 @@ def correlate_refreshes(rows, submissions, captures, original_range=None):
             previous = None
             continue
         record = media.get(ids[index])
-        if previous and previous.timestamp == sample.timestamp:
+        if previous:
             before = media.get(ids[previous.marker - 1])
             # SyncQPCTime describes SyncRefreshCount. Don't project it onto a different refresh.
-            if sample.picture == previous.picture:
-                result["tied_repeated_picture"] += 1
-            elif not all(r and r[0] == r[1] and r[2] > 0 for r in (before, record)):
-                result["tied_unknown_refresh"] += 1
-            elif before[0] == record[0]:
-                result["tied_same_refresh"] += 1
-            elif before[0] < record[0] and before[2] < record[2]:
-                result["tied_distinct_refresh_changes"] += 1
+            direct = all(r and r[0] == r[1] and r[2] > 0 for r in (before, record))
+            if direct and record[0] == before[0] + 1 and record[2] > before[2]:
+                if previous.picture == sample.picture:
+                    result["consecutive_refresh_repeats"] += 1
+                else:
+                    result["consecutive_refresh_changes"] += 1
             else:
-                result["tied_unknown_refresh"] += 1
+                result["unconfirmed_refresh_pairs"] += 1
+            if previous.timestamp == sample.timestamp:
+                if sample.picture == previous.picture:
+                    result["tied_repeated_picture"] += 1
+                elif not direct:
+                    result["tied_unknown_refresh"] += 1
+                elif before[0] == record[0]:
+                    result["tied_same_refresh"] += 1
+                elif before[0] < record[0] and before[2] < record[2]:
+                    result["tied_distinct_refresh_changes"] += 1
+                else:
+                    result["tied_unknown_refresh"] += 1
         previous = sample
     return result
 

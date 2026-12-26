@@ -25,11 +25,25 @@ class DisplayCaptureTests(unittest.TestCase):
                      enumerate([(1, 1, 10), (2, 2, 20), (2, 2, 20), (3, 3, 19), (4, 5, 40)])])
         self.assertEqual(correlate_refreshes(rows, subs, obs),
                          dict(tied_distinct_refresh_changes=1, tied_same_refresh=1,
-                              tied_repeated_picture=1, tied_unknown_refresh=3))
+                              tied_repeated_picture=1, tied_unknown_refresh=3,
+                              consecutive_refresh_changes=1, consecutive_refresh_repeats=0,
+                              unconfirmed_refresh_pairs=5))
         self.assertEqual(correlate_refreshes(rows, subs, obs, (1, 3))["tied_distinct_refresh_changes"], 0)
         for invalid in (rows[1:], rows + [rows[-1]], rows[:6], [*rows[:6], ["queue", 20, 0, 6]]):
             with self.assertRaises(ValueError):
                 correlate_refreshes(invalid, subs, obs)
+
+    def test_consecutive_refresh_changes_require_unbroken_dxgi_timing(self):
+        subs = [Submission(0, i, i) for i in range(6)]
+        obs = [Capture(i + 1, i, picture) for i, picture in enumerate("abbcde")]
+        rows = [["queue", 20 + i, 0, i] for i in range(6)]
+        rows.extend([["display_media", 20 + i, r, r, r * 10, 0]
+                     for i, r in enumerate((10, 11, 12, 14, 15, 16))])
+        result = correlate_refreshes(rows, subs, obs, (1, 5))
+        self.assertEqual(result["consecutive_refresh_changes"], 1)
+        self.assertEqual(result["consecutive_refresh_repeats"], 1)
+        self.assertEqual(result["unconfirmed_refresh_pairs"], 1)
+        self.assertEqual(result["tied_distinct_refresh_changes"], 0)
 
     def test_surface_activity_uses_successful_presents_in_the_selected_phase(self):
         rows = []

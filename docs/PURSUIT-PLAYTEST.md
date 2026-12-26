@@ -1,5 +1,23 @@
 # Pursuit playtest
 
+## Visible picture changes
+
+At 2560 × 1440 and 165.003 Hz, Windows Graphics Capture sampled a centered 224 × 128 region of the borderless game window. The private sampler excluded the 16 × 8 marker and hashed sampled RGB pixels. Each marker identified a submission. The monitor ran at fixed refresh. The benchmark used scripted input and silent audio. Rates count changes between independently timed captures, including gaps. The adjacent column counts changed / repeated samples only when both DXGI records directly identify consecutive refreshes with increasing sync timestamps. The last column counts remaining pairs, including legitimate multi-refresh holds. These counts exclude comparisons across phase boundaries.
+
+| Scene and originals | Scale | Changes/s | Different from both originals / compared | Adjacent changed / repeated | Other pairs |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Hind 350–1649 | 2× | 164.36 | 2247 / 2247 | 3548 / 0 | 16 |
+| Mantis 350–1009 | 2× | 162.28 | 1117 / 1119 | 1759 / 2 | 27 |
+| Mantis wider sample | 2× | 164.46 | 1141 / 1142 | 1801 / 1 | 7 |
+| Elevator 350–1599 | 2× | 93.12 | 1613 / 1619 | 1432 / 1 | 1463 |
+| Elevator 350–1599 | 1× | 97.92 | 1750 / 1752 | 1731 / 1 | 1293 |
+
+Hind matched all 2,600 controller polls and guest ticks from the unmarked run. Capture identified 3,565 of 3,578 markers with at least 162 changes in each measured second. The Mantis runs matched 1,320 polls and guest ticks. Both repeats in the first run occurred at original 770, whose sampled pixels hashed to the all-white reference. At the same sequence the 1536 × 960 sample repeated once with a single extra pose. Retain those repeats in the results. The tests cannot prove full-frame equivalence or animation accuracy.
+
+The elevator runs matched 3,696 polls and all guest timestamps. Both retired optional capture twice under speed pressure. At 2× the longest capture gap of 60.61 ms included a 50.05 ms source interval. At 1× the 78.78 ms gap coincided with restarting capture on original 1189 during a 33.37 ms source interval. That stream drained after only 12 frames. Keep these results separate from sustained gameplay.
+
+A private retry experiment delayed the replacement snapshot after a three-field interval followed by a one-field catch-up. Both trials matched all 3,696 polls and guest timestamps, and their longest observed gaps were 54.55 ms. The 1× run first retired at 1211 instead of 1161, so it never encountered the same restart decision. The 2× run retired at 779 and 1194, resuming after the latter at 1232. Applying the trial rule to the earlier 1× source cadence would delay the first eligible poll from 1188 to 1232, costing 1.45 seconds of optional rendering. Retain the existing rule. Measure snapshot startup cost separately from variation in the onset of pressure before revisiting this delay.
+
 ## Visible Hind pacing
 
 The private fullscreen preview now requests three swap-chain buffers when using both pose workers. If allocation fails or DXGI rejects that configuration, retry with two buffers before falling back from tearing support. Keep nonblocking pose submission, blocking originals, single-worker and windowed defaults unchanged. A third RGBA8 buffer at 2560 × 1440 adds about 14 MiB before driver overhead.
