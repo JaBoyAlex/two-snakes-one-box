@@ -110,6 +110,8 @@ class DisplayCaptureTests(unittest.TestCase):
         samples = [Capture(i, t, str(i)) for i, t in [(1, 0), (2, 5), (5, 23), (6, 25), (7, 30)]]
         result = analyze(subs, samples, 1000, [i * 4860000 for i in range(6)], (1, 5))
         self.assertEqual(result["submitted_in_sample_span"], 6)
+        self.assertEqual(result["markers_without_capture"], 2)
+        self.assertEqual(result["markers_with_unresolved_time"], 0)
         self.assertEqual(result["submission_to_capture_median_ms"], 0)
         self.assertAlmostEqual(result["submission_to_capture_p95_ms"], 2.55)
         self.assertEqual(result["submitted_per_second"], 200)
@@ -142,6 +144,8 @@ class DisplayCaptureTests(unittest.TestCase):
         result = analyze(submissions, observations, frequency, [0, 4_860_000, 14_580_000])
         self.assertEqual(result["verified_markers"], 6)
         self.assertEqual(result["timestamps"], 5)
+        self.assertEqual(result["markers_without_capture"], 0)
+        self.assertEqual(result["markers_with_unresolved_time"], 1)
         self.assertAlmostEqual(result["picture_changes_per_second"], 4 / 0.03)
         self.assertAlmostEqual(result["guest_speed_percent"], 100)
         self.assertEqual(result["supplemental_compared"], 2)
@@ -154,6 +158,8 @@ class DisplayCaptureTests(unittest.TestCase):
         self.assertEqual(result["timestamps"], 3)
         self.assertEqual(result["verified_markers"], 4)
         self.assertAlmostEqual(result["seconds"], 0.002)
+        self.assertEqual(result["markers_without_capture"], 0)
+        self.assertEqual(result["markers_with_unresolved_time"], 0)
 
     def test_counts_repeated_worker_images_only_once_per_gap(self):
         lanes = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]

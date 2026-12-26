@@ -1,5 +1,27 @@
 # Pursuit playtest
 
+## Primary monitor foreground delivery
+
+The silent Windows Disc 2 pursuit benchmark used a 2560 by 1440 borderless game window on the primary 165.003 Hz monitor, Vulkan 1x and two D3D11 workers. Windows Graphics Capture sampled the monitor for seven seconds during post-cut gameplay. The sampler checked foreground ownership and the window under the center marker before reading the crop. It hashed a 224 by 128 region excluding the marker. The first activation attempt yielded zero eligible samples and was discarded. The following tests used normal window activation with a click inside the game when needed.
+
+The analyzer counts one observation per timestamp. A marker sharing another marker's timestamp has no independent timing evidence. Count those separately from absent markers between the first and last independently timed observations. Neither count directly measures physical panel drops.
+
+| Schedule | Submissions/s | Independently timed picture changes/s | Game speed | p95 gap | Maximum gap | Median submission to capture | Active surface probes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native 165.003 Hz | 165.003 | 135.179 | 99.947% | 12.181 ms | 12.323 ms | 10.004 ms | 14/14 |
+| 162 Hz override | 161.860 | 115.487 | 99.936% | 18.149 ms | 19.141 ms | 7.548 ms | 14/14 |
+| Synchronized 165.003 Hz | 164.855 | 163.025 | 99.901% | 6.138 ms | 12.251 ms | 24.915 ms | Unavailable |
+
+The two variable-refresh runs started synchronized, changed to tearing-permitted presentation on driver activation and returned to synchronized presentation after focus ended. The fixed comparison used a process-local override and collected no surface probes. No driver or player preferences changed.
+
+| Schedule | Foreground capture frames | Submissions between independent endpoints | Absent markers | Markers sharing timestamps without separate timing | Independent timestamps | Distinct extras with both originals observed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 1,207 | 1,153 | 13 | 195 | 945 | 420/420 |
+| 162 Hz | 1,005 | 1,132 | 232 | 92 | 808 | 168/168 |
+| Synchronized | 1,158 | 1,151 | 12 | 0 | 1,139 | 715/715 |
+
+All three matched the originals-only control over 1,951 source intervals and 1,440 polls in 720 post-cut fields. The longer gameplay samples ran at 100.124%, 100.141% and 100.089% speed respectively, with half-second lows of 95.718%, 95.213% and 96.341%. The native variable-refresh run had a 34.297 ms maximum submission gap over this wider sample. DXGI media refresh counters advanced at about 164.8, 161.9 and 164.9 Hz during capture. Capture timing under variable refresh needs independent confirmation before interpreting tied timestamps as missed pictures. The lower target did not improve measured delivery. Retain the current default pending longer tests. These samples do not establish end-to-end input latency, physical scanout or sustained performance across rooms.
+
 ## Background presentation
 
 The Windows capture analyzer now reports submission rate and missing original and supplemental markers over the same independent capture endpoints. It reports signed delays from submission to capture, including p95, and counts missing markers across the longest gap. A marker absent from independent captures cannot establish a dropped presentation.

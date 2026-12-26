@@ -170,6 +170,9 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
     # Use the same endpoints for both clocks. A skipped marker means WGC
     # did not independently observe it, not necessarily that DXGI dropped it.
     covered = submissions[samples[0].marker - 1:samples[-1].marker]
+    # Distinguish captured markers sharing a clock reading from markers
+    # absent entirely. Trim ties outside the independent endpoints too.
+    in_span = [c for c in captures if samples[0].marker <= c.marker <= samples[-1].marker]
     submitted_us = [sub.host_us for sub in covered]
     if any(b < a for a, b in zip(submitted_us, submitted_us[1:])):
         raise ValueError("submission timestamps moved backward")
@@ -181,6 +184,8 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
         "submission_to_capture_median_ms": median(offsets_ms),
         "submission_to_capture_p95_ms": quantiles(offsets_ms, n=20, method="inclusive")[18],
         "submitted_in_sample_span": len(covered),
+        "markers_without_capture": len(covered) - len(in_span),
+        "markers_with_unresolved_time": len(in_span) - len(samples),
         "unobserved_originals": sum(sub.lane == 0 for sub in covered) - len(visible_originals),
         "unobserved_supplemental": sum(bool(sub.lane) for sub in covered) - len(supplemental),
         "interval_max_unobserved": after_gap.marker - before_gap.marker - 1,
