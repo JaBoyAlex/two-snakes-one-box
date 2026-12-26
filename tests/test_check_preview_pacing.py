@@ -275,9 +275,11 @@ class PreviewPacingTests(unittest.TestCase):
             rows[-1][2] = "0"
             with (control / "display.log").open("w", newline="") as f:
                 csv.writer(f).writerows(rows)
-            cadence = []
-            result = measure(trace(), 0, 2, cadence=cadence)
-            self.assertEqual(check_cadence_control(control, result, cadence), 2)
+            cadence, marks, reference = [], [], []
+            result = measure(trace(), 0, 2, cadence=cadence, audio_marks=marks)
+            self.assertEqual(check_cadence_control(control, result, cadence, reference), 2)
+            self.assertEqual(marks, [1100, 2100, 1003100])
+            self.assertEqual(reference, marks)
             # Swapping the short and long intervals preserves the histogram.
             with self.assertRaisesRegex(ValueError, "offset 1 .*mismatched_offsets=1 last_offset=1 "
                                         "missing=1 first_missing=972000 extra=1 first_extra=486486000"):

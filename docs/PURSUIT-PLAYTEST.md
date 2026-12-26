@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Audio timing comparison
+
+The private pacing checker accepts `--audio-offsets` with `--cadence-control`. It compares process-loopback RMS levels in 10 ms packets at 48 kHz. Each comparison starts at matched original submissions at least three guest seconds apart. The middle 2.5 seconds are compared over shifts of up to 250 ms either way. Positive offsets mean later sound in the preview relative to submission. A search-edge peak, correlation below 0.8 or a competing match at least 50 ms away within 0.1 of the best correlation yields no estimate. These are diagnostic thresholds. Packet continuity checks still apply. This measures relative changes in the mixed audio, without isolating speech or measuring physical display latency.
+
+A hidden Windows Disc 2 pursuit run used the latest repeated-copy workers, the original game clock, Vulkan 1x, a 165 Hz target and an isolated 1% Cubeb profile. It matched 1,951 source intervals and 1,440 post-cut gameplay polls against an originals-only run. It drained three streams, including the gameplay opening and both sides of the cutscene. Overall speed was 99.832% with a half-second low of 86.573%. The 720-field gameplay section reached 163.002 submissions/s at 100.106% speed with a 6.564 ms p99 and an 18.196 ms maximum gap.
+
+The preview and first control both failed strict full recording and shutdown checks. Each had one gap before the final stream started and one overlapping stop. The last signals ended 114.0 and 147.3 ms before stop respectively. Between first and last signal, 4,276 preview packets and 4,248 control packets had zero timestamp error. Twelve of thirteen comparison windows produced estimates, with a median of about +24 ms. The first window after restore measured +48 ms, and the other accepted windows ranged from +24 to +30 ms.
+
+A second originals-only run of the same build matched the preview's source intervals and polls. Four of thirteen windows gave estimates against this control, with a median of +9.5 ms. Comparing the two controls produced six estimates with a median of -7.3 ms for the first relative to the second. The estimates vary with the control and are limited by packet resolution. No fixed audio correction was applied. Dialogue sync remains unverified.
+
 ## Repeated cutscene copies
 
 In the Disc 2 pursuit, some display intervals contain several draws to one framebuffer. Replacing the animation history after every draw gave the final render only the last part of the motion to work with. The preview now identifies packets where all copies match the displayed buffer at the same presentation tick. For those cutscene packets the replay workers clear scratch data after each draw and advance joint history only on the last copy. Different targets, a unique selected copy, missing history and count mismatches retain the previous behavior.

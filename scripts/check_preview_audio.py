@@ -1,7 +1,9 @@
 """Check process-loopback continuity through high-refresh worker restarts."""
 
 import argparse
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
+import math
+from statistics import correlation, StatisticsError
 import csv
 import json
 from pathlib import Path
@@ -233,6 +235,74 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
                     result["signal_span_error"] = str(signal_error)
                 else:
                     result["signal_span"] = dict(packets=count, max_packet_error_us=error / 10)
+    return result
+
+
+def envelope_offsets(rows, control, anchors):
+    """Compare 3 s RMS windows at matched submissions. Positive means later preview audio."""
+    def packets(data, column):
+        stamps, levels = [], []
+        for row in data:
+            stamp = packet_int(row, "qpc_100ns")
+            if stamp <= 0 or (stamps and stamp <= stamps[-1]):
+                raise ValueError("invalid envelope packet timestamp")
+            stamps.append(stamp)
+        first, last = anchors[0][column] * 10, anchors[-1][column] * 10
+        begin = bisect_right(stamps, first) - 1
+        end = bisect_left(stamps, last)
+        if begin < 0 or begin >= end:
+            raise ValueError("missing envelope coverage")
+        audio_span(data[begin:end], 48000)
+        if stamps[begin] + 100000 <= first or stamps[end - 1] + 100000 < last:
+            raise ValueError("incomplete envelope coverage")
+        for row in data[begin:end]:
+            if packet_int(row, "frames") != 480:
+                raise ValueError("expected 10 ms loopback packets at 48 kHz")
+            try:
+                rms = 0.0 if packet_int(row, "flags") & 2 else float(row["rms"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("invalid packet RMS") from exc
+            if not math.isfinite(rms) or rms < 0:
+                raise ValueError("invalid packet RMS")
+            levels.append(rms)
+        return stamps[begin:end], levels
+
+    if len(anchors) < 2:
+        raise ValueError("missing matched audio anchors")
+    x, preview = packets(list(rows), 0)
+    y, baseline = packets(list(control), 1)
+    result = []
+    next_tick = anchors[0][2]
+    for start, reference, tick in anchors:
+        if tick < next_tick:
+            continue
+        i, j = bisect_left(x, start * 10), bisect_left(y, reference * 10)
+        # Use the middle 2.5 seconds so all +/-250 ms shifts have equal support.
+        if i + 300 > len(x) or j + 300 > len(y):
+            break
+        next_tick = tick + 3 * 486_000_000
+        segment = preview[i + 25:i + 275]
+        scores = []
+        for shift in range(-25, 26):
+            other = baseline[j + 25 + shift:j + 275 + shift]
+            try:
+                if max(segment) <= 1 or max(other) <= 1:
+                    scores.append(-1.0)
+                else:
+                    scores.append(correlation(segment, other))
+            except StatisticsError:
+                scores.append(-1.0)
+        peak = max(scores)
+        best = scores.index(peak)
+        alternative = max(v for k, v in enumerate(scores) if abs(k - best) >= 5)
+        # Reject weak, repetitive and search-edge matches. This is a diagnostic,
+        # not proof of lip sync or a replacement for packet continuity checks.
+        delay = None
+        if 0 < best < 50 and peak >= 0.8 and peak - alternative >= 0.1:
+            delay = round(((x[i + 25] - 10 * start) - (y[j + best] - 10 * reference)) / 10000, 3)
+        result.append(dict(tick=tick, correlation=round(peak, 4), offset_ms=delay))
+    if not result:
+        raise ValueError("no complete audio comparison window")
     return result
 
 

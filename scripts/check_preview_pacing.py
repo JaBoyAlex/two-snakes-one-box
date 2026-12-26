@@ -13,10 +13,10 @@ from pathlib import Path
 
 if __package__:
     from .benchmark_fifo_overlap import samples
-    from .check_preview_audio import session_log, window_audio
+    from .check_preview_audio import envelope_offsets, session_log, window_audio
 else:
     from benchmark_fifo_overlap import samples
-    from check_preview_audio import session_log, window_audio
+    from check_preview_audio import envelope_offsets, session_log, window_audio
 
 
 def cpu_profile(rows, start, end, guest_seconds, slow_window, deficit_window=None):
@@ -307,7 +307,7 @@ def original_present_age(originals, present_calls, first, last):
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
             original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None,
             gpu_clocks=None, nonblocking_poses=False, source_decode=None,
-            manual_close=False, inactive_drain=False):
+            manual_close=False, inactive_drain=False, audio_marks=None):
     if inactive_drain and workers is None:
         raise ValueError("inactive drain needs worker logs")
     if workers is not None and capture is None:
@@ -571,6 +571,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         peak = largest["sequence"]
         largest["gpu_clocks"] = source_gap_clocks(
             gpu_clocks, originals[peak - 1][1], originals[peak][1])
+    if audio_marks is not None:
+        audio_marks.extend(submissions[originals[i][0]] for i in range(first, last + 1))
     if cadence is not None:
         cadence.extend(ticks[i] for i in range(first, last + 1))
     # Supplemental lanes for sequence N fall between originals N-1 and N.
@@ -840,11 +842,11 @@ def compare_gameplay_polls(candidate, control, first, last, step, *, aim_sweep=F
     return report
 
 
-def read_control(control, result, step=None, cadence=None):
+def read_control(control, result, step=None, cadence=None, audio_marks=None):
     first, last = result["first_tick"], result["last_tick"]
     with (control / "display.log").open(encoding="utf-8", newline="") as display:
         baseline = measure(csv.reader(display), first, last, guest_ticks=True,
-                           original_step=step, cadence=cadence)
+                           original_step=step, cadence=cadence, audio_marks=audio_marks)
     if baseline["supplemental"]:
         raise ValueError("supplemental submissions in gameplay control")
     path = session_log(control)
@@ -854,12 +856,12 @@ def read_control(control, result, step=None, cadence=None):
     return path
 
 
-def check_cadence_control(control, result, cadence):
+def check_cadence_control(control, result, cadence, audio_marks=None):
     """Compare every original across loading gaps and deliberate rate changes."""
     if not result["supplemental"]:
         raise ValueError("cadence comparison needs supplemental submissions")
     expected = []
-    read_control(control, result, cadence=expected)
+    read_control(control, result, cadence=expected, audio_marks=audio_marks)
     offsets = [i for i, (a, b) in enumerate(zip(cadence, expected)) if a != b]
     if offsets or len(cadence) != len(expected):
         # A single missed field can shift many indices until the next rate
@@ -915,6 +917,8 @@ def main():
                         help="Require the Disc 2 aim and button script starting at the first selected field")
     parser.add_argument("--poll-control", type=Path,
                         help="Compare game-thread state to an originals-only gameplay trace with two polls per field")
+    parser.add_argument("--audio-offsets", action="store_true",
+                        help="Compare 10 ms RMS envelopes against --cadence-control at matched submissions")
     parser.add_argument("--audio", action="store_true",
                         help="Check 48 kHz Windows loopback through the last submission")
     parser.add_argument("--audio-shutdown", action="store_true",
@@ -956,6 +960,9 @@ def main():
             lanes = (1,) if args.single_worker else (1, 2)
             workers = [open_trace(f"worker-{lane}.log") for lane in lanes] if args.streams else None
             decode_path = args.directory / "fifo-phases.csv.cycles" if args.decode_overlap else None
+            if args.audio_offsets and not args.cadence_control:
+                raise ValueError("--audio-offsets requires --cadence-control")
+            marks = [] if args.audio_offsets else None
             cadence = [] if args.cadence_control else None
             result = measure(csv.reader(open_trace("display.log")), args.first, args.last,
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
@@ -966,14 +973,22 @@ def main():
                                             if args.source_decode else None),
                              nonblocking_poses=args.nonblocking_poses,
                              gpu_clocks=csv.reader(open_trace("clocks.csv")) if args.gpu_clocks else None,
-                             sound_clock=sound_clock,
+                             sound_clock=sound_clock, audio_marks=marks,
                              audio=csv.DictReader(open_trace("windows-audio.csv"))
-                             if args.audio or args.audio_shutdown else None)
+                             if args.audio or args.audio_shutdown or args.audio_offsets else None)
             if args.source_pairs:
                 result["source_rgb"] = check_source_pairs(
                     csv.reader(open_trace("display.log")), result["first"], result["last"])
             if args.cadence_control:
-                result["matched_original_intervals"] = check_cadence_control(args.cadence_control, result, cadence)
+                reference = [] if args.audio_offsets else None
+                result["matched_original_intervals"] = check_cadence_control(
+                    args.cadence_control, result, cadence, reference)
+                if args.audio_offsets:
+                    path = args.cadence_control / "windows-audio.csv"
+                    with path.open(encoding="utf-8", newline="") as baseline:
+                        result["audio"]["envelope_windows"] = envelope_offsets(
+                            csv.DictReader(open_trace("windows-audio.csv")), csv.DictReader(baseline),
+                            list(zip(marks, reference, cadence, strict=True)))
             if args.poll_control:
                 result["gameplay_polls"] = check_poll_control(
                     args.directory, args.poll_control, result, args.original_step, aim_sweep=args.aim_sweep)

@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_preview_audio import check, report, window_audio
+from check_preview_audio import check, envelope_offsets, report, window_audio
 
 
 class PreviewAudioTests(unittest.TestCase):
@@ -15,6 +15,33 @@ class PreviewAudioTests(unittest.TestCase):
                         "lane=0 seq=6 host_us=31000 guest_ticks=9720000",
                         "lane=0 seq=7 host_us=51000 guest_ticks=19440000"]
         self.workers = [["lane=1 seq=6 host_us=32000"], ["lane=2 seq=7 host_us=53000"]]
+
+    def test_envelope_delay_is_relative_to_matched_submissions(self):
+        def track(start, delay):
+            return [dict(qpc_100ns=start * 10 + i * 100000, frames=480, flags=0,
+                         rms=(i - delay) ** 3 % 317, peak=400) for i in range(304)]
+
+        anchors = [(10000, 50000, 0), (3030000, 3070000, 1467720000)]
+        late, early = track(10000, 4), track(50000, 0)
+        self.assertEqual(envelope_offsets(late, early, anchors),
+                         [dict(tick=0, correlation=1.0, offset_ms=40.0)])
+        self.assertEqual(envelope_offsets(track(10000, -3), early, anchors)[0]["offset_ms"], -30)
+        for delay in (25, -25):
+            self.assertIsNone(envelope_offsets(track(10000, delay), early, anchors)[0]["offset_ms"])
+        periodic = [dict(row, rms=i % 10) for i, row in enumerate(late)]
+        periodic_control = [dict(row, rms=i % 10) for i, row in enumerate(early)]
+        self.assertIsNone(envelope_offsets(periodic, periodic_control, anchors)[0]["offset_ms"])
+        for row in late:
+            row["rms"] = 1
+        self.assertIsNone(envelope_offsets(late, early, anchors)[0]["offset_ms"])
+        for rows in (early[:150] + early[151:], early[:280], early[::-1]):
+            with self.assertRaises(ValueError):
+                envelope_offsets(late, rows, anchors)
+        for key, value in (("rms", "nan"), ("rms", -1), ("flags", 1), ("frames", 479)):
+            bad = list(early)
+            bad[15] = dict(bad[15], **{key: value})
+            with self.assertRaises(ValueError):
+                envelope_offsets(late, bad, anchors)
 
     def sound_clock(self):
         events = ("start", "started", "stop", "stopped", "start", "started",
