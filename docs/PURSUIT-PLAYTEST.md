@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Foreground transition with pooled storage
+
+The first 12-second primary monitor trial lost foreground coverage and missed the first 29 gameplay originals. Exclude it from transition timing. With an explicit original range, the analyzer now reports leading and trailing originals lacking independent timestamps separately from missing markers inside the sample.
+
+The repeat held focus across all 1,245 Windows Graphics Capture samples at 2560 by 1440, Vulkan 1x and 165.003 Hz with sound off. The gap from the last cutscene picture to the first gameplay original was 3.574 seconds against 3.570 seconds on the guest clock. Both ends of the first 60 gameplay originals had independent timestamps. Their largest capture interval was 24.552 ms. The first 11 intervals had only originals. Extra rendering resumed at original 1,492.
+
+Across 320 post-cut intervals the producer matched the originals-only control through 640 polls, one health change and 350 actor states. Producer speed was 100.169% and the lowest half second was 97.984%. There were 161.06 submissions/s with an 18.434 ms maximum gap. All 11 sampled variable-refresh surface probes were active. The monitor sampler counted 114.166 independently timed picture changes/s and 173 of 173 comparable extras differed from both bounding originals. DXGI assigned distinct refreshes to 213 of 220 tied pairs. Three trailing originals lacked independent capture times. The largest capture interval was 28.633 ms and included intermediate DXGI present records. This does not prove a panel stall of that duration. Check startup of the supplemental workers separately from the source gap.
+
 ## Gameplay restart storage
 
 The private producer accepts `TSOB_QA_POOL_RESTART=1` in its child environment. After the writer copies a separate initial frame into the shared command ring it may retain one set of vectors with 1 to 12 MiB total capacity and at most 16,384 entries. Only gameplay restarts take this storage. The recorder overwrites each reused buffer before publication. Unused vectors travel to the writer for cleanup. The pool retains allocation capacity only for reuse and has no authority over guest memory or replay state.

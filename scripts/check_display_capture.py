@@ -275,6 +275,13 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
             different += 1
             intermediate.add((right_neighbor.marker, sample.picture))
 
+    if original_range is not None:
+        # Rates and missing-marker counts describe only the sampled span.
+        # Surface an uncovered transition even if the remaining sample looks smooth.
+        begin, end = original_range
+        gap_metrics["range_leading_originals_without_timing"] = first_original - begin
+        gap_metrics["range_trailing_originals_without_timing"] = end - 1 - last_original
+
     return {
         "verified_markers": len(captures),
         "marker_span": captures[-1].marker - captures[0].marker + 1,

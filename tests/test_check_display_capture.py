@@ -8,6 +8,15 @@ from check_display_capture import Capture, Submission, analyze, correlate_refres
 
 
 class DisplayCaptureTests(unittest.TestCase):
+    def test_phase_reports_missing_edges_separately_from_interior_gaps(self):
+        subs = [Submission(0, i, i * 1000) for i in range(10)]
+        captures = [Capture(i + 1, i, str(i)) for i in (0, 3, 4, 6, 9)]
+        result = analyze(subs, captures, 1000, [i * 486000 for i in range(10)], (1, 9))
+        self.assertEqual(result["range_leading_originals_without_timing"], 2)
+        self.assertEqual(result["range_trailing_originals_without_timing"], 2)
+        self.assertEqual(result["unobserved_originals"], 1)
+        self.assertEqual(result["markers_without_capture"], 1)
+
     def test_refresh_correlation_requires_direct_evidence_for_both_markers(self):
         subs = [Submission(0, i, i) for i in range(7)]
         obs = [Capture(i + 1, 100, picture) for i, picture in enumerate("abcdeff")]
