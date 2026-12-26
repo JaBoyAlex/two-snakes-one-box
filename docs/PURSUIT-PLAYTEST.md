@@ -1,5 +1,18 @@
 # Pursuit playtest
 
+## Recorder restart costs
+
+The private producer accepts `TSOB_QA_RECORDER_RESTART_SAMPLES=1` in its child environment. Windows 3 through 5 count and time every recorder callback in the first three intervals after rearming. Compare within the same instrumentation mode. Nested callbacks overlap, and elapsed timestamp-counter ticks include interruptions and measurement costs. The first frame handoff falls in the following window because the original is published before handoff.
+
+Two hidden Windows Vulkan 1x runs rearmed gameplay at original 1,484. Both recorded 5,194 payload copies totaling 7,894,703 bytes in the first interval. The first frame payload including commands was 8,458,935 bytes. Both matched 120 original intervals and 240 gameplay polls against the extended control.
+
+| Payload path | Payload copy ticks | Source gap to 1,485 | Maximum submission gap over 120 intervals |
+| --- | ---: | ---: | ---: |
+| Resize and copy | 5,924,904 | 23.879 ms | 24.395 ms |
+| Direct assignment | 6,102,932 | 27.916 ms | 24.072 ms |
+
+One pair gives no reliable improvement from direct assignment. Keep the existing default. The resize run recorded 20,320 vertex memory calls using 11,270,116 ticks and 722 texture memory calls using 4,198,268 ticks. Evaluate pooling first-frame storage to reduce allocation overhead while retaining byte comparisons and ownership until both readers finish.
+
 ## Extended pursuit comparison
 
 Two silent, hidden Windows runs restored the same Disc 2 checkpoint on the 165 Hz primary output with Vulkan at 1x. One used two extra render workers and one submitted originals only. Both exited cleanly. The preview drained all three streams. The first 4,531 restored intervals matched across gameplay, the cutscene and the return to gameplay. The preview averaged 99.955% guest speed across that sequence, including a 3.570 second submission gap at a source gap of 1,735,133,400 guest ticks.

@@ -107,7 +107,7 @@ struct TextureRangeStats
 
 thread_local TextureRangeStats s_texture_range_stats;
 
-// Sample callbacks only in two guest-clock windows in the isolated pursuit replay.
+// Sample callbacks in isolated pursuit replay windows or around a recorder restart.
 // Timings are elapsed TSC ticks, including interruptions to the video thread.
 struct CaptureCallbackSamples
 {
@@ -140,17 +140,28 @@ struct CaptureCallbackSamples
   };
   std::array<Sample, static_cast<unsigned>(Kind::Count)> buckets{};
   unsigned window{};
+  unsigned restart_frames{};
 
-  void SetWindow(u64 tick)
+  void SetWindow(u64 tick, bool restart = false)
   {
     static const bool enabled = std::getenv("TSOB_TEST_CAPTURE_CALLBACK_SAMPLES") != nullptr;
-    if (!enabled)
+    static const bool profile_restart = std::getenv("TSOB_QA_RECORDER_RESTART_SAMPLES") != nullptr;
+    if (!enabled && !profile_restart)
       return;
+    if (profile_restart && restart)
+      restart_frames = 3;
     constexpr u64 start = 150'085'888'524ull;
     constexpr u64 second = 486'000'000ull;
-    const auto next = tick >= start + 3 * second && tick < start + 7 * second     ? 1u
-                      : tick >= start + 10 * second && tick < start + 14 * second ? 2u
-                                                                                  : 0u;
+    unsigned next = 0;
+    if (restart_frames)
+    {
+      next = 6u - restart_frames;
+      --restart_frames;
+    }
+    else if (enabled && tick >= start + 3 * second && tick < start + 7 * second)
+      next = 1;
+    else if (enabled && tick >= start + 10 * second && tick < start + 14 * second)
+      next = 2;
     if (window == next)
       return;
     if (window)
@@ -216,7 +227,9 @@ private:
     auto& bucket = s_callbacks.buckets[static_cast<unsigned>(kind)];
     bucket.total_bytes += bytes;
     const u32 ticket = static_cast<u32>(++bucket.calls);
-    if (kind != Kind::FrameHandoff && ((ticket * 0x9e3779b1u) >> 8 & 0xffu) != 0)
+    // Measure every restart callback. Steady gameplay keeps its lower sampling overhead.
+    if (s_callbacks.window < 3 && kind != Kind::FrameHandoff &&
+        ((ticket * 0x9e3779b1u) >> 8 & 0xffu) != 0)
       return;
     m_sample = &bucket;
     ++bucket.sampled;
@@ -748,6 +761,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
             ReleaseFinishedCaptures();
             s_next_pose_stream.clear();
             s_queue_restart_pending = false;
+            s_callbacks.SetWindow(pressure_tick, true);
             recorder.StartRecording(60, {});
             rearmed_cutscene = restart_in_cutscene;
             if (!restart_in_cutscene && std::getenv("TSOB_MEASURE_REPEATED_RECOVERY"))
