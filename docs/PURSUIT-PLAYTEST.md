@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Mixed cutscene timing
+
+In four silent hidden Windows 2× Vulkan restores, all 217 recorded fence waits per run between originals 1125 and 1235 occurred inside framebuffer readbacks to guest RAM. The pinned renderer already submits after a copy when enough draws have accumulated. An additional submission immediately after queuing a deferred display copy increased measured fence time from 3.84 to 4.06 ms per original and from 3.45 to 3.88 ms in reverse order. Keep the original submission path and all guest writes.
+
+The earlier cutscene checks reset on each switch between one, two and three video fields. The new check compares eight consecutive recorded intervals against their actual guest ticks. It requires at least three two-field intervals and six intervals more than 2 ms late. The signed total must exceed the 40 ms reserve after removing the largest delay. Faster intervals count toward recovery. This only pauses supplemental recording. Existing recovery checks still apply.
+
+In two additional pairs, peak delay is the maximum increase in host time over guest time from original 1125 through 1235. Extra images count scheduled supplemental submissions before 1235. Both workers were ready before each save restore.
+
+| Run order | Peak delay | Longest source interval | Extra images | Speed at 350–1500 |
+| --- | ---: | ---: | ---: | ---: |
+| Mixed check | 64.0 ms | 61.1 ms | 145 | 99.964% |
+| Control | 69.2 ms | 56.0 ms | 166 | 99.955% |
+| Control | 80.7 ms | 58.0 ms | 86 | 99.941% |
+| Mixed check | 75.2 ms | 56.8 ms | 104 | 99.951% |
+
+The mixed check fired at 1224 in the first trial. Delay then fell from 64.0 to 9.0 ms by 1233. The second trial used the ordinary speed hold at 1194. The lower peak in that pair cannot be credited to the new check. All four runs matched the reference guest ticks and 3,496 polls at 350–1500 with no interpreter fallback. This does not validate audio or visible frame pacing. Peak delay still exceeded the presentation reserve in every run.
+
 ## Elevator timing
 
 The private producer can now suspend optional cutscene recording sooner after a three-field interval gives way to single fields. During the first 6–11 intervals, at least three quarters must be late, the accumulated deficit must exceed the 40 ms reserve and guest speed must remain below 85% after dropping the worst interval. The usual sliding check follows. A pause over 100 ms, a break in recording, a two-field interval or a new scene clears the early decision. The game clock and recovery policy are unchanged.

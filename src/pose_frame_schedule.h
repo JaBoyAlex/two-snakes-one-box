@@ -127,14 +127,16 @@ public:
     if (!single || source_us - m_source_us > 100'000)
       m_after_long_field = continuous && source_us - m_source_us <= 100'000;
     const bool field_pressure = ObserveFields(single, source_us - m_source_us);
+    const bool mixed_pressure =
+        ObserveMixed(following, source_us - m_source_us, tick - m_tick);
     const auto elapsed = continuous ? source_us - m_source_us : 0;
     m_active = recording;
     m_source_us = source_us;
     m_tick = tick;
-    if (!continuous || overloaded)
+    if (!continuous || overloaded || mixed_pressure)
     {
       ClearWindow();
-      return overloaded || field_pressure;
+      return overloaded || field_pressure || mixed_pressure;
     }
     m_total += elapsed;
     m_worst = std::max(m_worst, elapsed);
@@ -154,6 +156,46 @@ public:
   constexpr bool WaitingForRecovery() const { return m_waiting; }
 
 private:
+  // A two-field scene can alternate three fields and one. Count the
+  // actual guest time so a short catch-up offsets a preceding long delay.
+  constexpr bool ObserveMixed(bool following, std::uint64_t us, std::uint64_t ticks)
+  {
+    constexpr auto field = ThreeFieldPoseTicks / 3;
+    if (!following || us > 100'000 || !ticks || ticks > ThreeFieldPoseTicks || ticks % field)
+    {
+      m_mixed_count = m_mixed_next = 0;
+      return false;
+    }
+    m_mixed[m_mixed_next] = {static_cast<std::int64_t>(us * 486) -
+                                 static_cast<std::int64_t>(ticks),
+                             ticks == 2 * field};
+    m_mixed_next = (m_mixed_next + 1) % m_mixed.size();
+    if (m_mixed_count < m_mixed.size())
+      ++m_mixed_count;
+    if (m_mixed_count < m_mixed.size())
+      return false;
+
+    unsigned doubles = 0, late = 0;
+    std::int64_t total = 0, peak = 0;
+    for (const auto& sample : m_mixed)
+    {
+      doubles += sample.two_fields;
+      late += sample.excess > 2'000 * 486;
+      total += sample.excess;
+      peak = std::max(peak, sample.excess);
+    }
+    return doubles >= 3 && late >= 6 &&
+           total - peak > static_cast<std::int64_t>(BaselineSourceReserveUs * 486);
+  }
+
+  struct MixedInterval
+  {
+    std::int64_t excess;
+    bool two_fields;
+  };
+  std::array<MixedInterval, 8> m_mixed{};
+  std::size_t m_mixed_count = 0, m_mixed_next = 0;
+
   // During 59.94 Hz sequences the normal two-window decision can arrive
   // after the presentation reserve is exhausted. Use a sliding fifth of a
   // second and require widespread delay even after discounting one hitch.

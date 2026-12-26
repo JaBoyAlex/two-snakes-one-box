@@ -1114,6 +1114,72 @@ constexpr bool CutsceneFieldPressure()
 }
 static_assert(CutsceneFieldPressure());
 
+constexpr bool MixedCutscenePressure()
+{
+  twin_snakes::CutsceneCapturePressure guard;
+  std::uint64_t us = 0, tick = 0;
+  const auto step = [&](unsigned elapsed, unsigned fields, bool recording = true) {
+    us += elapsed;
+    tick += fields * (twin_snakes::ThreeFieldPoseTicks / 3);
+    return guard.Observe(recording, us, tick);
+  };
+  // Disc 1 elevator, originals 1160–1167.
+  step(1, 1);
+  for (const auto elapsed : {35'315, 32'765, 37'562, 42'612, 40'660, 43'559})
+    if (step(elapsed, 2))
+      return false;
+  if (step(61'187, 3) || !step(27'068, 1) || guard.WaitingForRecovery())
+    return false;
+
+  // Slide out an on-time sample. Seven intervals at 39,080 us are
+  // just below the 40 ms reserve after discarding the largest delay.
+  guard.BeginScene();
+  step(1, 1);
+  if (step(33'367, 2))
+    return false;
+  for (unsigned i = 0; i < 7; ++i)
+    if (step(39'080, 2))
+      return false;
+  if (step(40'000, 2) || !step(39'100, 2))
+    return false;
+
+  // A catch-up field cancels debt, and isolated stalls do not qualify.
+  guard.BeginScene();
+  step(1, 1);
+  for (unsigned i = 0; i < 6; ++i)
+    if (step(40'000, 2))
+      return false;
+  if (step(58'000, 3) || step(1'000, 1))
+    return false;
+  for (unsigned boundary = 0; boundary < 5; ++boundary)
+  {
+    guard.BeginScene();
+    step(1, 1);
+    for (unsigned i = 0; i < 7; ++i)
+      if (step(43'000, 2))
+        return false;
+    if (boundary == 0)
+      step(100'001, 2);
+    else if (boundary == 1)
+      step(33'367, 2, false);
+    else if (boundary == 2)
+      step(33'367, 0);
+    else if (boundary == 3)
+      step(66'733, 4);
+    else
+      guard.BeginScene();
+    for (unsigned i = 0; i < 7; ++i)
+      if (step(43'000, 2))
+        return false;
+  }
+  guard.BeginScene();
+  for (unsigned i = 0; i < 32; ++i)
+    if (step(i % 5 == 0 ? 95'000 : 33'367, 2))
+      return false;
+  return true;
+}
+static_assert(MixedCutscenePressure());
+
 constexpr bool LimitsOnlySustainedCutscenePressure()
 {
   using twin_snakes::ThreeFieldPoseTicks;

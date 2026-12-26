@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Elevator](PURSUIT-PLAYTEST.md#elevator-timing) peak under 50 ms locally. Later delays reached 128 ms.
+[Mixed cutscene](PURSUIT-PLAYTEST.md#mixed-cutscene-timing) delays still exceeded 40 ms in four runs.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
