@@ -46,6 +46,25 @@ bool CollectCaptureAliases(const Views& views, const std::uint8_t* source,
 }
 }  // namespace detail
 
+// A miss can only require a live byte comparison. It is never proof that
+// recorded data is current, even when a page becomes protected again.
+class UnprotectedPageHint
+{
+public:
+  constexpr void Reset() { m_page = invalid; }
+  constexpr void Remember(std::uint32_t page) { m_page = page; }
+
+  constexpr bool Overlaps(std::uint32_t offset, std::uint32_t size) const
+  {
+    return m_page != invalid && size && offset / detail::capture_page_size <= m_page &&
+           m_page <= (std::uint64_t{offset} + size - 1) / detail::capture_page_size;
+  }
+
+private:
+  static constexpr auto invalid = std::numeric_limits<std::uint32_t>::max();
+  std::uint32_t m_page = invalid;
+};
+
 // The caller holds the tracker lock and supplies a run of pages still owned
 // by the recorder. On failure restore the whole run via the single-page path,
 // including aliases already writable after a partially successful release.

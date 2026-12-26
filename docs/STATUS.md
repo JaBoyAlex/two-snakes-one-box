@@ -1,6 +1,8 @@
 # Compatibility and validation
 
-[VRR](PURSUIT-PLAYTEST.md#foreground-surface-probes) showed 25 inactive probes without focus at 165 Hz. Foreground pacing remains open. [DXGI test recovery](PURSUIT-PLAYTEST.md#dxgi-recovery-and-cutscene-restart) fixed. Rejected cutscene restart after a 92.92 ms hitch.
+[Vertex page checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) cost 18.5–19.4% less. Recorder memory checks fell 4.0–5.7%. The longer hidden replay matched 6,871 polls at 100.127% mean speed, low 84.04%. Both workers resumed and drained.
+
+[VRR](PURSUIT-PLAYTEST.md#foreground-surface-probes) inactive without focus at 165 Hz. Earlier focused Disc 2 results below. [DXGI diagnostic recovery](PURSUIT-PLAYTEST.md#dxgi-recovery-and-cutscene-restart) fixed. Rejected a 92.92 ms cutscene restart.
 
 [Heliport](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 gameplay packets. All 7,771 polls matched. Cutscene submissions resumed at 150.08/s over 621 intervals. Slowdowns and audio boundary faults remain.
 
@@ -79,9 +81,9 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Vulkan](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Audio](PURSUIT-PLAYTEST.md#audio-through-the-final-signal) continuous in play, gaps at stop. [Disc 1](PURSUIT-PLAYTEST.md#primary-display-retry) matched 3,187 intervals at 99.69% speed. Low 70.89%. [Disc 2](PURSUIT-PLAYTEST.md#repeated-cutscene-capture) 162.09 submits/s.
 
-[Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
+[Replay tests](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies) reduced framebuffer, vertex and triangle costs. Audio checks detect truncation.
 
-[Earlier replays](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) measured 26.2% cheaper row copies, 495 fewer disc swap packets and recorder warmup down from 24.50 to 19.47 ms. Ocelot matched 3,624 victory polls and twice matched 902 recovery intervals. Startup slowdown, a prior stall and audio shutdown faults remain documented there.
+[Earlier replays](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) reduced row copy cost 26.2%, saved 495 disc swap packets and cut warmup from 24.50 to 19.47 ms. Ocelot matched 3,624 victory polls and twice matched 902 recovery intervals. Prior stall unexplained.
 
 Desktop Vulkan 1×, 486 MHz, normal priority, Cubeb, 12 s each. Ocelot then Tower A default, reverse for vector. CPU matched by guest interval. JIT includes startup.
 

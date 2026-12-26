@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Repeated unprotected vertex pages
+
+The recorder can visit the same writable page many times per frame. When a protection check fails, remember one page on the recording thread. If another vertex range overlaps it, bypass the tracking lock and use the ordinary live byte comparison. The hint cannot authorize reuse or skip that comparison. Recording startup and the next frame clear it before protection retries. The existing positive page checks still require their generation proofs.
+
+The Windows 1× Vulkan replay used a private 165.003 Hz worker schedule, DXGI-only submission and no audio on a 59.978 Hz desktop. The table gives median per-frame timestamp-counter ticks with recorder profiling enabled. Each row matched memory-call count, requested bytes and changed bytes on every frame across the three runs. Command batching varied between runs, including the two baselines. The two baseline runs bracket the final build.
+
+| Original frames | Measured operation | Before | Revised | Baseline repeat |
+| --- | --- | ---: | ---: | ---: |
+| 310–630 | Vertex page checks | 1,105,784 | 891,168 | 1,099,706 |
+| 310–630 | Recorder memory checks | 4,548,260 | 4,295,674 | 4,518,792 |
+| 650–1122 | Vertex page checks | 1,242,466 | 1,004,526 | 1,232,484 |
+| 650–1122 | Recorder memory checks | 4,868,936 | 4,591,414 | 4,784,270 |
+
+The page checks are part of the memory total. Their cost fell 18.5–19.4% and the memory total fell 4.0–5.7%. These figures do not measure whole-game performance. Across originals 252–1652 the three runs each matched 1,400 guest intervals and 4,082 gameplay polls against original-only playback. Mean game speeds were 100.051%, 100.072% and 99.932%. These short runs ended after leaving the scene with recording inactive, so they did not verify active worker shutdown.
+
+Without profiling, the longer run matched all 2,748 original intervals and 6,871 polls from 252 to 3000. All four capture segments drained with no failed packets. Both workers resumed and the stream checker passed. Guest speed averaged 100.127% and the lowest half-second window reached 84.04%. The route averaged 71.36 submissions/s including original-only stretches. The second scene submitted 154.86/s across 171 intervals, with an 18.31 ms p99 gap. The first scene stayed armed through original 1652 and delivered 110 extra submissions over 1582–1652. The test did not measure audio or visible delivery.
+
 ## DXGI recovery and cutscene restart
 
 With only a 59.978 Hz display available, private hidden Windows tests supplied a 165.003 Hz worker schedule. The fixed display budget suppressed extras after original 1122 and the worker-resumption check failed. For a separate submission comparison the diagnostic requested DXGI tearing where supported. These tests cannot measure panel delivery or G-SYNC.

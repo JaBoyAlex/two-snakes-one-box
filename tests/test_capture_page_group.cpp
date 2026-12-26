@@ -9,6 +9,25 @@ namespace
 {
 constexpr unsigned page = 4096;
 constexpr unsigned size = 4 * page;
+
+constexpr bool TestUnprotectedPageHint()
+{
+  twin_snakes::UnprotectedPageHint hint;
+  if (hint.Overlaps(0, size))
+    return false;
+  hint.Remember(1);
+  if (hint.Overlaps(0, page) || hint.Overlaps(page, 0) || hint.Overlaps(2 * page, 1) ||
+      !hint.Overlaps(page - 1, 2) || !hint.Overlaps(2 * page - 1, 1) ||
+      !hint.Overlaps(0, 3 * page))
+    return false;
+  hint.Remember(0);
+  if (hint.Overlaps(page, page) || !hint.Overlaps(0, 1) || hint.Overlaps(0xffffffffu, 2))
+    return false;
+  hint.Reset();
+  return !hint.Overlaps(0, size);
+}
+static_assert(TestUnprotectedPageHint());
+
 struct View
 {
   std::uintptr_t start;

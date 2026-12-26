@@ -313,8 +313,12 @@ inline std::unique_lock<std::recursive_mutex> BeforeMutation(Mutation kind)
   return guard;
 }
 
+// Forget the last failed check before retrying protection on the next frame.
+inline thread_local twin_snakes::UnprotectedPageHint s_unprotected_page;
+
 inline void Start(Memory::MemoryManager& memory)
 {
+  s_unprotected_page.Reset();
   if (ReadMode() == Mode::Off)
     return;
   auto& tracking = State();
@@ -400,6 +404,7 @@ inline void InvalidateShadow(u32 offset, u32 size)
 
 inline void NextFrame()
 {
+  s_unprotected_page.Reset();
   if (ReadMode() == Mode::Off)
     return;
   auto& tracking = State();
@@ -700,6 +705,8 @@ inline bool CanSkip(u32 offset, u32 size, const u8* shadow)
 {
   if (ReadMode() == Mode::Off || size < 128)
     return false;
+  if (s_unprotected_page.Overlaps(offset, size))
+    return false;
   auto& tracking = State();
   std::lock_guard guard(tracking.mutex);
   if (!tracking.tracking || size > tracking.ram_size || offset > tracking.ram_size - size)
@@ -709,7 +716,10 @@ inline bool CanSkip(u32 offset, u32 size, const u8* shadow)
   for (u32 page = first; page <= last; ++page)
   {
     if (!PageIsProtected(tracking, page, shadow))
+    {
+      s_unprotected_page.Remember(page);
       return false;
+    }
   }
   ++tracking.stats.candidates;
   tracking.stats.reuse_bytes += size;
