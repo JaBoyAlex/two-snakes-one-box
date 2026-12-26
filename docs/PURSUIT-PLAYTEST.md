@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Cutscene display order
+
+The silent Windows Disc 2 pursuit replay used Vulkan at 1x, two D3D11 workers and a paced offscreen compositor targeting 165 Hz. The diagnostic delayed capture until demo27b. With TSOB_QA_TRACE_DISPLAY_ORDER, all 665 consecutive pairs of single-copy packets between originals 517 and 1182 exchanged the presented and written framebuffer addresses. The copy in packet N appeared at N+1. After the multi-copy passage, all 250 remaining single-copy cutscene packets and all 865 gameplay packets wrote the buffer displayed at N.
+
+The experimental worker setting TSOB_TEST_ALIGN_DISPLAY_COPY checks the next packet in the same stream before advancing a pose. It requires a reciprocal exchange of two native-size buffers. An unconfirmed exchange suppresses the extra image. The worker still executes the commands. Original presentation and guest timing are unchanged.
+
+For the visual comparison, average RGB in 4x4 blocks and sum the mean absolute errors from the first extra image to the preceding original and from the second extra image to the current original. Compare that sum with the score using the current and following originals. Only include complete groups of five images. The uncorrected run favored the following interval in all 10 groups near 606, 790 and 970. All 11 gameplay groups near 1750, 1890 and 2140 favored their scheduled interval.
+
+With the correction, 12 of 13 early groups favored their scheduled interval. At 791 the error was 1.101 versus 1.046 for the following interval. All 36 complete four-image groups across the route had lower full-resolution RGB error in forward order than with the two poses reversed. All 10 comparable first poses in the early section matched the preceding packet's first pose byte for byte. The second poses did not match across that shift. Their phase depends on the display budget. The 21 original and 37 supplemental gameplay images common to both runs matched byte for byte.
+
+Both runs matched 1,951 source intervals against the original-only control and 1,440 input and state polls after the cut. Between originals 548 and 1182 the corrected run submitted 1,071 extras versus 1,041 before. The corrected 720-field gameplay sample ran at 100.117% speed with 162.591 submissions/s, 6.656 ms p99 and 24.052 ms maximum spacing. The full route reached 99.917% speed with an 89.089% low over half a second. Keep this opt-in pending further phase and transition checks. The similarity scores measure pixel proximity and cannot establish perceived smoothness or physical scanout.
+
 ## Late cutscene start
 
 When the preview misses the short gameplay opening before the Disc 2 pursuit, it can now start recording in demo27b. The first snapshot still requires fresh indexed geometry, continuous camera history, normal speed and ready workers. Other cutscenes retain their earlier rules.

@@ -970,8 +970,20 @@ public:
       std::fprintf(stderr, "[copy metadata] failed=%u\n", sequence);
     if (sequence == 0)
       selection = std::make_unique<TrialFrameHistory>(m_mapping.c_str(), "-chosen");
+    static const bool trace_selection = std::getenv("TSOB_QA_TRACE_DISPLAY_ORDER") != nullptr;
     u64 chosen_code = 0;
-    if (copies > 1)
+    if (copies == 1)
+    {
+      const auto copy = Chosen::copies.SingleCopy();
+      if (copy && Chosen::tick == TrialSplitCapture::last_original_tick)
+        chosen_code = twin_snakes::PresentedPoseCopies::DisplayPair(Chosen::target, *copy);
+      if (trace_selection)
+        std::fprintf(stderr, "[display order] seq=%u tick=%llu presented=%08x copy=%08x valid=%u\n",
+                   TrialSplitCapture::last_original, Chosen::tick, Chosen::target.address,
+                   copy ? copy->address : 0u,
+                   unsigned(copy && Chosen::tick == TrialSplitCapture::last_original_tick));
+    }
+    else if (copies > 1)
     {
       auto choice = Chosen::copies.Select(Chosen::target, copies);
       if (Chosen::tick == TrialSplitCapture::last_original_tick)

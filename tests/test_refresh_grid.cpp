@@ -1422,15 +1422,24 @@ constexpr bool MatchPresentedCopy()
   constexpr Target b{0x2000, 512, 448, 1024};
   constexpr Target other_stride{0x1000, 512, 448, 2048};
   twin_snakes::PresentedPoseCopies copies;
+  if (copies.SingleCopy())
+    return false;
   copies.Add(a);
-  if (copies.Select(a, 1))
+  if (!copies.SingleCopy() || !copies.SingleCopy()->Matches(a) || copies.Select(a, 1))
     return false;
   copies.Add(b);
-  if (copies.Select(a, 2)->ordinal != 1 || copies.Select(b, 2)->ordinal != 2 ||
+  if (copies.SingleCopy() || copies.Select(a, 2)->ordinal != 1 || copies.Select(b, 2)->ordinal != 2 ||
       copies.Select(other_stride, 2) || copies.Select(a, 3) ||
       copies.Select({0x3000, 512, 448, 1024}, 2))
     return false;
   using History = twin_snakes::PresentedPoseCopies;
+  const auto ab = History::DisplayPair(a, b);
+  const auto ba = History::DisplayPair(b, a);
+  if (!History::Alternates(ab, ba) || !History::Alternates(ba, ab) ||
+      History::Alternates(ab, ab) || History::Alternates(ab, 0) ||
+      History::DisplayPair(a, a) || History::DisplayPair(b, other_stride) ||
+      History::DisplayPair({0x02000000, 512, 448, 1024}, b) || History::Decode(ab, 2))
+    return false;
   const auto encoded = History::Encode(copies.Select(b, 2));
   const auto decoded = History::Decode(encoded, 2);
   if (!decoded || decoded->ordinal != 2 || !decoded->target.Matches(b) ||

@@ -227,6 +227,36 @@ public:
       m_overflow = true;
   }
 
+  // Single-copy packets have no ordinal. Tag both native RAM addresses in the
+  // existing selection history so a worker can verify alternating buffers.
+  static constexpr std::uint64_t DisplayPair(Target presented, Target copy)
+  {
+    if (presented.width != 512 || presented.height != 448 || presented.stride != 1024 ||
+        presented.address >= 0x02000000 || copy.address >= 0x02000000)
+      return 0;
+    const auto address = presented.address;
+    presented.address = copy.address;
+    if (!presented.Matches(copy) || address == copy.address)
+      return 0;
+    return (std::uint64_t{1} << 63) | (std::uint64_t{address} << 32) | copy.address;
+  }
+
+  static constexpr bool Alternates(std::uint64_t current, std::uint64_t next)
+  {
+    constexpr auto tag = std::uint64_t{1} << 63;
+    if (!(current & tag) || !(next & tag))
+      return false;
+    const auto pair = current ^ tag;
+    return (next ^ tag) == ((pair >> 32) | (pair << 32));
+  }
+
+  constexpr std::optional<Target> SingleCopy() const
+  {
+    if (m_overflow || m_count != 1)
+      return std::nullopt;
+    return m_targets[0];
+  }
+
   constexpr std::optional<Selection> Select(Target presented, unsigned expected) const
   {
     if (m_overflow || expected != m_count || expected < 2 || !presented.width ||

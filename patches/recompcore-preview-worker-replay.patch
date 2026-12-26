@@ -279,7 +279,7 @@
  
  bool FifoPlayer::Open(const std::string& filename)
  {
-@@ -71,14 +278,582 @@
+@@ -71,14 +278,602 @@
    m_FrameRangeEnd = 0;
  }
  
@@ -607,7 +607,7 @@
 +        return CPU::State::PowerDown;
 +      }
 +      static const bool stagger = std::getenv("TSOB_STAGGER_MIDPOINT_REPLAY") != nullptr;
-+      const u32 original_sequence = m_CurrentFrame + playback_offset;
++      u32 original_sequence = m_CurrentFrame + playback_offset;
 +      SetChosenPose(0, 0);
 +      const auto metadata =
 +          stream.copy_counts ? stream.copy_counts->Read(m_CurrentFrame) : std::nullopt;
@@ -674,6 +674,26 @@
 +      const bool have_replay_cycles =
 +          audit_packets && QueryThreadCycleTime(GetCurrentThread(), &replay_start_cycles);
 +      const char* hold_reason = nullptr;
++      // Some video fields present the preceding packet's copy. Only advance
++      // when the next packet confirms both sides of the buffer exchange.
++      static const bool align_display = std::getenv("TSOB_TEST_ALIGN_DISPLAY_COPY") != nullptr;
++      if (align_display && skip_held && m_CurrentFrame && packet_count == 1u && stream.chosen)
++      {
++        const auto current = stream.chosen->Read(m_CurrentFrame);
++        if (current && current->value == original_sequence && (current->flags >> 63))
++        {
++          auto next = stream.chosen->Read(m_CurrentFrame + 1);
++          const auto until = ReplayClock::now() + std::chrono::milliseconds(24);
++          while (!next && !mapping.Terminal() && ReplayClock::now() < until &&
++                 mapping.Wait(reader))
++            next = stream.chosen->Read(m_CurrentFrame + 1);
++          if (next && next->value == original_sequence + 1 &&
++              twin_snakes::PresentedPoseCopies::Alternates(current->flags, next->flags))
++            ++original_sequence;
++          else
++            hold_reason = "unconfirmed-display-copy";
++        }
++      }
 +      if (skip_held && m_CurrentFrame)
 +      {
 +        const auto previous_frame = originals.Read(original_sequence - 1);
@@ -867,7 +887,7 @@
    if (m_CurrentFrame > m_FrameRangeEnd)
    {
      if (!m_Loop)
-@@ -88,6 +863,8 @@
+@@ -88,6 +883,8 @@
      // This ensures that each time the first frame is played back, the state of the
      // GPU is the same for each playback loop.
      m_CurrentFrame = m_FrameRangeStart;
@@ -876,7 +896,7 @@
      LoadRegisters();
      LoadTextureMemory();
      FlushWGP();
-@@ -99,7 +876,20 @@
+@@ -99,7 +896,20 @@
    if (m_EarlyMemoryUpdates && m_CurrentFrame == m_FrameRangeStart)
      WriteAllMemoryUpdates();
  
@@ -897,7 +917,7 @@
  
    ++m_CurrentFrame;
    return CPU::State::Running;
-@@ -203,44 +993,152 @@
+@@ -203,44 +1013,152 @@
  
  void FifoPlayer::WriteFrame(const FifoFrameInfo& frame, const AnalyzedFrameInfo& info)
  {
@@ -1083,7 +1103,7 @@
  }
  
  void FifoPlayer::WriteFramePart(const FramePart& part, u32* next_mem_update,
-@@ -308,8 +1206,41 @@
+@@ -308,8 +1226,41 @@
    std::ranges::copy(memUpdate.data, ram + offset);
  }
  
@@ -1125,7 +1145,7 @@
    u32 written = start;
    u32 lastBurstEnd = end - 1;
  
-@@ -318,15 +1249,25 @@
+@@ -318,15 +1269,25 @@
    auto& gpfifo = m_system.GetGPFifo();
    auto& ppc_state = m_system.GetPPCState();
  
@@ -1151,7 +1171,7 @@
      }
  
      u32 burstEnd = std::min(written + 255, lastBurstEnd);
-@@ -432,6 +1373,144 @@
+@@ -432,6 +1393,144 @@
  
  void FifoPlayer::LoadMemory()
  {
@@ -1296,7 +1316,7 @@
    auto& ppc_state = m_system.GetPPCState();
  
    UReg_MSR newMSR;
-@@ -466,6 +1545,10 @@
+@@ -466,6 +1565,10 @@
    ClearEfb();
    LoadTextureMemory();
    FlushWGP();
