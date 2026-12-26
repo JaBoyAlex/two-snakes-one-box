@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Heliport entry](PURSUIT-PLAYTEST.md#direct-heliport-entry) 368 → 1,027 extras, 7,170 matched samples. Cold stalls.
+[Heliport entry](PURSUIT-PLAYTEST.md#direct-heliport-entry) 368 → 1,017 extras, 7,170 matched samples. [Reload](PURSUIT-PLAYTEST.md#repeated-heliport-restore) 0 → 1,152 extras. Cold stalls.
 
 [Audio](PURSUIT-PLAYTEST.md#combat-and-transition-audio) shutdown gaps. Dialogue unverified.
 

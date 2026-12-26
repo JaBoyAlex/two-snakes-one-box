@@ -498,8 +498,9 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         // A restored checkpoint can begin inside a supported scene. Require
         // fresh camera and geometry observations before its first recording.
         const bool initial_scene =
-            full_cutscene && !late_capture_started && previous_phase == CapturePhase::Waiting &&
-            supported_scene && cut_window.CanStartDirect(name, play_session, start_in_cutscene);
+            full_cutscene && previous_phase == CapturePhase::Waiting && supported_scene &&
+            cut_window.CanStartDirect(name, play_session, start_in_cutscene, late_capture_started,
+                                      s_mark_restored_video);
         // An intervening scene can return directly to the victory sequence.
         const bool returning_scene = full_cutscene && previous_phase == CapturePhase::Cutscene &&
                                      !cut_window.Active() && matches_room("demo06b");

@@ -420,6 +420,10 @@ constexpr bool TestDirectSceneScope()
   using Window = twin_snakes::CutsceneCaptureWindow;
   if (!Window::CanStartDirect("demo02a", true, false) ||
       Window::CanStartDirect("demo02a", false, false) ||
+      !Window::CanStartDirect("demo02a", true, false, true, true) ||
+      Window::CanStartDirect("demo02a", true, false, true, false) ||
+      Window::CanStartDirect("demo02a", false, true, true, true) ||
+      Window::CanStartDirect("demo06b", true, true, true, true) ||
       Window::CanStartDirect("demo02b", true, false) ||
       Window::CanStartDirect("area02a", true, false) ||
       Window::CanStartDirect("demo06b", true, false) ||

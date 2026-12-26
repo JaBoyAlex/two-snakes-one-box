@@ -6,7 +6,13 @@ The private full-scene player preview can now start from demo02a without prior g
 
 Windows packaged launcher with a replacement private producer, hidden Vulkan 1× at 165.003 Hz, silent. From the elevator checkpoint the earlier build submitted no extras in 1,793 originals. The new build submitted 4,411 in 4,793 originals. Over originals 250–1,750 the two matched 4,514 polls and original timing, with 100.152% mean guest speed on the new build. The slowest half second reached only 74.621%. A late 1.63 s gap preceded an originals-only tail.
 
-With a scripted skip, gameplay return and next scene, both builds matched the originals-only control over 2,770 intervals from original 250 to 3,020. All 7,170 recorded input and state rows matched directly. The strict two-polls-per-field gameplay check rejects this mixed route, so this comparison does not certify complete poll coverage. Extras increased from 368 to 1,027. The first gameplay extra moved from 2,303 to 2,257. Mean guest speed was 100.113% versus 100.090% previously, with 42.34 ms p99 submission spacing and an 81.879% half-second low. All four recordings drained. This verifies transition recovery, not sustained display cadence or visible quality.
+With a scripted skip, gameplay return and next scene, both builds matched the originals-only control over 2,770 intervals from original 250 to 3,020. All 7,170 recorded input and state rows matched directly. The strict two-polls-per-field gameplay check rejects this mixed route, so this comparison does not certify complete poll coverage. Counting both extra submission types over (250, 3020], extras increased from 368 to 1,017. The first gameplay extra moved from 2,303 to 2,257. Mean guest speed was 100.113% versus 100.090% previously, with 42.34 ms p99 submission spacing and an 81.879% half-second low. All four recordings drained. This verifies transition recovery, not sustained display cadence or visible quality.
+
+## Repeated Heliport restore
+
+Loading the elevator checkpoint again during active recording previously retired the recorder permanently for that scene. The restored scene can now request a replacement stream while retaining the existing worker lifetime and camera, pose and pressure guards.
+
+Two silent Windows runs under the same private launch conditions above each loaded the save twice. In the first 1,300 intervals after the second load the old build submitted only originals. The fix submitted all originals plus 1,152 extras at 99.949% mean guest speed versus 99.945% before. All 3,994 recorded poll rows and the original tick sequence matched the first load and the prior build. Pressure retired the first replacement after eight packets. The next recovered, and all three recordings drained without errors. Cold pacing still needs work. No visible or audio assessment in this run.
 
 ## Combat and transition audio
 

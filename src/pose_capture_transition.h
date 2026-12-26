@@ -101,10 +101,12 @@ constexpr std::size_t PoseSnapshotQueueLimit(std::uint32_t sequence, bool buffer
 class CutsceneCaptureWindow
 {
 public:
-  static constexpr bool CanStartDirect(std::string_view stage, bool play_session, bool diagnostic)
+  static constexpr bool CanStartDirect(std::string_view stage, bool play_session, bool diagnostic,
+                                       bool started = false, bool restored = false)
   {
-    // The caller still requires a supported full scene and a fresh entry.
-    return diagnostic || (play_session && stage == "demo02a");
+    // A repeated restore must use the replacement stream, never the initial recorder.
+    return (!started && diagnostic) ||
+           (play_session && stage == "demo02a" && (!started || restored));
   }
 
   constexpr void Enter(bool supported, bool full_scene, bool direct = false)
