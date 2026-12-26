@@ -167,6 +167,9 @@ class PreviewStreamTests(unittest.TestCase):
                 self.assertNotIn("TSB_TEST_FIFO_STREAM_WRITE", child)
                 self.assertEqual(child["TSB_TEST_FIFO_STREAM_READ"], str(self.first))
                 self.assertEqual(child["TSB_TEST_FIFO_REPLAY_FRACTION"], str(lane / (1 + len(lanes))))
+                for option in ("TSOB_TEST_ALIGN_DISPLAY_COPY", "TSOB_TEST_PARTIAL_JOINTS"):
+                    self.assertEqual(child[option], "1")
+                    self.assertNotIn(option, parent)
                 self.assertEqual(child["MODERNGEKKO_STATICRECOMP"], "0")
                 self.assertEqual(env["MODERNGEKKO_STATICRECOMP"], "1")
 

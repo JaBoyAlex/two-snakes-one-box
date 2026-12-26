@@ -200,7 +200,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
  #include "VideoCommon/Fifo.h"
  #include "VideoCommon/GeometryShaderManager.h"
  #include "VideoCommon/PixelShaderManager.h"
-@@ -23,6 +36,885 @@
+@@ -23,6 +36,886 @@
  #include "VideoCommon/VertexManagerBase.h"
  #include "VideoCommon/XFMemory.h"
  #include "VideoCommon/XFStateManager.h"
@@ -1043,8 +1043,9 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
 +      }
 +      if (added || (preserve_on_empty_copy && palette_interval.position == 0))
 +        continue;
-+      if (poses.ordinary_seen == model.joints && poses.ordinary_conflicts == 0 &&
-+          !model.conflicting_table)
++      static const bool partial = std::getenv("TSOB_TEST_PARTIAL_JOINTS") != nullptr;
++      if (twin_snakes::KeepPoseHistory(poses.ordinary_seen, model.joints, poses.ordinary_conflicts,
++                                       model.conflicting_table, partial && ReplayGeometry()))
 +      {
 +        poses.previous.swap(poses.ordinary);
 +        poses.previous_ticks = ticks;
@@ -1086,7 +1087,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
  
  static void XFMemWritten(XFStateManager& xf_state_manager, u32 transferSize, u32 baseAddress)
  {
-@@ -202,6 +1094,7 @@
+@@ -202,6 +1095,7 @@
  
  void LoadXFReg(u16 base_address, u8 transfer_size, const u8* data)
  {
@@ -1094,7 +1095,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
    if (base_address > XFMEM_REGISTERS_END)
    {
      WARN_LOG_FMT(VIDEO, "XF load base address past end of address space: {:x} {} bytes",
-@@ -266,28 +1159,174 @@
+@@ -266,28 +1160,174 @@
    if (fifo.UseDeterministicGPUThread())
    {
      const auto* snapshot = static_cast<const u8*>(fifo.PopFifoAuxBuffer(1 + data_size));

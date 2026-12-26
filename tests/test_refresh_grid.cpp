@@ -137,6 +137,14 @@ static_assert(!HoldUnpairedPose(1, false, true, false));
 static_assert(!HoldUnpairedPose(2, true, false, false));
 static_assert(!HoldUnpairedPose(2, true, true, true));
 
+static_assert(twin_snakes::KeepPoseHistory(9, 9, 0, false, false));
+static_assert(!twin_snakes::KeepPoseHistory(8, 9, 0, false, false));
+static_assert(twin_snakes::KeepPoseHistory(8, 9, 0, false, true));
+static_assert(!twin_snakes::KeepPoseHistory(0, 9, 0, false, true));
+static_assert(!twin_snakes::KeepPoseHistory(10, 9, 0, false, true));
+static_assert(!twin_snakes::KeepPoseHistory(8, 9, 1, false, true));
+static_assert(!twin_snakes::KeepPoseHistory(8, 9, 0, true, true));
+
 constexpr bool CheckCutsceneMotionWarmup()
 {
   twin_snakes::CutsceneMotionWarmup entry;

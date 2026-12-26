@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Partial joint history
+
+The preview discarded all previous transforms whenever a model drew fewer joints than its declared count. During the Disc 2 pursuit, some nine-joint models used only five or eight. The private replay workers now retain the preceding draw's observed joints. Conflicting tables or conflicting transforms still invalidate the model, and unseen, stale or discontinuous joints still use the source pose. The workers also use the [confirmed buffer exchange](#cutscene-display-order) check. Neither option changes the regular player.
+
+To isolate history coverage, two silent 165 Hz offscreen runs requested the first pose at 0.001 of an interval. In four matched samples near original 790, mean absolute RGB error against the preceding original fell from 0.880 to 0.128. Near 1750 it fell from 1.147 to 0.156 across three samples. These diagnostic fractions are separate from normal playback.
+
+At ordinary thirds, average RGB changes from original to first pose, between poses and from second pose to original were 0.976, 0.133 and 0.152 near 790 before retaining partial history. They became 0.583, 0.493 and 0.526 across the same four intervals. Four near 970 changed from 0.423, 0.146 and 0.163 to 0.334, 0.301 and 0.330. These measurements average 4x4 pixel blocks. Two intervals near 1190 still showed an uneven 0.830, 0.128 and 0.129 across multiple copies. Pixel changes alone cannot establish visual continuity.
+
+Nine matched gameplay intervals improved from 1.284, 0.366 and 0.372 to 0.895, 0.748 and 0.752. All 118 common originals were byte-identical. All 37 complete groups in the new run scored better in forward than reverse order. The 165 Hz schedule matched 1,951 source intervals, including 720 gameplay fields after the cut with 1,440 matching polls. Gameplay reached 162.590 submissions/s at 100.093% speed with 8.185 ms p99 and 18.414 ms maximum gaps. The full sample ran at 99.877% with a half-second low of 90.052%. A separate interrupted diagnostic had no complete pacing trace and is excluded.
+
+An offscreen 120 Hz target override used one worker with the private launcher defaults. It matched the same 1,951 source intervals and 1,440 gameplay polls. Gameplay reached 118.664 submissions/s at 100.114% with a 16.888 ms maximum gap. All 118 common original images matched the 165 Hz run. In all 37 matched intervals the midpoint was closer to each third than the thirds were to one another. Its distance from each original was greater than that of the nearer third. This tests ordering across schedules without verifying monitor scanout, audio or all camera transitions.
+
 ## Cutscene display order
 
 The silent Windows Disc 2 pursuit replay used Vulkan at 1x, two D3D11 workers and a paced offscreen compositor targeting 165 Hz. The diagnostic delayed capture until demo27b. With TSOB_QA_TRACE_DISPLAY_ORDER, all 665 consecutive pairs of single-copy packets between originals 517 and 1182 exchanged the presented and written framebuffer addresses. The copy in packet N appeared at N+1. After the multi-copy passage, all 250 remaining single-copy cutscene packets and all 865 gameplay packets wrote the buffer displayed at N.

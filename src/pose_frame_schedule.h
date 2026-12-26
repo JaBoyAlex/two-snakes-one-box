@@ -19,6 +19,15 @@ constexpr bool PoseGapExceedsLimit(std::uint64_t gap_ticks, bool extend_combat_g
   return gap_ticks > (continuous_combat ? 60 : 50) * ticks_per_ms;
 }
 
+// A draw may use only a subset of the bound model. Keep one generation
+// only. Each joint must still pass its own presence and age checks.
+constexpr bool KeepPoseHistory(unsigned seen, unsigned total, unsigned conflicts,
+                               bool conflicting_table, bool allow_partial)
+{
+  return seen && seen <= total && (allow_partial || seen == total) && !conflicts &&
+         !conflicting_table;
+}
+
 struct PoseFramePlan
 {
   static constexpr std::uint8_t ExtraLanes = (1u << 1) | (1u << 2);
