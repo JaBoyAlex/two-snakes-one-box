@@ -75,7 +75,9 @@ public:
 
     // A severe run can straddle two sampling windows. Count only consecutive
     // late NTSC fields, independently of the regular window boundaries.
-    if (!m_holding && ObserveField(source_us - m_last_source_us, guest_ticks - m_last_guest_ticks))
+    const auto fields = m_holding ? FieldPressure::None :
+        ObserveField(source_us - m_last_source_us, guest_ticks - m_last_guest_ticks);
+    if (fields == FieldPressure::Emergency)
     {
       StartWindow(source_us, guest_ticks);
       m_slow_windows = 0;
@@ -150,6 +152,9 @@ public:
           m_slow_windows != 0 && guest_us * 100 >= wall_without_stall_us * slow_percent;
       if (m_slow_windows == 2)
       {
+        // The regular guard already suspended presentation. A full run of
+        // slow fields ending here also settles the recorder's recovery probe.
+        m_severe_entry = fields == FieldPressure::Sustained;
         ResetFieldRun();
         m_holding = true;
         m_slow_windows = 0;
@@ -165,23 +170,27 @@ private:
     m_field_wall_us = m_field_peak_us = 0;
   }
 
-  constexpr bool ObserveField(std::uint64_t wall_us, std::uint64_t ticks)
+  enum class FieldPressure { None, Sustained, Emergency };
+
+  constexpr FieldPressure ObserveField(std::uint64_t wall_us, std::uint64_t ticks)
   {
     constexpr std::uint64_t field = 8'108'100;
     if (ticks != field || wall_us * 486 * 80 <= field * 100 || wall_us > 100'000)
     {
       ResetFieldRun();
-      return false;
+      return FieldPressure::None;
     }
     m_field_wall_us += wall_us;
     m_field_peak_us = std::max(m_field_peak_us, wall_us);
     if (++m_field_samples < 8)
-      return false;
+      return FieldPressure::None;
 
-    // Discard the worst field. Require less than 55% speed on the other seven.
-    const bool severe = 7 * field * 100 < (m_field_wall_us - m_field_peak_us) * 486 * 55;
+    // Only the emergency threshold can independently suspend presentation.
+    const auto adjusted_ticks = (m_field_wall_us - m_field_peak_us) * 486;
     ResetFieldRun();
-    return severe;
+    if (7 * field * 100 < adjusted_ticks * 55)
+      return FieldPressure::Emergency;
+    return 7 * field * 100 < adjusted_ticks * 75 ? FieldPressure::Sustained : FieldPressure::None;
   }
 
   unsigned m_field_samples = 0;
@@ -316,8 +325,8 @@ public:
       return Decision::Inactive;
     }
 
-    // The field guard has already discounted the worst stall and measured
-    // under 55% speed. Do not spend another probe window recording poses.
+    // The field guard already discounted the worst stall and confirmed a
+    // sustained slowdown on entry. Avoid recording through another probe.
     if (severe_entry)
     {
       m_active = false;

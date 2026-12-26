@@ -917,6 +917,40 @@ constexpr bool SevereGameplayRetirement()
 }
 static_assert(SevereGameplayRetirement());
 
+constexpr bool GameplayHoldWithPriorEvidence()
+{
+  using Decision = twin_snakes::RecordingPressureProbe::Decision;
+  constexpr auto field = twin_snakes::ThreeFieldPoseTicks / 3;
+  // Disc 2 escape, fields ending at original 1,544.
+  constexpr unsigned gaps[] = {24'288, 21'623, 21'782, 34'344, 55'881, 29'596, 23'986, 32'725};
+  for (unsigned trial = 0; trial < 3; ++trial)
+  {
+    twin_snakes::RecordingPressureProbe probe;
+    twin_snakes::PoseFrameSchedule schedule({165'003, 40'000, false, false, true});
+    std::uint64_t wall = 0;
+    schedule.Plan(0, 0, false);
+    // A previous slow window is necessary for the regular hold.
+    for (unsigned i = 1; i <= 16; ++i)
+      if (schedule.Plan(wall += trial == 1 ? 16'683 : 19'000, i * field, false).UnderPressure())
+        return false;
+    for (unsigned i = 0; i < 8; ++i)
+    {
+      // One timely field interrupts the run even when the window is slow.
+      wall += trial == 2 && i == 1 ? 16'683 : gaps[i];
+      const auto tick = (17 + i) * field;
+      const auto plan = schedule.Plan(wall, tick, false);
+      const auto decision = probe.Observe(plan.UnderPressure(), wall, tick, schedule.EnteredSevereHold());
+      const bool held = trial != 1 && i == 7;
+      if (plan.UnderPressure() != held || schedule.EnteredSevereHold() != (held && trial == 0))
+        return false;
+      if (decision != (!held ? Decision::Inactive : trial == 0 ? Decision::Retire : Decision::Measuring))
+        return false;
+    }
+  }
+  return true;
+}
+static_assert(GameplayHoldWithPriorEvidence());
+
 constexpr bool DirectCutsceneStartupPressure()
 {
   twin_snakes::CutsceneCapturePressure guarded, normal, hitch;

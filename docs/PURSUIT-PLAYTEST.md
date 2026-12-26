@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Recording during a gameplay speed hold
+
+The stress run with a 64.587% gameplay low held extra draws at original 1,544. Recording continued until 1,552. The preceding eight fields were each below 80% game speed and averaged below 75% even after discarding the worst delay. The gameplay recorder now accepts that evidence when the normal guard enters a hold on the eighth field. A timely field breaks the run. Only the existing 55% emergency threshold can trigger a hold independently.
+
+A comparison of the old and new guards over 33,015 archived observations preserved every presentation hold. Only original 1,544 changed the immediate retirement decision. The eight following fields took 208.756 ms in the archived run. This measures the probe duration. The effect on game speed remains unmeasured.
+
+A silent hidden Windows run with the revised producer at 165 Hz matched all 1,950 original intervals and 1,440 gameplay polls. Across 720 gameplay intervals it averaged 161.170 submissions/s at 100.103% speed with a 97.083% half-second low. It drained 2,364 originals and used native dispatch with JIT routing and zero ordinary fallback. This run did not enter a speed hold.
+
+A private test build added 9 ms per recording callback starting at 1,512 and 16 ms starting at 1,528, ending on retirement. Both guards held extra draws at 1,536 when replaying the timestamps. Only the new guard flagged immediate retirement. The live producer retired at 1,536, cleared the hold at 1,584 and restarted recording at 1,600. All 1,950 intervals and 1,440 gameplay polls matched. The gameplay low during injection was 68.500% with a 99.443% average. The delay was confined to the test build.
+
 ## Single-field cutscene slowdowns
 
 The recorder checks 12 consecutive 59.94 Hz intervals during a real-time cutscene. At least nine must fall below 93% game speed. After removing the longest interval, the remaining eleven must lose more than the compositor's 40 ms reserve. When both conditions hold, the producer retires optional recording and uses the existing retry delay. A cadence change, clock discontinuity or recording stop discards the window. The gameplay speed guard and guest clocks are unchanged.
