@@ -13,6 +13,8 @@ public:
   {
   }
 
+  bool EnteredSevereHold() const { return m_schedule.EnteredSevereHold(); }
+
   bool Publish(unsigned frame, std::uint64_t source_us, std::uint64_t tick, bool restored_clock,
                Plan& result, std::optional<std::uint64_t> repeated, bool smooth_cut,
                unsigned restart)

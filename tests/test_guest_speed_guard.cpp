@@ -20,7 +20,10 @@ constexpr bool SevereFieldRun()
       gap.Observe(wall + 100'001, 20 * field, false) ||
       catchup.Observe(wall + 16'683, 20 * field, false))
     return false;
-  if (!guard.Observe(wall += 32'000, 20 * field, false))
+  if (restore.EnteredSevereHold() || repeated.EnteredSevereHold() || gap.EnteredSevereHold() ||
+      catchup.EnteredSevereHold())
+    return false;
+  if (!guard.Observe(wall += 32'000, 20 * field, false) || !guard.EnteredSevereHold())
     return false;
   for (unsigned i = 1; i <= 48; ++i)
     if (guard.Observe(wall += 16'683, (20 + i) * field, false) != (i < 48))

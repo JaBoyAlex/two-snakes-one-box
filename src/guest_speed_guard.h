@@ -25,6 +25,9 @@ public:
   constexpr GuestSpeedGuard() = default;
   constexpr explicit GuestSpeedGuard(bool hold_on_start) : m_holding(hold_on_start) {}
 
+  // True only on the observation that proved eight sustained slow fields.
+  constexpr bool EnteredSevereHold() const { return m_severe_entry; }
+
   constexpr bool IsApproachingHold() const
   {
     return !m_holding && m_slow_windows != 0 && !m_stall_explains_slow_window;
@@ -59,6 +62,7 @@ public:
                          std::uint64_t stall_excess_us = 0)
   {
     constexpr std::uint64_t guest_ticks_per_us = 486;
+    m_severe_entry = false;
     if (!m_has_anchor || restored_clock ||
         FrameClockDiscontinuity(source_us, guest_ticks, m_last_source_us, m_last_guest_ticks))
     {
@@ -76,6 +80,7 @@ public:
       StartWindow(source_us, guest_ticks);
       m_slow_windows = 0;
       m_deficit_us = 0;
+      m_severe_entry = true;
       m_holding = true;
       return true;
     }
@@ -208,6 +213,7 @@ private:
   unsigned m_slow_windows = 0;
   unsigned m_settled = 0;
   std::uint64_t m_deficit_us = 0;
+  bool m_severe_entry = false;
   bool m_has_anchor = false;
   bool m_holding = false;
   bool m_stall_explains_slow_window = false;
@@ -301,7 +307,8 @@ public:
     Retire,
   };
 
-  constexpr Decision Observe(bool output_held, std::uint64_t source_us, std::uint64_t guest_ticks)
+  constexpr Decision Observe(bool output_held, std::uint64_t source_us, std::uint64_t guest_ticks,
+                             bool severe_entry = false)
   {
     if (!output_held)
     {
@@ -309,6 +316,13 @@ public:
       return Decision::Inactive;
     }
 
+    // The field guard has already discounted the worst stall and measured
+    // under 55% speed. Do not spend another probe window recording poses.
+    if (severe_entry)
+    {
+      m_active = false;
+      return Decision::Retire;
+    }
     if (!m_active)
     {
       m_active = true;

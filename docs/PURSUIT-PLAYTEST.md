@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Severe slowdown
+
+The private preview can now stop optional gameplay recording on the same original that triggers the severe speed hold. It requires eight consecutive late NTSC fields in the current segment, each below 80% speed, with the other seven below 55% on average after discarding the worst delay. Ordinary holds still use the recovery probe. The shared schedule format, game clock and original draws are unchanged.
+
+A native replay of producer timestamps from 87 traces found two severe entries. One occurred during an established recording. In that Disc 2 run the new decision came at original 1788 instead of 1796, avoiding a further eight fields of recording over 177.905 ms of observed wall time. This measures decision timing only. The actual time saved under equivalent load is unknown.
+
+A silent Windows run with the rebuilt producer matched all 1,951 original intervals and 1,440 post-cut gameplay polls. It drained all 2,358 originals and exited with zero interpreter fallback. No severe entry occurred. Recording missed the opening and began at original 1533 after the cutscene. The post-cut window reached 154.846 submissions/s at 99.989% game speed. The cutscene stayed at original cadence.
+
 ## Pursuit audio
 
 Two Windows Disc 2 preview runs matched an originals-only control at every one of 1,951 source intervals through the real-time cutscene and all 1,440 polls over the following 720 gameplay fields. These were hidden 2560 by 1440 targets at 165.003 Hz with Vulkan 1x and 1% Cubeb volume. The control disabled room-triggered recording. All runs include a 3.570 s interval in the guest timeline at tick 148366971324. The overall submission rate includes that interval.

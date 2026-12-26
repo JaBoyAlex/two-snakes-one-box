@@ -880,6 +880,35 @@ static_assert(PreservesLowerCadencesWithOrdinaryRepeatedFields());
 static_assert(HoldsBurstsOfMissedOriginalsWithoutChangingOriginalSlots());
 static_assert(LearnsALowerCadenceAfterConsecutiveRepeatedFields());
 
+constexpr bool SevereGameplayRetirement()
+{
+  using Decision = twin_snakes::RecordingPressureProbe::Decision;
+  twin_snakes::RecordingPressureProbe probe;
+  twin_snakes::PoseFrameSchedule schedule({165'003, 40'000, false, false, true});
+  constexpr auto field = twin_snakes::ThreeFieldPoseTicks / 3;
+  // Consecutive publication gaps from the pursuit slowdown, rounded to 100 us.
+  constexpr unsigned gaps[] = {28'500, 60'300, 25'500, 43'200, 36'000, 36'900, 23'400, 21'800};
+  std::uint64_t wall = 0;
+  schedule.Plan(0, 0, false);
+  for (unsigned i = 0; i < 8; ++i)
+  {
+    wall += gaps[i];
+    const auto tick = (i + 1) * field;
+    const auto plan = schedule.Plan(wall, tick, false);
+    if (schedule.EnteredSevereHold() != (i == 7) ||
+        probe.Observe(plan.UnderPressure(), wall, tick, schedule.EnteredSevereHold()) !=
+            (i == 7 ? Decision::Retire : Decision::Inactive))
+      return false;
+  }
+  auto restored = schedule;
+  restored.Plan(1, 1, true);
+  const auto next = schedule.Plan(wall + 16'683, 9 * field, false);
+  return !restored.EnteredSevereHold() && !schedule.EnteredSevereHold() && next.UnderPressure() &&
+         probe.Observe(true, wall + 16'683, 9 * field, false) == Decision::Measuring &&
+         probe.Observe(false, wall, 0, true) == Decision::Inactive;
+}
+static_assert(SevereGameplayRetirement());
+
 constexpr bool LimitsOnlySustainedCutscenePressure()
 {
   using twin_snakes::ThreeFieldPoseTicks;

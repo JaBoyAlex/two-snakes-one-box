@@ -337,6 +337,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       return text ? std::strtoull(text, nullptr, 10) : 0ull;
     }();
     bool slow_guest = false;
+    bool severe_entry = false;
     bool camera_ok = false;
     {
       static u64 previous_tick{};
@@ -381,6 +382,8 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         {
           static bool was_holding = false;
           slow_guest = plan.UnderPressure();
+          // Never charge a fresh recording for pressure before it was armed.
+          severe_entry = sequence - arm >= 8 && budget.EnteredSevereHold();
           const bool holding = slow_guest;
           if (holding != was_holding)
             std::fprintf(stderr, "[guest speed guard] original=%u hold=%u\n", sequence,
@@ -555,7 +558,8 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         std::fprintf(stderr, "[capture slow start] original=%u%c", sequence, 10);
       const auto pressure = probe_enabled
                                 ? pressure_probe.Observe(can_probe && slow_guest,
-                                                         source_frame.source_us, pressure_tick)
+                                                         source_frame.source_us, pressure_tick,
+                                                         severe_entry && eligible_route_room)
                                 : PressureDecision::Inactive;
       if (pressure == PressureDecision::KeepRecording || pressure == PressureDecision::Retire)
         std::fprintf(stderr, "[capture pressure probe] original=%u result=%s\n", sequence,

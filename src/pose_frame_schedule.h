@@ -292,6 +292,8 @@ public:
 
   constexpr explicit PoseFrameSchedule(Config config) : m_config(config) {}
 
+  constexpr bool EnteredSevereHold() const { return m_guest_speed.EnteredSevereHold(); }
+
   constexpr PoseFramePlan Plan(std::uint64_t source_us, std::uint64_t tick, bool restored_clock,
                                std::optional<std::uint64_t> repeated_field = std::nullopt,
                                bool smooth_repeated_cut = false,
