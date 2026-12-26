@@ -157,6 +157,7 @@ def capture_ranges(lines, ticks, originals, *, inactive_drain=False, canceled=No
     retry_pending = False
     retired = None
     queue_exits = {}
+    speed_retries, speed_exits = {}, {}
     for line in lines:
         # A pose needs two living endpoints, even during the single field
         # before the guest clamps a negative health value to zero.
@@ -176,6 +177,20 @@ def capture_ranges(lines, ticks, originals, *, inactive_drain=False, canceled=No
                     or len(starts) != len(drains) + 1 or len(starts) in queue_exits):
                 raise ValueError("invalid queue retirement")
             queue_exits[len(starts)] = int(match[1]), int(match[2])
+        if inactive_drain and "[gameplay retry]" in line:
+            match = re.fullmatch(r"\[gameplay retry\] original=(\d+) delay_ms=(1600|3200|6400)",
+                                 line.strip())
+            if (not match or retired is not None or len(starts) != len(drains) + 1
+                    or len(starts) in speed_retries):
+                raise ValueError("invalid gameplay retry before inactive drain")
+            speed_retries[len(starts)] = int(match[1])
+        if inactive_drain and "[gx capture retired] game speed pressure" in line:
+            match = re.fullmatch(r"\[gx capture retired\] game speed pressure at original=(\d+)",
+                                 line.strip())
+            if (not match or retired is not None or len(starts) != len(drains) + 1
+                    or len(starts) in speed_exits or speed_retries.get(len(starts)) != int(match[1])):
+                raise ValueError("unmatched speed retirement before inactive drain")
+            speed_exits[len(starts)] = int(match[1])
         if inactive_drain and "[inactive gameplay]" in line:
             match = re.fullmatch(r"\[inactive gameplay\] retiring at original=(\d+)", line.strip())
             if not match or retired is not None or len(starts) != len(drains) + 1:
@@ -220,8 +235,12 @@ def capture_ranges(lines, ticks, originals, *, inactive_drain=False, canceled=No
     if inactive_drain:
         if not drains or retired != drains[-1][1] + 1 or retired >= len(originals):
             raise ValueError("expected one inactive retirement followed by original frames")
-        if set(queue_exits) != set(range(1, len(drains))):
-            raise ValueError("expected queue retirement before each replacement")
+        if (speed_retries != speed_exits or queue_exits.keys() & speed_exits.keys()
+                or queue_exits.keys() | speed_exits.keys() != set(range(1, len(drains)))):
+            raise ValueError("expected one queue or speed retirement before each replacement")
+        for generation, rejected in speed_exits.items():
+            if rejected != drains[generation - 1][1] + 1 or rejected >= drains[generation][0]:
+                raise ValueError("speed retirement disagrees with capture boundaries")
         for generation, (rejected, packet) in queue_exits.items():
             left, right = drains[generation - 1]
             if (rejected != right + 1 or packet != right - left + 1
@@ -1030,7 +1049,7 @@ def main():
     parser.add_argument("--streams", action="store_true",
                         help="Verify recording offsets, supplemental submissions and final worker drain")
     parser.add_argument("--inactive-drain", action="store_true",
-                        help="With --streams, verify final inactive retirement including prior queue recoveries")
+                        help="With --streams, verify final inactive retirement including prior queue or speed recoveries")
     parser.add_argument("--retry", action="store_true",
                         help="Verify room and worker recovery after inactive gameplay")
     parser.add_argument("--retry-drain", action="store_true",

@@ -195,6 +195,15 @@ class PreviewPacingTests(unittest.TestCase):
                                    inactive_drain=True)
 
         self.assertEqual(len(check()["streams"]), 2)
+        retry = "[gameplay retry] original=3 delay_ms=1600"
+        speed = "[gx capture retired] game speed pressure at original=3"
+        self.assertEqual(len(check([session[0], retry, speed, *session[2:]])["streams"]), 2)
+        for events in ([retry], [speed], [speed, retry], [retry, speed, speed],
+                       [retry, speed, session[1]], [retry, speed.replace("=3", "=4")],
+                       [retry.replace("=3", "=4"), speed.replace("=3", "=4")],
+                       [retry.replace("1600", "0"), speed]):
+            with self.assertRaises(ValueError):
+                check([session[0], *events, *session[2:]])
         for bad in ("", session[1].replace("packet=2", "packet=1"),
                     session[1].replace("pending=1", "pending=0"),
                     session[1].replace("original=3", "original=4")):

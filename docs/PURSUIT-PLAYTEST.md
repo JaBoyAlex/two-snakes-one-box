@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Packaged preview on both discs
+
+Private Windows stage dev.846 used the v0.1.3 runtime and launcher, the preview producer with measured cutscene recovery, the existing D3D workers and compositor, and the local shader reuse helpers from f5ee1b1. The packaged entry points passed their launch checks. The manifest's prepare command ran with a fresh non-ASCII data path, isolated profile folders, desktop launcher environment and only Windows directories on PATH. Both USA rev 0 discs extracted in the same setup. After 46.86 s the two entries referenced one native module built with the packaged compiler. Its hash matched the link receipt. Repeating setup after both encounters took 2.77 s and preserved the module and both local shader files. This was a staged folder with launcher environment variables. A public archive and a live RecompLauncher install remain untested for this preview.
+
+The packaged executable ran with the private preview switch, 1× Vulkan, silent hidden output and two workers at 165.003 Hz. Each row measures only the indicated gameplay interval. Restore time uses the separate 249–250 source interval.
+
+| Encounter and originals | Restore | Game speed | Lowest half-second | Submissions/s | p99 gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Disc 2 Hind D 310–1440 | 1859.11 ms | 100.150% | 98.184% | 162.188 | 12.040 ms |
+| Hind D repeat | 128.21 ms | 100.007% | 98.022% | 165.003 | 6.387 ms |
+| Disc 1 Mantis 410–990 | 561.02 ms | 99.490% | 72.333% | 162.020 | 6.416 ms |
+| Mantis repeat | 150.58 ms | 99.835% | 94.315% | 164.071 | 6.437 ms |
+
+Both Hind D runs matched the prior originals-only control across 1,191 intervals and 2,382 polls including two health changes. Including restore, speed was 90.444% and 99.917%. Both Mantis runs matched a new originals-only control across 1,251 intervals through original 1500. Polls were checked separately through 1040 because gameplay polling ends before the original-only tail. Each matched 1,584 polls and seven health changes. A 153.81 ms gap at 531 took 17.41 ms on repeat. All four runs reported native dispatch, zero ordinary fallback steps and some JIT routing. Neither test verifies fight completion, steering, audible sync or visible frame delivery.
+
+Mantis retired recording under speed pressure at 317, rearmed at 382, and retired inactive gameplay at 1042 after health reached zero. The repeat recorded continuously until the same inactive frame. The inactive-drain check now accepts a matched gameplay retry and speed retirement as an alternative to a queue exit. Each replacement still needs exactly one reason, a complete drain, matching frame boundaries and both worker receipts. The original-only tail and health checks remain mandatory.
+
+Separate fresh Heliport trials shared exact shader compilations between workers. Both still stopped after 12 packets at 809, even when the longer wait allowed 35 shader reuses after startup. The prototype was removed. The packaged runs used only the existing local on-disk cache.
+
 ## Local replay shader reuse
 
 Each private Direct3D renderer previously started with generic shaders only. After all renderers exit successfully, the launcher now keeps the first worker's specialized pixel and vertex shaders in the player's local `user/Cache/PreviewShaders` folder. Each stage is limited to 16 MiB of payload plus a 32-byte checksum. The Heliport test wrote 157,712 bytes including both checksums. Each worker gets a separate disposable copy on its next launch. No specialized shaders are packaged.
