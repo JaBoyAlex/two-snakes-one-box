@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Cutscene recovery](PURSUIT-PLAYTEST.md#held-cutscene-transforms) matched 2,089 images. Timing gaps remain.
+[Elevator](PURSUIT-PLAYTEST.md#four-vertex-records) lost 63–80 ms over 29 frames. Quad scan deferred.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

@@ -475,6 +475,32 @@ int main()
     }
   }
 
+  // Six indices after a four-byte prefix. End the fourth record at the
+  // guard page and vary the ignored prefix independently of the extrema.
+  for (unsigned padding : {0u, 1u})
+  {
+    auto* quad = guarded + page_size - 64 - padding;
+    for (unsigned active = 0; active <= 4; ++active)
+    {
+      std::fill_n(quad, 64, 0xff);
+      for (unsigned i = 0; i < 4; ++i)
+      {
+        auto* vertex = quad + 16 * i;
+        std::fill_n(vertex, 4, static_cast<std::uint8_t>(i * 85));
+        if (active == i)
+        {
+          constexpr std::uint16_t values[] = {0, 1, 0x7fff, 0x8000, 0xfffe, 0xffff};
+          for (unsigned lane = 0; lane < 6; ++lane)
+          {
+            vertex[4 + 2 * lane] = static_cast<std::uint8_t>(values[lane] >> 8);
+            vertex[5 + 2 * lane] = static_cast<std::uint8_t>(values[lane]);
+          }
+        }
+      }
+      compared += Compare(quad, 16, 4, 4, 6);
+    }
+  }
+
   // Exercise every 16-bit value beside a skip, including both bias wrap points.
   // Each active lane has just one real index, so both extrema must equal it.
   for (unsigned index = 0; index <= 65535; ++index)

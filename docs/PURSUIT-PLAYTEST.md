@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Four vertex records
+
+A private prototype for four vertices with six adjacent 16-bit indices after a four-byte prefix reduced four complete 16-byte records with the existing SSE2 scan. It discarded the two prefix lanes before storing the six bounds. The guard-page test checks aligned and unaligned inputs, every position of a single active vertex, all skips, bias boundaries and untouched output beyond lane six.
+
+The callback profiler disables immediate vertex comparisons and direct transform capture. Its first elevator window reported 8,049,036 vertex-memory callbacks. A private instrumented build retaining both paths counted 328,764 callbacks over 243 recorded frames in the same 250-original window. The former count overstates ordinary fallback traffic. With both paths enabled, the four-vertex layout accounted for 5,068 of 14,512 sampled groups across two windows.
+
+An isolated Windows fixture replayed six batches of 2,048 sampled layouts with synthetic vertex bytes. Each timed pass repeated the batch 50 times. After two warmups per batch, 60 paired measurements alternated the old and new scan first. Checksums matched. Median CPU thread cycles per group including the checksum fell from 31.28 to 29.22, a 6.5% median paired reduction. This measures only the scan. A separate live 2× Vulkan elevator run completed 18,152 sampled scalar checks across 4,647,033 merged groups without a mismatch.
+
+Two pairs of hidden, silent 2× Vulkan elevator runs reversed the build order. All four selected the 2560×1440 primary at 165 Hz. Original frames 350–1600 matched guest ticks and 3,696 input polls with zero interpreter fallbacks. The control reached 99.962% and 99.864% game speed with maximum source gaps of 53.60 and 63.01 ms. The candidate reached 99.891% and 99.965% with gaps of 57.80 and 58.84 ms. Both controls retired capture once under speed pressure. Candidate runs retired twice and three times. The sample is too small to attribute those interruptions to the scan. Retain the guard-page coverage and defer the optimization. These runs cannot establish visible refresh pacing.
+
+The transition switches from a three-field interval to single fields at original 748. Over originals 730–759, host time exceeded guest time by 63.2–79.6 ms in those four runs. With the candidate and capture disabled from original 603, the excess was 8.5 ms. With one midpoint worker it was 29.9 ms, with later capture stops at 1178 and 1226. A separate two-worker experiment reduced the earlier pose at 749–758. Excess was still 59.7 ms and capture stopped at 759. The worker can omit the image while still processing state for subsequent draws. Keep the existing cutscene transform safeguards. All three diagnostics matched the same guest ticks and 3,696 polls with zero fallback. Profile command replay and texture work separately before changing the scheduler.
+
 ## Held cutscene transforms
 
 Rebuild the private replay worker. A skipped output can still affect future cutscene pictures. Keep joint calculations active for cutscenes, incomplete room IDs, pressure, repeats, late intervals and non-budget holds. Only the first worker may omit those calculations on an ordinary excluded gameplay slot. The presentation schedule and original game clock are unchanged.
