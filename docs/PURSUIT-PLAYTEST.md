@@ -1,5 +1,19 @@
 # Pursuit playtest
 
+## Extended pursuit comparison
+
+Two silent, hidden Windows runs restored the same Disc 2 checkpoint on the 165 Hz primary output with Vulkan at 1x. One used two extra render workers and one submitted originals only. Both exited cleanly. The preview drained all three streams. The first 4,531 restored intervals matched across gameplay, the cutscene and the return to gameplay. The preview averaged 99.955% guest speed across that sequence, including a 3.570 second submission gap at a source gap of 1,735,133,400 guest ticks.
+
+The next table splits the 3,300 gameplay intervals starting with original 1,480. Each advanced 8,108,100 ticks. All 6,600 input and state polls matched the control, covering nine health changes, 3,667 actor states and 650 camera states. No off-center stick input was recorded.
+
+| Post-cut intervals | Speed | Submissions/s | Extras | p99 gap | Maximum gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First 60 | 100.859% | 144.880 | 84 | 24.113 ms | 24.389 ms |
+| Following 3,240 | 99.996% | 163.245 | 5,584 | 6.697 ms | 18.404 ms |
+| All 3,300 | 100.011% | 162.914 | 5,668 | 7.692 ms | 24.389 ms |
+
+The slowest gameplay half second ran at 98.023%. The compositor skipped 63 busy optional presents. At original 1,485, where recording resumed, source delivery took 23.5 ms versus 15.6 ms in the control. The three foreground trials also took 24.6 to 28.4 ms at that frame. The largest gameplay submission gap in this pair occurred two originals later, with a 38.022 ms source interval versus 16.958 ms in the control. Profile producer restart separately from display pacing. This test measures submissions and deterministic state. It provides no additional evidence for visible pictures, audio or interactive aiming.
+
 ## Primary monitor foreground delivery
 
 The silent Windows Disc 2 pursuit benchmark used a 2560 by 1440 borderless game window on the primary 165.003 Hz monitor, Vulkan 1x and two D3D11 workers. Windows Graphics Capture sampled the monitor for seven seconds during post-cut gameplay. The sampler checked foreground ownership and the window under the center marker before reading the crop. It hashed a 224 by 128 region excluding the marker. The first activation attempt yielded zero eligible samples and was discarded. The following tests used normal window activation with a click inside the game when needed.
