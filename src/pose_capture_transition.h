@@ -189,6 +189,14 @@ public:
 
   Phase CurrentPhase() const { return m_phase; }
 
+  // The USA story swap writes a short, terminated stage name. It has no
+  // playable poses. Keep the previous room for normal arrival detection.
+  bool LeavingForDiscSwap(std::string_view stage) const
+  {
+    return (m_phase == Phase::InitialGameplay || m_phase == Phase::GameplayAfterTransition) &&
+           stage.substr(0, 6) == std::string_view("disk2\0", 6);
+  }
+
   void CutsceneCaptureStarted(std::uint64_t guest_tick)
   {
     if (m_phase == Phase::Cutscene)

@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Automatic disc swap
+
+During the USA story handoff from area15a to area17a the game writes a terminated `disk2` stage name. The preview now drains the active gameplay stream at that marker. It keeps the previous room identity so the next gameplay room still requires fresh actor and geometry observations. Original rendering and automatic disc mounting continue throughout.
+
+Three hidden Windows Vulkan 1× runs used the same private checkpoint and guest-timed stick input. Disc 2 mounted automatically in all three. From originals 250–1,060 the revised preview matched both the prior preview and originals-only control across 810 intervals and all 631 recorded input, actor and camera polls. The trace omits polls without a valid actor. All three exited with native dispatch and zero ordinary fallback. The revised run averaged 100.475% game speed, including the same 2.486 s gap between originals during loading as the control.
+
+The first stream fell from 547 to 52 packets, saving 495 packets per reader. The old stream had one fewer packet than its original span and failed the boundary check. The new run passed both worker and recording checks. Neither version submitted extras during the swap. Both observed area17a at 849 and recorded again at 854. The new run submitted 358 extra pictures from 854 through 1,060. This measures avoided recording work. It does not establish a faster disc load, visible output quality or audio continuity. The ordinary preview also linked without the scripted input.
+
 ## Ocelot queue recovery
 
 A private Windows Vulkan 1× run delayed only the recorder thread by 300 ms after it released the queue lock at packet 400. The delay was confined to the test binary. The queue filled with eight pending packets and rejected original 710. Both workers finished all 409 accepted packets. Originals 710–759 ran without supplemental submissions. Both workers resumed at 760 and finished another 474 packets before inactive gameplay at 1,234. The session ended cleanly after 1,881 originals.

@@ -482,8 +482,9 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           s_texture_range_stats.Report();
         }
         const bool departure = event == Event::EnteredCutscene || event == Event::ChangedRoom;
-        if (previous_phase == CapturePhase::GameplayAfterTransition && departure &&
-            TrialSplitCapture::capture_started)
+        const bool disc_swap = transition.LeavingForDiscSwap(std::string_view(stage, sizeof(room)));
+        if (TrialSplitCapture::capture_started &&
+            (disc_swap || (previous_phase == CapturePhase::GameplayAfterTransition && departure)))
         {
           s_retire_stage_capture = true;
           // A scene may install new GPU state before the next original is published.

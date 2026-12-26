@@ -159,6 +159,28 @@ static_assert(!PositivePlayerHealth(0x80, 0x00));
 static_assert(!PositivePlayerHealth(0xff, 0xf9));  // Ocelot
 static_assert(!PositivePlayerHealth(0xff, 0xff));  // Mantis
 
+bool TestDiscSwap()
+{
+  using namespace std::literals;
+  constexpr auto swap = "disk2\0\0\0"sv;
+  PoseCaptureTransition state;
+  if (state.LeavingForDiscSwap(swap))
+    return false;
+  state.ObserveStage("area15a", 1);
+  if (!state.LeavingForDiscSwap(swap) || state.LeavingForDiscSwap("disk2") ||
+      state.LeavingForDiscSwap("disk20a") || state.LeavingForDiscSwap("disk\0\0\0"sv))
+    return false;
+  state.Restore();
+  state.ObserveStage("area15a", 250);
+  if (state.ObserveStage(swap.substr(0, 7), 353) != Event::None ||
+      !state.LeavingForDiscSwap(swap) || state.IsGameplay(swap.substr(0, 7)) ||
+      state.ObserveStage("area17a", 849) != Event::ChangedRoom ||
+      !state.AfterTransition("area17a", 850))
+    return false;
+  state.ObserveStage("demo02a", 900);
+  return !state.LeavingForDiscSwap(swap);
+}
+
 bool TestInactiveGameplayRetirement()
 {
   PoseCaptureTransition capture;
@@ -837,7 +859,7 @@ int main()
   if (TestSegmentOffset() && TestSlowStartupRetry() && TestSteadyFieldRetry() &&
       TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
       TestRoomTransition() && TestPoseCaptureTransition() && TestDirectGameplayCaptureHistory() &&
-      TestInactiveGameplayRetirement() && TestDirectRoomReturn() &&
+      TestDiscSwap() && TestInactiveGameplayRetirement() && TestDirectRoomReturn() &&
       TestCutsceneCaptureReadinessAfterRestore() && TestDirectHeliportCutscene() &&
       TestCutsceneEntryAfterRepeatedField(false) && TestCutsceneEntryAfterRepeatedField(true) &&
       TestGameplayRestartPolling() && TestCutscenePollAfterPressure() &&
