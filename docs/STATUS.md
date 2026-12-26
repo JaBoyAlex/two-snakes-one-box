@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Elevator](PURSUIT-PLAYTEST.md#four-vertex-records) lost 63–80 ms over 29 frames. Quad scan deferred.
+[Display confirmation](PURSUIT-PLAYTEST.md#display-confirmation) peak 30.34 → 24.57 ms. Elevator still slows.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

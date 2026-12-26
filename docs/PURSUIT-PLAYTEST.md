@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Display confirmation
+
+Rebuild both private workers. With TSOB_QA_IDENTICAL_REPLAY_PACKETS, subtract start_us from aligned_us to measure display-copy confirmation and dispatch_us from finish_us for replay including any plan wait. TSOB_CONTINUOUS_TRACE logs the latter wait separately. These diagnostics add work and stay off in ordinary play.
+
+In the silent hidden 2× Vulkan elevator trace, worker one took a median 21.63 ms per packet for originals 750–758, including 16.59 ms in alignment. Worker two took 21.83 ms with 16.34 ms waiting for the next plan. These waits overlap source production. Charging the full interval to command decoding or texture work would overstate that cost.
+
+At the later buffer exchange near 1026, one confirmation took 30.338 ms because a retry could start a full 16 ms poll within a 24 ms window. Each wait now uses the smaller of 16 ms and the time remaining rounded up to milliseconds. The worker still requires both buffer addresses to alternate. The longest measured confirmation in the repeat took 24.572 ms. OS scheduling and rounding can exceed the requested timeout. Within each launch both workers matched packet lengths and digests for all 1,284 and 1,187 packets respectively. The repeats retired capture at different points. This comparison does not establish image equivalence or an overall speedup.
+
+With tracing off, originals 350–1600 matched the previous worker’s guest ticks and all 3,696 input polls with zero interpreter fallback. Game speed averaged 99.964%, but the 12 intervals ending at original 759 reached only 77.2% and the speed guard retired capture there. The median confirmation delay at 750–758 was already below the retry limit before the change. Continue investigating source-side pressure there separately.
+
 ## Four vertex records
 
 A private prototype for four vertices with six adjacent 16-bit indices after a four-byte prefix reduced four complete 16-byte records with the existing SSE2 scan. It discarded the two prefix lanes before storing the six bounds. The guard-page test checks aligned and unaligned inputs, every position of a single active vertex, all skips, bias boundaries and untouched output beyond lane six.

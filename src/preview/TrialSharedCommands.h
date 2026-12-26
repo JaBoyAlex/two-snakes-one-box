@@ -57,6 +57,20 @@ inline constexpr size_t HeaderCapacity(u32 slots)
          MappingPageSize * MappingPageSize;
 }
 
+// One display confirmation can span multiple notifications. Never start
+// another full polling interval when only a partial interval remains.
+inline constexpr DWORD ConfirmationWaitMs(Clock::duration remaining)
+{
+  using namespace std::chrono;
+  if (remaining <= Clock::duration::zero())
+    return 0;
+  return remaining >= milliseconds(16) ? 16 : static_cast<DWORD>(ceil<milliseconds>(remaining).count());
+}
+static_assert(ConfirmationWaitMs(std::chrono::milliseconds(24)) == 16);
+static_assert(ConfirmationWaitMs(std::chrono::milliseconds(8)) == 8);
+static_assert(ConfirmationWaitMs(std::chrono::microseconds(1)) == 1);
+static_assert(ConfirmationWaitMs(Clock::duration::zero()) == 0);
+
 class LongSharedCommandMapping
 {
 public:
@@ -134,11 +148,17 @@ public:
       return {};
     return {Slot(sequence), static_cast<size_t>(length)};
   }
-  bool Wait(unsigned consumer) const
+  bool WaitUntil(unsigned consumer, Time deadline) const
+  {
+    const DWORD timeout = ConfirmationWaitMs(deadline - Clock::now());
+    return timeout && Wait(consumer, timeout);
+  }
+
+  bool Wait(unsigned consumer, DWORD timeout = 16) const
   {
     if (!Valid() || consumer >= ConsumerCount || !m_events[consumer])
       return false;
-    const auto result = WaitForSingleObject(m_events[consumer], 16);
+    const auto result = WaitForSingleObject(m_events[consumer], timeout);
     return result == WAIT_OBJECT_0 || result == WAIT_TIMEOUT;
   }
 

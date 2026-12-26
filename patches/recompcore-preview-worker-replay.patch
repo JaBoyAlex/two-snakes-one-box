@@ -279,7 +279,7 @@
  
  bool FifoPlayer::Open(const std::string& filename)
  {
-@@ -71,14 +278,617 @@
+@@ -71,14 +278,620 @@
    m_FrameRangeEnd = 0;
  }
  
@@ -691,8 +691,8 @@
 +        {
 +          auto next = stream.chosen->Read(m_CurrentFrame + 1);
 +          const auto until = ReplayClock::now() + std::chrono::milliseconds(24);
-+          while (!next && !mapping.Terminal() && ReplayClock::now() < until &&
-+                 mapping.Wait(reader))
++          // Recheck the selection after every wake, including the last timeout.
++          while (!next && !mapping.Terminal() && mapping.WaitUntil(reader, until))
 +            next = stream.chosen->Read(m_CurrentFrame + 1);
 +          if (next && next->value == original_sequence + 1 &&
 +              twin_snakes::PresentedPoseCopies::Alternates(current->flags, next->flags))
@@ -701,6 +701,7 @@
 +            hold_reason = "unconfirmed-display-copy";
 +        }
 +      }
++      const auto aligned_us = audit_packets ? TrialFifoStream::Timestamp() : 0;
 +      if (skip_held && m_CurrentFrame)
 +      {
 +        const auto previous_frame = originals.Read(original_sequence - 1);
@@ -820,6 +821,7 @@
 +                   audit ? audit_path : nullptr};
 +      static const bool trace_copy_phases =
 +          std::getenv("TSOB_TEST_POSE_MULTICOPY_PHASES") != nullptr;
++      const auto dispatch_us = audit_packets ? TrialFifoStream::Timestamp() : 0;
 +      const bool valid = WriteSharedFrame(*packet);
 +      const auto packet_end_us = trace_copy_phases && count > 1 ? TrialFifoStream::Timestamp() : 0;
 +      fade.state.End();
@@ -857,14 +859,15 @@
 +        std::fprintf(stderr,
 +                     "[pose packet proof] original=%u segment=%u packet=%u bytes=%zu "
 +                     "digest=%016llx start_us=%llu finish_us=%llu thread_cycles=%llu "
-+                     "skipped_worker_presents=%u\n",
++                     "skipped_worker_presents=%u aligned_us=%llu dispatch_us=%llu\n",
 +                     original_sequence, stream.segment, m_CurrentFrame, packet_bytes,
 +                     static_cast<unsigned long long>(packet_digest),
 +                     static_cast<unsigned long long>(started_us),
 +                     static_cast<unsigned long long>(replay_finished_us),
 +                     static_cast<unsigned long long>(
 +                         valid_replay_cycles ? replay_end_cycles - replay_start_cycles : 0),
-+                     TakeSkippedWorkerPresents());
++                     TakeSkippedWorkerPresents(), static_cast<unsigned long long>(aligned_us),
++                     static_cast<unsigned long long>(dispatch_us));
 +      }
 +      ReportWorkerXfbStages(original_sequence, stream.segment, m_CurrentFrame);
 +      static const bool trace_packet_timing =
@@ -902,7 +905,7 @@
    if (m_CurrentFrame > m_FrameRangeEnd)
    {
      if (!m_Loop)
-@@ -88,6 +898,8 @@
+@@ -88,6 +901,8 @@
      // This ensures that each time the first frame is played back, the state of the
      // GPU is the same for each playback loop.
      m_CurrentFrame = m_FrameRangeStart;
@@ -911,7 +914,7 @@
      LoadRegisters();
      LoadTextureMemory();
      FlushWGP();
-@@ -99,7 +911,20 @@
+@@ -99,7 +914,20 @@
    if (m_EarlyMemoryUpdates && m_CurrentFrame == m_FrameRangeStart)
      WriteAllMemoryUpdates();
  
@@ -932,7 +935,7 @@
  
    ++m_CurrentFrame;
    return CPU::State::Running;
-@@ -203,44 +1028,152 @@
+@@ -203,44 +1031,152 @@
  
  void FifoPlayer::WriteFrame(const FifoFrameInfo& frame, const AnalyzedFrameInfo& info)
  {
@@ -1118,7 +1121,7 @@
  }
  
  void FifoPlayer::WriteFramePart(const FramePart& part, u32* next_mem_update,
-@@ -308,8 +1241,41 @@
+@@ -308,8 +1244,41 @@
    std::ranges::copy(memUpdate.data, ram + offset);
  }
  
@@ -1160,7 +1163,7 @@
    u32 written = start;
    u32 lastBurstEnd = end - 1;
  
-@@ -318,15 +1284,25 @@
+@@ -318,15 +1287,25 @@
    auto& gpfifo = m_system.GetGPFifo();
    auto& ppc_state = m_system.GetPPCState();
  
@@ -1186,7 +1189,7 @@
      }
  
      u32 burstEnd = std::min(written + 255, lastBurstEnd);
-@@ -432,6 +1408,144 @@
+@@ -432,6 +1411,144 @@
  
  void FifoPlayer::LoadMemory()
  {
@@ -1331,7 +1334,7 @@
    auto& ppc_state = m_system.GetPPCState();
  
    UReg_MSR newMSR;
-@@ -466,6 +1580,10 @@
+@@ -466,6 +1583,10 @@
    ClearEfb();
    LoadTextureMemory();
    FlushWGP();
