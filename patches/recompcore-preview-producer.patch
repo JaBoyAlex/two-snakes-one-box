@@ -86,7 +86,7 @@
  
 +// Validation only. Read the same player and camera ranges as the reference
 +// trace on the supported USA revision. Never change guest memory.
-+static void TracePreviewPoll(Core::System& system, const PlaytestInput::State& input)
++static void TracePreviewPoll(Core::System& system, const GCPadStatus& input)
 +{
 +  auto& memory = system.GetMemory();
 +  const auto* const ram = memory.GetRAM();
@@ -110,7 +110,7 @@
 +               static_cast<unsigned long long>(tick), player, health,
 +               static_cast<unsigned long long>(digest(base, 0x5b4)),
 +               static_cast<unsigned long long>(digest(0x0059915c, 0x80)),
-+               unsigned(input.buttons), unsigned(input.x), unsigned(input.y));
++               unsigned(input.button), unsigned(input.stickX), unsigned(input.stickY));
 +}
 +
  GCPadStatus CSIDevice_GCController::GetPadStatus()
@@ -137,11 +137,11 @@
 +        pad_status.triggerRight = state.right;
 +        pad_status.analogA = state.buttons & PlaytestInput::A ? 255 : 0;
 +        pad_status.analogB = state.buttons & PlaytestInput::B ? 255 : 0;
-+
-+        static const bool trace = std::getenv("TSOB_QA_STATE_CHECKSUMS") != nullptr;
-+        if (trace)
-+          TracePreviewPoll(m_system, state);
 +      }
++
++      static const bool trace = std::getenv("TSOB_QA_STATE_CHECKSUMS") != nullptr;
++      if (trace)
++        TracePreviewPoll(m_system, pad_status);
 +    }
    }
  

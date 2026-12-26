@@ -83,7 +83,7 @@ def display_environment(env, hidden, fullscreen):
     return display
 
 
-def producer_environment(env, hidden):
+def producer_environment(env, hidden, *, scripted_input=False):
     producer = dict(env, TSOB_PREVIEW_RESTART_EVENT="1",
                     TSOB_IMMEDIATE_RANGES="1", TSOB_QA_NARROW_GROUPS="narrow",
                     TSOB_TEST_SUPPRESS_SOURCE_CHECKSUM="1", TSOB_QA_VULKAN_PRODUCER="1",
@@ -95,6 +95,9 @@ def producer_environment(env, hidden):
         "80025c04-80025fd8,80030000-8004be00")
     if hidden:
         producer["TSOB_QA_STATE_CHECKSUMS"] = "1"
+        if scripted_input:
+            # The hidden compositor would overwrite runtime pad commands with neutral input.
+            producer.pop("TSOB_MANUAL_INPUT_BUS", None)
     else:
         producer["TSOB_PREVIEW_WINDOWS_AUDIO"] = "1"
     return producer
@@ -138,6 +141,7 @@ class PreviewSession(ExitStack):
         if not lanes:
             raise ValueError("No high-refresh target for this monitor")
         directory = Path(self.enter_context(tempfile.TemporaryDirectory(prefix="tsob-preview-")))
+        scripted_input = self.control is not None
         if self.control is None:
             self.control = directory / "control"
         (self.control / "commands").mkdir(parents=True, exist_ok=True)
@@ -171,7 +175,7 @@ class PreviewSession(ExitStack):
                     break
                 tail = chunk[-12:]
                 time.sleep(.02)
-        self.env = producer_environment(env, self.hidden)
+        self.env = producer_environment(env, self.hidden, scripted_input=scripted_input)
         self.log.write(f"[preview] {rate} mHz with {len(lanes)} replay workers\n")
         self.log.flush()
 

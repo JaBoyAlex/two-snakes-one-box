@@ -28,6 +28,20 @@ class PreviewSessionTests(unittest.TestCase):
         self.assertIn("TSOB_QA_STATE_CHECKSUMS", producer)
         self.assertNotIn("TSOB_QA_WINDOWS_AUDIO", producer)
 
+    def test_only_scripted_hidden_producer_relinquishes_manual_input(self):
+        for hidden in (True, False):
+            env = session_environment({}, Path("test"), "bus", 165000, hidden)
+            for scripted in (True, False):
+                producer = producer_environment(env, hidden, scripted_input=scripted)
+                if hidden and scripted:
+                    self.assertNotIn("TSOB_MANUAL_INPUT_BUS", producer)
+                    self.assertIn("TSOB_QA_STATE_CHECKSUMS", producer)
+                else:
+                    self.assertEqual(producer["TSOB_MANUAL_INPUT_BUS"], "bus-input")
+                self.assertEqual(env["TSOB_MANUAL_INPUT_BUS"], "bus-input")
+                self.assertEqual(display_environment(env, hidden, "auto")["TSOB_MANUAL_INPUT_BUS"],
+                                 "bus-input")
+
     def test_visible_audio_does_not_apply_probe_volume(self):
         base = {"TSOB_QA_WINDOWS_AUDIO": "1", "TSOB_PREVIEW_WINDOWS_AUDIO": "1"}
         for hidden in (True, False):

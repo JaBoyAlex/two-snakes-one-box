@@ -1,5 +1,24 @@
 # Pursuit playtest
 
+## Scripted preview input
+
+Previously the hidden compositor replaced runtime pad commands with centered input even when the command files reached the processed directory. With `--high-refresh-preview --headless --automation-dir` the producer now uses the runtime controller. The poll trace reads the selected pad state in both modes. Visible play and hidden sessions without an external automation directory retain their shared input mapping.
+
+On Windows Vulkan 1×, pause and restore the USA story-door checkpoint, resume, then submit this single command through the external automation directory.
+
+```ini
+command=pad_sequence
+port=0
+step.1.fields=17
+step.1.main_x=-0.88
+step.2.fields=175
+step.2.main_y=1
+```
+
+Both the preview and originals-only control mounted Disc 2. The first two sampled polls were neutral, then 34 showed left movement and 171 showed forward movement before the player disappeared for loading. Every recorded poll through original 1,060 matched across both runs (631 including actor and camera hashes). The preview matched all 810 original intervals from 250 to 1,060 at 100.642% speed. Both workers drained 51 packets and restarted at 853, then drained 210 more at shutdown. Both processes reported native dispatch with zero ordinary fallback.
+
+Separate `pad_frames` commands also reached the door and passed both worker checks. Their timing differed from the previous private input fixture at poll index 34. Use the field sequence for matched comparisons. These silent runs do not test a physical controller or visible presentation.
+
 ## Automatic disc swap
 
 During the USA story handoff from area15a to area17a the game writes a terminated `disk2` stage name. The preview now drains the active gameplay stream at that marker. It keeps the previous room identity so the next gameplay room still requires fresh actor and geometry observations. Original rendering and automatic disc mounting continue throughout.

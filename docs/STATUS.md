@@ -77,7 +77,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
-[Row copies](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) cost 26.2% less. Mantis 76.51%, Heliport 164.45/s. Audio failed after final original. [Lethal hits](PURSUIT-PLAYTEST.md#lethal-hits-on-disc-1) fixed. [Queue recovery](PURSUIT-PLAYTEST.md#ocelot-queue-recovery) matched 902 intervals twice. Drain 151 ms, signal 1 ms. Prior stall unexplained. [Disc swap](PURSUIT-PLAYTEST.md#automatic-disc-swap) saved 495 packets. All 810 intervals matched.
+[Row copies](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) cost 26.2% less. Mantis 76.51%, Heliport 164.45/s. Audio failed after final original. [Lethal hits](PURSUIT-PLAYTEST.md#lethal-hits-on-disc-1) fixed. [Queue recovery](PURSUIT-PLAYTEST.md#ocelot-queue-recovery) matched 902 intervals twice. Drain 151 ms, signal 1 ms. Prior stall unexplained. [Disc swap](PURSUIT-PLAYTEST.md#automatic-disc-swap) saved 495 packets. All 810 intervals matched. [Scripted input](PURSUIT-PLAYTEST.md#scripted-preview-input) matched 631 polls without a custom input build.
 
 Desktop Vulkan 1×, 486 MHz, normal priority, Cubeb, 12 s each. Ocelot then Tower A default, reverse for vector. CPU matched by guest interval. JIT includes startup.
 
@@ -88,7 +88,7 @@ Desktop Vulkan 1×, 486 MHz, normal priority, Cubeb, 12 s each. Ocelot then Towe
 
 Ocelot vector missed 97%. All four exited cleanly with native execution, zero ordinary fallback and no detected audio breaks or gaps over 2 ms. DSP bytes matched for 13.764 s at Ocelot and 15.312 s at Tower A. CPU rose despite fewer JIT entries. Both profiles remain opt-in.
 
-Reversing Ocelot order produced 99.02% with the vector profile and 100.40% by default, with 1,795 versus 1,792 CPU ms per guest second over 11.411 matched seconds. Both passed and aligned DSP audio matched for 14.863 seconds. The severe slowdown did not repeat. There is no measured CPU benefit to justify a default change. These are original-timing tests and do not validate unlocked presentation.
+Reversed Ocelot at original timing passed. Vector vs default ran at 99.02% vs 100.40%, using 1,795 vs 1,792 CPU ms per guest second over 11.411 s. DSP bytes matched for 14.863 s. No CPU benefit.
 
 [Cache-loop routing at original speed](PURSUIT-PLAYTEST.md#cache-loop-routing-at-original-speed) remains opt-in.
 
