@@ -115,18 +115,31 @@ def stream_lifetime(lines):
 
 
 def shutdown_timing(rows, rate, lifetime, first_us, last_us):
-    """Compare the first packet timing fault to the final backend stop call."""
+    """Locate timing faults across the final backend lifetime, including quiet edges."""
     started, stop, stopped = lifetime
     if not started <= first_us < last_us <= stop:
         raise ValueError("selected interval outside final running audio stream")
     result = {"stop_call_us": stopped - stop}
-    end = last_signal_end = fault = None
+    end = last_signal_end = fault = last_fault = None
+    phases = dict(before_start=0, playback=0, during_stop=0, after_stop=0)
     for row in rows:
         stamp, frames, flags = (packet_int(row, k) for k in ("qpc_100ns", "frames", "flags"))
         if stamp <= 0 or frames <= 0 or flags & ~2:
             raise ValueError("invalid audio packet in shutdown trace")
-        if end is not None and fault is None and abs(stamp - end) > MAX_PACKET_ERROR_100NS:
-            fault = min(end, stamp), max(end, stamp)
+        if end is not None and abs(stamp - end) > MAX_PACKET_ERROR_100NS:
+            # A loopback startup discontinuity must not mask a later dropout.
+            # Count each fault once, with a stop overlap taking precedence.
+            last_fault = left, right = min(end, stamp), max(end, stamp)
+            if fault is None:
+                fault = last_fault
+            if right < started * 10:
+                phases["before_start"] += 1
+            elif right < stop * 10:
+                phases["playback"] += 1
+            elif left <= stopped * 10:
+                phases["during_stop"] += 1
+            else:
+                phases["after_stop"] += 1
         end = stamp + round(frames * 10_000_000 / rate)
         if not flags:
             peak = packet_int(row, "peak")
@@ -140,6 +153,8 @@ def shutdown_timing(rows, rate, lifetime, first_us, last_us):
     if fault:
         result["first_fault_relative_to_stop_ms"] = [(t - stop * 10) / 10_000 for t in fault]
         result["first_fault_overlaps_stop"] = fault[0] <= stopped * 10 and fault[1] >= stop * 10
+        result["fault_counts"] = phases
+        result["last_fault_relative_to_stop_ms"] = [(t - stop * 10) / 10_000 for t in last_fault]
     return result
 
 

@@ -1,5 +1,16 @@
 # Pursuit playtest
 
+## Combat audio
+
+Two hidden Windows runs used the USA revision 0 Mantis checkpoint, 1x Vulkan, a 2560 by 1440 borderless target, 165.003 Hz scheduling and Cubeb at 1% volume in separate test profiles. The control used the same preview producer with recording deferred and no supplemental submissions. Over 720 fields, all original timestamps and 1,440 gameplay polls matched, including five health changes. Both runs reached 99.999% game speed.
+
+| Run | Submissions/s | Combat packets | Packets from first to last signal | Gap before final stream | Gap relative to stop request |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| High refresh | 158.593 | 1,206 | 1,761 | 9.732 ms | -6.838 to +2.073 ms |
+| Originals only | 59.909 | 1,207 | 1,777 | 15.277 ms | -8.804 to +1.765 ms |
+
+The 48 kHz process loopback showed zero packet timestamp error between first and last signal, including intervening silence. The last signal ended 76.838 and 98.804 ms before stop respectively. Both full recordings still fail the strict audio check. Each had one timing gap before the final stream started and one overlapping shutdown. The checker now counts all faults by phase so a startup gap cannot hide a later one. These measurements do not identify the cause of the gaps or establish dialogue synchronization or audible quality.
+
 ## Borderless output
 
 The private Windows preview now honors the existing fullscreen setting on the primary monitor. Explicit windowed and borderless choices override Automatic. Big Picture selects borderless under Automatic. Only the display process receives this choice. Showing the play window no longer tries to open a missing diagnostic filename.
