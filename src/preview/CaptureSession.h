@@ -450,9 +450,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       static thread_local twin_snakes::PoseCaptureTransition transition;
       static thread_local twin_snakes::CutsceneCapturePressure cut_pressure;
       static thread_local u64 cut_started_at{};
-      static thread_local bool cut_capture_closed{};
-      static thread_local bool capture_current_cutscene{};
-      static thread_local bool cut_output_started{};
+      static thread_local twin_snakes::CutsceneCaptureWindow cut_window;
       static thread_local bool rearmed_cutscene{};
       static const bool arm_first_ready = std::getenv("TSOB_TEST_CAPTURE_FIRST_READY") != nullptr;
       static const bool defer_late = std::getenv("TSOB_TEST_DEFER_CAPTURE_TO_READY") != nullptr;
@@ -469,9 +467,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         {
           transition.Restore();
           cut_started_at = 0;
-          cut_capture_closed = false;
-          capture_current_cutscene = false;
-          cut_output_started = false;
+          cut_window = {};
           rearmed_cutscene = false;
         }
         const auto previous_phase = transition.CurrentPhase();
@@ -504,11 +500,10 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
             event == Event::EnteredCutscene)
         {
           cut_started_at = TrialSplitCapture::last_original_tick;
-          // Extra cutscene poses are enabled only for the tested opening sequence.
-          capture_current_cutscene = capture_cutscene && !cut_capture_closed &&
-                                     (matches_room(route.cutscene) || matches_room("demo27b"));
+          const bool supported = matches_room(route.cutscene) || matches_room("demo27b");
+          cut_window.Enter(capture_cutscene && supported, full_cutscene);
           if (TrialSplitCapture::capture_started &&
-              (!capture_current_cutscene || matches_room("demo27b")))
+              (!cut_window.Active() || matches_room("demo27b")))
             Core::System::GetInstance().GetFifoRecorder().StopRecording();
           std::fprintf(stderr, "[capture room] cut sequence=%u tick=%llu room=%.7s\n", sequence,
                        static_cast<unsigned long long>(TrialSplitCapture::last_original_tick),
@@ -523,7 +518,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
                        static_cast<unsigned long long>(TrialSplitCapture::last_original_tick),
                        stage);
         }
-        if (capture_current_cutscene && cut_started_at && !cut_capture_closed)
+        if (cut_window.Active() && cut_started_at)
         {
           constexpr u64 trial_duration = 4 * 486'000'000ull;
           static const u64 delay =
@@ -531,18 +526,18 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           const u64 tick = TrialSplitCapture::last_original_tick;
           const bool capturing_cutscene =
               transition.CurrentPhase() == CapturePhase::Cutscene &&
+              !(event == Event::EnteredCutscene && previous_phase == CapturePhase::Cutscene) &&
               (matches_room(route.cutscene) || matches_room("demo27b")) && tick >= cut_started_at &&
               (full_cutscene || tick - cut_started_at < delay + trial_duration);
           eligible_cutscene = capturing_cutscene && tick - cut_started_at >= delay;
-          if (eligible_cutscene && !cut_output_started)
+          if (eligible_cutscene && cut_window.BeginOutput())
           {
-            cut_output_started = true;
             std::fprintf(stderr, "[cutscene pose trial start] sequence=%u tick=%llu\n", sequence,
                          static_cast<unsigned long long>(tick));
           }
           if (!capturing_cutscene)
           {
-            cut_capture_closed = true;
+            cut_window.Close();
             if (TrialSplitCapture::capture_started)
             {
               if (rearmed_cutscene)

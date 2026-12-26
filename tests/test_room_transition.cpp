@@ -259,6 +259,35 @@ bool TestDirectRoomReturn()
          settled_heliport.geometry;
 }
 
+constexpr bool TestRepeatedCutsceneWindows()
+{
+  for (bool full : {false, true})
+  {
+    twin_snakes::CutsceneCaptureWindow window;
+    window.Enter(false, full);
+    if (window.Active() || window.BeginOutput())
+      return false;
+    window.Enter(true, full);
+    if (!window.Active() || !window.BeginOutput() || window.BeginOutput())
+      return false;
+    window.Close();
+    if (window.Active() || window.BeginOutput())
+      return false;
+    window.Enter(false, full);
+    if (window.Active() || window.BeginOutput())
+      return false;
+    window.Enter(true, full);
+    if (window.Active() != full || window.BeginOutput() != full || window.BeginOutput())
+      return false;
+    window = {};
+    window.Enter(true, full);
+    if (!window.BeginOutput())
+      return false;
+  }
+  return true;
+}
+static_assert(TestRepeatedCutsceneWindows());
+
 bool TestCutsceneCaptureReadinessAfterRestore()
 {
   PoseCaptureTransition capture;

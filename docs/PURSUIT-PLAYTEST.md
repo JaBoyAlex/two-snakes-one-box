@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Repeated cutscene capture
+
+The preview previously kept the first supported cutscene's closed flag until a checkpoint restore. A second supported cutscene could therefore stay at original cadence even after a return to gameplay. Full-scene mode now starts a fresh recording window on each eligible entry. A direct switch between two demo stages closes the previous window. The bounded diagnostic still runs only once. Native tests cover a repeated entry, an unsupported scene, a restore and the bounded case.
+
+The silent Windows Disc 2 escape replay matched all 1,950 original intervals and 1,440 gameplay polls, with 162.086 submissions/s over 720 gameplay intervals at 100.185% speed. A separate private test supplied the recorder with the Heliport stage label for originals 265–274 without changing game memory. That simulated window closed at 275. The real escape cutscene began at 463 and started recording at 469. Its 1,017 original intervals matched the control with 1,461 additional submissions at 99.921% game speed. Gameplay recording resumed at 1,482 and all 1,440 polls matched. Both runs used native dispatch and JIT routing with zero ordinary fallback. This checks repeated eligibility without a continuous two-disc run.
+
+### Tower A alarm checkpoint
+
+The restored Disc 2 alarm sequence stayed in area17a. It used gameplay capture throughout the measured portion. The silent hidden 165 Hz Vulkan preview matched the originals-only control across 1,860 original intervals from tick 118285920324 to 133391310624. Three intervals spanned two NTSC fields. An independent field comparison matched 3,726 polls, including 18 health changes, 2,629 actor states and three camera states. The preview added 3,131 submissions at 160.847 submissions/s, 100.180% game speed and a 94.031% half-second low. Both runs drained 2,333 originals and used native dispatch with JIT routing and zero ordinary fallback. This provides another gameplay checkpoint. Demo-stage high refresh remains limited to the Heliport and escape sequences.
+
 ## Startup fallback and fixed schedules
 
 The local preview checks all three shader caches before starting its display or producer. It reuses the package record parser and checks for a common nonempty revision. The stage still compares every record against the trusted seed. Launch checks detect structural damage and mixed revisions, without repeating the full packaging comparison. Ten checks on the installed files averaged about 3 ms. Missing helper imports during setup now use the same original-rendering fallback as unavailable components. Errors after Play starts still propagate to avoid launching a second game.

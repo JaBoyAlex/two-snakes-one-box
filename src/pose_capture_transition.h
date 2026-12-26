@@ -81,6 +81,39 @@ constexpr std::size_t PoseSnapshotQueueLimit(std::uint32_t sequence, bool buffer
   return buffer_startup && sequence < startup_frames ? 32 : 8;
 }
 
+// A bounded capture trial runs once. Continuous play may enter another
+// supported scene after returning to gameplay, including a repeat visit.
+class CutsceneCaptureWindow
+{
+public:
+  constexpr void Enter(bool supported, bool full_scene)
+  {
+    m_active = supported && (full_scene || !m_completed);
+    m_output = false;
+  }
+
+  constexpr bool Active() const { return m_active; }
+
+  constexpr bool BeginOutput()
+  {
+    if (!m_active || m_output)
+      return false;
+    m_output = true;
+    return true;
+  }
+
+  constexpr void Close()
+  {
+    m_completed = m_completed || m_active;
+    m_active = false;
+  }
+
+private:
+  bool m_active = false;
+  bool m_output = false;
+  bool m_completed = false;
+};
+
 // Tracks the published originals that a new pose stream may use after a transition.
 // The recorder owns the streams and applies these decisions on its video thread.
 class PoseCaptureTransition

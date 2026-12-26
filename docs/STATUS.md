@@ -73,7 +73,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [1440p](PURSUIT-PLAYTEST.md#surface-check) G-SYNC. [120/144 Hz](PURSUIT-PLAYTEST.md#startup-fallback-and-fixed-schedules). [VRR](PURSUIT-PLAYTEST.md#sustained-primary-monitor-delivery) active 79/79 over 40 s. Disc 2 matched 6,600 polls, reused 5,152/5,194 buffers, rearmed two frames earlier.
 
-[Vulkan](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Audio](PURSUIT-PLAYTEST.md#audio-through-the-final-signal) continuous in play, gaps at stop. [Disc 1](PURSUIT-PLAYTEST.md#primary-display-retry) matched 3,187 intervals at 99.69% speed. Low 70.89%. [Disc 2](PURSUIT-PLAYTEST.md#recording-during-a-gameplay-speed-hold) 161.17 submits/s.
+[Vulkan](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Audio](PURSUIT-PLAYTEST.md#audio-through-the-final-signal) continuous in play, gaps at stop. [Disc 1](PURSUIT-PLAYTEST.md#primary-display-retry) matched 3,187 intervals at 99.69% speed. Low 70.89%. [Disc 2](PURSUIT-PLAYTEST.md#repeated-cutscene-capture) 162.09 submits/s.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
