@@ -87,6 +87,10 @@ inline constexpr std::uint64_t ThreeFieldPoseTicks = 3 * 8'108'100ull;
 class CutsceneCapturePressure
 {
 public:
+  // A new scene can start with long intervals. It must not have to produce
+  // two short intervals to clear a hold inherited from the previous scene.
+  constexpr void BeginScene() { *this = CutsceneCapturePressure{}; }
+
   constexpr bool Observe(bool recording, std::uint64_t source_us, std::uint64_t tick,
                          bool guard_startup = false)
   {

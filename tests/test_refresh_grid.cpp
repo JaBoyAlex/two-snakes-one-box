@@ -970,6 +970,34 @@ constexpr bool LimitsOnlySustainedCutscenePressure()
 }
 static_assert(LimitsOnlySustainedCutscenePressure());
 
+constexpr bool CutscenePressureIsSceneLocal()
+{
+  twin_snakes::CutsceneCapturePressure guard;
+  unsigned frame = 0;
+  const auto sample = [&](bool recording) {
+    ++frame;
+    return guard.Observe(recording, frame * 60'000, frame * twin_snakes::ThreeFieldPoseTicks);
+  };
+  for (unsigned i = 0; i < 5; ++i)
+    if (sample(true) != (i == 4))
+      return false;
+  // Retirement alone must preserve the hold while the same long cadence persists.
+  if (sample(false) || !guard.WaitingForRecovery())
+    return false;
+  guard.BeginScene();
+  if (sample(false) || guard.WaitingForRecovery())
+    return false;
+  // A second boundary during a partial window must discard those samples too.
+  if (sample(true) || sample(true) || sample(true))
+    return false;
+  guard.BeginScene();
+  for (unsigned i = 0; i < 5; ++i)
+    if (sample(true) != (i == 4))
+      return false;
+  return guard.WaitingForRecovery();
+}
+static_assert(CutscenePressureIsSceneLocal());
+
 constexpr bool CutsceneThresholdMatchesSpeedGuard(std::uint64_t interval_us)
 {
   twin_snakes::CutsceneCapturePressure guard;

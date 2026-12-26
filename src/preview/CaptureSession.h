@@ -448,6 +448,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       using CapturePhase = twin_snakes::PoseCaptureTransition::Phase;
       using Event = twin_snakes::PoseCaptureTransition::Event;
       static thread_local twin_snakes::PoseCaptureTransition transition;
+      static thread_local twin_snakes::CutsceneCapturePressure cut_pressure;
       static thread_local u64 cut_started_at{};
       static thread_local bool cut_capture_closed{};
       static thread_local bool capture_current_cutscene{};
@@ -480,7 +481,10 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
                        static_cast<unsigned long long>(TrialSplitCapture::last_original_tick),
                        stage);
         if (s_mark_restored_video || event != Event::None)
+        {
+          cut_pressure.BeginScene();
           s_texture_range_stats.Report();
+        }
         const bool departure = event == Event::EnteredCutscene || event == Event::ChangedRoom;
         if (previous_phase == CapturePhase::GameplayAfterTransition && departure &&
             TrialSplitCapture::capture_started)
@@ -596,7 +600,6 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
                      pressure == PressureDecision::KeepRecording ? "keep" : "retire");
       const bool probing =
           pressure == PressureDecision::KeepRecording || pressure == PressureDecision::Measuring;
-      static thread_local twin_snakes::CutsceneCapturePressure cut_pressure;
       const bool recording_cut = pause_cutscene && !s_mark_restored_video &&
                                  TrialSplitCapture::capture_started &&
                                  TrialSplitCapture::capture_segment >= 1 && source_frame.pixels;

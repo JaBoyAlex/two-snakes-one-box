@@ -1,5 +1,11 @@
 # Pursuit playtest
 
+## Cutscene pressure across scene boundaries
+
+A pressure stop during three-field originals can hold recording until two consecutive shorter intervals arrive. That wait belonged to the scene that triggered it. The producer now clears it on a stage event or checkpoint restore. The native regression checks that an ordinary retirement retains the wait, a new scene clears it and a partial pressure window cannot carry over.
+
+The silent hidden Windows Disc 2 escape replay retired recording at original 1,164, restarted at 1,232 and returned to gameplay at 1,480. All 1,950 original intervals matched the control at 99.924% average speed. The half-second low was 76.534% versus 96.615% in the originals-only control. Across the first 720 gameplay intervals, all 1,440 polls matched, including the health change, 776 actor states and 272 camera states. The preview added 1,237 submissions, averaged 163.088 submissions/s at 100.180% speed and reached a half-second low of 96.719%. Native dispatch and JIT routing ran with zero ordinary fallback. The replay checks the normal transition. Only the native test deliberately carries a pending hold to the boundary.
+
 ## Worker startup in the integrated preview
 
 The integrated supervisor starts workers after five frames. Its producer now skips the legacy file request while waiting for capture eligibility. Legacy supervisors retain the file request. The first capture still checks worker readiness.
