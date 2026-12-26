@@ -347,7 +347,7 @@ bool VisitBoundarySpans(const std::array<u64, Words>& map, Visit&& visit)
 
 // The direct recorder owns this shadow. It only writes it from the two RAM-copy paths below.
 // A restart of another capture mode clears the whole shadow before handing it to that mode.
-constexpr u32 RecorderShadowLimit = 32 * 1024 * 1024;
+constexpr u32 RecorderShadowLimit = twin_snakes::CaptureShadowWarmup::capacity;
 constexpr u32 PagesPerWord = 64;
 std::array<u64, RecorderShadowLimit / BoundaryPageSize / PagesPerWord> s_written_shadow_pages{};
 const u8* s_tracked_shadow{};
@@ -420,7 +420,8 @@ void ResetRecorderShadow(std::vector<u8>& ram, size_t requested, bool direct_cap
                      requested % BoundaryPageSize == 0;
   const auto started = mode == ShadowResetMode::Off ? 0 : TrialFifoStream::Timestamp();
   size_t cleared = 0;
-  const bool sparse = twin_snakes::ResetCaptureShadow(
+  const auto prepared = s_shadow_warmup.Take(ram, track ? requested : 0);
+  const bool sparse = !prepared && twin_snakes::ResetCaptureShadow(
       ram, requested, track ? s_tracked_shadow : nullptr, s_tracked_shadow_size,
       [&]()
       {
@@ -433,10 +434,12 @@ void ResetRecorderShadow(std::vector<u8>& ram, size_t requested, bool direct_cap
                            });
       });
   if (!sparse)
-    cleared = ram.size();
+    cleared = ram.size() - prepared;
   if (mode != ShadowResetMode::Off)
   {
     const auto elapsed = TrialFifoStream::Timestamp() - started;
+    if (prepared)
+      std::fprintf(stderr, "[gx recorder shadow warmup] prepared=%zu\n", prepared);
     std::fprintf(
         stderr,
         "[gx recorder shadow reset] original=%u sparse=%u bytes=%zu total=%zu clear_us=%llu\n",

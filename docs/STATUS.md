@@ -77,7 +77,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
-[Row copies](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) cost 26.2% less. Mantis 76.51%, Heliport 164.45/s. Audio failed after final original. [Lethal hits](PURSUIT-PLAYTEST.md#lethal-hits-on-disc-1) fixed. [Queue recovery](PURSUIT-PLAYTEST.md#ocelot-queue-recovery) matched 902 intervals twice. Drain 151 ms, signal 1 ms. Prior stall unexplained. [Disc swap](PURSUIT-PLAYTEST.md#automatic-disc-swap) saved 495 packets. All 810 intervals matched. [Scripted input](PURSUIT-PLAYTEST.md#scripted-preview-input) matched 631 polls without a custom input build. [Ocelot victory](PURSUIT-PLAYTEST.md#ocelot-victory-replay) matched 3,624 polls. Return 163.89/s, startup low 80.04%.
+[Row copies](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) cost 26.2% less. Mantis 76.51%, Heliport 164.45/s. Audio failed after final original. [Lethal hits](PURSUIT-PLAYTEST.md#lethal-hits-on-disc-1) fixed. [Queue recovery](PURSUIT-PLAYTEST.md#ocelot-queue-recovery) matched 902 intervals twice. Drain 151 ms, signal 1 ms. Prior stall unexplained. [Disc swap](PURSUIT-PLAYTEST.md#automatic-disc-swap) saved 495 packets. All 810 intervals matched. [Scripted input](PURSUIT-PLAYTEST.md#scripted-preview-input) matched 631 polls without a custom input build. [Ocelot victory](PURSUIT-PLAYTEST.md#ocelot-victory-replay) matched 3,624 polls. Return 163.89/s, startup low 80.04%. [Recorder warmup](PURSUIT-PLAYTEST.md#first-capture-memory-cost) cut the first capture interval from 24.50 to 19.47 ms.
 
 Desktop Vulkan 1×, 486 MHz, normal priority, Cubeb, 12 s each. Ocelot then Tower A default, reverse for vector. CPU matched by guest interval. JIT includes startup.
 
@@ -96,7 +96,7 @@ Reversed Ocelot at original timing passed. Vector vs default ran at 99.02% vs 10
 
 ### Cutscene recording after speed recovery
 
-The private Windows preview now checks for a replacement recording on the first eligible short interval and waits at least four originals between checks. The prior fixed schedule checked only every fourth original. The new rule still defers snapshots on intervals of three or more fields and suppresses checks on stopped or reversed clocks. Gameplay polling is unchanged.
+Cutscene retries now check the first eligible short interval, then wait at least four originals. Snapshots still defer on gaps of three or more fields and stopped or reversed clocks. Gameplay polling is unchanged.
 
 In a hidden 165.003 Hz pursuit replay, the speed guard released at original 1,267. Recording armed at 1,267 and the first supplemental submission followed at 1,269. In the earlier 60 ms cache-loop trial with the same recovery tick, recording armed at 1,268 and the first extra followed at 1,271. The largest original present gap in the next 12 intervals was 18.400 ms versus 18.383 ms. This is a single observed recovery. The controls used different gap limits. The case where speed recovers while three-field intervals continue is covered by the native test and still needs a matching live replay.
 

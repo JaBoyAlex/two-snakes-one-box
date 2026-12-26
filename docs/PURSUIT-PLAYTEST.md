@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## First capture memory cost
+
+The integrated preview now initializes up to 1 MiB of its 32 MiB recorder shadow per eligible original during the existing speed check. It transfers the allocation once, finishing any remaining bytes at capture. A different size or retained allocation follows the previous reset path. Later starts still clear only tracked pages. This moves work earlier and does not add a wait.
+
+In the hidden Windows Vulkan 1× Ocelot replay at 165 Hz, the revised build and a subsequent run of the previous build matched the original-speed control through original 560 (310 intervals and 628 recorded polls). The previous build used the same opening input sequence truncated after the measurement window.
+
+| Measurement | Previous | Warmup |
+| --- | ---: | ---: |
+| Shadow setup at original 300 | 4.389 ms | 0.029 ms |
+| Original source interval ending at 301 | 24.497 ms | 19.466 ms |
+| Longest interval from 252 through 301 | 24.497 ms | 19.948 ms |
+| First extra submission | 314 | 312 |
+
+The revised run and a separate byte audit matched all 1,620 intervals and 3,624 sampled polls through 1,870. The audit confirmed all 33,554,432 bytes were zero at each of five starts. Both workers resumed and drained. The unaudited run held 98.81% or better over half-second windows within 252–330. A later loading window still reached 84.73%. The earlier 80.04% startup low was intermittent even before this change. One comparison isolates the memory cost but cannot establish that the slowdown is fixed.
+
 ## Ocelot victory replay
 
 The integrated preview now handles the Disc 1 Ocelot victory scene (`demo06b`) and its return from `demo24c`. The intervening scene stays at original cadence. The first trial passed the gameplay comparison but failed recording boundaries. After original 786, the next packet belonged to 788. Two more skips occurred after 870 and 872. The workers derive original numbers from packet indices and a fixed offset, so carrying on could display a pose at the wrong time.

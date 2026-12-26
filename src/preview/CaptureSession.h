@@ -63,6 +63,7 @@ bool s_retire_restored_capture = false;
 bool s_retire_stage_capture = false;
 bool s_retire_slow_capture = false;
 thread_local bool late_capture_started{};
+thread_local twin_snakes::CaptureShadowWarmup s_shadow_warmup;
 std::filesystem::path s_next_pose_stream;
 bool s_queue_restart_pending = false;
 
@@ -813,6 +814,8 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         const auto& image = TrialLongDisplayBus::last_xfb;
         startup_holding =
             !image.pixels || startup_speed.Observe(image.source_us, image.guest_ticks, false);
+        if (startup_holding && playable && world_ready && !s_mark_restored_video)
+          s_shadow_warmup.Advance();
       }
       if (request_worker_file && playable && world_ready && !late_capture_started)
       {

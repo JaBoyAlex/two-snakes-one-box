@@ -10,6 +10,42 @@
 
 namespace twin_snakes
 {
+// Allocate once and touch a bounded prefix on each startup field. Only a
+// fresh recorder can take this storage. Later starts use dirty-page tracking.
+class CaptureShadowWarmup
+{
+public:
+  static constexpr std::size_t capacity = 32 * 1024 * 1024;
+  static constexpr std::size_t chunk = 1024 * 1024;
+
+  void Advance()
+  {
+    if (m_finished || m_zeroed.size() == capacity)
+      return;
+    if (m_zeroed.empty())
+      m_zeroed.reserve(capacity);
+    m_zeroed.resize(m_zeroed.size() + chunk);
+  }
+
+  std::size_t Take(std::vector<std::uint8_t>& ram, std::size_t requested)
+  {
+    m_finished = true;
+    const auto prepared = m_zeroed.size();
+    if (!prepared || requested != capacity || ram.capacity())
+    {
+      std::vector<std::uint8_t>().swap(m_zeroed);
+      return 0;
+    }
+    m_zeroed.resize(requested);
+    ram.swap(m_zeroed);
+    return prepared;
+  }
+
+private:
+  std::vector<std::uint8_t> m_zeroed;
+  bool m_finished = false;
+};
+
 // Written pages describe one specific allocation. Resizing invalidates that
 // history even if the vector has enough capacity to keep its old address.
 // Assign initializes fresh storage directly without copying old bytes or

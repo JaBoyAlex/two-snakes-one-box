@@ -1674,6 +1674,35 @@ bool CheckPublishedCommands()
   return large.data() == storage && !pool.Take(smaller);
 }
 
+bool CheckShadowWarmup()
+{
+  using Warmup = twin_snakes::CaptureShadowWarmup;
+  constexpr auto size = Warmup::capacity;
+  for (unsigned frames : {1u, 32u, 48u})
+  {
+    Warmup warmup;
+    for (unsigned i = 0; i < frames; ++i)
+      warmup.Advance();
+    std::vector<std::uint8_t> ram;
+    if (warmup.Take(ram, size) != (frames == 1 ? Warmup::chunk : size) || ram.size() != size)
+      return false;
+    for (auto byte : ram)
+      if (byte)
+        return false;
+    std::vector<std::uint8_t> second;
+    warmup.Advance();
+    if (warmup.Take(second, size) || !second.empty())
+      return false;
+  }
+
+  Warmup mismatch, retained, cold;
+  mismatch.Advance();
+  retained.Advance();
+  std::vector<std::uint8_t> empty, existing(16, 42);
+  return !cold.Take(empty, size) && !mismatch.Take(empty, size / 2) && empty.empty() &&
+         !retained.Take(existing, size) && existing == std::vector<std::uint8_t>(16, 42);
+}
+
 bool CheckCaptureShadow()
 {
   using twin_snakes::ResetCaptureShadow;
@@ -1915,6 +1944,8 @@ int main(int argc, char** argv)
 #endif
   if (!CheckHalfRateGrid() || !CheckRestartReserve(false) || !CheckRestartReserve(true) ||
       !CheckSteadyReserve())
+    return 1;
+  if (!CheckShadowWarmup())
     return 1;
   return CheckReplayPolling() && CheckPublishedCommands() && CheckCaptureShadow() ? 0 : 1;
 }
