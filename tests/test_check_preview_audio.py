@@ -101,6 +101,28 @@ class PreviewAudioTests(unittest.TestCase):
         self.assertEqual(report["first_fault_relative_to_stop_ms"], [-56, -52])
         self.assertEqual(report["last_fault_relative_to_stop_ms"], [9, 18])
 
+    def test_lead_in_fault_does_not_hide_a_later_audio_dropout(self):
+        quiet = dict(self.rows[0], qpc_100ns=10000, frames=240, peak=1)
+        rows = [quiet, *self.rows, dict(self.rows[-1], qpc_100ns=600000)]
+
+        def check_tail():
+            result = window_audio(rows, 11000, 31000, final_original_us=51000)
+            self.assertIn("full_recording_error", result)
+            self.assertFalse(result["continuous_through_final_original"])
+            return result["from_selected_start"]
+
+        self.assertEqual(check_tail(), dict(continuous_through_final_original=True,
+                                            packets=5, max_packet_error_us=0,
+                                            last_signal_end_relative_to_final_original_ms=19,
+                                            continuous_through_last_signal=True))
+        rows[-1]["qpc_100ns"] += 30000
+        self.assertFalse(check_tail()["continuous_through_last_signal"])
+        rows.pop(4)
+        broken = check_tail()
+        self.assertFalse(broken["continuous_through_final_original"])
+        self.assertIn("timing error", broken["error"])
+        self.assertNotIn("continuous_through_last_signal", broken)
+
     def test_shutdown_clean_and_separate_gap(self):
         rows = self.rows + [dict(self.rows[-1], qpc_100ns=600000, flags=2)]
         clean = window_audio(rows, 11000, 51000, sound_clock=self.sound_clock())

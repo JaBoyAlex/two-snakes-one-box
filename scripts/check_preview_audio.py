@@ -213,6 +213,22 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
                 _, covered, _, _ = audio_span(prefix, rate)
             except ValueError:
                 result["continuous_through_final_original"] = False
+                # A gap before the selected run can obscure a second dropout
+                # after it. Check the entire tail from the first publication
+                # without weakening the full recording or playback checks.
+                if begin:
+                    tail = {}
+                    result["from_selected_start"] = tail
+                    try:
+                        _, covered, count, error = audio_span(prefix[begin:], rate)
+                    except ValueError as exc:
+                        tail["continuous_through_final_original"] = False
+                        tail["error"] = str(exc)
+                    else:
+                        tail.update(continuous_through_final_original=covered > cutoff,
+                                    packets=count, max_packet_error_us=error / 10)
+                        if covered > cutoff:
+                            report_signal_coverage(tail, rows[begin:], rate, cutoff, count)
             else:
                 result["continuous_through_final_original"] = covered > cutoff
                 if covered > cutoff:

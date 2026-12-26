@@ -1,5 +1,23 @@
 # Pursuit playtest
 
+## Primary monitor after gameplay pressure changes
+
+A silent Windows Vulkan 1× Disc 2 replay used the revised producer and rebuilt compositor on the primary 2560 × 1440 display at 165.003 Hz. The first activation returned no eligible crops. The repeat held focus across all 1,205 samples. All 14 surface probes inside the measured interval reported VRR active.
+
+Windows Graphics Capture identified 1,151 of 1,153 markers. Across 6.986 seconds the compositor submitted 164.859 images/s and the monitor capture independently timed 130.411 picture changes/s at 99.850% game speed. The p95 and maximum capture gaps were 12.204 and 12.337 ms. Of 239 tied observations, DXGI refresh records distinguished 217 picture changes, placed one on the same refresh and left 21 unresolved. These records do not measure physical scanout. All 399 comparable supplemental crops differed from both adjacent originals and were unique within their gaps.
+
+Across the broader 720-interval gameplay window, 1,440 polls matched and the preview averaged 160.255 submissions/s at 100.125% speed. The half-second low of 84.793% spanned originals 2,072–2,098 around the end of foreground capture. The short visible sample cannot establish sustained pacing.
+
+## Audio through the final signal
+
+Two hidden Windows runs used the same revised producer, Vulkan 1x, 165 Hz and an isolated 1% Cubeb profile. The Disc 2 escape preview matched all 1,950 original intervals and 1,440 gameplay polls against the new originals-only run. Gameplay averaged 161.332 submissions/s at 100.255% speed. The preview drained 2,343 originals. Both processes recorded native dispatch with JIT routing and zero ordinary fallback.
+
+The strict checks failed in both recordings. One discontinuity preceded the final stream and another overlapped shutdown in each. The last gaps began 6.057 ms before stop in the preview and 8.337 ms before stop in the control. The last signal packets ended 86.057 and 118.337 ms before stop respectively.
+
+The checker now also follows packets from the first selected publication when an earlier gap invalidates full coverage. From there through the final original, the preview had 4,250 packets and the control had 4,251, both with zero timestamp error. Both continued without interruption through the last signal, which ended 110.324 ms and 95.226 ms after the final original respectively. An early gap still fails the command. A regression test covers later gaps on both sides of the final original.
+
+Twelve of thirteen matched audio windows produced estimates. The median preview offset was about +10.5 ms. The first window measured +53.042 ms and the remaining accepted windows ranged from −1.629 to +16.520 ms. These 10 ms mixed audio packets cannot establish lip sync. No timing correction was applied.
+
 ## Recording during a gameplay speed hold
 
 The stress run with a 64.587% gameplay low held extra draws at original 1,544. Recording continued until 1,552. The preceding eight fields were each below 80% game speed and averaged below 75% even after discarding the worst delay. The gameplay recorder now accepts that evidence when the normal guard enters a hold on the eighth field. A timely field breaks the run. Only the existing 55% emergency threshold can trigger a hold independently.

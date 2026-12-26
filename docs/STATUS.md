@@ -71,15 +71,15 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings checks. Audited 40 pins and 174 files. Windows restored graphics, texture and dynamic packs.
 
-[1440p](PURSUIT-PLAYTEST.md#surface-check) G-SYNC. [120/144 Hz](PURSUIT-PLAYTEST.md#refresh-schedules) timed. [VRR](PURSUIT-PLAYTEST.md#primary-monitor-foreground-delivery) 170/196 ties resolved. Disc 2 matched 6,600 polls, reused 5,152/5,194 buffers and rearmed two frames earlier.
+[1440p](PURSUIT-PLAYTEST.md#surface-check) G-SYNC. [120/144 Hz](PURSUIT-PLAYTEST.md#refresh-schedules) timed. [VRR](PURSUIT-PLAYTEST.md#primary-monitor-after-gameplay-pressure-changes) 217/239 distinct. Disc 2 matched 6,600 polls, reused 5,152/5,194 buffers and rearmed two frames earlier.
 
-[Vulkan](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Audio](PURSUIT-PLAYTEST.md#audio-shutdown-timing). [Disc 1](PURSUIT-PLAYTEST.md#primary-display-retry) matched 3,187 intervals at 99.69% speed. Low 70.89%. [Disc 2](PURSUIT-PLAYTEST.md#recording-during-a-gameplay-speed-hold) 161.17 submits/s.
+[Vulkan](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Audio](PURSUIT-PLAYTEST.md#audio-through-the-final-signal) continuous in play, gaps at stop. [Disc 1](PURSUIT-PLAYTEST.md#primary-display-retry) matched 3,187 intervals at 99.69% speed. Low 70.89%. [Disc 2](PURSUIT-PLAYTEST.md#recording-during-a-gameplay-speed-hold) 161.17 submits/s.
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
 [Combined framebuffer rows](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) reduced measured copy cost by 26.2%. Mantis ran at 76.51% while recording. Heliport retained 164.45 submissions/s. Audio failed after the final original.
 
-At 1× Vulkan, 486 MHz and normal priority, each 12-second sample used a private desktop with Cubeb. The order was Ocelot default, Tower A default, Tower A vector, Ocelot vector. CPU time covers matched guest intervals. JIT entries cover each whole process, including startup.
+Private desktop, Vulkan 1×, 486 MHz, normal priority, Cubeb. Each sample lasted 12 seconds. Ocelot then Tower A ran default, then vector in reverse order. CPU times use matched guest intervals. JIT counts include startup.
 
 | Checkpoint | Default speed | Vector speed | Default / vector CPU ms per guest second | Default / vector JIT entries |
 | --- | ---: | ---: | ---: | ---: |
