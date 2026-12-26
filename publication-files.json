@@ -10,6 +10,7 @@
   "supported-builds.json",
   "publication-files.json",
   "recomplauncher.json",
+  ".github/FUNDING.yml",
   ".github/workflows/checks.yml",
   "app/discord-application-id.txt",
   "app/discord_presence.py",
