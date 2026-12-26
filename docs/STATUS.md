@@ -1,10 +1,10 @@
 # Compatibility and validation
 
-[Heliport restore](PURSUIT-PLAYTEST.md#heliport-recorder-startup) setup fell from 4.41 to 0.04–0.05 ms. Both runs matched 4,514 polls. Opening speed dipped to 82–83%. QA only.
+[Heliport retry](PURSUIT-PLAYTEST.md#first-cutscene-retry) resumed 133 ms earlier twice. Matched 4,514 polls. Opening lows 78–81%. [Setup](PURSUIT-PLAYTEST.md#heliport-recorder-startup) 4.41 → 0.04–0.05 ms.
 
-[Raven and Hind D](PURSUIT-PLAYTEST.md#disc-2-boss-timing) matched 5,052 polls, reaching 162.11 and 164.96 submissions/s after restore. Silent hidden runs only.
+[Raven and Hind D](PURSUIT-PLAYTEST.md#disc-2-boss-timing) matched 5,052 polls at 162.11 and 164.96 submissions/s. Silent hidden tests.
 
-[Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) cost 18.5–19.4% less. Memory checks fell 4.0–5.7%. Matched 6,871 polls. Both workers resumed and drained.
+[Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) cost 18.5–19.4% less. Memory checks down 4.0–5.7%. Matched 6,871 polls. Both workers drained.
 
 [Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) matched 1,440 polls at 120/144/165 Hz. Focused 1440p gameplay had 24/24 active G-SYNC probes at 164.50 submissions/s. Audio boundary faults remain.
 

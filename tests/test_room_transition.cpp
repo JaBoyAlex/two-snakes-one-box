@@ -534,6 +534,44 @@ bool TestCutsceneRetryAfterLateGeometry()
   return !capture.CanResumeCutsceneAt(15700 * ms) && capture.CanResumeCutsceneAt(15701 * ms);
 }
 
+bool TestColdCutsceneRecovery()
+{
+  constexpr std::uint64_t field = 8'108'100;
+  constexpr std::uint64_t start = 486'000'000;
+  PoseCaptureTransition cold, ordinary, stale, slow, waiting, catchup, drift, jitter;
+  // The ordinary path has no cold-start timing evidence.
+  for (auto* capture : {&cold, &ordinary, &stale, &slow, &waiting, &catchup, &drift, &jitter})
+  {
+    capture->ObserveStage("demo02a", 10);
+    capture->HoldCutsceneAfterPressure(start, capture == &ordinary ? 0 : 1'000'000);
+  }
+  for (unsigned i = 0; i <= 48; ++i)
+  {
+    const auto tick = start + i * field;
+    const auto poll = [&](PoseCaptureTransition& capture, std::uint64_t us, bool ready = true) {
+      return capture.PollCutsceneRestart(20 + i, ready, tick - field, tick, us);
+    };
+    const auto us = tick / 486;
+    if (poll(ordinary, us) != (i == 48) ||
+        poll(jitter, us + (i % 8 == 4 ? 1'850 : 0), i <= 24) != (i == 24) ||
+        poll(stale, i == 3 ? start / 486 : us) != (i == 48) ||
+        poll(slow, 1'000'000 + i * 20'000) != (i == 48) ||
+        poll(drift, us + i * 150) != (i == 48) ||
+        poll(catchup, us - (i < 18 ? i : 18) * 4'000, i <= 34) != (i == 34) ||
+        poll(waiting, us, i == 26) != (i == 26))
+      return false;
+    if (poll(cold, us) != (i == 24))
+      return false;
+    if (i == 24)
+    {
+      cold.CutsceneCaptureStarted(tick);
+      cold.HoldCutsceneAfterPressure(tick + field, us + field / 486);
+    }
+  }
+  const auto retry = start + 25 * field + 1'600 * 486'000;
+  return !cold.CanResumeCutsceneAt(retry - 1) && cold.CanResumeCutsceneAt(retry);
+}
+
 bool TestCutscenePressureBackoff()
 {
   constexpr std::uint64_t ticks_per_ms = 486'000;
@@ -900,7 +938,7 @@ int main()
       TestCutsceneEntryAfterRepeatedField(false) && TestCutsceneEntryAfterRepeatedField(true) &&
       TestGameplayRestartPolling() && TestCutscenePollAfterPressure() &&
       TestHeliportRetryTimeline() && TestCutsceneRetryAfterLateGeometry() &&
-      TestCutscenePressureBackoff() &&
+      TestColdCutsceneRecovery() && TestCutscenePressureBackoff() &&
       TestGameplayPressureBackoff())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);

@@ -627,7 +627,10 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           TrialSplitCapture::capture_segment >= 1)
       {
         if (pause_cutscene)
-          transition.HoldCutsceneAfterPressure(pressure_tick);
+        {
+          const bool cold_stream = slow_cut && TrialSplitCapture::capture_segment == 1;
+          transition.HoldCutsceneAfterPressure(pressure_tick, cold_stream ? source_frame.source_us : 0);
+        }
         else if (delay_gameplay_retry)
         {
           transition.HoldGameplayAfterPressure(pressure_tick, source_frame.source_us, startup_slow);
@@ -770,7 +773,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           sequence,
           restart_in_cutscene && !s_next_pose_stream.empty() && !s_mark_restored_video &&
               !pause_capture && !queue_recovery_held,
-          prev_tick_for_restart, pressure_tick);
+          prev_tick_for_restart, pressure_tick, source_frame.source_us);
       prev_tick_for_restart = pressure_tick;
       if (defer && restart_in_cutscene && !s_next_pose_stream.empty() && sequence % 4 == 0)
         std::fprintf(stderr, "[defer trial] seq=%u tick=%llu\n", sequence,

@@ -212,12 +212,19 @@ public:
       m_capture_restart = guest_tick;
   }
 
-  void HoldCutsceneAfterPressure(std::uint64_t guest_tick)
+  void HoldCutsceneAfterPressure(std::uint64_t guest_tick, std::uint64_t startup_us = 0)
   {
     if (m_phase == Phase::Cutscene)
     {
+      const bool first = !m_pressure_hold;
       HoldAfterPressure(guest_tick, cutscene_hold);
       m_capture_restart.reset();
+      // Only the first cold stream may retry on measured recovery. Repeated
+      // pressure still doubles the full delay even after an early retry.
+      m_stable_start_us = first ? startup_us : 0;
+      m_stable_fields = 0;
+      m_last_sample_us = startup_us;
+      m_last_sample_tick = guest_tick;
     }
   }
 
@@ -314,9 +321,27 @@ public:
   // Check backoff before consuming a poll. Geometry and stream readiness
   // alone cannot establish that a new snapshot fits the current budget.
   bool PollCutsceneRestart(std::uint32_t original, bool ready, std::uint64_t previous_tick,
-                           std::uint64_t tick)
+                           std::uint64_t tick, std::uint64_t source_us = 0)
   {
-    return m_cutscene_poll.Due(original, ready && CanResumeCutsceneAt(tick), previous_tick, tick);
+    bool recovered = CanResumeCutsceneAt(tick);
+    if (!recovered && m_phase == Phase::Cutscene && m_stable_start_us && !m_capture_restart)
+    {
+      // Catch-up after a cold start is not recovery. Require a consecutive
+      // 16-field window within 2 ms of NTSC and at least 400 ms of backoff.
+      if (tick != m_pressure_tick || source_us != m_last_sample_us)
+      {
+        if (source_us <= m_last_sample_us || source_us - m_last_sample_us > 50'000 ||
+            tick <= m_last_sample_tick || tick - m_last_sample_tick != field_ticks)
+          m_stable_start_us = 0;
+        else
+          ObserveStableField(tick, source_us, 2'000);
+        m_last_sample_us = source_us;
+        m_last_sample_tick = tick;
+      }
+      recovered = m_stable_start_us && m_stable_fields >= 16 &&
+                  tick - m_pressure_tick >= cutscene_hold / 2;
+    }
+    return m_cutscene_poll.Due(original, ready && recovered, previous_tick, tick);
   }
 
   // Probe each eligible original during the first four fields. The supervisor
@@ -361,23 +386,8 @@ public:
       m_measurement_tick = m_last_sample_tick = guest_tick;
       return false;
     }
-    constexpr auto field = max_gap / 3;
     if (m_stable_start_us)
-    {
-      // Use a fixed anchor so a sequence of small errors cannot hide drift.
-      const auto expected_us = (m_stable_fields + 1) * field / 486;
-      const auto actual_us = source_us - m_stable_start_us;
-      if (guest_tick - m_last_sample_tick != field ||
-          std::max(expected_us, actual_us) - std::min(expected_us, actual_us) > 1'000)
-      {
-        m_stable_start_us = source_us;
-        m_stable_fields = 0;
-      }
-      else
-      {
-        ++m_stable_fields;
-      }
-    }
+      ObserveStableField(guest_tick, source_us, 1'000);
     m_last_sample_us = source_us;
     m_last_sample_tick = guest_tick;
     const auto ticks = guest_tick - m_measurement_tick;
@@ -462,6 +472,26 @@ public:
 private:
   static constexpr std::uint64_t ticks_per_second = 486'000'000;
   static constexpr std::uint64_t cutscene_hold = 4 * ticks_per_second / 5;
+
+  static constexpr auto field_ticks = PoseGapLimitTicks(true, true, false) / 3;
+
+  void ObserveStableField(std::uint64_t guest_tick, std::uint64_t source_us,
+                          std::uint64_t tolerance_us)
+  {
+    // Use a fixed anchor so a sequence of small errors cannot hide drift.
+    const auto expected_us = (m_stable_fields + 1) * field_ticks / 486;
+    const auto actual_us = source_us - m_stable_start_us;
+    if (guest_tick - m_last_sample_tick != field_ticks ||
+        std::max(expected_us, actual_us) - std::min(expected_us, actual_us) > tolerance_us)
+    {
+      m_stable_start_us = source_us;
+      m_stable_fields = 0;
+    }
+    else
+    {
+      ++m_stable_fields;
+    }
+  }
 
   void HoldAfterPressure(std::uint64_t guest_tick, std::uint64_t initial_hold)
   {

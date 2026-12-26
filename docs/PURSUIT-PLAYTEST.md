@@ -1,5 +1,19 @@
 # Pursuit playtest
 
+## First cutscene retry
+
+The first recording of a scene can compete with two replay workers loading the same graphics state. On a six-core i5-11400 the first pose took another 71 and 74 ms after each worker initialized. Both workers were within 10 ms of source publication by original 806, but the recorder had already fallen behind. At 120 Hz a single worker stayed active for 1,016 packets and matched all 4,514 polls. Its slowest half-second still ran at 88.51%. Changing worker count also changes cadence, so this does not isolate a single cause.
+
+At 165 Hz the following separate trials still retired the opening recording. Disabling diagnostic image readback reached a half-second low of 81.37%, using only generic shaders 39.61% later in the scene, assigning one core per renderer 79.94%, and lowering GPU scheduling priority 72.62%. None of these overrides shipped. Host load varied between runs.
+
+The private preview now considers an earlier retry only after the first recording segment stops under cutscene pressure. The original wait is 800 ms. An early retry requires at least 400 ms of guest time and 16 consecutive NTSC fields with wall time within 2 ms of the guest clock at every sample relative to one fixed anchor. A stale timestamp or broken field sequence disables early retry. Missing geometry, an unavailable replacement, slow guest speed and a repeated overload still block it. The next rapid failure waits 1.6 seconds. The gameplay check keeps its 1 ms tolerance.
+
+The initial 1 ms cutscene trial waited the full 48 fields. The original traces show normal pairs such as 18.525 and 14.754 ms, close to two 16.683 ms fields in total. Allowing 2 ms accommodates that variation while bounding drift over 267 ms to less than 0.75%.
+
+Two silent hidden Windows runs at 165 Hz on the direct Heliport checkpoint retired at original 805 and resumed at 845 instead of 853. Over originals (845, 870] the new runs submitted 24 and 27 extra images, compared with 14 and 13 in the two full-wait trials that retired at 805. Largest original gaps over those 25 intervals were 25.36 and 23.64 ms versus 22.43 and 22.44 ms. Speed across 845–875 was 99.39% and 97.38%, recovering to 99.95% and 99.97% over 845–905. Neither run triggered another cutscene pressure retirement. Both still hit the general speed guard later and resumed at 1232.
+
+Each run matched 1,500 original intervals and 4,514 input and state samples against originals alone. Mean speed was 100.196% and 100.153% with 74.03 and 74.24 submissions/s across the mixed scene. The opening half-second lows of 81.32% and 77.61% preceded recovery. This improves local coverage after a stall. It does not fix the initial slowdown or establish visible or audible correctness.
+
 ## Heliport recorder startup
 
 Starting directly in demo02a under the QA switch can qualify on camera and indexed geometry before a playable actor exists. Prepare the recorder's 32 MiB memory shadow in existing 1 MiB steps during the speed check. The same readiness condition now controls both warmup and speed qualification. No new scenes are enabled.
