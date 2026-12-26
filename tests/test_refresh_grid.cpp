@@ -917,6 +917,27 @@ constexpr bool SevereGameplayRetirement()
 }
 static_assert(SevereGameplayRetirement());
 
+constexpr bool DirectCutsceneStartupPressure()
+{
+  twin_snakes::CutsceneCapturePressure guarded, normal, hitch;
+  constexpr std::uint64_t field = 8'108'100;
+  for (unsigned i = 0; i <= 8; ++i)
+  {
+    if (guarded.Observe(true, i * 26'000, i * field, true) != (i == 8) ||
+        normal.Observe(true, i * 26'000, i * field) ||
+        hitch.Observe(true, i * 16'683 + (i >= 3 ? 60'000 : 0), i * field, true))
+      return false;
+  }
+  // Recovery for regular fields uses the existing stream retry delay.
+  if (guarded.WaitingForRecovery() || guarded.Observe(false, 260'000, 9 * field, true))
+    return false;
+  for (unsigned i = 0; i <= 8; ++i)
+    if (guarded.Observe(true, 300'000 + i * 26'000, (10 + i) * field, true) != (i == 8))
+      return false;
+  return true;
+}
+static_assert(DirectCutsceneStartupPressure());
+
 constexpr bool LimitsOnlySustainedCutscenePressure()
 {
   using twin_snakes::ThreeFieldPoseTicks;

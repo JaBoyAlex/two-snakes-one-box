@@ -649,7 +649,7 @@
  FifoRecorder::~FifoRecorder() = default;
  
  void FifoRecorder::StartRecording(s32 numFrames, CallbackFunc finishedCb)
-@@ -230,51 +735,215 @@
+@@ -230,51 +735,231 @@
    //   - Global variables suck
    //   - Multithreading with the above two sucks
    //
@@ -751,6 +751,22 @@
 +            writer.ScheduleRestart(segment);
 +          writer.FinishPendingFrames();
          }
++        else if (segment >= 1 && next_segment == segment + 1 && s_next_pose_stream.empty() &&
++                 std::getenv("TSOB_TEST_BOOT_TO_POSES") && std::getenv("TSOB_TEST_RESUME_POSE_STREAM"))
++        {
++          // No writer means no snapshot or end packet. The readers still own
++          // this empty command ring. Retry its generation with fresh scene data.
++          if (const auto* root = std::getenv("TSB_TEST_FIFO_STREAM_WRITE"))
++          {
++            if (segment == 1)
++              late_capture_started = false;
++            else
++              s_next_pose_stream =
++                  std::filesystem::path(root) / TrialPoseStream::Suffix(segment).substr(1);
++            next_segment = segment;
++            std::fprintf(stderr, "[gx retry empty stream] segment=%u\n", segment);
++          }
++        }
  
 -        if (!was_recording)
 +        std::lock_guard lock(m_mutex);
@@ -886,7 +902,7 @@
    const u32* bpmem_ptr = reinterpret_cast<const u32*>(&bpmem);
    u32 cpmem[256] = {};
    // The FIFO recording format splits XF memory into xfmem and xfregs; follow
-@@ -304,13 +973,112 @@
+@@ -304,13 +989,112 @@
    return m_File.get();
  }
  
@@ -1001,7 +1017,7 @@
  
      // Make sure FifoPlayer's command analyzer agrees about the size of the command.
      if (analyzed_size != size)
-@@ -319,27 +1087,196 @@
+@@ -319,27 +1103,196 @@
                      analyzed_size, size);
      }
  
@@ -1215,7 +1231,7 @@
      m_CurrentFrame.memoryUpdates.clear();
      m_FifoData.clear();
      m_FrameEnded = false;
-@@ -350,39 +1287,265 @@
+@@ -350,39 +1303,265 @@
  
  void FifoRecorder::UseMemory(u32 address, u32 size, MemoryUpdate::Type type, bool dynamicUpdate)
  {
@@ -1494,7 +1510,7 @@
      memcpy(curData, newData, size);
    }
  }
-@@ -417,12 +1580,16 @@
+@@ -417,12 +1596,16 @@
  
      m_FrameEnded = false;
  

@@ -367,6 +367,43 @@ class PreviewPacingTests(unittest.TestCase):
         self.assertEqual([span["guest_speed_percent"] for span in result["spans"]], [50, 100])
         self.assertIsNone(capture_profile(lines, ticks, originals, 3, 6)["guest_speed_percent"])
 
+    def test_retried_ring_switch_still_requires_exact_tick_and_published_pose(self):
+        lines = ["[gx capture start] requested=1 observed=0",
+                 "[capture drain] original=1 accepted=1 published=1 queued=0 failed=0",
+                 "[gx capture start] requested=1 observed=972000",
+                 "[gx retry empty stream] segment=2",
+                 "[gx capture start] requested=1 observed=1944000",
+                 "[capture drain] original=5 accepted=1 published=1 queued=0 failed=0"]
+        ticks = {i: i * 486000 for i in range(6)}
+        originals = [(i, i * 1000) for i in range(6)]
+        worker = ["[capture segment] worker display offset=1",
+                  "[capture segment] worker display offset=5",
+                  "[pose worker reused] lane=1 segment=2 pid=123",
+                  "[pose producer completed] consumed=1",
+                  "[pose supervisor] exited lane=1 retired=0 segment=2"]
+
+        def check(offset, pose):
+            return capture_profile(lines, ticks, originals, 0, 5,
+                                   streams=([worker], [(2, offset)], [(2, pose, 1)]))
+
+        self.assertEqual(check(3, 5)["streams"][-1]["first"], 5)
+        with self.assertRaisesRegex(ValueError, "canceled capture"):
+            check(4, 5)
+        with self.assertRaisesRegex(ValueError, "outside its recording"):
+            check(3, 3)
+
+    def test_empty_retry_requires_unpublished_attempt_and_replacement_drain(self):
+        start = "[gx capture start] requested=1 observed=486000"
+        retry = "[gx retry empty stream] segment=1"
+        packet = "[capture segment] offset=1 first_tick=972000"
+        drain = "[capture drain] original=2 accepted=2 published=2 queued=0 failed=0"
+        good = [start, retry, start, packet, drain]
+        self.assertEqual(measure(trace(), 0, 2, capture=good)["capture"]["host_us"], 1001000)
+        for bad in ([start, retry], [retry, start, drain], [start, packet, retry, start, drain],
+                    [start, drain, retry], [start, retry + "2", start, drain], good[:-1]):
+            with self.assertRaises(ValueError):
+                measure(trace(), 0, 2, capture=bad)
+
     def test_capture_requires_matching_start_and_complete_drain(self):
         start = "[gx capture start] requested=1 observed=486000"
         end = "[capture drain] original=2 accepted=2 published=2 queued=0 failed=0"

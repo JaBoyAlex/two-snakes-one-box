@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Recovery before the first packet
+
+A Disc 1 direct cutscene restore armed a replacement at original 1,084 and stopped for game speed at 1,085. No writer yet existed to signal the next ring. The workers waited for an initial snapshot until shutdown. That run submitted no extras. The producer now reuses the empty generation on a supervised retry. The first generation goes through the initial reader checks again. Later generations use the already reserved directory. Streams with a writer still drain and advance normally.
+
+A private Disc 2 fault-injection build forced retirement before the first packet in generations one and three. The retry at 517 published its first packet at 569. The retry at 1,483 published at 1,485. Both workers replayed all three published streams. The verifier checks the display switch against the canceled start tick, requires a subsequent start and drain, and rejects extra submissions outside the actual recording. The producer drained all 2,356 originals and exited with zero ordinary interpreter steps and some JIT routing.
+
+All 1,951 original intervals matched the control. The full interval averaged 99.721% game speed with a half-second low of 65.597% before the first recording. The 720 post-cut intervals matched 1,440 polls and averaged 100.160% game speed with 161.167 submissions/s, a 94.308% half-second low and a 30.250 ms maximum submission gap. These silent hidden tests do not establish visible or audio quality.
+
+### Heliport load comparison
+
+The 120 Hz single-worker trial still fell to 68.330% speed for half a second. The stale-copy trial fell to 56.317% before recording even began and submitted no extras. Neither establishes a benefit. The direct cutscene diagnostic now applies the existing startup guard to short intervals too. It ignores isolated stalls, retires an overloaded recording and keeps the existing cutscene retry delay. A two-worker test matched 2,373 original intervals with 554 extras at 99.194% speed and a 70.987% half-second low. The final build without injected interruptions drained 2,606 originals, matched all 2,355 restored intervals and added 304 submissions at 97.219% speed with a 68.855% half-second low. It used native execution and JIT routing with no ordinary interpreter fallback. Host conditions varied across trials. The direct restore remains diagnostic.
+
 ## Starting inside the Heliport cutscene
 
 The Disc 1 elevator checkpoint first reported demo02a at original 250. It bypassed the gameplay entry that normally starts cutscene tracking. The private producer now accepts that initial event when `TSOB_QA_START_CAPTURE_IN_CUTSCENE=1` and full cutscene capture are enabled. Matching the configured scene, observing a stable camera and consecutive indexed geometry, and waiting for worker readiness remain necessary. The normal launch path is unchanged.

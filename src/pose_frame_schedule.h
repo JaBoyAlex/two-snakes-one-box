@@ -87,8 +87,12 @@ inline constexpr std::uint64_t ThreeFieldPoseTicks = 3 * 8'108'100ull;
 class CutsceneCapturePressure
 {
 public:
-  constexpr bool Observe(bool recording, std::uint64_t source_us, std::uint64_t tick)
+  constexpr bool Observe(bool recording, std::uint64_t source_us, std::uint64_t tick,
+                         bool guard_startup = false)
   {
+    // Direct restores can enter a 60 Hz scene before the long-gap guard has
+    // four three-field samples. Reject sustained overload on this stream alone.
+    const bool overloaded = m_startup.Observe(guard_startup && recording, source_us, tick);
     const bool valid = !FrameClockDiscontinuity(source_us, tick, m_source_us, m_tick);
     if (m_waiting)
     {
@@ -103,10 +107,10 @@ public:
     m_active = recording;
     m_source_us = source_us;
     m_tick = tick;
-    if (!continuous)
+    if (!continuous || overloaded)
     {
       ClearWindow();
-      return false;
+      return overloaded;
     }
     m_total += elapsed;
     m_worst = std::max(m_worst, elapsed);
@@ -126,6 +130,7 @@ public:
   constexpr bool WaitingForRecovery() const { return m_waiting; }
 
 private:
+  RecordingStartupGuard m_startup;
   bool m_waiting = false;
   bool m_short = false;
 

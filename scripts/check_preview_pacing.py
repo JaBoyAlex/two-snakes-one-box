@@ -149,9 +149,11 @@ def guest_interval(ticks, resets, first, last):
     return a, b
 
 
-def capture_ranges(lines, ticks, originals, *, inactive_drain=False):
+def capture_ranges(lines, ticks, originals, *, inactive_drain=False, canceled=None):
     """Validate complete sessions before clipping, including single-frame captures."""
     starts, drains = [], []
+    published_segments = 0
+    retry_pending = False
     retired = None
     for line in lines:
         if inactive_drain and "[inactive gameplay]" in line:
@@ -164,6 +166,20 @@ def capture_ranges(lines, ticks, originals, *, inactive_drain=False):
             if not match:
                 raise ValueError("invalid capture start")
             starts.append(int(match[1]))
+            retry_pending = False
+        if "[capture segment] offset=" in line:
+            published_segments += 1
+        if "[gx retry empty stream]" in line:
+            # A canceled pre-snapshot attempt has no writer and no drain.
+            # Require a subsequent start for the same one-based generation.
+            match = re.fullmatch(r"\[gx retry empty stream\] segment=(\d+)", line.strip())
+            if (not match or not starts or int(match[1]) != len(starts) or
+                    len(starts) <= max(len(drains), published_segments) or inactive_drain):
+                raise ValueError("invalid empty stream retry")
+            if canceled is not None:
+                canceled.setdefault(len(starts), starts[-1])
+            starts.pop()
+            retry_pending = True
         if "[capture drain]" in line:
             match = re.search(r"\[capture drain\] original=(\d+) accepted=(\d+) published=(\d+) "
                               r"queued=(\d+) failed=(\d+)\b", line)
@@ -173,7 +189,7 @@ def capture_ranges(lines, ticks, originals, *, inactive_drain=False):
             if not count or count != published or queued or failed:
                 raise ValueError("incomplete capture drain")
             drains.append((end - count + 1, end))
-    if len(starts) != len(drains):
+    if retry_pending or published_segments > len(drains) or len(starts) != len(drains):
         raise ValueError("missing capture drain")
 
     previous = -1
@@ -189,14 +205,27 @@ def capture_ranges(lines, ticks, originals, *, inactive_drain=False):
 def capture_profile(lines, ticks, originals, first, last, *, streams=None, inactive_drain=False):
     if inactive_drain and streams is None:
         raise ValueError("inactive drain needs worker logs")
-    ranges = capture_ranges(lines, ticks, originals, inactive_drain=inactive_drain)
+    canceled = {}
+    ranges = capture_ranges(lines, ticks, originals, inactive_drain=inactive_drain, canceled=canceled)
     result = capture_spans(ranges, ticks, originals, first, last)
     if streams is not None:
-        result["streams"] = check_streams(ranges, len(originals), *streams, inactive_drain=inactive_drain)
+        workers, restarts, poses = streams
+        # The display switches rings on the first attempt. Worker offsets and
+        # submitted poses must still refer to the eventual published snapshot.
+        display_starts = {}
+        for segment, offset in restarts:
+            if segment in canceled and 2 <= segment <= len(ranges):
+                if (not ranges[segment - 2][1] < offset < ranges[segment - 1][0] or
+                        ticks.get(offset - 1) != canceled[segment]):
+                    raise ValueError("display restart disagrees with canceled capture")
+                display_starts[segment] = offset
+        result["streams"] = check_streams(ranges, len(originals), workers, restarts, poses,
+                                          inactive_drain=inactive_drain, display_starts=display_starts)
     return result
 
 
-def check_streams(ranges, count, workers, restarts, poses, *, inactive_drain=False):
+def check_streams(ranges, count, workers, restarts, poses, *, inactive_drain=False,
+                  display_starts=None):
     """Correlate the full session even when the measurement window is short."""
     if inactive_drain:
         if len(ranges) != 1 or ranges[0][1] >= count - 1:
@@ -204,7 +233,9 @@ def check_streams(ranges, count, workers, restarts, poses, *, inactive_drain=Fal
     elif len(ranges) < 2 or ranges[-1][1] != count - 1:
         raise ValueError("expected a replacement recording through shutdown")
     offsets = [left for left, _ in ranges]
-    if restarts != list(enumerate(offsets[1:], 2)):
+    expected_restarts = [(i, (display_starts or {}).get(i, offset))
+                         for i, offset in enumerate(offsets[1:], 2)]
+    if restarts != expected_restarts:
         raise ValueError("display restart disagrees with recording offsets")
     if len(workers) not in (1, 2):
         raise ValueError("expected one or two pose workers")

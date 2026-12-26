@@ -62,6 +62,7 @@ bool s_mark_restored_video = false;
 bool s_retire_restored_capture = false;
 bool s_retire_stage_capture = false;
 bool s_retire_slow_capture = false;
+thread_local bool late_capture_started{};
 std::filesystem::path s_next_pose_stream;
 bool s_queue_restart_pending = false;
 
@@ -447,7 +448,6 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       using CapturePhase = twin_snakes::PoseCaptureTransition::Phase;
       using Event = twin_snakes::PoseCaptureTransition::Event;
       static thread_local twin_snakes::PoseCaptureTransition transition;
-      static thread_local bool late_capture_started{};
       static thread_local u64 cut_started_at{};
       static thread_local bool cut_capture_closed{};
       static thread_local bool capture_current_cutscene{};
@@ -597,10 +597,11 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       const bool probing =
           pressure == PressureDecision::KeepRecording || pressure == PressureDecision::Measuring;
       static thread_local twin_snakes::CutsceneCapturePressure cut_pressure;
-      const bool slow_cut = cut_pressure.Observe(
-          pause_cutscene && !s_mark_restored_video && TrialSplitCapture::capture_started &&
-              TrialSplitCapture::capture_segment >= 1 && source_frame.pixels,
-          source_frame.source_us, pressure_tick);
+      const bool recording_cut = pause_cutscene && !s_mark_restored_video &&
+                                 TrialSplitCapture::capture_started &&
+                                 TrialSplitCapture::capture_segment >= 1 && source_frame.pixels;
+      const bool slow_cut = cut_pressure.Observe(recording_cut, source_frame.source_us, pressure_tick,
+                                                 start_in_cutscene);
       if (slow_cut)
         std::fprintf(stderr, "[cut capture pressure] original=%u\n", sequence);
       static const bool control = std::getenv("TSOB_CONTROL_NO_CAPTURE") != nullptr;
