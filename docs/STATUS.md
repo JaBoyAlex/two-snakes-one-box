@@ -65,7 +65,7 @@ Installs used separate folders on one account. See [Mods](#mods-menu-through-rec
 
 ## Development build after v0.1.1 — CPU routing
 
-[Startup verification](PURSUIT-PLAYTEST.md#startup-code-verification) found four changes. [Vector routing](PURSUIT-PLAYTEST.md#vector-routing-through-a-transition) cut producer CPU in two pairs. All 557 sampled textures matched, including 76 midpoints. Total CPU rose once. Keep opt-in.
+[Startup](PURSUIT-PLAYTEST.md#startup-code-verification) found four changes. [Vector routing](PURSUIT-PLAYTEST.md#vector-routing-through-a-transition) cut producer CPU twice. 557/557 textures matched. Total CPU rose once. Opt-in.
 
 Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 173 patched files. USA revision 0 runner ranges and launcher selection were tested separately.
 
@@ -77,9 +77,9 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Cleared framebuffer copies](PURSUIT-PLAYTEST.md#checking-cleared-framebuffer-copies), [small vertex reads](PURSUIT-PLAYTEST.md#small-vertex-reads) and [triangle scans](PURSUIT-PLAYTEST.md#grouped-triangle-indices) reduced local costs. [Audio checks](PURSUIT-PLAYTEST.md#audio-coverage-and-large-texture-trials) now flag truncated recordings.
 
-[Row copies](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) cost 26.2% less. Mantis 76.51%, Heliport 164.45/s. Audio failed after final original. [Lethal hits](PURSUIT-PLAYTEST.md#lethal-hits-on-disc-1) fixed. Ocelot stall unresolved.
+[Row copies](PURSUIT-PLAYTEST.md#contiguous-framebuffer-rows) cost 26.2% less. Mantis 76.51%, Heliport 164.45/s. Audio failed after final original. [Lethal hits](PURSUIT-PLAYTEST.md#lethal-hits-on-disc-1) fixed. [Queue recovery](PURSUIT-PLAYTEST.md#ocelot-queue-recovery) matched 902 intervals. Prior stall unexplained.
 
-Private desktop, Vulkan 1×, 486 MHz, normal priority, Cubeb. Each sample lasted 12 seconds. Ocelot then Tower A ran default, then vector in reverse order. CPU times use matched guest intervals. JIT counts include startup.
+Desktop Vulkan 1×, 486 MHz, normal priority, Cubeb, 12 s each. Ocelot then Tower A default, reverse for vector. CPU matched by guest interval. JIT includes startup.
 
 | Checkpoint | Default speed | Vector speed | Default / vector CPU ms per guest second | Default / vector JIT entries |
 | --- | ---: | ---: | ---: | ---: |

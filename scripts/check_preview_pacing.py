@@ -156,6 +156,7 @@ def capture_ranges(lines, ticks, originals, *, inactive_drain=False, canceled=No
     published_segments = 0
     retry_pending = False
     retired = None
+    queue_exits = {}
     for line in lines:
         # A pose needs two living endpoints, even during the single field
         # before the guest clamps a negative health value to zero.
@@ -168,9 +169,16 @@ def capture_ranges(lines, ticks, originals, *, inactive_drain=False, canceled=No
                 frame = int(match[1])
                 if frame in pose_frames or frame + 1 in pose_frames:
                     raise ValueError(f"pose touches nonpositive health at original {frame}")
+        if inactive_drain and "[gx capture queue retired]" in line:
+            match = re.fullmatch(r"\[gx capture queue retired\] original=(\d+) packet=(\d+) pending=(\d+)",
+                                 line.strip())
+            if (not match or not 0 < int(match[3]) <= int(match[2]) or retired is not None
+                    or len(starts) != len(drains) + 1 or len(starts) in queue_exits):
+                raise ValueError("invalid queue retirement")
+            queue_exits[len(starts)] = int(match[1]), int(match[2])
         if inactive_drain and "[inactive gameplay]" in line:
             match = re.fullmatch(r"\[inactive gameplay\] retiring at original=(\d+)", line.strip())
-            if not match or retired is not None or len(starts) != 1 or drains:
+            if not match or retired is not None or len(starts) != len(drains) + 1:
                 raise ValueError("unexpected inactive gameplay retirement")
             retired = int(match[1])
         if "[gx capture start]" in line:
@@ -209,8 +217,16 @@ def capture_ranges(lines, ticks, originals, *, inactive_drain=False, canceled=No
         if left <= previous or right >= len(originals) or ticks.get(left - 1) != tick:
             raise ValueError("capture boundaries disagree with original frames")
         previous = right
-    if inactive_drain and (len(drains) != 1 or retired != drains[0][1] + 1 or retired >= len(originals)):
-        raise ValueError("expected one inactive retirement followed by original frames")
+    if inactive_drain:
+        if not drains or retired != drains[-1][1] + 1 or retired >= len(originals):
+            raise ValueError("expected one inactive retirement followed by original frames")
+        if set(queue_exits) != set(range(1, len(drains))):
+            raise ValueError("expected queue retirement before each replacement")
+        for generation, (rejected, packet) in queue_exits.items():
+            left, right = drains[generation - 1]
+            if (rejected != right + 1 or packet != right - left + 1
+                    or rejected >= drains[generation][0]):
+                raise ValueError("queue retirement disagrees with capture boundaries")
     return drains
 
 
@@ -242,8 +258,8 @@ def check_streams(ranges, count, workers, restarts, poses, *, inactive_drain=Fal
                   display_starts=None):
     """Correlate the full session even when the measurement window is short."""
     if inactive_drain:
-        if len(ranges) != 1 or ranges[0][1] >= count - 1:
-            raise ValueError("expected a single retired recording")
+        if not ranges or ranges[-1][1] >= count - 1:
+            raise ValueError("expected a retired final recording")
     elif len(ranges) < 2 or ranges[-1][1] != count - 1:
         raise ValueError("expected a replacement recording through shutdown")
     offsets = [left for left, _ in ranges]
@@ -267,20 +283,26 @@ def check_streams(ranges, count, workers, restarts, poses, *, inactive_drain=Fal
         markers = ("[capture segment]", "[pose worker reused]", "[pose producer completed]",
                    "[pose recovery] reader relinquished", "[pose supervisor]")
         if inactive_drain:
-            # A reader that finished the last packet waits for a new snapshot.
-            # It must exit without consuming a second stream.
-            events = [line.strip() for line in lines if line.startswith(markers + ("[gx live read]",))]
-            # The supervisor may already have reserved the empty second ring.
-            # Its untouched counter is independent of the completed first ring.
-            if events and events[-1] == f"[pose supervisor] exited lane={lane} retired=0 segment=2":
-                events.pop()
-            packets = ranges[0][1] - offsets[0] + 1
-            match = re.fullmatch(r"\[gx live read\] complete frames=(\d+) rendered=(\d+)",
-                                 events[1]) if len(events) == 3 else None
-            if (not match or events[0] != f"[capture segment] worker display offset={offsets[0]}"
-                    or int(match[1]) != packets
-                    or not streams[0]["submissions"][lane - 1] <= int(match[2]) <= packets
-                    or events[2] != "[pose producer completed] before snapshot"):
+            events = iter(line.strip() for line in lines if line.startswith(markers + ("[gx live read]",)))
+            error = f"invalid worker {lane} inactive drain"
+            # FrameCount persists across worker reuse, packet numbers restart at zero.
+            rendered = 0
+            for segment, stream in enumerate(streams, 1):
+                if next(events, "") != f"[capture segment] worker display offset={stream['first']}":
+                    raise ValueError(error)
+                if segment > 1 and not re.fullmatch(
+                        rf"\[pose worker reused\] lane={lane} segment={segment} pid=\d+", next(events, "")):
+                    raise ValueError(error)
+                packets = stream["last"] - stream["first"] + 1
+                match = re.fullmatch(r"\[gx live read\] complete frames=(\d+) rendered=(\d+)",
+                                     next(events, ""))
+                if (not match or int(match[1]) != packets or
+                        not stream["submissions"][lane - 1] <= int(match[2]) - rendered <= packets):
+                    raise ValueError(error)
+                rendered = int(match[2])
+            # The supervisor can reserve one unused ring before shutdown.
+            receipt = f"[pose supervisor] exited lane={lane} retired=0 segment={len(streams) + 1}"
+            if next(events, "") != "[pose producer completed] before snapshot" or list(events) not in ([], [receipt]):
                 raise ValueError(f"invalid worker {lane} inactive drain")
             continue
         events = [line for line in lines if line.startswith(markers)]
@@ -977,7 +999,7 @@ def main():
     parser.add_argument("--streams", action="store_true",
                         help="Verify recording offsets, supplemental submissions and final worker drain")
     parser.add_argument("--inactive-drain", action="store_true",
-                        help="With --streams, verify one recording retired by inactive gameplay")
+                        help="With --streams, verify final inactive retirement including prior queue recoveries")
     parser.add_argument("--retry", action="store_true",
                         help="Verify room and worker recovery after inactive gameplay")
     parser.add_argument("--retry-drain", action="store_true",

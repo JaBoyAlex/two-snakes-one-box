@@ -171,6 +171,43 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "worker 2 inactive drain"):
                 measure(trace(), 0, 2, capture=session, workers=[worker, bad], inactive_drain=True)
 
+    def test_queue_recovery_before_inactive_drain(self):
+        session = ["[gx capture start] observed=10",
+                   "[gx capture queue retired] original=3 packet=2 pending=1",
+                   "[capture drain] original=2 accepted=2 published=2 queued=0 failed=0",
+                   "[gx capture start] observed=50",
+                   "[inactive gameplay] retiring at original=7",
+                   "[capture drain] original=6 accepted=2 published=2 queued=0 failed=0"]
+        worker = ["[capture segment] worker display offset=1",
+                  "[gx live read] complete frames=2 rendered=2",
+                  "[capture segment] worker display offset=5",
+                  "[pose worker reused] lane=1 segment=2 pid=42",
+                  "[gx live read] complete frames=2 rendered=4",
+                  "[pose producer completed] before snapshot",
+                  "[pose supervisor] exited lane=1 retired=0 segment=3"]
+
+        def check(lines=session, events=worker, second=6):
+            ticks = {i: (i + 1) * 10 for i in range(8)}
+            return capture_profile(lines, ticks, [(0, i) for i in ticks], 0, 7,
+                                   streams=([events], [(2, 5)], [(1, 2, 1), (2, second, 1)]),
+                                   inactive_drain=True)
+
+        self.assertEqual(len(check()["streams"]), 2)
+        for bad in ("", session[1].replace("packet=2", "packet=1"),
+                    session[1].replace("pending=1", "pending=0"),
+                    session[1].replace("original=3", "original=4")):
+            with self.assertRaises(ValueError):
+                check([session[0], bad, *session[2:]])
+        for index, old, new in ((1, "frames=2", "frames=1"), (3, "segment=2", "segment=3"),
+                                (4, "rendered=4", "rendered=2"), (4, "rendered=4", "rendered=5"),
+                                (6, "segment=3", "segment=2")):
+            bad = worker.copy()
+            bad[index] = bad[index].replace(old, new)
+            with self.assertRaisesRegex(ValueError, "inactive drain"):
+                check(events=bad)
+        with self.assertRaisesRegex(ValueError, "outside"):
+            check(second=3)
+
     def test_restart_history_includes_streams_outside_measurement_window(self):
         rows = trace()
         rows[8:8] = [["pose_stream_restarted", "2"],

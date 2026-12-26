@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## Ocelot queue recovery
+
+A private Windows Vulkan 1× run delayed only the recorder thread by 300 ms after it released the queue lock at packet 400. The delay was confined to the test binary. The queue filled with eight pending packets and rejected original 710. Both workers finished all 409 accepted packets. Originals 710–759 ran without supplemental submissions. Both workers resumed at 760 and finished another 474 packets before inactive gameplay at 1,234. The session ended cleanly after 1,881 originals.
+
+Across originals 301–1,203 the hidden 165 Hz schedule matched all 902 guest intervals against the originals-only control. Game speed averaged 100.032% with a 98.567% half-second low and 155.83 submissions/s including recovery. The longest source interval across 700–765 was 21.67 ms. This did not reproduce the earlier 316 ms stall. It tests recorder pressure in isolation, without measuring visible delivery or audio.
+
+The pacing check with `--streams --inactive-drain` now verifies each queue rejection against its accepted prefix and checks the original-only gap, worker reuse, and final retirement. Packet counts reset per recording while each worker’s presenter counter accumulates.
+
 ## Lethal hits on Disc 1
 
 The original game briefly reported signed health of −7 during Ocelot and −1 during Mantis before clamping it to zero. The old preview submitted two extra pictures at Ocelot original 1,204 and one at Mantis original 1,013. Gameplay now requires positive health at both ends of each supplemental interval. Only the preview reads this value. The game continues to handle damage and defeat.
