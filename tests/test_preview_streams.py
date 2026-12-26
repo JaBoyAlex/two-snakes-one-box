@@ -40,8 +40,10 @@ class PreviewStreamTests(unittest.TestCase):
         self.request()
         ring.restart_requested.reset_mock()
         with patch("preview_streams.time.sleep") as sleep:
-            self.streams.wait_for_restart()
-            sleep.assert_called_once_with(.03)
+            for _ in range(6):
+                self.streams.wait_for_restart()
+            self.assertEqual([call.args[0] for call in sleep.call_args_list],
+                             [.004] * 4 + [.03] * 2)
         ring.restart_requested.assert_not_called()
 
     def test_live_readers_must_attach_before_releasing_old_ring(self):

@@ -125,7 +125,13 @@ class ReplayStreams:
         if self.next_stream is None:
             self.reservation.restart_requested(30)
         else:
-            time.sleep(.03)
+            # Give both workers a chance to attach within one game field.
+            # Bound the faster checks if a worker takes longer to initialize.
+            if self.quick_checks:
+                self.quick_checks -= 1
+                time.sleep(.004)
+            else:
+                time.sleep(.03)
 
     def update(self):
         # PreviewWorkerExit calls this after carrying any detached lanes
@@ -152,6 +158,7 @@ class ReplayStreams:
             reservation.close()
             raise
         self.next_stream, self.next_reservation = future, reservation
+        self.quick_checks = 4
 
     def close(self):
         self.guard.close()

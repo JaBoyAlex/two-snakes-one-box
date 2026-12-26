@@ -754,7 +754,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       if (!defer && (restart_in_gameplay || restart_in_cutscene) && !s_mark_restored_video &&
           !s_retire_restored_capture && !s_retire_stage_capture && !s_retire_slow_capture &&
           !pause_capture && !queue_recovery_held && !s_next_pose_stream.empty() &&
-          (restart_in_cutscene ? cut_poll : sequence % 4 == 0))
+          (restart_in_cutscene ? cut_poll : transition.PollGameplayRestart(sequence)))
       {
         const auto ready = s_next_pose_stream / "capture-ready";
         std::error_code error;

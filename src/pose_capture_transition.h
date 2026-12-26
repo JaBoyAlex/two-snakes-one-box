@@ -118,6 +118,7 @@ public:
     m_gameplay_restart.reset();
     m_active_actor = 0;
     m_cutscene_poll = {};
+    m_gameplay_poll.reset();
     ResetReadiness();
     if (event == Event::EnteredCutscene)
       m_phase = Phase::Cutscene;
@@ -142,6 +143,7 @@ public:
     m_gameplay_restart.reset();
     m_active_actor = 0;
     m_cutscene_poll = {};
+    m_gameplay_poll.reset();
     ResetReadiness();
   }
 
@@ -249,6 +251,19 @@ public:
                            std::uint64_t tick)
   {
     return m_cutscene_poll.Due(original, ready && CanResumeCutsceneAt(tick), previous_tick, tick);
+  }
+
+  // Probe each eligible original during the first four fields. The supervisor
+  // can publish readiness just after our first attempt. Keep every regular
+  // fourth-frame probe even when the early checks miss.
+  bool PollGameplayRestart(std::uint32_t original)
+  {
+    if (m_phase != Phase::GameplayAfterTransition || original <= m_entry_original)
+      return false;
+    if (!m_gameplay_poll)
+      m_gameplay_poll = original;
+    return original >= *m_gameplay_poll &&
+           (original - *m_gameplay_poll < 4 || original % 4 == 0);
   }
 
   bool CanResumeGameplayAt(std::uint64_t guest_tick) const
@@ -405,6 +420,7 @@ private:
   }
 
   CutsceneRestartPoll m_cutscene_poll;
+  std::optional<std::uint32_t> m_gameplay_poll;
   RoomTransition m_room;
   Phase m_phase = Phase::Waiting;
   std::uint32_t m_entry_original = 0;

@@ -320,6 +320,30 @@ bool TestCutsceneEntryAfterRepeatedField(bool replacement)
          sample(474, 160, 161);
 }
 
+bool TestGameplayRestartPolling()
+{
+  PoseCaptureTransition capture;
+  capture.ObserveStage("area27b", 1);
+  if (capture.PollGameplayRestart(2))
+    return false;
+  capture.ObserveStage("demo27b", 3);
+  if (capture.PollGameplayRestart(4))
+    return false;
+  capture.ObserveStage("area27b", 1480);
+  if (capture.PollGameplayRestart(1480) || !capture.PollGameplayRestart(1482) ||
+      capture.PollGameplayRestart(1481) || !capture.PollGameplayRestart(1483) ||
+      !capture.PollGameplayRestart(1484) || !capture.PollGameplayRestart(1485) ||
+      capture.PollGameplayRestart(1486) || capture.PollGameplayRestart(1487) ||
+      !capture.PollGameplayRestart(1488))
+    return false;
+  capture.ObserveStage("area02a", 1489);
+  if (!capture.PollGameplayRestart(1490))
+    return false;
+  capture.Restore();
+  capture.ObserveStage("area01a", 1);
+  return capture.PollGameplayRestart(3);
+}
+
 bool TestCutscenePollAfterPressure()
 {
   PoseCaptureTransition capture;
@@ -709,7 +733,7 @@ int main()
       TestInactiveGameplayRetirement() && TestDirectRoomReturn() &&
       TestCutsceneCaptureReadinessAfterRestore() &&
       TestCutsceneEntryAfterRepeatedField(false) && TestCutsceneEntryAfterRepeatedField(true) &&
-      TestCutscenePollAfterPressure() &&
+      TestGameplayRestartPolling() && TestCutscenePollAfterPressure() &&
       TestCutscenePressureBackoff() && TestGameplayPressureBackoff())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);

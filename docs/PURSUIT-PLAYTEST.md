@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Earlier gameplay restart
+
+In the private preview the recorder now checks stream readiness on the first four eligible gameplay originals after a stage change or restore. It retains the previous checks on every fourth original. The supervisor checks for attached readers after four successive 4 ms waits before returning to 30 ms waits. It still requires every active reader to attach. The existing geometry, actor, producer speed and queue checks remain in place.
+
+Two hidden Windows Vulkan 1x comparisons on the 165 Hz output returned to gameplay at original 1,480. Checking immediately and then waiting four frames from that first attempt delayed both restarts to 1,486. The first extras arrived after 230.260 and 242.504 ms. Discard that scheduling change. The original fixed schedule armed at 1,484 with first extras ranging from 91.041 to 206.091 ms across seven prior trials with different tracing and focus conditions.
+
+The revised checks armed at 1,482 in both runs. The pooled diagnostic run matched three published packets and 240 gameplay polls. Its first extra arrived 169.932 ms after the first original. The standard memory path submitted its first extra after 60.718 ms. Across 720 gameplay intervals it averaged 162.337 submissions/s at 100.124% speed, with a 95.190% half-second low and an 18.375 ms maximum submission interval. All 1,440 polls and the longer sequence of 1,951 original intervals matched the originals-only control. Both workers submitted in each of three streams.
+
+These measurements establish earlier recorder readiness on this checkpoint. Worker catch-up still varies. These silent runs did not measure physical presentation, validate other routes or compare audio.
+
 ## Foreground transition with pooled storage
 
 The first 12-second primary monitor trial lost foreground coverage and missed the first 29 gameplay originals. Exclude it from transition timing. With an explicit original range, the analyzer now reports leading and trailing originals lacking independent timestamps separately from missing markers inside the sample.
