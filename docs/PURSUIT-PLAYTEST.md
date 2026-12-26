@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Gameplay restart storage
+
+The private producer accepts `TSOB_QA_POOL_RESTART=1` in its child environment. After the writer copies a separate initial frame into the shared command ring it may retain one set of vectors with 1 to 12 MiB total capacity and at most 16,384 entries. Only gameplay restarts take this storage. The recorder overwrites each reused buffer before publication. Unused vectors travel to the writer for cleanup. The pool retains allocation capacity only for reuse and has no authority over guest memory or replay state.
+
+Use `TSOB_QA_AUDIT_RESTART_POOL=1` with the pool to decode each first packet and compare commands, offsets, addresses, sizes, types and bytes against the corresponding recorded frame. This checks serialization within the run. Compare guest timing and input separately against an originals-only control.
+
+The first prototype grouped capacities by powers of two and reused 1,273,533 bytes. Cleanup on the video thread raised enqueue time to 874 microseconds and the sample included a 78.536 ms submission gap. Discard that design. Exact sizes reused 5,152 of 5,194 buffers covering 7,892,599 of 7,894,703 requested bytes. The profiled payload copies took 968,034 timestamp-counter ticks versus 5,924,904 in the earlier baseline. Lookup time falls outside that counter. Enqueue took 66 microseconds. A rebuild with the unit-tested pool repeated the same reuse counts and recorded 936,654 copy ticks and 71 microseconds for enqueue. Both audited runs matched all three published startup packets to the producer and matched 240 gameplay polls to the control.
+
+A separate pair using the same executable without callback profiling or packet audits compared the first 120 fields after the cutscene on Windows with hidden 165 Hz presentation and Vulkan at 1x.
+
+| Pool | Source interval to 1,485 | Maximum submission gap | Submissions/s | Game speed |
+| --- | ---: | ---: | ---: | ---: |
+| On | 20.319 ms | 18.271 ms | 152.427 | 100.887% |
+| Off | 24.301 ms | 18.374 ms | 150.412 | 100.978% |
+
+Both matched 120 intervals and 240 gameplay polls against the originals-only control. A later source interval at 1,488 took 29.000 ms with reuse and 14.040 ms without. Keep the pool opt-in pending repeated measurements across transitions. The first-frame saving did not eliminate the wider pacing issue.
+
 ## Recorder restart costs
 
 The private producer accepts `TSOB_QA_RECORDER_RESTART_SAMPLES=1` in its child environment. Windows 3 through 5 count and time every recorder callback in the first three intervals after rearming. Compare within the same instrumentation mode. Nested callbacks overlap, and elapsed timestamp-counter ticks include interruptions and measurement costs. The first frame handoff falls in the following window because the original is published before handoff.

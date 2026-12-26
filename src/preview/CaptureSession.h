@@ -336,6 +336,11 @@ void ObserveTrialRepeatedXfb(u64 tick)
   s_repeated_original_field = tick;
 }
 
+namespace
+{
+void AcquireRestartStorage();
+}
+
 void PublishTrialOriginal(u32 sequence, const u8* ram)
 {
   s_callbacks.SetWindow(TrialSplitCapture::last_original_tick);
@@ -761,6 +766,8 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
             ReleaseFinishedCaptures();
             s_next_pose_stream.clear();
             s_queue_restart_pending = false;
+            if (!restart_in_cutscene)
+              AcquireRestartStorage();
             s_callbacks.SetWindow(pressure_tick, true);
             recorder.StartRecording(60, {});
             rearmed_cutscene = restart_in_cutscene;

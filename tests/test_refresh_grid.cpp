@@ -1743,8 +1743,37 @@ static bool CheckPreviewDisplays()
 }
 #endif
 
+bool CheckRestartStorage()
+{
+  using Pool = twin_snakes::RestartStorage;
+  struct Update
+  {
+    std::vector<std::uint8_t> data;
+  };
+  std::vector<Update> updates(2);
+  updates[0].data.resize(64);
+  if (Pool::Collect(updates) || updates[0].data.size() != 64)
+    return false;
+  updates[1].data.resize(1024 * 1024);
+  const auto capacity = updates[1].data.capacity();
+  const auto* original = updates[1].data.data();
+  auto pool = Pool::Collect(updates);
+  std::vector<std::uint8_t> target;
+  if (!pool || pool->Take(target, capacity - 1) || !pool->Take(target, capacity) ||
+      target.data() != original || pool->Take(target, 64))
+    return false;
+  target.clear();
+  if (pool->Take(target, capacity) || pool->hits != 1 || pool->reused != capacity)
+    return false;
+  updates[0].data.resize(Pool::limit);
+  updates[1].data.resize(1);
+  return !Pool::Collect(updates) && updates[0].data.size() == Pool::limit;
+}
+
 int main(int argc, char** argv)
 {
+  if (!CheckRestartStorage())
+    return 1;
 #ifdef _WIN32
   if (!CheckPreviewFallback() || !CheckDisplayProbe() || twin_snakes::PreviewMonitor(nullptr).szDevice[0])
     return 1;

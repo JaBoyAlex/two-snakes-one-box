@@ -2,6 +2,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 #include <optional>
 
@@ -24,6 +27,55 @@ bool ResetCaptureShadow(std::vector<std::uint8_t>& ram, std::size_t size,
   ram.assign(size, 0);
   return false;
 }
+
+// Only take storage after publication. The shared command ring owns a copy.
+// Match exact capacities so that a small write cannot consume a large spare.
+class RestartStorage
+{
+  using Buffer = std::vector<std::uint8_t>;
+  std::unordered_map<std::size_t, std::vector<Buffer>> bins;
+
+public:
+  static constexpr std::size_t limit = 12 * 1024 * 1024;
+  std::uint64_t bytes{};
+  std::uint64_t reused{};
+  std::uint64_t hits{};
+
+  template <typename Updates>
+  static std::unique_ptr<RestartStorage> Collect(Updates& updates)
+  {
+    if (updates.size() > 16384)
+      return {};
+    std::size_t total = 0;
+    for (const auto& update : updates)
+    {
+      if (update.data.capacity() > limit - total)
+        return {};
+      total += update.data.capacity();
+    }
+    if (total < 1024 * 1024)
+      return {};
+    auto storage = std::make_unique<RestartStorage>();
+    storage->bytes = total;
+    for (auto& update : updates)
+      if (update.data.capacity())
+        storage->bins[update.data.capacity()].push_back(std::move(update.data));
+    return storage;
+  }
+
+  // The recorder must overwrite the entire requested range before publication.
+  bool Take(Buffer& target, std::size_t size)
+  {
+    auto found = bins.find(size);
+    if (!target.empty() || found == bins.end() || found->second.empty())
+      return false;
+    target.swap(found->second.back());
+    found->second.pop_back();
+    ++hits;
+    reused += size;
+    return true;
+  }
+};
 
 // One spare per live writer. The writer serializes access under its queue
 // lock and returns only buffers whose publication has finished. Swapping

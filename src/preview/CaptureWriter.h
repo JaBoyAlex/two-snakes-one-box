@@ -613,6 +613,36 @@ struct RecorderPayloadCounts
   }
 };
 
+using twin_snakes::RestartStorage;
+
+bool PoolRestartStorage()
+{
+  static const bool enabled = std::getenv("TSOB_QA_POOL_RESTART") != nullptr;
+  return enabled;
+}
+
+std::mutex s_restart_mutex;
+std::unique_ptr<RestartStorage> s_ready_storage;
+thread_local std::unique_ptr<RestartStorage> s_restart_storage;
+
+void KeepRestartStorage(std::vector<MemoryUpdate>& updates)
+{
+  auto storage = RestartStorage::Collect(updates);
+  if (!storage)
+    return;
+  std::lock_guard guard(s_restart_mutex);
+  storage.swap(s_ready_storage);
+}
+
+void AcquireRestartStorage()
+{
+  if (PoolRestartStorage())
+  {
+    std::lock_guard guard(s_restart_mutex);
+    s_restart_storage = std::move(s_ready_storage);
+  }
+}
+
 struct RecorderPayloadPool
 {
   std::vector<MemoryUpdate> updates;
@@ -621,6 +651,8 @@ struct RecorderPayloadPool
 
   void Prepare(MemoryUpdate& update, u32 size)
   {
+    if (s_restart_storage && s_restart_storage->Take(update.data, size))
+      return;
     const auto mode = RecorderPayloadReuseMode();
     if (mode == PayloadReuseMode::Off || !size)
       return;
@@ -822,6 +854,7 @@ struct StreamFrame
   std::optional<twin_snakes::PoseSegmentStart> segment_start;
   std::unique_ptr<FifoDataFile> bootstrap;
   std::unique_ptr<FifoDataFile> bootstrap_reference;
+  std::unique_ptr<RestartStorage> unused_storage;
   std::optional<FifoFrameInfo> bootstrap_frame_reference;
   bool separate_bootstrap_payload{};
   FifoFrameInfo frame;
@@ -961,6 +994,11 @@ public:
                bool separate_bootstrap_payload, FifoFrameInfo&& frame, bool last, const u8* ram,
                const u8* shadow, std::vector<u8>& next_commands, bool prepare_contiguous)
   {
+    if (s_restart_storage)
+    {
+      std::fprintf(stderr, "[restart pool] capacity=%llu hits=%llu bytes=%llu\n",
+                   s_restart_storage->bytes, s_restart_storage->hits, s_restart_storage->reused);
+    }
     const ProducerSpans::Scope trace(ProducerSpans::Kind::Enqueue);
     const u32 sequence = m_next_sequence++;
     const unsigned copies = std::exchange(packet_copies, 0u);
@@ -1036,6 +1074,8 @@ public:
                                                            TrialSplitCapture::last_original_tick};
     update.last = last;
     update.sequence = sequence;
+    // Destroy unused vectors on the writer, away from the video thread.
+    update.unused_storage = std::move(s_restart_storage);
     update.source_us = TrialFifoStream::Timestamp();
     const bool handoff_bootstrap = transfer_bootstrap && sequence == 0;
     u64 bootstrap_bytes = 0;
@@ -1882,6 +1922,16 @@ private:
               update.separate_bootstrap_payload ? update.frame : update.bootstrap->GetFrame(0);
           ok = m_shared && m_shared->Valid() && bootstrap.Save(*update.bootstrap) &&
                m_shared->Write(0, update.source_us, initial_frame);
+          if (ok && update.separate_bootstrap_payload && PoolRestartStorage())
+          {
+            if (std::getenv("TSOB_QA_AUDIT_RESTART_POOL"))
+            {
+              ok = CheckPublishedUpdates(update);
+              std::fprintf(stderr, "[restart packet] identical=%u\n", ok);
+            }
+            if (ok)
+              KeepRestartStorage(update.frame.memoryUpdates);
+          }
         }
         else
         {
