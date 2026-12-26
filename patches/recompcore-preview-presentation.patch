@@ -16,12 +16,13 @@
  #include "VideoCommon/AbstractGfx.h"
  #include "VideoCommon/FrameDumper.h"
  #include "VideoCommon/FramebufferManager.h"
-@@ -23,6 +23,12 @@
+@@ -23,6 +23,13 @@
  #include "VideoCommon/VideoConfig.h"
  #include "VideoCommon/VideoEvents.h"
  #include "VideoCommon/Widescreen.h"
 +
 +bool TrialUsesPresentedXfb();
++namespace Fifo { void DrainPreviousPresentation(); }
 +void TraceTrialXfbFetch(u64 tick);
 +void ObserveTrialRepeatedXfb(u64 tick);
 +void PublishTrialPresentedXfb(const AbstractTexture* texture, const MathUtil::Rectangle<int>& rect,
@@ -29,7 +30,7 @@
  
  std::unique_ptr<VideoCommon::Presenter> g_presenter;
  
-@@ -138,6 +144,8 @@
+@@ -138,6 +145,8 @@
  
  bool Presenter::FetchXFB(u32 xfb_addr, u32 fb_width, u32 fb_stride, u32 fb_height, u64 ticks)
  {
@@ -38,13 +39,18 @@
    ReleaseXFBContentLock();
    u64 old_xfb_id = m_last_xfb_id;
  
-@@ -163,6 +171,13 @@
+@@ -163,6 +172,18 @@
    m_last_xfb_stride = fb_stride;
    m_last_xfb_height = fb_height;
  
++  // Two VI presentations can arrive without an intervening GPU command.
++  // Preserve the old copy selection until its delimited packet is handed off.
++  const bool publish = m_xfb_entry && old_xfb_id != m_last_xfb_id && TrialUsesPresentedXfb();
++  if (publish)
++    Fifo::DrainPreviousPresentation();
 +  Chosen::target = {xfb_addr, fb_width, fb_height, fb_stride};
 +  Chosen::tick = ticks;
-+  if (m_xfb_entry && old_xfb_id != m_last_xfb_id && TrialUsesPresentedXfb())
++  if (publish)
 +  {
 +    const auto view = GetPresentedXfb();
 +    PublishTrialPresentedXfb(view.texture, view.source_rect, ticks);
@@ -52,7 +58,7 @@
    return old_xfb_id == m_last_xfb_id;
  }
  
-@@ -170,6 +185,8 @@
+@@ -170,6 +191,8 @@
                         TimePoint presentation_time)
  {
    bool is_duplicate = FetchXFB(xfb_addr, fb_width, fb_stride, fb_height, ticks);

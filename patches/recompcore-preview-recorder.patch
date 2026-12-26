@@ -631,7 +631,7 @@
    m_owner->UseMemory(array_start, array_size, MemoryUpdate::Type::VertexStream);
  }
  
-@@ -210,6 +704,17 @@
+@@ -210,6 +704,22 @@
  {
  }
  
@@ -639,6 +639,11 @@
 +static thread_local std::optional<u32> pending_present;
 +namespace Fifo
 +{
++void DrainPreviousPresentation()
++{
++  if (pending_present && finish_preview)
++    finish_preview();
++}
 +void FinishPreviewCapture()
 +{
 +  if (auto finish = std::exchange(finish_preview, {}))
@@ -649,7 +654,7 @@
  FifoRecorder::~FifoRecorder() = default;
  
  void FifoRecorder::StartRecording(s32 numFrames, CallbackFunc finishedCb)
-@@ -230,51 +735,231 @@
+@@ -230,51 +740,231 @@
    //   - Global variables suck
    //   - Multithreading with the above two sucks
    //
@@ -877,12 +882,12 @@
 +                    !m_FifoData.empty() || s_command_span.size,
 +                    s_retire_restored_capture || s_retire_stage_capture || s_retire_slow_capture ||
 +                        m_SkipNextData || !m_IsRecording);
-+                std::fprintf(
-+                    stderr, "[capture loop exit] original=%u ended=%u size=%zu span=%zu drain=%u%c",
-+                    TrialSplitCapture::last_original, unsigned(m_FrameEnded), m_FifoData.size(),
-+                    size_t(s_command_span.size), unsigned(drain), 10);
-+                if (drain)
-+                  WriteGPCommand(nullptr, 0);
++                if (!drain)
++                  return;
++                std::fprintf(stderr, "[capture pending] original=%u size=%zu span=%zu%c",
++                             TrialSplitCapture::last_original, m_FifoData.size(),
++                             size_t(s_command_span.size), 10);
++                WriteGPCommand(nullptr, 0);
 +              };
 +          }
 +          else
@@ -902,7 +907,7 @@
    const u32* bpmem_ptr = reinterpret_cast<const u32*>(&bpmem);
    u32 cpmem[256] = {};
    // The FIFO recording format splits XF memory into xfmem and xfregs; follow
-@@ -304,13 +989,112 @@
+@@ -304,13 +994,112 @@
    return m_File.get();
  }
  
@@ -1017,7 +1022,7 @@
  
      // Make sure FifoPlayer's command analyzer agrees about the size of the command.
      if (analyzed_size != size)
-@@ -319,27 +1103,196 @@
+@@ -319,27 +1108,197 @@
                      analyzed_size, size);
      }
  
@@ -1228,10 +1233,11 @@
 +    s_vertex_reuse.Next();
 +    s_page_cache.Next();
 +    s_contiguous_updates.Clear();
++    pending_present.reset();
      m_CurrentFrame.memoryUpdates.clear();
      m_FifoData.clear();
      m_FrameEnded = false;
-@@ -350,39 +1303,265 @@
+@@ -350,39 +1309,265 @@
  
  void FifoRecorder::UseMemory(u32 address, u32 size, MemoryUpdate::Type type, bool dynamicUpdate)
  {
@@ -1510,7 +1516,7 @@
      memcpy(curData, newData, size);
    }
  }
-@@ -417,12 +1596,16 @@
+@@ -417,12 +1602,16 @@
  
      m_FrameEnded = false;
  

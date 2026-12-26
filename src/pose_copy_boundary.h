@@ -224,8 +224,8 @@ constexpr PoseCopySource SelectPoseCopySource(bool shared, bool texture_only, bo
 }
 
 // The video interface can present an original after the final FIFO command.
-// At loop exit only the already delimited packet for that original is safe
-// to hand off. Never synthesize a command or finish a partial next frame.
+// Before another presentation or loop exit, hand off only the already
+// delimited packet. Never synthesize a command or finish a partial next frame.
 constexpr bool ShouldDrainPresentedPacket(std::optional<std::uint32_t> presented,
                                           std::uint32_t latest, bool frame_ended,
                                           bool has_commands, bool retiring)

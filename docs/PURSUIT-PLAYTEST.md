@@ -1,5 +1,22 @@
 # Pursuit playtest
 
+## Consecutive video presentations
+
+A second video presentation can arrive before another graphics command hands the previous packet to the recorder. Overwriting the display selection at that point left a hole in the recording. The Heliport control also produced closely spaced presentations, so shortening recovery alone could not prevent the gaps. An early retry trial failed the recording boundary check and was discarded.
+
+The preview now hands off a pending packet before changing the selected display copy. The packet must belong to the latest original, have a frame delimiter and contain commands. Restores, retiring captures and partial packets stay excluded. Ordinary command handoff clears the pending marker. The existing restart fallback remains available.
+
+Hidden Windows Vulkan 1× runs used the 165 Hz schedule and field-timed input. Rates are submissions per second. The gaps are 99th-percentile submission intervals.
+
+| Cutscene window | Before | After | Gap before | Gap after |
+| --- | ---: | ---: | ---: | ---: |
+| Heliport 2,829–3,520 | 103.636 | 152.069 | 24.356 ms | 18.194 ms |
+| Ocelot 750–940 | 53.421 | 69.857 | 97.194 ms | 54.547 ms |
+
+The Dock replay crossed the elevator, entered the Heliport, and reached a second cutscene. From originals 252–3,520 (75.64 guest seconds), the preview matched all 3,268 original intervals and 7,911 recorded polls against the originals-only control, averaging 100.12% game speed. In the second cutscene, 37 pending packets were handed off and no packet gaps remained. The longest stretch without supplemental submissions in the measured window fell from 212 originals to seven. The earlier pressure hold at 1,593 still occurred. Both workers passed the recording and shutdown checks.
+
+Ocelot recovered all three pending packets at originals 787, 871 and 873. The first victory scene ran as one recording, with 252 supplemental submissions versus 148 before. The broader replay matched 1,620 intervals and 3,624 recorded polls. The loading window at 876–881 still ran at 84.23% speed. Both routes used native dispatch with zero ordinary fallback. These comparisons do not establish visible pacing, image accuracy or audio sync.
+
 ## First capture memory cost
 
 The integrated preview now initializes up to 1 MiB of its 32 MiB recorder shadow per eligible original during the existing speed check. It transfers the allocation once, finishing any remaining bytes at capture. A different size or retained allocation follows the previous reset path. Later starts still clear only tracked pages. This moves work earlier and does not add a wait.

@@ -94,11 +94,13 @@ Reversed Ocelot at original timing passed. Vector vs default ran at 99.02% vs 10
 
 [Three-field cutscene holds and guarded NTSC replay](PURSUIT-PLAYTEST.md#three-field-cutscene-holds-in-the-private-preview) include the timing correction for diagnostic pauses.
 
+[Consecutive presentations](PURSUIT-PLAYTEST.md#consecutive-video-presentations) recovered 37 Heliport packets. The second scene rose from 103.64 to 152.07 submissions/s. All 3,268 route intervals and 7,911 polls matched.
+
 ### Cutscene recording after speed recovery
 
 Cutscene retries now check the first eligible short interval, then wait at least four originals. Snapshots still defer on gaps of three or more fields and stopped or reversed clocks. Gameplay polling is unchanged.
 
-In a hidden 165.003 Hz pursuit replay, the speed guard released at original 1,267. Recording armed at 1,267 and the first supplemental submission followed at 1,269. In the earlier 60 ms cache-loop trial with the same recovery tick, recording armed at 1,268 and the first extra followed at 1,271. The largest original present gap in the next 12 intervals was 18.400 ms versus 18.383 ms. This is a single observed recovery. The controls used different gap limits. The case where speed recovers while three-field intervals continue is covered by the native test and still needs a matching live replay.
+In a hidden 165.003 Hz pursuit replay, recording armed at guard release (1,267) and extras returned at 1,269. The earlier 60 ms trial armed at 1,268 and resumed at 1,271. Peak original present gap over 12 intervals was 18.400 vs 18.383 ms. Gap limits differed. Recovery during continuing three-field intervals still needs a live replay.
 
 All 4,235 originals arrived in order. All 6,071 input polls matched, both workers drained, and 4,200 loopback packets had no discontinuities or gaps over 2 ms. Native execution recorded zero ordinary interpreter steps and one failed chunk at shutdown. All 53 sampled original hashes and seven comparable worker hashes matched the earlier exact-gap trial before this restart. They do not verify post-restart pixels. Cutscene and gameplay ran at 99.86% and 99.94% speed with 121.33 and 109.34 hidden submissions/s. The maximum cutscene gap was still 97.239 ms near entry. No player setting changed.
 
