@@ -448,6 +448,28 @@ constexpr bool TestDirectSceneScope()
 }
 static_assert(TestDirectSceneScope());
 
+constexpr bool TestIdleDirectScene()
+{
+  twin_snakes::CutsceneCaptureWindow window;
+  window.Enter(true, true, true);
+  const auto short_gap = [&]() {
+    for (unsigned i = 0; i < 59; ++i)
+      if (window.RetireIdleStream(true, false))
+        return false;
+    return true;
+  };
+  if (!short_gap() || window.RetireIdleStream(true, true) || !short_gap() ||
+      window.RetireIdleStream(false, false) || !short_gap())
+    return false;
+  window.Enter(true, true, true);
+  if (!short_gap() || !window.RetireIdleStream(true, false) ||
+      window.RetireIdleStream(true, false) || !window.Direct())
+    return false;
+  window.Enter(true, true);
+  return short_gap() && !window.RetireIdleStream(true, false);
+}
+static_assert(TestIdleDirectScene());
+
 bool TestDirectHeliportCutscene()
 {
   PoseCaptureTransition capture;
@@ -466,7 +488,22 @@ bool TestDirectHeliportCutscene()
     return false;
   capture.Restore();
   capture.ObserveStage("demo02a", 255);
-  return !ready(256, true) && ready(257, true);
+  if (ready(256, true) || !ready(257, true))
+    return false;
+
+  // An idle stream retires without changing the scene or restoring the clock.
+  // A single indexed copy must not restart it, even with a ready worker.
+  capture.CutsceneCaptureStarted(257 * field);
+  for (unsigned i = 258; i <= 317; ++i)
+    if (ready(i, false))
+      return false;
+  const auto replacement = [&](unsigned i, bool available) {
+    const bool sample = capture.CanSampleCutscene(true, true, false, available);
+    const bool eligible =
+        capture.ObserveReadiness("demo02a", i, 0, true, true, false, sample).cutscene;
+    return capture.PollCutsceneRestart(i, eligible, (i - 1) * field, i * field);
+  };
+  return !replacement(318, false) && !replacement(319, true) && replacement(320, true);
 }
 
 bool TestGameplayRestartPolling()

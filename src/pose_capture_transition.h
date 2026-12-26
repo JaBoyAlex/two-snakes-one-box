@@ -113,11 +113,23 @@ public:
   {
     m_active = supported && (full_scene || !m_completed);
     m_direct = m_active && full_scene && direct;
+    m_missing_pose = 0;
     m_output = false;
   }
 
   constexpr bool Active() const { return m_active; }
   constexpr bool Direct() const { return m_active && m_direct; }
+
+  // A movie can keep the same stage and publish a fresh display copy every
+  // field without supplying any geometry for the replay workers.
+  constexpr bool RetireIdleStream(bool recording, bool indexed)
+  {
+    if (!Direct() || !recording || indexed)
+      m_missing_pose = 0;
+    else if (m_missing_pose < 60)
+      return ++m_missing_pose == 60;
+    return false;
+  }
 
   constexpr bool BeginOutput()
   {
@@ -138,6 +150,7 @@ private:
   bool m_output = false;
   bool m_completed = false;
   bool m_direct = false;
+  unsigned m_missing_pose = 0;
 };
 
 // Tracks the published originals that a new pose stream may use after a transition.

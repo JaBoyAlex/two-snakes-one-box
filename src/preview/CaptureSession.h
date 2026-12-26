@@ -720,15 +720,20 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
                                    (play_session && matches_room("demo27b")));
       const bool can_rearm_cutscene = transition.CanSampleCutscene(
           eligible_cutscene, camera_ok, first_cutscene, !s_next_pose_stream.empty());
-      const bool indexed_pose = ((require_world_pose && after_room_return) || can_rearm_cutscene) &&
-                                TwinSnakesOriginalHasIndexedPose();
+      const bool monitor_scene = eligible_cutscene && play_session && name == "demo02a" &&
+                                 cut_window.Direct() && TrialSplitCapture::capture_started;
+      const bool indexed_pose =
+          ((require_world_pose && after_room_return) || can_rearm_cutscene || monitor_scene) &&
+          TwinSnakesOriginalHasIndexedPose();
+      const bool idle_scene = cut_window.RetireIdleStream(monitor_scene, indexed_pose);
       const auto readiness =
           transition.ObserveReadiness(name, sequence, ready_player, require_world_pose,
                                       indexed_pose, arm_first_ready, can_rearm_cutscene,
                                       tracking_health && all_room_readiness);
-      if (readiness.retire_idle)
+      if (readiness.retire_idle || idle_scene)
       {
-        std::fprintf(stderr, "[idle gameplay] retiring at original=%u%c", sequence, 10);
+        std::fprintf(stderr, "[idle %s] retiring at original=%u%c",
+                     idle_scene ? "cutscene" : "gameplay", sequence, 10);
         s_retire_stage_capture = true;
         OpcodeDecoder::g_record_fifo_data = false;
         TrialSplitCapture::capture_started = false;

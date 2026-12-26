@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Idle Heliport replay
+
+In the private player preview, a direct demo02a recording now stops after 60 consecutive originals without indexed pose data. A new indexed copy cancels the count. The scene stays eligible for a replacement stream with the usual fresh geometry, camera, speed and worker checks. Other entries and the stable runtime are unchanged.
+
+Windows packaged launcher with private producers before and after this change, silent hidden Vulkan 1× at 165.003 Hz, same elevator checkpoint. The previous producer continued recording through original 6,354 despite both workers last publishing at 3,617. The new one retired at 3,677, with its last packet at 3,676. That avoided 2,644 packet recordings through the common endpoint 6,320. Both runs submitted all 2,702 originals and zero extras over (3618, 6320]. All 16,445 recorded input and state rows and original ticks matched from 250 to 6,320. Both reported native dispatch and zero ordinary fallback.
+
+Combined Windows process CPU time for the two replay workers fell from 3.078 s over present counts 3,730–6,111 to 1.734 s over 3,726–6,106, about 44% less in this section. This is one pair of samples, excludes the producer and compositor and does not establish an overall FPS gain. Earlier active rendering varied between runs. Mean guest speed over (3618, 6320] was 100.002% before and 99.566% after. A 227 ms source interval at 4,814 in the modified run took 17 ms in the control.
+
+A separate hidden 1600 × 900 primary display run at 75 Hz with one worker also retired at 3,677. Original ticks and 13,965 recorded rows matched the first pass of the control through 5,080. The gap at 4,814 was 16.63 ms. This does not rule out a 165 Hz regression. Reloading at 5,104 yielded 207 extras over the next 1,300 intervals despite two pressure interruptions. All 3,994 input and state samples and original ticks matched the first load. The first two poll timestamps differed by 217 and 104 guest ticks, respectively. Subsequent timestamps matched. This checks recovery on restore. Same-scene recovery after geometry returns has a native regression test but has not been observed in live play.
+
 ## Direct Heliport entry
 
 The private full-scene player preview can now start from demo02a without prior gameplay or a diagnostic override. It still waits for a stable camera, consecutive indexed poses, startup timing and a ready worker. Other direct entries retain their previous rules.
