@@ -791,7 +791,11 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           }
         }
       }
-      const bool starting_from_menu = std::getenv("TSOB_TEST_BOOT_TO_POSES") != nullptr;
+      static const bool starting_from_menu = std::getenv("TSOB_TEST_BOOT_TO_POSES") != nullptr;
+      // The integrated supervisor prewarms workers at frame five. Only legacy
+      // supervisors need a file request when gameplay geometry becomes available.
+      static const bool request_worker_file =
+          starting_from_menu && !std::getenv("TSOB_PREVIEW_RESTART_EVENT");
       static const bool wait_for_normal_speed =
           std::getenv("TSOB_TEST_PREWARM_SPEED_GATE") != nullptr;
       static thread_local twin_snakes::GuestSpeedGuard startup_speed{true};
@@ -806,12 +810,11 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         startup_holding =
             !image.pixels || startup_speed.Observe(image.source_us, image.guest_ticks, false);
       }
-      if (starting_from_menu && playable && world_ready && !late_capture_started)
+      if (request_worker_file && playable && world_ready && !late_capture_started)
       {
         static const char* path = std::getenv("TSB_TEST_FIFO_STREAM_WRITE");
         if (path && sequence % 8 == 0)
         {
-          // The supervisor starts the optional worker only once playable geometry is observed.
           const auto request = std::filesystem::path(path) / "prepare-first-worker";
           std::error_code ignored;
           if (!std::filesystem::exists(request, ignored))
@@ -835,7 +838,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       {
         const char* record_path = std::getenv("TSB_TEST_FIFO_RECORD");
         auto& recorder = Core::System::GetInstance().GetFifoRecorder();
-        const auto workers_ready = [sequence, starting_from_menu]
+        const auto workers_ready = [sequence]
         {
           if (!full_cutscene && !starting_from_menu)
             return true;

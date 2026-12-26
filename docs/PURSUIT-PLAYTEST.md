@@ -1,5 +1,17 @@
 # Pursuit playtest
 
+## Worker startup in the integrated preview
+
+The integrated supervisor starts workers after five frames. Its producer now skips the legacy file request while waiting for capture eligibility. Legacy supervisors retain the file request. The first capture still checks worker readiness.
+
+On Windows the rebuilt producer drained all 2,700 originals on Disc 1. All 2,449 restored intervals matched at 99.658% speed with 97 extras and a half-second low of 77.831%. On Disc 2 the escape cutscene ended at original 1,480. All 1,950 intervals through the next 720 gameplay intervals matched the originals-only control. The gameplay portion averaged 160.248 submissions/s at 100.201% speed with 1,202 extras and a half-second low of 94.687%. Both hidden, silent runs used native dispatch with JIT routing and zero ordinary fallback. These checks establish continued operation without the request file. They do not quantify its cost.
+
+## Primary display retry
+
+A silent visible Disc 1 elevator restore at Vulkan 1x filled the 2560 × 1440 primary display at 165 Hz. The driver reported VRR enabled. All 3,187 restored original intervals matched the originals-only control. The preview submitted 674 additional images and averaged 99.693% game speed. The worst half-second reached 70.889% just as recording stopped at original 1,149. Six pressure stops occurred. All 1,197 accepted packets drained. Native dispatch and JIT routing were active with zero ordinary fallback.
+
+Across originals 250–2,364 the visible repeat averaged 99.559% with 368 extra submissions. The hidden retry without GPU audit matched 2,294 restored intervals overall at 95.729% with 400 extras. Neither trial isolates the timer's effect. The last recorded rearm was still in a cutscene. There was no confirmed return to gameplay in the visible sample. The 4,028 DXGI statistics reports contained only 3,874 distinct sync timestamps, so they cannot establish individual scanout times.
+
 ## Cutscene retry timing
 
 The recorder now measures the time between a successful rearm and the next speed-related stop. Previously, time waiting for suitable geometry or a replacement stream could count as sustained recording. That reset the delay to 800 ms even after repeated short failures.
