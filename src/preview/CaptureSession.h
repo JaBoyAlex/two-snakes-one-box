@@ -458,6 +458,8 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       bool eligible_route_room = false;
       bool eligible_cutscene = false;
       static const bool full_cutscene = std::getenv("TSOB_TEST_PURSUIT_CUTSCENE_FULL") != nullptr;
+      static const bool start_in_cutscene =
+          std::getenv("TSOB_QA_START_CAPTURE_IN_CUTSCENE") != nullptr;
       if (TrialSplitCapture::RoomTriggered())
       {
         const auto& route = TrialSplitCapture::TransitionRoute();
@@ -473,6 +475,10 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         }
         const auto previous_phase = transition.CurrentPhase();
         const auto event = transition.ObserveStage(name, sequence);
+        if ((start_in_cutscene || TrialCaptureLimits::TraceFrames()) && event != Event::None)
+          std::fprintf(stderr, "[preview stage] original=%u tick=%llu name=%.7s\n", sequence,
+                       static_cast<unsigned long long>(TrialSplitCapture::last_original_tick),
+                       stage);
         if (s_mark_restored_video || event != Event::None)
           s_texture_range_stats.Report();
         const bool departure = event == Event::EnteredCutscene || event == Event::ChangedRoom;
@@ -484,7 +490,13 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           OpcodeDecoder::g_record_fifo_data = false;
           TrialSplitCapture::capture_started = false;
         }
-        if (previous_phase != CapturePhase::Waiting && previous_phase != CapturePhase::Cutscene &&
+        // A restored checkpoint can begin inside a supported scene. Require
+        // fresh camera and geometry observations before its first recording.
+        const bool initial_scene = start_in_cutscene && full_cutscene && !late_capture_started &&
+                                   previous_phase == CapturePhase::Waiting &&
+                                   (matches_room(route.cutscene) || matches_room("demo27b"));
+        if ((initial_scene || (previous_phase != CapturePhase::Waiting &&
+                               previous_phase != CapturePhase::Cutscene)) &&
             event == Event::EnteredCutscene)
         {
           cut_started_at = TrialSplitCapture::last_original_tick;
@@ -690,8 +702,6 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       static const bool all_room_readiness = std::getenv("TSOB_TEST_ALL_ROOM_READINESS") != nullptr;
       const bool require_world_pose =
           all_room_readiness || (guard_world_pose && TrialSplitCapture::DockToHeliport());
-      static const bool start_in_cutscene =
-          std::getenv("TSOB_QA_START_CAPTURE_IN_CUTSCENE") != nullptr;
       // A late worker can miss the short gameplay opening before the pursuit.
       // Start from this scene's own camera and indexed geometry once eligible.
       static const bool play_session = std::getenv("TSOB_MANUAL_PLAY") != nullptr;

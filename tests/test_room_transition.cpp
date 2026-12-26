@@ -320,6 +320,27 @@ bool TestCutsceneEntryAfterRepeatedField(bool replacement)
          sample(474, 160, 161);
 }
 
+bool TestDirectHeliportCutscene()
+{
+  PoseCaptureTransition capture;
+  capture.Restore();
+  if (capture.ObserveStage("demo02a", 250) != Event::EnteredCutscene ||
+      capture.CanSampleCutscene(false, true, true, false) ||
+      capture.CanSampleCutscene(true, false, true, false) ||
+      capture.CanSampleCutscene(true, true, false, false) ||
+      !capture.CanSampleCutscene(true, true, true, false))
+    return false;
+  const auto ready = [&](std::uint32_t i, bool indexed) {
+    return capture.ObserveReadiness("demo02a", i, 0, true, indexed, false, true).cutscene;
+  };
+  if (ready(250, true) || ready(251, true) || ready(252, false) || ready(253, true) ||
+      !ready(254, true))
+    return false;
+  capture.Restore();
+  capture.ObserveStage("demo02a", 255);
+  return !ready(256, true) && ready(257, true);
+}
+
 bool TestGameplayRestartPolling()
 {
   PoseCaptureTransition capture;
@@ -731,7 +752,7 @@ int main()
       TestRestartTimingAfterWait() && TestRepeatedRecovery() && TestMeasuredRecovery() &&
       TestRoomTransition() && TestPoseCaptureTransition() && TestDirectGameplayCaptureHistory() &&
       TestInactiveGameplayRetirement() && TestDirectRoomReturn() &&
-      TestCutsceneCaptureReadinessAfterRestore() &&
+      TestCutsceneCaptureReadinessAfterRestore() && TestDirectHeliportCutscene() &&
       TestCutsceneEntryAfterRepeatedField(false) && TestCutsceneEntryAfterRepeatedField(true) &&
       TestGameplayRestartPolling() && TestCutscenePollAfterPressure() &&
       TestCutscenePressureBackoff() && TestGameplayPressureBackoff())

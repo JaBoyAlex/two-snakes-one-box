@@ -1,5 +1,18 @@
 # Pursuit playtest
 
+## Starting inside the Heliport cutscene
+
+The Disc 1 elevator checkpoint first reported demo02a at original 250. It bypassed the gameplay entry that normally starts cutscene tracking. The private producer now accepts that initial event when `TSOB_QA_START_CAPTURE_IN_CUTSCENE=1` and full cutscene capture are enabled. Matching the configured scene, observing a stable camera and consecutive indexed geometry, and waiting for worker readiness remain necessary. The normal launch path is unchanged.
+
+Two hidden Windows Vulkan 1x runs used the 165 Hz schedule, two workers and silent audio. Both drained and exited. All 4,505 original intervals from guest tick 114288627024 through 168304789224 matched, covering 111.14 guest seconds.
+
+| Direct start | Speed | Lowest half second | Extra submissions | Submissions/s |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 100.049% | 85.514% | 0 | 40.551 |
+| On | 99.546% | 58.550% | 885 | 48.275 |
+
+The first snapshot started at original 797. Speed fell to 58.550% across originals 803 to 821. The guard retired recording under load and the workers resumed with fresh snapshots. In the 500 intervals from 2,238 to 2,738, 551 extra submissions raised the rate from 44.403 to 91.562/s while speed fell from 100.006% to 98.109%. Inspect startup cost and repeated recovery before enabling this path. This sample remained in the cutscene and provides no gameplay handoff, audio or visible picture verification.
+
 ## Earlier gameplay restart
 
 In the private preview the recorder now checks stream readiness on the first four eligible gameplay originals after a stage change or restore. It retains the previous checks on every fourth original. The supervisor checks for attached readers after four successive 4 ms waits before returning to 30 ms waits. It still requires every active reader to attach. The existing geometry, actor, producer speed and queue checks remain in place.
