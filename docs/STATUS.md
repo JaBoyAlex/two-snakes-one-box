@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings tests. The combined runtime passed source checks on 40 pinned checkouts and 174 files. Windows menu restored graphics, texture and dynamic packs.
 
-[1440p](PURSUIT-PLAYTEST.md#surface-check) G-SYNC active without focus. [120/144 Hz](PURSUIT-PLAYTEST.md#refresh-schedules) matched timing. [Disc 2](PURSUIT-PLAYTEST.md#primary-monitor-foreground-delivery) 163/s fixed, 135/s VRR.
+[1440p](PURSUIT-PLAYTEST.md#surface-check) G-SYNC active. [120/144 Hz](PURSUIT-PLAYTEST.md#refresh-schedules) matched timing. [Disc 2](PURSUIT-PLAYTEST.md#primary-monitor-foreground-delivery) VRR 170/196 ties on distinct DXGI refreshes.
 
 [Vulkan restart trials](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) gave mixed results. [Audio timing errors](PURSUIT-PLAYTEST.md#audio-shutdown-timing) overlapped shutdown.
 

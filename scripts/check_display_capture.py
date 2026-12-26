@@ -344,6 +344,52 @@ def verify_gpu_crops(submissions, captures, crops, original_range=None):
     return len(observed)
 
 
+def correlate_refreshes(rows, submissions, captures, original_range=None):
+    """Check adjacent WGC ties against directly sampled DXGI media records."""
+    ids, media = [], {}
+    for row in rows:
+        if row[:1] == ["queue"]:
+            present, lane, original = map(int, row[1:])
+            if len(ids) >= len(submissions) or present <= 0:
+                raise ValueError("invalid queue entry")
+            sub = submissions[len(ids)]
+            if (lane, original) != (sub.lane, sub.original):
+                raise ValueError("queue and submission order differ")
+            ids.append(present)
+        elif row[:1] == ["display_media"]:
+            present, refresh, sync, timestamp, _ = map(int, row[1:])
+            if present in media:
+                raise ValueError("ambiguous DXGI present ID")
+            media[present] = (refresh, sync, timestamp)
+    if len(ids) != len(submissions) or len(set(ids)) != len(ids):
+        raise ValueError("missing or ambiguous queue IDs")
+
+    result = dict(tied_distinct_refresh_changes=0, tied_same_refresh=0,
+                  tied_repeated_picture=0, tied_unknown_refresh=0)
+    previous = None
+    for sample in captures:
+        index = sample.marker - 1
+        if original_range and not original_range[0] <= submissions[index].original < original_range[1]:
+            previous = None
+            continue
+        record = media.get(ids[index])
+        if previous and previous.timestamp == sample.timestamp:
+            before = media.get(ids[previous.marker - 1])
+            # SyncQPCTime describes SyncRefreshCount. Don't project it onto a different refresh.
+            if sample.picture == previous.picture:
+                result["tied_repeated_picture"] += 1
+            elif not all(r and r[0] == r[1] and r[2] > 0 for r in (before, record)):
+                result["tied_unknown_refresh"] += 1
+            elif before[0] == record[0]:
+                result["tied_same_refresh"] += 1
+            elif before[0] < record[0] and before[2] < record[2]:
+                result["tied_distinct_refresh_changes"] += 1
+            else:
+                result["tied_unknown_refresh"] += 1
+        previous = sample
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("display_log", type=Path)
@@ -353,6 +399,8 @@ def main():
                         help="Measure a range of original-frame indices, including FIRST and excluding END")
     parser.add_argument("--verify-gpu-crops", action="store_true",
                         help="Require matching window samples for all logged GPU crops in range")
+    parser.add_argument("--correlate-refreshes", action="store_true",
+                        help="Check tied timestamps against DXGI queue and media records")
     args = parser.parse_args()
     try:
         with args.display_log.open(newline="", encoding="utf-8") as stream:
@@ -370,6 +418,10 @@ def main():
                                                  marker_covered_at_start=marker_visibility == {"0"})
         result = analyze(submissions, captures, frequency, source_ticks, args.original_range,
                          source_host_us=source_host_us, surface_probes=probes)
+        if args.correlate_refreshes:
+            with args.display_log.open(newline="", encoding="utf-8") as stream:
+                result.update(correlate_refreshes(csv.reader(stream), submissions, captures,
+                                                  args.original_range))
         if args.verify_gpu_crops:
             result["verified_gpu_crops"] = verify_gpu_crops(submissions, captures, crops,
                                                             args.original_range)

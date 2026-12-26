@@ -20,7 +20,19 @@ The two variable-refresh runs started synchronized, changed to tearing-permitted
 | 162 Hz | 1,005 | 1,132 | 232 | 92 | 808 | 168/168 |
 | Synchronized | 1,158 | 1,151 | 12 | 0 | 1,139 | 715/715 |
 
-All three matched the originals-only control over 1,951 source intervals and 1,440 polls in 720 post-cut fields. The longer gameplay samples ran at 100.124%, 100.141% and 100.089% speed respectively, with half-second lows of 95.718%, 95.213% and 96.341%. The native variable-refresh run had a 34.297 ms maximum submission gap over this wider sample. DXGI media refresh counters advanced at about 164.8, 161.9 and 164.9 Hz during capture. Capture timing under variable refresh needs independent confirmation before interpreting tied timestamps as missed pictures. The lower target did not improve measured delivery. Retain the current default pending longer tests. These samples do not establish end-to-end input latency, physical scanout or sustained performance across rooms.
+All three matched the originals-only control over 1,951 source intervals and 1,440 polls in 720 post-cut fields. The longer gameplay samples ran at 100.124%, 100.141% and 100.089% speed respectively, with half-second lows of 95.718%, 95.213% and 96.341%. The native variable-refresh run had a 34.297 ms maximum submission gap over this wider sample. DXGI media refresh counters advanced at about 164.8, 161.9 and 164.9 Hz during capture. The Windows capture rate alone understates the evidence for distinct pictures on separate refreshes. The lower target did not improve measured delivery. Retain the current default pending longer tests. These samples do not establish end-to-end input latency, physical scanout or sustained performance across rooms.
+
+### Cross-checking tied capture times
+
+Use `scripts/check_display_capture.py --correlate-refreshes` with the usual display, capture and source files. Match queue IDs to submission order and lane, then compare each adjacent pair sharing a capture timestamp. Require different crop hashes, advancing DXGI present refresh counts and advancing sync times with matching sync and present refresh counts. This covers the entire capture including the initial native pair preceding the independent sample span.
+
+| Schedule | Tied pairs | Distinct refreshes | Same refresh | Missing evidence | Largest gap between successful Present returns during capture |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native | 196 | 170 | 4 | 22 | 7.079 ms |
+| 162 Hz | 92 | 67 | 17 | 8 | 12.233 ms |
+| Synchronized | 0 | 0 | 0 | 0 | 12.242 ms |
+
+The native 30.111 ms Present call ended 552 ms before capture started. Another gap over 34 ms ended 87 ms after capture stopped. The other schedules also showed long gaps around activation and hiding. Retain these in the broader pacing results. Test focus changes separately from continuous gameplay. DXGI and capture disagree in both directions, so do not add the tied counts to the capture rate or infer panel output.
 
 ## Background presentation
 

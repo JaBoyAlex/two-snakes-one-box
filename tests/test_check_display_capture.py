@@ -4,10 +4,24 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_display_capture import Capture, Submission, analyze, read_display_log, verify_capture, verify_gpu_crops
+from check_display_capture import Capture, Submission, analyze, correlate_refreshes, read_display_log, verify_capture, verify_gpu_crops
 
 
 class DisplayCaptureTests(unittest.TestCase):
+    def test_refresh_correlation_requires_direct_evidence_for_both_markers(self):
+        subs = [Submission(0, i, i) for i in range(7)]
+        obs = [Capture(i + 1, 100, picture) for i, picture in enumerate("abcdeff")]
+        rows = [["queue", 20 + i, 0, i] for i in range(7)]
+        rows.extend([["display_media", 20 + i, r, s, t, 0] for i, (r, s, t) in
+                     enumerate([(1, 1, 10), (2, 2, 20), (2, 2, 20), (3, 3, 19), (4, 5, 40)])])
+        self.assertEqual(correlate_refreshes(rows, subs, obs),
+                         dict(tied_distinct_refresh_changes=1, tied_same_refresh=1,
+                              tied_repeated_picture=1, tied_unknown_refresh=3))
+        self.assertEqual(correlate_refreshes(rows, subs, obs, (1, 3))["tied_distinct_refresh_changes"], 0)
+        for invalid in (rows[1:], rows + [rows[-1]], rows[:6], [*rows[:6], ["queue", 20, 0, 6]]):
+            with self.assertRaises(ValueError):
+                correlate_refreshes(invalid, subs, obs)
+
     def test_surface_activity_uses_successful_presents_in_the_selected_phase(self):
         rows = []
         for ms, result, state in [(1, "00000000", "status=0,active=1"),
