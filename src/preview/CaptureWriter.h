@@ -1207,23 +1207,32 @@ public:
               ? 32
               : 8;
       static const bool recover_queue = std::getenv("TSOB_TEST_RECOVER_POSE_QUEUE") != nullptr;
+      const bool gap = recover_queue && twin_snakes::PosePacketDiscontinuity(
+          sequence, m_final_original, TrialSplitCapture::last_original);
       if (recover_queue && !m_failed && sequence != m_fault_frame &&
-          m_pending.size() >= pending_limit && ScheduleRestart(TrialSplitCapture::capture_segment))
+          (gap || m_pending.size() >= pending_limit) &&
+          ScheduleRestart(TrialSplitCapture::capture_segment))
       {
         // Pending packets are an intact prefix ending before the rejected packet.
         m_queue_retired_us = TrialFifoStream::Timestamp();
         m_draining_end = sequence;
         s_queue_restart_pending = true;
-        std::fprintf(stderr, "[gx capture queue retired] original=%u packet=%u pending=%zu\n",
-                     TrialSplitCapture::last_original, sequence, m_pending.size());
+        if (gap)
+          std::fprintf(stderr, "[gx packet gap] previous=%u original=%u packet=%u\n",
+                       m_final_original, TrialSplitCapture::last_original, sequence);
+        else
+          std::fprintf(stderr, "[gx capture queue retired] original=%u packet=%u pending=%zu\n",
+                       TrialSplitCapture::last_original, sequence, m_pending.size());
         m_ready.notify_one();
         return false;
       }
-      if (m_failed || m_pending.size() >= pending_limit || sequence == m_fault_frame)
+      if (m_failed || gap || m_pending.size() >= pending_limit || sequence == m_fault_frame)
       {
         if (!m_failed && sequence == m_fault_frame)
           std::fprintf(stderr, "[gx capture fault] segment=%s packet=%u\n",
                        m_late ? "late" : "early", sequence);
+        else if (!m_failed && gap)
+          std::fprintf(stderr, "[gx packet gap] restart unavailable at packet=%u\n", sequence);
         else if (!m_failed)
           std::fprintf(stderr, "[gx stream queue full] sequence=%u pending=%zu\n", sequence,
                        m_pending.size());

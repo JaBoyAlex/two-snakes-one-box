@@ -1,5 +1,20 @@
 # Pursuit playtest
 
+## Ocelot victory replay
+
+The integrated preview now handles the Disc 1 Ocelot victory scene (`demo06b`) and its return from `demo24c`. The intervening scene stays at original cadence. The first trial passed the gameplay comparison but failed recording boundaries. After original 786, the next packet belonged to 788. Two more skips occurred after 870 and 872. The workers derive original numbers from packet indices and a fixed offset, so carrying on could display a pose at the wrong time.
+
+The preview now rejects a discontinuous packet, drains the contiguous prefix and waits for a fresh snapshot. The corrected run recorded 750–786, 838–870 and 893–940, then resumed at 1,011 after the intervening scene. The restart covers the second skip before it can reach a worker. No change to simulation speed or guest input.
+
+A hidden Windows Vulkan 1× run used the 165 Hz schedule and a 1,630-field scripted input sequence. The speed guard stopped the first recording after eight packets at 309 and resumed at 392. Across originals 250–1,870 all 1,620 original intervals and 3,624 sampled polls matched the originals-only control. Both workers resumed and drained successfully. Native dispatch reported zero ordinary fallback.
+
+| Window | Submissions/s | Game speed | Half-second low |
+| --- | ---: | ---: | ---: |
+| Full comparison including loads | 102.989 | 100.032% | 80.044% |
+| Returning scene 1,011–1,870 | 163.886 | 100.027% | 96.582% |
+
+An independent offscreen run matched the same intervals and polls. In four readback windows after the return, all 22 complete pairs at 512×448 differed from each other and their corresponding original. Between 19,880 and 69,257 RGB pixels differed per pair. These checks establish distinct output in the samples. Startup pacing, visible motion quality, audio, and scenes beyond the measured window remain open.
+
 ## Scripted preview input
 
 Previously the hidden compositor replaced runtime pad commands with centered input even when the command files reached the processed directory. With `--high-refresh-preview --headless --automation-dir` the producer now uses the runtime controller. The poll trace reads the selected pad state in both modes. Visible play and hidden sessions without an external automation directory retain their shared input mapping.

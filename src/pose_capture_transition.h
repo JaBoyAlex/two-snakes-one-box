@@ -17,6 +17,14 @@ constexpr bool PositivePlayerHealth(std::uint8_t high, std::uint8_t low)
   return high < 0x80 && (high != 0 || low != 0);
 }
 
+// Workers derive each original from a fixed offset plus the packet number.
+// Loading can publish a new original without recording a graphics packet.
+constexpr bool PosePacketDiscontinuity(std::uint32_t packet, std::uint32_t previous,
+                                       std::uint32_t current)
+{
+  return packet != 0 && (current <= previous || current - previous != 1);
+}
+
 constexpr std::uint64_t PoseGapLimitTicks(bool camera_guard, bool count_ntsc_fields,
                                           bool extend_combat_limit)
 {

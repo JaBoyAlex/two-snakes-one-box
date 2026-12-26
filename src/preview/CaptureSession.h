@@ -462,6 +462,8 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       if (TrialSplitCapture::RoomTriggered())
       {
         const auto& route = TrialSplitCapture::TransitionRoute();
+        const bool supported_scene = matches_room(route.cutscene) || matches_room("demo27b") ||
+                                     (full_cutscene && matches_room("demo06b"));
         static const bool capture_cutscene = std::getenv("TSOB_TEST_PURSUIT_CUTSCENE") != nullptr;
         if (s_mark_restored_video)
         {
@@ -495,14 +497,16 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         // fresh camera and geometry observations before its first recording.
         const bool initial_scene = start_in_cutscene && full_cutscene && !late_capture_started &&
                                    previous_phase == CapturePhase::Waiting &&
-                                   (matches_room(route.cutscene) || matches_room("demo27b"));
-        if ((initial_scene || (previous_phase != CapturePhase::Waiting &&
-                               previous_phase != CapturePhase::Cutscene)) &&
-            event == Event::EnteredCutscene)
+                                   supported_scene;
+        // An intervening scene can return directly to the victory sequence.
+        const bool returning_scene = full_cutscene && previous_phase == CapturePhase::Cutscene &&
+                                     !cut_window.Active() && matches_room("demo06b");
+        const bool from_gameplay = previous_phase != CapturePhase::Waiting &&
+                                   previous_phase != CapturePhase::Cutscene;
+        if ((initial_scene || returning_scene || from_gameplay) && event == Event::EnteredCutscene)
         {
           cut_started_at = TrialSplitCapture::last_original_tick;
-          const bool supported = matches_room(route.cutscene) || matches_room("demo27b");
-          cut_window.Enter(capture_cutscene && supported, full_cutscene);
+          cut_window.Enter(capture_cutscene && supported_scene, full_cutscene);
           if (TrialSplitCapture::capture_started &&
               (!cut_window.Active() || matches_room("demo27b")))
             Core::System::GetInstance().GetFifoRecorder().StopRecording();
@@ -527,8 +531,9 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           const u64 tick = TrialSplitCapture::last_original_tick;
           const bool capturing_cutscene =
               transition.CurrentPhase() == CapturePhase::Cutscene &&
-              !(event == Event::EnteredCutscene && previous_phase == CapturePhase::Cutscene) &&
-              (matches_room(route.cutscene) || matches_room("demo27b")) && tick >= cut_started_at &&
+              (returning_scene || event != Event::EnteredCutscene ||
+               previous_phase != CapturePhase::Cutscene) &&
+              supported_scene && tick >= cut_started_at &&
               (full_cutscene || tick - cut_started_at < delay + trial_duration);
           eligible_cutscene = capturing_cutscene && tick - cut_started_at >= delay;
           if (eligible_cutscene && cut_window.BeginOutput())

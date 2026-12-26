@@ -14,6 +14,14 @@ static_assert(twin_snakes::PoseSnapshotQueueLimit(64, true) == 8);
 
 using twin_snakes::DeferCutsceneRestart;
 constexpr std::uint64_t field = 8'108'100;
+using twin_snakes::PosePacketDiscontinuity;
+static_assert(!PosePacketDiscontinuity(0, 0, 750));
+static_assert(!PosePacketDiscontinuity(36, 785, 786));
+static_assert(PosePacketDiscontinuity(37, 786, 788));
+static_assert(PosePacketDiscontinuity(37, 786, 786));
+static_assert(PosePacketDiscontinuity(37, 786, 785));
+static_assert(PosePacketDiscontinuity(37, UINT32_MAX, 0));
+static_assert(!PosePacketDiscontinuity(0, 786, 788));
 static_assert(!DeferCutsceneRestart(false, field, 4 * field));
 static_assert(!DeferCutsceneRestart(true, 0, 4 * field));
 static_assert(!DeferCutsceneRestart(true, 4 * field, field));
