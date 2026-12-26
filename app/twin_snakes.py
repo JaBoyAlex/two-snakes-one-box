@@ -839,15 +839,15 @@ def play(args, runtime, data, log):
                                            for k in ('game_id', 'revision', 'dol_sha256'))
                                    and player_settings.get('resolution', '640x528') == '640x528')
             if launch_high_refresh:
-                from preview_session import PreviewSession
                 with ExitStack() as resources:
                     try:
+                        from preview_session import PreviewSession
                         session = resources.enter_context(PreviewSession(
                             runtime / 'preview', data / entry['root'], metadata['game_id'], env, log,
                             control=(args.automation_dir.resolve() if args.automation_dir else
                                      Path(status_dir) if status_dir else None), hidden=args.headless,
                             fullscreen=player_settings.get('fullscreen', 'auto')))
-                    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    except (ImportError, OSError, ValueError, subprocess.SubprocessError) as exc:
                         log.write(f'High refresh unavailable. {exc} Using original rendering.\n')
                     else:
                         rendering = list(command)

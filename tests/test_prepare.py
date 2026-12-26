@@ -1035,6 +1035,10 @@ class PrepareTests(unittest.TestCase):
                 launch()
             run.assert_called_once()
             run.side_effect = None
+            with patch.dict(sys.modules, preview_session=None):
+                self.assertEqual(launch()[0].name, 'moderngekko-run')
+                self.assertNotIn('supervise', run.call_args.kwargs)
+                self.assertEqual(config.read_text(encoding='ascii'), saved)
             session.side_effect = FileNotFoundError('missing compositor')
             self.assertEqual(launch()[0].name, 'moderngekko-run')
             self.assertNotIn('supervise', run.call_args.kwargs)

@@ -4,6 +4,8 @@ import os
 import shutil
 import subprocess
 
+from preview_shader_seed import WORKER_CACHES
+
 
 def launch_worker(directory, executable, seed, game_root, game_id, environment, lane, lanes):
     if tuple(lanes) not in ((1,), (1, 2)) or lane not in lanes or game_id != "GGSEA4":
@@ -21,8 +23,7 @@ def launch_worker(directory, executable, seed, game_root, game_id, environment, 
     (control / "commands").mkdir(parents=True)
     shaders = user / "Cache/Shaders"
     shaders.mkdir(parents=True)
-    for stage in ("gs", "uber-vs", "uber-ps"):
-        name = f"D3D-sm40-{stage}-24612340.cache"
+    for name in WORKER_CACHES:
         shutil.copyfile(seed / name, shaders / name)
 
     (config / "Dolphin.ini").write_text(

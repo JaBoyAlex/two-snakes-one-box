@@ -30,7 +30,7 @@ D3D_GENERIC_SHADER = re.compile(r'D3D-(?:(sm4[01])-)?(uber-vs|uber-ps|gs)-[0-9A-
 
 
 PREVIEW_HELPERS = ('preview_session.py', 'preview_worker.py', 'preview_worker_budget.py',
-                   'preview_streams.py', 'preview_worker_exit.py')
+                   'preview_streams.py', 'preview_worker_exit.py', 'preview_shader_seed.py')
 PREVIEW_COMPONENTS = ('moderngekko-run.exe', 'worker.exe', 'tsob-compositor.exe',
                       'licenses/NVAPI.txt', 'licenses/xxHash.txt')
 

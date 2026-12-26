@@ -73,6 +73,13 @@ class PackageWindowsTests(unittest.TestCase):
             self.assertEqual(len(list((target / 'worker-shaders').iterdir())), 3)
             for name in package_windows.PREVIEW_HELPERS:
                 self.assertTrue((stage / 'scripts' / name).is_file())
+            # Import from the staged tree alone so checkout modules cannot
+            # accidentally supply a dependency omitted from the package.
+            subprocess.run([sys.executable, '-I', '-B', '-c',
+                            "import sys; sys.path.insert(0, 'scripts'); "
+                            "from pathlib import Path; import preview_session; "
+                            "preview_session.check_installed_seed(Path('runtime/preview/worker-shaders'))"],
+                           cwd=stage, check=True)
             for name in package_windows.PREVIEW_COMPONENTS:
                 self.assertTrue((target / name).is_file())
             with self.assertRaisesRegex(SystemExit, 'High-refresh component'):

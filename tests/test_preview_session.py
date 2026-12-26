@@ -1,5 +1,6 @@
 import io
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -69,6 +70,41 @@ class PreviewSessionTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 with PreviewSession(Path(tmp), Path(tmp), "GGSEA4", {}, io.StringIO()):
                     self.fail()
+            spawn.assert_not_called()
+
+    def test_shader_damage_and_standard_refresh_fall_back_before_startup(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("preview_session.windows_kernel") as kernel, \
+                patch("preview_session.subprocess.CREATE_NO_WINDOW", 0, create=True), \
+                patch("preview_session.subprocess.check_output") as probe, \
+                patch("preview_session.subprocess.Popen") as spawn:
+            root = Path(tmp)
+            for name in ("moderngekko-run.exe", "tsob-compositor.exe", "worker.exe"):
+                (root / name).write_bytes(b"exe")
+            seed = root / "worker-shaders"
+            seed.mkdir()
+            data = b"DCAC\x04\x00\x01\x00" + b"a" * 40 + struct.pack("<II4sI", 4, 1, b"DXBC", 1)
+            for stage in ("gs", "uber-vs", "uber-ps"):
+                path = seed / f"D3D-sm40-{stage}-24612340.cache"
+                path.write_bytes(data)
+
+            def start():
+                with PreviewSession(root, root, "GGSEA4", {}, io.StringIO()):
+                    self.fail("unexpected preview launch")
+
+            path.unlink()
+            with self.assertRaises(FileNotFoundError):
+                start()
+            for damaged in (b"", data[:-1], data.replace(b"a" * 40, b"b" * 40)):
+                path.write_bytes(damaged)
+                with self.assertRaises(ValueError):
+                    start()
+            probe.assert_not_called()
+            path.write_bytes(data)
+            for rate in ("60,1,60000", "60000,1001,59940", "0,0,0"):
+                probe.return_value = rate
+                with self.assertRaisesRegex(ValueError, "No high-refresh target"):
+                    start()
+            kernel.assert_not_called()
             spawn.assert_not_called()
 
     def test_close_requests_orderly_stop_before_worker_start(self):

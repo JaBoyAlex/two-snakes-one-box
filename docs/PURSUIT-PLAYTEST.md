@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Startup fallback and fixed schedules
+
+The local preview checks all three shader caches before starting its display or producer. It reuses the package record parser and checks for a common nonempty revision. The stage still compares every record against the trusted seed. Launch checks detect structural damage and mixed revisions, without repeating the full packaging comparison. Ten checks on the installed files averaged about 3 ms. Missing helper imports during setup now use the same original-rendering fallback as unavailable components. Errors after Play starts still propagate to avoid launching a second game.
+
+Tests exercised missing, truncated and mixed-revision caches and simulated 59.94 Hz, 60 Hz and invalid monitor responses. None started a preview display or allocated Windows events. A separate launcher test verified a missing module leads to one standard launch with settings preserved. The standard release excludes the preview.
+
+The Windows runs used forced fixed presentation and diagnostic schedule overrides on the unchanged 2560 × 1440, 165.003 Hz desktop. The requested schedule does not identify the physical monitor mode. The seven-second 120 Hz sample used one worker. It submitted 119.860 images/s at 99.999% game speed. Windows capture identified 833 of 837 markers and timed 90.786 changes/s independently. DXGI distinguished 196 of 199 ties. All 160 comparable supplemental crops differed from the adjacent originals.
+
+Both 144 Hz trials used two workers and the revised startup checks. Neither obtained foreground coverage, so no visible rate is claimed. Their 720 gameplay intervals averaged 142.001 and 142.669 submissions/s at 100.120% and 100.115% game speed. The 120 Hz trial reached 118.169 submissions/s at 100.123% across the same longer gameplay window. All three matched 1,950 original intervals and 1,440 gameplay polls against the originals-only control. The silent runs do not establish fixed-panel compatibility or audio quality.
+
 ## Sustained primary monitor delivery
 
 On Windows the borderless 2560 × 1440 primary monitor test held focus for all 6,810 monitor samples over 39.986 seconds during the Disc 2 escape. All 79 VRR probes reported active. The silent Vulkan 1× preview submitted 164.404 images/s at 100.010% game speed. Windows Graphics Capture identified 6,482 markers out of 6,576. Independent timestamps showed 113.890 picture changes/s with a 12.232 ms p95 gap and a 23.051 ms maximum. DXGI distinguished 1,831 changes among 1,927 tied observations. Twelve shared a refresh and 84 remained unresolved. All 1,324 comparable supplemental crops differed from both neighboring originals.

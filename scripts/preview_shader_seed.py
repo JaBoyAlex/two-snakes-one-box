@@ -8,6 +8,9 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 
 
+WORKER_CACHES = tuple(f"D3D-sm40-{stage}-24612340.cache" for stage in ("gs", "uber-vs", "uber-ps"))
+
+
 def _entries(data):
     # LinearDiskCache with four-byte keys and byte values. Each record
     # ends with its one-based index. Compilation order may differ.
@@ -31,6 +34,18 @@ def _entries(data):
     return entries
 
 
+def check_installed_seed(seed: Path):
+    """Catch incomplete installs before starting the display or the game."""
+    revision = None
+    for name in WORKER_CACHES:
+        data = (seed / name).read_bytes()
+        _entries(data)
+        if revision is None:
+            revision = data[8:48]
+        if not revision.strip(b"\0") or data[8:48] != revision:
+            raise ValueError(f"inconsistent worker shader cache revision in {name}")
+
+
 def stage_worker_seed(reference: Path, generated: Path, destination: Path, revision: bytes):
     """Stage only verified, worker-generated generic shaders into a new directory.
 
@@ -40,8 +55,7 @@ def stage_worker_seed(reference: Path, generated: Path, destination: Path, revis
     if len(revision) != 40 or not revision.strip(b"\0"):
         raise ValueError("expected a 40-byte worker cache revision")
     checked = {}
-    for stage in ("gs", "uber-vs", "uber-ps"):
-        name = f"D3D-sm40-{stage}-24612340.cache"
+    for name in WORKER_CACHES:
         expected = _entries((reference / name).read_bytes())
         data = (generated / name).read_bytes()
         if data[8:48] != revision or _entries(data) != expected:

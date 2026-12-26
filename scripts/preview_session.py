@@ -9,6 +9,7 @@ import tempfile
 import time
 import uuid
 
+from preview_shader_seed import check_installed_seed
 from preview_streams import ReplayStreams, windows_kernel
 from preview_worker import ReplayWorkers
 from preview_worker_budget import preview_target, replay_lanes
@@ -125,8 +126,9 @@ class PreviewSession(ExitStack):
         worker = self.runtime / "worker.exe"
         self.producer = self.runtime / "moderngekko-run.exe"
         seed = self.runtime / "worker-shaders"
-        if not all(path.is_file() for path in (self.producer, compositor, worker)) or not seed.is_dir():
+        if not all(path.is_file() and path.stat().st_size for path in (self.producer, compositor, worker)):
             raise FileNotFoundError("High-refresh components are missing")
+        check_installed_seed(seed)
         flags = subprocess.CREATE_NO_WINDOW
         output = subprocess.check_output([compositor, "--monitor-refresh"], text=True,
                                          timeout=10, creationflags=flags)
