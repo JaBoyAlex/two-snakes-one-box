@@ -200,6 +200,37 @@ static_assert(FixedDisplaySlots(3, 165003, 60000, 8108100, 0) == 1);
 static_assert(FixedDisplaySlots(3, 165003, 60000, 486000000000000ull,
                                 486000008108100ull) == 1);
 
+using twin_snakes::FixedDisplayExclusions;
+static_assert(FixedDisplayExclusions(165003, 0, 1, 8108101, false) == 0);
+static_assert(FixedDisplayExclusions(165003, 165003, 1, 8108101, false) == 0);
+static_assert(FixedDisplayExclusions(165003, 74889, 0, 8108100, false) == 0);
+static_assert(FixedDisplayExclusions(165003, 74889, 8108100, 1, false) == 0);
+
+// For every target slot count, the producer must leave every lane that the
+// fixed display compositor could use available to its worker.
+constexpr bool CheckDisplayExclusions()
+{
+  for (const auto display : {59978u, 74889u, 120000u, 144000u})
+  {
+    for (unsigned i = 1; i < 120; ++i)
+    {
+      const auto tick = i * 8108100ull;
+      for (const auto lanes : {2u, 3u})
+      {
+        const auto mask = FixedDisplayExclusions(165003, display, tick, tick + 8108100, lanes == 2);
+        const auto allowed = FixedDisplaySlots(lanes, 165003, display, tick, tick + 8108100);
+        if (mask & 1)
+          return false;
+        for (unsigned lane = 1; lane < lanes; ++lane)
+          if (bool(mask & (1u << lane)) != (lane <= lanes - allowed))
+            return false;
+      }
+    }
+  }
+  return true;
+}
+static_assert(CheckDisplayExclusions());
+
 // Updating the display budget must preserve fractional refreshes over time.
 constexpr bool CheckFixedDisplayCadence()
 {

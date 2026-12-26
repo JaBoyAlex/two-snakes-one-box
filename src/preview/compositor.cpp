@@ -1633,8 +1633,17 @@ int main(int argc, char** argv)
       use_source_clock && offscreen && std::getenv("TSOB_INJECT_MIDPOINT_DELAY") != nullptr;
   const auto minimum_interval_us =
       std::chrono::duration_cast<std::chrono::microseconds>(minimum_interval).count();
+  uint64_t published_rate = 0;
   for (unsigned target = 0;; ++target)
   {
+    // Workers can omit images the fixed display budget would discard. The
+    // compositor still checks the current output when each image is due.
+    const auto fixed_rate = shared_plan ? output.FixedDisplayRate() : 0;
+    if (fixed_rate != published_rate)
+    {
+      mapping.SetFixedDisplayRate(fixed_rate);
+      published_rate = fixed_rate;
+    }
     check_readers();
     gpu.Reclaim();
     original_gpu.Reclaim();

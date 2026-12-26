@@ -37,6 +37,20 @@ constexpr std::uint64_t FixedDisplaySlots(std::uint64_t planned,
   return available == 0 ? 1 : available < planned ? available : planned;
 }
 
+// Lane zero is always the original. When one additional image fits, the
+// compositor keeps the later of the two workers, or the sole worker.
+constexpr std::uint8_t FixedDisplayExclusions(std::uint64_t target, std::uint64_t display,
+                                               std::uint64_t previous, std::uint64_t tick,
+                                               bool single_pose)
+{
+  if (!display || display >= target || !previous || tick <= previous)
+    return 0;
+  const auto slots = FixedDisplaySlots(3, target, display, previous, tick);
+  if (slots == 1)
+    return (1u << 1) | (1u << 2);
+  return slots == 2 && !single_pose ? (1u << 1) : 0;
+}
+
 // This is the configured desktop mode. A variable-refresh display can use other intervals.
 inline DISPLAYCONFIG_RATIONAL ConfiguredMonitorRefresh(const wchar_t* gdi_device_name)
 {

@@ -1,12 +1,27 @@
 # Pursuit playtest
 
+## Slower fixed displays
+
+The compositor now shares the current synchronized output rate with the private preview producer. On a slower display the producer flags extra images that cannot fit before the next original. Workers can skip publishing those images while still replaying commands. The compositor checks the current budget again at presentation. A zero rate, including variable presentation, leaves the schedule alone. The hint never changes original deadlines or the guest clock.
+
+Hidden Windows Vulkan 1×, silent elevator checkpoint, both workers traced. A diagnostic 165.003 Hz schedule on a fixed 74.889 Hz desktop reproduces the rate mismatch without moving a window. All four runs used the same output. Counts cover originals (796, 1940]. Discarded counts are worker publications that matched a compositor display-budget rejection by lane and original sequence. They exclude late and otherwise unusable images.
+
+| Producer in run order | Published | Discarded for budget | Extra submissions | Guest speed |
+| --- | ---: | ---: | ---: | ---: |
+| Earlier | 1,719 | 1,162 | 533 | 99.921% |
+| Revised | 471 | 0 | 455 | 99.961% |
+| Revised | 481 | 0 | 465 | 99.903% |
+| Earlier | 1,591 | 1,131 | 445 | 99.803% |
+
+Across originals 250–1,940 all four runs matched original ticks and 5,202 recorded input and state samples. The first control ran uninterrupted. The revised runs paused recording at 1,161 and 1,178, and the final control paused at 1,153. All three rearmed at 1,232. In (1232, 1940] the earlier builds submitted 346 and 343 extras versus 344 and 345 revised. The reduction in wasted publications is reproducible. Total submissions still vary with pressure. These results do not measure overall CPU savings, panel delivery or live monitor switching. The 227 ms hitch below remains unexplained.
+
 ## Idle Heliport replay
 
 In the private player preview, a direct demo02a recording now stops after 60 consecutive originals without indexed pose data. A new indexed copy cancels the count. The scene stays eligible for a replacement stream with the usual fresh geometry, camera, speed and worker checks. Other entries and the stable runtime are unchanged.
 
-Windows packaged launcher with private producers before and after this change, silent hidden Vulkan 1× at 165.003 Hz, same elevator checkpoint. The previous producer continued recording through original 6,354 despite both workers last publishing at 3,617. The new one retired at 3,677, with its last packet at 3,676. That avoided 2,644 packet recordings through the common endpoint 6,320. Both runs submitted all 2,702 originals and zero extras over (3618, 6320]. All 16,445 recorded input and state rows and original ticks matched from 250 to 6,320. Both reported native dispatch and zero ordinary fallback.
+Windows packaged launcher with private producers before and after this change, silent hidden Vulkan 1× with a 165.003 Hz target, same elevator checkpoint. The control moved to a 74.889 Hz output near original 64. In the modified run the driver stopped reporting VRR capability near original 4,817, just after the hitch. Neither log establishes its cause. The previous producer continued recording through original 6,354 despite both workers last publishing at 3,617. The new one retired at 3,677, with its last packet at 3,676. That avoided 2,644 packet recordings through the common endpoint 6,320. Both runs submitted all 2,702 originals and zero extras over (3618, 6320]. All 16,445 recorded input and state rows and original ticks matched from 250 to 6,320. Both reported native dispatch and zero ordinary fallback.
 
-Combined Windows process CPU time for the two replay workers fell from 3.078 s over present counts 3,730–6,111 to 1.734 s over 3,726–6,106, about 44% less in this section. This is one pair of samples, excludes the producer and compositor and does not establish an overall FPS gain. Earlier active rendering varied between runs. Mean guest speed over (3618, 6320] was 100.002% before and 99.566% after. A 227 ms source interval at 4,814 in the modified run took 17 ms in the control.
+Combined Windows process CPU time for the two replay workers fell from 3.078 s over present counts 3,730–6,111 to 1.734 s over 3,726–6,106, about 44% less in this section. The differing display conditions confound this worker CPU comparison. It excludes the producer and compositor and does not establish a causal reduction or an overall FPS gain. Earlier active rendering varied between runs. Mean guest speed over (3618, 6320] was 100.002% before and 99.566% after. A 227 ms source interval at 4,814 in the modified run took 17 ms in the control.
 
 A separate hidden 1600 × 900 primary display run at 75 Hz with one worker also retired at 3,677. Original ticks and 13,965 recorded rows matched the first pass of the control through 5,080. The gap at 4,814 was 16.63 ms. This does not rule out a 165 Hz regression. Reloading at 5,104 yielded 207 extras over the next 1,300 intervals despite two pressure interruptions. All 3,994 input and state samples and original ticks matched the first load. The first two poll timestamps differed by 217 and 104 guest ticks, respectively. Subsequent timestamps matched. This checks recovery on restore. Same-scene recovery after geometry returns has a native regression test but has not been observed in live play.
 

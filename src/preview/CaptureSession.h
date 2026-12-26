@@ -48,6 +48,7 @@ static_assert(TrialCaptureLimits::FrameCount == 6400);
 #include "TrialPoseStream.h"
 #include <unordered_map>
 #include "TrialRefreshBudgetPublished.h"
+#include "windows_monitor_refresh.h"
 static ClearedTexturePair cleared_pair;
 #include "CapturePageTracking.h"
 
@@ -387,10 +388,13 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         }
         const unsigned restart = twin_snakes::RestartAdvanceSlots(
             segment, sequence - arm, TrialSplitCapture::capture_started && cut == 0, true);
+        const auto excluded = twin_snakes::FixedDisplayExclusions(
+            refresh_millihertz, TrialLongDisplayBus::OutputMapping().FixedDisplayRate(),
+            s_mark_restored_video ? 0 : previous_tick, tick, single_pose);
         const bool published =
             xfb.pixels &&
             budget.Publish(sequence, xfb.source_us, xfb.guest_ticks, s_mark_restored_video, plan,
-                           repeated, cut.value_or(0) != 0, restart);
+                           repeated, cut.value_or(0) != 0, restart, excluded);
         if (published && plan.HoldsRepeatedOriginal())
           std::fprintf(stderr, "[repeated original] original=%u repeat_tick=%llu next_tick=%llu\n",
                        sequence, static_cast<unsigned long long>(*repeated),

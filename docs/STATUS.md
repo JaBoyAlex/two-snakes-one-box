@@ -1,12 +1,12 @@
 # Compatibility and validation
 
-[Heliport](PURSUIT-PLAYTEST.md#direct-heliport-entry) 1,017 extras. [Reload](PURSUIT-PLAYTEST.md#repeated-heliport-restore) 1,152. [Idle](PURSUIT-PLAYTEST.md#idle-heliport-replay) worker CPU −44%. Stalls remain.
+[Fixed output](PURSUIT-PLAYTEST.md#slower-fixed-displays) zero over-budget publications. Pressure persists.
+
+[Entry](PURSUIT-PLAYTEST.md#direct-heliport-entry), [reload](PURSUIT-PLAYTEST.md#repeated-heliport-restore), [idle](PURSUIT-PLAYTEST.md#idle-heliport-replay) tested.
 
 [Audio](PURSUIT-PLAYTEST.md#combat-and-transition-audio) shutdown gaps. Dialogue unverified.
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
-
-[Shader reuse](PURSUIT-PLAYTEST.md#local-replay-shader-reuse) and [retry](PURSUIT-PLAYTEST.md#first-cutscene-retry) tested.
 
 [Boss tests](PURSUIT-PLAYTEST.md#disc-2-boss-timing) 5,052 polls. [Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) down 18.5–19.4%.
 

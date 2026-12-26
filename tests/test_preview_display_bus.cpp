@@ -45,6 +45,16 @@ int main()
       consumer.Ready(LaneCount, 0))
     return 3;
 
+  if (producer.FixedDisplayRate() != 0)
+    return 40;
+  consumer.SetFixedDisplayRate(74889);
+  producer.SetFixedDisplayRate(165003);
+  if (producer.FixedDisplayRate() != 74889)
+    return 41;
+  consumer.SetFixedDisplayRate(0);
+  if (producer.FixedDisplayRate() != 0)
+    return 42;
+
   // Exercise every slot, then wrap it. A stale sequence must never read the
   // following frame sharing its slot.
   for (unsigned sequence = 0; sequence < 2 * ReusableSlots; ++sequence)

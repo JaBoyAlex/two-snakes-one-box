@@ -71,6 +71,8 @@ struct Transfer
   uint32_t slots;
   uint32_t sparse;
   uint64_t payload_capacity;
+  // Optional hint in the reserved header. Zero leaves the producer schedule unchanged.
+  volatile LONG fixed_display_millihertz;
 };
 static_assert(sizeof(Transfer) <= HeaderSize);
 static_assert(HeaderSize % alignof(Frame) == 0);
@@ -145,6 +147,21 @@ public:
   Mapping& operator=(const Mapping&) = delete;
 
   bool Valid() const { return m_data && (!m_use_frame_event || m_frame_ready); }
+  void SetFixedDisplayRate(uint64_t rate)
+  {
+    if (Valid() && m_owner)
+      InterlockedExchange(&State()->fixed_display_millihertz,
+                          rate <= LONG_MAX ? static_cast<LONG>(rate) : 0);
+  }
+
+  uint32_t FixedDisplayRate() const
+  {
+    if (!Valid())
+      return 0;
+    const auto rate = InterlockedCompareExchange(&State()->fixed_display_millihertz, 0, 0);
+    return rate > 0 ? static_cast<uint32_t>(rate) : 0;
+  }
+
   bool HasReleased(unsigned lane, uint32_t sequence)
   {
     return Valid() && Reusing() && lane < LaneCount && sequence < LONG_MAX &&
@@ -382,6 +399,12 @@ inline void Remember(const uint8_t* source, uint32_t width, uint32_t height, uin
   last_xfb = {source, width, height, stride, format, Microseconds(), ticks};
 }
 
+inline Mapping& OutputMapping()
+{
+  static Mapping mapping(std::getenv("TSB_TEST_DISPLAY_BUS"), false);
+  return mapping;
+}
+
 inline void Publish(uint32_t sequence, float display_aspect = 0.0f)
 {
   static const char* name = std::getenv("TSB_TEST_DISPLAY_BUS");
@@ -389,7 +412,7 @@ inline void Publish(uint32_t sequence, float display_aspect = 0.0f)
   static const unsigned lane_number = lane ? std::strtoul(lane, nullptr, 10) : LaneCount;
   if (!name || lane_number >= LaneCount || sequence >= TrialCaptureLimits::SessionLimit())
     return;
-  static Mapping mapping(name, false);
+  auto& mapping = OutputMapping();
   const auto xfb = last_xfb;
   last_xfb = {};
   if (!mapping.Valid() || !xfb.pixels || !ValidImage(xfb.format, xfb.width, xfb.height, xfb.stride))
