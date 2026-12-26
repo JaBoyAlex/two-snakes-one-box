@@ -300,11 +300,14 @@ public:
                 "shown=%d,foreground=%d\n", status, info.bIsVRRPossible, info.bIsVRRRequested,
                 info.bIsVRREnabled, info.bIsDisplayInVRRMode, shown,
                 window && GetForegroundWindow() == window);
-    if (mode && mode->swap_chain_flags && !std::getenv("TSOB_TEST_VRR_DXGI_ONLY"))
+    if (mode && mode->swap_chain_flags)
     {
+      // A stale probe temporarily synchronizes even the DXGI-only test.
+      // Restore its startup policy once a fresh sample matches the window.
+      const bool dxgi_only = std::getenv("TSOB_TEST_VRR_DXGI_ONLY") != nullptr;
       const auto updated = twin_snakes::RefreshPreviewPresentMode(
           *mode, status == NVAPI_OK && info.bIsVRRPossible,
-          status == NVAPI_OK && (info.bIsVRRRequested || info.bIsVRREnabled));
+          status == NVAPI_OK && (info.bIsVRRRequested || info.bIsVRREnabled), dxgi_only);
       if (updated.present_flags != mode->present_flags)
         std::printf("preview_present_mode,%s,driver_change=1\n",
                     updated.present_flags ? "tearing-permitted" : "fixed");
@@ -333,8 +336,8 @@ twin_snakes::WindowsPresentMode ChoosePreviewPresentMode(IDXGIFactory2* factory,
   const bool forced_fixed = std::getenv("TSOB_TEST_VRR_FORCE_FIXED") != nullptr;
   const bool dxgi_only = std::getenv("TSOB_TEST_VRR_DXGI_ONLY") != nullptr;
   const auto mode = twin_snakes::PreviewPresentMode(
-      requested, tearing && !forced_fixed, dxgi_only || (status == NVAPI_OK && info.bIsVRRPossible),
-      dxgi_only || (status == NVAPI_OK && (info.bIsVRRRequested || info.bIsVRREnabled)));
+      requested, tearing && !forced_fixed, status == NVAPI_OK && info.bIsVRRPossible,
+      status == NVAPI_OK && (info.bIsVRRRequested || info.bIsVRREnabled), dxgi_only);
   std::printf("initial_driver_vrr,requested=%u,enabled=%u\n", info.bIsVRRRequested,
               info.bIsVRREnabled);
   std::printf("preview_present_mode,%s,requested=%d,dxgi_tearing=%d,driver_status=%d,monitor_vrr=%u"

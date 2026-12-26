@@ -1,5 +1,13 @@
 # Pursuit playtest
 
+## DXGI recovery and cutscene restart
+
+With only a 59.978 Hz display available, private hidden Windows tests supplied a 165.003 Hz worker schedule. The fixed display budget suppressed extras after original 1122 and the worker-resumption check failed. For a separate submission comparison the diagnostic requested DXGI tearing where supported. These tests cannot measure panel delivery or G-SYNC.
+
+In one run the DXGI-only diagnostic used the requested flags for 638 originals and then synchronized for the remaining 2,483. The stale-sample fallback could change modes, but the diagnostic ignored every subsequent fresh driver query. The compositor now reapplies its startup policy after a fresh matching query. Normal play still requires driver permission. Compile-time tests cover stale fallback, recovery and rejected chains. A subsequent run retained the requested flags for all 3,123 originals without exercising live recovery.
+
+The Heliport recorder observed no indexed matrices over originals 1123–1578. Stopping at 1182 and restarting at 1584 saved recording work but slowed the returning scene. With DXGI flags verified in both runs, the longest original interval over 1582–1652 rose from 41.76 to 92.92 ms and extra submissions fell from 24 to 5. Both runs triggered the speed guard. The two preview builds matched all 6,871 polls and guest ticks across 252–3000. Neither was an originals-only control. The cutscene change was discarded. The separate gameplay optimization remains in place.
+
 ## Foreground surface probes
 
 The silent 1× Vulkan checkpoint test opened a 2560×1440 borderless compositor on the 165 Hz primary display. Windows reported the window visible, but all 35 independent foreground checks after restore were false. At first show the center marker was covered. All 25 successful display queries reported a capable output in VRR mode with neither requested nor enabled set. The 25 surface probes all returned inactive. Two other display queries failed. Across originals 252–711, 14 probes fell inside the pacing window and the preview submitted 131.86 pictures/s. This cannot establish visible delivery.

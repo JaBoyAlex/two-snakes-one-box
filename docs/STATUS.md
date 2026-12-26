@@ -1,8 +1,8 @@
 # Compatibility and validation
 
-[VRR](PURSUIT-PLAYTEST.md#foreground-surface-probes) showed 25 inactive surface probes at 165 Hz without focus. Added per-probe focus reporting. The next launch saw only 59.978 Hz. Foreground pacing remains open.
+[VRR](PURSUIT-PLAYTEST.md#foreground-surface-probes) showed 25 inactive probes without focus at 165 Hz. Foreground pacing remains open. [DXGI test recovery](PURSUIT-PLAYTEST.md#dxgi-recovery-and-cutscene-restart) fixed. Rejected cutscene restart after a 92.92 ms hitch.
 
-[Heliport preview](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 unused packets. All 7,771 polls matched. Cutscene submissions resumed at 150.08/s over 621 intervals. Brief slowdowns and audio boundary faults remain. Hidden runs do not verify visible VRR.
+[Heliport](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 gameplay packets. All 7,771 polls matched. Cutscene submissions resumed at 150.08/s over 621 intervals. Slowdowns and audio boundary faults remain.
 
 ## Windows v0.1.3 release decision
 

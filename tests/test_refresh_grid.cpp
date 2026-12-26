@@ -250,6 +250,16 @@ constexpr auto unknown_output = twin_snakes::PreviewPresentMode(true, true, fals
 static_assert(unknown_output.sync_interval == 1 && unknown_output.present_flags == 0);
 static_assert(RefreshPreviewPresentMode(unknown_output, true, false).sync_interval == 1);
 static_assert(RefreshPreviewPresentMode(unknown_output, true, true).sync_interval == 0);
+// A stale display query temporarily synchronizes the DXGI-only diagnostic.
+// Only a matching probe can restore it, and only on a capable chain.
+constexpr auto dxgi_test = twin_snakes::PreviewPresentMode(true, true, false, false, true);
+constexpr auto stale_test = RefreshPreviewPresentMode(dxgi_test, false, false);
+static_assert(dxgi_test.present_flags == DXGI_PRESENT_ALLOW_TEARING);
+static_assert(stale_test.sync_interval == 1);
+static_assert(RefreshPreviewPresentMode(stale_test, false, false, true).present_flags ==
+              DXGI_PRESENT_ALLOW_TEARING);
+static_assert(IsSynchronized(RefreshPreviewPresentMode({}, false, false, true)));
+static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, false, false, false, true)));
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(false, true, true, true)));
 #endif
 
