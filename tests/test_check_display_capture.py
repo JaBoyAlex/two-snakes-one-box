@@ -50,6 +50,24 @@ class DisplayCaptureTests(unittest.TestCase):
         for state in ("active", "inactive", "unknown"):
             self.assertEqual(result["vrr_surface_" + state], 1)
 
+    def test_lowest_complete_second_excludes_repeats_and_resolves_ties(self):
+        subs = [Submission(0, i, i * 200000) for i in range(10)]
+        samples = [Capture(marker, stamp, picture) for marker, stamp, picture in [
+            (1, 0, "a"), (2, 250, "b"), (3, 500, "c"), (4, 750, "d"),
+            (5, 1000, "e"), (6, 1250, "x"), (7, 1250, "e"),
+            (9, 1750, "e"), (10, 2000, "f")]]
+        ticks = [i * 97_200_000 for i in range(10)]
+        report = analyze(subs, samples, 1000, ticks)
+        self.assertEqual(report["min_picture_changes_in_one_second"], 1)
+        self.assertEqual(report["min_changes_start_original"], 3)
+        self.assertEqual(report["min_changes_end_original"], 8)
+        self.assertEqual(report["min_changes_missing_markers"], 1)
+        self.assertEqual(report["min_changes_tied_markers"], 1)
+        exact = analyze(subs, samples, 1000, ticks, (0, 5))
+        self.assertEqual(exact["min_picture_changes_in_one_second"], 4)
+        short = analyze(subs, samples, 1000, ticks, (0, 4))
+        self.assertNotIn("min_picture_changes_in_one_second", short)
+
     def test_output_identity_does_not_hide_driver_samples(self):
         rows = []
         for stamp, status in enumerate(("00000000", "887a000a", "00000000")):

@@ -1,5 +1,15 @@
 # Pursuit playtest
 
+## Sustained primary monitor delivery
+
+On Windows the borderless 2560 × 1440 primary monitor test held focus for all 6,810 monitor samples over 39.986 seconds during the Disc 2 escape. All 79 VRR probes reported active. The silent Vulkan 1× preview submitted 164.404 images/s at 100.010% game speed. Windows Graphics Capture identified 6,482 markers out of 6,576. Independent timestamps showed 113.890 picture changes/s with a 12.232 ms p95 gap and a 23.051 ms maximum. DXGI distinguished 1,831 changes among 1,927 tied observations. Twelve shared a refresh and 84 remained unresolved. All 1,324 comparable supplemental crops differed from both neighboring originals.
+
+The checker now measures the lowest count of independently timed picture changes in any complete second starting at an observed timestamp. The minimum was 98 between originals 2,963 and 3,022. Two markers were missing and 63 shared timestamps. DXGI confirmed 61 distinct refresh changes among those ties. Timestamp resolution limits this count. The capture does not establish the physical panel rate.
+
+Originals 1,648–4,043 matched 2,395 control intervals with a 97.305% half-second low. The previous dip at 2,072–2,098 did not recur there. The wider 3,300-interval gameplay comparison matched all 6,600 polls including nine health changes at 100.039% speed. A dip to 89.078% spanned originals 4,034–4,061 at the end of capture. The producer drained 4,825 originals with native dispatch, JIT routing and zero ordinary fallback.
+
+A follow-up run kept the window visible for three seconds after a ten-second capture. The 30 producer intervals starting with the one crossing sampler exit ranged from 14.0 to 19.2 ms. The first two intervals crossing and following the return of focus and window hide lasted 35.7 and 29.3 ms. The 92.391% half-second low included that window transition. All 1,200 gameplay intervals and 2,400 polls matched. The evidence points to the foreground change or hide operation. This test does not distinguish those two events or prove the same result on a normal Alt+Tab.
+
 ## Primary monitor after gameplay pressure changes
 
 A silent Windows Vulkan 1× Disc 2 replay used the revised producer and rebuilt compositor on the primary 2560 × 1440 display at 165.003 Hz. The first activation returned no eligible crops. The repeat held focus across all 1,205 samples. All 14 surface probes inside the measured interval reported VRR active.

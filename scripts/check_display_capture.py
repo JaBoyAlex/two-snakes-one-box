@@ -1,7 +1,7 @@
 """Measure a guarded high-refresh test from its local compositor and WGC traces."""
 
 import argparse
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 import csv
 from dataclasses import dataclass
 from pathlib import Path
@@ -274,6 +274,29 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
         else:
             different += 1
             intermediate.add((right_neighbor.marker, sample.picture))
+
+    # Count only changes after each anchor, through the next complete second.
+    # A missing marker or a timestamp tie can lower this observed rate without
+    # implying a missed physical refresh. Report both for the same window.
+    if span >= 1:
+        times = [s.timestamp for s in samples]
+        markers = [s.marker for s in captures]
+        cumulative = [0]
+        for a, b in pairs:
+            cumulative.append(cumulative[-1] + (a.picture != b.picture))
+        def window(i):
+            j = bisect_right(times, times[i] + frequency) - 1
+            return cumulative[j] - cumulative[i], i, j
+
+        low, i, j = min(window(i) for i in range(bisect_right(times, times[-1] - frequency)))
+        left, right = samples[i].marker, samples[j].marker
+        observed = bisect_right(markers, right) - bisect_right(markers, left)
+        gap_metrics.update(
+            min_picture_changes_in_one_second=low,
+            min_changes_start_original=submissions[left - 1].original,
+            min_changes_end_original=submissions[right - 1].original,
+            min_changes_missing_markers=right - left - observed,
+            min_changes_tied_markers=observed - (j - i))
 
     if original_range is not None:
         # Rates and missing-marker counts describe only the sampled span.

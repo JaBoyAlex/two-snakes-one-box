@@ -71,7 +71,7 @@ Fixed-module JIT routing passed the Windows audit of 40 pinned repositories and 
 
 [Title hints](BUILDING.md#title-menu-controls) passed ImGui tests. Exact ultrawide ratios passed settings checks. Audited 40 pins and 174 files. Windows restored graphics, texture and dynamic packs.
 
-[1440p](PURSUIT-PLAYTEST.md#surface-check) G-SYNC. [120/144 Hz](PURSUIT-PLAYTEST.md#refresh-schedules) timed. [VRR](PURSUIT-PLAYTEST.md#primary-monitor-after-gameplay-pressure-changes) 217/239 distinct. Disc 2 matched 6,600 polls, reused 5,152/5,194 buffers and rearmed two frames earlier.
+[1440p](PURSUIT-PLAYTEST.md#surface-check) G-SYNC. [120/144 Hz](PURSUIT-PLAYTEST.md#refresh-schedules) timed. [VRR](PURSUIT-PLAYTEST.md#sustained-primary-monitor-delivery) active 79/79 over 40 s. Disc 2 matched 6,600 polls, reused 5,152/5,194 buffers and rearmed two frames earlier.
 
 [Vulkan](PURSUIT-PLAYTEST.md#vulkan-submission-during-replay-restart) varied. [Audio](PURSUIT-PLAYTEST.md#audio-through-the-final-signal) continuous in play, gaps at stop. [Disc 1](PURSUIT-PLAYTEST.md#primary-display-retry) matched 3,187 intervals at 99.69% speed. Low 70.89%. [Disc 2](PURSUIT-PLAYTEST.md#recording-during-a-gameplay-speed-hold) 161.17 submits/s.
 
