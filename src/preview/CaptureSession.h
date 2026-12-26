@@ -674,7 +674,11 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           all_room_readiness || (guard_world_pose && TrialSplitCapture::DockToHeliport());
       static const bool start_in_cutscene =
           std::getenv("TSOB_QA_START_CAPTURE_IN_CUTSCENE") != nullptr;
-      const bool first_cutscene = start_in_cutscene && !late_capture_started && full_cutscene;
+      // A late worker can miss the short gameplay opening before the pursuit.
+      // Start from this scene's own camera and indexed geometry once eligible.
+      static const bool play_session = std::getenv("TSOB_MANUAL_PLAY") != nullptr;
+      const bool first_cutscene = !late_capture_started && full_cutscene &&
+                                  (start_in_cutscene || (play_session && matches_room("demo27b")));
       const bool can_rearm_cutscene = transition.CanSampleCutscene(
           eligible_cutscene, camera_ok, first_cutscene, !s_next_pose_stream.empty());
       const bool indexed_pose = ((require_world_pose && after_room_return) || can_rearm_cutscene) &&

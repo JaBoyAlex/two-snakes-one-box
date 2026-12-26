@@ -225,6 +225,10 @@ def check_streams(ranges, count, workers, restarts, poses, *, inactive_drain=Fal
             # A reader that finished the last packet waits for a new snapshot.
             # It must exit without consuming a second stream.
             events = [line.strip() for line in lines if line.startswith(markers + ("[gx live read]",))]
+            # The supervisor may already have reserved the empty second ring.
+            # Its untouched counter is independent of the completed first ring.
+            if events and events[-1] == f"[pose supervisor] exited lane={lane} retired=0 segment=2":
+                events.pop()
             packets = ranges[0][1] - offsets[0] + 1
             match = re.fullmatch(r"\[gx live read\] complete frames=(\d+) rendered=(\d+)",
                                  events[1]) if len(events) == 3 else None

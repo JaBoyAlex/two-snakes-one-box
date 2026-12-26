@@ -1,5 +1,19 @@
 # Pursuit playtest
 
+## Late cutscene start
+
+When the preview misses the short gameplay opening before the Disc 2 pursuit, it can now start recording in demo27b. The first snapshot still requires fresh indexed geometry, continuous camera history, normal speed and ready workers. Other cutscenes retain their earlier rules.
+
+The [missed opening](#severe-slowdown) had no supplemental frames between ticks 139439953224 and 148366971324. A diagnostic replay that deliberately delayed recording and enabled cutscene startup produced 1,475 extra submissions there. All 1,010 source intervals matched the originals-only control.
+
+The rebuilt Windows preview repeated the delayed opening without the cutscene startup override. It began recording at original 517, produced 1,471 extra submissions in the same cutscene interval and ran at 99.997% speed there. The full route matched 1,951 original intervals. The 720-field gameplay sample after the cut matched all 1,440 polls at 100.059% speed and 162.922 submissions/s, with a 6.587 ms p99 gap. Both workers finished the replacement stream. All 2,347 originals drained with zero interpreter fallback. Both tests were silent and hidden. They do not establish visual accuracy or dialogue synchronization.
+
+## Surface check
+
+A later 2560 by 1440 borderless Mantis run reported an active G-SYNC surface on all 36 NVAPI samples. Windows never reported the compositor as foreground in 319 samples after restore, and the initial window center check failed. This establishes driver activation only. Actual foreground variable-refresh pacing remains unverified. A producer build was running concurrently.
+
+The 720-field sample reached 159.175 submissions/s at 100.005% speed with a 12.673 ms p99 gap. All 1,440 gameplay polls matched. Both workers consumed 742 packets and exited before another snapshot. The inactive drain check accepts an optional supervisor record only for the matching lane and untouched second ring. It still requires the first recording to drain in full.
+
 ## Severe slowdown
 
 The private preview can now stop optional gameplay recording on the same original that triggers the severe speed hold. It requires eight consecutive late NTSC fields in the current segment, each below 80% speed, with the other seven below 55% on average after discarding the worst delay. Ordinary holds still use the recovery probe. The shared schedule format, game clock and original draws are unchanged.

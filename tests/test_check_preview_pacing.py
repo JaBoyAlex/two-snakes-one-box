@@ -139,6 +139,14 @@ class PreviewPacingTests(unittest.TestCase):
         workers = [worker, worker]
         result = measure(trace(), 0, 2, capture=session, workers=workers, inactive_drain=True)
         self.assertEqual(result["capture"]["streams"], [dict(first=1, last=1, submissions=[1, 1])])
+        receipts = [worker + [f"[pose supervisor] exited lane={lane} retired=0 segment=2"]
+                    for lane in (1, 2)]
+        self.assertEqual(result, measure(trace(), 0, 2, capture=session, workers=receipts,
+                                         inactive_drain=True))
+        for bad in ("retired=1 segment=2", "retired=0 segment=3"):
+            malformed = worker + ["[pose supervisor] exited lane=2 " + bad]
+            with self.assertRaisesRegex(ValueError, "worker 2 inactive drain"):
+                measure(trace(), 0, 2, capture=session, workers=[worker, malformed], inactive_drain=True)
         with self.assertRaisesRegex(ValueError, "replacement recording"):
             measure(trace(), 0, 2, capture=session, workers=workers)
         with self.assertRaisesRegex(ValueError, "needs worker logs"):
