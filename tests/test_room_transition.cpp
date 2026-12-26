@@ -415,6 +415,35 @@ bool TestCutsceneEntryAfterRepeatedField(bool replacement)
          sample(474, 160, 161);
 }
 
+constexpr bool TestDirectSceneScope()
+{
+  using Window = twin_snakes::CutsceneCaptureWindow;
+  if (!Window::CanStartDirect("demo02a", true, false) ||
+      Window::CanStartDirect("demo02a", false, false) ||
+      Window::CanStartDirect("demo02b", true, false) ||
+      Window::CanStartDirect("area02a", true, false) ||
+      Window::CanStartDirect("demo06b", true, false) ||
+      !Window::CanStartDirect("demo06b", false, true))
+    return false;
+
+  Window window;
+  window.Enter(false, true, true);
+  if (window.Direct() || window.BeginOutput())
+    return false;
+  window.Enter(true, false, true);
+  if (window.Direct())
+    return false;
+  window.Enter(true, true, true);
+  if (!window.Direct() || !window.BeginOutput() || !window.Direct())
+    return false;
+  window.Close();
+  if (window.Direct())
+    return false;
+  window.Enter(true, true);
+  return window.BeginOutput() && !window.Direct();
+}
+static_assert(TestDirectSceneScope());
+
 bool TestDirectHeliportCutscene()
 {
   PoseCaptureTransition capture;

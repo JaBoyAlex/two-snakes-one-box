@@ -1,10 +1,12 @@
 # Compatibility and validation
 
-[Audio](PURSUIT-PLAYTEST.md#combat-and-transition-audio) matched pauses. Shutdown gaps remain. Dialogue unverified.
+[Heliport entry](PURSUIT-PLAYTEST.md#direct-heliport-entry) 368 → 1,027 extras, 7,170 matched samples. Cold stalls.
 
-[Private stage](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) setup 46.86 s, repeat 2.77 s. Silent repeats 164–165/s. Cold stalls.
+[Audio](PURSUIT-PLAYTEST.md#combat-and-transition-audio) shutdown gaps. Dialogue unverified.
 
-[Shader reuse](PURSUIT-PLAYTEST.md#local-replay-shader-reuse) kept Heliport active twice. [Retry](PURSUIT-PLAYTEST.md#first-cutscene-retry) 133 ms earlier. [Setup](PURSUIT-PLAYTEST.md#heliport-recorder-startup) 4.41 → 0.04–0.05 ms.
+[Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
+
+[Shader reuse](PURSUIT-PLAYTEST.md#local-replay-shader-reuse) and [retry](PURSUIT-PLAYTEST.md#first-cutscene-retry) tested.
 
 [Boss tests](PURSUIT-PLAYTEST.md#disc-2-boss-timing) 5,052 polls. [Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) down 18.5–19.4%.
 

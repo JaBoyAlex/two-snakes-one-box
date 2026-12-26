@@ -101,13 +101,21 @@ constexpr std::size_t PoseSnapshotQueueLimit(std::uint32_t sequence, bool buffer
 class CutsceneCaptureWindow
 {
 public:
-  constexpr void Enter(bool supported, bool full_scene)
+  static constexpr bool CanStartDirect(std::string_view stage, bool play_session, bool diagnostic)
+  {
+    // The caller still requires a supported full scene and a fresh entry.
+    return diagnostic || (play_session && stage == "demo02a");
+  }
+
+  constexpr void Enter(bool supported, bool full_scene, bool direct = false)
   {
     m_active = supported && (full_scene || !m_completed);
+    m_direct = m_active && full_scene && direct;
     m_output = false;
   }
 
   constexpr bool Active() const { return m_active; }
+  constexpr bool Direct() const { return m_active && m_direct; }
 
   constexpr bool BeginOutput()
   {
@@ -127,6 +135,7 @@ private:
   bool m_active = false;
   bool m_output = false;
   bool m_completed = false;
+  bool m_direct = false;
 };
 
 // Tracks the published originals that a new pose stream may use after a transition.
