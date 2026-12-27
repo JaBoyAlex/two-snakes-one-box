@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Checksums](PURSUIT-PLAYTEST.md#protected-texture-checksums) 88.31% low. Audio gaps.
+[Recorder](PURSUIT-PLAYTEST.md#recorder-trace-windows) 84.69% low. Audio gaps.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

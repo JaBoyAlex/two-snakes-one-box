@@ -1,5 +1,39 @@
 # Pursuit playtest
 
+## Recorder trace windows
+
+The private producer previously bypassed the optimized indexed transform
+and grouped vertex reads at recorder sequences 47–55, 277–281 and
+440–444, including sessions with timing traces disabled. Keep the same
+capture path through those windows. The texture-record timer covers
+calls that still reach UseMemory. Explicit callback profiling and
+comparison modes remain separate.
+
+Windows Vulkan 2×, hidden primary 165 Hz, Disc 1 elevator restore,
+neutral input and 80 ms audio. The alternating audit checked 1,029,931
+ordinary and 1,029,924 optimized transforms with zero mismatches.
+Mean timestamp ticks per transform including instrumentation were
+196 and 149 respectively. The immediate vertex audit reported no
+mismatches. Automated checks ran during the audit only.
+
+Across originals 328–336, 558–562 and 721–725, the earlier control
+averaged 8.22, 8.28 and 10.61 ms per original in FIFO waits classified
+as other. The updated run averaged 5.50, 5.85 and 6.99 ms. Fence waits
+also varied. The final window still lost 19.2 ms against guest time.
+Over 350–1500 the updated run reached 100.027% game speed and 98.947
+submissions/s with a slowest half second of 84.692% and 6 DMA / 5
+stream shortages. It does not establish a sustained speedup.
+
+Two separate experiments stopped supplemental recording earlier when
+both mixer queues were at or below 40% and the source was losing time.
+They recorded 1,422 and 1,182 extra images and 9 / 9 and 6 / 6 DMA /
+stream shortages. The prior control submitted 1,835 extras with 4 / 4
+shortages. The second trial confirmed three early stops. A restart
+with 15 DMA and 16 stream granules in an earlier run still lost 54 ms
+in four intervals. Keep the current timing policy. All four new runs
+matched 1,150 original intervals and 3,496 polls with zero reported
+interpreter fallback.
+
 ## Protected texture checksums
 
 The private producer can reuse a base texture checksum for reads of

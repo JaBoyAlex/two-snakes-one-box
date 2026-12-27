@@ -134,9 +134,9 @@
 +
 +  static const bool active = std::getenv("TSOB_QA_FAST_XF") != nullptr;
 +  static const bool audit = std::getenv("TSOB_QA_COMPARE_XF") != nullptr;
++  // Trace only calls that reach UseMemory without changing the capture path.
 +  if (active && !s_defer_capture && s_use_contiguous_updates && !s_audit_contiguous_updates &&
-+      s_contiguous_updates.encode && !ProfileCapture() && !s_callbacks.window &&
-+      !ProducerSpans::Focused())
++      s_contiguous_updates.encode && !ProfileCapture() && !s_callbacks.window)
 +  {
 +    auto& memory = m_owner->m_system.GetMemory();
 +    const auto mask = memory.GetRamMask();
@@ -379,7 +379,7 @@
 +            !TrialVertexWriteTracking::UseRangePlans() &&
 +            !TrialVertexWriteTracking::UseMixedComparison();
 +        const bool eligible = immediate_ranges && !s_defer_capture && lanes > 1 && !audit_merged &&
-+                              !audit && !s_callbacks.window && !ProducerSpans::Focused();
++                              !audit && !s_callbacks.window;
 +        if (eligible)
 +        {
 +
