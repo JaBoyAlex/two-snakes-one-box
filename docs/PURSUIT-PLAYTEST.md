@@ -1,5 +1,31 @@
 # Pursuit playtest
 
+## Late checkpoint restore
+
+A late Disc 1 elevator restore reproduced the missing high-refresh
+capture. The preview observed two queued originals labeled with an
+unsupported cutscene before it saw the restored elevator scene.
+The room transition now keeps restore eligibility until it receives a
+supported cutscene or valid gameplay stage. It still requires fresh
+camera and geometry observations before starting supplemental capture.
+
+Hidden Windows Vulkan 2× on the 165 Hz primary, fixed presentation,
+neutral input, two workers and the 80 ms mixer. The traced control
+did not start capture. The patched trace and a repeat with the extra
+stage diagnostics disabled both entered the elevator scene at original
+1000 and armed at 1028. Both matched 1,150 guest intervals and 3,496
+polls with no interpreter fallback. The trace overlapped automated
+tests. The timing window is aligned by guest tick.
+
+| Patched run | Game speed | Submissions/s | Extra images | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: |
+| Stage trace | 100.027% | 106.184 | 1,946 | 0 / 0 |
+| Normal | 100.026% | 104.070 | 1,885 | 1 / 2 |
+
+The normal run reached an 89.726% low over half a second and a
+54.703 ms maximum gap. The restore regression is fixed in this
+checkpoint. Transition pacing and audio still fail the release check.
+
 ## Command storage and scale controls
 
 The opt-in private command recycling path now keeps one published

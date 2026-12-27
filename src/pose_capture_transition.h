@@ -200,7 +200,10 @@ public:
 
   using Event = RoomTransition::Event;
 
-  Event ObserveStage(std::string_view stage, std::uint32_t original)
+  bool AwaitingRestoredStage() const { return m_restoring; }
+
+  Event ObserveStage(std::string_view stage, std::uint32_t original,
+                     bool supported_cutscene = true)
   {
     const auto event = m_room.Observe(stage);
     if (event == Event::None)
@@ -223,7 +226,11 @@ public:
       m_phase = Phase::InitialGameplay;
     else
       m_phase = Phase::GameplayAfterTransition;
-    m_restoring = false;
+    // A queued original can carry the old, unsupported cutscene name after
+    // loading begins. Keep the restore pending until a supported scene or
+    // gameplay arrives.
+    if (event != Event::EnteredCutscene || supported_cutscene)
+      m_restoring = false;
     return event;
   }
 

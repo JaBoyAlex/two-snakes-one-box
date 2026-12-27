@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Scale trials](PURSUIT-PLAYTEST.md#command-storage-and-scale-controls) Audio gaps.
+[Late restore](PURSUIT-PLAYTEST.md#late-checkpoint-restore) Capture starts. Audio gaps.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

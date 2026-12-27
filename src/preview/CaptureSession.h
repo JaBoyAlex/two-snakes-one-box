@@ -481,7 +481,8 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           rearmed_cutscene = false;
         }
         const auto previous_phase = transition.CurrentPhase();
-        const auto event = transition.ObserveStage(name, sequence);
+        const bool restoring_stage = transition.AwaitingRestoredStage();
+        const auto event = transition.ObserveStage(name, sequence, supported_scene);
         if ((start_in_cutscene || TrialCaptureLimits::TraceFrames()) && event != Event::None)
           std::fprintf(stderr, "[preview stage] original=%u tick=%llu name=%.7s\n", sequence,
                        static_cast<unsigned long long>(TrialSplitCapture::last_original_tick),
@@ -504,9 +505,10 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         // A restored checkpoint can begin inside a supported scene. Require
         // fresh camera and geometry observations before its first recording.
         const bool initial_scene =
-            full_cutscene && previous_phase == CapturePhase::Waiting && supported_scene &&
+            full_cutscene && supported_scene &&
+            (previous_phase == CapturePhase::Waiting || restoring_stage) &&
             cut_window.CanStartDirect(name, play_session, start_in_cutscene, late_capture_started,
-                                      s_mark_restored_video);
+                                      restoring_stage);
         // An intervening scene can return directly to the victory sequence.
         const bool returning_scene = full_cutscene && previous_phase == CapturePhase::Cutscene &&
                                      !cut_window.Active() && matches_room("demo06b");
@@ -540,7 +542,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
           const u64 tick = TrialSplitCapture::last_original_tick;
           const bool capturing_cutscene =
               transition.CurrentPhase() == CapturePhase::Cutscene &&
-              (returning_scene || event != Event::EnteredCutscene ||
+              (initial_scene || returning_scene || event != Event::EnteredCutscene ||
                previous_phase != CapturePhase::Cutscene) &&
               supported_scene && tick >= cut_started_at &&
               (full_cutscene || tick - cut_started_at < delay + trial_duration);

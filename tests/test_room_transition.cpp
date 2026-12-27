@@ -1026,6 +1026,26 @@ bool TestSegmentOffset()
   return ok && exact;
 }
 
+bool TestRestoreThroughQueuedCutscene()
+{
+  using Phase = PoseCaptureTransition::Phase;
+  PoseCaptureTransition capture;
+  capture.Restore();
+  if (capture.ObserveStage("demo50a", 998, false) != Event::EnteredCutscene ||
+      capture.ObserveStage("demo50a", 999, false) != Event::None ||
+      !capture.AwaitingRestoredStage() || capture.CurrentPhase() != Phase::Cutscene)
+    return false;
+  if (capture.ObserveStage("demo02a", 1000, true) != Event::EnteredCutscene ||
+      capture.AwaitingRestoredStage())
+    return false;
+
+  capture.Restore();
+  capture.ObserveStage("demo50a", 1001, false);
+  return capture.ObserveStage("area02a", 1002, false) == Event::ReturnedToGameplay &&
+         capture.CurrentPhase() == Phase::GameplayAfterTransition &&
+         !capture.AwaitingRestoredStage();
+}
+
 int main()
 {
   if (TestSegmentOffset() && TestSlowStartupRetry() && TestSteadyFieldRetry() &&
@@ -1038,7 +1058,7 @@ int main()
       TestGameplayRestartPolling() && TestCutscenePollAfterPressure() &&
       TestHeliportRetryTimeline() && TestCutsceneRetryAfterLateGeometry() &&
       TestColdCutsceneRecovery() && TestCutscenePressureBackoff() &&
-      TestGameplayPressureBackoff())
+      TestGameplayPressureBackoff() && TestRestoreThroughQueuedCutscene())
     return 0;
   std::fputs("Room transition or pose capture readiness failed\n", stderr);
   return 1;
