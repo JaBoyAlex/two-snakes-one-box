@@ -36,6 +36,52 @@ corrections. Streaming ran short twice and exceeded the limit twice.
 Loopback had no playback packet faults, with faults before playback and
 during shutdown and a 4.268 ms uncovered tail.
 
+## Restart clock
+
+After a cutscene slowdown stops supplemental capture, the private preview
+now checks recent original frames before requesting another full snapshot.
+Three consecutive sliding windows of eight original intervals must each
+be within 4 ms of elapsed guest time. This also excludes rapid catch-up.
+A pause, repeated tick, backward clock, interval above three guest fields
+or host gap over 100 ms resets the samples. The old backoff, geometry
+checks and speed guard still apply. Entering a different scene clears the
+hold. The simulation, player settings and normal rendering are unchanged.
+
+A one-window prototype passed at original 1174 after the signed eight-frame
+drift moved from -21.49 to -18.47 to -3.35 ms. The next eight originals
+lost 91 ms. The regression test covers that crossing, tolerance boundaries,
+repeated ticks, scene changes and mixed frame lengths.
+
+Windows Vulkan 2x Disc 1 elevator, hidden on the 165 Hz primary at normal
+priority, default mixer and neutral input. Both pairs matched 1,150 guest
+intervals and 3,496 polls over originals 350–1500 with zero reported
+interpreter fallback. Deficit is the largest loss of guest time over any
+contiguous span. The rate counts compositor submissions, including originals.
+
+| Run order | Game speed | Slowest half second | Deficit | Submissions/s | p99 gap | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Existing | 99.799% | 79.003% | 170.01 ms | 95.30 | 36.60 ms | 13 / 13 |
+| Recovery check | 100.030% | 82.885% | 97.25 ms | 99.63 | 36.51 ms | 4 / 3 |
+| Recovery check | 100.020% | 85.995% | 114.73 ms | 96.99 | 36.58 ms | 7 / 8 |
+| Existing | 98.939% | 64.724% | 415.93 ms | 70.39 | 48.37 ms | 20 / 19 |
+
+The last control restarted at 890 despite losing 63 ms over eight frames.
+Load varied substantially, so the differences cannot be attributed to the
+check alone. The first pair's maximum submission gap increased from 54.7
+to 60.6 ms. The revised runs still lost 68.9 and 65.7 ms over eight frames
+following snapshots above 11 MB. Both later snapshots near 6 MB lost less
+than 1 ms. All four failed strict mixer checks. No visible pacing or
+dialogue conclusion follows from these runs.
+
+A final rebuilt run matched the same ticks and inputs, but performance
+fell to 97.949% overall with 73.35 submissions/s and 665.77 ms maximum
+deficit. DMA and streaming ran short 32 and 29 times respectively. The
+original-only span was 8.02 seconds. Recording stopped at 955 with every
+accepted packet published. Relative to 350, delay rose from 157 ms at 955
+to 553 ms at 1262 before the next restart. Mean recorded Vulkan fence
+wait over 1125–1235 was 0.54 ms per original. Investigate the original
+rendering and simulation path under load independently of snapshot cost.
+
 ## Sustained cutscene delay
 
 The preview recorder retains its eight-interval check and adds a sliding

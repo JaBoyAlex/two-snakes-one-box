@@ -1131,6 +1131,67 @@ constexpr bool CutsceneFieldPressure()
 }
 static_assert(CutsceneFieldPressure());
 
+constexpr bool CutsceneRestartClock()
+{
+  twin_snakes::CutsceneCapturePressure guard;
+  constexpr auto field = twin_snakes::ThreeFieldPoseTicks / 3;
+  std::uint64_t us = 1, tick = field;
+  const auto step = [&](unsigned elapsed, unsigned fields = 1) {
+    us += elapsed;
+    tick += field * fields;
+    guard.Observe(false, us, tick);
+    return guard.RestartReady();
+  };
+  if (!guard.RestartReady())
+    return false;
+  guard.Observe(true, us, tick);
+  guard.HoldRestart();
+  if (guard.RestartReady())
+    return false;
+
+  // Elevator originals 1165-1174 crossed the tolerance once during
+  // catch-up, then lost another 91 ms over the following eight originals.
+  constexpr unsigned gaps[] = {27'350, 46'243, 12'160, 27'077, 50'327,
+                               13'971, 41'886, 26'432, 30'369, 44'683};
+  constexpr unsigned lengths[] = {2, 3, 1, 2, 3, 1, 2, 2, 2, 2};
+  for (unsigned i = 0; i < 10; ++i)
+    if (step(gaps[i], lengths[i]))
+      return false;
+
+  guard.HoldRestart();
+  // Three-field steps give exact microseconds at the tolerance boundary.
+  for (unsigned i = 0; i < 7; ++i)
+    if (step(50'050, 3))
+      return false;
+  if (step(54'050, 3) || step(50'050, 3) || !step(50'050, 3) ||
+      step(50'051, 3) || step(50'049, 3) || step(50'050, 3) || !step(50'050, 3))
+    return false;
+  guard.HoldRestart();
+  for (unsigned i = 0; i < 16; ++i)
+    if (step(15'000))
+      return false;
+
+  for (unsigned boundary = 0; boundary < 3; ++boundary)
+  {
+    if (step(boundary == 0 ? 100'001 : 16'683, boundary == 0 ? 1 : (boundary == 1 ? 0 : 4)))
+      return false;
+    for (unsigned i = 0; i < 7; ++i)
+      if (step(i % 2 ? 33'367 : 16'683, i % 2 ? 2 : 1))
+        return false;
+    if (step(33'367, 2) || step(16'683) || !step(33'367, 2))
+      return false;
+  }
+  if (step(0) || step(16'683))
+    return false;
+  guard.Observe(true, us + 16'683, tick + field);
+  if (!guard.RestartReady())
+    return false;
+  guard.HoldRestart();
+  guard.BeginScene();
+  return guard.RestartReady();
+}
+static_assert(CutsceneRestartClock());
+
 constexpr bool MixedCutscenePressure()
 {
   twin_snakes::CutsceneCapturePressure guard;

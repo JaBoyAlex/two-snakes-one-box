@@ -106,6 +106,18 @@ public:
   // two short intervals to clear a hold inherited from the previous scene.
   constexpr void BeginScene() { *this = CutsceneCapturePressure{}; }
 
+  // Starting a new stream copies a full snapshot. After a pressure stop,
+  // require three consecutive eight-interval measurements within 4 ms
+  // of guest time. A single crossing during catch-up is not recovery.
+  constexpr void HoldRestart()
+  {
+    m_recovering = true;
+    m_history_count = m_history_next = 0;
+    m_settled = 0;
+  }
+
+  constexpr bool RestartReady() const { return !m_recovering || m_settled >= 3; }
+
   constexpr bool Observe(bool recording, std::uint64_t source_us, std::uint64_t tick,
                          bool guard_startup = false)
   {
@@ -113,6 +125,10 @@ public:
     // four three-field samples. Reject sustained overload on this stream alone.
     const bool overloaded = m_startup.Observe(guard_startup && recording, source_us, tick);
     const bool valid = !FrameClockDiscontinuity(source_us, tick, m_source_us, m_tick);
+    if (recording)
+      m_recovering = false;
+    else if (m_recovering)
+      ObserveRestartClock(valid, source_us, tick);
     if (m_waiting)
     {
       // A single shorter interval can be bracketed by two long ones.
@@ -156,6 +172,32 @@ public:
   constexpr bool WaitingForRecovery() const { return m_waiting; }
 
 private:
+  constexpr void ObserveRestartClock(bool valid, std::uint64_t source_us, std::uint64_t tick)
+  {
+    if (!valid || tick == m_tick || tick - m_tick > ThreeFieldPoseTicks ||
+        source_us - m_source_us > 100'000)
+    {
+      HoldRestart();
+      return;
+    }
+
+    m_history[m_history_next] = static_cast<std::int64_t>((source_us - m_source_us) * 486) -
+                                static_cast<std::int64_t>(tick - m_tick);
+    m_history_next = (m_history_next + 1) % m_history.size();
+    if (m_history_count < m_history.size())
+      ++m_history_count;
+    if (m_history_count < m_history.size())
+      return;
+
+    std::int64_t drift = 0;
+    for (auto delta : m_history)
+      drift += delta;
+    if (drift < -4'000 * 486 || drift > 4'000 * 486)
+      m_settled = 0;
+    else if (m_settled < 3)
+      ++m_settled;
+  }
+
   // A two-field scene can alternate three fields and one. Count the
   // actual guest time so a short catch-up offsets a preceding long delay.
   constexpr bool ObserveMixed(bool following, std::uint64_t us, std::uint64_t ticks)
@@ -247,6 +289,10 @@ private:
                             (m_fields.size() - 1) * field_ticks + BaselineSourceReserveUs * 486;
   }
 
+  std::array<std::int64_t, 8> m_history{};
+  std::size_t m_history_count = 0, m_history_next = 0;
+  std::size_t m_settled = 0;
+  bool m_recovering = false;
   std::array<std::uint64_t, 12> m_fields{};
   std::size_t m_next_field = 0, m_field_count = 0;
   RecordingStartupGuard m_startup;

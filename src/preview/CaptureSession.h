@@ -636,6 +636,7 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
       {
         if (pause_cutscene)
         {
+          cut_pressure.HoldRestart();
           const bool cold_stream = slow_cut && TrialSplitCapture::capture_segment == 1;
           transition.HoldCutsceneAfterPressure(pressure_tick, cold_stream ? source_frame.source_us : 0);
         }
@@ -751,7 +752,8 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
         std::fprintf(stderr, "[geometry] i=%u indexed=%d ready=%d slow=%d\n", sequence,
                      indexed_pose, readiness.cutscene, slow_guest);
       const bool restart_in_cutscene =
-          readiness.cutscene && !slow_guest && !cut_pressure.WaitingForRecovery();
+          readiness.cutscene && !slow_guest && !cut_pressure.WaitingForRecovery() &&
+          cut_pressure.RestartReady();
       static thread_local twin_snakes::GuestSpeedGuard queue_recovery_speed{true};
       if (!s_queue_restart_pending || s_mark_restored_video)
         queue_recovery_speed = twin_snakes::GuestSpeedGuard{true};
