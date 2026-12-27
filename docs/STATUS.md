@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Recorder](PURSUIT-PLAYTEST.md#recorder-trace-windows) 84.69% low. Audio gaps.
+[Scale trials](PURSUIT-PLAYTEST.md#command-storage-and-scale-controls) Audio gaps.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

@@ -1,5 +1,49 @@
 # Pursuit playtest
 
+## Command storage and scale controls
+
+The opt-in private command recycling path now keeps one published
+buffer of at most 4 MiB per writer. The writer hands it back under
+the same lock as packed update storage after successful publication.
+A failed stream detaches its spare before releasing the lock. New
+reservations use the existing next-frame headroom. This replaces a
+vector of spares that could accumulate during a backlog. Recycling
+remains off by default.
+
+Windows, hidden 165 Hz primary, Vulkan, Disc 1 elevator, neutral input
+and 80 ms mixer. The first four runs used fixed presentation. All
+windows were aligned by game ticks to reference originals 350–1500.
+Originals-only runs disabled room recording and submitted zero extras.
+Each matched all 1,150 original intervals and 3,496 polls.
+
+| Scale and mode | Speed 747–759 | Slowest half second | DMA / stream empty |
+| --- | ---: | ---: | ---: |
+| 2× preview | 87.84% | 84.692% | 6 / 5 |
+| 2× originals only | 84.57% | 94.104% | 1 / 0 |
+| 1× preview | 83.32% | 82.676% | 6 / 7 |
+| 1× originals only | 93.17% | 94.495% | 0 / 0 |
+
+The 2× control had 19 ms of fence waits between originals 748 and
+749 and ran short on DMA after 757. Neither control ran short over
+1125–1235. Lowering resolution alone did not fix the preview.
+
+A late restore produced no capture and 43 empty events in the
+matched source window. Exclude that run from reuse comparisons.
+In the revised 2× audit all 602 accepted packets were published,
+587 buffers were reused and 13 sampled contiguous packet checks
+passed. The driver reported tearing permitted for the audit and
+both following runs. No physical VRR measurement was made.
+
+With reuse, the same executable published 564 packets, retrieved
+551 buffers and grew reservations 20 times. Without it, 565 packets
+were published. Both ran through six writers. The runs submitted
+803 and 671 supplemental images respectively. Speed was 98.094%
+and 99.420%, with 24 / 23 and 11 / 15 DMA / stream empty events.
+The audit and both timing runs matched 1,150 original intervals and
+3,496 polls with zero reported interpreter fallback. Host load varied.
+Neither passed the mixer check. Investigate late restore eligibility
+and game thread time during slowdowns separately.
+
 ## Recorder trace windows
 
 The private producer previously bypassed the optimized indexed transform

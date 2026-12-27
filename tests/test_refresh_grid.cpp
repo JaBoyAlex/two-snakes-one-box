@@ -1929,7 +1929,22 @@ bool CheckPublishedCommands()
   if (oversized.empty() || !pool.Take(large) || !large.empty())
     return false;
   large.push_back(4);
-  return large.data() == storage && !pool.Take(smaller);
+  if (large.data() != storage || pool.Take(smaller))
+    return false;
+
+  // A failed stream relinquishes its spare under the writer lock. A new
+  // capture must never see it, even before the discarded pool is destroyed.
+  pool.Return(large);
+  PublishedCommands discarded;
+  std::swap(discarded, pool);
+  if (pool.Take(large) || !discarded.Take(large) || large.data() != storage)
+    return false;
+  large.push_back(5);
+  pool.Return(large);
+  if (!pool.Take(large) || !large.empty())
+    return false;
+  large.push_back(6);
+  return large.data() == storage && large.front() == 6;
 }
 
 bool CheckShadowWarmup()

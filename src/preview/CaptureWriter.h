@@ -955,6 +955,10 @@ public:
     m_worker.request_stop();
     if (m_worker.joinable())
       m_worker.join();
+    if (RecycleCapturedCommands())
+      std::fprintf(stderr, "[gx command buffers] reused=%llu reserve_growth=%llu\n",
+                   static_cast<unsigned long long>(m_reused_commands),
+                   static_cast<unsigned long long>(m_command_reserves));
     std::fprintf(stderr,
                  "[capture drain] original=%u accepted=%u published=%u queued=%zu failed=%u\n",
                  m_final_original, m_accepted, m_published, m_pending.size(), unsigned(m_failed));
@@ -1188,12 +1192,6 @@ public:
                      static_cast<unsigned long long>(s_texture_snapshots.sampled_us));
       }
     }
-    if (last && RecycleCapturedCommands())
-    {
-      std::fprintf(stderr, "[gx command buffers] reused=%llu reserve_growth=%llu\n",
-                   static_cast<unsigned long long>(m_reused_commands),
-                   static_cast<unsigned long long>(m_command_reserves));
-    }
     if (last && shadow)
     {
       static const bool observe_pages = std::getenv("TSOB_TEST_LOG_BOUNDARY_MEMORY") != nullptr;
@@ -1298,12 +1296,8 @@ public:
       if (last)
         std::fprintf(stderr, "[gx queue peak] pending=%zu limit=%zu\n", m_pending_peak,
                      pending_limit);
-      if (RecycleCapturedCommands() && !m_recycled_commands.empty())
-      {
-        next_commands = std::move(m_recycled_commands.back());
-        m_recycled_commands.pop_back();
+      if (RecycleCapturedCommands() && m_recycled_commands.Take(next_commands))
         ++m_reused_commands;
-      }
       if (s_defer_capture && !m_recycled.empty())
       {
         s_deferred = std::move(m_recycled.back());
@@ -1318,7 +1312,7 @@ public:
   {
     if (commands.capacity() < needed)
     {
-      commands.reserve(needed);
+      commands.reserve(twin_snakes::PublishedCommands::NextFrameSize(needed));
       ++m_command_reserves;
     }
   }
@@ -1833,7 +1827,7 @@ private:
   {
     std::deque<StreamFrame> discarded;
     std::vector<BoundaryReads> recycled;
-    std::vector<std::vector<u8>> commands;
+    twin_snakes::PublishedCommands commands;
     {
       std::lock_guard guard(m_mutex);
       m_failed = true;
@@ -1841,7 +1835,7 @@ private:
       {
         discarded.swap(m_pending);
         recycled.swap(m_recycled);
-        commands.swap(m_recycled_commands);
+        std::swap(commands, m_recycled_commands);
       }
     }
     Marker("failed", sequence);
@@ -1989,6 +1983,7 @@ private:
         static const bool direct = std::getenv("TSB_TEST_BOUNDARY_DIRECT_PACKET") != nullptr;
         const ProducerSpans::Scope trace(ProducerSpans::Kind::Resolve);
         const auto publish_start = TrialFifoStream::Timestamp();
+        bool recycle_contiguous = false;
         if (update.contiguous.Failed() || update.contiguous.Count() != 0)
         {
           if (!update.contiguous.Failed() && m_shared &&
@@ -2026,8 +2021,7 @@ private:
             if (!update.last && update.contiguous.CanRecycle())
             {
               update.contiguous.Clear();
-              std::lock_guard guard(m_mutex);
-              std::swap(m_recycled_contiguous, update.contiguous);
+              recycle_contiguous = true;
             }
           }
         }
@@ -2068,25 +2062,26 @@ private:
             m_recycled_payloads.swap(update.frame.memoryUpdates);
           }
         }
-        const bool recycle_commands = RecycleCapturedCommands();
+        const bool recycle_commands = ok && !update.last && RecycleCapturedCommands();
         auto& boundary = update.deferred.boundary;
         if (!KeepSnapshotPages() ||
             s_snapshot_committed.load(std::memory_order_relaxed) > SnapshotBudgetBytes() / 2)
           ClearBoundaryPages(update.deferred);
-        if (boundary || recycle_commands)
+        if (boundary || recycle_commands || recycle_contiguous)
         {
           std::lock_guard guard(m_mutex);
+          if (recycle_contiguous)
+            std::swap(m_recycled_contiguous, update.contiguous);
           if (boundary)
           {
             update.deferred.ranges.clear();
             update.deferred.immediate.clear();
             m_recycled.push_back(std::move(update.deferred));
           }
+          // The packet owns its bytes after publication. Keep at most one
+          // spare and release any displaced storage outside the mutex.
           if (recycle_commands)
-          {
-            update.frame.fifoData.clear();
-            m_recycled_commands.push_back(std::move(update.frame.fifoData));
-          }
+            m_recycled_commands.Return(update.frame.fifoData);
         }
       }
       if (!ok)
@@ -2145,7 +2140,7 @@ private:
   std::optional<u32> m_draining_end;
   u64 m_queue_retired_us{};  // Protected by m_mutex until the writer takes the final packet.
   std::vector<BoundaryReads> m_recycled;
-  std::vector<std::vector<u8>> m_recycled_commands;
+  twin_snakes::PublishedCommands m_recycled_commands;
   u64 m_reused_commands{};
   u64 m_command_reserves{};
   std::unique_ptr<u8[]> m_shadow;
