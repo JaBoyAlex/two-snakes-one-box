@@ -103,10 +103,12 @@ class PreviewPacingTests(unittest.TestCase):
         del rows[4]
         rows[-1][2] = "1"
         self.assertEqual(measure(rows, 0, 1)["largest_submission_gap"],
-                         dict(first=0, last=1, from_lane=2, to_lane=0, host_us=600, source_us=1000))
+                         dict(first=0, last=1, from_lane=2, to_lane=0, host_us=600, source_us=1000,
+                              guest_us=1000, grid_slots=3, supplemental=1))
         self.assertEqual(measure(rows, 1, 2)["largest_submission_gap"],
                          dict(first=1, last=2, from_lane=0, to_lane=0,
-                              host_us=1001000, source_us=1001000))
+                              host_us=1001000, source_us=1001000,
+                              guest_us=1000000, grid_slots=3000, supplemental=0))
 
     def test_slowest_source_and_slowest_submission_can_differ(self):
         rows = trace()
@@ -120,7 +122,8 @@ class PreviewPacingTests(unittest.TestCase):
         report = measure(rows, 0, 2)
         self.assertEqual(report["largest_source_gap"]["sequence"], 2)
         self.assertEqual(report["largest_submission_gap"],
-                         dict(first=0, last=1, from_lane=1, to_lane=2, host_us=800, source_us=1000))
+                         dict(first=0, last=1, from_lane=1, to_lane=2, host_us=800, source_us=1000,
+                              guest_us=1000, grid_slots=3, supplemental=2))
 
     def test_manual_close_requires_explicit_terminal_marker_and_complete_originals(self):
         rows = trace()

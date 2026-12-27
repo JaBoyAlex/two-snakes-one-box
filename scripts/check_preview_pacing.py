@@ -669,7 +669,10 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     submission_gap = dict(first=right - 1, last=right,
                           from_lane=submitted_lanes[peak_end - 1], to_lane=submitted_lanes[peak_end],
                           host_us=gaps[peak_end - begin - 1],
-                          source_us=originals[right][1] - originals[right - 1][1])
+                          source_us=originals[right][1] - originals[right - 1][1],
+                          guest_us=round((ticks[right] - ticks[right - 1]) / 486, 2),
+                          grid_slots=slots[right] - slots[right - 1],
+                          supplemental=originals[right][0] - originals[right - 1][0] - 1)
     gaps.sort()
     if slowest:
         slowest["percent"] = round(slowest["percent"], 3)

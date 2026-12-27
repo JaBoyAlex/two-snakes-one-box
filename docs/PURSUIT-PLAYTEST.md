@@ -1,5 +1,36 @@
 # Pursuit playtest
 
+## Disc 2 pacing with live audio
+
+The pacing report now includes the enclosing interval's guest duration,
+refresh slots and submitted extra frames for the largest submission gap.
+On the earlier Disc 1 elevator run, the 54.720 ms gap fell in a 50.050 ms
+guest interval with a 55.240 ms source gap and no extra renders. The
+compositor held both poses after a repeated original. Shortening that
+gap by generating a pose across the hold would change the tested camera
+behavior.
+
+Hidden Windows Vulkan 2× on the 165 Hz primary, Disc 2 Hind D checkpoint,
+neutral input and 80 ms mixer. Both runs used the earlier copy submission
+build. The control disabled recording. They matched all 1,191 original
+intervals and 2,382 polls with zero interpreter fallback. Including the
+first interval after load, each run recorded three DMA and three stream
+shortages. The largest gaps were 121.220 and 114.847 ms.
+
+| Originals 310–1440 | Game speed | Submissions/s | p99 gap | Maximum gap |
+| --- | ---: | ---: | ---: | ---: |
+| Originals only | 100.001% | 59.953 | 18.529 ms | 18.729 ms |
+| Two replay workers | 100.000% | 165.002 | 6.432 ms | 8.302 ms |
+
+The settled interval had no mixer shortages or overflow corrections in
+either run, and the preview submitted 1,981 additional renders. Loopback
+was continuous from the selected window through the last detected signal
+on each run. Both full recordings recorded faults before playback and
+near shutdown. The preview's loopback ended 6.351 ms before the playback
+stop timestamp. This verifies the measured gameplay interval only.
+Restore audio, full recording, controls through fight completion,
+visible presentation and physical VRR remain separate checks.
+
 ## Earlier Vulkan copy submission
 
 The private Vulkan producer now submits pending framebuffer copies

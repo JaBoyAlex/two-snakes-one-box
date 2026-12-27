@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Vulkan submission](PURSUIT-PLAYTEST.md#earlier-vulkan-copy-submission) No mixer shortages in three runs.
+[Disc 2 Hind D](PURSUIT-PLAYTEST.md#disc-2-pacing-with-live-audio) 165.0/s during play. Restore audio gaps.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
