@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Cold ranges](PURSUIT-PLAYTEST.md#cold-recorder-ranges) 90.09% low. Audio gaps.
+[Checksums](PURSUIT-PLAYTEST.md#protected-texture-checksums) 88.31% low. Audio gaps.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

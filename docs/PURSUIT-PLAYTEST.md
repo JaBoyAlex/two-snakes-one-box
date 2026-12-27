@@ -1,5 +1,40 @@
 # Pursuit playtest
 
+## Protected texture checksums
+
+The private producer can reuse a base texture checksum for reads of
+at least 64 KiB when the recorder has verified read-only protection
+across every alias. Each lookup consumes a fresh proof. The texture
+pointer, length, sample count and tracker epoch must all match.
+Writes and mapping changes expire the epoch before writable access
+resumes. A 256-entry table on the video thread holds checksums only.
+The palette and unproven reads still use the original calculation.
+
+An initial experiment excluded sampled checksums and found no reuse
+at the active 512-sample setting. With the sample count in the key,
+an instrumented run recomputed every hit and returned the reference
+value. The last report showed 176,128 hits and zero differences.
+The textures represented 17,445,426,880 bytes of logical spans.
+Only sampled bytes are read by the original function. The audit
+ran alongside automated checks and is excluded from timing results.
+
+Hidden Windows Vulkan 2×, 165 Hz primary, Disc 1 elevator restore,
+neutral input, both workers and 80 ms audio. Both normal runs and the
+audit matched 1,150 guest intervals and 3,496 polls. Neither normal
+run reported interpreter fallback. The updated build ran first.
+
+| Build | Game speed | Slowest half second | Submissions/s | Longest gap | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Updated | 100.028% | 88.312% | 102.376 | 60.633 ms | 4 / 4 |
+| Control | 100.026% | 86.504% | 93.940 | 60.607 ms | 5 / 6 |
+
+Across originals 1125–1160, mean non-swap FIFO waits classified
+as other were 13.73 ms and 15.04 ms per interval. The runs retired
+recording at different points. This pair supports removing duplicate
+checksums, with no claim of a repeatable frame rate gain. Both fail
+the mixer check. The updated build still lost 94.8 ms from 1097 to
+1177 before recording stopped.
+
 ## Cold recorder ranges
 
 When a 64 KiB or larger read first encounters an unknown, mismatching

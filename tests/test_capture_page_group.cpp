@@ -1,4 +1,5 @@
 #include "../src/capture_page_group.h"
+#include "../src/protected_texture_hashes.h"
 
 #include <array>
 #include <cstdio>
@@ -106,6 +107,60 @@ void Check(bool ok, const char* message)
   }
 }
 
+void TestProtectedHashes()
+{
+  twin_snakes::ProtectedTextureHashes cache;
+  std::atomic<std::uint64_t> epoch{1};
+  std::array<std::uint8_t, 65537> bytes{};
+  auto* data = bytes.data();
+  unsigned calls = 0;
+  const auto hash = [&](const auto* p, unsigned n, unsigned samples) {
+    ++calls;
+    return std::uint64_t{p[n - 1]} + samples;
+  };
+  const auto offer = [&] { cache.Offer(data, 65536, epoch.load(), epoch); };
+  const auto read = [&] { return cache.Compute(data, 65536, 0, hash); };
+  offer();
+  Check(read() == 0 && calls == 1, "seed a protected texture");
+  offer();
+  Check(read() == 0 && calls == 1, "reuse a confirmed zero checksum");
+  Check(read() == 0 && calls == 2, "consume proof once");
+  offer();
+  cache.Begin();
+  Check(read() == 0 && calls == 3, "new draw discards an unused proof");
+  offer();
+  Check(cache.Compute(data, 65536, 3, hash) == 3 && calls == 4, "different sample count");
+  offer();
+  Check(cache.Compute(data, 65536, 3, hash) == 3 && calls == 4, "same sample count");
+  offer();
+  Check(cache.Compute(data + 1, 65536, 0, hash) == 0 && calls == 5, "different address");
+  offer();
+  Check(cache.Compute(data, 65535, 0, hash) == 0 && calls == 6, "different size");
+  offer();
+  ++epoch;
+  bytes[65535] = 7;
+  Check(read() == 7 && calls == 7, "write after proof");
+  offer();
+  cache.Compute(data, 65536, 0, [&](const auto*, unsigned, unsigned) {
+    ++epoch;
+    return std::uint64_t{99};
+  });
+  offer();
+  Check(read() == 7 && calls == 8, "write during checksum");
+  offer();
+  Check(read() == 7 && calls == 8, "reuse after reacquiring protection");
+  offer();
+  Check(cache.Compute(data, 65537, 0, hash) == 0 && calls == 9, "proof too short");
+  cache.Offer(data, 65537, epoch.load(), epoch);
+  Check(cache.Compute(data, 65537, 0, hash) == 0 && calls == 10, "size participates in key");
+  cache.Offer(data, 65535, epoch.load(), epoch);
+  Check(cache.Compute(data, 65535, 0, hash) == 0 && calls == 11, "small range bypass");
+  offer();
+  Check(cache.Compute(data, 65536, 512, hash) == 519 && calls == 12, "preview samples");
+  offer();
+  Check(cache.Compute(data, 65536, 128, hash) == 135 && calls == 13, "changed sampling");
+}
+
 // Only the test writer can enter this handler. Hold the fault until the main
 // thread has rolled back the mapping and published its protection history.
 thread_local volatile std::uint8_t* write_target{};
@@ -140,6 +195,7 @@ DWORD Protection(const void* address)
 
 int main()
 {
+  TestProtectedHashes();
   HANDLE mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, size, nullptr);
   Check(mapping != nullptr, "anonymous mapping");
   const auto map = [&] {

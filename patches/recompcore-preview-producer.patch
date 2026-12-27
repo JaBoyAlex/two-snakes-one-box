@@ -473,3 +473,32 @@
    m_unflushed_efb_copy = false;
    g_gfx->Flush();
  }
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -4,5 +4,6 @@
+ #include "VideoCommon/TextureCacheBase.h"
+ #include "PreviewCopySelection.h"
++#include "protected_texture_hashes.h"
+ 
+ #include <algorithm>
+ #include <chrono>
+@@ -1360,6 +1361,7 @@
+ 
+   // If we are recording a FifoLog, keep track of what memory we read. FifoRecorder does
+   // its own memory modification tracking independent of the texture hashing below.
++  twin_snakes::protected_texture_hashes.Begin();
+   if (OpcodeDecoder::g_record_fifo_data && !texture_info.IsFromTmem())
+   {
+     Core::System::GetInstance().GetFifoRecorder().UseMemory(texture_info.GetRawAddress(),
+@@ -1370,8 +1372,9 @@
+   // TODO: This doesn't hash GB tiles for preloaded RGBA8 textures (instead, it's hashing more data
+   // from the low tmem bank than it should)
+-  base_hash = Common::GetHash64(texture_info.GetData(), texture_info.GetTextureSize(),
+-                                textureCacheSafetyColorSampleSize);
++  base_hash = twin_snakes::protected_texture_hashes.Compute(
++      texture_info.GetData(), texture_info.GetTextureSize(), textureCacheSafetyColorSampleSize,
++      Common::GetHash64);
+   u32 palette_size = 0;
+   if (texture_info.GetPaletteSize())
+   {
+     palette_size = *texture_info.GetPaletteSize();

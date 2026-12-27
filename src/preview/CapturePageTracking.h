@@ -1,6 +1,7 @@
 #pragma once
 #include <chrono>
 #include "capture_page_group.h"
+#include "protected_texture_hashes.h"
 #include <memory>
 
 #include <windows.h>
@@ -700,6 +701,8 @@ inline RangeComparison GroupedCompareRangePlan(u32 offset, u32 size, const u8* l
     }
     return RangeComparison::UseOriginal;
   }
+  if (!changed && !plan.writable_pages && size >= 65536)
+    twin_snakes::protected_texture_hashes.Offer(live, size, plan.epoch, g_range_epoch);
   static const bool verify_groups = std::getenv("TSOB_QA_VERIFY43") != nullptr;
   if (verify_groups && audit_frame < 12)
   {
