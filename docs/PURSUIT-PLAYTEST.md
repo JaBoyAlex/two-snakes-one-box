@@ -36,6 +36,48 @@ corrections. Streaming ran short twice and exceeded the limit twice.
 Loopback had no playback packet faults, with faults before playback and
 during shutdown and a 4.268 ms uncovered tail.
 
+## Silent mixing
+
+Only private builds made with `build_preview_producer.py --silent-mixer-trial`
+enable this experiment. It skips interpolation for the silent beginning of a
+mixer call. Both overlapping buffers must be zero with no residual
+quantization error. It still advances the sample clock, reloads the queue
+and applies fades. A nonzero reload resumes normal mixing on that sample.
+
+From a Visual Studio developer shell, run
+`python scripts/check_preview_mixer.py <RecompCore-checkout>`.
+The test extracts the pinned and patched Mix loops into temporary files
+and supplies synthetic buffers, including silence, transitions, saturation,
+variable block lengths, fractional resampling and residual quantization
+error. It compares output, both buffers, reload counts, phase, fade,
+queue limit and quantization error. MSVC Release matched 6,141,544 stereo
+frames across 12,000 calls and 28,789 reloads. Queue production and audio
+device behavior are outside this fixture.
+
+A separate instrumented Disc 1 elevator restore checked every stereo input
+block passed into the disc streaming mixer. None contained nonzero samples.
+A correction on that queue alone therefore cannot prove an audible glitch.
+Other queues and scenes may carry signal. Keep the strict mixer check.
+
+On the Windows 165 Hz primary, hidden 2x Vulkan restores, in run order.
+Mixer times are elapsed microseconds for each 480-frame stereo Mix call,
+including all channels. Each run matched 1,150 original intervals and
+3,496 poll rows with no reported interpreter fallback over 350–1500.
+
+| Build | Calls | Median | p95 | Extra images | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Current | 2,916 | 312.1 | 370.9 | 1,821 | 7 / 7 |
+| Trial | 2,930 | 183.9 | 212.8 | 1,112 | 15 / 14 |
+| Trial | 2,918 | 173.8 | 203.4 | 1,466 | 9 / 10 |
+| Current | 2,919 | 310.4 | 370.2 | 1,507 | 8 / 8 |
+
+The trial consistently shortened mixing. Both pairs also showed fewer
+supplemental images and more corrections with the trial. The worst trial
+accumulated 225 ms of delay. The uninstrumented trial also had four DMA
+and four streaming shortages. All failed strict mixer checks. System load
+varied. Keep the normal mixer until gameplay and audio results support a
+change.
+
 ## Neutral input
 
 For unattended timing tests add `--neutral-preview-input` to the local

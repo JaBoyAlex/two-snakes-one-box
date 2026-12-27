@@ -1,0 +1,63 @@
+--- a/Source/Core/AudioCommon/Mixer.cpp
++++ b/Source/Core/AudioCommon/Mixer.cpp
+@@ -99,6 +99,22 @@
+ 
+   m_granule_queue_size.store(buffer_size_granules, std::memory_order_relaxed);
+ 
++  const auto advance_fade = [&] {
++    // Apply Fade In / Fade Out depending on if we are looping
++    if (fade_audio)
++      m_fade_volume += fade_out_mul * (0.0f - m_fade_volume);
++    else
++      m_fade_volume += fade_in_mul * (1.0f - m_fade_volume);
++  };
++
++  // Skip interpolation only for the silent prefix of a callback. Preserve
++  // the queue clock and fade state, and mix the first active sample normally.
++  static constexpr Granule silence{};
++  const auto silent = [](const Granule& g) {
++    return std::memcmp(g.data(), silence.data(), sizeof(Granule)) == 0;
++  };
++  bool silent_prefix = m_quantization_error.l == 0.0f && m_quantization_error.r == 0.0f &&
++                       silent(m_front) && silent(m_back);
+   while (num_samples-- > 0)
+   {
+     // The indexes for the front and back buffers are offset by 50% of the granule size.
+@@ -109,10 +125,20 @@
+ 
+     // If either index is less than the index jump, that means we reached
+     // the end of the of the buffer and need to load the next granule.
+-    if (front_index < index_jump)
+-      fade_audio = Dequeue(&m_front);
+-    else if (back_index < index_jump)
+-      fade_audio = Dequeue(&m_back);
++    if (front_index < index_jump || back_index < index_jump)
++    {
++      auto* next = front_index < index_jump ? &m_front : &m_back;
++      fade_audio = Dequeue(next);
++      if (silent_prefix)
++        silent_prefix = silent(*next);
++    }
++
++    if (silent_prefix)
++    {
++      advance_fade();
++      samples += 2;
++      continue;
++    }
+ 
+     // The Granules are pre-windowed, so we can just add them together
+     const std::size_t ft = front_index >> GRANULE_FRAC_BITS;
+@@ -140,11 +166,7 @@
+                          s4 * StereoPair{(+0.0f - 1.0f * t1 - 6.0f * t2 + 7.0f * t3) / 12.0f} +
+                          s5 * StereoPair{(+0.0f + 0.0f * t1 + 1.0f * t2 - 1.0f * t3) / 12.0f});
+ 
+-    // Apply Fade In / Fade Out depending on if we are looping
+-    if (fade_audio)
+-      m_fade_volume += fade_out_mul * (0.0f - m_fade_volume);
+-    else
+-      m_fade_volume += fade_in_mul * (1.0f - m_fade_volume);
++    advance_fade();
+ 
+     // Apply the fade volume and the regular volume to the sample
+     sample = sample * volume * StereoPair{m_fade_volume};

@@ -85,8 +85,12 @@ PATCHES = (
 )
 
 
-def build_producer(dolphin, build, output, *, link=False):
-    build_objects(dolphin, build, output, units=UNITS, headers=HEADERS, patches=PATCHES,
+SILENT_MIXER_TRIAL = "recompcore-preview-silent-mixer.patch"
+
+
+def build_producer(dolphin, build, output, *, link=False, silent_mixer_trial=False):
+    patches = PATCHES + (SILENT_MIXER_TRIAL,) if silent_mixer_trial else PATCHES
+    build_objects(dolphin, build, output, units=UNITS, headers=HEADERS, patches=patches,
                   rules=(*RULES, "CXX_COMPILER__audiocommon_unscanned_Release",
                          "CXX_COMPILER__videovulkan_unscanned_Release"),
                   unit_includes={"Source/Core/VideoCommon/BPStructs.cpp": (
@@ -104,5 +108,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path, help="New private object directory")
     parser.add_argument("--link", action="store_true",
                         help="Link the preview producer against the configured runtime")
+    parser.add_argument("--silent-mixer-trial", action="store_true",
+                        help="Test silent buffer resampling bypass in a private producer build")
     args = parser.parse_args()
-    build_producer(args.dolphin.resolve(), args.build.resolve(), args.output.resolve(), link=args.link)
+    build_producer(args.dolphin.resolve(), args.build.resolve(), args.output.resolve(),
+                   link=args.link, silent_mixer_trial=args.silent_mixer_trial)

@@ -106,6 +106,11 @@ class WorkerBuildTests(unittest.TestCase):
             root = Path(tmp)
             build_producer(root, root, root / "output")
             self.assertFalse(compile_objects.call_args.kwargs["link"])
+            baseline = compile_objects.call_args.kwargs["patches"]
+            trial = build_preview_producer.SILENT_MIXER_TRIAL
+            self.assertNotIn(trial, baseline)
+            build_producer(root, root, root / "trial", silent_mixer_trial=True)
+            self.assertEqual(compile_objects.call_args.kwargs["patches"], baseline + (trial,))
 
     def test_existing_worker_is_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
