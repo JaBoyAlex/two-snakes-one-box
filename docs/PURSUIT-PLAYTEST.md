@@ -1,5 +1,52 @@
 # Pursuit playtest
 
+## Vulkan command buffer reuse
+
+The preview producer records `vk-reuse-wait` with TSOB_PRODUCER_SPANS
+when rotating to a command buffer whose completion has not yet been
+observed. This covers submission, the fence wait and cleanup. Count
+nested `vk-fence-wait` time only once. The existing 100 µs minimum
+applies to each event. The timer changes no submission or wait policy.
+
+Hidden Windows Vulkan 2× on the 165 Hz primary, Disc 1 elevator restore
+with neutral input, both workers and the 80 ms mixer. A separate private
+stack trace of waits at least 500 µs long across originals 350–1500
+accounted for 1,940 ms in fence waits. Of that, 1,417 ms came from
+waiting on existing counters for deferred framebuffer copies, 427 ms
+from rotating command buffers and 52 ms from submitting and waiting
+on the active buffer for framebuffer copies.
+
+The first stream shortage in the earlier retirement trial followed
+original 748 by 23 ms. DMA ran short 13 ms after 749. Even the earlier
+stop at 750 came too late. The table uses game speed over 747–759,
+then submitted extra images and mixer empty events over 350–1500.
+
+| Trial | Transition speed | Extras | DMA / stream empty |
+| --- | ---: | ---: | ---: |
+| Existing | 80.67% | 880 | 10 / 11 |
+| Earlier retirement | 74.53% | 728 | 13 / 15 |
+| Existing repeat | 63.83% | 792 | 37 / 37 |
+| Optional submission interval 160 draws | 73.51% | 850 | 15 / 15 |
+| Space optional submissions when ring fills | 82.67% | 837 | 13 / 14 |
+
+All matched the 1,150 original intervals and 3,496 controller polls,
+with zero reported interpreter fallback. The fixed interval reduced
+fence time outside counter waits from 589 to 334 ms against the first
+control, while nested fence time rose from 1,430 to 1,618 ms. With
+variable host load and shortages across all runs, retain the existing
+schedule and retirement criteria.
+
+The new timer recorded five reuse waits (3.07 ms total, including
+2.21 ms in fence waits) in a subsequent run with the existing schedule.
+Counter waits contained 1,706 ms of the 1,760 ms of total fence time.
+All 5,614 recorded spans fit. This run also matched cadence and polls,
+reported zero interpreter fallback and reached 94.42% speed through
+747–759. Across 350–1500 it reached 100.029% overall, 80.853% for the
+slowest half second, 96.15 submissions/s and 1,654 extras. Six DMA and
+five stream shortages still failed the mixer check. The large difference
+in reuse stalls between runs makes the repeated deferred copy waits a
+better target for further profiling.
+
 ## Texture binding ownership
 
 The preview producer moves the loaded shared pointer into the bound

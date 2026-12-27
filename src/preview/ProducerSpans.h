@@ -43,7 +43,8 @@ enum class Kind : unsigned
   FifoOtherWait,
   FifoSwapWait,
   FifoQueryWait,
-  FifoBufferWait
+  FifoBufferWait,
+  VulkanReuseWait
 };
 struct Event
 {
@@ -106,8 +107,9 @@ inline void Dump()
                                "fifo-other-wait",
                                "fifo-swap-wait",
                                "fifo-query-wait",
-                               "fifo-buffer-wait"};
-  static_assert(sizeof(tags) / sizeof(*tags) == static_cast<unsigned>(Kind::FifoBufferWait) + 1);
+                               "fifo-buffer-wait",
+                               "vk-reuse-wait"};
+  static_assert(sizeof(tags) / sizeof(*tags) == static_cast<unsigned>(Kind::VulkanReuseWait) + 1);
   for (std::size_t i = 0; i < total && i < events.size(); ++i)
   {
     const auto& [kind, begin, end] = events[i];

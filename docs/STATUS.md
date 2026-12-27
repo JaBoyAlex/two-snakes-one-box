@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Texture binding](PURSUIT-PLAYTEST.md#texture-binding-ownership) reduced work. Audio lows and slow transitions persist.
+[Vulkan waits](PURSUIT-PLAYTEST.md#vulkan-command-buffer-reuse) traced. Audio lows and slow transitions persist.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

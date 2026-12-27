@@ -99,3 +99,12 @@
    VkResult res =
        vkQueueSubmit(g_vulkan_context->GetGraphicsQueue(), 1, &submit_info, resources.fence);
    if (res != VK_SUCCESS)
+@@ -556,5 +581,8 @@
+   // Wait for the GPU to finish with all resources for this command buffer.
+   if (resources.fence_counter > m_completed_fence_counter)
++  {
++    const ProducerSpans::Scope trace(ProducerSpans::Kind::VulkanReuseWait);
+     WaitForCommandBufferCompletion(next_buffer_index);
++  }
+
+   // Reset fence to unsignaled before starting.
