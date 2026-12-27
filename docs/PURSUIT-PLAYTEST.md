@@ -1,5 +1,40 @@
 # Pursuit playtest
 
+## Disc 2 checkpoint load timing
+
+Both the original-only and two-worker Hind D runs had mixer corrections
+around the checkpoint load. The final Cubeb stream was already running.
+A private trial dropped the brief initial audio start and stop before
+the game ran. It still recorded a loopback fault before playback and
+a fault overlapping shutdown. Its 1,191 original intervals matched
+the control. The stream startup behavior stays unchanged.
+
+The host restore trace splits undo capture, checkpoint file reading
+and application of the restored state. Windows Vulkan 2×, late Hind D
+checkpoint on Disc 2, 165 Hz primary, two workers and live audio.
+
+| Run | Undo capture | Read checkpoint | Apply restored state | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Control | 222.4 ms | 24.5 ms | 120.9 ms | 367.8 ms |
+| Private estimate | 119.5 ms | 24.2 ms | 120.5 ms | 264.1 ms |
+| Private estimate repeat | 119.5 ms | 24.4 ms | 120.3 ms | 264.2 ms |
+| Control repeat | 222.2 ms | 24.5 ms | 120.7 ms | 367.3 ms |
+
+The trial reads the validated checkpoint first and reserves the cold
+undo storage using its decoded size plus 20% headroom, capped at
+128 MiB. A smaller trial cap of 64 MiB did not cover the 87.8 MiB
+decoded checkpoint and gave no gain. The larger trial reserved
+105.4 MiB for a 100.9 MiB snapshot. This avoided a second pass through
+state capture. The longer trial matched 1,191 guest intervals, 2,382
+polls and zero interpreter fallbacks. It still recorded three DMA
+and three stream shortages around restore, and the first interval
+after the load still took 123.3 ms at the source.
+
+The estimate remains private. Verify actual undo, failed loads and
+repeated loads before changing the runtime. The restore trace measures
+a checkpoint operation separately from an uninterrupted gameplay
+transition.
+
 ## Disc 2 pacing with live audio
 
 The pacing report now includes the enclosing interval's guest duration,
