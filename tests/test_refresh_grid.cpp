@@ -1051,7 +1051,7 @@ constexpr bool CutsceneFieldPressure()
   if (!step(25'380) || guard.WaitingForRecovery())
     return false;
 
-  // Disc 1 elevator, originals 748â€“753. Check that one large stall
+  // Disc 1 elevator, originals 748–753. Check that one large stall
   // cannot cause the early decision when the remaining fields are mild.
   guard.BeginScene();
   step(16'683);
@@ -1140,7 +1140,7 @@ constexpr bool MixedCutscenePressure()
     tick += fields * (twin_snakes::ThreeFieldPoseTicks / 3);
     return guard.Observe(recording, us, tick);
   };
-  // Disc 1 elevator, originals 1160â€“1167.
+  // Disc 1 elevator, originals 1160–1167.
   step(1, 1);
   for (const auto elapsed : {35'315, 32'765, 37'562, 42'612, 40'660, 43'559})
     if (step(elapsed, 2))
@@ -1148,7 +1148,7 @@ constexpr bool MixedCutscenePressure()
   if (step(61'187, 3) || !step(27'068, 1) || guard.WaitingForRecovery())
     return false;
 
-  // Disc 1 elevator, originals 1134â€“1149. Small late intervals span
+  // Disc 1 elevator, originals 1134–1149. Small late intervals span
   // several cadence changes without filling the short window.
   constexpr unsigned elapsed_us[] = {18'688, 36'108, 47'486, 40'919, 39'715, 28'788,
                                      29'840, 53'446, 17'076, 37'388, 55'327, 17'546,
