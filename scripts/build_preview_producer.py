@@ -17,6 +17,7 @@ UNITS = (
     "Source/Core/VideoBackends/Vulkan/VulkanContext.cpp",
     "Source/Core/VideoBackends/Vulkan/CommandBufferManager.cpp",
     "Source/Core/AudioCommon/AudioCommon.cpp",
+    "Source/Core/AudioCommon/Mixer.cpp",
     "Source/Core/VideoCommon/XFStateManager.cpp",
     "Source/Core/Core/PowerPC/Jit64/Jit_Compile.cpp",
     "Source/Core/Core/HW/SI/SI.cpp",

@@ -40,6 +40,7 @@
   "src/preview/CapturePageTracking.h",
   "src/preview/CaptureSession.h",
   "src/preview/CaptureWriter.h",
+  "src/preview/PreviewMixerTrace.h",
   "src/preview/ProducerSpans.h",
   "src/preview/TextureSnapshotDispatch.h",
   "src/preview/TextureSnapshotEqual.h",

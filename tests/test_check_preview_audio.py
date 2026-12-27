@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from check_preview_audio import check, envelope_offsets, report, window_audio
+from check_preview_audio import check, envelope_offsets, mixer_window, report, window_audio
 
 
 class PreviewAudioTests(unittest.TestCase):
@@ -15,6 +15,25 @@ class PreviewAudioTests(unittest.TestCase):
                         "lane=0 seq=6 host_us=31000 guest_ticks=9720000",
                         "lane=0 seq=7 host_us=51000 guest_ticks=19440000"]
         self.workers = [["lane=1 seq=6 host_us=32000"], ["lane=2 seq=7 host_us=53000"]]
+
+    def test_mixer_reports_only_selected_queue_corrections(self):
+        rows = [["count", "8", "capacity", "8"], ["us", "queue", "limit", "depth"]]
+        for t, dma, stream in [(10, 1, 1), (20, 1, 30), (30, 21, 10), (40, 1, 31)]:
+            rows.extend([[t, "dma", 20, dma], [t, "stream", 30, stream]])
+        result = mixer_window(iter(rows), 20, 40)
+        self.assertEqual(result["dma"], dict(samples=2, empty=1, over_limit=1, limits=[20]))
+        self.assertEqual(result["stream"], dict(samples=2, empty=0, over_limit=0, limits=[30]))
+        for invalid in (rows[:-1], rows + [rows[-1]], rows[1:],
+                        [["count", "8", "capacity", "7"], *rows[1:]]):
+            with self.assertRaises(ValueError):
+                mixer_window(invalid, 20, 40)
+        for invalid in ([9, "dma", 20, 10], [20, "unknown", 20, 10],
+                        [20, "dma", 3, 1], [20, "dma", 20, 256]):
+            with self.assertRaises(ValueError):
+                mixer_window([*rows[:4], invalid, *rows[5:]], 20, 40)
+        for start, end in ((1, 40), (20, 41), (21, 25), (30, 30)):
+            with self.assertRaises(ValueError):
+                mixer_window(rows, start, end)
 
     def test_envelope_delay_is_relative_to_matched_submissions(self):
         def track(start, delay):
@@ -28,6 +47,22 @@ class PreviewAudioTests(unittest.TestCase):
         self.assertEqual(envelope_offsets(track(10000, -3), early, anchors)[0]["offset_ms"], -30)
         for delay in (25, -25):
             self.assertIsNone(envelope_offsets(track(10000, delay), early, anchors)[0]["offset_ms"])
+        # A stalled control picture does not change the measured sound delay.
+        # Exclude the next pair once either clock reaches three seconds.
+        points = [anchors[0], (110_000, 150_000, 1), (210_000, 480_000, 2),
+                  (310_000, 490_000, 3), (2_700_000, 3_050_000, 4), anchors[-1]]
+        sample = envelope_offsets(late, early, points)[0]
+        self.assertEqual(sample["offset_ms"], 40)
+        self.assertEqual(sample["submission_timing"], dict(
+            peak_drift_ms=-230, tick=2, preview_max_gap_ms=100, control_max_gap_ms=330))
+        swapped = [(b, a, t) for a, b, t in points]
+        reverse = envelope_offsets(early, late, swapped)[0]
+        self.assertEqual(reverse["submission_timing"]["peak_drift_ms"], 230)
+        self.assertEqual(reverse["offset_ms"], -40)
+        for point in ((110_000, 480_000, 2), (210_000, 150_000, 2), (210_000, 480_000, 0)):
+            with self.assertRaisesRegex(ValueError, "out of order"):
+                envelope_offsets(late, early, [*points[:2], point, anchors[-1]])
+
         periodic = [dict(row, rms=i % 10) for i, row in enumerate(late)]
         periodic_control = [dict(row, rms=i % 10) for i, row in enumerate(early)]
         self.assertIsNone(envelope_offsets(periodic, periodic_control, anchors)[0]["offset_ms"])

@@ -254,6 +254,41 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
     return result
 
 
+def mixer_window(rows, first_us, last_us):
+    """Count queue corrections before the mixer fills gaps or skips old audio."""
+    rows = iter(rows)
+    header = next(rows, [])
+    if (len(header) != 4 or header[::2] != ["count", "capacity"] or
+            next(rows, []) != ["us", "queue", "limit", "depth"]):
+        raise ValueError("invalid mixer trace header")
+    count, capacity = int(header[1]), int(header[3])
+    if not 0 < count <= capacity or first_us >= last_us:
+        raise ValueError("incomplete mixer trace or invalid interval")
+    queues = {"dma": [], "stream": []}
+    previous = seen = 0
+    for stamp, name, limit, depth in rows:
+        stamp, limit, depth = int(stamp), int(limit), int(depth)
+        if (stamp <= 0 or stamp < previous or name not in queues or
+                not 4 <= limit <= 256 or not 0 <= depth <= 255):
+            raise ValueError("invalid mixer sample")
+        previous = stamp
+        seen += 1
+        queues[name].append((stamp, limit, depth))
+    if seen != count:
+        raise ValueError("mixer sample count mismatch")
+
+    result = {}
+    for name, samples in queues.items():
+        selected = [(limit, depth) for t, limit, depth in samples if first_us <= t < last_us]
+        if not selected or samples[0][0] > first_us or samples[-1][0] < last_us:
+            raise ValueError(f"incomplete {name} mixer coverage")
+        # MixerFifo::Dequeue tests next_tail == head, i.e. depth one.
+        result[name] = dict(samples=len(selected), empty=sum(d == 1 for _, d in selected),
+                            over_limit=sum(d > limit for limit, d in selected),
+                            limits=sorted({limit for limit, _ in selected}))
+    return result
+
+
 def quiet_intervals(packets, marks):
     """Locate quiet spans of at least 100 ms between matched submissions.
 
@@ -316,11 +351,14 @@ def envelope_offsets(rows, control, anchors, *, quiet=None):
 
     if len(anchors) < 2:
         raise ValueError("missing matched audio anchors")
+    if any(a[0] >= b[0] or a[1] >= b[1] or a[2] > b[2]
+           for a, b in zip(anchors, anchors[1:])):
+        raise ValueError("matched submissions out of order")
     x, preview = packets(list(rows), 0)
     y, baseline = packets(list(control), 1)
     result = []
     next_tick = anchors[0][2]
-    for start, reference, tick in anchors:
+    for index, (start, reference, tick) in enumerate(anchors):
         if tick < next_tick:
             continue
         i, j = bisect_left(x, start * 10), bisect_left(y, reference * 10)
@@ -347,7 +385,28 @@ def envelope_offsets(rows, control, anchors, *, quiet=None):
         delay = None
         if 0 < best < 50 and peak >= 0.8 and peak - alternative >= 0.1:
             delay = round(((x[i + 25] - 10 * start) - (y[j + best] - 10 * reference)) / 10000, 3)
-        result.append(dict(tick=tick, correlation=round(peak, 4), offset_ms=delay))
+        window = dict(tick=tick, correlation=round(peak, 4), offset_ms=delay)
+        # An audio match is relative to the first pair of submissions. A stall
+        # in either run can move later pictures within the same three seconds.
+        # Keep the measured offset intact and show the timing change separately.
+        previous, prior = start, reference
+        largest = preview_gap = control_gap = 0
+        drift_tick = tick
+        for k in range(index + 1, len(anchors)):
+            current, other, at = anchors[k]
+            if current - start >= 3_000_000 or other - reference >= 3_000_000:
+                break
+            preview_gap = max(preview_gap, current - previous)
+            control_gap = max(control_gap, other - prior)
+            previous, prior = current, other
+            drift = (current - start) - (other - reference)
+            if abs(drift) > abs(largest):
+                largest, drift_tick = drift, at
+        if preview_gap:
+            window["submission_timing"] = dict(
+                peak_drift_ms=largest / 1000, tick=drift_tick,
+                preview_max_gap_ms=preview_gap / 1000, control_max_gap_ms=control_gap / 1000)
+        result.append(window)
     if not result:
         raise ValueError("no complete audio comparison window")
     return result

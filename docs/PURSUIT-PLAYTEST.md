@@ -1,5 +1,34 @@
 # Pursuit playtest
 
+## Mixer timing
+
+For private preview diagnostics set `TSOB_MIXER_TRACE` to an absolute writable
+CSV path for the game process only. Allow a normal exit to flush the trace.
+Run `python scripts/check_preview_pacing.py CASE 350 1500 --mixer` with
+`mixer.csv` in CASE. A correction on either queue fails this check. The trace
+holds 65,536 observations. Keep traces private.
+
+Hidden Windows Vulkan 2x elevator runs on the 165 Hz primary matched guest
+ticks and 3,496 input polls across originals 350 through 1500. The reverse
+buffer comparison measured the following queue corrections.
+
+| Buffer | Guest speed | DMA empty / over limit | Stream empty / over limit |
+| --- | --- | --- | --- |
+| 120 ms | 99.967% | 2 / 2 | 1 / 1 |
+| 80 ms | 99.988% | 6 / 5 | 4 / 3 |
+
+Both sizes ran short in both test orders. Across eight accepted audio
+windows in the reverse comparison, offsets ranged from -9.008 to +40.806 ms.
+Keep the 80 ms default. More buffering still leaves corrections and may
+increase latency.
+
+For preview versus originals, check submission gaps alongside audio offsets.
+At original 440 a -226.012 ms offset coincided with a 268.854 ms control
+gap and a 48.585 ms preview gap. Reversing order gave -2.643 ms there.
+Loopback had faults at the capture boundaries and no 100 ms silence during
+playback. Packet delivery alone cannot establish mixer continuity or
+dialogue sync. Visible VRR pacing remains unverified.
+
 ## Mixed cutscene timing
 
 In four silent hidden Windows 2× Vulkan restores, all 217 recorded fence waits per run between originals 1125 and 1235 occurred inside framebuffer readbacks to guest RAM. The pinned renderer already submits after a copy when enough draws have accumulated. An additional submission immediately after queuing a deferred display copy increased measured fence time from 3.84 to 4.06 ms per original and from 3.45 to 3.88 ms in reverse order. Keep the original submission path and all guest writes.

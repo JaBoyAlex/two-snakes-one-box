@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Mixed cutscene](PURSUIT-PLAYTEST.md#mixed-cutscene-timing) delays still exceeded 40 ms in four runs.
+[Mixer](PURSUIT-PLAYTEST.md#mixer-timing) ran short at both buffer sizes. Dialogue unverified.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

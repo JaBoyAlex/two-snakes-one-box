@@ -417,3 +417,24 @@
    Core::DisplayMessage("Controller port " + std::to_string(port), 2000);
    std::fprintf(stderr, "[input] Primary controller moved to port %d\n", port);
  }
+--- a/Source/Core/AudioCommon/Mixer.cpp
++++ b/Source/Core/AudioCommon/Mixer.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "AudioCommon/Mixer.h"
++#include "PreviewMixerTrace.h"
+ 
+ #include <algorithm>
+ #include <cmath>
+ #include <cstring>
+@@ -556,6 +557,10 @@
+   const std::size_t head = m_queue_head.load(std::memory_order_acquire);
+   std::size_t tail = m_queue_tail.load(std::memory_order_acquire);
+ 
++  if (PreviewMixerTrace::enabled && (this == &m_mixer->m_dma_mixer ||
++                                       this == &m_mixer->m_streaming_mixer))
++    PreviewMixerTrace::Record(this == &m_mixer->m_dma_mixer, granule_queue_size,
++                              (head - tail) & GRANULE_QUEUE_MASK);
+   // Checks to see if the queue has gotten too long.
+   if (granule_queue_size < ((head - tail) & GRANULE_QUEUE_MASK))
+   {

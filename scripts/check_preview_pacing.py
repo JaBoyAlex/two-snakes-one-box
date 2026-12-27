@@ -13,10 +13,10 @@ from pathlib import Path
 
 if __package__:
     from .benchmark_fifo_overlap import samples
-    from .check_preview_audio import envelope_offsets, session_log, window_audio
+    from .check_preview_audio import envelope_offsets, mixer_window, session_log, window_audio
 else:
     from benchmark_fifo_overlap import samples
-    from check_preview_audio import envelope_offsets, session_log, window_audio
+    from check_preview_audio import envelope_offsets, mixer_window, session_log, window_audio
 
 
 def cpu_profile(rows, start, end, guest_seconds, slow_window, deficit_window=None):
@@ -393,7 +393,7 @@ def original_present_age(originals, present_calls, first, last):
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
             original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None,
             gpu_clocks=None, nonblocking_poses=False, source_decode=None,
-            manual_close=False, inactive_drain=False, audio_marks=None):
+            manual_close=False, inactive_drain=False, audio_marks=None, mixer=None):
     if inactive_drain and workers is None:
         raise ValueError("inactive drain needs worker logs")
     if workers is not None and capture is None:
@@ -763,6 +763,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     if audio is not None:
         result["audio"] = window_audio(audio, source_begin, original_ends[last],
                                        final_original_us=original_ends[-1], sound_clock=sound_clock)
+    if mixer is not None:
+        result["mixer"] = mixer_window(mixer, source_begin, original_ends[last])
     if cpu is not None:
         def window(span):
             return (originals[span["first"]][1], originals[span["last"]][1]) if span else None
@@ -1076,6 +1078,8 @@ def main():
                         help="Require the Disc 2 aim and button script starting at the first selected field")
     parser.add_argument("--poll-control", type=Path,
                         help="Compare two polls per field using --original-step or the same NTSC --cadence-control")
+    parser.add_argument("--mixer", action="store_true",
+                        help="Check private mixer.csv queue depths and fail on gaps or skips")
     parser.add_argument("--audio-offsets", action="store_true",
                         help="Compare 10 ms RMS envelopes and report quiet spans against --cadence-control")
     parser.add_argument("--audio", action="store_true",
@@ -1133,6 +1137,7 @@ def main():
                              nonblocking_poses=args.nonblocking_poses,
                              gpu_clocks=csv.reader(open_trace("clocks.csv")) if args.gpu_clocks else None,
                              sound_clock=sound_clock, audio_marks=marks,
+                             mixer=csv.reader(open_trace("mixer.csv")) if args.mixer else None,
                              audio=csv.DictReader(open_trace("windows-audio.csv"))
                              if args.audio or args.audio_shutdown or args.audio_offsets else None)
             if args.source_pairs:
@@ -1184,6 +1189,8 @@ def main():
     except (ValueError, IndexError, KeyError, OSError, csv.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))
+    if any(q["empty"] or q["over_limit"] for q in result.get("mixer", {}).values()):
+        raise SystemExit(1)
     if any({"full_recording_error", "playback_error"}.intersection(result.get(key, {}))
            for key in ("audio", "control_audio")):
         raise SystemExit(1)
