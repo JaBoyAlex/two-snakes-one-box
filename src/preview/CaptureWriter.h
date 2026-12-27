@@ -1,4 +1,6 @@
 #pragma once
+#include <new>
+
 namespace
 {
 struct CaptureCost
@@ -630,7 +632,17 @@ thread_local std::unique_ptr<RestartStorage> s_restart_storage;
 
 void KeepRestartStorage(std::vector<MemoryUpdate>& updates)
 {
-  auto storage = RestartStorage::Collect(updates);
+  std::unique_ptr<RestartStorage> storage;
+  try
+  {
+    storage = RestartStorage::Collect(updates);
+  }
+  catch (const std::bad_alloc&)
+  {
+    // The packet has already been published. A failed optional cache
+    // allocation must not terminate the writer or invalidate the packet.
+    return;
+  }
   if (!storage)
     return;
   std::lock_guard guard(s_restart_mutex);

@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Cutscene pacing](PURSUIT-PLAYTEST.md#sustained-cutscene-delay) improved in two pairs. Mixer ran short.
+[Restart reuse](PURSUIT-PLAYTEST.md#cutscene-restart-storage) cut copy cost. Pacing remains uneven.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

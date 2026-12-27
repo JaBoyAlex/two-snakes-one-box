@@ -809,8 +809,9 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
             ReleaseFinishedCaptures();
             s_next_pose_stream.clear();
             s_queue_restart_pending = false;
-            if (!restart_in_cutscene)
-              AcquireRestartStorage();
+            // Both restart paths publish a fresh initial frame. Only the
+            // opt-in pool can supply buffers from a completed publication.
+            AcquireRestartStorage();
             s_callbacks.SetWindow(pressure_tick, true);
             recorder.StartRecording(60, {});
             rearmed_cutscene = restart_in_cutscene;

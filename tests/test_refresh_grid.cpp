@@ -5,6 +5,7 @@
 #include "../src/pose_fade.h"
 #include "../src/preview_pose_pacing.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <optional>
@@ -1050,7 +1051,7 @@ constexpr bool CutsceneFieldPressure()
   if (!step(25'380) || guard.WaitingForRecovery())
     return false;
 
-  // Disc 1 elevator, originals 748–753. Check that one large stall
+  // Disc 1 elevator, originals 748â€“753. Check that one large stall
   // cannot cause the early decision when the remaining fields are mild.
   guard.BeginScene();
   step(16'683);
@@ -1139,7 +1140,7 @@ constexpr bool MixedCutscenePressure()
     tick += fields * (twin_snakes::ThreeFieldPoseTicks / 3);
     return guard.Observe(recording, us, tick);
   };
-  // Disc 1 elevator, originals 1160–1167.
+  // Disc 1 elevator, originals 1160â€“1167.
   step(1, 1);
   for (const auto elapsed : {35'315, 32'765, 37'562, 42'612, 40'660, 43'559})
     if (step(elapsed, 2))
@@ -1147,7 +1148,7 @@ constexpr bool MixedCutscenePressure()
   if (step(61'187, 3) || !step(27'068, 1) || guard.WaitingForRecovery())
     return false;
 
-  // Disc 1 elevator, originals 1134–1149. Small late intervals span
+  // Disc 1 elevator, originals 1134â€“1149. Small late intervals span
   // several cadence changes without filling the short window.
   constexpr unsigned elapsed_us[] = {18'688, 36'108, 47'486, 40'919, 39'715, 28'788,
                                      29'840, 53'446, 17'076, 37'388, 55'327, 17'546,
@@ -2142,7 +2143,40 @@ bool CheckRestartStorage()
     return false;
   updates[0].data.resize(Pool::limit);
   updates[1].data.resize(1);
-  return !Pool::Collect(updates) && updates[0].data.size() == Pool::limit;
+  if (Pool::Collect(updates) || updates[0].data.size() != Pool::limit)
+    return false;
+
+  // The next restart can use a different payload order and new bytes.
+  // Take only published storage and overwrite the entire requested range.
+  updates.clear();
+  updates.resize(3);
+  updates[0].data.assign(1024 * 1024, 0x11);
+  updates[1].data.assign(128, 0x22);
+  updates[2].data.assign(128, 0x33);
+  const auto small_capacity = updates[2].data.capacity();
+  const auto large_capacity = updates[0].data.capacity();
+  pool = Pool::Collect(updates);
+  if (!pool)
+    return false;
+  std::vector<Update> next(3);
+  for (std::size_t i = 0; i < next.size(); ++i)
+  {
+    const auto size = i == 1 ? large_capacity : small_capacity;
+    auto& data = next[i].data;
+    if (!pool->Take(data, size))
+      return false;
+    data.resize(size);
+    std::fill(data.begin(), data.end(), static_cast<std::uint8_t>(i + 1));
+  }
+  std::vector<std::uint8_t> extra;
+  if (pool->Take(extra, small_capacity) || pool->hits != 3 || pool->reused != large_capacity + 2 * small_capacity)
+    return false;
+  for (std::size_t i = 0; i < next.size(); ++i)
+    for (auto byte : next[i].data)
+      if (byte != i + 1)
+        return false;
+  next.resize(16'385);
+  return !Pool::Collect(next) && next[1].data.size() == large_capacity;
 }
 
 int main(int argc, char** argv)

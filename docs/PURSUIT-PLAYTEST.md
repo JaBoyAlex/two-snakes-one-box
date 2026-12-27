@@ -811,9 +811,39 @@ The repeat held focus across all 1,245 Windows Graphics Capture samples at 2560 
 
 Across 320 post-cut intervals the producer matched the originals-only control through 640 polls, one health change and 350 actor states. Producer speed was 100.169% and the lowest half second was 97.984%. There were 161.06 submissions/s with an 18.434 ms maximum gap. All 11 sampled variable-refresh surface probes were active. The monitor sampler counted 114.166 independently timed picture changes/s and 173 of 173 comparable extras differed from both bounding originals. DXGI assigned distinct refreshes to 213 of 220 tied pairs. Three trailing originals lacked independent capture times. The largest capture interval was 28.633 ms and included intermediate DXGI present records. This does not prove a panel stall of that duration. Check startup of the supplemental workers separately from the source gap.
 
+## Cutscene restart storage
+
+The private `TSOB_QA_POOL_RESTART` experiment now also covers cutscene
+restarts. On allocation failure the writer drops optional storage after
+publication. The normal preview leaves pooling off. The shared command
+ring owns its packet independently of the reused buffers.
+
+On Windows at 165 Hz, hidden Vulkan 2x, two instrumented elevator restores
+requested recorder retirement at originals 380, 505 and 685. Both resumed
+at 404, 537 and 712. Forced interruptions were confined to a local test
+binary. The first recorded frame after each restart had the same number
+of copies and bytes in both runs. With `TSOB_QA_RECORDER_RESTART_SAMPLES`,
+the measured payload copy region begins after the pool lookup.
+
+| Restart | Payload bytes | Reused bytes | Copy ticks without reuse | Copy ticks with reuse |
+| --- | ---: | ---: | ---: | ---: |
+| 404 | 5,228,419 | 3,618,649 | 2,999,154 | 1,647,804 |
+| 537 | 4,128,737 | 2,253,321 | 3,177,460 | 1,051,260 |
+| 712 | 4,500,467 | 2,315,632 | 3,982,098 | 1,111,690 |
+
+All eight audited first packets matched the recorded commands and updates.
+Both runs matched 1,150 original intervals and 3,496 input polls with no
+reported interpreter fallback. Across originals 350–1500 supplemental
+images fell from 1,564 to 991 with reuse and auditing. Peak delay rose
+from 88.4 to 177.1 ms. A separate pair without forced interruptions had
+1,662 versus 1,688 images and 77.7 versus 115.3 ms of delay. All three
+audited packets in that run matched. Both pairs failed the strict mixer
+check. Packet auditing adds work and load varied. The copy savings alone
+do not justify enabling reuse by default.
+
 ## Gameplay restart storage
 
-The private producer accepts `TSOB_QA_POOL_RESTART=1` in its child environment. After the writer copies a separate initial frame into the shared command ring it may retain one set of vectors with 1 to 12 MiB total capacity and at most 16,384 entries. Only gameplay restarts take this storage. The recorder overwrites each reused buffer before publication. Unused vectors travel to the writer for cleanup. The pool retains allocation capacity only for reuse and has no authority over guest memory or replay state.
+The private producer accepts `TSOB_QA_POOL_RESTART=1` in its child environment. After the writer copies a separate initial frame into the shared command ring it may retain one set of vectors with 1 to 12 MiB total capacity and at most 16,384 entries. Gameplay and cutscene restarts can take this storage. The recorder overwrites each reused buffer before publication. Unused vectors travel to the writer for cleanup. The pool retains allocation capacity only for reuse and has no authority over guest memory or replay state.
 
 Use `TSOB_QA_AUDIT_RESTART_POOL=1` with the pool to decode each first packet and compare commands, offsets, addresses, sizes, types and bytes against the corresponding recorded frame. This checks serialization within the run. Compare guest timing and input separately against an originals-only control.
 
