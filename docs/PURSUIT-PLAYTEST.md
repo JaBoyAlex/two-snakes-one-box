@@ -1,5 +1,38 @@
 # Pursuit playtest
 
+## Compact Vulkan readback
+
+The preview producer requests a 256×448 staging buffer on a Vulkan
+pool miss for that exact encoded copy size. The requested storage drops
+from 10 MiB to 448 KiB per buffer (95.625%). This is the logical buffer
+size, without driver allocation overhead. The encoding target stays
+full size. The same readback and synchronization order is retained.
+A failed compact allocation uses the original allocator. Larger copies
+discard undersized free buffers, including any returned while draining
+pending work. Native tests cover both dimensions, reuse and allocation
+failures. The interactive mods menu test now uses a temporary player
+lock so it can run alongside a real game session.
+
+Hidden Windows Vulkan 2×, 165 Hz primary, Disc 1 elevator, neutral input.
+The control recorded 1,803 copies and the updated run recorded 1,787.
+Every recorded request used 256×448 BGRA words at 1,024 bytes per row.
+The control used 2,560×1,024 storage. Every updated copy used compact
+storage, permitting a single contiguous transfer to guest memory.
+Both runs reused one staging object. A separate source image audit
+matched all 463 and 484 overlapping RGBA digests against two earlier
+controls with supplemental rendering off, including the previously
+divergent ranges. It matched 1,050 guest intervals and 3,174 polls.
+
+With both replay workers enabled the two measured builds each matched
+1,150 guest intervals and 3,496 polls with zero reported interpreter
+fallback. Both averaged 100.028% speed over that window. The control
+and compact runs submitted 97.095 and 97.300 images/s respectively.
+The slowest half second fell from 89.936% to 82.022% and DMA / stream
+shortages were 3 / 2 and 5 / 3. This pair establishes memory savings
+only. Both fail the audio check. A separate experiment starting RAM
+copies ahead of VRAM copies gave inconsistent fence times in opposite
+run orders and was discarded.
+
 ## Vulkan command buffer reuse
 
 The preview producer records `vk-reuse-wait` with TSOB_PRODUCER_SPANS

@@ -164,6 +164,33 @@ private:
   Buffer m_spare;
 };
 
+// The preview's native XFB is 256 BGRA words by 448 rows after encoding.
+// Only allocate a compact readback on a pool miss. The normal acquisition
+// can also refill the pool by flushing pending copies on allocation failure.
+template <class AllocateCompact, class AcquireNormal>
+auto AcquirePreviewReadback(std::uint32_t width, std::uint32_t height,
+                            std::uint32_t max_width, std::uint32_t max_height,
+                            bool try_compact, AllocateCompact allocate, AcquireNormal acquire)
+    -> decltype(acquire())
+{
+  if (!width || !height || width > max_width || height > max_height)
+    return {};
+  if (try_compact && width == 256 && height == 448)
+  {
+    if (auto texture = allocate())
+      return texture;
+  }
+
+  // A larger request can encounter compact buffers in the free list,
+  // including ones returned during a drain. Discard only those too small.
+  while (auto texture = acquire())
+  {
+    if (texture->GetWidth() >= width && texture->GetHeight() >= height)
+      return texture;
+  }
+  return {};
+}
+
 // A dynamic EFB update only refreshes the recorder shadow. Combine its
 // rows when they cover one contiguous span of physical main RAM. Keep
 // padding, overlapping rows, aliases and other memory banks on the row path.

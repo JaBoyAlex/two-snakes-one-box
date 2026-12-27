@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Vulkan waits](PURSUIT-PLAYTEST.md#vulkan-command-buffer-reuse) traced. Audio lows and slow transitions persist.
+[Vulkan staging](PURSUIT-PLAYTEST.md#compact-vulkan-readback) 10 MiB → 448 KiB. Audio lows persist.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

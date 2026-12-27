@@ -116,7 +116,24 @@
 +                                          texture_info.GetTlutFormat());
          if (entry)
          {
-@@ -2520,14 +2524,25 @@
+@@ -2458,4 +2462,15 @@
+
+-    std::unique_ptr<AbstractStagingTexture> staging_texture = GetEFBCopyStagingTexture();
++    const auto& encoding = m_efb_encoding_texture->GetConfig();
++    const u32 readback_width = bytes_per_row / sizeof(u32);
++    auto staging_texture = twin_snakes::AcquirePreviewReadback(
++        readback_width, num_blocks_y, encoding.width, encoding.height,
++        g_backend_info.api_type == APIType::Vulkan && m_efb_copy_staging_texture_pool.empty(),
++        [&] {
++          auto compact = encoding;
++          compact.width = readback_width;
++          compact.height = num_blocks_y;
++          return g_gfx->CreateStagingTexture(StagingTextureType::Readback, compact);
++        },
++        [&] { return GetEFBCopyStagingTexture(); });
+     if (staging_texture &&
+         CopyEFB(staging_texture.get(), format, tex_w, bytes_per_row, num_blocks_y, dstStride, srcRect,
+@@ -2520,14 +2535,25 @@
    if (OpcodeDecoder::g_record_fifo_data)
    {
      // Mark the memory behind this efb copy as dynamically generated for the Fifo log

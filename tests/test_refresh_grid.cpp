@@ -2240,8 +2240,71 @@ bool CheckRestartStorage()
   return !Pool::Collect(next) && next[1].data.size() == large_capacity;
 }
 
+static bool CheckPreviewReadback()
+{
+  struct Texture
+  {
+    unsigned width, height;
+    unsigned GetWidth() const { return width; }
+    unsigned GetHeight() const { return height; }
+  };
+  using Ptr = std::unique_ptr<Texture>;
+  unsigned compact_calls = 0, normal_calls = 0;
+  bool fail = false;
+  std::vector<Ptr> pool;
+  auto take = [&](unsigned width, unsigned height, bool vulkan = true) {
+    return twin_snakes::AcquirePreviewReadback(
+        width, height, 2560, 1024, vulkan && pool.empty(),
+        [&]() -> Ptr {
+          ++compact_calls;
+          return fail ? nullptr : std::make_unique<Texture>(Texture{width, height});
+        },
+        [&]() -> Ptr {
+          ++normal_calls;
+          if (pool.empty())
+            return nullptr;
+          auto result = std::move(pool.back());
+          pool.pop_back();
+          return result;
+        });
+  };
+  if (take(0, 448) || take(256, 0) || take(2561, 448) || take(256, 1025) ||
+      compact_calls || normal_calls)
+    return false;
+  auto compact_texture = take(256, 448);
+  if (!compact_texture || compact_calls != 1 || normal_calls)
+    return false;
+  auto* original = compact_texture.get();
+  pool.push_back(std::move(compact_texture));
+  compact_texture = take(256, 448);
+  if (compact_texture.get() != original || compact_calls != 1 || normal_calls != 1)
+    return false;
+
+  // A failed normal allocation can drain more than one pending compact copy.
+  pool.push_back(std::make_unique<Texture>(Texture{2560, 1024}));
+  pool.push_back(std::make_unique<Texture>(Texture{256, 449}));
+  pool.push_back(std::make_unique<Texture>(Texture{257, 448}));
+  auto full_texture = take(257, 449);
+  if (!full_texture || full_texture->width != 2560 || !pool.empty() || normal_calls != 4)
+    return false;
+  pool.push_back(std::move(compact_texture));
+  if (take(256, 449) || !pool.empty() || normal_calls != 6)
+    return false;
+  if (take(256, 448, false) || take(128, 224) || compact_calls != 1)
+    return false;
+  fail = true;
+  if (take(256, 448) || compact_calls != 2 || normal_calls != 9)
+    return false;
+  auto fallback = twin_snakes::AcquirePreviewReadback(
+      256, 448, 2560, 1024, true, [] { return Ptr{}; },
+      [&] { return std::move(full_texture); });
+  return fallback && fallback->width == 2560 && !full_texture;
+}
+
 int main(int argc, char** argv)
 {
+  if (!CheckPreviewReadback())
+    return 1;
   if (!CheckRestartStorage())
     return 1;
 #ifdef _WIN32

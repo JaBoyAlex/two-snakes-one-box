@@ -614,6 +614,7 @@ class PrepareTests(unittest.TestCase):
         config = data / 'user/config.ini'
         config.parent.mkdir(exist_ok=True)
         with (patch.object(sys, 'platform', 'win32'), patch('mods_menu.show', return_value=False) as show,
+              patch.object(twin_snakes, 'user_data_directory', return_value=data / 'profile'),
               patch.object(twin_snakes, 'run') as run):
             for value, headless, automation, visible in (
                 ('false', False, None, False), ('true', True, None, False),
