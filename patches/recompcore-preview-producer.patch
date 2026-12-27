@@ -475,9 +475,10 @@
  }
 --- a/Source/Core/VideoCommon/TextureCacheBase.cpp
 +++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
-@@ -4,5 +4,6 @@
+@@ -4,5 +4,7 @@
  #include "VideoCommon/TextureCacheBase.h"
  #include "PreviewCopySelection.h"
++#include "ProducerSpans.h"
 +#include "protected_texture_hashes.h"
  
  #include <algorithm>
@@ -502,3 +503,11 @@
    if (texture_info.GetPaletteSize())
    {
      palette_size = *texture_info.GetPaletteSize();
+@@ -2605,6 +2609,7 @@
+ bool TextureCacheBase::WriteEFBCopyToRAM(u8* dst_ptr, u32 width, u32 height, u32 stride,
+                                         std::unique_ptr<AbstractStagingTexture> staging_texture)
+ {
++  const ProducerSpans::Scope trace(ProducerSpans::Kind::EfbCopy);
+   const MathUtil::Rectangle<int> copy_rect(0, 0, static_cast<int>(width), static_cast<int>(height));
+   // The staging texture still holds the copy if its first map fails.
+   if (!dst_ptr || (!staging_texture->ReadTexels(copy_rect, dst_ptr, stride) &&

@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Late restore](PURSUIT-PLAYTEST.md#late-checkpoint-restore) Capture starts. Audio gaps.
+[Framebuffer reads](PURSUIT-PLAYTEST.md#guest-framebuffer-readback-timing) dominate Vulkan waits.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

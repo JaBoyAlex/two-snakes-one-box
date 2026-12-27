@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PoseGpuWriter.h"
+#include "ProducerSpans.h"
 #include "TrialDisplayBus.h"
 #include "VulkanOriginalWriter.h"
 
@@ -28,6 +29,7 @@ bool ShareOriginal(const AbstractTexture* texture, u32 sequence)
   if (!share || !name || (force && sequence == std::strtoul(force, nullptr, 10)))
     return false;
 
+  const ProducerSpans::Scope trace(ProducerSpans::Kind::XfbCopy);
   const auto start = TrialLongDisplayBus::Microseconds();
   if (g_backend_info.api_type == APIType::Vulkan && TwinSnakesVkHandoff::enabled)
   {
@@ -48,6 +50,7 @@ bool ShareOriginal(const AbstractTexture* texture, u32 sequence)
 
 bool ReadOriginal(const AbstractTexture* texture, const MathUtil::Rectangle<int>& rect, u64 ticks)
 {
+  const ProducerSpans::Scope trace(ProducerSpans::Kind::XfbReadback);
   TextureConfig config{};
   config.width = rect.GetWidth();
   config.height = rect.GetHeight();

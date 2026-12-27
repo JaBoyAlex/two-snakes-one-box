@@ -1,5 +1,37 @@
 # Pursuit playtest
 
+## Guest framebuffer readback timing
+
+The optional producer span trace now distinguishes framebuffer copies
+into guest RAM (efb-copy), shared original transfers (xfb-copy) and CPU
+readback for original presentation (xfb-readback). Fence and counter
+waits can nest within these spans. Count elapsed time only once when
+attributing a wait.
+
+Hidden Windows 2× Vulkan, fixed 165 Hz primary, late elevator restore,
+neutral input and 80 ms mixer. A private supervisor override used one
+midpoint worker while retaining the 165 Hz schedule. The two trials
+each delivered 1,045 extras over the matched window and averaged 75.28
+submissions/s. Neither recorded a mixer shortage or correction.
+The prior two-worker run averaged 104.07 submissions/s with three
+shortages. In the early transition (intervals 747–759), Vulkan fence
+waits totaled 48.16 and 49.96 ms for the one-worker runs and 85.04 ms
+for the two-worker run. A separate traced two-worker run also had
+zero shortages, so those observations do not establish that reducing
+the worker count is required. Keep the existing production selection.
+
+The new two-worker trace climbed to 105.67 submissions/s at 100.025%
+game speed, with two stream shortages. All 65.52 ms of fence waits
+over 747–759 fell inside guest framebuffer readback. Over 350–1500,
+1,966 of 1,973 ms fell inside those calls, with none inside shared
+display transfer or CPU fallback. The trace included 10,366 entries
+within its 32,768-entry capacity. Automated checks overlapped the
+instrumented run. The two one-worker trials and the new trace matched
+1,150 original intervals and 3,496 polls with zero interpreter fallback.
+Loopback covered the selected one-worker windows, but full-recording
+verification still failed. No physical VRR or dialogue validation
+was performed.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
