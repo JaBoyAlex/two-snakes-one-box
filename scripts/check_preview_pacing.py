@@ -764,7 +764,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
         result["audio"] = window_audio(audio, source_begin, original_ends[last],
                                        final_original_us=original_ends[-1], sound_clock=sound_clock)
     if mixer is not None:
-        result["mixer"] = mixer_window(mixer, source_begin, original_ends[last])
+        result["mixer"] = mixer_window(
+            mixer, source_begin, original_ends[last], source_us=[stamp for _, stamp in originals])
     if cpu is not None:
         def window(span):
             return (originals[span["first"]][1], originals[span["last"]][1]) if span else None

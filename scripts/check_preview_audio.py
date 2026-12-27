@@ -254,7 +254,7 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
     return result
 
 
-def mixer_window(rows, first_us, last_us):
+def mixer_window(rows, first_us, last_us, *, source_us=None):
     """Count queue corrections before the mixer fills gaps or skips old audio."""
     rows = iter(rows)
     header = next(rows, [])
@@ -278,6 +278,10 @@ def mixer_window(rows, first_us, last_us):
         raise ValueError("mixer sample count mismatch")
 
     result = {}
+    if source_us is not None and (
+            not source_us or source_us[0] > first_us or
+            any(a >= b for a, b in zip(source_us, source_us[1:]))):
+        raise ValueError("invalid mixer source clock")
     for name, samples in queues.items():
         selected = [(limit, depth) for t, limit, depth in samples if first_us <= t < last_us]
         if not selected or samples[0][0] > first_us or samples[-1][0] < last_us:
@@ -286,6 +290,17 @@ def mixer_window(rows, first_us, last_us):
         result[name] = dict(samples=len(selected), empty=sum(d == 1 for _, d in selected),
                             over_limit=sum(d > limit for limit, d in selected),
                             limits=sorted({limit for limit, _ in selected}))
+        if source_us is not None:
+            # A later source may arrive before the final submission finishes.
+            events = []
+            for stamp, limit, depth in samples:
+                if not first_us <= stamp < last_us or (depth != 1 and depth <= limit):
+                    continue
+                index = bisect_right(source_us, stamp) - 1
+                events.append(dict(source=index, after_source_us=stamp - source_us[index],
+                                   depth=depth, limit=limit,
+                                   kind="empty" if depth == 1 else "over_limit"))
+            result[name]["corrections"] = events
     return result
 
 

@@ -2,6 +2,30 @@
 
 ## Mixer timing
 
+The pacing report's `--mixer` option lists each queue correction with the
+most recent source index, microseconds since that source, depth and limit.
+This identifies when a correction occurred, without assuming the picture
+was on screen or that the correction produced an audible glitch.
+
+Windows Vulkan elevator restore, 165 Hz primary, hidden, 80 ms buffer.
+Across originals 350–1500 all four runs matched guest ticks and 3,496 poll
+rows with zero reported interpreter fallbacks.
+
+| Variant | Scheduled extra images | DMA empty | Stream empty | Guest speed |
+| --- | ---: | ---: | ---: | ---: |
+| 2x existing | 1,794 | 6 | 4 | 99.988% |
+| 2x retire after two low DMA observations | 745 | 2 | 5 | 100.026% |
+| 2x four-interval timing guard | 1,804 | 3 | 7 | 99.929% |
+| 1x existing | 1,788 | 6 | 6 | 100.027% |
+
+Discarded both prototypes. The queue trigger sacrificed too many images,
+and the timing trigger still had stream shortages. In the existing 2x run
+the first stream shortage followed source 749, the first DMA shortage
+followed 752 by 18,917 us and recording stopped at 753. The 1x run already
+had a stream shortage after 747. Investigate the transition around 747
+before changing recovery timing. A 4x launch selected standard rendering
+and was stopped before restore, outside preview coverage.
+
 For private preview diagnostics set `TSOB_MIXER_TRACE` to an absolute writable
 CSV path for the game process only. Allow a normal exit to flush the trace.
 Run `python scripts/check_preview_pacing.py CASE 350 1500 --mixer` with

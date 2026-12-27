@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Mixer](PURSUIT-PLAYTEST.md#mixer-timing) ran short at both buffer sizes. Dialogue unverified.
+[Mixer](PURSUIT-PLAYTEST.md#mixer-timing) ran short at 1x and 2x. Dialogue unverified.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
