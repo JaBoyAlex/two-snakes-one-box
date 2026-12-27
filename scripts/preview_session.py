@@ -86,7 +86,7 @@ def display_environment(env, hidden, fullscreen):
     return display
 
 
-def producer_environment(env, hidden, *, scripted_input=False):
+def producer_environment(env, hidden, *, scripted_input=False, neutral_input=False):
     producer = dict(env, TSOB_PREVIEW_RESTART_EVENT="1",
                     TSOB_IMMEDIATE_RANGES="1", TSOB_QA_NARROW_GROUPS="narrow",
                     TSOB_TEST_SUPPRESS_SOURCE_CHECKSUM="1", TSOB_QA_VULKAN_PRODUCER="1",
@@ -96,9 +96,15 @@ def producer_environment(env, hidden, *, scripted_input=False):
     producer["STATICRECOMP_PROFILE_FALLBACK_RANGES"] = (
         "80003100-80020000,80025090-8002515c,80025220-800252a4,"
         "80025c04-80025fd8,80030000-8004be00")
+    if neutral_input and not (hidden and scripted_input):
+        raise ValueError("Neutral input requires hidden automation")
     if hidden:
         producer["TSOB_QA_STATE_CHECKSUMS"] = "1"
-        if scripted_input:
+        if neutral_input:
+            # A private mapping starts centered and has no compositor writer.
+            # Removing the mapping would let physical pad events through.
+            producer["TSOB_MANUAL_INPUT_BUS"] += "-neutral"
+        elif scripted_input:
             # The hidden compositor would overwrite runtime pad commands with neutral input.
             producer.pop("TSOB_MANUAL_INPUT_BUS", None)
     else:
@@ -108,7 +114,8 @@ def producer_environment(env, hidden, *, scripted_input=False):
 
 class PreviewSession(ExitStack):
     def __init__(self, runtime, game_root, game_id, environment, log, control=None, hidden=False,
-                 fullscreen="auto", shader_cache=None, scale=1):
+                 fullscreen="auto", shader_cache=None, scale=1, neutral_input=False):
+        self.neutral_input = neutral_input
         self.scale = scale
         self.shader_cache = shader_cache
         super().__init__()
@@ -181,7 +188,8 @@ class PreviewSession(ExitStack):
                     break
                 tail = chunk[-12:]
                 time.sleep(.02)
-        self.env = producer_environment(env, self.hidden, scripted_input=scripted_input)
+        self.env = producer_environment(env, self.hidden, scripted_input=scripted_input,
+                                        neutral_input=self.neutral_input)
         self.log.write(f"[preview] {rate} mHz with {len(lanes)} replay workers\n")
         self.log.flush()
 

@@ -1,5 +1,56 @@
 # Pursuit playtest
 
+## Deferred copy scheduling
+
+The private preview producer now records draw counts for deferred copies
+that already trigger a flush. The renderer's existing next-frame scheduler
+uses these counts to submit earlier. All readbacks, flushes, the 80 ms
+buffer and original game timing remain unchanged. The stable runtime and
+replay workers do not use this overlay.
+
+Hidden 2x Vulkan, 165 Hz primary, Disc 1 elevator. In run order below,
+each pair used neutral controller input. All matched 1,150 original
+intervals and 3,496 polls against the originals-only run. Wait is mean
+time per original inside Vulkan fence waits of at least 100 microseconds
+over originals 1125–1235. Delay is peak host time gained over game time
+in that window. Extra images and empty queue counts cover 350–1500.
+
+| Submission | Speed 747–759 | Wait | Delay | Extra images | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier | 81.93% | 1.07 ms | 21.41 ms | 1,934 | 2 / 2 |
+| Existing | 96.30% | 3.90 ms | 109.89 ms | 1,849 | 3 / 3 |
+| Existing | 87.82% | 4.77 ms | 97.36 ms | 1,785 | 6 / 5 |
+| Earlier | 87.95% | 1.33 ms | 24.01 ms | 1,927 | 0 / 2 |
+
+The early transition regressed in one pair. GPU clocks were uncontrolled.
+The originals-only reference also had one DMA and four streaming shortages.
+Use `--nonblocking-poses` to account for one busy supplemental Present in
+the first existing run. All four runs failed the strict mixer check.
+Keep testing the early transition, visible pacing and dialogue.
+
+A clean pinned-source build reproduced the later improvement with 1.13 ms
+mean fence wait and 16.79 ms peak delay. It scheduled 1,928 extra images
+and matched all selected ticks and polls with zero interpreter fallback.
+Speed was 100.028% across 350–1500 but 89.71% across 747–759. DMA had no
+corrections. Streaming ran short twice and exceeded the limit twice.
+Loopback had no playback packet faults, with faults before playback and
+during shutdown and a 4.268 ms uncovered tail.
+
+## Neutral input
+
+For unattended timing tests add `--neutral-preview-input` to the local
+`--high-refresh-preview --headless --automation-dir <directory>` launch.
+The first controller reads a separate, centered input mapping while the
+automation directory remains available for save restores and stopping.
+Omit this flag for controller tests and scripted pad sequences. The option
+requires the preview and refuses a fallback to standard rendering.
+
+On Windows, live button events reached three hidden Disc 1 elevator runs
+with an automation directory. Both producer variants diverged from reference
+polls. Exclude all three runs from timing comparisons, including the 417 ms
+and 1,450 ms source gaps. A neutral mapping restored exact guest ticks and
+3,496 poll rows over originals 350–1500 in both variants.
+
 ## Mixer timing
 
 The pacing report's `--mixer` option lists each queue correction with the

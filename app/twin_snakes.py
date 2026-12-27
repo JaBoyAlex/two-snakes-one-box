@@ -847,11 +847,14 @@ def play(args, runtime, data, log):
                         from preview_session import PreviewSession
                         session = resources.enter_context(PreviewSession(
                             runtime / 'preview', data / entry['root'], metadata['game_id'], env, log,
+                            neutral_input=getattr(args, 'neutral_preview_input', False),
                             scale=scale, shader_cache=user / 'Cache' / 'PreviewShaders',
                             control=(args.automation_dir.resolve() if args.automation_dir else
                                      Path(status_dir) if status_dir else None), hidden=args.headless,
                             fullscreen=player_settings.get('fullscreen', 'auto')))
                     except (ImportError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                        if getattr(args, 'neutral_preview_input', False):
+                            raise SetupError(f'Neutral preview unavailable. {exc}') from exc
                         log.write(f'High refresh unavailable. {exc} Using original rendering.\n')
                     else:
                         rendering = list(command)
@@ -865,6 +868,8 @@ def play(args, runtime, data, log):
                         return
             else:
                 log.write('High refresh requires the USA rev 0 pair, 1x or 2x, Vulkan and no temporal preview.\n')
+            if getattr(args, 'neutral_preview_input', False):
+                raise SetupError('Neutral input requires a working high-refresh preview session.')
         if preview:
             try:
                 preview_env = temporal_environment(data, runtime, preview, env)
@@ -1003,6 +1008,8 @@ def main():
                         help='Play with a locally built Windows Vulkan temporal runtime')
     local_preview = ROOT / 'scripts/preview_session.py'
     if local_preview.is_file():
+        parser.add_argument('--neutral-preview-input', action='store_true',
+                            help='Hold the first controller neutral during headless preview timing checks')
         parser.add_argument('--high-refresh-preview', action='store_true',
                             help='Use locally staged high-refresh components for this session')
     parser.add_argument('--boot-disc', type=int, choices=[1, 2], default=1)
@@ -1011,6 +1018,9 @@ def main():
     parser.add_argument('--automation-dir', type=Path)
     parser.add_argument('--gui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if getattr(args, 'neutral_preview_input', False) and not (
+            args.high_refresh_preview and args.headless and args.automation_dir):
+        parser.error('--neutral-preview-input requires --high-refresh-preview --headless --automation-dir')
     if args.prompt_family and args.import_texture_pack is None:
         parser.error('--prompt-family requires --import-texture-pack')
     configuring_presence = args.discord_application_id is not None or args.discord_presence is not None

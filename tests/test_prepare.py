@@ -1031,7 +1031,18 @@ class PrepareTests(unittest.TestCase):
                 config.write_text(saved.replace("640x528", value), encoding="ascii")
                 self.assertIs(launch()[0], session.return_value.producer)
                 self.assertEqual(preview.PreviewSession.call_args.kwargs["scale"], 2)
+            args.neutral_preview_input = True
+            self.assertIs(launch()[0], session.return_value.producer)
+            self.assertTrue(preview.PreviewSession.call_args.kwargs["neutral_input"])
+            with patch.dict(sys.modules, preview_session=None):
+                with self.assertRaisesRegex(twin_snakes.SetupError, "Neutral preview unavailable"):
+                    launch()
+                run.assert_not_called()
             config.write_text(saved.replace("640x528", "1920x1080"), encoding="ascii")
+            with self.assertRaisesRegex(twin_snakes.SetupError, "Neutral input requires"):
+                launch()
+            run.assert_not_called()
+            args.neutral_preview_input = False
             self.assertEqual(launch()[0].name, "moderngekko-run")
             self.assertNotIn("supervise", run.call_args.kwargs)
             saved += "fullscreen=true\n"

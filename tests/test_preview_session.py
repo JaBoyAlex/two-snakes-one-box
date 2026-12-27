@@ -52,6 +52,19 @@ class PreviewSessionTests(unittest.TestCase):
                 self.assertEqual(display_environment(env, hidden, "auto")["TSOB_MANUAL_INPUT_BUS"],
                                  "bus-input")
 
+    def test_neutral_preview_uses_separate_session_local_mapping(self):
+        for bus in ("first", "second"):
+            env = session_environment({}, Path("test"), bus, 165000, True)
+            producer = producer_environment(env, True, scripted_input=True, neutral_input=True)
+            self.assertEqual(producer["TSOB_MANUAL_INPUT_BUS"], bus + "-input-neutral")
+            self.assertEqual(display_environment(env, True, "auto")["TSOB_MANUAL_INPUT_BUS"],
+                             bus + "-input")
+            self.assertNotIn("TSOB_MANUAL_INPUT_BUS",
+                             producer_environment(env, True, scripted_input=True))
+            for hidden, scripted in ((False, False), (False, True), (True, False)):
+                with self.assertRaises(ValueError):
+                    producer_environment(env, hidden, scripted_input=scripted, neutral_input=True)
+
     def test_visible_audio_does_not_apply_probe_volume(self):
         base = {"TSOB_QA_WINDOWS_AUDIO": "1", "TSOB_PREVIEW_WINDOWS_AUDIO": "1"}
         for hidden in (True, False):

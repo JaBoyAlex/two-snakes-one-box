@@ -438,3 +438,16 @@
    // Checks to see if the queue has gotten too long.
    if (granule_queue_size < ((head - tail) & GRANULE_QUEUE_MASK))
    {
+--- a/Source/Core/VideoCommon/VertexManagerBase.cpp
++++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
+@@ -1427,6 +1427,10 @@ void VertexManagerBase::OnEFBCopyToRAM()
+     return;
+   }
+ 
++  // The preview reads deferred copies back to guest memory every frame.
++  // Let the existing draw scheduler submit part of the next batch early,
++  // while preserving the normal flush and every readback.
++  OnCPUEFBAccess();
+   m_unflushed_efb_copy = false;
+   g_gfx->Flush();
+ }
