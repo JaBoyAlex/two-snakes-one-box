@@ -1,5 +1,40 @@
 # Pursuit playtest
 
+## Earlier Vulkan copy submission
+
+The private Vulkan producer now submits pending framebuffer copies
+after four draws where it previously waited for ten. This also submits
+copies separated by at least four draws immediately after encoding.
+Other graphics backends keep the common threshold. Deferred writes still
+reach guest RAM at the same synchronization points. The original
+gameplay runtime does not use this overlay.
+
+Hidden Windows 2× Vulkan, fixed 165 Hz primary, late elevator restore,
+two replay workers, neutral input and 80 ms mixer. An alternating trial
+used one executable and ran in order of early, control, control, early.
+Fence time covers reference originals 350–1500 and counts each wait once.
+
+| Submission | Early transition speed | Fence time | Submissions/s | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: |
+| Four draws | 86.719% | 1,945.84 ms | 106.093 | 0 / 0 |
+| Ten draws | 89.126% | 2,136.41 ms | 105.943 | 1 / 1 |
+| Ten draws | 88.296% | 2,137.15 ms | 106.162 | 2 / 0 |
+| Four draws | 93.675% | 1,962.24 ms | 106.047 | 0 / 0 |
+
+The transition speed covers originals 747–759. The early runs had
+zero over-limit events too. Total fence waits fell 8–9% in the two
+pairs. Transition speed varied, and the longest gap stayed near 55 ms.
+All four matched 1,150 original intervals and 3,496 input polls with
+zero interpreter fallback.
+
+The rebuilt preview also had zero shortages and over-limit events.
+It matched the same timing intervals and polls, with zero interpreter
+fallback. It averaged 100.026% game speed and 105.943 submissions/s.
+The longest gap was 54.720 ms. Total fence time rose to 2,326.65 ms,
+above both control runs. Keep the preview change for the observed
+audio queue improvement and treat fence time as variable. These runs
+do not establish physical display pacing or full audio continuity.
+
 ## Guest framebuffer readback timing
 
 The optional producer span trace now distinguishes framebuffer copies

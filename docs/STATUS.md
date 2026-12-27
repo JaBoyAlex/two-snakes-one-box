@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Framebuffer reads](PURSUIT-PLAYTEST.md#guest-framebuffer-readback-timing) dominate Vulkan waits.
+[Vulkan submission](PURSUIT-PLAYTEST.md#earlier-vulkan-copy-submission) No mixer shortages in three runs.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

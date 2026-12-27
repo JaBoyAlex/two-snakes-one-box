@@ -462,13 +462,43 @@
    {
 --- a/Source/Core/VideoCommon/VertexManagerBase.cpp
 +++ b/Source/Core/VideoCommon/VertexManagerBase.cpp
-@@ -1427,6 +1427,10 @@ void VertexManagerBase::OnEFBCopyToRAM()
+@@ -1369,6 +1369,13 @@
+   m_index_generator.Init();
+ }
+ 
++// The preview shares the adapter with replay workers. Queue pending copies
++// sooner so GPU work can begin before the guest needs the bytes.
++static u32 ReadbackSubmissionThreshold(u32 normal)
++{
++  return g_backend_info.api_type == APIType::Vulkan ? 4 : normal;
++}
++
+ void VertexManagerBase::OnDraw()
+ {
+   m_draw_counter++;
+@@ -1376,7 +1383,8 @@
+   // If the last efb copy was too close to the one before it, don't forget about it until the next
+   // efb copy happens (which might not be for a long time)
+   u32 diff = m_draw_counter - m_last_efb_copy_draw_counter;
+-  if (m_unflushed_efb_copy && diff > MINIMUM_DRAW_CALLS_PER_COMMAND_BUFFER_FOR_READBACK)
++  if (m_unflushed_efb_copy &&
++      diff > ReadbackSubmissionThreshold(MINIMUM_DRAW_CALLS_PER_COMMAND_BUFFER_FOR_READBACK))
+   {
+     g_gfx->Flush();
+     m_unflushed_efb_copy = false;
+@@ -1420,12 +1428,14 @@
+-  // Otherwise, only execute if we have at least 10 objects between us and the last copy.
++  // Submit once enough draws have accumulated since the last copy.
+   const u32 diff = m_draw_counter - m_last_efb_copy_draw_counter;
+   m_last_efb_copy_draw_counter = m_draw_counter;
+-  if (diff < MINIMUM_DRAW_CALLS_PER_COMMAND_BUFFER_FOR_READBACK)
++  if (diff < ReadbackSubmissionThreshold(MINIMUM_DRAW_CALLS_PER_COMMAND_BUFFER_FOR_READBACK))
+   {
+     m_unflushed_efb_copy = true;
      return;
    }
  
-+  // The preview reads deferred copies back to guest memory every frame.
-+  // Let the existing draw scheduler submit part of the next batch early,
-+  // while preserving the normal flush and every readback.
++  // Record this copy for the next frame's existing draw scheduler.
 +  OnCPUEFBAccess();
    m_unflushed_efb_copy = false;
    g_gfx->Flush();
