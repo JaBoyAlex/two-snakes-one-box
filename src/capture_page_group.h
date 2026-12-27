@@ -9,6 +9,32 @@
 
 namespace twin_snakes
 {
+// Scan at most 64 pages under the tracker lock. A clean run is only a candidate.
+// Both protection paths must verify the bytes again after arming every alias.
+template <typename Candidate, typename ProtectGroup, typename CheckPage>
+constexpr std::uint64_t CaptureWritableMask(std::uint32_t first, std::uint32_t count,
+                                            Candidate candidate, ProtectGroup protect_group,
+                                            CheckPage check_page)
+{
+  std::uint64_t writable = 0;
+  std::uint32_t start = 0;
+  for (std::uint32_t i = 0; i <= count; ++i)
+  {
+    if (i < count && candidate(first + i))
+      continue;
+    if (i - start < 2 || !protect_group(first + start, i - start))
+    {
+      for (auto j = start; j < i; ++j)
+        if (!check_page(first + j, true))
+          writable |= std::uint64_t{1} << j;
+    }
+    if (i < count && !check_page(first + i, false))
+      writable |= std::uint64_t{1} << i;
+    start = i + 1;
+  }
+  return writable;
+}
+
 namespace detail
 {
 constexpr std::uint32_t capture_page_size = 4096;

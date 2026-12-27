@@ -430,14 +430,21 @@ inline void NextFrame()
   tracking.retry_pages.clear();
 }
 
-inline bool PageIsProtected(Tracker& tracking, u32 page, const u8* shadow)
+inline bool CleanCandidate(const Tracker& tracking, u32 page, const u8* shadow)
+{
+  const u32 aligned = page * PageSize;
+  return tracking.pages[page] == PageState::Unknown &&
+         std::memcmp(tracking.source + aligned, shadow + aligned, PageSize) == 0;
+}
+
+inline bool CheckPageProtection(Tracker& tracking, u32 page, const u8* shadow, bool clean)
 {
   auto& state = tracking.pages[page];
   const u32 aligned = page * PageSize;
   if (state == PageState::Unknown)
   {
     // Pages containing uncaptured bytes fall back to the exact comparisons.
-    if (std::memcmp(tracking.source + aligned, shadow + aligned, PageSize) != 0)
+    if (!clean)
     {
       state = PageState::WaitUntilNextFrame;
       tracking.retry_pages.push_back(page);
@@ -466,6 +473,11 @@ inline bool PageIsProtected(Tracker& tracking, u32 page, const u8* shadow)
       return false;
   }
   return true;
+}
+
+inline bool PageIsProtected(Tracker& tracking, u32 page, const u8* shadow)
+{
+  return CheckPageProtection(tracking, page, shadow, CleanCandidate(tracking, page, shadow));
 }
 
 enum class RangeComparison
@@ -631,25 +643,11 @@ inline RangeComparison GroupedCompareRangePlan(u32 offset, u32 size, const u8* l
     if (!tracking.tracking || size > tracking.ram_size || offset > tracking.ram_size - size ||
         tracking.source + offset != live)
       return RangeComparison::UseOriginal;
-    u64 writable = 0;
-    for (u32 page = first; page <= last; ++page)
-    {
-      if (page < last && tracking.pages[page] == PageState::Unknown)
-      {
-        u32 past = page;
-        while (past <= last && tracking.pages[past] == PageState::Unknown &&
-               std::memcmp(tracking.source + past * PageSize, shadow + past * PageSize, PageSize) ==
-                   0)
-          ++past;
-        if (past - page >= 2 && ProtectCleanGroup(tracking, page, past - page, shadow))
-        {
-          page = past - 1;
-          continue;
-        }
-      }
-      if (!PageIsProtected(tracking, page, shadow))
-        writable |= u64{1} << (page - first);
-    }
+    const u64 writable = twin_snakes::CaptureWritableMask(
+        first, last - first + 1,
+        [&](u32 page) { return CleanCandidate(tracking, page, shadow); },
+        [&](u32 page, u32 count) { return ProtectCleanGroup(tracking, page, count, shadow); },
+        [&](u32 page, bool clean) { return CheckPageProtection(tracking, page, shadow, clean); });
     plan = {offset, size, g_range_epoch.load(std::memory_order_relaxed), writable};
   }
   else

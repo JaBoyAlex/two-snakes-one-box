@@ -1,5 +1,32 @@
 # Pursuit playtest
 
+## Recorder page scans
+
+The preview now checks each candidate page once per range plan miss.
+If group protection fails, it tries individual pages without scanning
+successively shorter suffixes. A simulated 64-page failure needs 64
+preliminary checks instead of up to 2,143. Every protection attempt
+still verifies the bytes after all aliases become read-only. Unprotected
+pages retain exact range comparisons. Tests include both ends of the
+64-bit mask, a change during protection and mixed successful and failed
+groups.
+
+Hidden Windows 2× Vulkan, 165 Hz primary, elevator restore, neutral
+input, both replay workers. In a separate instrumented control, protection
+consumed about 4 ms over the first two frames after restart 1160
+(estimated from timestamp counters). Four frames lost 38 ms. The
+updated audit recorded zero differences in 105,366 page checks and
+491,043 texture classifications. Audit and normal runs each matched
+1,150 original intervals and 3,496 polls with zero interpreter fallback.
+
+With audits off the updated run averaged 100.022% speed and 95.841
+submissions/s including 1,645 extra images. The slowest half second
+was 84.077%. DMA and stream ran empty 6 and 8 times respectively,
+unchanged from the earlier control. Restart 1177 lost 54 ms over
+four frames and stopped after nine. The control restarted at 1160
+and lost 70 ms. Different restart positions preclude a speedup claim.
+Investigate the first recording frame's vertex and texture costs next.
+
 ## Compact Vulkan readback
 
 The preview producer requests a 256×448 staging buffer on a Vulkan

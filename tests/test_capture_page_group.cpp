@@ -28,6 +28,41 @@ constexpr bool TestUnprotectedPageHint()
 }
 static_assert(TestUnprotectedPageHint());
 
+constexpr bool TestCaptureWritableMask()
+{
+  // One singleton, a failed group with a concurrent change, then a successful
+  // group. Non-candidates include an already protected page and a dirty page.
+  unsigned scans = 0, singles = 0, groups = 0;
+  bool valid = true;
+  const auto mask = twin_snakes::CaptureWritableMask(
+      10, 9,
+      [&](unsigned p) {
+        valid &= p == 10 + scans++;
+        return p != 11 && p != 15;
+      },
+      [&](unsigned p, unsigned n) {
+        valid &= p == (groups++ ? 16u : 12u) && n == 3;
+        return p == 16;
+      },
+      [&](unsigned p, bool clean) {
+        valid &= p == 10 + singles++ && clean == (p != 11 && p != 15);
+        return p != 13 && p != 15;
+      });
+  return valid && scans == 9 && singles == 6 && groups == 2 && mask == 0x28;
+}
+static_assert(TestCaptureWritableMask());
+
+constexpr bool TestFullMask()
+{
+  unsigned scans = 0, singles = 0, groups = 0;
+  const auto mask = twin_snakes::CaptureWritableMask(
+      17, 64, [&](unsigned) { ++scans; return true; },
+      [&](unsigned, unsigned) { ++groups; return false; },
+      [&](unsigned p, bool) { ++singles; return p != 17 && p != 80; });
+  return scans == 64 && groups == 1 && singles == 64 && mask == 0x8000000000000001ull;
+}
+static_assert(TestFullMask());
+
 struct View
 {
   std::uintptr_t start;

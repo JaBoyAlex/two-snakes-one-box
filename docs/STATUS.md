@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Vulkan staging](PURSUIT-PLAYTEST.md#compact-vulkan-readback) 10 MiB → 448 KiB. Audio lows persist.
+[Recorder](PURSUIT-PLAYTEST.md#recorder-page-scans) audit clean. Audio lows persist.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
