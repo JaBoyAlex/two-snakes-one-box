@@ -77,7 +77,46 @@
  
  #include <algorithm>
  #include <chrono>
-@@ -2520,14 +2521,25 @@
+@@ -1324,12 +1325,13 @@
+     }
+   }
+-  m_bound_textures[texture_info.GetStage()] = entry;
++  auto& bound = m_bound_textures[texture_info.GetStage()];
++  bound = std::move(entry);
+
+   // We need to keep track of invalided textures until they have actually been replaced or
+   // re-loaded
+-  TMEM::Bind(texture_info.GetStage(), entry->NumBlocksX(), entry->NumBlocksY(),
+-             entry->GetNumLevels() > 1, entry->format == TextureFormat::RGBA8);
+-
+-  return entry.get();
++  TMEM::Bind(texture_info.GetStage(), bound->NumBlocksX(), bound->NumBlocksY(),
++             bound->GetNumLevels() > 1, bound->format == TextureFormat::RGBA8);
++
++  return bound.get();
+ }
+
+@@ -1499,6 +1501,7 @@
+           entry->native_height == texture_info.GetRawHeight())
+       {
+-        entry = DoPartialTextureUpdates(iter->second, texture_info.GetTlutAddress(),
+-                                        texture_info.GetTlutFormat());
++        if (entry->may_have_overlapping_textures)
++          entry = DoPartialTextureUpdates(entry, texture_info.GetTlutAddress(),
++                                          texture_info.GetTlutFormat());
+         if (entry)
+         {
+@@ -1570,6 +1573,7 @@
+           entry->native_height == texture_info.GetRawHeight())
+       {
+-        entry = DoPartialTextureUpdates(hash_iter->second, texture_info.GetTlutAddress(),
+-                                        texture_info.GetTlutFormat());
++        if (entry->may_have_overlapping_textures)
++          entry = DoPartialTextureUpdates(entry, texture_info.GetTlutAddress(),
++                                          texture_info.GetTlutFormat());
+         if (entry)
+         {
+@@ -2520,14 +2524,25 @@
    if (OpcodeDecoder::g_record_fifo_data)
    {
      // Mark the memory behind this efb copy as dynamically generated for the Fifo log

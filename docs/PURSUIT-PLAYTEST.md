@@ -1,5 +1,50 @@
 # Pursuit playtest
 
+## Texture binding ownership
+
+The preview producer moves the loaded shared pointer into the bound
+texture slot. For address and content cache hits, it skips the identity
+assignment when the pinned partial-update function would return its
+argument immediately. Entries marked for possible overlap still go
+through that function. The same texture bytes are checked, and all
+graphics synchronization points remain in place.
+
+Hidden Windows Vulkan 2× on the 165 Hz primary, Disc 1 elevator,
+neutral input. Of 761 graphics thread instruction samples taken
+during other FIFO waits in the slow window, 120 landed in the texture
+checksum. Timed checks in a separate run spent about 142 ms on textures
+from 64 through just under 256 KiB. Grouped reads had mixed results in
+isolation, so the checksum implementation stays unchanged.
+
+The instrumented binding run counted 1,638,400 transfers and 1,244,942
+cache hits with no pending partial updates at its last counter report.
+Neither cache hit site encountered a marked entry in those counts.
+Each transfer and clean hit avoids one shared pointer increment and
+decrement pair. A separate MSVC ownership fixture alternated order
+across 30 measured pairs of 500,000 bindings with 256 objects and 1%
+marked. Median time per iteration including identity and update checks
+went from 43.87 to 17.99 ns. This isolates ownership costs only.
+
+Vulkan source RGBA digests matched both prior controls at all 451 and
+430 shared ticks respectively, including both previously divergent
+ranges. All three runs matched 1,050 original intervals and 3,174
+controller polls. These runs used readback with supplemental work off.
+
+With supplemental rendering back on, the updated build and then the
+control each matched all 1,150 original intervals and 3,496 polls with
+zero reported interpreter fallback. The same guest interval covered
+29.16 seconds. The pacing checker rejected both runs for mixer events.
+
+| Build | Game speed | Slowest half second | Submissions/s | Extras | p99 gap | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Updated | 99.736% | 76.362% | 69.407 | 880 | 42.477 ms | 10 / 11 |
+| Control | 94.694% | 34.324% | 61.474 | 743 | 54.567 ms | 64 / 62 |
+
+The reduction in ownership operations is deterministic. One pair under
+variable load cannot establish an end-to-end speedup. Submission counts
+include original and supplemental images. They do not measure monitor
+scanout. Slow transitions and audio shortages still need work.
+
 ## Elevator graphics waits
 
 With TSOB_PRODUCER_SPANS set, the preview producer now times the
