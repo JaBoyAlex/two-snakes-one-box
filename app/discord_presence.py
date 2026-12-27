@@ -138,7 +138,7 @@ def publish(pipe, client_id, pid, activity, stop, notes=None):
 def worker(stop, client_id, pid, notes=None):
     if notes is None:
         notes = {}
-    activity = {'details': 'Playing The Twin Snakes',
+    activity = {'details': 'Metal Gear Solid: The Twin Snakes',
                 'timestamps': {'start': int(time.time())},
                 'instance': False}
     while not stop.is_set():
