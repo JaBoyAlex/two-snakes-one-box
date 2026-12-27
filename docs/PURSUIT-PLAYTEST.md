@@ -1,5 +1,38 @@
 # Pursuit playtest
 
+## Elevator thread costs
+
+Hidden 2× Vulkan on the 2560×1440 165 Hz primary, Disc 1 elevator
+restore, neutral input, 80 ms mixer, original frames only. The private
+trial skipped graphics thread wakeups when a 32-byte gather left the
+preprocessor pointer unchanged. All four matched the same 1,150 original
+intervals and 3,496 polls with zero reported interpreter fallback.
+
+| Run order | Speed | DMA lows | Stream lows | Game / video million cycles per original |
+| --- | ---: | ---: | ---: | ---: |
+| Control | 99.984% | 5 | 4 | 45.80 / 27.99 |
+| Trial | 100.027% | 3 | 1 | 45.74 / 30.58 |
+| Trial | 97.535% | 30 | 27 | 50.40 / 32.28 |
+| Control | 98.981% | 12 | 12 | 49.46 / 31.70 |
+
+Cycles use the same **guest ticks** as control originals 1,125–1,235.
+Using the same row numbers instead moved the first trial 46 originals
+away from the intended scene and falsely suggested 36.74 million game
+thread cycles. Speeds cover the full matched window. Shortage counts
+are mixer events, not confirmed audible glitches. Host load varied and
+the last control overlapped a build. No repeatable win. Discarded the
+change, retaining the existing wake and synchronization behavior.
+
+A separate instrumented run timed the body of RunGpuOnCpu through the
+command processor status update. It occupied 2.02% of 48.40 seconds
+including startup. Only 166,373 of 3,239,640 gathers left the pointer
+unchanged. In a separate instruction pointer sample of the slow guest
+window, 49 of 673 video thread samples landed in the SSE4.2 texture
+hash and 418 in ntdll. These are wall samples including waits. Sampling
+perturbed playback. Check repeated texture reads and synchronization
+before changing hash code or accuracy. Audio shortages with supplemental
+work disabled still need investigation.
+
 ## Deferred copy scheduling
 
 The private preview producer now records draw counts for deferred copies
