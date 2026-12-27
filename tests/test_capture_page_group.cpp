@@ -28,6 +28,33 @@ constexpr bool TestUnprotectedPageHint()
 }
 static_assert(TestUnprotectedPageHint());
 
+constexpr bool TestColdRangeRetry()
+{
+  using twin_snakes::RetryCaptureInterior;
+  constexpr unsigned bytes = 16 * page;
+  if (RetryCaptureInterior(bytes - 1, 3, 19, 4, false, true) ||
+      RetryCaptureInterior(bytes, 3, 19, 4, false, false))
+    return false;
+  unsigned deferred = 0, queued = 0;
+  auto scan = [&](bool filled) {
+    return twin_snakes::CaptureWritableMask(
+        3, 17, [&](unsigned p) { return filled && p > 3 && p < 19; },
+        [](unsigned p, unsigned count) { return p == 4 && count == 15; },
+        [&](unsigned p, bool clean) {
+          if (RetryCaptureInterior(bytes, 3, 19, p, clean, !filled))
+            ++deferred;
+          else
+            ++queued;
+          return false;
+        });
+  };
+  // All bytes are checked on the first miss. Only the two edge pages
+  // remain writable after the middle group is successfully verified.
+  return scan(false) == 0x1ffff && deferred == 15 && queued == 2 &&
+         scan(true) == 0x10001 && deferred == 15 && queued == 4;
+}
+static_assert(TestColdRangeRetry());
+
 constexpr bool TestCaptureWritableMask()
 {
   // One singleton, a failed group with a concurrent change, then a successful

@@ -9,6 +9,15 @@
 
 namespace twin_snakes
 {
+// Large repeated reads can fill a cold shadow well before the next frame.
+// Keep the normal retry queue for edge pages (possibly only partly copied),
+// and never override a write fault or a failed protection attempt.
+constexpr bool RetryCaptureInterior(std::uint32_t size, std::uint32_t first, std::uint32_t last,
+                                    std::uint32_t page, bool clean, bool unknown)
+{
+  return size >= 64 * 1024 && first < page && page < last && !clean && unknown;
+}
+
 // Scan at most 64 pages under the tracker lock. A clean run is only a candidate.
 // Both protection paths must verify the bytes again after arming every alias.
 template <typename Candidate, typename ProtectGroup, typename CheckPage>

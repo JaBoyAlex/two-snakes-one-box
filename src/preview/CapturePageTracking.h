@@ -632,9 +632,10 @@ inline RangeComparison GroupedCompareRangePlan(u32 offset, u32 size, const u8* l
   constexpr size_t Slots = 8192;
   thread_local auto plans = std::make_unique<std::array<RangePlan, Slots>>();
   const u32 key = (offset * 0x9e3779b1u) ^ (size * 0x85ebca77u);
-  auto& plan = (*plans)[(key ^ (key >> 16)) & (Slots - 1)];
+  auto& cached = (*plans)[(key ^ (key >> 16)) & (Slots - 1)];
   auto& stats = s_range_plan_counters;
   const u64 epoch = g_range_epoch.load(std::memory_order_acquire);
+  RangePlan plan = cached;
   if (plan.epoch != epoch || plan.offset != offset || plan.size != size)
   {
     ++stats.misses;
@@ -643,12 +644,25 @@ inline RangeComparison GroupedCompareRangePlan(u32 offset, u32 size, const u8* l
     if (!tracking.tracking || size > tracking.ram_size || offset > tracking.ram_size - size ||
         tracking.source + offset != live)
       return RangeComparison::UseOriginal;
+    bool retry = false;
     const u64 writable = twin_snakes::CaptureWritableMask(
         first, last - first + 1,
         [&](u32 page) { return CleanCandidate(tracking, page, shadow); },
         [&](u32 page, u32 count) { return ProtectCleanGroup(tracking, page, count, shadow); },
-        [&](u32 page, bool clean) { return CheckPageProtection(tracking, page, shadow, clean); });
+        [&](u32 page, bool clean) {
+          // A cold shadow is filled by the caller after a changed result. Compare
+          // these pages exactly now and retry protection on the next lookup.
+          if (twin_snakes::RetryCaptureInterior(size, first, last, page, clean,
+                                               tracking.pages[page] == PageState::Unknown))
+          {
+            retry = true;
+            return false;
+          }
+          return CheckPageProtection(tracking, page, shadow, clean);
+        });
     plan = {offset, size, g_range_epoch.load(std::memory_order_relaxed), writable};
+    if (!retry)
+      cached = plan;
   }
   else
   {

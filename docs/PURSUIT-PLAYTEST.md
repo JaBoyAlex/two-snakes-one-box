@@ -1,5 +1,38 @@
 # Pursuit playtest
 
+## Cold recorder ranges
+
+When a 64 KiB or larger read first encounters an unknown, mismatching
+interior page, compare the live bytes and leave the plan uncached.
+The next read can protect matching pages as soon as the recorder has
+filled the shadow. Edge pages retain their usual retry schedule. Dirty
+pages, failed protection attempts, post-protection verification and
+epoch checks retain the existing safeguards.
+
+Two instrumented Windows Vulkan 2× elevator runs saw the same ordered
+56 unchanged large reads over seven address/size pairs during original
+280. Summing their writable spans gave 6,994,432 bytes before and
+252,416 after (96.4% less). This measures repeated comparisons only.
+The initial scans, alias protection and verification also cost time.
+The later heavy restarts occurred at different points, so their timings
+are not directly comparable. The final code passed 64,526 page checks
+and 478,195 texture range comparisons against ordinary byte comparisons.
+The audit ran alongside the test suite and is excluded from speed results.
+
+Hidden primary 165 Hz, 2× Vulkan, Disc 1 elevator, neutral input,
+both workers and the 80 ms mixer. The normal run and audit matched
+1,150 guest intervals and 3,496 polls each with no interpreter fallback.
+The previous and updated normal runs averaged 95.841 and 102.218
+submissions/s at 100.022% and 99.994% game speed. The slowest half
+second rose from 84.077% to 90.087%, but the longest gap grew from
+54.689 to 60.595 ms. DMA / stream empty events were 6 / 8 and 4 / 4.
+These single runs do not establish a sustained pacing improvement.
+
+The updated run retired capture at 1161 and resumed at 1188 without
+another retirement. The slowest interval (1147–1161) and stream / DMA
+shortages at 1152 / 1158 preceded the restart. Further shortages
+followed 1188. Profile the lead-in separately. Audio and pacing still fail.
+
 ## Recorder page scans
 
 The preview now checks each candidate page once per range plan miss.
