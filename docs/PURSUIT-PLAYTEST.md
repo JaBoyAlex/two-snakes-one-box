@@ -36,6 +36,46 @@ corrections. Streaming ran short twice and exceeded the limit twice.
 Loopback had no playback packet faults, with faults before playback and
 during shutdown and a 4.268 ms uncovered tail.
 
+## Sustained cutscene delay
+
+The preview recorder retains its eight-interval check and adds a sliding
+16-interval check for delays spread over more frames. It requires either
+16 single fields or at least three two-field intervals. At least ten
+intervals must be over 2 ms late. After subtracting the worst hitch and
+crediting catch-up time, more than 40 ms must still be outstanding.
+A gap over 100 ms, a clock discontinuity, a scene reset or interrupted
+recording clears the history. Only supplemental recording is suspended.
+The original game clock, mixer, output schedule and retry rules are unchanged.
+
+Windows, hidden 165 Hz primary, Vulkan 2x, Disc 1 elevator, normal priority.
+Order is chronological. Delay measures maximum host time gained over guest
+time since original 350 through 1500. Extra counts scheduled supplemental
+images. Each run matched all 1,150 guest intervals and 3,496 input polls
+with zero reported interpreter fallback.
+
+| Check | Speed | Delay | Extra | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: |
+| Existing | 99.792% | 142.95 ms | 1,209 | 14 / 13 |
+| Extended | 99.987% | 99.53 ms | 1,241 | 13 / 12 |
+| Extended | 99.819% | 149.95 ms | 1,482 | 11 / 10 |
+| Existing | 97.248% | 869.28 ms | 809 | 33 / 34 |
+
+In the first extended run the new check fired at original 763. In the
+second it fired at 1156. A mixed-only prototype previously reached
+205.09 ms of delay. Both pairs improved overall but load varied and the
+final control lost time even with recording suspended. Its delay increased
+from 204 ms at 1100 to 520 ms at 1150 before recording resumed at 1186.
+The first extended run was slower over 747–759 and accumulated more delay
+over 1125–1235 than its control. All four failed strict mixer checks.
+These results do not establish a fixed performance gain or visible VRR pacing.
+
+A separate extended-check pair launched only the game process at above
+normal and then normal priority. Delay was 91.20 and 110.02 ms with
+1,635 and 1,609 supplemental images. DMA ran short five and ten times
+respectively. Both matched guest ticks and polls. One pair is insufficient
+to change process priority. All six runs recorded zero Windows loopback
+packet faults during playback, which does not rule out mixer corrections.
+
 ## Silent mixing
 
 Only private builds made with `build_preview_producer.py --silent-mixer-trial`

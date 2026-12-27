@@ -1087,6 +1087,22 @@ constexpr bool CutsceneFieldPressure()
         return false;
   }
 
+  // At 19.5 ms per field the 12-sample test never spends 40 ms
+  // after dropping a hitch. Sixteen uninterrupted samples do.
+  guard.BeginScene();
+  step(16'683);
+  for (unsigned i = 0; i < 15; ++i)
+    if (step(19'500))
+      return false;
+  if (!step(19'500) || guard.WaitingForRecovery())
+    return false;
+
+  // Each 16-field window with a catch-up interval stays below reserve.
+  guard.BeginScene();
+  for (unsigned i = 0; i < 64; ++i)
+    if (step(i % 16 == 0 ? 12'000 : 19'500))
+      return false;
+
   // Two hitches can exceed the reserve without sustained pressure.
   guard.BeginScene();
   for (unsigned i = 0; i < 32; ++i)
@@ -1130,6 +1146,28 @@ constexpr bool MixedCutscenePressure()
       return false;
   if (step(61'187, 3) || !step(27'068, 1) || guard.WaitingForRecovery())
     return false;
+
+  // Disc 1 elevator, originals 1134–1149. Small late intervals span
+  // several cadence changes without filling the short window.
+  constexpr unsigned elapsed_us[] = {18'688, 36'108, 47'486, 40'919, 39'715, 28'788,
+                                     29'840, 53'446, 17'076, 37'388, 55'327, 17'546,
+                                     43'755, 32'768, 35'162, 41'694};
+  constexpr unsigned fields[] = {1, 2, 2, 2, 2, 2, 2, 3, 1, 2, 3, 1, 2, 2, 2, 2};
+  for (unsigned variant = 0; variant < 5; ++variant)
+  {
+    guard.BeginScene();
+    step(1, 1);
+    for (unsigned i = 0; i < 16; ++i)
+    {
+      if (i == 8 && variant == 1)
+        guard.BeginScene();
+      const auto elapsed = i == 8 && variant == 2 ? 100'001 :
+                           i == 15 && variant == 3 ? 28'000 : elapsed_us[i];
+      const bool recording = !(i == 8 && variant == 4);
+      if (step(elapsed, fields[i], recording) != (variant == 0 && i == 15))
+        return false;
+    }
+  }
 
   // Slide out an on-time sample. Seven intervals at 39,080 us are
   // just below the 40 ms reserve after discarding the largest delay.

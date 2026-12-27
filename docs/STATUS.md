@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Preview mixer](PURSUIT-PLAYTEST.md#silent-mixing) matched 6,141,544 stereo frames. Stalls persist.
+[Cutscene pacing](PURSUIT-PLAYTEST.md#sustained-cutscene-delay) improved in two pairs. Mixer ran short.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

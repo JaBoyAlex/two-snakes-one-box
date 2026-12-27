@@ -168,32 +168,44 @@ private:
     }
     m_mixed[m_mixed_next] = {static_cast<std::int64_t>(us * 486) -
                                  static_cast<std::int64_t>(ticks),
-                             ticks == 2 * field};
+                             static_cast<unsigned>(ticks / field)};
     m_mixed_next = (m_mixed_next + 1) % m_mixed.size();
     if (m_mixed_count < m_mixed.size())
       ++m_mixed_count;
-    if (m_mixed_count < m_mixed.size())
+    constexpr std::size_t short_window = 8;
+    if (m_mixed_count < short_window)
       return false;
 
-    unsigned doubles = 0, late = 0;
+    constexpr auto reserve = static_cast<std::int64_t>(BaselineSourceReserveUs * 486);
+    unsigned singles = 0, doubles = 0, late = 0;
     std::int64_t total = 0, peak = 0;
-    for (const auto& sample : m_mixed)
+    for (std::size_t age = 0; age < m_mixed_count; ++age)
     {
-      doubles += sample.two_fields;
+      const auto index = (m_mixed_next + m_mixed.size() - 1 - age) % m_mixed.size();
+      const auto& sample = m_mixed[index];
+      singles += sample.fields == 1;
+      doubles += sample.fields == 2;
       late += sample.excess > 2'000 * 486;
       total += sample.excess;
       peak = std::max(peak, sample.excess);
+      if (age + 1 == short_window && doubles >= 3 && late >= 6 && total - peak > reserve)
+        return true;
     }
-    return doubles >= 3 && late >= 6 &&
-           total - peak > static_cast<std::int64_t>(BaselineSourceReserveUs * 486);
+
+    // Smaller, persistent delays can span multiple cadences. Count catch-up
+    // time and discard the worst hitch before spending the same reserve.
+    // Keep the single-field check local to one unbroken cadence. A lone
+    // two-field boundary must not carry pressure into a new sequence.
+    const bool sustained = singles == m_mixed.size() || doubles >= 3;
+    return m_mixed_count == m_mixed.size() && sustained && late >= 10 && total - peak > reserve;
   }
 
   struct MixedInterval
   {
     std::int64_t excess;
-    bool two_fields;
+    unsigned fields;
   };
-  std::array<MixedInterval, 8> m_mixed{};
+  std::array<MixedInterval, 16> m_mixed{};
   std::size_t m_mixed_count = 0, m_mixed_next = 0;
 
   // During 59.94 Hz sequences the normal two-window decision can arrive
