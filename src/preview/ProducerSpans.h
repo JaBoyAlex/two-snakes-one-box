@@ -39,7 +39,11 @@ enum class Kind : unsigned
   TextureUpload,
   VulkanSubmitWait,
   VulkanFenceWait,
-  VulkanCounterWait
+  VulkanCounterWait,
+  FifoOtherWait,
+  FifoSwapWait,
+  FifoQueryWait,
+  FifoBufferWait
 };
 struct Event
 {
@@ -98,8 +102,12 @@ inline void Dump()
                                "texture-upload",
                                "vk-submit-wait",
                                "vk-fence-wait",
-                               "vk-counter-wait"};
-  static_assert(sizeof(tags) / sizeof(*tags) == static_cast<unsigned>(Kind::VulkanCounterWait) + 1);
+                               "vk-counter-wait",
+                               "fifo-other-wait",
+                               "fifo-swap-wait",
+                               "fifo-query-wait",
+                               "fifo-buffer-wait"};
+  static_assert(sizeof(tags) / sizeof(*tags) == static_cast<unsigned>(Kind::FifoBufferWait) + 1);
   for (std::size_t i = 0; i < total && i < events.size(); ++i)
   {
     const auto& [kind, begin, end] = events[i];

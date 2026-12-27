@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Elevator](PURSUIT-PLAYTEST.md#elevator-thread-costs) mixer shortages persist on originals alone.
+[Elevator waits](PURSUIT-PLAYTEST.md#elevator-graphics-waits) traced. Skipping register waits changed 44 frames. Audio lows persist.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

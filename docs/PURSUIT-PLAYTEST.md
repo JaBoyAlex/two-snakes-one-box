@@ -1,5 +1,48 @@
 # Pursuit playtest
 
+## Elevator graphics waits
+
+With TSOB_PRODUCER_SPANS set, the preview producer now times the
+deterministic graphics thread wait separately for swaps, performance
+and bounding box queries, buffer space, and other requests (including
+register accesses). Each interval excludes FIFO compaction. The
+existing 100 µs threshold still applies. Vulkan wait events can overlap
+these intervals, so adding their durations double counts time.
+
+Hidden 165 Hz primary, Vulkan 2×, Disc 1 elevator restore, original
+frames only. A separate private trace measured 1,558 ms waiting for
+graphics in 4,254 ms of host time across 3,620 ms of game time. No
+throttle sleeps reached 100 µs in that window. A texture probe also
+found that the same source address, length and sampling parameters
+can produce different results within 16 calls. Retain texture validation.
+
+A private experiment let the CPU continue past register accesses while
+the video thread was busy. The table reports waits in the same guest
+interval (control originals 1,125–1,235), speed over 1,150 intervals
+and mixer shortage events for each run. All matched those intervals
+and 3,496 input polls with zero reported interpreter fallback.
+
+| Run order | Other wait ms | Swap wait ms | Speed | DMA / stream lows |
+| --- | ---: | ---: | ---: | ---: |
+| Control | 1,425 | 233 | 94.707% | 60 / 58 |
+| Trial | 0 | 619 | 100.034% | 3 / 5 |
+| Trial | 0 | 617 | 100.010% | 7 / 3 |
+| Control | 1,214 | 189 | 100.039% | 2 / 2 |
+
+Both controls recorded 173 other waits in the window. The trial shifted
+some waiting to swaps. The reduction in total waiting repeated, but
+the speed and mixer gains did not. The trial is rejected.
+
+In a separate control / trial / control pass with Vulkan source readback,
+all three matched 1,050 guest intervals and 3,174 polls. Comparing RGBA
+digests at identical ticks, the controls agreed on 500 of 500 shared
+originals. The trial differed on 44 of 454 and 44 of 470 respectively,
+at the same reference originals 1,053–1,090 and 1,347–1,352. All 111
+originals in the slow window itself matched. Checking that window alone
+would have missed the regression. Readback affects timing and these
+passes are for image comparison only. Keep the register barrier and
+check both ranges again for any future synchronization change.
+
 ## Elevator thread costs
 
 Hidden 2× Vulkan on the 2560×1440 165 Hz primary, Disc 1 elevator
