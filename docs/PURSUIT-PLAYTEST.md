@@ -1,5 +1,32 @@
 # Pursuit playtest
 
+## Texture range comparisons after the elevator restore
+
+Two hidden Windows Vulkan 1× replays used the 165 Hz primary display,
+an 80 ms mixer buffer and the same private instrumented runtime. The
+second enabled the existing optional AVX2 texture comparisons. Both
+matched 1,150 original intervals and 3,496 gameplay polls.
+
+A timestamp sample of the range-plan path attributed 57% of the measured
+ticks in the later window to comparing texture spans and 5% to rebuilding
+plans in the first run (1,041 completed samples). The shares were 64%
+and 5% with AVX2 (1,167 samples). The remainder covered plan lookup and
+the final checks. These are elapsed ticks, including instrumentation,
+interruptions and any preemption. Four samples per run accounted for
+nearly half or more of the inclusive texture-callback totals.
+Capture retirement also changed how many callbacks ran in the later
+window, so the samples give no direct SIMD speedup measurement.
+
+| Texture comparisons | Submissions/s | Guest speed | Slowest half second | DMA / stream empty events | Audio gap before stop |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Current preview defaults | 102.890 | 100.029% | 86.985% | 2 / 2 | 6.719 ms |
+| Optional AVX2 enabled | 105.086 | 100.027% | 95.413% | 1 / 2 | 4.698 ms |
+
+Both runs failed the audio check despite an intact timeline through the
+last original image. The defaults stay as they were. Break down the
+long callback samples by host CPU time and preemption before changing
+the comparison algorithm.
+
 ## Recorder sampling with optimized capture
 
 Callback sampling now keeps the optimized indexed transform and
