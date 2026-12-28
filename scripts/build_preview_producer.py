@@ -34,6 +34,7 @@ PATCHES = (
     "recompcore-fifo-shadow-payload.patch",
     "recompcore-preview-recorder.patch",
     "recompcore-bp-early-return.patch",
+    "recompcore-bp-masked-write.patch",
     "recompcore-preview-original.patch",
     "recompcore-indexed-xf-memory.patch",
     "recompcore-display-list-range.patch",

@@ -1,0 +1,72 @@
+diff --git a/Source/Core/VideoCommon/BPStructs.cpp b/Source/Core/VideoCommon/BPStructs.cpp
+--- a/Source/Core/VideoCommon/BPStructs.cpp
++++ b/Source/Core/VideoCommon/BPStructs.cpp
+@@ -52,10 +52,13 @@
+   bpmem.bpMask = 0xFFFFFF;
+ }
+ 
+-static void BPWritten(PixelShaderManager& pixel_shader_manager, XFStateManager& xf_state_manager,
+-                      GeometryShaderManager& geometry_shader_manager, const BPCmd& bp,
+-                      int cycles_into_future)
++static void BPWritten(u8 reg, u32 changes, u32 value, int cycles_into_future)
+ {
++  const BPCmd bp = {reg, static_cast<int>(changes & 0xFFFFFF), static_cast<int>(value)};
++  auto& core = Core::System::GetInstance();
++  auto& pixel_shader_manager = core.GetPixelShaderManager();
++  auto& xf_state_manager = core.GetXFStateManager();
++  auto& geometry_shader_manager = core.GetGeometryShaderManager();
+   /*
+   ----------------------------------------------------------------------------------------------------------------
+   Purpose: Writes to the BP registers
+@@ -789,14 +792,14 @@
+ // Call browser: OpcodeDecoding.cpp RunCallback::OnBP()
+ void LoadBPReg(u8 reg, u32 value, int cycles_into_future)
+ {
+-  int oldval = ((u32*)&bpmem)[reg];
+-  int newval = (oldval & ~bpmem.bpMask) | (value & bpmem.bpMask);
++  const u32 oldval = ((const u32*)&bpmem)[reg];
++  const u32 changes = (oldval ^ value) & bpmem.bpMask;
+ 
+   // Reset the mask register if we're not trying to set it ourselves.
+   if (reg != BPMEM_BP_MASK)
+     bpmem.bpMask = 0xFFFFFF;
+ 
+-  if (oldval == newval)
++  if (changes == 0)
+   {
+     if (!(reg == BPMEM_TRIGGER_EFB_COPY || reg == BPMEM_CLEARBBOX1 ||
+           reg == BPMEM_CLEARBBOX2 || reg == BPMEM_SETDRAWDONE ||
+@@ -809,29 +812,24 @@
+     }
+   }
+ 
+-  BPCmd bp = {reg, (oldval ^ newval) & 0xFFFFFF, newval};
+-  auto& system = Core::System::GetInstance();
+-  BPWritten(system.GetPixelShaderManager(), system.GetXFStateManager(),
+-            system.GetGeometryShaderManager(), bp, cycles_into_future);
++  BPWritten(reg, changes, oldval ^ changes, cycles_into_future);
+ }
+ 
+ void LoadBPRegPreprocess(u8 reg, u32 value, int cycles_into_future)
+ {
+-  auto& system = Core::System::GetInstance();
+-
+   // masking via BPMEM_BP_MASK could hypothetically be a problem
+   u32 newval = value & 0xffffff;
+   switch (reg)
+   {
+   case BPMEM_SETDRAWDONE:
+     if ((newval & 0xff) == 0x02)
+-      system.GetPixelEngine().SetFinish(cycles_into_future);
++      Core::System::GetInstance().GetPixelEngine().SetFinish(cycles_into_future);
+     break;
+   case BPMEM_PE_TOKEN_ID:
+-    system.GetPixelEngine().SetToken(newval & 0xffff, false, cycles_into_future);
++    Core::System::GetInstance().GetPixelEngine().SetToken(newval & 0xffff, false, cycles_into_future);
+     break;
+   case BPMEM_PE_TOKEN_INT_ID:  // Pixel Engine Interrupt Token ID
+-    system.GetPixelEngine().SetToken(newval & 0xffff, true, cycles_into_future);
++    Core::System::GetInstance().GetPixelEngine().SetToken(newval & 0xffff, true, cycles_into_future);
+     break;
+   }
+ }

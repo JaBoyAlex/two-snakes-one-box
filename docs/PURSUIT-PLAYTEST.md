@@ -1,5 +1,35 @@
 # Pursuit playtest
 
+## Masked graphics register writes
+
+The runtime now calculates the changed bits in a BP write once. It uses
+that delta both to detect an unchanged write and to form the updated
+value for the slow handler. The Windows x64 unchanged-write path has no
+stack frame. The consumed mask, eleven side-effect exceptions, draw
+flushes and register values follow the existing rules. Preprocessing
+looks up the pixel engine only for finish and token events.
+
+A separate sampled elevator run recorded 199,799 BP calls. About 80%
+were unchanged and had no side effect. Draw flushes accounted for 55%
+of the timed BP work. The framebuffer copy trigger took another 30%
+across its full scope and spent less than 0.02% of its own time in the
+draw flush. The write fast path reduces overhead on frequent calls.
+The copy itself remains a larger target.
+
+In one matched hidden Vulkan 1× comparison at 165 Hz with an 80 ms
+mixer, submissions/s moved from 105.613 to 105.807. The slowest half
+second moved from 93.256% to 94.457% of original speed. Mixer shortages
+went from two to zero. Both runs stayed near 100.03% overall and
+matched 1,150 original intervals and 3,496 controller polls with zero
+ordinary interpreter fallback. The candidate recorded an 8.350 ms
+loopback gap before playback stop while retaining continuity through
+the last original and the last detected signal.
+A repeat with both producer and replay worker rebuilt reached 105.944
+submissions/s and a 94.419% half-second low. It matched the same timing
+and polls with zero ordinary fallback. One DMA shortage and a 2.817 ms
+loopback gap near stop remained. Separate offscreen runs matched all
+97 sampled original images byte for byte at the same guest ticks.
+
 ## CPU time in the elevator FIFO
 
 Two hidden Windows Vulkan 1× elevator runs used the 165 Hz primary

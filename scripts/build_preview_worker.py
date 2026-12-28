@@ -34,6 +34,7 @@ PATCHES = (
     "recompcore-d3d-driver-threading-setting.patch",
     "recompcore-fifo-unmapped-exram.patch",
     "recompcore-bp-early-return.patch",
+    "recompcore-bp-masked-write.patch",
     "recompcore-indexed-xf-memory.patch",
     "recompcore-display-list-range.patch",
     "recompcore-preview-worker-replay.patch",

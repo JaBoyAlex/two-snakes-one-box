@@ -263,6 +263,7 @@
   "patches/recompcore-presented-xfb-view.patch",
   "patches/recompcore-reduced-fifo-writes.patch",
   "patches/recompcore-bp-early-return.patch",
+  "patches/recompcore-bp-masked-write.patch",
   "patches/recompcore-xf-dirty-matrix-checks.patch",
   "patches/recompcore-indexed-xf-memory.patch",
   "patches/recompcore-reduced-video-polling.patch",

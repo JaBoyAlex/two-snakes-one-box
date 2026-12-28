@@ -86,6 +86,8 @@ class WorkerBuildTests(unittest.TestCase):
             self.assertIn("Source/Core/Core/FifoPlayer/FifoRecorder.h", options["headers"])
             patches = options["patches"]
             self.assertLess(patches.index("recompcore-bp-early-return.patch"),
+                            patches.index("recompcore-bp-masked-write.patch"))
+            self.assertLess(patches.index("recompcore-bp-masked-write.patch"),
                             patches.index("recompcore-preview-original.patch"))
             for prerequisite in ("recompcore-fifo-unmapped-exram.patch",
                                  "recompcore-fifo-shadow-payload.patch"):

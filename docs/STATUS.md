@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Elevator FIFO](PURSUIT-PLAYTEST.md#cpu-time-in-the-elevator-fifo) CPU-bound decode. Audio gaps remain.
+[GX writes](PURSUIT-PLAYTEST.md#masked-graphics-register-writes) Shorter hot path. Audio gaps remain.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
