@@ -1,5 +1,29 @@
 # Pursuit playtest
 
+## Recorder sampling with optimized capture
+
+Callback sampling now keeps the optimized indexed transform and
+grouped vertex paths eligible. The outer indexed and primitive
+callbacks already include this work. Explicit comparison and detailed
+profiling switches keep their existing behavior.
+
+Two private Vulkan 1× elevator runs sampled roughly one in 256 calls
+in each of two guest-tick windows. Over the earlier window both made
+311,827 primitive calls. The estimated inclusive primitive cost dropped
+from 312 million to 168 million timestamp-counter ticks when sampling
+kept the optimized paths eligible. Calls to the generic vertex-memory
+routine fell from 1,321,741 to 3,738. These counts show which path
+the sampler exercised. The normal preview already used the optimized
+paths when sampling was off.
+
+In the later window, retirement changed how many frames were recorded.
+Within the run that kept the optimized paths eligible, texture-memory
+cost grew from about 724 ticks per call in the earlier window to
+1,164 in the later one. This is inclusive elapsed sampling, so it
+can also include time off CPU. The run matched 1,150 original
+intervals and 3,496 polls, reported zero interpreter fallback and
+submitted 105.98 images/s. One stream shortage remained.
+
 ## What the game thread waits for during graphics synchronization
 
 The optional producer trace now times deterministic FIFO command

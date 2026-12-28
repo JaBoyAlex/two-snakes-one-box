@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Graphics waits](PURSUIT-PLAYTEST.md#what-the-game-thread-waits-for-during-graphics-synchronization) Traced to command decoding.
+[Recorder](PURSUIT-PLAYTEST.md#recorder-sampling-with-optimized-capture) Sampling keeps optimized capture active.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
