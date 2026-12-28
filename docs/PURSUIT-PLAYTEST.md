@@ -1,5 +1,34 @@
 # Pursuit playtest
 
+## Preview mixer buffer comparison
+
+The current producer used Vulkan 1×, both workers, hidden fixed 165 Hz,
+neutral input and the Disc 1 elevator. Only the private test profile's
+mixer buffer setting varied. All runs matched 1,150 original intervals
+and 3,496 input polls with zero interpreter fallback.
+
+| Mixer setting | Submissions/s | DMA / stream shortages |
+| --- | ---: | ---: |
+| 80 ms earlier control | 105.361 | 2 / 0 |
+| 100 ms | 105.668 | 0 / 0 |
+| 80 ms repeat | 106.196 | 0 / 0 |
+| 88 ms | 105.943 | 0 / 0 |
+| 88 ms repeat | 106.114 | 0 / 0 |
+
+The 100 ms result had about 44 ms later audio envelopes than both 80 ms
+runs in most matched windows. The 88 ms trials had source-relative
+envelopes roughly 7–10 ms and 1–3 ms earlier than the 80 ms repeat.
+This reflects the observed playback state of each trial, not a
+guarantee about device latency. The clean 80 ms repeat shows that
+the longer buffers are not required for this route in all runs.
+
+At the Disc 2 Hind checkpoint with 88 ms and Vulkan 2×, the initial
+restore still produced three shortages on each queue. Subsequent
+gameplay reached 164.950 submissions/s at 99.999% guest speed with zero
+shortages and continuous loopback through the last detected signal.
+The full recording still reported startup and shutdown faults. Retain
+80 ms pending evidence of a broader benefit from additional buffering.
+
 ## Elevator audio timing at native internal resolution
 
 Two opposite-order originals-only and two-worker comparisons used
