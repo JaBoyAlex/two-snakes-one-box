@@ -1,5 +1,48 @@
 # Pursuit playtest
 
+## CPU time in the elevator FIFO
+
+Two hidden Windows Vulkan 1× elevator runs used the 165 Hz primary
+display and an 80 ms mixer. In each run all four sampled texture calls
+above 100,000 invariant timestamp ticks handled 896 KiB. Three
+compared a texture range through the large fallback and one updated
+the recorder shadow after a framebuffer copy. Windows charged each
+call between 97% and 102% as many thread cycles as invariant ticks.
+The counters use different clocks. Their close agreement and the
+unchanged processor numbers give no evidence that descheduling
+accounts for these samples. The two builds used the default and
+optional AVX2 texture paths respectively.
+
+On the second run, video-thread FIFO decode spans over reference
+originals 1145–1240 summed to 1,742.74 ms. Nested instrumented Vulkan
+waits covered 89.17 ms of that time after overlapping waits were
+merged per span. Charged thread cycles were 93% of invariant ticks in
+aggregate. The longest decode took 13.124 ms, with 0.226 ms covered by
+those Vulkan waits. This points to CPU work within FIFO decoding and
+its callbacks. The outlier texture calls alone ran for less than
+0.4 ms each.
+
+Both runs matched 1,150 original intervals and 3,496 polls against
+the original-cadence control with zero ordinary interpreter fallback.
+They averaged 103.646 and 105.463 submissions/s, with six and four
+mixer empty events respectively. The slowest half second in each
+run measured 90.454% and 86.047% of original guest speed. The samples
+help locate the stalls, while both runs still fail the preview audio
+check.
+
+A third replay sampled roughly one in 128 executed GX callbacks inside
+the deterministic video decoder. Over originals 1145–1240, estimates
+were 38% of elapsed decode ticks in BP register handling, 18% in
+indexed transform handling, 17% in recording primitives and 8% in
+loading vertices. BP time includes work it triggers, such as a
+pipeline flush or framebuffer copy. The sampler adds overhead and
+an individual interrupt can skew the estimates. It separates the
+larger paths well enough to prioritize BP handling, then indexed
+transforms, for further profiling. The replay matched the same
+originals and polls with zero ordinary fallback. It averaged 104.915
+submissions/s and recorded three mixer shortages. No runtime defaults
+changed for these tests.
+
 ## Texture range comparisons after the elevator restore
 
 Two hidden Windows Vulkan 1× replays used the 165 Hz primary display,

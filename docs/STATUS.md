@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Texture capture](PURSUIT-PLAYTEST.md#texture-range-comparisons-after-the-elevator-restore) Audio gaps remain.
+[Elevator FIFO](PURSUIT-PLAYTEST.md#cpu-time-in-the-elevator-fifo) CPU-bound decode. Audio gaps remain.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
