@@ -55,7 +55,28 @@
 +    }
      if (!m_gpu_mainloop.IsRunning())
        return;
-@@ -360,6 +379,9 @@
+@@ -330,7 +349,11 @@
+         }
+
+         // Run events from the CPU thread.
+-        AsyncRequests::GetInstance()->PullEvents();
++        {
++          const ProducerSpans::Scope trace(ProducerSpans::Kind::FifoAsyncRequests,
++                                           m_use_deterministic_gpu_thread);
++          AsyncRequests::GetInstance()->PullEvents();
++        }
+
+         // Do nothing while paused
+         if (!m_emu_running_state.IsSet() || m_state_transfer_in_progress.IsSet())
+@@ -346,6 +369,7 @@
+           // See comment in SyncGPU
+           if (write_ptr > seen_ptr)
+           {
++            const ProducerSpans::Scope trace(ProducerSpans::Kind::FifoDecode);
+             m_video_buffer_read_ptr =
+                 OpcodeDecoder::RunFifo(DataReader(m_video_buffer_read_ptr, write_ptr), nullptr);
+             m_video_buffer_seen_ptr = write_ptr;
+@@ -360,6 +384,9 @@
            auto& fifo = command_processor.GetFifo();
            command_processor.SetCPStatusFromGPU();
  
@@ -65,7 +86,7 @@
            // check if we are able to run this buffer
            while (!command_processor.IsInterruptWaiting() &&
                   fifo.bFF_GPReadEnable.load(std::memory_order_relaxed) &&
-@@ -368,6 +390,9 @@
+@@ -368,6 +395,9 @@
            {
              if (m_config_sync_gpu && m_sync_ticks.load() < m_config_sync_gpu_min_distance)
                break;
@@ -75,7 +96,7 @@
  
              u32 cyclesExecuted = 0;
              u32 readPtr = fifo.CPReadPointer.load(std::memory_order_relaxed);
-@@ -552,7 +577,11 @@
+@@ -552,7 +582,11 @@
    // We are paused (or not running at all yet), so
    // it should be safe to change this.
    bool gpu_thread = false;

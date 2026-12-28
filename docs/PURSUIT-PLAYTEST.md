@@ -1,5 +1,35 @@
 # Pursuit playtest
 
+## What the game thread waits for during graphics synchronization
+
+The optional producer trace now times deterministic FIFO command
+decoding and asynchronous video requests separately. A full preview
+rebuild is required when changing the trace event table. A mixed
+incremental build produced an invalid trace and was excluded.
+
+At the Disc 1 elevator with hidden 165 Hz output and Vulkan 1×, the
+game thread spent 3,712 ms in FIFO waits classified as other and
+3,519 ms in swap waits across 1,150 matched intervals. Of those waits,
+3,700 ms and 3,483 ms overlapped decoding respectively. Queued video
+requests overlapped about 1 ms and 19 ms. Nested fence waits are part
+of elapsed decode time. These spans identify where the game thread
+waits without establishing CPU utilization or the cost of any one
+decoder callback. The trace had 12,565 events within its capacity.
+
+The traced run reached 94.48 submissions/s and recorded 22 mixer
+shortages. A separate run with the same binary and the producer
+span trace off reached 105.19 submissions/s and recorded two
+shortages. Both matched all 1,150 guest intervals. The traced run
+also matched 3,496 input polls and had zero interpreter fallback.
+Startup timing and background load varied. Use the timed run for
+attribution and the trace-off run for pacing.
+
+A private one-worker trial used a 120 Hz schedule on the unchanged
+165 Hz monitor. It matched all 1,150 original intervals and reached
+75.21 submissions/s with one DMA shortage. This was a schedule
+diagnostic. Real 120 Hz display and variable-refresh validation
+remain open.
+
 ## Preview mixer buffer comparison
 
 The current producer used Vulkan 1×, both workers, hidden fixed 165 Hz,
