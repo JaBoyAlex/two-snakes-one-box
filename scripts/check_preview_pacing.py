@@ -393,7 +393,8 @@ def original_present_age(originals, present_calls, first, last):
 def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, capture=None,
             original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None,
             gpu_clocks=None, nonblocking_poses=False, source_decode=None,
-            manual_close=False, inactive_drain=False, audio_marks=None, mixer=None):
+            manual_close=False, inactive_drain=False, audio_marks=None, mixer=None,
+            source_audio_marks=None):
     if inactive_drain and workers is None:
         raise ValueError("inactive drain needs worker logs")
     if workers is not None and capture is None:
@@ -719,6 +720,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
             gpu_clocks, originals[peak - 1][1], originals[peak][1])
     if audio_marks is not None:
         audio_marks.extend(submissions[originals[i][0]] for i in range(first, last + 1))
+    if source_audio_marks is not None:
+        source_audio_marks.extend(originals[i][1] for i in range(first, last + 1))
     if cadence is not None:
         cadence.extend(ticks[i] for i in range(first, last + 1))
     # Supplemental lanes for sequence N fall between originals N-1 and N.
@@ -998,11 +1001,12 @@ def compare_gameplay_polls(candidate, control, first, last, step, *, aim_sweep=F
 
 
 def read_control(control, result, step=None, cadence=None, audio_marks=None, *,
-                 audio=None, sound_clock=None):
+                 audio=None, sound_clock=None, source_audio_marks=None):
     first, last = result["first_tick"], result["last_tick"]
     with (control / "display.log").open(encoding="utf-8", newline="") as display:
         baseline = measure(csv.reader(display), first, last, guest_ticks=True,
                            original_step=step, cadence=cadence, audio_marks=audio_marks,
+                           source_audio_marks=source_audio_marks,
                            audio=audio, sound_clock=sound_clock)
     if baseline["supplemental"]:
         raise ValueError("supplemental submissions in gameplay control")
@@ -1016,13 +1020,13 @@ def read_control(control, result, step=None, cadence=None, audio_marks=None, *,
 
 
 def check_cadence_control(control, result, cadence, audio_marks=None, *,
-                          audio=None, sound_clock=None):
+                          audio=None, sound_clock=None, source_audio_marks=None):
     """Compare every original across loading gaps and deliberate rate changes."""
     if not result["supplemental"]:
         raise ValueError("cadence comparison needs supplemental submissions")
     expected = []
     read_control(control, result, cadence=expected, audio_marks=audio_marks,
-                 audio=audio, sound_clock=sound_clock)
+                 audio=audio, sound_clock=sound_clock, source_audio_marks=source_audio_marks)
     offsets = [i for i, (a, b) in enumerate(zip(cadence, expected)) if a != b]
     if offsets or len(cadence) != len(expected):
         # A single missed field can shift many indices until the next rate
@@ -1130,6 +1134,7 @@ def main():
             if args.audio_offsets and not args.cadence_control:
                 raise ValueError("--audio-offsets requires --cadence-control")
             marks = [] if args.audio_offsets else None
+            source_marks = [] if args.audio_offsets else None
             cadence = [] if args.cadence_control else None
             result = measure(csv.reader(open_trace("display.log")), args.first, args.last,
                              csv.reader(open_trace("cpu.csv")) if args.cpu else None,
@@ -1140,7 +1145,7 @@ def main():
                                             if args.source_decode else None),
                              nonblocking_poses=args.nonblocking_poses,
                              gpu_clocks=csv.reader(open_trace("clocks.csv")) if args.gpu_clocks else None,
-                             sound_clock=sound_clock, audio_marks=marks,
+                             sound_clock=sound_clock, audio_marks=marks, source_audio_marks=source_marks,
                              mixer=csv.reader(open_trace("mixer.csv")) if args.mixer else None,
                              audio=csv.DictReader(open_trace("windows-audio.csv"))
                              if args.audio or args.audio_shutdown or args.audio_offsets else None)
@@ -1149,6 +1154,7 @@ def main():
                     csv.reader(open_trace("display.log")), result["first"], result["last"])
             if args.cadence_control:
                 reference = [] if args.audio_offsets else None
+                reference_source = [] if args.audio_offsets else None
                 control_packets = control_clock = None
                 if args.audio_offsets:
                     path = args.cadence_control / "windows-audio.csv"
@@ -1159,12 +1165,19 @@ def main():
                         control_clock = stack.enter_context(session.open(encoding="utf-8", errors="replace"))
                 result["matched_original_intervals"] = check_cadence_control(
                     args.cadence_control, result, cadence, reference,
-                    audio=control_packets, sound_clock=control_clock)
+                    audio=control_packets, sound_clock=control_clock,
+                    source_audio_marks=reference_source)
                 if args.audio_offsets:
+                    preview_packets = list(csv.DictReader(open_trace("windows-audio.csv")))
                     result["audio"]["envelope_windows"] = envelope_offsets(
-                        csv.DictReader(open_trace("windows-audio.csv")), control_packets,
-                        list(zip(marks, reference, cadence, strict=True)),
+                        preview_packets, control_packets, list(zip(marks, reference, cadence, strict=True)),
                         quiet=result["audio"].setdefault("quiet_intervals", {}))
+                    try:
+                        result["audio"]["source_envelope_windows"] = envelope_offsets(
+                            preview_packets, control_packets,
+                            list(zip(source_marks, reference_source, cadence, strict=True)))
+                    except ValueError as error:
+                        result["audio"]["source_envelope_error"] = str(error)
             if args.poll_control:
                 if args.original_step is not None:
                     result["gameplay_polls"] = check_poll_control(

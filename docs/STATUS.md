@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Preview restore](PURSUIT-PLAYTEST.md#disc-2-checkpoint-load-timing) Saved 103 ms in trials. Audio gaps persist.
+[Elevator audio](PURSUIT-PLAYTEST.md#elevator-audio-timing-at-native-internal-resolution) Signal continuous. Mixer shortages.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

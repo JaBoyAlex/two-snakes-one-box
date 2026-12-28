@@ -1,5 +1,28 @@
 # Pursuit playtest
 
+## Elevator audio timing at native internal resolution
+
+Two opposite-order originals-only and two-worker comparisons used
+the current preview producer with Vulkan 1×, an 80 ms mixer, neutral
+input and the fixed 165 Hz primary. Across reference originals
+350–1500, both previews matched 1,150 original intervals and 3,496
+controller polls with zero interpreter fallback. Game speed averaged
+100.029% and 100.027%. The previews submitted 105.670 and 105.361
+images/s and recorded two mixer shortages each. Neither control
+recorded a shortage. The four loopback recordings were continuous
+from the selected window through the last detected signal, with
+faults before playback and around shutdown.
+
+Audio envelope comparison now reports offsets against matched source
+publication timestamps as well as against compositor submissions.
+The first preview led the matched control by 10–27 ms at submission
+and 13–25 ms at the source. The reverse-order pair showed a 1–12 ms
+lead at submission and a 1–13 ms lead at the source. One window in
+the first pair was ambiguous at the source. This variation is larger
+than the difference between the clocks. It leaves a fixed display
+delay correction unsupported. The measurements compare signal levels
+and do not validate individual dialogue cues.
+
 ## Disc 2 checkpoint load timing
 
 Both the original-only and two-worker Hind D runs had mixer corrections
