@@ -7,6 +7,7 @@ from build_preview_worker import RULES, build_objects
 
 
 UNITS = (
+    "Source/Core/Core/State.cpp",
     "Source/Core/Core/FifoPlayer/FifoRecorder.cpp",
     "Source/Core/VideoCommon/BPStructs.cpp",
     "Source/Core/VideoCommon/VertexManagerBase.cpp",
@@ -78,7 +79,10 @@ PATCHES = (
     "recompcore-twin-snakes-controller-port.patch",
     "recompcore-twin-snakes-controller-chord.patch",
     "recompcore-twin-snakes-skip-intro.patch",
+    "recompcore-savestate-disc-check.patch",
+    "recompcore-savestate-load-result.patch",
     "recompcore-savestate-fifo.patch",
+    "recompcore-savestate-generation.patch",
     "recompcore-deterministic-fifo-read-pointer.patch",
     "recompcore-reduced-video-polling.patch",
     "recompcore-preview-producer.patch",

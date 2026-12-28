@@ -30,10 +30,22 @@ polls and zero interpreter fallbacks. It still recorded three DMA
 and three stream shortages around restore, and the first interval
 after the load still took 123.3 ms at the source.
 
-The estimate remains private. Verify actual undo, failed loads and
-repeated loads before changing the runtime. The restore trace measures
-a checkpoint operation separately from an uninterrupted gameplay
-transition.
+The preview now uses the bounded estimate on its first load.
+If the optional allocation fails or the estimate is too small,
+the existing serializer sizes the buffer. The standard runtime
+keeps its existing load path.
+
+A private regression build applied the undo buffer, injected a
+checkpoint rejected by deserialization, tried a missing file and
+then loaded the valid checkpoint again. Both the estimate and
+no-reservation probes successfully deserialized undo and returned
+830 guest ticks before the comparison point sampled after saving.
+The failed-load rollback restored the comparison tick exactly.
+The rebuilt preview matched 1,191 original intervals and 2,382
+input polls with zero interpreter fallbacks. It still recorded
+four DMA and four stream shortages across the matched window.
+The restore trace measures a checkpoint operation separately from
+an uninterrupted gameplay transition.
 
 ## Disc 2 pacing with live audio
 

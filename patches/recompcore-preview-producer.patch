@@ -541,3 +541,67 @@
    const MathUtil::Rectangle<int> copy_rect(0, 0, static_cast<int>(width), static_cast<int>(height));
    // The staging texture still holds the copy if its first map fails.
    if (!dst_ptr || (!staging_texture->ReadTexels(copy_rect, dst_ptr, stride) &&
+--- a/Source/Core/Core/State.cpp
++++ b/Source/Core/Core/State.cpp
+@@ -8,6 +8,7 @@
+ #include <atomic>
+ #include <filesystem>
+ #include <locale>
++#include <new>
+ #include <map>
+ #include <mutex>
+ #include <shared_mutex>
+@@ -357,9 +358,31 @@
+ {
+   s_compress_and_dump_thread.WaitForCompletion();
+ 
++  Common::UniqueBuffer<u8> buffer;
++  LoadFileStateData(filename, buffer, GetMountedTwinSnakesDisc(system));
++
+   auto& movie = system.GetMovie();
+   if (!movie.IsJustStartingRecordingInputFromSaveState())
+   {
++    // A cold undo buffer otherwise serializes twice to discover its size.
++    // Use the decoded checkpoint as an estimate and retain the normal
++    // measure-and-grow path when the estimate is unavailable or too small.
++    constexpr std::size_t estimate_limit = 128 * 1024 * 1024;
++    if (s_undo_load_buffer.empty() && !buffer.empty() && buffer.size() <= estimate_limit)
++    {
++      const auto estimate = buffer.size() + buffer.size() / 5;
++      if (estimate <= estimate_limit)
++      {
++        try
++        {
++          s_undo_load_buffer.reset(estimate);
++        }
++        catch (const std::bad_alloc&)
++        {
++          // The estimate is optional. Let the serializer size the buffer.
++        }
++      }
++    }
+     SaveToBuffer(system, s_undo_load_buffer);
+     const std::string dtmpath = File::GetUserPath(D_STATESAVES_IDX) + "undo.dtm";
+     if (movie.IsMovieActive())
+@@ -368,19 +391,8 @@
+       File::Delete(dtmpath);
+   }
+ 
+-  bool was_file_read = false;
+-  bool loaded_successfully = false;
+-
+-  {
+-    Common::UniqueBuffer<u8> buffer;
+-    LoadFileStateData(filename, buffer, GetMountedTwinSnakesDisc(system));
+-
+-    if (!buffer.empty())
+-    {
+-      was_file_read = true;
+-      loaded_successfully = LoadFromBuffer(system, buffer);
+-    }
+-  }
++  const bool was_file_read = !buffer.empty();
++  const bool loaded_successfully = was_file_read && LoadFromBuffer(system, buffer);
+ 
+   if (was_file_read)
+   {
