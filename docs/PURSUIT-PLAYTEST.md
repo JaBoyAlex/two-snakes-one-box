@@ -1,5 +1,58 @@
 # Pursuit playtest
 
+## Preview startup recovery
+
+When the high-refresh renderer exits with a graphics startup or
+runtime loading error, Play closes the preview session and starts
+the standard native renderer with the saved graphics preferences.
+A strict neutral-input replay reports the startup error so it cannot
+record original cadence as a successful high-refresh test. Other
+runtime errors follow the normal error path.
+
+In a staged Windows test, a substitute preview executable returned
+the graphics startup error before loading a game module. Play ran
+the standard Vulkan executable with the prepared native module.
+The game reached 182 reported frames, accepted the scripted stop,
+and exited normally. The launcher regression also exercises loader
+errors, strict replay behavior and cleanup before the fallback.
+
+## Finishing short preview sessions
+
+Producer completion now interrupts the initial reserve wait. At
+the end of a source-clock session, the presenter runs its bounded
+GPU drain and records the final texture and timing counts.
+
+A 2× Vulkan checkpoint replay matched 1,150 original intervals and
+3,496 controller polls, with zero ordinary interpreter fallback.
+The compositor retired all 3,176 shared draws and reported zero
+lost original textures. It recorded one CPU profile and exited
+normally. This offscreen run measured shutdown and draw retirement.
+
+## Comparing 2× audio across backends
+
+The private runtime ran the elevator checkpoint at original cadence
+and with supplemental rendering on Vulkan and Direct3D 11.
+All runs used 2× internal resolution and an 80 ms mixer with a
+paced offscreen 165 Hz target. The Direct3D 11 originals-only run
+also recorded Windows thread states. Each preview matched 1,150
+original intervals and 3,496 controller polls against its
+originals-only control. All four shut down with zero ordinary
+interpreter fallback.
+
+| Producer | Supplemental | Submissions/s | Game speed | Slowest half second | DMA / stream shortages |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Vulkan | Off | 39.44 | 100.03% | 94.40% | 0 / 0 |
+| Vulkan | On | 100.70 | 99.86% | 90.88% | 6 / 6 |
+| Direct3D 11 | Off | 39.44 | 100.03% | 86.42% | 3 / 2 |
+| Direct3D 11 | On | 99.91 | 100.03% | 83.46% | 5 / 4 |
+
+Windows loopback stayed continuous from first to last detected
+signal in all four runs. Strict recording checks still reported
+startup and stop faults. The Vulkan originals-only replay had no
+mixer corrections. The supplemental path still had shortages on
+both backends. This comparison covers one checkpoint and leaves
+audible dialogue sync and sustained visible pacing open.
+
 ## Late Direct3D 11 source pacing
 
 Two 2× Direct3D 11 replays sampled the Windows CPU and video threads

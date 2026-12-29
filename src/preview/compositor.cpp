@@ -1471,6 +1471,14 @@ int main(int argc, char** argv)
   };
   while (!startup_ready())
   {
+    if (producer_stopped.IsSignaled())
+    {
+      // A short run may stop before filling the startup reserve.
+      if (mapping.Ready(0, 0))
+        break;
+      std::puts("producer_stopped_before_first_frame");
+      return output.Finish() ? 0 : 12;
+    }
     if (Clock::now() >= limit || !Pump() || !mapping.WaitForFrame(8, 1))
       return manual_close_requested ? 0 : 4;
   }
@@ -1751,16 +1759,17 @@ int main(int argc, char** argv)
         if (producer_stopped.IsSignaled())
         {
           original = mapping.Ready(0, sequence);
-          if (original)
-            break;
-          std::printf("producer_drained,%u\n", sequence);
-          std::printf("compositor_cpu_us,%llu\n",
-                      static_cast<unsigned long long>((cpu_usage() - cpu_begin) / 10));
-          return 0;
+          break;
         }
         if (Clock::now() >= limit || !Pump() || !mapping.WaitForFrame(4, 1))
           return manual_close_requested ? 0 : 5;
         original = mapping.Ready(0, sequence);
+      }
+      if (!original)
+      {
+        std::printf("producer_drained,%u\n", sequence);
+        timing.outcome = "producer_drained";
+        break;
       }
       timing.original_wait = Microseconds() - wait_start;
       if (command_base)

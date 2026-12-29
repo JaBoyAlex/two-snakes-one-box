@@ -1064,6 +1064,32 @@ class PrepareTests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, 'after startup'):
                 launch()
             run.assert_called_once()
+            for failure_type in (twin_snakes.GraphicsStartupError, twin_snakes.RuntimeLoaderError):
+                with self.subTest(failure=failure_type.__name__):
+                    failure = failure_type('preview startup failed')
+                    preview.PreviewSession.return_value.__exit__.reset_mock()
+                    run.reset_mock()
+
+                    def first_launch_fails(command, log, **options):
+                        if command[0] == session.return_value.producer:
+                            raise failure
+                        preview.PreviewSession.return_value.__exit__.assert_called_once()
+                        self.assertNotIn('supervise', options)
+
+                    run.side_effect = first_launch_fails
+                    log = io.StringIO()
+                    twin_snakes.play(args, data, data, log)
+                    self.assertEqual(run.call_count, 2)
+                    self.assertEqual(run.call_args.args[0][0].name, 'moderngekko-run')
+                    self.assertNotIn('--graphics', run.call_args.args[0])
+                    self.assertIn('Using original rendering.', log.getvalue())
+                    self.assertEqual(config.read_text(encoding='ascii'), saved)
+
+                    args.neutral_preview_input = True
+                    with self.assertRaises(failure_type):
+                        launch()
+                    run.assert_called_once()
+                    args.neutral_preview_input = False
             run.side_effect = None
             with patch.dict(sys.modules, preview_session=None):
                 self.assertEqual(launch()[0].name, 'moderngekko-run')

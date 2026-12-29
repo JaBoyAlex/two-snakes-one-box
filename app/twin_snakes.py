@@ -863,10 +863,17 @@ def play(args, runtime, data, log):
                         if not args.automation_dir:
                             rendering.extend(['--automation-dir', session.control])
                         preview_backend = 'D3D' if backend == 'd3d' else 'Vulkan'
-                        run_player([session.producer, *rendering, '--graphics', preview_backend], log,
-                                   env=session.env, automatic_graphics=False,
-                                   supervise=session.wait, **options)
-                        return
+                        try:
+                            run_player([session.producer, *rendering, '--graphics', preview_backend], log,
+                                       env=session.env, automatic_graphics=False,
+                                       supervise=session.wait, **options)
+                        except (GraphicsStartupError, RuntimeLoaderError) as exc:
+                            if getattr(args, 'neutral_preview_input', False):
+                                raise
+                            log.write(f'High-refresh renderer could not start. {exc} Using original rendering.\n')
+                            log.flush()
+                        else:
+                            return
             else:
                 log.write('High refresh requires the USA rev 0 pair, 1x or 2x, Vulkan or Direct3D 11, and no temporal preview.\n')
             if getattr(args, 'neutral_preview_input', False):
