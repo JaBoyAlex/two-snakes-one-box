@@ -932,3 +932,29 @@ part of the updated replay. Repeat the affected segment in
 isolation before attributing the stalls to the runtime or the
 competing work. This run used no host audio output. The final
 encounter clear remains a separate check.
+
+An isolated rerun of the first 435 guest seconds matched all
+25,071 original guest timestamps against the earlier run. At the
+two six-second stalls, source intervals were 17.06 and 16.81 ms.
+The respective offscreen submission intervals were 12.26 and
+18.12 ms. The earlier stalls overlapped a Disc 2 cache repair and
+a separate Direct3D 11 boot. They did not recur in this replay.
+
+Intervals over 100 ms that advanced at most two guest fields
+fell from 11 to four. The longest remaining source interval was
+647.08 ms at 2.82 guest seconds after restore. Its corresponding
+compositor submission took 0.15 ms. The isolated replay preserved
+the card and shut down normally with zero ordinary interpreter
+fallback. This narrows the remaining investigation to the early
+source delays and leaves performance under contention open.
+
+A shorter diagnostic replay reproduced the 2.82-second hitch
+as a 343.70 ms source interval. Vulkan pipeline creation occupied
+327.05 ms of that interval, overlapping the FIFO decode and swap
+wait. Reusing only the first run's Vulkan driver pipeline cache
+reduced the matched interval to 21.21 ms, including 5.25 ms of
+pipeline creation. The two runs matched 501 original guest
+timestamps. Their first restore intervals remained 270.35 and
+261.37 ms, respectively. The copied cache stayed in private QA
+storage. The cold pipeline still needs to be identified before
+changing startup compilation.
