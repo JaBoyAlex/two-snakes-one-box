@@ -1811,9 +1811,9 @@ ordinary interpreter fallback.
 
 The offscreen compositor submitted 70,763 originals through the ending
 and 3,445 on restart, with zero supplemental renders in either run.
-The guest clock stayed at 486 MHz. Desktop audio output was disabled
-for the replay. Clearing the final encounter itself still needs a
-run on the staged preview.
+The 486 MHz replay disabled desktop audio. The recorded fight inputs
+from an earlier checkpoint left both renderers at progress 345.
+Clearing the encounter on this stage remains unverified.
 
 ## Late checkpoint restore
 
