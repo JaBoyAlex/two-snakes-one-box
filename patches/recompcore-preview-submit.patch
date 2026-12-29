@@ -108,3 +108,124 @@
 +  }
 
    // Reset fence to unsignaled before starting.
+--- a/Source/Core/VideoBackends/Vulkan/VKPipeline.cpp
++++ b/Source/Core/VideoBackends/Vulkan/VKPipeline.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/Vulkan/VKPipeline.h"
++#include "ProducerSpans.h"
+ 
+ #include <array>
+ 
+@@ -422,9 +423,12 @@
+   };
+ 
+   VkPipeline pipeline;
+-  VkResult res =
+-      vkCreateGraphicsPipelines(g_vulkan_context->GetDevice(), g_object_cache->GetPipelineCache(),
+-                                1, &pipeline_info, nullptr, &pipeline);
++  VkResult res;
++  {
++    const ProducerSpans::Scope trace(ProducerSpans::Kind::PipelineCreate);
++    res = vkCreateGraphicsPipelines(g_vulkan_context->GetDevice(), g_object_cache->GetPipelineCache(),
++                                    1, &pipeline_info, nullptr, &pipeline);
++  }
+   if (res != VK_SUCCESS)
+   {
+     LOG_VULKAN_ERROR(res, "vkCreateGraphicsPipelines failed: ");
+--- a/Source/Core/VideoCommon/ShaderCache.cpp
++++ b/Source/Core/VideoCommon/ShaderCache.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "VideoCommon/ShaderCache.h"
+ 
++#include <cstdlib>
+ #include <type_traits>
+ #include <utility>
+ 
+@@ -33,6 +34,16 @@
+ 
+ namespace VideoCommon
+ {
++namespace
++{
++bool UsePreviewVulkanFallbackWarmup(APIType api)
++{
++  static const bool preview = std::getenv("TSOB_VULKAN_ORIGINALS") != nullptr;
++  return preview && api == APIType::Vulkan && g_backend_info.bSupportsDynamicVertexLoader &&
++         g_backend_info.bSupportsDualSourceBlend && !g_backend_info.bSupportsPipelineCacheData;
++}
++}  // namespace
++
+ ShaderCache::ShaderCache() : m_api_type{APIType::Nothing}
+ {
+ }
+@@ -164,6 +175,18 @@
+   auto it = m_gx_uber_pipeline_cache.find(uid);
+   if (it != m_gx_uber_pipeline_cache.end() && !it->second.second)
+     return it->second.first.get();
++
++  if (UsePreviewVulkanFallbackWarmup(m_api_type))
++  {
++    GXUberPipelineUid warm_uid;
++    // The backend ignores the layout for dynamic vertices. Reuse the startup pipeline
++    // only when every other field of the original fallback key matches.
++    std::memcpy(static_cast<void*>(&warm_uid), static_cast<const void*>(&uid), sizeof(uid));
++    warm_uid.vertex_format = nullptr;
++    const auto warmed = m_gx_uber_pipeline_cache.find(warm_uid);
++    if (warmed != m_gx_uber_pipeline_cache.end() && warmed->second.first && !warmed->second.second)
++      return warmed->second.first.get();
++  }
+ 
+   std::unique_ptr<AbstractPipeline> pipeline;
+   std::optional<AbstractPipelineConfig> pipeline_config = GetGXPipelineConfig(uid);
+@@ -1192,6 +1215,48 @@
+ 
+ void ShaderCache::QueueUberShaderPipelines()
+ {
++  if (UsePreviewVulkanFallbackWarmup(m_api_type))
++  {
++    // Compile a bounded set of dynamic-vertex fallback variants during the existing
++    // startup wait. These draw states use only the renderer's generic ubershaders.
++    struct WarmVariant
++    {
++      u32 texgens;
++      bool early_depth;
++      CullMode cull;
++      bool depth_write;
++      DstBlendFactor destination;
++    };
++    constexpr WarmVariant variants[]{
++        {5, true, CullMode::None, true, DstBlendFactor::InvSrcAlpha},
++        {3, true, CullMode::None, true, DstBlendFactor::InvSrcAlpha},
++        {5, false, CullMode::Back, true, DstBlendFactor::InvSrcAlpha},
++        {3, false, CullMode::Back, true, DstBlendFactor::InvSrcAlpha},
++        {1, true, CullMode::None, false, DstBlendFactor::One},
++    };
++    for (const auto& variant : variants)
++    {
++      GXUberPipelineUid key;
++      key.vs_uid.GetUidData()->num_texgens = variant.texgens;
++      key.ps_uid.GetUidData()->num_texgens = variant.texgens;
++      key.ps_uid.GetUidData()->early_depth = variant.early_depth;
++      key.gs_uid.GetUidData()->numTexGens = variant.texgens;
++      key.gs_uid.GetUidData()->primitive_type = static_cast<u32>(PrimitiveType::TriangleStrip);
++      key.rasterization_state.primitive = PrimitiveType::TriangleStrip;
++      key.rasterization_state.cull_mode = variant.cull;
++      key.depth_state.test_enable = true;
++      key.depth_state.update_enable = variant.depth_write;
++      key.depth_state.func = CompareMode::LEqual;
++      key.blending_state.blend_enable = true;
++      key.blending_state.color_update = true;
++      key.blending_state.use_dual_src = true;
++      key.blending_state.src_factor = SrcBlendFactor::SrcAlpha;
++      key.blending_state.dst_factor = variant.destination;
++      key.blending_state.dst_factor_alpha = DstBlendFactor::One;
++      m_gx_uber_pipeline_cache.try_emplace(key);
++    }
++  }
++
+   // Create a dummy vertex format with no attributes.
+   // All attributes will be enabled in GetUberVertexFormat.
+   PortableVertexDeclaration dummy_vertex_decl = {};

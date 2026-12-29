@@ -1613,6 +1613,44 @@ up to 20 ms. The shutdown captures ended with incomplete records and
 remain invalid for strict full-recording verification. These trials
 establish a cache-sensitive stall and remaining audio and pacing faults.
 
+#### Warming Vulkan fallback pipelines at startup
+
+A driver-call trace reproduced a 1.75-second Tower A hold with
+1.65 seconds inside graphics pipeline creation. The classification
+replay counted five synchronous ubershader pipeline builds on the
+video thread, totaling 1.60 seconds. They used three blend and depth
+state combinations. A trial with the Vulkan disable-optimization
+flag for ubershader pipelines left a 1.69-second hold and reduced the
+submission rate from 145.67 to 143.61/s.
+
+The preview now prepares five generic fallback variants during the
+existing shader startup wait on supported Vulkan devices. They use
+the dynamic vertex path, and a draw reuses a prepared pipeline when
+the rest of its fallback key already matches. The build retains
+Vulkan driver-call timing in the optional producer trace.
+
+A no-warmup control, an isolated prototype and the rebuilt preview
+replacement objects replayed Tower A from fresh profiles. All three
+matched 1,621 original intervals and shut down with native dispatch
+and zero ordinary interpreter fallback. The desktop was at 59.978 Hz.
+The offscreen timer requested 165.003 Hz in each run.
+
+| Preview run | Guest speed | Submissions/s | First source hold | Longest source hold |
+| --- | ---: | ---: | ---: | ---: |
+| No warm-up | 94.190% | 148.981 | 1,654.012 ms | 1,654.012 ms |
+| Five-pipeline trial | 99.237% | 150.503 | 120.650 ms | 323.250 ms |
+| Integrated preview | 99.313% | 156.353 | 116.016 ms | 306.362 ms |
+
+Capture activation to the first draw took 12.01, 11.08 and 11.00 wall
+seconds, respectively. Within the sampled gameplay window, the
+integrated run reduced DMA and streaming depth-one observations from
+52 and 50 to 11 and 10. No complete Windows loopback packet in the
+window was flagged or followed by a timing gap over 2 ms. The
+truncated final record remains outside that result. The remaining
+306 ms hold included 276 ms of driver pipeline creation. Cold pacing
+on other scenes and drivers and physical high-refresh validation
+remain open.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh

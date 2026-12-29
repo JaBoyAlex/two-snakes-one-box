@@ -76,6 +76,7 @@ class WorkerBuildTests(unittest.TestCase):
             self.assertIn("FifoRecorder.cpp.obj", rebuilt)
             self.assertTrue({"VulkanContext.cpp.obj", "CommandBufferManager.cpp.obj",
                              "StaticRecompCore_Run.cpp.obj", "Present.cpp.obj",
+                             "VKPipeline.cpp.obj", "ShaderCache.cpp.obj",
                              "TextureCacheBase.cpp.obj", "VertexManagerBase.cpp.obj",
                              "Mixer.cpp.obj"} <= rebuilt)
             self.assertTrue({"OpcodeDecoding.cpp.obj", "XFStructs.cpp.obj"} <= rebuilt)
