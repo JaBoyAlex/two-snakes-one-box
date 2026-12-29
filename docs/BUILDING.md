@@ -1053,3 +1053,37 @@ On and Off choices selected sync intervals one and zero and reached
 normally at 486 MHz with zero ordinary interpreter fallback. This
 checks the configuration and swap-chain path. Visible and
 variable-refresh pacing need separate measurements.
+
+### Fullscreen pursuit on the 165 Hz primary display
+
+The Windows preview with the saved VSync change opened a
+2,560 × 1,440 borderless client and swap target at 165.003 Hz
+on the physical primary display. NVIDIA reported G-SYNC active
+on 44 foreground surface probes in the first pursuit replay.
+The run submitted 1,402 originals and 1,798 supplemental renders
+and shut down normally with zero ordinary interpreter fallback.
+
+A second run advanced 240 fields before the archived controller
+sequence to let monitor capture start after the restore. Windows
+Graphics Capture verified 1,805 of 1,832 submitted markers in
+11.99 seconds. Independently timed crops changed 115.19 times/s
+at 100.57% game speed, with 12.44 ms p95 and 27.98 ms maximum
+intervals. DXGI counter correlation distinguished 393 picture
+changes at different refreshes among 418 tied timestamps.
+All 24 surface samples inside the capture window reported active
+G-SYNC. Of 419 supplemental crops with both neighboring originals,
+416 differed from both. The capture observes desktop output.
+The run used 1× Vulkan, the 486 MHz guest clock and disabled host
+audio. It exercised the approach to the final encounter.
+
+A fixed-refresh repeat on the same monitor used synchronized
+presents and the same controller sequence. It matched 1,555
+original guest timestamps against the G-SYNC replay. The capture
+verified 1,803 of 1,825 submitted markers at independent timestamps
+over 11.98 seconds, with 150.10 crop changes/s at 100.55% game
+speed. The p95 and maximum capture intervals were 8.37 and
+36.51 ms. Of 1,062 comparable supplemental crops, 1,059 differed
+from both neighbors. Both runs ended at progress 345 with 39 health
+and shut down normally with zero ordinary interpreter fallback.
+Visible 120 and 144 Hz checks and the final encounter clear
+remain open for this build.

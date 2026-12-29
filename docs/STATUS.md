@@ -6,7 +6,7 @@
 
 [Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
-[Preview VSync](BUILDING.md#fixed-refresh-vsync-in-preview-play) verified on Windows.
+[165 Hz G-SYNC](BUILDING.md#fullscreen-pursuit-on-the-165-hz-primary-display) observed.
 
 [Disc 2 handoff, credits and saves](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) passed.
 
