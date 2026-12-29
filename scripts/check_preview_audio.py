@@ -190,7 +190,10 @@ def running_audio(rows, stamps, rate, lifetime):
         raise ValueError("gap at playback start")
     _, end, count, error = audio_span(rows[begin:finish], rate)
     if end < stop * 10:
-        raise ValueError(f"gap of {(stop * 10 - end) / 10_000:.3f} ms before playback stop")
+        missing_ms = (stop * 10 - end) / 10_000
+        if finish == len(rows):
+            raise ValueError(f"loopback capture ends {missing_ms:.3f} ms before playback stop")
+        raise ValueError(f"gap of {missing_ms:.3f} ms before playback stop")
     return dict(packets=count, max_packet_error_us=error / 10)
 
 

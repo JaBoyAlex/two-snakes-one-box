@@ -184,6 +184,65 @@ This image audit used extra readbacks and does not measure
 normal presentation cost. The recording still had mixer
 shortages and a Windows loopback timing fault.
 
+## Hind D validation with Vulkan texture rotation
+
+A recent Windows 2× Vulkan pair used the same producer, 80 ms
+mixer, neutral input and offscreen 165 Hz output. Both restored
+the Disc 2 Hind D checkpoint. One replay disabled capture to
+supply the original-cadence comparison. Across the restore
+and ensuing gameplay, the runs matched 1,191 original intervals
+and 2,382 controller polls, including two health changes.
+
+| Settled gameplay | Game speed | Submissions/s | 99th-percentile gap | DMA / stream shortages |
+| --- | ---: | ---: | ---: | ---: |
+| Originals only | 100.00% | 59.93 | 18.46 ms | 1 / 3 |
+| Two replay workers | 100.01% | 159.59 | 12.24 ms | 4 / 5 |
+
+The settled window matched 1,130 original intervals and 2,260
+controller polls. Both process-loopback recordings covered the
+selected interval with continuous packet timestamps. Mixer
+shortages still occurred in each mode. The original-cadence
+recording stopped 1.920 seconds before stream stop, and the
+preview recorded a separate timing fault spanning stream stop.
+The diagnostic now describes an early end of available capture
+separately from a gap with packets on both sides. Both errors
+still fail the strict recording check.
+
+An offline check tried warning at original publication when
+both recent queue samples were above retained history and at
+most 40% of their limits. In the two-worker run, 50 originals
+met that condition. Nine warnings preceded shortages by 5 to
+33 ms, covering seven of its nine shortages. A separate
+compositor run covered four of 17 shortages despite 41
+warnings. This warning rule would suppress rendering at many
+originals without a nearby shortage. Keep the existing policy.
+
+## Hind D fullscreen capture on the primary display
+
+Two brief Windows fullscreen replays used the same Vulkan 2×
+producer and Direct3D 11 compositor on the 2560 × 1440,
+165.003 Hz primary. The diagnostic showed its own window
+without taking focus. All 65 center-point probes in each
+6.5-second burst hit the preview. The second replay selected
+the three buffers used by ordinary dual-worker fullscreen Play.
+The first used the two-buffer diagnostic path.
+
+| Buffers | Captured markers / covered IDs | Picture changes/s | Distinct DXGI refresh reports | Busy optional presents |
+| --- | ---: | ---: | ---: | ---: |
+| 2 | 666 / 682 | 111.28 | 746 | 295 |
+| 3 | 811 / 908 | 135.41 | 979 | 72 |
+
+The driver reported inactive variable refresh in all 13 probes
+in each visible burst. The capture counted visible window
+pictures and DXGI reported the refresh counters separately.
+Both runs matched 1,130 settled original intervals and 2,260
+controller polls against original cadence with zero ordinary
+interpreter fallback. Audio packet timestamps were continuous
+inside both bursts. The three-buffer burst had one shortage in
+each mixer queue. Audio timing faults also occurred elsewhere
+in both recordings. Fullscreen pacing and audio reliability
+still need broader validation.
+
 ## Comparing 2× audio across backends
 
 The private runtime ran the elevator checkpoint at original cadence

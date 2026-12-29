@@ -218,6 +218,18 @@ class PreviewAudioTests(unittest.TestCase):
         self.assertIn("coverage through shutdown", incomplete["shutdown_error"])
         self.assertIn("missing loopback at playback start", incomplete["playback_error"])
 
+    def test_capture_cutoff_is_distinct_from_a_gap_spanning_stop(self):
+        clock = self.sound_clock()
+        clock[5] = "[sound clock] started us=11000"
+        short = window_audio(self.rows, 11000, 51000, sound_clock=clock)
+        self.assertEqual(short["playback_error"], "loopback capture ends 2.000 ms before playback stop")
+        self.assertIn("coverage through shutdown", short["shutdown_error"])
+
+        after_stop = dict(self.rows[-1], qpc_100ns=660000, peak=1)
+        resumed = window_audio(self.rows + [after_stop], 11000, 51000, sound_clock=clock)
+        self.assertEqual(resumed["playback_error"], "gap of 2.000 ms before playback stop")
+        self.assertEqual(resumed["shutdown"]["fault_counts"]["during_stop"], 1)
+
     def test_shutdown_fault_preserves_successful_playback_check(self):
         clock = self.sound_clock()
         clock[5] = "[sound clock] started us=11000"

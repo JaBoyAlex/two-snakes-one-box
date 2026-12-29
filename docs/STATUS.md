@@ -10,7 +10,7 @@
 
 [Preview startup recovery](PURSUIT-PLAYTEST.md#preview-startup-recovery) standard Vulkan reached 182 frames.
 
-[Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) 120/144/165 Hz. 1440p G-SYNC 24/24 active. Audio boundary faults remain.
+[Hind D fullscreen](PURSUIT-PLAYTEST.md#hind-d-fullscreen-capture-on-the-primary-display) 135.41 picture changes/s. VRR inactive.
 
 [Heliport](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 packets. Cutscene restart rejected after a 92.92 ms hitch.
 
