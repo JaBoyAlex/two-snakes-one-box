@@ -1,5 +1,45 @@
 # Pursuit playtest
 
+## Quiet replay workers
+
+The private launcher already requests quiet transform diagnostics.
+The worker now honors that flag for per-copy normal mismatch summaries.
+Explicit normal mismatch tracing and full transform diagnostics remain
+available. Normal selection, geometry, and replay state use the same code.
+
+Four hidden Windows Vulkan 2× elevator runs used the same producer
+and two Direct3D 11 workers at 165 Hz. They matched 1,150 original
+intervals and 3,496 polls with zero ordinary interpreter fallback.
+
+| Worker logging | Normal summaries, both workers | Submissions/s | DMA / stream empty |
+| --- | ---: | ---: | ---: |
+| Previous | 2,262 | 77.160 | 13 / 13 |
+| Quiet | 0 | 87.885 | 6 / 9 |
+| Quiet repeat | 0 | 82.993 | 22 / 22 |
+| Previous repeat | 2,385 | 91.532 | 14 / 14 |
+
+The two previous runs wrote roughly 234 and 247 KiB of normal
+summaries. Driver mode and stall locations varied. This establishes
+lower logging volume. All four still reported mixer shortages.
+
+## Mixer reserve replay
+
+An offline replay paired queue publications and dequeues for ten
+saved elevator runs. It reproduced the reported shortage counts,
+with at most four depth mismatches per queue from timestamp ties.
+The model adds one granule per publication and consumes one per
+dequeue. DMA granules cover 4 ms and disc streaming granules
+cover approximately 2.67 ms at their traced rates.
+
+Across three runs near original game speed, a hypothetical FIFO
+without corrections needed 116–128 ms of initial DMA reserve to avoid
+running short in the selected interval. Longest individual publication
+gaps in two of those runs were 31.6 and 35.4 ms. Clusters of shorter
+delays can therefore exhaust a 40–60 ms reserve even when the average
+game speed recovers. Runs with extended slowdowns needed more than
+450 ms. These are trace estimates, not measured device latency.
+Keep the current audio timing and address clustered producer stalls.
+
 ## Combining original-frame Vulkan submissions
 
 A private build included the original image copy in the existing

@@ -1017,7 +1017,7 @@ diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFS
 +  static const bool log_model_poses = std::getenv("TSB_DOCK_HIDE_OWNER_LOGS") == nullptr;
 +  if (ReplayGeometry())
 +  {
-+    if (TraceWorkerXF() || normal_mismatches)
++    if (TraceWorkerXF())
 +      std::fprintf(stderr, "[gx pose] changed=%u normals=%u normal_mismatches=%u unchanged_basis=%u "
 +                           "basis_hits=%llu basis_solves=%llu\n",
 +                   palette_interval.shifted, corrected_normals, normal_mismatches, unchanged_basis,
