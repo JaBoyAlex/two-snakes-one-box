@@ -721,3 +721,13 @@ interpreter fallback and exited normally. The two unskipped samples
 ended during the movie. Host audio output was disabled. These tests
 measure the guest framebuffer cadence and DSP signal in the sampled
 window.
+
+A separate unskipped replay on the same packaged preview completed the
+movie and returned to the title stage without controller input. The
+sampled movie spanned 241.425 guest seconds in 241.469 wall seconds.
+The compositor recorded 7,177 original intervals with a 33.367 ms
+median and no supplemental renders. Guest DSP audio again matched
+all 101 aligned whole seconds available from the original-renderer
+control. The title stage remained active through the final 20 samples.
+The run used the 486 MHz clock and shut down normally with zero
+ordinary interpreter fallback.
