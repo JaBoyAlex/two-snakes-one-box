@@ -1,9 +1,11 @@
 """Local Windows high-refresh Play session. The normal runtime is kept separate."""
 
+from configparser import ConfigParser, Error as ConfigError
 from contextlib import ExitStack
 import ctypes
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import time
@@ -86,6 +88,24 @@ def display_environment(env, hidden, fullscreen):
     return display
 
 
+def monitor_probe_arguments(config_path):
+    """Use the same named output or saved window position as the standard runner."""
+    config = ConfigParser(interpolation=None, strict=False)
+    try:
+        config.read(config_path, encoding="utf-8-sig")
+        selection = config.get("Display", "RenderWindowMonitor", fallback="primary")
+        if selection == "last":
+            x = config.getint("Display", "RenderWindowXPos", fallback=-1)
+            y = config.getint("Display", "RenderWindowYPos", fallback=-1)
+            if all(-(2**31) <= coordinate < 2**31 for coordinate in (x, y)):
+                return [selection, str(x), str(y)]
+        if re.fullmatch(r"DISPLAY[0-9]+", selection):
+            return [selection]
+    except (ConfigError, OSError, UnicodeError, ValueError):
+        pass
+    return ["primary"]
+
+
 def producer_environment(env, hidden, *, scripted_input=False, neutral_input=False):
     producer = dict(env, TSOB_PREVIEW_RESTART_EVENT="1",
                     TSOB_IMMEDIATE_RANGES="1", TSOB_QA_NARROW_GROUPS="narrow",
@@ -118,7 +138,8 @@ class PreviewDisplayStartupError(OSError):
 
 class PreviewSession(ExitStack):
     def __init__(self, runtime, game_root, game_id, environment, log, control=None, hidden=False,
-                 fullscreen="auto", shader_cache=None, scale=1, neutral_input=False):
+                 fullscreen="auto", shader_cache=None, scale=1, neutral_input=False,
+                 monitor_config=None):
         self.neutral_input = neutral_input
         self.scale = scale
         self.shader_cache = shader_cache
@@ -131,6 +152,7 @@ class PreviewSession(ExitStack):
         self.control = control
         self.hidden = hidden
         self.fullscreen = fullscreen
+        self.monitor_config = monitor_config
 
     def __enter__(self):
         try:
@@ -150,10 +172,13 @@ class PreviewSession(ExitStack):
         revision = check_installed_seed(seed)
         cache = ReplayShaderCache(self.shader_cache, revision) if self.shader_cache else None
         flags = subprocess.CREATE_NO_WINDOW
-        output = subprocess.check_output([compositor, "--monitor-refresh"], text=True,
+        selection = monitor_probe_arguments(self.monitor_config) if self.monitor_config else ["primary"]
+        output = subprocess.check_output([compositor, "--monitor-refresh", *selection], text=True,
                                          timeout=10, creationflags=flags)
-        numerator, denominator, _ = map(int, output.strip().split(","))
-        rate = preview_target(numerator, denominator)
+        numerator, denominator, display_rate, device = output.strip().split(",")
+        if not re.fullmatch(r"DISPLAY[0-9]+", device):
+            raise ValueError("Compositor could not identify the selected monitor")
+        rate = preview_target(int(numerator), int(denominator))
         lanes = replay_lanes(rate)
         if not lanes:
             raise ValueError("No high-refresh target for this monitor")
@@ -176,6 +201,7 @@ class PreviewSession(ExitStack):
         self.workers = ReplayWorkers(streams, directory, worker, seed, self.game_root, self.game_id, env, cache)
         self.callback(self.workers.close)
         display_env = display_environment(env, self.hidden, self.fullscreen)
+        display_env.update(TSB_COMPOSE_DISPLAY=device, TSB_COMPOSE_REFRESH=str(int(display_rate)))
         display_log = self.enter_context((directory / "display.log").open("xb"))
         self.display = subprocess.Popen([compositor, bus, f"{rate / 1000:.3f}", "2"],
                                         env=display_env, stdout=display_log, stderr=subprocess.STDOUT,

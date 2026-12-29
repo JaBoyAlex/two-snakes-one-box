@@ -851,6 +851,7 @@ def play(args, runtime, data, log):
                             scale=scale, shader_cache=user / 'Cache' / 'PreviewShaders',
                             control=(args.automation_dir.resolve() if args.automation_dir else
                                      Path(status_dir) if status_dir else None), hidden=args.headless,
+                            monitor_config=user / 'Config' / 'Dolphin.ini',
                             fullscreen=player_settings.get('fullscreen', 'auto')))
                     except (ImportError, OSError, ValueError, subprocess.SubprocessError) as exc:
                         if getattr(args, 'neutral_preview_input', False):

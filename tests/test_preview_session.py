@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from preview_session import (PreviewDisplayStartupError, PreviewSession, display_environment,
-                             producer_environment, session_environment)
+                             monitor_probe_arguments, producer_environment, session_environment)
 
 
 class PreviewSessionTests(unittest.TestCase):
@@ -103,6 +103,19 @@ class PreviewSessionTests(unittest.TestCase):
                         self.assertNotIn(flag, env)
                         self.assertNotIn(flag, producer_environment(env, hidden))
 
+    def test_monitor_probe_matches_saved_display_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "Dolphin.ini"
+            self.assertEqual(monitor_probe_arguments(config), ["primary"])
+            config.write_text("[Display]\nRenderWindowMonitor = DISPLAY2\n", encoding="utf-8-sig")
+            self.assertEqual(monitor_probe_arguments(config), ["DISPLAY2"])
+            config.write_text("[Display]\nRenderWindowMonitor = last\n"
+                              "RenderWindowXPos = -1500\nRenderWindowYPos = 660\n", encoding="utf-8")
+            self.assertEqual(monitor_probe_arguments(config), ["last", "-1500", "660"])
+            config.write_text("[Display]\nRenderWindowMonitor = last\n"
+                              "RenderWindowXPos = 4294967295\n", encoding="utf-8")
+            self.assertEqual(monitor_probe_arguments(config), ["primary"])
+
     def test_incomplete_install_never_launches_display(self):
         with tempfile.TemporaryDirectory() as tmp, patch("preview_session.subprocess.Popen") as spawn:
             with self.assertRaises(FileNotFoundError):
@@ -138,7 +151,7 @@ class PreviewSessionTests(unittest.TestCase):
                     start()
             probe.assert_not_called()
             path.write_bytes(data)
-            for rate in ("60,1,60000", "60000,1001,59940", "0,0,0"):
+            for rate in ("60,1,60000,DISPLAY1", "60000,1001,59940,DISPLAY1", "0,0,0,DISPLAY1"):
                 probe.return_value = rate
                 with self.assertRaisesRegex(ValueError, "No high-refresh target"):
                     start()

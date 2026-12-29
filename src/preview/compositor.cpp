@@ -30,6 +30,8 @@ static_assert(TrialCaptureLimits::FrameCount == 6400);
 #include <cstring>
 #include <cwchar>
 #include <new>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 #include <avrt.h>
@@ -213,23 +215,80 @@ static LRESULT CALLBACK Dispatch(HWND window, UINT msg, WPARAM wp, LPARAM lp)
   return DefWindowProcW(window, msg, wp, lp);
 }
 
-static BOOL CALLBACK FindDisplay(HMONITOR monitor, HDC, LPRECT, LPARAM data)
+static MONITORINFOEXW DisplayInfo(HMONITOR monitor)
 {
   MONITORINFOEXW info{};
   info.cbSize = sizeof(info);
-  if (GetMonitorInfoW(monitor, &info) && (info.dwFlags & MONITORINFOF_PRIMARY))
+  return monitor && GetMonitorInfoW(monitor, &info) ? info : MONITORINFOEXW{};
+}
+
+static MONITORINFOEXW PrimaryDisplay()
+{
+  return DisplayInfo(MonitorFromPoint(POINT{}, MONITOR_DEFAULTTOPRIMARY));
+}
+
+static MONITORINFOEXW NamedDisplay(std::string_view name)
+{
+  struct Search
   {
-    *reinterpret_cast<MONITORINFOEXW*>(data) = info;
-    DEVMODEW mode{};
-    mode.dmSize = sizeof(mode);
-    if (EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode))
-    {
-      std::printf("primary_mode,%lu,%lu,%lu\n", mode.dmPelsWidth, mode.dmPelsHeight,
-                  mode.dmDisplayFrequency);
-    }
-    return FALSE;
+    std::wstring device;
+    MONITORINFOEXW match{};
+  } search{L"\\\\.\\" + std::wstring(name.begin(), name.end())};
+  EnumDisplayMonitors(
+      nullptr, nullptr,
+      [](HMONITOR monitor, HDC, LPRECT, LPARAM data) -> BOOL
+      {
+        auto& search = *reinterpret_cast<Search*>(data);
+        const auto info = DisplayInfo(monitor);
+        if (search.device != info.szDevice)
+          return TRUE;
+        search.match = info;
+        return FALSE;
+      },
+      reinterpret_cast<LPARAM>(&search));
+  return search.match;
+}
+
+template <typename T> static bool ParseArgument(std::string_view text, T& value)
+{
+  const auto end = text.data() + text.size();
+  const auto result = std::from_chars(text.data(), end, value);
+  return result.ec == std::errc{} && result.ptr == end;
+}
+
+static int ReportMonitorRefresh(int argc, char** argv)
+{
+  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  MONITORINFOEXW info{};
+  if (argc == 3 && std::strcmp(argv[2], "last") != 0)
+  {
+    if (std::strcmp(argv[2], "primary") != 0)
+      info = NamedDisplay(argv[2]);
   }
-  return TRUE;
+  else if (argc == 5 && std::strcmp(argv[2], "last") == 0)
+  {
+    POINT saved{};
+    if (!ParseArgument(argv[3], saved.x) || !ParseArgument(argv[4], saved.y))
+      return 2;
+    if (saved.x != -1 || saved.y != -1)
+      info = DisplayInfo(MonitorFromPoint(saved, MONITOR_DEFAULTTONULL));
+  }
+  else if (argc != 2)
+  {
+    return 2;
+  }
+  if (!info.cbSize)
+    info = PrimaryDisplay();
+  const auto rate = twin_snakes::ConfiguredMonitorRefresh(info.szDevice);
+  const auto millihertz = twin_snakes::RefreshMillihertz(rate);
+  if (!millihertz)
+    return 2;
+  std::printf("%u,%u,%llu", rate.Numerator, rate.Denominator,
+              static_cast<unsigned long long>(millihertz));
+  if (argc != 2)
+    std::printf(",%ls", info.szDevice + 4);  // Skip the four-character GDI device prefix.
+  std::putchar('\n');
+  return 0;
 }
 
 #include "nvapi.h"
@@ -431,14 +490,25 @@ public:
   bool InitWindowTarget()
   {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    MONITORINFOEXW monitor{};
-    EnumDisplayMonitors(nullptr, nullptr, FindDisplay, reinterpret_cast<LPARAM>(&monitor));
+    const char* target = std::getenv("TSB_COMPOSE_DISPLAY");
+    const auto monitor = target ? NamedDisplay(target) : PrimaryDisplay();
     const RECT display = monitor.rcMonitor;
     if (display.left == display.right)
       return false;
     m_monitor = display;
     m_display_millihertz =
         twin_snakes::RefreshMillihertz(twin_snakes::ConfiguredMonitorRefresh(monitor.szDevice));
+    if (const char* expected = std::getenv("TSB_COMPOSE_REFRESH"))
+    {
+      std::uint64_t refresh{};
+      if (!ParseArgument(expected, refresh) || refresh != m_display_millihertz)
+      {
+        std::fputs("Selected display refresh changed before compositor startup\n", stderr);
+        return false;
+      }
+    }
+    std::printf("compositor_output,%ls,%llu\n", monitor.szDevice,
+                static_cast<unsigned long long>(m_display_millihertz));
     WNDCLASSW cls{};
     cls.lpfnWndProc = Dispatch;
     cls.hInstance = GetModuleHandleW(nullptr);
@@ -1195,31 +1265,14 @@ int main(int argc, char** argv)
     VrrObservation{}.Sample();
     return 0;
   }
-  if (argc == 2 && std::strcmp(argv[1], "--monitor-refresh") == 0)
-  {
-    const HMONITOR monitor = MonitorFromPoint(POINT{}, MONITOR_DEFAULTTOPRIMARY);
-    MONITORINFOEXW info{};
-    info.cbSize = sizeof(info);
-    if (!monitor || !GetMonitorInfoW(monitor, &info))
-      return 2;
-    const auto rate = twin_snakes::ConfiguredMonitorRefresh(info.szDevice);
-    if (!twin_snakes::RefreshMillihertz(rate))
-      return 2;
-    std::printf("%u,%u,%llu\n", rate.Numerator, rate.Denominator,
-                static_cast<unsigned long long>(twin_snakes::RefreshMillihertz(rate)));
-    return 0;
-  }
+  if (argc >= 2 && std::strcmp(argv[1], "--monitor-refresh") == 0)
+    return ReportMonitorRefresh(argc, argv);
   if (argc != 4 && argc != 5)
     return 2;
   double rate{};
   unsigned depth{};
-  const auto parse = [](const char* text, auto& value)
-  {
-    const auto end = text + std::strlen(text);
-    const auto result = std::from_chars(text, end, value);
-    return result.ec == std::errc{} && result.ptr == end;
-  };
-  if (!*argv[1] || !parse(argv[2], rate) || !std::isfinite(rate) || !parse(argv[3], depth))
+  if (!*argv[1] || !ParseArgument(argv[2], rate) || !std::isfinite(rate) ||
+      !ParseArgument(argv[3], depth))
     return 2;
   if ((rate != 0 && (rate < 59.0 || rate > 180.0)) || depth >= TrialLongDisplayBus::FrameCount)
     return 2;

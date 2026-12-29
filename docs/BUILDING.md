@@ -401,13 +401,13 @@ ctest --test-dir .local/build/compositor -C Release -R preview_display_bus --out
 & .local/build/compositor/src/preview/Release/tsob-compositor.exe --monitor-refresh
 ```
 
-Configuration checks the SDK headers, import library, xxHash header and notices. Keep both files in the licenses directory alongside the executable. The monitor query prints the configured refresh numerator, denominator and millihertz. It does not measure scanout. See the [isolated build and timing tests](PURSUIT-PLAYTEST.md#standalone-compositor).
+Configuration checks the SDK headers, import library, xxHash header and notices. Keep both files in the licenses directory alongside the executable. The monitor query prints the configured refresh numerator, denominator and millihertz. Add a selector such as `DISPLAY2` to include the resolved Windows display name. The query reports the configured mode. See the [isolated build and timing tests](PURSUIT-PLAYTEST.md#standalone-compositor) for scanout coverage.
 
 ## Private Windows high-refresh package
 
 Add `--stage-only --seed-d3d-shaders --local-high-refresh-runtime <directory>` to the Windows packaging command. Supply the preview producer as `moderngekko-run.exe`, the linked `worker.exe`, `tsob-compositor.exe`, `licenses/NVAPI.txt`, `licenses/xxHash.txt` and the generic feature-level 10 shader caches under `worker-shaders/`. The packager checks the caches against the newly generated seed and copies Sys and the VC runtime from the standard stage.
 
-Run the staged `TwinSnakes.exe` with `--high-refresh-preview` and an isolated `--data` profile. The preview uses the primary monitor and follows the existing display mode setting. Use the matching rebuilt worker for 2× internal resolution. Both the launcher preset `1280x720` and explicit `1280x1056` select the 2× framebuffer. The default remains 1×. Other scales use the standard renderer. Automatic selects borderless fullscreen in RecompLauncher Big Picture and a window on the desktop. Omitting the preview flag selects the standard runtime. This option creates a local folder only. Keep the folder private.
+Run the staged `TwinSnakes.exe` with `--high-refresh-preview` and an isolated `--data` profile. The preview follows the saved **Monitor** and **Display mode** settings. Last used display reads the standard renderer's saved window position. A missing monitor falls back to the primary display, and a display without a supported high-refresh target uses original rendering. Use the matching rebuilt worker for 2× internal resolution. Both the launcher preset `1280x720` and explicit `1280x1056` select the 2× framebuffer. The default remains 1×. Other scales use the standard renderer. Automatic selects borderless fullscreen in RecompLauncher Big Picture and a window on the desktop. Omitting the preview flag selects the standard runtime. This option creates a local folder only. Keep the folder private.
 
 In a private build, the existing Direct3D 11 setting selects the Direct3D producer for `--high-refresh-preview`. Automatic selects Vulkan. Both use Direct3D replay workers. Use this path to compare the producers at matching checkpoints. The public package uses the standard runtime.
 
@@ -483,6 +483,21 @@ Both runs used Vulkan at 486 MHz and exited normally with zero
 ordinary interpreter fallback. The offscreen target did not exercise
 the physical display or variable refresh.
 
+The monitor-selection stage `0.1.4-dev.monitorqa` matched all 10,717
+indexed files. Its index SHA-256 is
+`a4c3c351b6bd4eafc2c3e09ebfed686ddb5bbc39d7c57569e4ff98131b377538`.
+The standalone compositor resolved the active display by name and
+saved position, fell back to the primary for absent displays, and
+refused a simulated refresh change between probing and window creation.
+The hidden window had a 784 × 585 client area, and borderless
+fullscreen matched the selected 1,600 × 900 desktop at 59.978 Hz.
+Packaged Play requested that display and produced 185 native
+framebuffers on Disc 1 using the original renderer. The same stage
+reached 182 on Disc 2 with the 165.003 Hz offscreen test schedule.
+Both runs closed normally at 486 MHz with zero ordinary interpreter
+fallback. Physical secondary-display and variable-refresh coverage
+remain open for this build.
+
 ## JIT register flush preview
 
 The preview producer skips the flush call for registers whose values
@@ -511,3 +526,17 @@ The control and rebuild ran at 100.012% and 99.990% game speed with
 77.50 and 77.51 offscreen submissions/s respectively. Neither sample
 had a selected loopback timestamp gap. Both processes closed normally
 with zero ordinary interpreter fallback.
+
+A guest-tick comparison matched the game camera checksum, player
+identity, health, actor checksum and controller values at all 3,468
+shared controller polls. The 20 camera differences above occur in
+frame-sequence samples read on the video thread, which are separate
+from the guest-tick measurements.
+
+The stock final-pursuit replay from the earlier bridge checkpoint
+ran the same 1,291 controller fields used in the archived clear.
+It finished with 31 health and story progress 345. The checkpoint
+was about 2,774 guest fields earlier than the archived input start.
+The command dispatch intervals agreed to within 1 ms with the
+successful packaged replay. The original late checkpoint is
+missing from the archives checked.

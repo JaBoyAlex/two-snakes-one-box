@@ -1023,6 +1023,8 @@ class PrepareTests(unittest.TestCase):
 
             command = launch()
             self.assertEqual(preview.PreviewSession.call_args.kwargs["fullscreen"], "auto")
+            self.assertEqual(preview.PreviewSession.call_args.kwargs["monitor_config"],
+                             data / "user" / "Config" / "Dolphin.ini")
             self.assertEqual(preview.PreviewSession.call_args.kwargs["scale"], 1)
             self.assertIs(command[0], session.return_value.producer)
             self.assertEqual(command.count('--headless'), 1)
