@@ -1171,6 +1171,19 @@ stock package did not expose preview mixer counters. These runs
 verify the fallback's native frame production and game speed
 during the approach. Distinct monitor pictures were not measured.
 
+A visible repeat sampled the actual primary desktop during the
+same original-renderer route. Windows Graphics Capture delivered
+719 changed crops in 11.965 seconds while the game owned the
+foreground and the sampled window center for every delivered
+frame. Of those changes, 507 had independent capture timestamps
+(42.29/s). The p95 and maximum intervals between independent
+timestamps were 40.06 and 40.07 ms. Guest speed was 100.16%
+and the renderer produced 60.04 original framebuffers/s during
+the capture. All 1,999 Windows audio packets in the longer
+overlapping loopback capture were continuous. The monitor
+returned to 165.003 Hz. The tied capture timestamps leave
+individual display refresh intervals unresolved.
+
 ### Ending, credits and save restart with Windows audio
 
 The staged 165.003 Hz preview ran offscreen at 1× Vulkan and
