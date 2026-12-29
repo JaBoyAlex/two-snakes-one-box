@@ -719,6 +719,15 @@ native presents at the original clock and shut down normally with zero
 ordinary interpreter fallback. The regression tests also cover the
 case where the current run rendered a frame before its counter reset.
 
+The rebuilt Windows stage `0.1.4-dev.a5f4e2e` passed the launcher
+schema and all 10,717 file checks. Its package index SHA-256 is
+`23f6c07c13d08a90789f67edbd8d82c00b3d3b5aeda6eb257187e98d1ebb841d`.
+The staged supervisor recovered from the injected failure and reached
+117 native presents on Disc 2. With the same stale-status fixture and
+no injected failure, normal Play selected the saved preview mode at
+165.003 Hz offscreen and reached 190 native framebuffers. Both tests
+exited normally with zero ordinary interpreter fallback.
+
 ### Startup movie on the packaged preview
 
 Three fresh Disc 1 profiles used the current package at 1× Direct3D 11
