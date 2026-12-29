@@ -1,5 +1,33 @@
 # Pursuit playtest
 
+## Shared GPU frame notifications
+
+The original renderer and supplemental workers publish shared GPU
+images through a keyed mutex and a pending slot. The compositor
+wakes on the separate notification sent with frame metadata. Recent
+builds also signaled an unused event for every shared GPU image.
+The writers now omit that signal. The compositor retains the named
+event for older private writers that expect it during texture import.
+
+A rebuilt 2× Direct3D 11 preview retired 3,666 shared textures,
+including all 3,589 shared draws, with no supplemental CPU uploads.
+The two paced offscreen runs with worker pixel audits disabled
+matched 1,150 original intervals, 3,496 polls and 42.697 overlapping
+seconds of DSP audio. Both exited with zero ordinary interpreter
+fallback. The earlier build submitted 81.00 frames/s at 96.58%
+game speed and recorded 41 empty reads on each mixer queue. The
+rebuilt run submitted 93.48 frames/s at 99.16%, with 17 empty reads
+on each queue. The audio and frame pacing still varied, so this
+pair establishes handoff compatibility and leaves an overall speed
+benefit unproven.
+
+The earlier run with worker pixel audits disabled had no timed
+compositor sends longer than 2 ms. In its slowest window the game
+advanced 167 ms over 595 ms of wall time. FIFO decoding accounted
+for 110 ms in that window. Disabling pixel audits removes their
+readback work from the timing run and leaves other stall sources
+under investigation.
+
 ## Mixer startup with an empty queue
 
 Six private mixer traces began at depth zero on both the DMA and

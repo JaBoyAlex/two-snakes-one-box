@@ -8,7 +8,7 @@
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 
-[Mixer startup](PURSUIT-PLAYTEST.md#mixer-startup-with-an-empty-queue) empty ring fixed. Playback shortages remain.
+[GPU handoff](PURSUIT-PLAYTEST.md#shared-gpu-frame-notifications) 3,666 textures retired. Playback shortages remain.
 
 [Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) 120/144/165 Hz. 1440p G-SYNC 24/24 active. Audio boundary faults remain.
 

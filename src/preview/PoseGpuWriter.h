@@ -24,7 +24,7 @@ class Writer
 public:
   Writer(const char* name, unsigned lane, APIType api) : m_bus(name, false), m_lane(lane)
   {
-    if (api != APIType::D3D || !m_bus.data || !m_bus.event || !m_lane || m_lane > LaneCount ||
+    if (api != APIType::D3D || !m_bus.data || !m_lane || m_lane > LaneCount ||
         InterlockedCompareExchange(&m_bus.data->ready, 0, 0) != 1 || !SameAdapter())
       return;
 
@@ -103,7 +103,6 @@ public:
       slot.expected_digest = digest;
       m_last_sequence = sequence;
       InterlockedExchange(&slot.state, SlotPending);
-      SetEvent(m_bus.event);
       return true;
     }
     if (TraceXfbOffer(sequence))

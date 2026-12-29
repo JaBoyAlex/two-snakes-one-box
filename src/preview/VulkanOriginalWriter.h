@@ -56,7 +56,7 @@ class OriginalWriter
 public:
   explicit OriginalWriter(const char* name) : m_bus(name, false)
   {
-    if (!enabled || !m_bus.data || !m_bus.event ||
+    if (!enabled || !m_bus.data ||
         InterlockedCompareExchange(&m_bus.data->ready, 0, 0) != 1 ||
         !vkGetPhysicalDeviceProperties2)
       return;
@@ -129,14 +129,13 @@ public:
         InterlockedExchange(&slot.state, PoseGpu::SlotFree);
         return false;
       }
-      // Submit the keyed mutex release before waking the display process.
+      // Submit the keyed mutex release before publishing the slot.
       g_gfx->Flush();
       slot.sequence = sequence;
       slot.source_us = source_us;
       slot.producer_us = PoseGpu::Timestamp();
       slot.expected_digest = digest;
       InterlockedExchange(&slot.state, PoseGpu::SlotPending);
-      SetEvent(m_bus.event);
       return true;
     }
     return false;

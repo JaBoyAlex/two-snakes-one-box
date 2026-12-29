@@ -69,15 +69,19 @@ public:
       return;
     data =
         static_cast<Shared*>(MapViewOfFile(m_mapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Shared)));
-    const auto signal = std::string(name) + "-any-pose";
-    event = create ? CreateEventA(nullptr, FALSE, FALSE, signal.c_str())
-                   : OpenEventA(EVENT_MODIFY_STATE, FALSE, signal.c_str());
+    if (create)
+    {
+      // Older private writers require this event when importing a texture.
+      // The display waits on the frame-ready event in TrialDisplayBus.
+      const auto signal = std::string(name) + "-any-pose";
+      m_legacy_event = CreateEventA(nullptr, FALSE, FALSE, signal.c_str());
+    }
   }
 
   ~Bus()
   {
-    if (event)
-      CloseHandle(event);
+    if (m_legacy_event)
+      CloseHandle(m_legacy_event);
     if (data)
       UnmapViewOfFile(data);
     if (m_mapping)
@@ -88,9 +92,9 @@ public:
   Bus& operator=(const Bus&) = delete;
 
   Shared* data{};
-  HANDLE event{};
 
 private:
   HANDLE m_mapping{};
+  HANDLE m_legacy_event{};
 };
 } // namespace PoseGpu

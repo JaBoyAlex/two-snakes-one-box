@@ -36,7 +36,7 @@ public:
     if (!name || !device || !lanes || lanes > PoseGpu::LaneCount)
       return false;
     auto bus = std::make_unique<PoseGpu::Bus>(name, true);
-    if (!bus->data || !bus->event)
+    if (!bus->data)
       return false;
     auto textures = std::make_unique<TexturePool>();
 
