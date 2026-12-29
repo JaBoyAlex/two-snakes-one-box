@@ -8,7 +8,7 @@
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 
-[Candidate](PURSUIT-PLAYTEST.md#updated-private-windows-candidate) setup, both discs and offscreen preview pass.
+[Disc 2 handoff and save reload](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) passed.
 
 [120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and audio open.
 

@@ -1721,6 +1721,45 @@ instance. Fresh in-app import and settings validation remain open.
 Managed installation and upgrade need the exact release ZIP.
 Physical high-refresh presentation is also pending.
 
+#### Original-speed retests on the current stage
+
+The current staged runner replayed Direct3D 11 Ocelot and Vulkan
+Tower A twice at 1x and 486 MHz. Each 24-second sample ran at normal
+process priority on a private Windows desktop with Cubeb and
+diagnostic WAV dumping disabled.
+
+| Checkpoint | Guest speed, first and repeat | Longest VBlank interval | Host CPU outside the runner |
+| --- | ---: | ---: | ---: |
+| Direct3D 11 Ocelot | 99.78%, 98.39% | 41.087 ms | 11.34%, 5.03% |
+| Vulkan Tower A | 100.13%, 100.26% | 26.472 ms | 9.00%, 7.52% |
+
+The four samples passed the 97-103% speed check and each covered
+23.64 to 24.07 seconds of signal-bearing process loopback without
+timing gaps over 2 ms, discontinuities or invalid timestamps.
+All four stopped normally with native dispatch and zero ordinary
+interpreter fallback. Prior heavier-load failures remain recorded.
+These results establish repeatable baseline timing under the
+measured load. CPU load and diagnostic recording both differed
+from the earlier failed samples.
+
+#### Disc handoff and memory-card restart in the staged preview
+
+The exact staged Windows package mounted Disc 2 through the Disc 1
+story door, retained the 29,340-byte file table and reached Tower A
+at story progress 209. The run produced 2,417 further original
+framebuffers after the swap check. A Mei Ling call wrote a second
+memory-card file. A fresh process mounted Disc 2, loaded that file
+through the game's save menu and replayed steering at progress 209.
+Both card files retained their exact bytes. Both processes exited
+normally with native dispatch and zero ordinary interpreter fallback.
+
+The physical desktop reported 59.978 Hz. A private test override ran
+the compositor offscreen at 165.003 Hz. Its counters recorded 3,408
+original and 1,468 supplemental submissions on the handoff run,
+then 3,361 original and 915 supplemental submissions on restart.
+Both runs used the original 486 MHz guest clock. These counts
+describe compositor submissions. Physical scanout remains unverified.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
