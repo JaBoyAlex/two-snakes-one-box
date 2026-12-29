@@ -1760,6 +1760,17 @@ then 3,361 original and 915 supplemental submissions on restart.
 Both runs used the original 486 MHz guest clock. These counts
 describe compositor submissions. Physical scanout remains unverified.
 
+The same stage restored a previous score-screen checkpoint and wrote
+a new 24,640-byte cleared-game save after 15.08 guest seconds in
+15.11 wall seconds. A fresh Disc 2 process loaded the save and reached
+the cleared-game difficulty selection (0.927 text overlap with the
+reference, minimum 0.86). Both memory-card files retained their exact
+bytes. Both runs exited normally with native dispatch and zero ordinary
+interpreter fallback. The score and restart paths submitted 865 and
+3,431 originals respectively, with zero supplemental renders. This
+check covered the score menu and save restart. The final encounter,
+ending and credits still need a run on the staged preview.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
