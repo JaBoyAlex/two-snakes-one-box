@@ -1,5 +1,30 @@
 # Pursuit playtest
 
+## Audio production around elevator shortages
+
+The optional `TSOB_AUDIO_SOURCE_TRACE` CSV records DMA and stream queue
+publications, queue-full events and mixer callback sizes and timings.
+Set it to a writable absolute path in the preview producer's environment.
+The trace writes at normal exit, keeps up to 131,072 events and contains
+no audio samples. Sort rows by the monotonic microsecond timestamp to
+compare it with `TSOB_MIXER_TRACE` and `TSOB_PRODUCER_SPANS`.
+
+Hidden Windows Vulkan 1x and 2x elevator runs on the 165 Hz primary
+display used an 80 ms mixer and the same native runtime. Both matched
+1,150 original intervals and 3,496 input polls at 100.03% game speed
+with zero ordinary interpreter fallback. The 1x run recorded two mixer
+shortages and averaged 105.704 image submissions/s. The 2x run recorded
+seven shortages and averaged 103.268 submissions/s.
+
+Every shortage occurred in a 480-frame mix callback, 9.88 to 10.42 ms
+after the preceding callback. At 2x near original 1158, both queues
+ran short in the same callback. The surrounding DMA publications were
+21.01 ms apart and the stream publications were 19.49 ms apart. The
+DMA gap included 17.44 ms in one game-thread FIFO wait. Other
+shortages followed a gradual drop in queue depth. The observations
+support recovering time on the graphics path. They leave open whether
+shortening a specific wait will prevent the shortages.
+
 ## Direct indexed transform snapshots
 
 The game thread writes indexed transform snapshots into the auxiliary
