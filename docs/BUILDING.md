@@ -1147,3 +1147,24 @@ the silent G-SYNC run. Both reached the same story progress and
 interpreter fallback. This checks audio continuity and game speed
 through the final encounter approach. Finish the encounter and verify
 audio sync through the ending separately.
+
+### Original-renderer fallback near 60 Hz
+
+The same staged Windows package launched Disc 2 with high refresh
+enabled on the 2,560 × 1,440 primary at 59.951 Hz. It selected
+the original Vulkan renderer without starting replay workers.
+The 1× pursuit trial reached 1,653 native framebuffers at the
+486 MHz guest clock, matched the 165 Hz trial's final story
+progress and 39 health, preserved the cards, and shut down
+normally with zero ordinary interpreter fallback. It restored
+the desktop to 165.003 Hz afterward.
+
+Windows loopback recorded 1,999 consecutive 10 ms packets with
+no discontinuity flags or timestamp errors during the repeated
+approach. The two trials measured 99.37% and 95.23% game speed
+over the full controller command using host time at command
+dispatch and acknowledgment. Those measurements include
+automation latency and can also reflect desktop contention. The
+stock package did not expose preview mixer counters. This checks
+the fallback and audio output during the approach. It does not
+qualify steady-state scanout or game speed at 60 Hz.
