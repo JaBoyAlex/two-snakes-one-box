@@ -1735,9 +1735,7 @@ overlapped the full interval. FIFO synchronization overlapped
 Wall-time overlap across threads does not establish which thread
 delayed the original. Cubeb callbacks continued with gaps of at
 most 10.63 ms, and loopback packet timestamps stayed continuous
-through all three holds. The next timing sample should include the
-first restored original and capture per-thread scheduling through
-the FIFO and writer waits.
+through all three holds. [Windows thread timing on the repeat](PERFORMANCE.md#tower-a-restore-thread-timing)
 
 The portable launcher attempt resolved to an existing launcher
 instance. Fresh in-app import and settings validation remain open.

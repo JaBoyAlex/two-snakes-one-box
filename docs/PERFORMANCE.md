@@ -1,5 +1,23 @@
 # Performance and runtime evaluation
 
+## Tower A restore thread timing
+
+The staged Vulkan preview reran Tower A on the 165.003 Hz offscreen
+schedule at the original 486 MHz guest clock. Windows thread sampling
+ran every 2.55 ms at the median. All 1,621 selected original intervals
+matched the previous trace by guest tick. The window ran at 100.04%
+game speed with 158.17 compositor submissions/s. Native shutdown
+reported zero ordinary interpreter fallback.
+
+The first two intervals after restoring the checkpoint took 175.41 and
+109.00 ms for one guest field each. During the first, the CPU thread
+was running in 66 of 69 samples and gained 429 million cycles. The
+video thread was waiting in 68 of 69 samples. The second overlapped
+14.35 ms of Vulkan pipeline creation. The prior 71.92 ms hold at
+original 361 did not recur. The longest later interval was 33.41 ms.
+The first hold is associated with CPU work before video delivery.
+The wait snapshots do not identify the CPU function responsible.
+
 ## Paired vertex scans in the private high-refresh preview
 
 The SSE2 bounds scanner can now process two vertices together for groups of up to four adjacent indices with at least eight available bytes, or three indices with six or seven bytes. It uses the existing loop below 16 vertices. For six-byte loads the last vertex always uses an exact-width read. The same skip value, component order and guest clock apply.
