@@ -1716,6 +1716,29 @@ showed zero flags and no timing gaps over 2 ms. The recorder left
 a partial final packet. The producer shut down with zero ordinary
 interpreter fallback.
 
+The selected Tower A timing window starts at original 250, after
+the restore. The preceding interval took 164.293 ms. Original
+251 took 123.783 ms, and the longest later interval in the window
+took 71.915 ms at original 361. The guest advanced one 16.683 ms
+field across each interval.
+
+| Original | Wall time | Recorded scope coverage | Longest in-window DMA / stream publication gap |
+| --- | ---: | ---: | ---: |
+| 250 | 164.293 ms | 0.329 ms | 94.90 / 97.64 ms |
+| 251 | 123.783 ms | 34.467 ms | 77.33 / 77.24 ms |
+| 361 | 71.915 ms | 71.915 ms | 44.01 / 44.01 ms |
+
+The nested Vulkan pipeline creation call at original 251 accounted
+for 17.561 ms. At original 361 the snapshot writer's resolve scope
+overlapped the full interval. FIFO synchronization overlapped
+22.313 ms and the recorded Vulkan fence wait 1.171 ms.
+Wall-time overlap across threads does not establish which thread
+delayed the original. Cubeb callbacks continued with gaps of at
+most 10.63 ms, and loopback packet timestamps stayed continuous
+through all three holds. The next timing sample should include the
+first restored original and capture per-thread scheduling through
+the FIFO and writer waits.
+
 The portable launcher attempt resolved to an existing launcher
 instance. Fresh in-app import and settings validation remain open.
 Managed installation and upgrade need the exact release ZIP.
