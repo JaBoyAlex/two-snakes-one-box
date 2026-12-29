@@ -180,7 +180,7 @@
  
    std::unique_ptr<AbstractPipeline> pipeline;
    std::optional<AbstractPipelineConfig> pipeline_config = GetGXPipelineConfig(uid);
-@@ -1192,6 +1215,48 @@
+@@ -1192,6 +1215,69 @@
  
  void ShaderCache::QueueUberShaderPipelines()
  {
@@ -223,6 +223,27 @@
 +      key.blending_state.dst_factor = variant.destination;
 +      key.blending_state.dst_factor_alpha = DstBlendFactor::One;
 +      m_gx_uber_pipeline_cache.try_emplace(key);
++    }
++
++    if (g_backend_info.bSupportsLogicOp)
++    {
++      // Warm the integer-output line pipeline used for framebuffer logic-op draws.
++      GXUberPipelineUid line;
++      line.vs_uid.GetUidData()->num_texgens = 1;
++      line.ps_uid.GetUidData()->num_texgens = 1;
++      line.ps_uid.GetUidData()->early_depth = true;
++      line.ps_uid.GetUidData()->uint_output = true;
++      line.gs_uid.GetUidData()->numTexGens = 1;
++      line.gs_uid.GetUidData()->primitive_type = static_cast<u32>(PrimitiveType::Lines);
++      line.rasterization_state.primitive = PrimitiveType::Lines;
++      line.depth_state.test_enable = true;
++      line.depth_state.func = CompareMode::Always;
++      line.blending_state.color_update = true;
++      line.blending_state.logic_op_enable = true;
++      line.blending_state.logic_mode = LogicOp::Copy;
++      line.blending_state.use_dual_src = true;
++      line.blending_state.dst_factor_alpha = DstBlendFactor::One;
++      m_gx_uber_pipeline_cache.try_emplace(line);
 +    }
 +  }
 +

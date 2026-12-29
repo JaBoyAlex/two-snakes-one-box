@@ -1651,6 +1651,41 @@ truncated final record remains outside that result. The remaining
 on other scenes and drivers and physical high-refresh validation
 remain open.
 
+#### Warming the Vulkan line fallback
+
+The remaining Tower A hold included about 285 ms creating the
+integer-output line pipeline for a framebuffer logic operation.
+The Vulkan preview now prepares that variant during its existing
+startup wait when the device reports logic-op support.
+
+In two fresh Tower A runs, the original interval that previously
+took 306.36 ms took 29.27 and 30.19 ms. Both runs matched all 1,621
+original intervals and shut down with zero ordinary interpreter
+fallback. The first diagnostic run also had an unrelated 802 ms
+source hold farther into the route. Only 6.12 ms was covered by
+recorded producer scopes during that interval. DMA and stream
+publication paused for about 791 ms while Cubeb callbacks continued.
+
+The repeat disabled diagnostic WAV dumping and sampled the game's
+CPU and video threads without changing their priority. The largest
+source hold was 110.87 ms, game speed was 100.04%, and the compositor
+submitted 155.33 pictures/s. The earlier 802 ms interval took
+16.38 ms in this sample. Complete loopback packets in the measured
+window had no timing gaps over 2 ms or flagged packets. The earlier
+hold's cause remains unresolved.
+
+A separate Disc 2 escape comparison used fresh profiles and a
+165.003 Hz offscreen timer schedule. Both builds matched all 2,077
+original intervals through gameplay, the `demo27b` cutscene and
+the return to gameplay. The aligned DSP recordings matched byte
+for byte over 50.73 seconds. Complete loopback packets in the
+measured interval had no flagged packets or gaps over 2 ms.
+After the cut, the revised build matched 846 original intervals,
+ran at 100.11% game speed and submitted 164.22 pictures/s. Both
+builds reported zero ordinary interpreter fallback. The capture
+tails ended with a partial packet record. Physical display
+validation remains open.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
