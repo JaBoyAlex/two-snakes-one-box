@@ -357,7 +357,8 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate or invalid"):
                 check_source_pairs(rows + [bad], 0, 2)
 
-    def failed_audio_report(self, *, preview_skip=None, control_skip=None, invalid_rms=False):
+    def failed_audio_report(self, *, preview_skip=None, control_skip=None, invalid_rms=False,
+                            preview_packets=410):
         with TemporaryDirectory() as folder:
             preview = Path(folder)
             control = preview / "control"
@@ -380,7 +381,7 @@ class PreviewPacingTests(unittest.TestCase):
                 with (directory / "windows-audio.csv").open("w", newline="") as f:
                     writer = csv.writer(f)
                     writer.writerow(["qpc_100ns", "frames", "flags", "peak", "rms"])
-                    for packet in range(410):
+                    for packet in range(preview_packets if directory == preview else 410):
                         if packet == skip:
                             continue
                         rms = -1 if invalid_rms and directory == control and packet == 10 else 5
@@ -419,6 +420,15 @@ class PreviewPacingTests(unittest.TestCase):
                 self.assertIn("envelope_error", report["audio"])
                 self.assertNotIn("envelope_windows", report["audio"])
                 self.assertNotIn("quiet_intervals", report["audio"])
+
+    def test_truncated_selected_recording_keeps_gameplay_and_mixer_results(self):
+        report = self.failed_audio_report(preview_packets=399)
+        self.assertEqual(report["matched_original_intervals"], 2)
+        self.assertEqual(report["mixer"]["dma"]["samples"], 1)
+        self.assertIn("before final submission", report["audio"]["selected_error"])
+        self.assertNotIn("packets", report["audio"])
+        self.assertIn("shutdown_error", report["audio"])
+        self.assertIn("playback", report["control_audio"])
 
     def test_envelope_failure_alone_still_fails_run(self):
         report = self.failed_audio_report(invalid_rms=True)
@@ -821,8 +831,10 @@ class PreviewPacingTests(unittest.TestCase):
         self.assertIn("final original", audio["full_recording_error"])
         self.assertFalse(audio["continuous_through_final_original"])
         # Last source publication is at 2 ms but the submission ends at 2.12 ms.
-        with self.assertRaisesRegex(ValueError, "ended before"):
-            measure(trace(), 0, 1, audio=rows[:3])
+        truncated = measure(trace(), 0, 1, audio=rows[:3])["audio"]
+        self.assertIn("ended before", truncated["selected_error"])
+        self.assertNotIn("packets", truncated)
+        self.assertFalse(truncated["continuous_through_final_original"])
         with self.assertRaisesRegex(ValueError, "gap at first"):
             measure(trace(), 0, 1, audio=rows[:1] + rows[2:])
         with self.assertRaisesRegex(ValueError, "cover"):

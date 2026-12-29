@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Private D3D11](PURSUIT-PLAYTEST.md#private-direct3d-11-producer) 86.7-102.5 offscreen submissions/s. Mixer shortages.
+[D3D11 window](PURSUIT-PLAYTEST.md#direct3d-11-preview-window-capture) 139.28 picture changes/s. VRR unverified.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

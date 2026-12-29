@@ -1,5 +1,44 @@
 # Pursuit playtest
 
+## Direct3D 11 preview window capture
+
+A Windows 2560×1440 Direct3D 11 2× preview used the primary
+165.003 Hz schedule. Windows Graphics Capture sampled only the
+preview window. It identified 836 of 839 submitted markers over
+5.988 seconds, with 834 distinct picture changes (139.28 per
+second) and 99.95% original game speed over the observed originals.
+Of 515 supplemental crops with both adjacent originals available,
+514 differed from both. No producer timing was advanced for these draws.
+
+The 65 desktop probes recorded zero preview hits at the window
+center. The driver reported VRR inactive. The capture verifies the
+window content, with physical fullscreen delivery and VRR pacing
+still open on the Direct3D producer. The longer
+matched interval preserved 1,150 original intervals and 3,496 polls,
+with 99.838 submissions/s and 3 / 3 DMA / stream shortages. Loopback
+reported a shutdown timing gap.
+
+## Direct3D 11 FIFO stalls
+
+In the fresh Direct3D 11 profile, 11 of 13 empty mixer queue reads
+followed a 12–22 ms gap between audio publications. Those gaps
+overlapped 9.6–19.7 ms of graphics FIFO decoding. Framebuffer copies
+took 0.13–1.13 ms in most of those intervals, with one at 2.62 ms.
+Shared original transfer took 0.1–0.3 ms. This points to decoder
+work during the stall, even though audio playback usually kept up.
+
+Two later Direct3D 11 runs counted changed BP mask writes. Each
+counted one. The trial bypassed the pipeline flush for that register
+alone. Both runs matched the reference guest intervals and polls.
+The change affects too few commands on this route to explain the
+stall pattern. Keep the existing flush.
+
+A recording that starts on time but stops before the selected
+interval ends now returns the playback failure alongside game
+timing, input and mixer results. Re-running the truncated Direct3D
+recording preserved all 1,150 matched intervals and 3,496 polls.
+The analyzer still returned a failing exit status.
+
 ## Private Direct3D 11 producer
 
 The private package accepts the existing Direct3D 11 backend selection
@@ -49,6 +88,13 @@ and 3,496 controller polls. The 18 original crops at common sampled
 guest ticks matched byte for byte. The supplemental samples did not
 overlap at matching guest ticks. Keep this trial private pending a
 matched image check on the workers.
+
+A second pair recorded full-image digests at matching guest ticks.
+All 168 sampled originals matched. For images with the same lane,
+guest interval and reported midpoint, 84 of 85 from lane one and
+50 of 95 from lane two matched. The workers restarted at different
+points, so the same interval and midpoint do not prove that both
+workers had the same graphics history. Keep the current memory layout.
 
 ## Replay worker restart cleanup
 

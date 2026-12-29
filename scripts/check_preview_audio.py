@@ -205,8 +205,9 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
         result = {"selected_error": str(exc)}
     else:
         if end <= last:
-            raise ValueError("loopback ended before final submission completed")
-        result = dict(packets=count, max_packet_error_us=error / 10)
+            result = {"selected_error": "loopback ended before final submission completed"}
+        else:
+            result = dict(packets=count, max_packet_error_us=error / 10)
     try:
         _, full_end, _, _ = audio_span(rows, rate, last_original_us=last_us,
                                        reference="selected submission end")
