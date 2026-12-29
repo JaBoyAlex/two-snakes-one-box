@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from preview_session import PreviewSession, display_environment, producer_environment, session_environment
+from preview_session import (PreviewDisplayStartupError, PreviewSession, display_environment,
+                             producer_environment, session_environment)
 
 
 class PreviewSessionTests(unittest.TestCase):
@@ -162,6 +163,31 @@ class PreviewSessionTests(unittest.TestCase):
             session.kernel.SetEvent.assert_called_once_with(1)
             self.assertEqual((control / "commands/preview-stop.txt").read_text(), "command=stop\n")
             game.terminate.assert_not_called()
+
+    def test_display_error_can_retry_only_before_the_first_frame(self):
+        for frames in (0, 1):
+            with self.subTest(frames=frames), tempfile.TemporaryDirectory() as tmp, \
+                    patch("preview_session.time.sleep"):
+                control = Path(tmp)
+                commands = control / "commands"
+                commands.mkdir()
+                (control / "status.txt").write_text(f"frame_count={frames}\n", encoding="ascii")
+                (commands / "next-input.txt").write_text("command=pause\n", encoding="ascii")
+                session = PreviewSession(control, control, "GGSEA4", {}, io.StringIO(), control)
+                session.kernel = Mock()
+                session.stopped = 1
+                session.display = Mock(returncode=4)
+                session.display.poll.return_value = 4
+                session.workers = Mock(processes=[])
+                game = Mock(returncode=0)
+                game.poll.side_effect = [None, 0]
+                with self.assertRaisesRegex(OSError, "Preview display exited with code 4") as failure:
+                    session.wait(game)
+                self.assertEqual(isinstance(failure.exception, PreviewDisplayStartupError), frames == 0)
+                self.assertEqual((commands / "preview-stop.txt").exists(), frames > 0)
+                self.assertTrue((commands / "next-input.txt").is_file())
+                session.workers.close.assert_called_once()
+                game.terminate.assert_not_called()
 
     def test_worker_failures_fail_automation_after_drain_but_preserve_visible_play(self):
         for hidden in (False, True):

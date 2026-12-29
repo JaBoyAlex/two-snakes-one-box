@@ -844,7 +844,7 @@ def play(args, runtime, data, log):
             if launch_high_refresh:
                 with ExitStack() as resources:
                     try:
-                        from preview_session import PreviewSession
+                        from preview_session import PreviewDisplayStartupError, PreviewSession
                         session = resources.enter_context(PreviewSession(
                             runtime / 'preview', data / entry['root'], metadata['game_id'], env, log,
                             neutral_input=getattr(args, 'neutral_preview_input', False),
@@ -867,7 +867,7 @@ def play(args, runtime, data, log):
                             run_player([session.producer, *rendering, '--graphics', preview_backend], log,
                                        env=session.env, automatic_graphics=False,
                                        supervise=session.wait, **options)
-                        except (GraphicsStartupError, RuntimeLoaderError) as exc:
+                        except (GraphicsStartupError, RuntimeLoaderError, PreviewDisplayStartupError) as exc:
                             if getattr(args, 'neutral_preview_input', False):
                                 raise
                             log.write(f'High-refresh renderer could not start. {exc} Using original rendering.\n')

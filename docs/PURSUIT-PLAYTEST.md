@@ -1744,6 +1744,18 @@ instance. Fresh in-app import and settings validation remain open.
 Managed installation and upgrade need the exact release ZIP.
 Physical high-refresh presentation is also pending.
 
+#### Recovery after a preview display startup failure
+
+The launcher also retries original rendering when the preview
+compositor exits with an error after its ready signal, the game
+stops normally, and the game has yet to render its first frame.
+It removes its pending stop request before retrying through the
+same automation directory. A display error after a frame is
+reported to the player so the launcher cannot reopen the game
+after interrupting play. Neutral-input automation still requires
+the preview and fails on startup errors. The launcher and
+supervisor tests cover these paths.
+
 #### Original-speed retests on the current stage
 
 The current staged runner replayed Direct3D 11 Ocelot and Vulkan

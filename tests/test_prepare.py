@@ -1010,6 +1010,7 @@ class PrepareTests(unittest.TestCase):
         saved = 'resolution=640x528\nbackend=Vulkan\n'
         config.write_text(saved, encoding='ascii')
         preview = Mock()
+        preview.PreviewDisplayStartupError = type('PreviewDisplayStartupError', (OSError,), {})
         session = preview.PreviewSession.return_value.__enter__ = Mock(return_value=Mock(producer=data / 'producer.exe'))
         preview.PreviewSession.return_value.__exit__ = Mock(return_value=False)
         with patch.dict(sys.modules, preview_session=preview), patch.object(
@@ -1064,7 +1065,8 @@ class PrepareTests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, 'after startup'):
                 launch()
             run.assert_called_once()
-            for failure_type in (twin_snakes.GraphicsStartupError, twin_snakes.RuntimeLoaderError):
+            for failure_type in (twin_snakes.GraphicsStartupError, twin_snakes.RuntimeLoaderError,
+                                 preview.PreviewDisplayStartupError):
                 with self.subTest(failure=failure_type.__name__):
                     failure = failure_type('preview startup failed')
                     preview.PreviewSession.return_value.__exit__.reset_mock()

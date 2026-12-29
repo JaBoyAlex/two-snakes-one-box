@@ -112,6 +112,10 @@ def producer_environment(env, hidden, *, scripted_input=False, neutral_input=Fal
     return producer
 
 
+class PreviewDisplayStartupError(OSError):
+    """The compositor failed before the producer rendered a frame."""
+
+
 class PreviewSession(ExitStack):
     def __init__(self, runtime, game_root, game_id, environment, log, control=None, hidden=False,
                  fullscreen="auto", shader_cache=None, scale=1, neutral_input=False):
@@ -210,11 +214,13 @@ class PreviewSession(ExitStack):
 
     def wait(self, game):
         closing = None
+        stop_request = None
         while game.poll() is None:
             if self.display.poll() is not None and closing is None:
                 pending = self.control / "preview-stop.tmp"
+                stop_request = self.control / "commands/preview-stop.txt"
                 pending.write_text("command=stop\n", encoding="ascii")
-                pending.replace(self.control / "commands/preview-stop.txt")
+                pending.replace(stop_request)
                 closing = time.monotonic()
             if closing is not None and time.monotonic() - closing > 30:
                 raise OSError("Game did not respond to window close")
@@ -229,6 +235,7 @@ class PreviewSession(ExitStack):
                 self.workers.streams.wait_for_restart()
             else:
                 time.sleep(.03)
+        display_failed = bool(self.display.poll())
         if not self.kernel.SetEvent(self.stopped):
             raise ctypes.WinError(ctypes.get_last_error())
         try:
@@ -251,5 +258,11 @@ class PreviewSession(ExitStack):
             if self.hidden and game.returncode == 0 and self.display.returncode == 0:
                 raise OSError(message)
         if self.display.returncode and game.returncode == 0:
-            raise OSError(f"Preview display exited with code {self.display.returncode}")
+            message = f"Preview display exited with code {self.display.returncode}"
+            if display_failed and not self.workers.processes and not self.status("frame_count"):
+                # Regular Play can reuse the same automation directory on fallback.
+                if stop_request is not None:
+                    stop_request.unlink(missing_ok=True)
+                raise PreviewDisplayStartupError(message)
+            raise OSError(message)
         return game.returncode
