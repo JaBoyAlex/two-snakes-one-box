@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-Audio source timing. [Elevator shortages](PURSUIT-PLAYTEST.md#audio-production-around-elevator-shortages)
+Original renderer stalls. [2x elevator comparison](PURSUIT-PLAYTEST.md#vulkan-2x-with-and-without-supplemental-rendering)
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

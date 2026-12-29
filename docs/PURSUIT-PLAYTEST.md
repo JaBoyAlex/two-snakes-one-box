@@ -1,5 +1,47 @@
 # Pursuit playtest
 
+## Contiguous framebuffer clears
+
+A private Vulkan 2x trial cleared tightly packed EFB placeholder rows
+in one call. Both paths wrote the same 2,198,290,432 zero bytes over
+8,629 calls in the selected elevator interval. The alternative
+reduced elapsed fill time from 114.459 to 72.853 ms. An opposite-order
+offscreen comparison reduced it from 121.920 to 64.584 ms and matched
+all 97 sampled original pictures at the same guest ticks.
+
+Across both comparisons, all 1,150 original frame intervals and
+3,496 input polls matched, with zero ordinary interpreter fallback.
+The candidate increased DMA / stream shortages from 0 / 1 to 7 / 7
+in the standard comparison and from 3 / 3 to 5 / 5 offscreen. Mean
+submission rates changed from 105.990 to 92.465 and from 102.617 to
+100.449, respectively. The candidate without the framebuffer-stage
+probe averaged 92.430 submissions/s and had four shortages on
+each queue. Host load and capture retirement varied. Keep the existing
+row clear.
+
+## Vulkan 2x with and without supplemental rendering
+
+A four-run comparison alternated supplemental rendering and originals
+only on the same Windows Vulkan 2x runtime with hidden 165 Hz output and
+an 80 ms mixer. The originals-only control disabled room recording for
+the producer. All runs matched 1,150 original intervals and 3,496
+controller polls, with zero ordinary interpreter fallback.
+
+| Mode, in run order | Submissions/s | Overall guest speed | Slowest half second | DMA / stream shortages |
+| --- | ---: | ---: | ---: | ---: |
+| Supplemental rendering | 104.880 | 100.027% | 94.585% | 2 / 2 |
+| Originals only | 39.401 | 99.933% | 74.810% | 4 / 4 |
+| Supplemental rendering | 103.521 | 100.012% | 79.550% | 4 / 4 |
+| Originals only | 39.441 | 100.027% | 87.566% | 1 / 3 |
+
+The originals-only runs spent 5.14 and 5.08 seconds in timed FIFO
+decode across the selected interval. The supplemental runs spent
+9.93 and 9.37 seconds. The first originals-only run also had a 73.17 ms
+decode near the late transition, with 1.39 ms covered by the traced
+Vulkan fence wait. Both originals-only launches still ran short.
+Supplemental rendering adds sustained load, and the original
+renderer can independently stall long enough to interrupt audio.
+
 ## Audio production around elevator shortages
 
 The optional `TSOB_AUDIO_SOURCE_TRACE` CSV records DMA and stream queue
