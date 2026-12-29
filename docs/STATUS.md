@@ -4,7 +4,7 @@
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
-[Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 6.49 → 4.18 ms median. [Recorder rearm](PURSUIT-PLAYTEST.md#recorder-cleanup-during-rearm) 22 µs.
+[Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 

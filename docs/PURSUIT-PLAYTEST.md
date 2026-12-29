@@ -126,6 +126,64 @@ in the elevator sequence. The traces establish a repeatable
 region to inspect, with no measured benefit yet from changing the
 command buffer policy.
 
+## Vulkan waits for shared originals
+
+A private producer trace joined queue submissions, fence waits
+and GPU timestamps by the original fence counter. In two
+offscreen Windows 2× elevator replays, the six longest command
+buffer reuse waits in each run all targeted submissions with a
+shared original. These waits reached 27.70 and 68.61 ms. Once
+those batches executed, their measured GPU spans were 28–29 µs.
+The captures establish that the copy itself was short. A keyed
+mutex can wait before the first GPU timestamp, and earlier work
+on the queue can also delay a submission. [Vulkan keyed mutex
+submissions](https://docs.vulkan.org/refpages/latest/refpages/source/VkWin32KeyedMutexAcquireReleaseInfoKHR.html)
+
+A same-binary trial waited once on the latest pending buffer
+before resetting each descriptor pool. Across the 18 resets
+that needed a wait, calls fell from 36 to 18 and measured reset
+wait time fell from 33.65 to 11.41 ms. The longer shared-original
+waits still occurred. Both replays matched 1,150 original
+intervals and 3,496 controller polls. The control averaged
+99.37% game speed and the trial averaged 89.34%, with a separate
+514 ms publication gap inside the selected route. The cause of that
+publication gap remains unresolved. Keep the existing descriptor
+waits.
+
+The Vulkan writer now starts its free-slot search after the last
+successful original-image publication. This distributes copies
+across the six existing keyed textures. It still checks that a
+slot is free and uses CPU readback when it cannot share a frame.
+
+Two opposite-order pairs used the same binary, a Vulkan 2×
+producer, two Direct3D 11 pose workers and offscreen 165 Hz output.
+Each replay matched 1,150 original intervals and 3,496 input
+polls with zero ordinary interpreter fallback. Each had 1,081
+reuse waits whose target carried a shared original.
+
+| Pair order | Texture selection | Shared-original reuse time (p99) | Submissions/s | Game speed | DMA / stream shortages |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | First available | 34.82 ms (0.927 ms) | 95.66 | 100.04% | 8 / 6 |
+| 1 | Rotating | 8.75 ms (0.048 ms) | 99.94 | 99.71% | 9 / 8 |
+| 2 | Rotating | 13.05 ms (0.279 ms) | 95.77 | 100.03% | 6 / 7 |
+| 2 | First available | 1,699.18 ms (19.859 ms) | 60.59 | 94.05% | 69 / 70 |
+
+Rotation used all six textures. The first-available runs mostly
+used the first two. In the last control, 60 shared-original reuse
+waits reached 10 ms or more and audio had a timing fault during
+play. Neither rotating run reached 10 ms in that scope. Their
+mixer shortages and the variable controls leave broader pacing
+and audio validation open.
+
+A rebuild with rotation enabled matched the same 1,150 original
+intervals and 3,496 input polls. The offscreen compositor
+verified 27 shared original images against their source digests
+and checked the scaled pixels and bars. It reported zero pixel
+mismatches or lost original textures, then drained normally.
+This image audit used extra readbacks and does not measure
+normal presentation cost. The recording still had mixer
+shortages and a Windows loopback timing fault.
+
 ## Comparing 2× audio across backends
 
 The private runtime ran the elevator checkpoint at original cadence

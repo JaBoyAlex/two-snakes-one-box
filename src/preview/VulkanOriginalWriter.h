@@ -118,8 +118,10 @@ public:
       return false;
 
     auto& lane = m_bus.data->lanes[0];
-    for (size_t i = 0; i < lane.size(); ++i)
+    // Spread reuse across the imported surfaces to give prior draws time to finish.
+    for (size_t offset = 0; offset < lane.size(); ++offset)
     {
+      const size_t i = (m_next_slot + offset) % lane.size();
       auto& slot = lane[i];
       if (InterlockedCompareExchange(&slot.state, PoseGpu::SlotWriting, PoseGpu::SlotFree) !=
           PoseGpu::SlotFree)
@@ -136,6 +138,7 @@ public:
       slot.producer_us = PoseGpu::Timestamp();
       slot.expected_digest = digest;
       InterlockedExchange(&slot.state, PoseGpu::SlotPending);
+      m_next_slot = (i + 1) % lane.size();
       return true;
     }
     return false;
@@ -252,6 +255,7 @@ private:
   PoseGpu::Bus m_bus;
   std::array<Surface, PoseGpu::SlotsPerLane> m_surfaces{};
   const bool m_audit = std::getenv("TSOB_AUDIT_ORIGINAL_RGB") != nullptr;
+  size_t m_next_slot = 0;
   bool m_valid = false;
 };
 
