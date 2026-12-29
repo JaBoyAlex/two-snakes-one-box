@@ -1127,3 +1127,23 @@ timestamps measured 73.77 crop changes/s, with 17.03 ms p95
 and 57.58 ms maximum intervals. The diagnostic restored the
 primary monitor to 165.003 Hz. The one-second gap in this
 repeat coincided with loss of foreground ownership.
+
+### Windows audio during 165 Hz G-SYNC pursuit
+
+The same staged preview ran the controller replay on the 2,560 ×
+1,440 primary monitor at 165.003 Hz with 1× Vulkan, the original
+486 MHz guest clock and Cubeb audio. Windows process loopback
+recorded 1,999 consecutive 10 ms packets over 19.99 seconds with
+no timing errors or discontinuity flags. The 19.97-second interior
+window had zero DMA or stream shortages, empty-history reads or
+over-limit samples across 4,997 DMA and 7,496 stream observations.
+
+The compositor submitted 1,198 original and 2,003 supplemental
+renders within the capture interval at 100.002% guest speed. All
+40 surface probes in that interval reported active G-SYNC. The
+replay matched 1,563 post-restore original guest timestamps against
+the silent G-SYNC run. Both reached the same story progress and
+39 health. The audio-enabled run exited normally with zero ordinary
+interpreter fallback. This checks audio continuity and game speed
+through the final encounter approach. Finish the encounter and verify
+audio sync through the ending separately.
