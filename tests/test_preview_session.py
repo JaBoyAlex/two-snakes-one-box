@@ -1,4 +1,5 @@
 import io
+import os
 from pathlib import Path
 import struct
 import sys
@@ -224,3 +225,38 @@ class PreviewSessionTests(unittest.TestCase):
                 self.assertIn("lane 1 failed to start", log.getvalue())
                 self.assertIn("lane 2 exited with 0xC0000374", log.getvalue())
                 game.terminate.assert_not_called()
+
+    def test_reused_status_does_not_control_startup_failure(self):
+        for fresh_frame in (False, True):
+            with self.subTest(fresh_frame=fresh_frame), tempfile.TemporaryDirectory() as tmp, \
+                    patch("preview_session.time.sleep"):
+                control = Path(tmp)
+                (control / "commands").mkdir()
+                status = control / "status.txt"
+                status.write_text("frame_count=100\n", encoding="ascii")
+                session = PreviewSession(control, control, "GGSEA4", {}, io.StringIO(), control)
+                session.status_before_launch = status.stat().st_mtime_ns
+                self.assertEqual(session.status("frame_count"), 0)
+                if fresh_frame:
+                    status.write_text("frame_count=1\n", encoding="ascii")
+                    timestamp = session.status_before_launch + 2_000_000_000
+                    os.utime(status, ns=(timestamp, timestamp))
+                session.kernel = Mock()
+                session.stopped = 1
+                session.display = Mock(returncode=4)
+                session.display.poll.return_value = 4
+                session.workers = Mock(processes=[])
+                game = Mock(returncode=0)
+
+                def finish():
+                    if game.poll.call_count == 1:
+                        return None
+                    if fresh_frame:
+                        status.write_text("frame_count=0\n", encoding="ascii")
+                    return 0
+
+                game.poll.side_effect = finish
+                with self.assertRaisesRegex(OSError, "Preview display exited with code 4") as failure:
+                    session.wait(game)
+                self.assertEqual(isinstance(failure.exception, PreviewDisplayStartupError), not fresh_frame)
+                session.workers.start.assert_not_called()

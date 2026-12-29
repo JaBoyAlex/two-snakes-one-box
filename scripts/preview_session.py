@@ -150,6 +150,7 @@ class PreviewSession(ExitStack):
         self.environment = environment
         self.log = log
         self.control = control
+        self.status_before_launch = None
         self.hidden = hidden
         self.fullscreen = fullscreen
         self.monitor_config = monitor_config
@@ -187,6 +188,11 @@ class PreviewSession(ExitStack):
         if self.control is None:
             self.control = directory / "control"
         (self.control / "commands").mkdir(parents=True, exist_ok=True)
+        # Play may reuse an automation directory from an earlier process.
+        try:
+            self.status_before_launch = (self.control / "status.txt").stat().st_mtime_ns
+        except FileNotFoundError:
+            pass
         bus = "Local\\TwinSnakesPreview-" + uuid.uuid4().hex
         env = session_environment(self.environment, directory, bus, rate, self.hidden, self.scale)
         self.kernel = windows_kernel()
@@ -231,6 +237,10 @@ class PreviewSession(ExitStack):
     def status(self, key):
         try:
             with (self.control / "status.txt").open(encoding="utf-8") as status:
+                if self.status_before_launch is not None:
+                    if os.fstat(status.fileno()).st_mtime_ns == self.status_before_launch:
+                        return 0
+                    self.status_before_launch = None
                 for line in status:
                     if line.startswith(key + "="):
                         return int(line.split("=", 1)[1])
@@ -241,7 +251,9 @@ class PreviewSession(ExitStack):
     def wait(self, game):
         closing = None
         stop_request = None
+        frames_seen = 0
         while game.poll() is None:
+            frames_seen = max(frames_seen, self.status("frame_count"))
             if self.display.poll() is not None and closing is None:
                 pending = self.control / "preview-stop.tmp"
                 stop_request = self.control / "commands/preview-stop.txt"
@@ -252,7 +264,7 @@ class PreviewSession(ExitStack):
                 raise OSError("Game did not respond to window close")
             if self.workers.processes:
                 self.workers.poll(lambda: self.status("guest_ticks"))
-            elif closing is None and self.status("frame_count") >= 5:
+            elif closing is None and frames_seen >= 5:
                 self.workers.start()
                 if self.workers.start_errors:
                     self.log.write(f"[preview] unavailable workers {list(self.workers.start_errors)}\n")
@@ -285,7 +297,8 @@ class PreviewSession(ExitStack):
                 raise OSError(message)
         if self.display.returncode and game.returncode == 0:
             message = f"Preview display exited with code {self.display.returncode}"
-            if display_failed and not self.workers.processes and not self.status("frame_count"):
+            if (display_failed and not self.workers.processes and
+                    not (frames_seen or self.status("frame_count"))):
                 # Regular Play can reuse the same automation directory on fallback.
                 if stop_request is not None:
                     stop_request.unlink(missing_ok=True)

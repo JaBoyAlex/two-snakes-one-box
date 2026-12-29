@@ -703,6 +703,22 @@ The differences covered six seconds during the call and five seconds
 near the end of the capture. Host audio output was disabled, so this
 test leaves audible output and device pacing unverified.
 
+### Preview startup with a reused automation directory
+
+A fault test reused a status file from an earlier process with a
+nonzero frame count. It stopped the real offscreen compositor after
+startup and before the test producer rendered. The prior packaged
+launcher treated the stale count as evidence that gameplay had started
+and failed to recover.
+
+The supervisor now waits for a fresh status file and remembers when
+the current producer reports a frame. With the revised supervisor and
+the same staged binaries, the injected failure started the original
+Disc 2 renderer in the same automation directory. It reached 104
+native presents at the original clock and shut down normally with zero
+ordinary interpreter fallback. The regression tests also cover the
+case where the current run rendered a frame before its counter reset.
+
 ### Startup movie on the packaged preview
 
 Three fresh Disc 1 profiles used the current package at 1× Direct3D 11
