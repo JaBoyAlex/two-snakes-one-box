@@ -35,6 +35,28 @@ originals 1236–1237, four waits accounted for 0.767 ms of overshoot
 in a 43.79 ms source interval. Shorter timer overshoot alone would
 leave most of those delays unresolved.
 
+## Starting Direct3D 11 readback work sooner
+
+A private 2× Direct3D 11 trial lowered the number of intervening
+draws before submitting a deferred framebuffer copy. Both 165 Hz
+offscreen runs used the same executable and matched 1,150 original
+guest intervals and 3,496 controller polls. Native shutdown
+reported zero ordinary interpreter fallback in both runs.
+
+| Submission threshold | Deferred-copy flushes | Median readback | 95th-percentile readback | Submissions/s | Game speed | DMA / stream shortages |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Existing | 59 | 0.614 ms | 2.353 ms | 99.91 | 100.03% | 5 / 4 |
+| Earlier submission | 291 | 0.431 ms | 1.844 ms | 88.12 | 96.65% | 40 / 36 |
+
+Both runs recorded 1,453 immediate copy flushes. In the 1,066
+matched fields with equal numbers of readbacks, elapsed readback
+time fell by 253 ms in total. The median per-field change was
+−0.129 ms. The 99th-percentile excess wall time between original
+frames rose from 17.12 to 46.14 ms. This pair measured lower
+readback latency and worse playback pacing. It cannot isolate the
+contribution of host load and the additional flushes. The preview
+keeps its existing submission threshold.
+
 ## Shared GPU frame notifications
 
 The original renderer and supplemental workers publish shared GPU
