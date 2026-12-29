@@ -835,7 +835,7 @@ def play(args, runtime, data, log):
             # RecompLauncher stores the legacy 720p preset for the 2x framebuffer.
             resolution = player_settings.get('resolution', '640x528')
             scale = {'640x528': 1, '1280x720': 2, '1280x1056': 2}.get(resolution)
-            launch_high_refresh = (backend in {'auto', 'vulkan'} and not preview
+            launch_high_refresh = (backend in {'auto', 'vulkan', 'd3d'} and not preview
                                    and profile and metadata.get('game_id') == 'GGSEA4'
                                    and metadata.get('revision') == 0 and len(discs) == 2
                                    and all(d['metadata'].get(k) == profile[k] for d in discs
@@ -862,12 +862,13 @@ def play(args, runtime, data, log):
                             rendering.append('--headless')
                         if not args.automation_dir:
                             rendering.extend(['--automation-dir', session.control])
-                        run_player([session.producer, *rendering, '--graphics', 'Vulkan'], log,
+                        preview_backend = 'D3D' if backend == 'd3d' else 'Vulkan'
+                        run_player([session.producer, *rendering, '--graphics', preview_backend], log,
                                    env=session.env, automatic_graphics=False,
                                    supervise=session.wait, **options)
                         return
             else:
-                log.write('High refresh requires the USA rev 0 pair, 1x or 2x, Vulkan and no temporal preview.\n')
+                log.write('High refresh requires the USA rev 0 pair, 1x or 2x, Vulkan or Direct3D 11, and no temporal preview.\n')
             if getattr(args, 'neutral_preview_input', False):
                 raise SetupError('Neutral input requires a working high-refresh preview session.')
         if preview:

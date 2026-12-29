@@ -138,6 +138,13 @@ def stage_local_high_refresh(source, stage):
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source / name, destination)
+    # The producer can negotiate a different feature level than the worker.
+    # Seed every generic shader model generated for the trusted runtime.
+    producer_seed = target / 'd3d-shader-seed'
+    producer_seed.mkdir()
+    for cache in reference.iterdir():
+        if cache.is_file() and D3D_GENERIC_SHADER.fullmatch(cache.name):
+            shutil.copy2(cache, producer_seed / cache.name)
     # Never import Sys, DLLs or a user profile from the development folder.
     shutil.copytree(runtime / 'Sys', target / 'Sys')
     for name in VC_FILES:

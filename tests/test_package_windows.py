@@ -55,11 +55,22 @@ class PackageWindowsTests(unittest.TestCase):
             seed.mkdir()
             ref.mkdir()
             (seed / 'specialized.cache').touch()
+            untrusted = source / 'd3d-shader-seed'
+            untrusted.mkdir()
+            (untrusted / 'D3D-gs-2461FF40.cache').write_bytes(b'untrusted')
+            (ref / 'D3D-specialized-ps-GGSEA4-2461FF40.cache').write_bytes(b'specialized')
             data = b'DCAC' + bytes([4, 0, 1, 0]) + b'a' * 40 + struct.pack('<II4sI', 4, 0, b'DXBC', 1)
             for shader in ('gs', 'uber-vs', 'uber-ps'):
                 name = f'D3D-sm40-{shader}-24612340.cache'
                 (ref / name).write_bytes(data)
                 (seed / name).write_bytes(data)
+            trusted = {cache.name: data for cache in ref.glob('D3D-sm40-*.cache')}
+            for model, host_config in (('', '2461FF40'), ('sm41-', '24612340')):
+                for shader in ('gs', 'uber-vs', 'uber-ps'):
+                    cache_name = f'D3D-{model}{shader}-{host_config}.cache'
+                    shader_data = data[:48] + struct.pack('<II4sI', 4, 1 if model else 2, b'DXBC', 1)
+                    (ref / cache_name).write_bytes(shader_data)
+                    trusted[cache_name] = shader_data
             (seed / name).write_bytes(data.replace(b'a', b'b'))
             with self.assertRaisesRegex(SystemExit, 'shader seed'):
                 package_windows.stage_local_high_refresh(source, stage)
@@ -71,6 +82,8 @@ class PackageWindowsTests(unittest.TestCase):
             self.assertEqual((target / 'Sys/system.ini').read_bytes(), b'clean')
             self.assertFalse((target / 'player.sav').exists())
             self.assertEqual(len(list((target / 'worker-shaders').iterdir())), 3)
+            self.assertEqual({cache.name: cache.read_bytes()
+                              for cache in (target / 'd3d-shader-seed').iterdir()}, trusted)
             for name in package_windows.PREVIEW_HELPERS:
                 self.assertTrue((stage / 'scripts' / name).is_file())
             # Import from the staged tree alone so checkout modules cannot

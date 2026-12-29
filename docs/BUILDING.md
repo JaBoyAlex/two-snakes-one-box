@@ -409,6 +409,8 @@ Add `--stage-only --seed-d3d-shaders --local-high-refresh-runtime <directory>` t
 
 Run the staged `TwinSnakes.exe` with `--high-refresh-preview` and an isolated `--data` profile. The preview uses the primary monitor and follows the existing display mode setting. Use the matching rebuilt worker for 2× internal resolution. Both the launcher preset `1280x720` and explicit `1280x1056` select the 2× framebuffer. The default remains 1×. Other scales use the standard renderer. Automatic selects borderless fullscreen in RecompLauncher Big Picture and a window on the desktop. Omitting the preview flag selects the standard runtime. This option creates a local folder only. Keep the folder private.
 
+In a private build, the existing Direct3D 11 setting selects the Direct3D producer for `--high-refresh-preview`. Automatic selects Vulkan. Both use Direct3D replay workers. Use this path to compare the producers at matching checkpoints. The public package uses the standard runtime.
+
 ## Preview worker objects
 
 After building the pinned Release runtime with Ninja, use the same x64 MSVC developer shell and Ninja executable. From the project root run

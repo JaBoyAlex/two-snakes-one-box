@@ -1028,6 +1028,16 @@ class PrepareTests(unittest.TestCase):
             self.assertEqual(command.count('--automation-dir'), 1)
             self.assertEqual(command[-2:], ['--graphics', 'Vulkan'])
             self.assertIs(run.call_args.kwargs['supervise'], session.return_value.wait)
+            for backend, graphics in (('Auto', 'Vulkan'), ('D3D', 'D3D')):
+                with self.subTest(backend=backend):
+                    requested = saved.replace('backend=Vulkan', f'backend={backend}')
+                    config.write_text(requested, encoding='ascii')
+                    self.assertEqual(launch()[-2:], ['--graphics', graphics])
+                    self.assertEqual(config.read_text(encoding='ascii'), requested)
+            config.write_text(saved.replace('backend=Vulkan', 'backend=OGL'), encoding='ascii')
+            preview.PreviewSession.reset_mock()
+            self.assertEqual(launch()[0].name, 'moderngekko-run')
+            preview.PreviewSession.assert_not_called()
             for value in ("1280x720", "1280x1056"):
                 config.write_text(saved.replace("640x528", value), encoding="ascii")
                 self.assertIs(launch()[0], session.return_value.producer)

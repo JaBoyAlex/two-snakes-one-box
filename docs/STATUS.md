@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Replay restarts](PURSUIT-PLAYTEST.md#replay-worker-restart-cleanup) Memory clear took 5-10 ms. Mixer shortages persist.
+[Private D3D11](PURSUIT-PLAYTEST.md#private-direct3d-11-producer) 86.7-102.5 offscreen submissions/s. Mixer shortages.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

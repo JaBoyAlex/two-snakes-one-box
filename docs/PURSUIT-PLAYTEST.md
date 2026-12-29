@@ -1,5 +1,55 @@
 # Pursuit playtest
 
+## Private Direct3D 11 producer
+
+The private package accepts the existing Direct3D 11 backend selection
+for high refresh. Automatic uses the Vulkan producer. The compositor
+and supplemental workers use Direct3D 11 in both cases. The private
+package stages generic shader caches from the trusted runtime seed
+beside the preview producer. The feature-level 10 worker seed is separate.
+
+At Vulkan 2× and Direct3D 11 2× on the same Windows 165 Hz schedule,
+paced offscreen, the measured submissions and mixer events were:
+
+| Producer | Submissions/s | Game speed | DMA / stream empty |
+| --- | ---: | ---: | ---: |
+| Vulkan | 69.255 | 99.704% | 12 / 14 |
+| Direct3D 11 | 91.127 | 100.036% | 7 / 6 |
+| Direct3D 11 repeat | 102.511 | 99.931% | 5 / 4 |
+| Direct3D 11 fresh producer profile | 86.702 | 100.029% | 5 / 8 |
+
+All four matched 1,150 original intervals and 3,496 controller
+polls with zero ordinary interpreter fallback. The Direct3D 11
+producer used the shared GPU image handoff. The first Direct3D 11
+recording reached the loopback recorder's limit before the selected
+interval ended. The repeat had valid mixer diagnostics but no loopback
+packets because the attempted capture duration was rejected. In the
+fresh producer profile, the launcher selected Direct3D 11 directly from
+the saved setting. Loopback covered 3,250 packets continuously from the
+selected interval through the last detected signal. It still reported
+a startup fault and a 3.667 ms gap before the stop request. The mixer
+shortages also fail the audio check. Visible delivery remains open.
+
+## Worker memory reset trials
+
+In a Windows fixture, two threads each cleared 32 MiB of pagefile-backed
+memory. Twelve paired comparisons verified every output byte and
+checked unaligned writes against surrounding sentinels. SSE2 streaming
+stores reduced the median elapsed time from 2.309 to 1.992 ms with
+refilled buffers and from 2.046 to 1.786 ms after flushing their cache
+lines. This isolated comparison does not measure time to the next draw.
+
+A separate private Vulkan 2× replay built the same Direct3D workers with
+or without a 32 MiB GameCube compatibility mapping used by the general
+runtime. The game producer still used the original memory layout.
+With the mapping present, the 12 traced clear calls took 4.59–8.92 ms.
+Without it, the two recorded calls took 3.41 and 3.98 ms. Pacing and the
+number of restarts also differed. Both matched 1,150 original intervals
+and 3,496 controller polls. The 18 original crops at common sampled
+guest ticks matched byte for byte. The supplemental samples did not
+overlap at matching guest ticks. Keep this trial private pending a
+matched image check on the workers.
+
 ## Replay worker restart cleanup
 
 A private Windows Vulkan 2× elevator replay timed cleanup in both
