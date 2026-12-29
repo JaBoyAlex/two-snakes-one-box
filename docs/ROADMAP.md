@@ -66,6 +66,7 @@ Read-only timing traces can run alongside baseline testing. The private prototyp
 - Keep the original frame-rate mode available.
 - Test fixed 60/120/144/165 Hz and variable refresh at monitor-native output without changing game speed or audio timing. The 120 Hz profile uses one midpoint render, and the 165 Hz profile schedules one-third and two-thirds poses independently. Measure distinct monitor pictures and submission gaps for each profile.
 - Expose an unlocked option in RecompLauncher only after those tests pass.
+- When the stable unlocked-framerate build is public, update the GitHub repository's About description to advertise it. Use “Native PC recompilation of Metal Gear Solid: The Twin Snakes with unlocked framerates.” Verify the description on the public repository page.
 - Validate that world simulation, game timers, DSP/audio mixing, dialogue and movies advance at the same rate with the cap removed. Report simulation ticks, scene renders, repeated presents and video playback cadence separately.
 
 ## 6. Optional PC graphics features
