@@ -42,6 +42,8 @@ class PackageWindowsTests(unittest.TestCase):
             runtime = stage / 'runtime'
             target = runtime / 'preview'
             (runtime / 'Sys').mkdir(parents=True)
+            manifest = stage / 'recomplauncher.json'
+            manifest.write_bytes((package_windows.ROOT / manifest.name).read_bytes())
             (runtime / 'Sys/system.ini').write_bytes(b'clean')
             for name in package_windows.VC_FILES:
                 (runtime / name).write_bytes(b'clean')
@@ -78,6 +80,11 @@ class PackageWindowsTests(unittest.TestCase):
             (seed / name).write_bytes(data)
             package_windows.stage_local_high_refresh(source, stage)
             check_package_tree(stage, local_high_refresh=True)
+            config = json.loads(manifest.read_bytes())
+            setting, = [item for item in config['settings'] if item['id'] == 'high_refresh_preview']
+            self.assertEqual(setting['defaults'], {'high_refresh_preview': 'off'})
+            self.assertEqual([choice['set'] for choice in setting['choices']],
+                             [{'high_refresh_preview': 'off'}, {'high_refresh_preview': 'on'}])
             self.assertEqual((target / 'msvcp140.dll').read_bytes(), b'clean')
             self.assertEqual((target / 'Sys/system.ini').read_bytes(), b'clean')
             self.assertFalse((target / 'player.sav').exists())
@@ -97,6 +104,15 @@ class PackageWindowsTests(unittest.TestCase):
                 self.assertTrue((target / name).is_file())
             with self.assertRaisesRegex(SystemExit, 'High-refresh component'):
                 check_package_tree(stage)
+            standard = Path(tmp) / 'standard'
+            standard.mkdir()
+            (standard / manifest.name).write_bytes(manifest.read_bytes())
+            with self.assertRaisesRegex(SystemExit, 'Standard packages'):
+                check_package_tree(standard)
+            setting['defaults']['high_refresh_preview'] = 'on'
+            manifest.write_text(json.dumps(config), encoding='utf-8')
+            with self.assertRaisesRegex(SystemExit, 'Launcher high-refresh choices'):
+                check_package_tree(stage, local_high_refresh=True)
 
     def test_standard_runtime_skips_leftover_temporal_provider_libraries(self):
         with TemporaryDirectory() as directory:

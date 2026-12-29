@@ -6,7 +6,7 @@
 
 [Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
-[Setup and display tests](BUILDING.md#staged-windows-launcher-validation).
+[Launcher and timing](BUILDING.md#staged-windows-launcher-validation).
 
 [Disc 2 handoff, credits and saves](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) passed.
 

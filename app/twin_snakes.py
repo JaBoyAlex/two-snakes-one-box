@@ -770,6 +770,11 @@ def play(args, runtime, data, log):
         config.write_text(DEFAULT_PLAYER_CONFIG, encoding='utf-8')
     config_text = config.read_text(encoding='utf-8-sig', errors='replace')
     player_settings = read_player_settings(config_text)
+    preview_script = ROOT / 'scripts' / 'preview_session.py'
+    high_refresh = getattr(args, 'high_refresh_preview', False) or (
+        player_settings.get('high_refresh_preview') == 'on' and sys.platform == 'win32'
+        and not args.allow_interpreter and (not args.headless or args.automation_dir)
+        and preview_script.is_file() and (runtime / 'preview').is_dir())
     if (sys.platform == 'win32' and not args.automation_dir and not args.headless
             and player_settings.get('mods_menu', '').lower() in {'true', '1', 'on'}):
         import mods_menu
@@ -831,7 +836,7 @@ def play(args, runtime, data, log):
     def launch(*, presence_id=None, status_dir=None):
         arguments = [*command, '--status-dir', status_dir] if status_dir else command
         options = dict(code=25, runtime_diagnostics=True, presence_id=presence_id)
-        if getattr(args, 'high_refresh_preview', False):
+        if high_refresh:
             # RecompLauncher stores the legacy 720p preset for the 2x framebuffer.
             resolution = player_settings.get('resolution', '640x528')
             scale = {'640x528': 1, '1280x720': 2, '1280x1056': 2}.get(resolution)
@@ -844,6 +849,9 @@ def play(args, runtime, data, log):
             if launch_high_refresh:
                 with ExitStack() as resources:
                     try:
+                        scripts = str(preview_script.parent)
+                        if scripts not in sys.path:
+                            sys.path.insert(0, scripts)
                         from preview_session import PreviewDisplayStartupError, PreviewSession
                         session = resources.enter_context(PreviewSession(
                             runtime / 'preview', data / entry['root'], metadata['game_id'], env, log,
@@ -1045,7 +1053,6 @@ def main():
         if (os.name != 'nt' or args.prepare or args.inspect or args.temporal_preview or args.allow_interpreter
                 or player_action or configuring_presence or (args.headless and not args.automation_dir)):
             parser.error('Use --high-refresh-preview for Windows native play or supervised headless testing')
-        sys.path.insert(0, str(local_preview.parent))
     if args.temporal_preview and (os.name != 'nt' or args.prepare or args.inspect
                                  or player_action or configuring_presence):
         parser.error('--temporal-preview is available when playing on Windows')

@@ -33,6 +33,18 @@ PREVIEW_HELPERS = ('preview_session.py', 'preview_worker.py', 'preview_worker_bu
                    'preview_streams.py', 'preview_worker_exit.py', 'preview_shader_seed.py')
 PREVIEW_COMPONENTS = ('moderngekko-run.exe', 'worker.exe', 'tsob-compositor.exe',
                       'licenses/NVAPI.txt', 'licenses/xxHash.txt')
+HIGH_REFRESH_TEST_SETTING = {
+    'id': 'high_refresh_preview',
+    'label': 'High-refresh preview',
+    'group': 'Video',
+    'help': 'Try independent high-refresh rendering on a supported display. Play uses original '
+            'rendering when the preview cannot start. Restart Play to apply.',
+    'defaults': {'high_refresh_preview': 'off'},
+    'choices': [
+        {'label': 'Off', 'set': {'high_refresh_preview': 'off'}},
+        {'label': 'Experimental', 'set': {'high_refresh_preview': 'on'}},
+    ],
+}
 
 
 def check_package_tree(root, *, runtime=False, local_temporal_files=(), local_high_refresh=False):
@@ -54,15 +66,20 @@ def check_package_tree(root, *, runtime=False, local_temporal_files=(), local_hi
                                    and relative.as_posix().casefold() not in local_runtime_paths)):
             raise SystemExit(f'Private file in package input: {relative.as_posix()}')
 
-    if not runtime and (local_temporal_files or (root / 'recomplauncher.json').is_file()):
-        check_temporal_settings(root, local_temporal_files)
+    manifest = root / 'recomplauncher.json'
+    if not runtime and (local_temporal_files or local_high_refresh or manifest.is_file()):
+        if not manifest.is_file():
+            raise SystemExit('Missing launcher manifest for the staged preview.')
+        settings = json.loads(manifest.read_text(encoding='utf-8'))['settings']
+        check_temporal_settings(root, local_temporal_files, settings)
+        high_refresh = [item for item in settings if item['id'] == HIGH_REFRESH_TEST_SETTING['id']]
+        if local_high_refresh and high_refresh != [HIGH_REFRESH_TEST_SETTING]:
+            raise SystemExit('Launcher high-refresh choices or original default do not match the staged preview.')
+        if not local_high_refresh and high_refresh:
+            raise SystemExit('Standard packages must not advertise the high-refresh preview.')
 
 
-def check_temporal_settings(stage, files):
-    manifest = stage / 'recomplauncher.json'
-    if not manifest.is_file():
-        raise SystemExit('Missing launcher manifest for temporal preview.')
-    settings = json.loads(manifest.read_text(encoding='utf-8'))['settings']
+def check_temporal_settings(stage, files, settings):
     preview = [item for item in settings if item['id'] == 'temporal_mode']
     if not files:
         if preview:
@@ -90,13 +107,19 @@ def local_temporal_files(source):
     return files
 
 
+def add_local_setting(stage, setting, after):
+    manifest = stage / 'recomplauncher.json'
+    config = json.loads(manifest.read_text(encoding='utf-8'))
+    index = next(index for index, item in enumerate(config['settings']) if item['id'] == after)
+    config['settings'].insert(index + 1, setting)
+    manifest.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+
+
 def stage_local_temporal_preview(source, stage, files):
     for name in files:
         destination = stage / 'runtime' / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source / name, destination)
-    manifest = stage / 'recomplauncher.json'
-    config = json.loads(manifest.read_text(encoding='utf-8'))
     modes = {'native': 'Native', 'fsr': 'FSR 3.1'}
     if 'tsb-dlss-probe.dll' in files:
         modes.update(dlss='DLSS Super Resolution', dlaa='DLAA')
@@ -109,9 +132,7 @@ def stage_local_temporal_preview(source, stage, files):
         'defaults': {'temporal_mode': 'native'},
         'choices': [{'label': label, 'set': {'temporal_mode': mode}} for mode, label in modes.items()],
     }
-    index = next(index for index, item in enumerate(config['settings']) if item['id'] == 'anti_aliasing')
-    config['settings'].insert(index + 1, setting)
-    manifest.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+    add_local_setting(stage, setting, 'anti_aliasing')
 
 
 def stage_local_high_refresh(source, stage):
@@ -152,6 +173,7 @@ def stage_local_high_refresh(source, stage):
     (stage / 'scripts').mkdir(exist_ok=True)
     for name in PREVIEW_HELPERS:
         shutil.copy2(ROOT / 'scripts' / name, stage / 'scripts' / name)
+    add_local_setting(stage, HIGH_REFRESH_TEST_SETTING, 'vsync')
 
 
 def copy_game_runtime(runtime, destination, builds):

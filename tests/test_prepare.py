@@ -1031,6 +1031,15 @@ class PrepareTests(unittest.TestCase):
             self.assertEqual(command.count('--automation-dir'), 1)
             self.assertEqual(command[-2:], ['--graphics', 'Vulkan'])
             self.assertIs(run.call_args.kwargs['supervise'], session.return_value.wait)
+            args.high_refresh_preview = False
+            config.write_text(saved + 'high_refresh_preview=on\n', encoding='ascii')
+            with patch.object(twin_snakes.sys, 'platform', 'win32'):
+                self.assertEqual(launch()[0].name, 'moderngekko-run')
+                (data / 'preview').mkdir()
+                self.assertIs(launch()[0], session.return_value.producer)
+                config.write_text(saved + 'high_refresh_preview=off\n', encoding='ascii')
+                self.assertEqual(launch()[0].name, 'moderngekko-run')
+            args.high_refresh_preview = True
             for backend, graphics in (('Auto', 'Vulkan'), ('D3D', 'D3D')):
                 with self.subTest(backend=backend):
                     requested = saved.replace('backend=Vulkan', f'backend={backend}')

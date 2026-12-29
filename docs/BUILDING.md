@@ -407,7 +407,7 @@ Configuration checks the SDK headers, import library, xxHash header and notices.
 
 Add `--stage-only --seed-d3d-shaders --local-high-refresh-runtime <directory>` to the Windows packaging command. Supply the preview producer as `moderngekko-run.exe`, the linked `worker.exe`, `tsob-compositor.exe`, `licenses/NVAPI.txt`, `licenses/xxHash.txt` and the generic feature-level 10 shader caches under `worker-shaders/`. The packager checks the caches against the newly generated seed and copies Sys and the VC runtime from the standard stage.
 
-Run the staged `TwinSnakes.exe` with `--high-refresh-preview` and an isolated `--data` profile. The preview follows the saved **Monitor** and **Display mode** settings. Last used display reads the standard renderer's saved window position. A missing monitor falls back to the primary display, and a display without a supported high-refresh target uses original rendering. Use the matching rebuilt worker for 2× internal resolution. Both the launcher preset `1280x720` and explicit `1280x1056` select the 2× framebuffer. The default remains 1×. Other scales use the standard renderer. Automatic selects borderless fullscreen in RecompLauncher Big Picture and a window on the desktop. Omitting the preview flag selects the standard runtime. This option creates a local folder only. Keep the folder private.
+For local launcher QA, choose **Game Settings → Video → High-refresh preview → Experimental**, then use **Play**. The stage defaults to **Off**. For standalone QA, run the staged `TwinSnakes.exe` with `--high-refresh-preview` and an isolated `--data` profile. The preview follows the saved **Monitor** and **Display mode** settings. Last used display reads the standard renderer's saved window position. A missing monitor falls back to the primary display, and a display without a supported high-refresh target uses original rendering. Use the matching rebuilt worker for 2× internal resolution. Both the launcher preset `1280x720` and explicit `1280x1056` select the 2× framebuffer. The default remains 1×. Other scales use the standard renderer. Automatic selects borderless fullscreen in RecompLauncher Big Picture and a window on the desktop. This setting is included in the private stage for QA. Keep the folder private.
 
 In a private build, the existing Direct3D 11 setting selects the Direct3D producer for `--high-refresh-preview`. Automatic selects Vulkan. Both use Direct3D replay workers. Use this path to compare the producers at matching checkpoints. The public package uses the standard runtime.
 
@@ -497,6 +497,31 @@ reached 182 on Disc 2 with the 165.003 Hz offscreen test schedule.
 Both runs closed normally at 486 MHz with zero ordinary interpreter
 fallback. Physical secondary-display and variable-refresh coverage
 remain open for this build.
+
+The byte-identical original renderer from that stage also completed
+the complementary timing samples. Two 24-second runs per checkpoint
+used 1×, normal priority, separate CPU and video threads, Cubeb and
+the 486 MHz clock. Vulkan Ocelot sustained 99.71% and 100.12% guest
+speed, with maximum VBlank intervals of 29.243 ms and 36.123 ms.
+Direct3D 11 Tower A sustained 100.25% and 100.12%, with maximum
+VBlank intervals of 22.309 ms and 19.919 ms. All four used native
+dispatch with zero ordinary interpreter fallback and had continuous
+Windows loopback samples. Together with the earlier Direct3D 11
+Ocelot and Vulkan Tower A tests, this covers both checkpoints on
+both backends using the same original-renderer binary.
+
+The subsequent `0.1.4-dev.launcherqa` stage added the private frame-rate
+setting. All 10,717 files and the official RecompLauncher manifest
+schema checked out. The package index SHA-256 is
+`5ebe7b34bad5e5095f74ea6304d995b1b827180551912d2894fb7f6b551daac8`.
+The manifest's Play command kept original rendering with the setting
+off and fell back to it with the setting on at 59.978 Hz. The same
+command with the setting on selected the preview at 165.003 Hz
+offscreen. The three runs reached 182, 180 and 181 native framebuffers,
+respectively, with the 486 MHz guest clock, normal shutdown and zero
+ordinary interpreter fallback. Each run preserved the saved setting.
+This verifies the command and config handoff. Desktop and Big Picture
+UI coverage remains separate.
 
 ## JIT register flush preview
 
