@@ -1213,3 +1213,21 @@ alignment offsets varied by 84.93 ms. These measurements establish
 continuous Windows delivery during the covered portion and sampled
 matches of the game audio. Frame-by-frame dialogue sync, the
 unmatched waveform windows and the final encounter clear remain open.
+
+### Replaying the escape route through both gates
+
+The staged Windows package reconstructed controller holds from
+the earlier escape playtest and ran them on the original Vulkan
+renderer at 1× and 486 MHz. It started at the turret checkpoint
+with 85 health and one ration. It reached the first gate with
+11 health, used the ration through the normal inventory controls,
+and reached the second gate with 55 health and no rations. The
+run produced 8,363 original framebuffers and exited normally with
+zero ordinary interpreter fallback. The memory-card fixture was
+unchanged.
+
+A second native run started from the archived out-of-garage
+checkpoint with 60 health. It held fire throughout the first
+gate segment and reached the second gate with the same 55 health.
+The recovered route verifies both gates and normal ration use on
+this build. Final pursuit remains a separate check.
