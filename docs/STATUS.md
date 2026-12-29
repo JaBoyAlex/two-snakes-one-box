@@ -10,7 +10,7 @@
 
 [Preview startup recovery](PURSUIT-PLAYTEST.md#preview-startup-recovery) Vulkan reached 182 frames.
 
-[Hind D foreground](PURSUIT-PLAYTEST.md#hind-d-foreground-variable-refresh) G-SYNC active on 27/27 successful probes in each run.
+[Escape fullscreen](PURSUIT-PLAYTEST.md#escape-fullscreen-with-the-scanout-wake) G-SYNC active on 19/19 foreground probes. Matched 51.10 s DSP.
 
 [Ocelot](PURSUIT-PLAYTEST.md#ocelot-scanout-wake) two 104–107 ms source gaps fell to 15–16 ms.
 

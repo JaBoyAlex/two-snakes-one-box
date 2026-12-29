@@ -1416,6 +1416,45 @@ audio callback intervals stayed within 10.70 ms in both runs. The
 publication gap overlapped 27.83 ms of graphics command decoding and
 18.90 ms of a game-thread FIFO wait. Those scopes can run concurrently.
 
+### Escape fullscreen with the scanout wake
+
+The revised Windows producer replayed the Disc 2 escape at Vulkan 1×
+in a timed borderless fullscreen window on the 2560 × 1440, 165.003 Hz
+primary monitor. An originals-only control used the same producer.
+Both the variable-refresh and forced synchronized replays matched
+2,019 original intervals and 1,440 controller polls after the return.
+In each replay the guest clock averaged 100.167% across the full matched
+window. All three runs reported zero ordinary interpreter fallback.
+
+The variable-refresh capture observed 131 foreground window checks
+and an active G-SYNC reading on all 19 successful foreground probes.
+Windows Graphics Capture independently timed 13 of the exact submitted
+pictures associated with those active readings. It identified 1,132
+picture markers over 11.97 seconds, with 870 independent timestamps.
+The end of the cutscene measured 87.80 picture changes/s over 3.42 seconds.
+After gameplay returned it measured 114.55 over 4.95 seconds, with a
+24.35 ms maximum independent sample gap. DXGI confirmed 246 changes
+between different refreshes in pairs with tied capture timestamps.
+The 3.605-second gap between the phases aligned with a 3.570-second
+gap between original pictures in the guest timeline.
+
+The synchronized replay used the same desktop mode and disabled tearing
+in the compositor. Its desktop sample ended when the preview lost focus,
+before the gameplay return. It recorded 122.76 independently timed
+picture changes/s over 3.81 seconds of the cutscene. Separately, all
+720 original intervals after the return matched. The compositor submitted
+151.66 pictures/s in that window and dropped 133 busy supplemental
+presents. Per-surface VRR activity was unmeasured in the synchronized mode.
+
+The aligned DSP mix matched the control byte for byte for 51.10 seconds
+with variable refresh and 50.66 seconds with synchronized presentation.
+The game-process loopback stayed continuous through the last detected
+signal in both replays. The variable-refresh foreground interval had zero
+mixer corrections. Corrections elsewhere and startup and shutdown packet
+timing faults still caused the strict audio checks to fail. Physical
+fixed-rate 60/120/144 Hz tests, individual speech alignment and broader
+gameplay coverage remain open.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
