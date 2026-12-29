@@ -2,13 +2,13 @@
 
 [D3D11 window](PURSUIT-PLAYTEST.md#direct3d-11-preview-window-capture) 139.28 picture changes/s. VRR unverified.
 
-[Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) 7,170 matches, 71.61% low. [Escape audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return) 50.52 s DSP match.
+[Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) 7,170 matches, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return) DSP matched Escape 50.52 s, Ocelot 46.01 s.
 
 [Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 
-[Preview startup recovery](PURSUIT-PLAYTEST.md#preview-startup-recovery) standard Vulkan reached 182 frames.
+[Preview startup recovery](PURSUIT-PLAYTEST.md#preview-startup-recovery) Vulkan reached 182 frames.
 
 [Hind D foreground](PURSUIT-PLAYTEST.md#hind-d-foreground-variable-refresh) G-SYNC active on 27/27 successful probes in each run.
 

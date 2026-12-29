@@ -1410,6 +1410,12 @@ recordings still failed the strict startup and shutdown checks. This
 compares the complete DSP mix and leaves individual speech cues,
 lip sync and the prerecorded movie path unverified.
 
+At the shortage, the preview's stream publication paused for 30.96 ms,
+versus at most 12.72 ms across the same section of the control. The
+audio callback intervals stayed within 10.70 ms in both runs. The
+publication gap overlapped 27.83 ms of graphics command decoding and
+18.90 ms of a game-thread FIFO wait. Those scopes can run concurrently.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
@@ -2479,6 +2485,36 @@ A hidden Windows Vulkan 1× run used the 165 Hz schedule and a 1,630-field scrip
 | Returning scene 1,011–1,870 | 163.886 | 100.027% | 96.582% |
 
 An independent offscreen run matched the same intervals and polls. In four readback windows after the return, all 22 complete pairs at 512×448 differed from each other and their corresponding original. Between 19,880 and 69,257 RGB pixels differed per pair. These checks establish distinct output in the samples. Startup pacing, visible motion quality, audio, and scenes beyond the measured window remain open.
+
+### Ocelot victory audio and source stalls
+
+A matched pair on the current Windows Vulkan 1× producer used the
+1,630-field input sequence, 80 ms mixer and paced offscreen 165 Hz
+output. Both runs matched all 1,620 original intervals and 3,624
+recorded controller samples, with zero ordinary interpreter fallback.
+The preview submitted 271 extra renders in the first victory scene,
+none in the intervening scene and 1,488 in the returning cutscene.
+The returning scene averaged 163.34 submissions/s at 100.579% game
+speed, with zero mixer shortages or overflow corrections.
+
+All 1,473,704 overlapping DSP stereo frames (46.01 s) matched byte for
+byte. The disc-stream recordings contained silence. Both Windows
+loopbacks were continuous through the last detected signal. The strict
+checks still flagged startup and shutdown faults. The full input
+polling check rejected the mixed-cadence window, where directly
+comparing the recorded samples established equality. The returning
+cutscene also passed the field-by-field comparison across 1,736 polls.
+This test leaves individual speech and subtitle alignment unverified.
+
+One interval near the end of the first victory scene advanced one
+16.68 ms guest field in 105.51 ms on the control and 105.85 ms on
+the preview, measured between source publications. The control alone
+also took 317.33 ms for a 33.37 ms guest interval earlier in the scene
+and had eight shortages in each mixer queue during that gap. The
+preview took 63.26 ms for that earlier interval. The longer control
+stall overlapped 295.33 ms of graphics decoding. The scopes captured
+only 4.67 ms of control decoding and 11.35 ms of preview decoding in
+the repeatable one-field stall. Its remaining time is unattributed.
 
 ## Scripted preview input
 
