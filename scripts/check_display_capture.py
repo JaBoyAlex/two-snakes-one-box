@@ -85,29 +85,45 @@ def verify_capture(stream, submissions, *, marker_covered_at_start=False):
     return captures, frequency
 
 
-def read_display_log(rows, verify_crops=False):
+def read_display_log(rows, verify_crops=False, *, foreground_probes=None):
     """Pair surface probes with the preceding successful present, using its end time."""
     submissions, crops, probes = [], [], []
     marker_visibility = set()
     present, driver = [], []
     output_seen = False
+    refresh_seen = False
+    pending_foreground = None
     for row in rows:
-        # Background queries identify the output before reporting the
-        # driver state. Keep the actual Present paired across that one row.
+        # Output queries identify the monitor and may report a changed
+        # refresh rate before reporting the driver state.
         if (not output_seen and driver[:1] == ["present_call"] and len(row) == 3
                 and row[0] == "vrr_output" and row[1].startswith("name=") and row[1][5:]
                 and row[2].startswith("id=") and row[2][3:].isdigit()):
             output_seen = True
             continue
+        if (output_seen and not refresh_seen and len(row) == 2
+                and row[0] == "display_refresh_millihertz" and row[1].isdigit()):
+            refresh_seen = True
+            continue
         output_seen = False
+        refresh_seen = False
         # A mode decision applies to the next present. The surface probe
         # still describes the preceding call, even on a driver state change.
         if (driver[:1] == ["vrr_driver"] and len(row) == 3 and
                 row[0] == "preview_present_mode" and row[2] == "driver_change=1" and
                 row[1] in ("tearing-permitted", "fixed")):
             continue
-        if row[:1] == ["submit"]:
-            submissions.append(Submission(int(row[1]), int(row[2]), int(row[4])))
+        if row[:1] == ["present_call"]:
+            pending_foreground = None
+        elif row[:1] == ["submit"]:
+            submission = Submission(int(row[1]), int(row[2]), int(row[4]))
+            submissions.append(submission)
+            if pending_foreground is not None and len(row) >= 6:
+                lane, original, end_us, state = pending_foreground
+                if ((lane, original) == (submission.lane, submission.original)
+                        and submission.host_us <= end_us <= int(row[5])):
+                    foreground_probes.append((len(submissions), state))
+            pending_foreground = None
         elif verify_crops and row[:1] == ["gpu_crop"]:
             crops.append((int(row[1]), int(row[2]), row[3]))
         elif row[:1] == ["marker_window"] and len(row) == 6:
@@ -116,13 +132,16 @@ def read_display_log(rows, verify_crops=False):
               len(present) >= 6 and present[0] == "present_call" and present[5] == "00000000"):
             state = {("status=0", "active=0"): "inactive",
                      ("status=0", "active=1"): "active"}.get(tuple(row[1:]), "unknown")
-            probes.append((int(present[4]), state))
+            end_us = int(present[4])
+            probes.append((end_us, state))
+            if foreground_probes is not None and driver[-2:] == ["shown=1", "foreground=1"]:
+                pending_foreground = (int(present[1]), int(present[2]), end_us, state)
         present, driver = driver, row
     return submissions, crops, marker_visibility, probes
 
 
 def analyze(submissions, captures, frequency, source_ticks, original_range=None, *,
-            source_host_us=None, surface_probes=()):
+            source_host_us=None, surface_probes=(), foreground_probes=()):
     # Resolve timestamp ties before trimming. A later marker outside the
     # requested phase can supersede the last observation inside it.
     samples = independent_samples(captures)
@@ -143,6 +162,7 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
               if samples[0].timestamp * 1_000_000 <= us * frequency <= samples[-1].timestamp * 1_000_000]
     originals = [marker for marker, sub in enumerate(submissions, 1) if sub.lane == 0]
     by_marker = {sample.marker: sample for sample in samples}
+    captured_foreground = [state for marker, state in foreground_probes if marker in by_marker]
     visible_originals = [by_marker[marker] for marker in originals if marker in by_marker]
     if len(visible_originals) < 3:
         raise ValueError("fewer than three original frames were independently observed")
@@ -312,6 +332,9 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
         "vrr_surface_active": probes.count("active"),
         "vrr_surface_inactive": probes.count("inactive"),
         "vrr_surface_unknown": probes.count("unknown"),
+        "captured_foreground_vrr_active": captured_foreground.count("active"),
+        "captured_foreground_vrr_inactive": captured_foreground.count("inactive"),
+        "captured_foreground_vrr_unknown": captured_foreground.count("unknown"),
         "seconds": span,
         "picture_changes_per_second": changes / span,
         "guest_speed_percent": 100 * guest / original_span,
@@ -444,9 +467,10 @@ def main():
                         help="Check tied timestamps against DXGI queue and media records")
     args = parser.parse_args()
     try:
+        foreground_probes = []
         with args.display_log.open(newline="", encoding="utf-8") as stream:
             submissions, crops, marker_visibility, probes = read_display_log(
-                csv.reader(stream), args.verify_gpu_crops)
+                csv.reader(stream), args.verify_gpu_crops, foreground_probes=foreground_probes)
         with args.source_csv.open(newline="", encoding="utf-8") as stream:
             source_rows = [row for row in csv.reader(stream) if len(row) == 2 and row[0].isdigit()]
         source_ticks = [int(row[0]) for row in source_rows]
@@ -458,7 +482,8 @@ def main():
             captures, frequency = verify_capture(stream, submissions,
                                                  marker_covered_at_start=marker_visibility == {"0"})
         result = analyze(submissions, captures, frequency, source_ticks, args.original_range,
-                         source_host_us=source_host_us, surface_probes=probes)
+                         source_host_us=source_host_us, surface_probes=probes,
+                         foreground_probes=foreground_probes)
         if args.correlate_refreshes:
             with args.display_log.open(newline="", encoding="utf-8") as stream:
                 result.update(correlate_refreshes(csv.reader(stream), submissions, captures,

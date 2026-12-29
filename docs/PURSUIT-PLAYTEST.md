@@ -243,6 +243,36 @@ each mixer queue. Audio timing faults also occurred elsewhere
 in both recordings. Fullscreen pacing and audio reliability
 still need broader validation.
 
+## Hind D foreground variable refresh
+
+Two brief foreground replays used the same Windows 2560 × 1440,
+165.003 Hz primary, Vulkan 2× producer and three-buffer Direct3D 11
+compositor. The diagnostic window was activated explicitly and hid
+after 14 seconds. Independent window checks confirmed it was the
+foreground window for 134 of 139 probes in the first replay and
+138 of 139 in the desktop capture replay. The driver reported G-SYNC
+active on all 27 successful foreground probes in each replay. The
+preview switched to tearing-permitted presentation after activation.
+
+Windows Graphics Capture sampled the monitor crop for 6.97 seconds.
+It identified 1,015 submitted picture markers with 758 independent
+timestamps, yielding 108.60 independently timed picture changes/s.
+Of those independently timed markers, 11 matched successful foreground
+presents with an active G-SYNC reading. DXGI confirmed 814 changing
+pairs on consecutive refreshes. Among 257 adjacent pairs sharing a
+capture timestamp, DXGI identified 241 with different pictures and
+different refresh counters. The longest gap between independent
+capture timestamps was 18.29 ms. These are Windows capture and DXGI
+observations on one display, with no physical scanout measurement.
+
+Each replay matched 1,130 original intervals and 2,260 controller
+polls against the originals-only control. Guest speed was 100.000%
+and 100.005% over those intervals. Neither foreground interval showed
+mixer shortages or loopback packet timing errors. Both full recordings
+still flagged timing faults before playback started and around audio
+shutdown. Sustained visible pacing and audio across other scenes and
+supported configurations remain open.
+
 ## Comparing 2× audio across backends
 
 The private runtime ran the elevator checkpoint at original cadence

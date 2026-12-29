@@ -64,6 +64,34 @@ class DisplayCaptureTests(unittest.TestCase):
         for state in ("active", "inactive", "unknown"):
             self.assertEqual(result["vrr_surface_" + state], 1)
 
+    def test_foreground_vrr_requires_the_same_independently_captured_submission(self):
+        rows = []
+        for original, foreground, active in [(0, 0, 1), (1, 1, 1), (2, 1, 1),
+                                              (3, 1, 0), (4, 1, 0), (5, 1, 1)]:
+            start_us = original * 1000
+            end_us = start_us + 100
+            present_original = original if original != 4 else 3
+            rows.extend([["present_call", "0", present_original, start_us, end_us, "00000000"],
+                         ["vrr_driver", "status=0", "shown=1", f"foreground={foreground}"],
+                         ["vrr_surface", "status=0", f"active={active}"],
+                         ["queue", original + 1, "0", original],
+                         ["submit", "0", original, start_us, start_us, end_us]])
+        foreground_probes = []
+        submissions, _, _, probes = read_display_log(rows, foreground_probes=foreground_probes)
+        self.assertEqual(foreground_probes, [(2, "active"), (3, "active"),
+                                             (4, "inactive"), (6, "active")])
+        captures = [Capture(marker, timestamp, str(marker))
+                    for marker, timestamp in [(1, 0), (2, 2), (4, 3), (5, 3), (6, 6)]]
+        result = analyze(submissions, captures, 1000, [i * 486000 for i in range(6)],
+                         surface_probes=probes, foreground_probes=foreground_probes)
+        self.assertEqual(result["vrr_surface_active"], 4)
+        self.assertEqual(result["vrr_surface_inactive"], 2)
+        self.assertEqual(result["captured_foreground_vrr_active"], 2)
+        self.assertEqual(result["captured_foreground_vrr_inactive"], 0)
+        selected = analyze(submissions, captures, 1000, [i * 486000 for i in range(6)],
+                           original_range=(0, 5), foreground_probes=foreground_probes)
+        self.assertEqual(selected["captured_foreground_vrr_active"], 1)
+
     def test_lowest_complete_second_excludes_repeats_and_resolves_ties(self):
         subs = [Submission(0, i, i * 200000) for i in range(10)]
         samples = [Capture(marker, stamp, picture) for marker, stamp, picture in [
@@ -91,6 +119,11 @@ class DisplayCaptureTests(unittest.TestCase):
                          ["preview_present_mode", "fixed", "driver_change=1"],
                          ["vrr_surface", "status=0", "active=1"]])
         self.assertEqual(read_display_log(rows)[3], [(0, "active"), (2, "active")])
+        refresh = [["display_refresh_millihertz", "165003"]]
+        self.assertEqual(read_display_log(rows[:2] + refresh + rows[2:])[3],
+                         [(0, "active"), (2, "active")])
+        self.assertEqual(read_display_log(rows[:2] + refresh + refresh + rows[2:])[3],
+                         [(2, "active")])
         self.assertEqual(read_display_log(rows[:1] + rows[1:2] + rows[1:])[3], [(2, "active")])
         rows[1] = ["vrr_output", "invalid"]
         self.assertEqual(read_display_log(rows)[3], [(2, "active")])

@@ -10,7 +10,7 @@
 
 [Preview startup recovery](PURSUIT-PLAYTEST.md#preview-startup-recovery) standard Vulkan reached 182 frames.
 
-[Hind D fullscreen](PURSUIT-PLAYTEST.md#hind-d-fullscreen-capture-on-the-primary-display) 135.41 picture changes/s. VRR inactive.
+[Hind D foreground](PURSUIT-PLAYTEST.md#hind-d-foreground-variable-refresh) G-SYNC active on 27/27 successful probes in each run.
 
 [Heliport](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 packets. Cutscene restart rejected after a 92.92 ms hitch.
 
