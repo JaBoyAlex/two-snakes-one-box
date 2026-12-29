@@ -209,6 +209,7 @@
   "patches/recompcore-preview-silent-mixer.patch",
   "patches/recompcore-preview-presentation.patch",
   "patches/recompcore-preview-recorder.patch",
+  "patches/recompcore-preview-register-flush.patch",
   "patches/recompcore-preview-submit.patch",
   "patches/recompcore-preview-worker-boot.patch",
   "patches/recompcore-preview-worker-geometry.patch",

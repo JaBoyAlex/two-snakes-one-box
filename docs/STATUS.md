@@ -12,7 +12,7 @@
 
 [120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and audio open.
 
-[Ocelot](PURSUIT-PLAYTEST.md#ocelot-scanout-wake) two 104–107 ms source gaps fell to 15–16 ms.
+[Restore](BUILDING.md#jit-register-flush-preview) Tower A trial saved 11–17 ms across two fields.
 
 ## Windows v0.1.3 release decision
 

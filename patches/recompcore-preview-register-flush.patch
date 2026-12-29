@@ -1,0 +1,11 @@
+--- a/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
++++ b/Source/Core/Core/PowerPC/Jit64/RegCache/JitRegCache.cpp
+@@ -324,5 +324,7 @@ void RegCache::Flush(BitSet32 pregs, IgnoreDiscardedRegisters ignore_discarded_re
+     ASSERT_MSG(DYNA_REC, !m_regs[i].IsRevertable(), "Register transaction is in progress for {}!",
+                i);
+ 
+-    StoreFromRegister(i, FlushMode::Full, ignore_discarded_registers);
++    // There is nothing to store or unbind when the register is already in memory.
++    if (!m_regs[i].IsInDefaultLocation() || m_regs[i].IsInHostRegister())
++      StoreFromRegister(i, FlushMode::Full, ignore_discarded_registers);
+   }

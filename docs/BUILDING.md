@@ -439,7 +439,13 @@ Use the x64 MSVC and Ninja environment described in [worker build](#preview-work
 python scripts/build_preview_producer.py .local/sources/ModernGekko/vendor/dolphin .local/build/runtime .local/build/producer --link
 ```
 
-The script builds 16 pinned runtime translation units and a local texture snapshot helper. Only the helper uses the AVX2 compiler option. The pixel pipeline also uses Vulkan headers and allocator includes from the Dolphin checkout. Omitting `--link` compiles the objects alone. Linking uses the configured runtime libraries and produces a separate `moderngekko-run.exe`. No precompiled preview objects are needed.
+The script builds the pinned runtime translation units listed in
+`scripts/build_preview_producer.py` and a local texture snapshot
+helper. Only the helper uses AVX2. The pixel pipeline also uses Vulkan
+headers and allocator includes from the Dolphin checkout. Omitting
+`--link` compiles the objects alone. Linking uses the configured
+runtime libraries and produces a separate `moderngekko-run.exe`.
+No precompiled preview objects are needed.
 
 Use the configured Windows runtime from the v0.1.3 patch stack, including the EFB readback recovery and title controls changes. The producer uses the runtime profile for JIT routing. The opt-in preview selects deterministic FIFO processing for its dual-core producer only, without writing to Dolphin.ini. The camera and controller traces target USA revision 0. Keep these binaries separate from the installed launcher and the standard runtime. See [producer testing](PURSUIT-PLAYTEST.md#release-runtime).
 
@@ -465,3 +471,21 @@ then started the original renderer through the same automation
 directory and reached 105 native presents on Disc 2. All four native
 boot checks exited normally with zero ordinary interpreter fallback.
 Managed installation and upgrade still require the release ZIP.
+
+## JIT register flush preview
+
+The preview producer skips the flush call for registers whose values
+are already in their default locations and have no host binding.
+The register checks still run, and every register requiring a write or
+unbind uses the existing path.
+
+At 1× Vulkan with a 165.003 Hz offscreen target, the first two restored
+Tower A frames took 269.81 ms in the control and 258.47 ms in the trial.
+In reverse order the control took 292.02 ms and the trial 274.69 ms.
+Each pair matched all 1,621 selected guest frame intervals, 1,642 or more shared
+actor and camera observations, and selected Windows audio packet
+timestamps without gaps. Sustained submissions varied with run order.
+The full producer rebuild took 282.27 ms through the first two restored
+frames. It matched 1,621 guest intervals and 1,642 actor and camera
+observations at 100.02% game speed and 154.60 offscreen submissions/s.
+All 2,714 selected loopback packets passed the timestamp check.

@@ -80,6 +80,7 @@ class WorkerBuildTests(unittest.TestCase):
                              "TextureCacheBase.cpp.obj", "VertexManagerBase.cpp.obj",
                              "Mixer.cpp.obj"} <= rebuilt)
             self.assertTrue({"OpcodeDecoding.cpp.obj", "XFStructs.cpp.obj"} <= rebuilt)
+            self.assertIn("JitRegCache.cpp.obj", rebuilt)
             self.assertIn("BPStructs.cpp.obj", rebuilt)
             self.assertEqual(options["unit_includes"], {
                 "Source/Core/VideoCommon/BPStructs.cpp": (
@@ -103,6 +104,8 @@ class WorkerBuildTests(unittest.TestCase):
                                 patches.index("recompcore-preview-capture.patch"))
             self.assertEqual(options["local_units"], (("texture_snapshot_avx2.cpp", ("/arch:AVX2",)),))
             self.assertIn("recompcore-headless-frame-timing.patch", options["patches"])
+            self.assertLess(patches.index("recompcore-jit-register-transactions.patch"),
+                            patches.index("recompcore-preview-register-flush.patch"))
             self.assertEqual(options["name"], "moderngekko-run")
             self.assertTrue(options["link"])
 
