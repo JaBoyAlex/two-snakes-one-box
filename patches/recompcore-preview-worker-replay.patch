@@ -568,7 +568,7 @@
 +            retired_readbacks = 0;
 +            g_vertex_manager->Flush();
 +            g_texture_cache->Invalidate();
-+            m_system.GetMemory().Clear();
++            m_system.GetMemory().ClearForPoseReplay();
 +            TwinSnakesTrialRequestPoseReset();
 +            LoadMemory();
 +            if (!stream.loaded || m_system.GetCPU().GetState() == CPU::State::PowerDown)
@@ -1345,3 +1345,65 @@
  }
  
  void FifoPlayer::LoadRegisters()
+--- a/Source/Core/Core/HW/Memmap.cpp
++++ b/Source/Core/Core/HW/Memmap.cpp
+@@ -11,7 +11,9 @@
+ #include <algorithm>
+ #include <array>
+ #include <bit>
++#include <cstdint>
+ #include <cstring>
++#include <emmintrin.h>
+ #include <map>
+ #include <memory>
+ #include <set>
+@@ -613,6 +615,39 @@
+     memset(m_exram, 0, GetExRamSize());
+ }
+ 
++void MemoryManager::ClearForPoseReplay()
++{
++  // Clear the same ranges as Clear(). Large aligned mappings can avoid caching
++  // the zeros that the replacement graphics stream is about to overwrite.
++  const auto clear = [](u8* storage, u32 size) {
++    if (!storage)
++      return;
++    constexpr u32 cache_line = 64;
++    if (size < 1024 * 1024 || reinterpret_cast<std::uintptr_t>(storage) % cache_line != 0 ||
++        size % cache_line != 0)
++    {
++      std::memset(storage, 0, size);
++      return;
++    }
++
++    const auto zero = _mm_setzero_si128();
++    const auto* end = storage + size;
++    for (; storage < end; storage += cache_line)
++    {
++      _mm_stream_si128(reinterpret_cast<__m128i*>(storage), zero);
++      _mm_stream_si128(reinterpret_cast<__m128i*>(storage + 16), zero);
++      _mm_stream_si128(reinterpret_cast<__m128i*>(storage + 32), zero);
++      _mm_stream_si128(reinterpret_cast<__m128i*>(storage + 48), zero);
++    }
++    _mm_sfence();
++  };
++
++  clear(m_ram, GetRamSize());
++  clear(m_l1_cache, GetL1CacheSize());
++  clear(m_fake_vmem, GetFakeVMemSize());
++  clear(m_exram, GetExRamSize());
++}
++
+ u8* MemoryManager::GetPointerForRange(u32 address, size_t size) const
+ {
+   std::span<u8> span = GetSpanForAddress(address);
+--- a/Source/Core/Core/HW/Memmap.h
++++ b/Source/Core/Core/HW/Memmap.h
+@@ -110,6 +110,7 @@
+   void RemoveAllPageTableMappings();
+ 
+   void Clear();
++  void ClearForPoseReplay();
+ 
+   // Routines to access physically addressed memory, designed for use by
+   // emulated hardware outside the CPU. Use "Device_" prefix.

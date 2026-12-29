@@ -152,6 +152,20 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing thread trace coverage"):
                 measure(trace(), 0, 2, source_decode=path)
 
+    def test_producer_scopes_clip_and_merge_nested_intervals(self):
+        header = ["count", "6", "capacity", "12"]
+        spans = [["fifo-decode", 900, 1250], ["efb-copy", 1200, 1275],
+                 ["fifo-decode", 1120, 1230], ["fifo-other-wait", 1550, 1900],
+                 ["fifo-decode", 1900, 2200], ["fifo-decode", 2600, 2770]]
+        gap = measure(trace(), 0, 1, producer_spans=[header, *spans])["largest_source_gap"]
+        self.assertEqual(gap["producer_scopes"], dict(
+            timed_us=725, outside_scopes_us=275,
+            by_scope_us={"efb-copy": 75, "fifo-decode": 350, "fifo-other-wait": 350}))
+        for malformed in ([], [header, *spans[:-1]], [["count", "6", "capacity", "5"], *spans],
+                          [header, *spans[:-1], ["fifo-decode", 2900, 2800]]):
+            with self.assertRaisesRegex(ValueError, "producer timing"):
+                measure(trace(), 0, 1, producer_spans=malformed)
+
     def test_gpu_clocks_bracket_original_sources_not_presents(self):
         clocks = [[900, 950, 300, 405], [1900, 2000, 345, 405], [2010, 2020, 380, 405],
                   [1002990, 1003010, 430, 810], [1003050, 1003070, 510, 810]]

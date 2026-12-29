@@ -100,6 +100,39 @@ def source_gap_decode(path, start_us, end_us):
                 complete_gathers=sum(g for _, g in whole))
 
 
+def source_gap_spans(rows, start_us, end_us):
+    """Clip recorded producer scopes and count nested wall time once."""
+    rows = iter(rows)
+    count_label, count, capacity_label, capacity = next(rows, ["", "0", "", "0"])
+    count, capacity = int(count), int(capacity)
+    if count_label != "count" or capacity_label != "capacity" or not 0 <= count <= capacity:
+        raise ValueError("invalid or overflowed producer timing trace")
+    by_kind = {}
+    seen = 0
+    for kind, begin, end in rows:
+        seen += 1
+        begin, end = int(begin), int(end)
+        if not kind or not 0 <= begin < end:
+            raise ValueError("invalid producer timing scope")
+        left, right = max(start_us, begin), min(end_us, end)
+        if left < right:
+            by_kind.setdefault(kind, []).append((left, right))
+    if seen != count:
+        raise ValueError("incomplete producer timing trace")
+
+    def covered_us(intervals):
+        covered = 0
+        end = start_us
+        for left, right in sorted(intervals):
+            covered += max(0, right - max(end, left))
+            end = max(end, right)
+        return covered
+
+    covered = covered_us(span for spans in by_kind.values() for span in spans)
+    return dict(timed_us=covered, outside_scopes_us=end_us - start_us - covered,
+                by_scope_us={kind: covered_us(spans) for kind, spans in sorted(by_kind.items())})
+
+
 def source_gap_clocks(rows, start_us, end_us):
     """Bracket a source stall with complete graphics and memory clock queries."""
     before = after = None
@@ -394,7 +427,7 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
             original_step=None, workers=None, decode_path=None, cadence=None, sound_clock=None,
             gpu_clocks=None, nonblocking_poses=False, source_decode=None,
             manual_close=False, inactive_drain=False, audio_marks=None, mixer=None,
-            source_audio_marks=None):
+            source_audio_marks=None, producer_spans=None):
     if inactive_drain and workers is None:
         raise ValueError("inactive drain needs worker logs")
     if workers is not None and capture is None:
@@ -715,6 +748,8 @@ def measure(rows, first, last, cpu=None, *, guest_ticks=False, audio=None, captu
     if source_decode is not None:
         largest["video_decode"] = source_gap_decode(
             source_decode, originals[peak - 1][1], originals[peak][1])
+    if producer_spans is not None:
+        largest["producer_scopes"] = source_gap_spans(producer_spans, left, right)
     if gpu_clocks is not None:
         largest["gpu_clocks"] = source_gap_clocks(
             gpu_clocks, originals[peak - 1][1], originals[peak][1])
@@ -1070,6 +1105,8 @@ def main():
                         help="Require a window-close summary instead of a producer drain")
     parser.add_argument("--source-decode", action="store_true",
                         help="Measure video thread samples during the largest original publication gap")
+    parser.add_argument("--producer-spans", action="store_true",
+                        help="Measure timed scopes within the largest source gap using spans.csv")
     parser.add_argument("--gpu-clocks", action="store_true",
                         help="Bracket the largest original publication gap using clocks.csv")
     parser.add_argument("--guest-ticks", action="store_true",
@@ -1146,6 +1183,8 @@ def main():
                              nonblocking_poses=args.nonblocking_poses,
                              gpu_clocks=csv.reader(open_trace("clocks.csv")) if args.gpu_clocks else None,
                              sound_clock=sound_clock, audio_marks=marks, source_audio_marks=source_marks,
+                             producer_spans=(csv.reader(open_trace("spans.csv"))
+                                             if args.producer_spans else None),
                              mixer=csv.reader(open_trace("mixer.csv")) if args.mixer else None,
                              audio=csv.DictReader(open_trace("windows-audio.csv"))
                              if args.audio or args.audio_shutdown or args.audio_offsets else None)

@@ -14,6 +14,7 @@ UNITS = (
     "Source/Core/Core/Boot/BootParameters.cpp",
     "Source/Core/Core/FifoPlayer/FifoDataFile.cpp",
     "Source/Core/Core/FifoPlayer/FifoPlayerCPUCore.cpp",
+    "Source/Core/Core/HW/Memmap.cpp",
     "Source/Core/VideoBackends/D3D/D3DBase.cpp",
     "Source/Core/VideoBackends/D3D/D3DMain.cpp",
     "Source/Core/VideoCommon/OpcodeDecoding.cpp",
@@ -22,6 +23,7 @@ UNITS = (
 )
 HEADERS = (
     "Source/Core/Core/FifoPlayer/FifoPlayer.h",
+    "Source/Core/Core/HW/Memmap.h",
     "Source/Core/VideoBackends/D3D/D3DBase.h",
     "Source/Core/VideoBackends/D3D/VideoBackend.h",
     "Source/Core/VideoCommon/Fifo.h",

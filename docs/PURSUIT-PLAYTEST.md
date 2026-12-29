@@ -60,6 +60,72 @@ its first rearm and near slow original publication. The paired
 test measures the cleanup cost. Overall pacing and audio still
 vary across runs.
 
+## Replay worker memory reset
+
+A replacement worker clears the same mapped ranges before restoring
+graphics registers, texture memory and the next stream. On the
+tested GameCube configuration it clears 64.25 MiB. Large aligned
+regions now use SSE2 streaming stores. Small and unaligned regions
+use the existing fill, and all stores finish before bootstrap reads
+the mappings.
+
+Two paced offscreen Windows Vulkan 2× runs used the same renderer
+binaries and alternated the worker clear through a private switch.
+Both matched 1,150 original intervals and 3,496 controller polls with
+zero ordinary interpreter fallback. Both had continuous Windows
+loopback through the last signal.
+
+| Worker clear | Samples, both workers | Median (max) | Submissions/s | Game speed | DMA / stream shortages |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard | 14 | 6.49 ms (7.86 ms) | 77.08 | 98.88% | 24 / 25 |
+| Streaming | 10 | 4.18 ms (4.95 ms) | 69.04 | 99.27% | 20 / 18 |
+
+The worker initialization took less time in this pair. The runs
+had different rearm counts, and steady pacing varied.
+
+A fresh worker build from the pinned source repeated the match
+with both workers reusing seven replacement streams each. The
+compositor drained and reported no lost original textures. That
+run averaged 99.66% game speed with 13 DMA and 14 stream shortages.
+An isolated test of the production fill verified that adjacent
+bytes stay intact for aligned fills, unaligned fills and tails.
+
+## Producer scope coverage during stalls
+
+The pacing checker accepts `--producer-spans` for a replay with
+`TSOB_PRODUCER_SPANS` recorded as `spans.csv`. It clips each scope
+to the largest original publication gap and counts overlapping
+wall time once. Per-scope totals can still overlap. A missing
+interval in the report leaves that time unattributed. Overflowed
+and incomplete traces fail the check.
+
+In an earlier Vulkan replay, three gaps of 171.73–192.73 ms
+advanced 33.37 ms of guest time each. All producer scopes covered
+25.04–60.91 ms per gap. A second FIFO wait began 115.66–172.41 ms
+after the previous publication, with less than 1.2 ms per gap in
+recorded Vulkan fence waits.
+
+Two subsequent 2× runs sampled the Windows game and video threads
+and traced the game clock. The standard worker run took 102.47 ms
+to advance 50.05 ms of guest time in its longest original gap.
+Timed producer scopes covered 70.64 ms. The streaming worker run
+took 94.11 ms to advance 33.37 ms. Timed scopes covered 67.64 ms,
+including 43.81 ms in Vulkan fence waits. The game thread was
+waiting in 15 of 21 snapshots and the video thread in 16 of 21.
+The originals around those gaps used shared GPU images, and each
+nearby compositor submission took under 0.28 ms. Neither largest
+gap overlapped a recorded throttle sleep. The
+snapshots and scopes distinguish these stalls from the earlier
+untimed gaps and leave their full causes unresolved.
+
+The rebuilt worker run also spent 36.29 ms waiting to reuse a
+Vulkan command buffer in its longest source gap. The trial above
+spent 40.60 ms in that scope in the immediately preceding
+matched guest interval. Both delays occurred near the same point
+in the elevator sequence. The traces establish a repeatable
+region to inspect, with no measured benefit yet from changing the
+command buffer policy.
+
 ## Comparing 2× audio across backends
 
 The private runtime ran the elevator checkpoint at original cadence

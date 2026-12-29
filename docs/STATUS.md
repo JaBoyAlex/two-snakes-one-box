@@ -4,7 +4,7 @@
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
-[Recorder rearm](PURSUIT-PLAYTEST.md#recorder-cleanup-during-rearm) 5.315 ms → 22 µs median. Mixer shortages remain.
+[Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 6.49 → 4.18 ms median. [Recorder rearm](PURSUIT-PLAYTEST.md#recorder-cleanup-during-rearm) 22 µs.
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 
