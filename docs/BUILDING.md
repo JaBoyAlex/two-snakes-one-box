@@ -489,3 +489,14 @@ The full producer rebuild took 282.27 ms through the first two restored
 frames. It matched 1,621 guest intervals and 1,642 actor and camera
 observations at 100.02% game speed and 154.60 offscreen submissions/s.
 All 2,714 selected loopback packets passed the timestamp check.
+
+The rebuilt producer and staged control also cleared Ocelot and
+entered the same victory cutscene. Both ran Direct3D 11 at 1× with
+one worker and a 119.880 Hz offscreen schedule. The same field-aligned
+controller sequence matched all 1,439 selected guest ticks and all
+497 shared actor checksums. Camera checksums matched in 477 of 497
+observations, and the compositor held poses at the same room change.
+The control and rebuild ran at 100.012% and 99.990% game speed with
+77.50 and 77.51 offscreen submissions/s respectively. Neither sample
+had a selected loopback timestamp gap. Both processes closed normally
+with zero ordinary interpreter fallback.
