@@ -1,5 +1,40 @@
 # Pursuit playtest
 
+## Late Direct3D 11 source pacing
+
+Two 2× Direct3D 11 replays sampled the Windows CPU and video threads
+about every 4.15 ms from before the selected interval through the
+late slowdown. Both used the same runtime and recorded 1,150 matching
+original intervals and 3,496 matching controller polls. The 165 Hz
+preview averaged 98.83 offscreen submissions/s at 99.53% original
+speed. The originals-only replay ran at 97.80%. The two shared
+43.743 seconds of byte-identical DSP samples before host mixing.
+
+In the preview's worst interval relative to guest time, 50.05 ms
+of guest time took 131.64 ms of wall time. Graphics decoding covered 25.91 ms. The emulation thread
+was ready to run in 13 of 22 samples inside the gap. The video thread
+was waiting in 16 of 22. The snapshots show scheduling pressure and
+leave its exact duration unattributed. [Windows CPU scheduling](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/optimizing-performance-and-responsiveness)
+
+A different late pair of adjacent source gaps spent 27.36 and
+30.57 ms in framebuffer readbacks. The emulation thread's wait
+overlapped the decoder work. In the originals-only replay, the
+longest source gaps occurred at earlier ticks. Sampling itself
+sometimes slipped by more than 80 ms on that run. The captured
+intervals show different causes for gaps in source publication.
+
+A repeat of the originals-only run traced the requested and actual
+throttle wake times with no DSP dump. It matched the original guest
+timestamps and averaged 100.03% speed. The trace captured 4,068
+sleeps lasting at least 250 µs. Wake overshoot was 0.112 ms at the
+median, 0.954 ms at the 99th percentile and 3.030 ms at the maximum.
+The interval with the most excess wall time took 62.59 ms over
+33.37 ms of guest time.
+Its two recorded sleeps accounted for 2.09 ms of overshoot. At
+originals 1236–1237, four waits accounted for 0.767 ms of overshoot
+in a 43.79 ms source interval. Shorter timer overshoot alone would
+leave most of those delays unresolved.
+
 ## Shared GPU frame notifications
 
 The original renderer and supplemental workers publish shared GPU
