@@ -60,8 +60,94 @@ struct MixerFixture
 #include "preview.inc"
 };
 
+namespace Core
+{
+enum class State { Running, Paused };
+
+struct System
+{
+  static System& GetInstance()
+  {
+    static System system;
+    return system;
+  }
+
+  State state = State::Running;
+};
+
+State GetState(const System& system)
+{
+  return system.state;
+}
+}
+
+struct MixerQueueFixture
+{
+#include "types.inc"
+
+  static constexpr std::size_t GRANULE_QUEUE_MASK = 255;
+  MixerQueueFixture* m_mixer = this;
+  bool m_config_fill_audio_gaps = true;
+  std::atomic<std::size_t> m_granule_queue_size{20}, m_queue_head{0}, m_queue_tail{0};
+  std::atomic<bool> m_queue_fading{false}, m_queue_looping{false};
+  std::array<Granule, GRANULE_QUEUE_MASK + 1> m_queue{};
+
+#include "dequeue.inc"
+};
+
+bool CheckEmptyQueue()
+{
+  static MixerQueueFixture mixer;
+  MixerQueueFixture::Granule output{};
+  const MixerQueueFixture::Granule silence{};
+  const auto matches = [&output](const MixerQueueFixture::Granule& expected)
+  {
+    return std::ranges::equal(output, expected, [](const auto& a, const auto& b)
+    {
+      return a.l == b.l && a.r == b.r;
+    });
+  };
+  // Exercise cold startup and an empty ring at the wrap boundary.
+  for (const std::size_t position : {0u, 255u})
+  {
+    const auto next = (position + 1) & mixer.GRANULE_QUEUE_MASK;
+    mixer.m_queue_head = mixer.m_queue_tail = position;
+    mixer.m_queue[position].fill({4.0f, -4.0f});
+    for (int read = 0; read < 3; ++read)
+    {
+      output = mixer.m_queue[position];
+      mixer.m_queue_fading = mixer.m_queue_looping = true;
+      if (mixer.Dequeue(&output) || mixer.m_queue_tail != position ||
+          mixer.m_queue_fading || mixer.m_queue_looping || !matches(silence))
+        return false;
+    }
+    mixer.m_queue[next].fill({8.0f, -8.0f});
+    mixer.m_queue_head = (next + 1) & mixer.GRANULE_QUEUE_MASK;
+    if (mixer.Dequeue(&output) || mixer.m_queue_tail != next ||
+        !matches(mixer.m_queue[position]))
+      return false;
+    // There is now one retained granule. Preserve the running gap-fill path.
+    if (mixer.Dequeue(&output) || !matches(mixer.m_queue[next]) || !mixer.m_queue_looping ||
+        mixer.m_queue_tail != ((mixer.m_queue_head.load() - 9) & mixer.GRANULE_QUEUE_MASK))
+      return false;
+
+    Core::System::GetInstance().state = Core::State::Paused;
+    mixer.m_queue_tail = next;
+    if (mixer.Dequeue(&output) || mixer.m_queue_tail != next ||
+        mixer.m_queue_looping || !matches(silence))
+      return false;
+    Core::System::GetInstance().state = Core::State::Running;
+  }
+  return true;
+}
+
 int main()
 {
+  if (!CheckEmptyQueue())
+  {
+    std::puts("Mixer read before publication or damaged the retained granule");
+    return 1;
+  }
   MixerFixture a, b;
   std::mt19937 rng(4);
   for (auto& pair : a.tone)

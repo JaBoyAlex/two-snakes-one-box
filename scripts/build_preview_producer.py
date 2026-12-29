@@ -90,6 +90,7 @@ PATCHES = (
     "recompcore-savestate-generation.patch",
     "recompcore-deterministic-fifo-read-pointer.patch",
     "recompcore-reduced-video-polling.patch",
+    "recompcore-mixer-empty-queue.patch",
     "recompcore-preview-producer.patch",
 )
 

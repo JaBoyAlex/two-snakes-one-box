@@ -1,4 +1,4 @@
-"""Compare the pinned and preview mixer loops using synthetic stereo samples."""
+"""Check empty queues and compare mixer loops using synthetic stereo samples."""
 
 import argparse
 import json
@@ -38,6 +38,12 @@ def check(repository, compiler):
         original = source(UNIT)
         unit.write_bytes(original.encode())
         subprocess.run(["git", "apply", "--no-index", "--include=" + UNIT,
+                        ROOT / "patches/recompcore-mixer-empty-queue.patch"], cwd=work, check=True)
+        pinned_with_fix = unit.read_text(encoding="utf-8")
+        signature = "bool Mixer::MixerFifo::Dequeue("
+        dequeue = between(pinned_with_fix, signature, "\n}") + "\n}"
+        dequeue = dequeue.replace(signature, "bool Dequeue(", 1)
+        subprocess.run(["git", "apply", "--no-index", "--include=" + UNIT,
                         ROOT / "patches/recompcore-preview-producer.patch"], cwd=work, check=True)
         subprocess.run(["git", "apply", "--no-index", "--include=" + UNIT,
                         ROOT / "patches" / SILENT_MIXER_TRIAL], cwd=work, check=True)
@@ -47,7 +53,7 @@ def check(repository, compiler):
         header = source(UNIT.replace(".cpp", ".h"))
         types = between(header, "    struct StereoPair final", "  public:")
         for name, content in (("types", types), ("baseline", mix_loop(original, "Baseline")),
-                              ("preview", mix_loop(current, "Preview"))):
+                              ("preview", mix_loop(current, "Preview")), ("dequeue", dequeue)):
             (work / f"{name}.inc").write_bytes(content.encode())
         fixture = ROOT / "tests/preview_mixer_fixture.cpp"
         exe = work / "compare.exe"

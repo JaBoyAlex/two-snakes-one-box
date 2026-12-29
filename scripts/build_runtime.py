@@ -236,6 +236,7 @@ def main():
             'moderngekko-graphics-startup-result.patch',
         )),
         (source / 'vendor/dolphin', (
+            'recompcore-mixer-empty-queue.patch',
             'recompcore-cubeb-failed-init-cleanup.patch',
             'recompcore-twin-snakes-codec-shortcut.patch',
             'recompcore-auto-gamepad-port-one.patch',

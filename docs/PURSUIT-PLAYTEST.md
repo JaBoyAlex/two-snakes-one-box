@@ -1,5 +1,50 @@
 # Pursuit playtest
 
+## Mixer startup with an empty queue
+
+Six private mixer traces began at depth zero on both the DMA and
+streaming queues. In every trace the next read saw a depth of 255
+because the consumer had advanced the cursor before publication. The
+regular and preview producers now return silence at depth zero and
+leave the cursor in place. A single retained granule still follows
+the gap-fill policy. The synthetic fixture covers startup, ring wrap,
+recovery after publication and paused gap fills. It also verifies that
+the silent mixing trial still matches 6,141,544 stereo frames and
+28,789 granule reloads from the pinned loop.
+
+The fixture fails against the unpatched queue. A private 2×
+Direct3D 11 replay with the patch reached 105.38 offscreen
+submissions/s at 100.05% original speed. It matched 1,150 original
+intervals, 3,496 input polls and 43.726 seconds of overlapping DSP
+audio against the respective cadence and unpatched preview
+controls. Native shutdown reported zero ordinary interpreter
+fallback. Both audio queues began with a retained granule in this
+replay. The fixture supplied the regression coverage at depth zero.
+The replay still logged one empty and one over-limit read on each
+queue and a loopback timing gap before stop.
+
+## Retaining extra audio after a queue correction
+
+An offline replay of seven Direct3D 11 traces tracked the order of
+audio granules through the existing over-limit and empty-queue
+corrections. Trimming only the overflow reduced simulated skipped
+granules, but changed 31 over-limit reads to 157 and increased the
+95th-percentile queue age by up to 24.8 ms. The model used the
+recorded queue depths and checked them against publications. It does
+not establish how a new policy would sound.
+
+A private test retained up to three more DMA granules and four more
+streaming granules per overflow correction. On the same executable,
+the test and control matched 43.755 overlapping seconds of DSP
+audio. Both matched 1,150 original intervals and 3,496 polls. The
+test delivered 102.89 submissions/s at 99.93% original speed. The
+control delivered 104.54 submissions/s at 99.96%. The test repeated
+or skipped 42 DMA granules and 77 streaming granules, compared with
+67 and 53 on the control. Estimated median DMA queue age rose from
+35.02 to 40.67 ms, and median streaming age fell from 51.69 to
+46.47 ms. The runs had six empty reads each. Keep the existing
+overflow policy.
+
 ## Caching vertex index groups
 
 The preview recorder computes adjacent index groups and byte-triple
