@@ -1,5 +1,38 @@
 # Pursuit playtest
 
+## Windows video thread state around 2x stalls
+
+A private Windows Vulkan 2x replay sampled only the game and video
+threads in the producer process, at a median interval of 4.21 ms.
+The replay used both supplemental workers and hidden 165 Hz output.
+During its longest FIFO decode, which lasted 226.53 ms, the video
+thread was Ready in all 16 observations. Its charged CPU cycles
+amounted to 3.4% of elapsed timestamp ticks. Some snapshots were
+delayed during the stall, so the count does not measure exact
+descheduling duration. A separate 30.94 ms decode had six Waiting
+observations and one Running observation. Both kinds of delay occurred
+on the same route.
+
+Three runs used the same binary with standard polling, the existing
+80 us reduced-polling option, then standard polling again. All
+matched 1,150 original intervals and 3,496 input polls with zero
+ordinary interpreter fallback. The first loopback trace reported a
+30 ms timing error or clock reversal.
+
+| Polling | Submissions/s | Guest speed | Slowest half second | DMA / stream shortages |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 63.216 | 98.575% | 29.996% | 25 / 26 |
+| Reduced | 66.633 | 98.986% | 77.353% | 19 / 15 |
+| Standard repeat | 65.725 | 98.344% | 62.860% | 29 / 30 |
+
+No recorded Vulkan wait overlapped the 226.53 ms stall in the first
+run. The longest decode in the reduced-polling run took 27.77 ms
+with 24.30 ms in traced Vulkan waits. The standard repeat had a
+43.67 ms decode with 41.35 ms in traced Vulkan waits. The repeat
+did not reproduce the large Ready-state stall. Reduced polling led
+these runs, but the changing stall source and continuing shortages
+leave its effect on release pacing open.
+
 ## Vulkan host work during elevator stalls
 
 A private Windows Vulkan 2x trace timed the graphics decoder, Vulkan
