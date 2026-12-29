@@ -144,7 +144,8 @@ class PreviewAudioTests(unittest.TestCase):
             "stop_call_us": 500, "last_signal_to_stop_ms": 2,
             "first_fault_relative_to_stop_ms": [-2, 4], "first_fault_overlaps_stop": True,
             "fault_counts": dict(before_start=0, playback=0, during_stop=1, after_stop=0),
-            "last_fault_relative_to_stop_ms": [-2, 4]})
+            "last_fault_relative_to_stop_ms": [-2, 4],
+            "stop_faults": [dict(expected_ms=-2, actual_ms=4, previous_peak=12, next_peak=1)]})
         rows.append(dict(self.rows[-1], qpc_100ns=760000))
         resumed = window_audio(rows, 11000, 51000, final_original_us=51000,
                                sound_clock=self.sound_clock())
@@ -159,6 +160,8 @@ class PreviewAudioTests(unittest.TestCase):
                 dict(quiet, qpc_100ns=660000), dict(quiet, qpc_100ns=800000)]
         # The first three gameplay packets cover the selected measurement.
         rows[4] = dict(rows[4], qpc_100ns=430000, frames=384)
+        rows[5].update(peak=1, device_frames=2400)
+        rows[6].update(device_frames=2400)
         result = window_audio(rows, 11000, 31000, sound_clock=clock)
         self.assertIn("full_recording_error", result)
         self.assertIn("playback_error", result)
@@ -168,6 +171,9 @@ class PreviewAudioTests(unittest.TestCase):
                                                       during_stop=1, after_stop=1))
         self.assertEqual(report["first_fault_relative_to_stop_ms"], [-56, -52])
         self.assertEqual(report["last_fault_relative_to_stop_ms"], [9, 18])
+        self.assertEqual(report["stop_faults"], [
+            dict(expected_ms=-6, actual_ms=4, previous_peak=1, next_peak=1,
+                 device_frame_repeated=True)])
 
     def test_lead_in_fault_does_not_hide_a_later_audio_dropout(self):
         quiet = dict(self.rows[0], qpc_100ns=10000, frames=240, peak=1)

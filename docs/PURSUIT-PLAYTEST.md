@@ -53,6 +53,23 @@ mixer corrections. The supplemental path still had shortages on
 both backends. This comparison covers one checkpoint and leaves
 audible dialogue sync and sustained visible pacing open.
 
+## Locating Windows audio stop faults
+
+The shutdown report now lists packet timestamp changes that overlap
+the stop call, with their expected and observed times, adjacent peak
+levels and whether the device frame position repeated. The report
+keeps these details even when earlier or later faults occur.
+Continuity and exit checks still fail on the original errors.
+
+Across five 2× Windows checkpoint traces on Vulkan and Direct3D 11,
+the stop fault began 2.48–7.69 ms before the stop request and ended
+2.04–3.12 ms after it began. The adjacent packets had peak 1, the
+same device position and valid flags. Signal remained continuous
+through its last packet, which ended 108–165 ms before stop. The
+timing change overlapped an intentional stop in a quiet portion of
+the capture. The traces also contained idle loopback timing faults
+outside the game stream.
+
 ## Late Direct3D 11 source pacing
 
 Two 2× Direct3D 11 replays sampled the Windows CPU and video threads

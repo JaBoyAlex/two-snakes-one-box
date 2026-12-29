@@ -125,11 +125,17 @@ def shutdown_timing(rows, rate, lifetime):
     started, stop, stopped = lifetime
     result = {"stop_call_us": stopped - stop}
     end = last_signal_end = fault = last_fault = None
+    previous_peak = previous_device_frame = None
+    stop_faults = []
     phases = dict(before_start=0, playback=0, during_stop=0, after_stop=0)
     for row in rows:
         stamp, frames, flags = (packet_int(row, k) for k in ("qpc_100ns", "frames", "flags"))
         if stamp <= 0 or frames <= 0 or flags & ~2:
             raise ValueError("invalid audio packet in shutdown trace")
+        peak = 0 if flags & 2 else packet_int(row, "peak")
+        if peak < 0:
+            raise ValueError("invalid peak in shutdown trace")
+        device_frame = row.get("device_frames")
         if end is not None and abs(stamp - end) > MAX_PACKET_ERROR_100NS:
             # A loopback startup discontinuity must not mask a later dropout.
             # Count each fault once, with a stop overlap taking precedence.
@@ -142,15 +148,23 @@ def shutdown_timing(rows, rate, lifetime):
                 phases["playback"] += 1
             elif left <= stopped * 10:
                 phases["during_stop"] += 1
+                detail = dict(expected_ms=(end - stop * 10) / 10_000,
+                              actual_ms=(stamp - stop * 10) / 10_000,
+                              previous_peak=previous_peak, next_peak=peak)
+                try:
+                    former_frame, next_frame = int(previous_device_frame), int(device_frame)
+                except (TypeError, ValueError):
+                    pass  # Older traces can omit the device frame position.
+                else:
+                    if former_frame >= 0 and next_frame >= 0:
+                        detail["device_frame_repeated"] = former_frame == next_frame
+                stop_faults.append(detail)
             else:
                 phases["after_stop"] += 1
         end = stamp + round(frames * 10_000_000 / rate)
-        if not flags:
-            peak = packet_int(row, "peak")
-            if peak < 0:
-                raise ValueError("invalid peak in shutdown trace")
-            if peak > 1:
-                last_signal_end = end
+        if peak > 1:
+            last_signal_end = end
+        previous_peak, previous_device_frame = peak, device_frame
     if end is None or end <= stopped * 10 or last_signal_end is None:
         raise ValueError("missing audio coverage through shutdown")
     result["last_signal_to_stop_ms"] = (stop * 10 - last_signal_end) / 10_000
@@ -159,6 +173,8 @@ def shutdown_timing(rows, rate, lifetime):
         result["first_fault_overlaps_stop"] = fault[0] <= stopped * 10 and fault[1] >= stop * 10
         result["fault_counts"] = phases
         result["last_fault_relative_to_stop_ms"] = [(t - stop * 10) / 10_000 for t in last_fault]
+    if stop_faults:
+        result["stop_faults"] = stop_faults
     return result
 
 
