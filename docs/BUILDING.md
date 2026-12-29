@@ -1161,10 +1161,12 @@ the desktop to 165.003 Hz afterward.
 
 Windows loopback recorded 1,999 consecutive 10 ms packets with
 no discontinuity flags or timestamp errors during the repeated
-approach. The two trials measured 99.37% and 95.23% game speed
-over the full controller command using host time at command
-dispatch and acknowledgment. Those measurements include
-automation latency and can also reflect desktop contention. The
-stock package did not expose preview mixer counters. This checks
-the fallback and audio output during the approach. It does not
-qualify steady-state scanout or game speed at 60 Hz.
+approach. Controller command wall times implied 99.37% and 95.24%
+speed in the first two trials. Those measurements include automation
+latency. A third trial sampled guest ticks directly in the loopback
+window. Across 99 status samples over 19.69 seconds, guest speed
+was 99.92% and the renderer produced 59.89 original framebuffers/s.
+All 1,999 loopback packets in that capture were continuous. The
+stock package did not expose preview mixer counters. These runs
+verify the fallback's native frame production and game speed
+during the approach. Distinct monitor pictures were not measured.
