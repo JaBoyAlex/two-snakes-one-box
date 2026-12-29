@@ -26,6 +26,30 @@ reads. Windows loopback had continuous packet timestamps from first
 to last detected signal in both runs. Startup and shutdown timing
 errors remain. The replay shows similar overall performance.
 
+## Direct3D 11 audio at original and supplemental cadence
+
+A follow-up disabled supplemental capture on the cached-layout
+build. Both runs used the same paced offscreen 2× Direct3D 11
+configuration, 165 Hz schedule and 80 ms mixer. They matched 1,150
+original intervals and 3,496 controller polls with zero ordinary
+interpreter fallback. The originals-only run submitted 39.44
+distinct pictures per second at 100.03% game speed. The preview
+submitted 101.90 pictures per second at 99.97% game speed.
+
+| Capture | DMA empty / over limit | Stream empty / over limit |
+| --- | ---: | ---: |
+| Originals only | 1 / 1 | 2 / 1 |
+| Supplemental | 3 / 2 | 4 / 3 |
+
+Mixer repairs occurred during active content in both runs. The
+originals-only empty reads fell near originals 792–796. The
+preview empty reads appeared at 1108–1262. Each recording had
+continuous packet timestamps between its first and last detected
+signal. Eight of nine audio envelope windows met the correlation
+requirements, with offsets from −2.21 to +15.75 ms. The remaining
+window reached a correlation of 0.669. This check assesses audio
+levels and timing. Audible changes and dialogue sync remain open.
+
 ## Reusing producer command buffers in Direct3D 11
 
 Four paced offscreen Direct3D 11 2× elevator runs used the same
