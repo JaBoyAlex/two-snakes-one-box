@@ -1382,6 +1382,34 @@ Loopback covered the selected one-worker windows, but full-recording
 verification still failed. No physical VRR or dialogue validation
 was performed.
 
+## Escape cutscene DSP and gameplay return
+
+Two native Windows Vulkan 1× runs used the same producer, the 80 ms
+mixer and a paced offscreen 165 Hz compositor. Both played the Disc 2
+escape cutscene through to gameplay without a skip. The preview matched
+all 2,019 original intervals and returned to gameplay at the same
+guest tick. It matched all 1,440 controller polls in the 720 fields
+after the return. Both runs reported zero ordinary interpreter fallback.
+
+| Window | Original timing submissions/s | Preview submissions/s | Preview game speed | Extra renders |
+| --- | ---: | ---: | ---: | ---: |
+| Full comparison | 49.05 | 124.34 | 100.228% | 3,100 |
+| Cutscene | 48.42 | 118.25 | 99.942% | 1,465 |
+| Gameplay after return | 59.94 | 163.92 | 100.076% | 1,248 |
+
+The cutscene's 2.436 s gap and the return's 3.570 s gap were present
+in both guest timelines. The largest submission gap in the preview's
+720 gameplay fields was 18.19 ms. The private DSP recordings matched
+byte for byte across all 1,617,952 overlapping stereo frames (50.52 s)
+after aligning at 38 distinct non-silent landmarks. The disc-stream
+recordings contained silence. The Windows loopbacks were continuous
+through the last detected signal. The six matched cutscene envelope windows in
+the preview were 2.83–4.78 ms later relative to original publication.
+The preview had one stream mixer shortage inside the cutscene. Both
+recordings still failed the strict startup and shutdown checks. This
+compares the complete DSP mix and leaves individual speech cues,
+lip sync and the prerecorded movie path unverified.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh

@@ -2,7 +2,7 @@
 
 [D3D11 window](PURSUIT-PLAYTEST.md#direct3d-11-preview-window-capture) 139.28 picture changes/s. VRR unverified.
 
-[Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
+[Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) 7,170 matches, 71.61% low. [Escape audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return) 50.52 s DSP match.
 
 [Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
