@@ -8,7 +8,7 @@
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 
-[Preview startup recovery](PURSUIT-PLAYTEST.md#preview-startup-recovery) Vulkan reached 182 frames.
+[Candidate](PURSUIT-PLAYTEST.md#source-built-windows-preview-candidate) setup, swap pass. Timing open.
 
 [120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and a 144 Hz audio gap remain open.
 

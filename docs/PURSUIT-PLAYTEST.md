@@ -1514,6 +1514,71 @@ Each loopback stayed continuous between detected signal boundaries and
 still flagged timing faults around startup and stop. These measurements
 leave the cause of the physical-display hitch unresolved.
 
+### Source-built Windows preview candidate
+
+The private Windows x64 stage `0.1.4-dev.3956a75` used 40 verified
+repository revisions and 175 verified patched runtime source files.
+The standard runner, preview producer, replay worker, launcher and
+compositor were rebuilt. All 10,717 indexed stage files matched their
+hashes. The package index SHA-256 is
+`6be96c26aeb66ef88ac1508d9b24b8ef2bfe2e4821504b679cc4709ac575a411`.
+
+The staged manifest's Prepare command accepted both USA revision 0
+discs, an isolated profile with a non-ASCII path and a Windows-only
+PATH. Setup took 50.24 seconds and compiled one native module with the
+bundled compiler. Repeat setup took 2.56 seconds and reused that module
+and the existing settings.
+
+The manifest's Play command reached 184 original presents on Disc 1
+and 181 on Disc 2 with standard Vulkan rendering. The explicit
+high-refresh option reached 191 original presents on Disc 2 at 1x
+with the offscreen compositor configured for 165.003 Hz and two
+replay workers. All three sessions exited normally with native dispatch and
+zero ordinary interpreter fallback. The source suite ran 436 Python
+tests with two skips. All 13 native tests and the RecompLauncher
+manifest check passed.
+
+The same stage restored the Disc 1 story-door checkpoint in both modes.
+The scripted controls triggered the game's Disc 2 mount. Both runs then
+continued rendering on Disc 2 in the same restore generation. Standard
+mode produced 187 original presents over 3.27 guest seconds. The
+offscreen unlocked mode produced 186 over 3.25 guest seconds. Both
+stopped normally with native dispatch and zero ordinary interpreter
+fallback. Save persistence after the handoff remains unverified for this
+candidate.
+
+The checks used isolated folders on the same Windows account. The
+candidate still needs managed archive installation and upgrade
+validation, live launcher UI coverage and physical high-refresh playback.
+
+#### Original-speed backend checks from this stage
+
+Ocelot and Tower A used 24-second samples at 1x, 486 MHz, separate
+CPU and video threads, Cubeb and normal process priority. CPU use
+outside the runner is the sampled share of the entire host.
+
+| Backend and checkpoint | Guest speed | CPU outside the runner | Longest VBlank interval | Loopback gaps over 2 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Vulkan Ocelot | 99.36% | 14.30% | 34.823 ms | 0 |
+| Vulkan Tower A | 100.33% | 17.45% | 50.344 ms | 1 |
+| Vulkan Tower A repeat | 97.04% | 37.60% | 143.112 ms | 5 |
+| Direct3D 11 Ocelot | 68.10% | 59.08% | 379.107 ms | 57 |
+| Direct3D 11 Ocelot repeat | 84.74% | 46.80% | 102.327 ms | 5 |
+| Direct3D 11 Tower A | 75.68% | 77.67% | 96.199 ms | 34 |
+| Direct3D 11 Tower A repeat | 99.86% | 20.60% | 37.271 ms | 0 |
+
+The first Vulkan Tower A sample recorded a 50 ms packet gap during
+gameplay. A separate below-normal-priority diagnostic passed all four
+checkpoints and recorded no gaps. An aligned comparison of its Tower A
+DSP dump and the first normal-priority dump differed over 0.80 seconds
+and matched before and after that interval. The DSP difference and the
+loopback gap still need a shared timestamp.
+
+The Direct3D 11 slowdowns coincided with substantially heavier CPU load
+outside the runner. Both Ocelot normal-priority trials failed the
+97-103% speed check. Tower A passed with lower host load. Vulkan
+Tower A audio and normal-priority Direct3D 11 Ocelot remain open.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
