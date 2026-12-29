@@ -1208,7 +1208,7 @@ def main():
     print(json.dumps(result, indent=2))
     if any(q["empty"] or q["over_limit"] for q in result.get("mixer", {}).values()):
         raise SystemExit(1)
-    if any({"full_recording_error", "playback_error"}.intersection(result.get(key, {}))
+    if any({"full_recording_error", "playback_error", "shutdown_error"}.intersection(result.get(key, {}))
            for key in ("audio", "control_audio")):
         raise SystemExit(1)
 

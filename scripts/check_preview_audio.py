@@ -116,11 +116,9 @@ def stream_lifetime(lines):
     return times["started"], times["stop"], times["stopped"]
 
 
-def shutdown_timing(rows, rate, lifetime, first_us, last_us):
+def shutdown_timing(rows, rate, lifetime):
     """Locate timing faults across the final backend lifetime, including quiet edges."""
     started, stop, stopped = lifetime
-    if not started <= first_us < last_us <= stop:
-        raise ValueError("selected interval outside final running audio stream")
     result = {"stop_call_us": stopped - stop}
     end = last_signal_end = fault = last_fault = None
     phases = dict(before_start=0, playback=0, during_stop=0, after_stop=0)
@@ -235,22 +233,27 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
                     report_signal_coverage(result, rows, rate, cutoff, len(prefix))
     if sound_clock is not None:
         lifetime = stream_lifetime(sound_clock)
-        result["shutdown"] = shutdown_timing(rows, rate, lifetime, first_us, last_us)
+        started, stop, _ = lifetime
+        if not started <= first_us < last_us <= stop:
+            raise ValueError("selected interval outside final running audio stream")
+        try:
+            result["shutdown"] = shutdown_timing(rows, rate, lifetime)
+        except ValueError as exc:
+            result["shutdown_error"] = str(exc)
         try:
             result["playback"] = running_audio(rows, stamps, rate, lifetime)
         except ValueError as exc:
             result["playback_error"] = str(exc)
             # Keep both failures visible when only quiet lead-in/tail packets
             # are affected. Include all silence between signal packets.
-            signal = [i for i, row in enumerate(rows)
-                      if not packet_int(row, "flags") and packet_int(row, "peak") > 1]
-            if signal:
-                try:
+            try:
+                signal = [i for i, row in enumerate(rows)
+                          if not packet_int(row, "flags") and packet_int(row, "peak") > 1]
+                if signal:
                     _, _, count, error = audio_span(rows[signal[0]:signal[-1] + 1], rate)
-                except ValueError as signal_error:
-                    result["signal_span_error"] = str(signal_error)
-                else:
                     result["signal_span"] = dict(packets=count, max_packet_error_us=error / 10)
+            except ValueError as signal_error:
+                result["signal_span_error"] = str(signal_error)
     return result
 
 

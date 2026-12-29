@@ -208,8 +208,29 @@ class PreviewAudioTests(unittest.TestCase):
                     clock[:5] + ["[sound clock] started us=12000"] + clock[6:]):
             with self.assertRaises(ValueError):
                 window_audio(rows, 11000, 51000, sound_clock=bad)
-        with self.assertRaisesRegex(ValueError, "coverage through shutdown"):
-            window_audio(self.rows, 11000, 51000, sound_clock=clock)
+        incomplete = window_audio(self.rows, 11000, 51000, sound_clock=clock)
+        self.assertIn("coverage through shutdown", incomplete["shutdown_error"])
+        self.assertIn("missing loopback at playback start", incomplete["playback_error"])
+
+    def test_shutdown_fault_preserves_successful_playback_check(self):
+        clock = self.sound_clock()
+        clock[5] = "[sound clock] started us=11000"
+        rows = self.rows + [dict(self.rows[-1], qpc_100ns=600000, flags=2),
+                            dict(self.rows[-1], qpc_100ns=700000, flags=1)]
+        result = window_audio(rows, 11000, 51000, sound_clock=clock)
+        self.assertEqual(result["playback"], dict(packets=6, max_packet_error_us=0))
+        self.assertIn("invalid audio packet", result["shutdown_error"])
+        self.assertIn("discontinuity", result["full_recording_error"])
+
+    def test_incomplete_tail_preserves_playback_failure(self):
+        clock = self.sound_clock()
+        clock[5] = "[sound clock] started us=11000"
+        tail = dict(self.rows[-1], qpc_100ns=700000, flags="")
+        result = window_audio(self.rows + [tail], 11000, 51000, sound_clock=clock)
+        self.assertIn("before playback stop", result["playback_error"])
+        self.assertIn("flags", result["signal_span_error"])
+        self.assertIn("flags", result["shutdown_error"])
+        self.assertIn("flags", result["full_recording_error"])
 
     def test_truncated_shutdown_packet_preserves_prefix_and_first_error(self):
         for field in ("frames", "flags", "peak"):

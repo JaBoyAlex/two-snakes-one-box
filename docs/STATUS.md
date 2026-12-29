@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Video thread states](PURSUIT-PLAYTEST.md#windows-video-thread-state-around-2x-stalls) Ready and waiting.
+[Audio validation](PURSUIT-PLAYTEST.md#audio-validation-at-shutdown) Preserves playback evidence.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

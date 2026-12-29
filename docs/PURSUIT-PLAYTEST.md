@@ -1,5 +1,14 @@
 # Pursuit playtest
 
+## Audio validation at shutdown
+
+The pacing report retains the selected interval and playback results
+when process loopback ends before stream shutdown or contains an
+invalid tail packet. These cases produce a shutdown error and a
+failing exit status. A malformed tail also retains any playback error
+already found. Regression tests cover valid playback with a damaged
+tail and a playback gap followed by a malformed packet.
+
 ## Windows video thread state around 2x stalls
 
 A private Windows Vulkan 2x replay sampled only the game and video
