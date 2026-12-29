@@ -1795,16 +1795,26 @@ then 3,361 original and 915 supplemental submissions on restart.
 Both runs used the original 486 MHz guest clock. These counts
 describe compositor submissions. Physical scanout remains unverified.
 
-The same stage restored a previous score-screen checkpoint and wrote
-a new 24,640-byte cleared-game save after 15.08 guest seconds in
-15.11 wall seconds. A fresh Disc 2 process loaded the save and reached
-the cleared-game difficulty selection (0.927 text overlap with the
-reference, minimum 0.86). Both memory-card files retained their exact
-bytes. Both runs exited normally with native dispatch and zero ordinary
-interpreter fallback. The score and restart paths submitted 865 and
-3,431 originals respectively, with zero supplemental renders. This
-check covered the score menu and save restart. The final encounter,
-ending and credits still need a run on the staged preview.
+The score-screen checkpoint test wrote a cleared-game save in
+15.08 guest seconds (15.11 wall). It reloaded to the difficulty menu
+with 0.927 text overlap (minimum 0.86). Both card files stayed intact.
+The score and restart runs submitted 865 and 3,431 originals, with
+zero supplemental renders or ordinary interpreter fallbacks.
+
+A longer replay began immediately after the final encounter at story
+progress 347. The same stage played the ending and credits, reached
+the score screen, and wrote a new 24,640-byte cleared save after
+1,394.55 guest seconds in 1,409.02 wall seconds. On restart, a fresh
+Disc 2 process loaded that save and reached difficulty selection.
+Both memory-card files stayed byte-identical through restart. Both
+processes used native dispatch, exited normally and reported zero
+ordinary interpreter fallback.
+
+The offscreen compositor submitted 70,763 originals through the ending
+and 3,445 on restart, with zero supplemental renders in either run.
+The guest clock stayed at 486 MHz. Desktop audio output was disabled
+for the replay. Clearing the final encounter itself still needs a
+run on the staged preview.
 
 ## Late checkpoint restore
 
