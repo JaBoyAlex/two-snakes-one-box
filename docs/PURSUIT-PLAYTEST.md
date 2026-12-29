@@ -2512,9 +2512,41 @@ the preview, measured between source publications. The control alone
 also took 317.33 ms for a 33.37 ms guest interval earlier in the scene
 and had eight shortages in each mixer queue during that gap. The
 preview took 63.26 ms for that earlier interval. The longer control
-stall overlapped 295.33 ms of graphics decoding. The scopes captured
-only 4.67 ms of control decoding and 11.35 ms of preview decoding in
-the repeatable one-field stall. Its remaining time is unattributed.
+stall overlapped 295.33 ms of graphics decoding, including two
+synchronous Vulkan pipeline creations totaling 292.19 ms.
+
+### Ocelot scanout wake
+
+The game queued the original 881 scanout at its intended guest tick.
+FIFO synchronization took 1 µs. The request then waited 92.69 ms
+for the video thread to dequeue it while guest audio and input continued.
+In the preview's deterministic FIFO mode, enqueueing a scanout did not
+wake the video thread when there was no new FIFO data. The producer now
+wakes that thread after queueing the scanout and its timing update. The
+existing FIFO synchronization, request order and XFB selection still apply.
+
+On Windows Vulkan 1× and a paced offscreen 165 Hz target, a same-binary
+pair toggled only that wake. Both runs matched 1,620 original intervals,
+3,624 recorded controller samples and all 370 sampled VI decisions.
+Both shut down with zero ordinary interpreter fallback.
+
+| Original | Source gap, wake off | Source gap, wake on | Submission gap, wake off | Submission gap, wake on |
+| --- | ---: | ---: | ---: | ---: |
+| 746 | 104.36 ms | 16.12 ms | 96.98 ms | 18.25 ms |
+| 881 | 107.16 ms | 14.58 ms | 103.21 ms | 18.43 ms |
+
+The queue delay at original 881 fell from 97.24 ms to 0.048 ms.
+The slowest half-second window improved from 83.97% to 98.12% of
+guest speed. Full-window speed was 100.140% and 100.109% respectively.
+The control recorded one shortage in each mixer queue and the wake
+run recorded two in each. Visible pacing and wider cutscene coverage
+remain separate from this offscreen fix.
+
+A second pair reused the video output mode selected at enqueue when
+deciding whether to wake. GPU readback confirmed all 26 sampled
+original pictures matched, along with 388 VI decisions, 716 original
+intervals and 1,763 recorded controller samples. Queue delays fell
+from 93.16 and 93.47 ms to 0.014 and 0.020 ms in those windows.
 
 ## Scripted preview input
 

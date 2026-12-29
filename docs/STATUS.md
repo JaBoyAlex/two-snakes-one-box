@@ -12,7 +12,7 @@
 
 [Hind D foreground](PURSUIT-PLAYTEST.md#hind-d-foreground-variable-refresh) G-SYNC active on 27/27 successful probes in each run.
 
-[Heliport](PURSUIT-PLAYTEST.md#heliport-idle-capture) skipped 413 packets. Cutscene restart rejected after a 92.92 ms hitch.
+[Ocelot](PURSUIT-PLAYTEST.md#ocelot-scanout-wake) two 104–107 ms source gaps fell to 15–16 ms.
 
 ## Windows v0.1.3 release decision
 
