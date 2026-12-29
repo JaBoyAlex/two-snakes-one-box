@@ -21,6 +21,45 @@ struct Bounds
   std::uint16_t maximum;
 };
 
+struct AdjacentGroup
+{
+  std::uint8_t lanes;
+  bool merged;
+};
+
+// Plan this once for a vertex layout. The recorder still checks that each
+// primitive uses the cached stride and can take the grouped scan.
+template <typename Components, typename Format>
+constexpr AdjacentGroup PlanAdjacentGroup(const Components& components, unsigned first,
+                                         unsigned count, unsigned stride, Format index16,
+                                         bool combine_narrow)
+{
+  const auto count_adjacent = [&](unsigned start) {
+    const auto& component = components[start];
+    const unsigned limit = stride >= component.offset + 16 ? 8 : 4;
+    unsigned lanes = 1;
+    if (component.format == index16)
+    {
+      while (start + lanes < count && lanes < limit &&
+             components[start + lanes].format == index16 &&
+             components[start + lanes].offset == component.offset + 2 * lanes &&
+             component.offset + 2 * (lanes + 1) <= stride)
+        ++lanes;
+    }
+    return lanes;
+  };
+
+  unsigned lanes = count_adjacent(first);
+  if (combine_narrow && lanes == 4 && first + lanes < count)
+  {
+    const unsigned offset = components[first].offset;
+    const auto& next = components[first + lanes];
+    if (stride - offset < 16 && next.format == index16 && next.offset == offset + 8)
+      return {static_cast<std::uint8_t>(lanes + count_adjacent(first + lanes)), true};
+  }
+  return {static_cast<std::uint8_t>(lanes), false};
+}
+
 // Three contiguous 8-bit indices per vertex. A full load covers five
 // vertices plus one byte. End the final load at the last vertex and shift
 // out the extra leading byte. Overlap is harmless for min and max.

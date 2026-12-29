@@ -1,5 +1,53 @@
 # Pursuit playtest
 
+## Caching vertex index groups
+
+The preview recorder computes adjacent index groups and byte-triple
+eligibility when it caches a vertex layout. Each primitive still
+checks that its stride matches the layout and that grouped scanning
+is eligible. The existing scalar audit checked 10,917 of 2,794,803
+narrow merges in one Direct3D 11 replay with no mismatches.
+
+A synthetic test verified 1,024 generated layouts against the prior
+group selection. It alternated test order over ten pairs of 1.8
+million layout visits and matched all checksums. The median time for
+group selection fell 55.7%. This test excludes vertex data scanning
+and the rest of the recorder.
+
+The paced offscreen 2× Direct3D 11 replay used a 165 Hz schedule.
+Before the transition, both builds ran 311,827 primitive callbacks
+and timed 1,217 of them. Mean elapsed timestamp-counter ticks went
+from 512.31 to 509.22. Capture was active for different portions
+of the later window. Both matched all 1,150 original guest intervals
+and 3,496 input polls with zero ordinary interpreter fallback.
+The runs measured 99.46 and 101.90 submissions/s at 100.03% and
+99.97% game speed. The DMA/stream mixer logged 4/4 and 3/4 empty
+reads. Windows loopback had continuous packet timestamps from first
+to last detected signal in both runs. Startup and shutdown timing
+errors remain. The replay shows similar overall performance.
+
+## Reusing producer command buffers in Direct3D 11
+
+Four paced offscreen Direct3D 11 2× elevator runs used the same
+binary and a 165 Hz schedule. The optional path returns command
+storage to the recorder after publication. A live writer retains
+at most one spare buffer, capped at 4 MiB.
+
+| Command storage | Mean handoff ticks, early window | Mean handoff ticks, late window | Submissions/s | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: |
+| Fresh | 37,063 | 147,328 | 102.732 | 3 / 4 |
+| Reuse | 28,508 | 77,037 | 100.702 | 4 / 2 |
+| Fresh repeat | 41,372 | 129,898 | 100.453 | 8 / 6 |
+| Reuse repeat | 27,601 | 71,775 | 97.739 | 6 / 7 |
+
+The early window held 41 handoffs in every run. The later window
+held 50–95 as recording stopped and resumed at different points.
+Both reuse runs reclaimed about 1,290 buffers. All four matched
+1,150 guest intervals and 3,496 polls with zero ordinary interpreter
+fallback. Reuse lowered the measured handoff cost. Submission rate
+and mixer results give no repeatable overall improvement. The
+producer continues to use fresh command storage by default.
+
 ## Direct3D 11 preview window capture
 
 A Windows 2560×1440 Direct3D 11 2× preview used the primary
@@ -26,6 +74,17 @@ overlapped 9.6–19.7 ms of graphics FIFO decoding. Framebuffer copies
 took 0.13–1.13 ms in most of those intervals, with one at 2.62 ms.
 Shared original transfer took 0.1–0.3 ms. This points to decoder
 work during the stall, even though audio playback usually kept up.
+
+A follow-up traced Direct3D calls lasting at least 100 µs. The
+matched interval included 9.57 seconds of FIFO decode, 726 ms in
+backend flushes, 678 ms in staging maps and 32 ms in shared-texture
+flushes. These elapsed scopes can overlap. During the five empty
+mixer reads, the gaps between audio publications measured
+9.88–12.17 ms. FIFO decode overlapped 8.28–10.35 ms, and the named
+Direct3D calls accounted for at most 1.99 ms in any of those gaps.
+The trace leaves shorter calls and thread scheduling in the
+unattributed time. The replay kept the same guest intervals and
+polls at 103.406 submissions/s with 2 / 3 DMA / stream shortages.
 
 Two later Direct3D 11 runs counted changed BP mask writes. Each
 counted one. The trial bypassed the pipeline flush for that register

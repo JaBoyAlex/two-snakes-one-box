@@ -69,7 +69,7 @@
  
  class FifoRecorder::FifoRecordAnalyzer : public OpcodeDecoder::Callback
  {
-@@ -49,19 +102,126 @@
+@@ -49,19 +102,127 @@
  
    OPCODE_CALLBACK(CPState& GetCPState()) { return m_cpmem; }
  
@@ -101,9 +101,10 @@
 +  {
 +    std::array<u32, 5> key{};
 +    std::array<IndexedComponent, 14> components{};
-+    std::array<u8, 14> adjacent_indices{};
++    std::array<CapturedVertexIndices::AdjacentGroup, 14> adjacent_groups{};
 +    u32 count{};
 +    u32 stride{};
++    bool byte_triples{};
 +    bool initialized{};
 +  };
 +
@@ -199,7 +200,7 @@
    m_owner->UseMemory(load_address, size * sizeof(u32), MemoryUpdate::Type::XFData);
  }
  
-@@ -72,12 +232,254 @@
+@@ -72,12 +233,241 @@
  #include "VideoCommon/VertexLoader_Position.h"
  #include "VideoCommon/VertexLoader_TextCoord.h"
  
@@ -222,22 +223,21 @@
 +  m_building_layout = nullptr;
 +  if (AdjacentVertexScan() != AdjacentScanMode::Off)
 +  {
++    static const bool combine_narrow = std::getenv("TSOB_QA_NARROW_GROUPS") != nullptr;
 +    for (u32 i = 0; i < layout.count;)
 +    {
-+      const auto& first = layout.components[i];
-+      const u32 max_lanes = layout.stride >= first.offset + 16 ? 8 : 4;
-+      u32 lanes = 1;
-+      if (first.format == VertexComponentFormat::Index16)
-+      {
-+        while (i + lanes < layout.count && lanes < max_lanes &&
-+               layout.components[i + lanes].format == VertexComponentFormat::Index16 &&
-+               layout.components[i + lanes].offset == first.offset + 2 * lanes &&
-+               first.offset + 2 * (lanes + 1) <= layout.stride)
-+          ++lanes;
-+      }
-+      layout.adjacent_indices[i] = static_cast<u8>(lanes);
-+      i += lanes;
++      const auto group = CapturedVertexIndices::PlanAdjacentGroup(
++          layout.components, i, layout.count, layout.stride, VertexComponentFormat::Index16,
++          combine_narrow);
++      layout.adjacent_groups[i] = group;
++      i += group.lanes;
 +    }
++    layout.byte_triples = layout.stride == 3 && layout.count == 3 &&
++                          layout.components[0].format == VertexComponentFormat::Index8 &&
++                          layout.components[1].format == VertexComponentFormat::Index8 &&
++                          layout.components[2].format == VertexComponentFormat::Index8 &&
++                          layout.components[0].offset == 0 && layout.components[1].offset == 1 &&
++                          layout.components[2].offset == 2;
 +  }
 +  layout.initialized = true;
 +  return layout;
@@ -329,33 +329,21 @@
 +      static const auto* narrow_option = std::getenv("TSOB_QA_NARROW_GROUPS");
 +      static const bool audit_narrow = narrow_option && std::strcmp(narrow_option, "audit") == 0;
 +      static NarrowGroupMetrics metrics;
-+      const bool combine_narrow = narrow_option != nullptr;
 +      for (u32 i = 0; i < layout.count;)
 +      {
-+        u32 lanes = layout.adjacent_indices[i];
++        const auto group = layout.adjacent_groups[i];
++        u32 lanes = group.lanes;
 +        bool audit_merged = false;
-+        if (combine_narrow && lanes == 4 && i + lanes < layout.count)
++        if (group.merged)
 +        {
-+          const u32 offset = layout.components[i].offset;
-+          const auto& next = layout.components[i + lanes];
-+          if (vertex_size - offset < 16 && next.format == VertexComponentFormat::Index16 &&
-+              next.offset == offset + 8)
-+          {
-+            lanes += layout.adjacent_indices[i + lanes];
-+            ++metrics.groups;
-+            metrics.indices += u64(lanes) * num_vertices;
-+            audit_merged = audit_narrow && (metrics.groups & 255) == 0;
-+            if (audit_merged)
-+              ++metrics.audits;
-+          }
++          ++metrics.groups;
++          metrics.indices += u64(lanes) * num_vertices;
++          audit_merged = audit_narrow && (metrics.groups & 255) == 0;
++          if (audit_merged)
++            ++metrics.audits;
 +        }
 +        CapturedVertexIndices::Bounds bounds[8];
-+        if (vertex_size == 3 && layout.count == 3 && i == 0 &&
-+            layout.components[0].format == VertexComponentFormat::Index8 &&
-+            layout.components[1].format == VertexComponentFormat::Index8 &&
-+            layout.components[2].format == VertexComponentFormat::Index8 &&
-+            layout.components[0].offset == 0 && layout.components[1].offset == 1 &&
-+            layout.components[2].offset == 2 &&
++        if (layout.byte_triples && i == 0 &&
 +            CapturedVertexIndices::ScanByteTriples(vertex_data, num_vertices, bounds))
 +        {
 +          lanes = 3;
@@ -456,7 +444,7 @@
  
    u32 offset = 0;
  
-@@ -160,49 +562,141 @@
+@@ -160,49 +550,141 @@
  // If a component is indexed, the array it indexes into for data must be saved.
  void FifoRecorder::FifoRecordAnalyzer::ProcessVertexComponent(
      CPArray array_index, VertexComponentFormat array_type, u32 component_offset, u32 component_size,
@@ -631,7 +619,7 @@
    m_owner->UseMemory(array_start, array_size, MemoryUpdate::Type::VertexStream);
  }
  
-@@ -210,6 +704,22 @@
+@@ -210,6 +692,22 @@
  {
  }
  
@@ -654,7 +642,7 @@
  FifoRecorder::~FifoRecorder() = default;
  
  void FifoRecorder::StartRecording(s32 numFrames, CallbackFunc finishedCb)
-@@ -230,51 +740,231 @@
+@@ -230,51 +728,231 @@
    //   - Global variables suck
    //   - Multithreading with the above two sucks
    //
@@ -907,7 +895,7 @@
    const u32* bpmem_ptr = reinterpret_cast<const u32*>(&bpmem);
    u32 cpmem[256] = {};
    // The FIFO recording format splits XF memory into xfmem and xfregs; follow
-@@ -304,13 +994,112 @@
+@@ -304,13 +982,112 @@
    return m_File.get();
  }
  
@@ -1022,7 +1010,7 @@
  
      // Make sure FifoPlayer's command analyzer agrees about the size of the command.
      if (analyzed_size != size)
-@@ -319,27 +1108,197 @@
+@@ -319,27 +1096,197 @@
                      analyzed_size, size);
      }
  
@@ -1237,7 +1225,7 @@
      m_CurrentFrame.memoryUpdates.clear();
      m_FifoData.clear();
      m_FrameEnded = false;
-@@ -350,39 +1309,265 @@
+@@ -350,39 +1297,265 @@
  
  void FifoRecorder::UseMemory(u32 address, u32 size, MemoryUpdate::Type type, bool dynamicUpdate)
  {
@@ -1516,7 +1504,7 @@
      memcpy(curData, newData, size);
    }
  }
-@@ -417,12 +1602,16 @@
+@@ -417,12 +1590,16 @@
  
      m_FrameEnded = false;
  

@@ -21,6 +21,40 @@ void Check(bool condition, const char* description)
   }
 }
 
+void CheckAdjacentGroupPlanning()
+{
+  enum class Format { Index8, Index16 };
+  struct Component
+  {
+    Format format;
+    unsigned offset;
+  };
+  std::array<Component, 8> components{};
+  for (unsigned index = 0; index < components.size(); ++index)
+    components[index] = {Format::Index16, 2 + 2 * index};
+
+  const auto check = [&](unsigned first, unsigned count, unsigned stride, bool combine_narrow,
+                         unsigned lanes, bool merged) {
+    const auto group = CapturedVertexIndices::PlanAdjacentGroup(
+        components, first, count, stride, Format::Index16, combine_narrow);
+    Check(group.lanes == lanes && group.merged == merged, "adjacent group plan");
+  };
+  check(0, 8, 18, true, 8, false);   // Eight indices fit in a full load.
+  check(0, 7, 17, true, 7, true);    // Seven indices fit in a narrow group.
+  check(0, 7, 17, false, 4, false);  // Matching layout with merging disabled.
+  check(4, 7, 17, false, 3, false);  // The unmerged remainder starts at lane four.
+  check(0, 6, 14, true, 6, true);    // Exact-width tail stays in bounds.
+  check(0, 4, 10, true, 4, false);   // No successor group.
+
+  components[5].offset += 1;
+  check(0, 7, 17, true, 5, true);    // Merge only the contiguous successor.
+  components[4].offset += 1;
+  check(0, 7, 17, true, 4, false);   // A gap prevents the merge.
+  components[4] = {Format::Index8, 10};
+  check(0, 7, 17, true, 4, false);   // A different index width prevents it too.
+  check(4, 7, 17, true, 1, false);
+}
+
 std::uint64_t Compare(const std::uint8_t* data, unsigned stride, unsigned offset,
                       unsigned count, unsigned lanes)
 {
@@ -431,6 +465,7 @@ void CheckByteTriples(std::uint8_t* guarded, unsigned page_size)
 
 int main()
 {
+  CheckAdjacentGroupPlanning();
   CheckRanges();
   CheckVertexPages();
   SYSTEM_INFO info{};

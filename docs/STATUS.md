@@ -8,7 +8,7 @@
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 
-[Boss tests](PURSUIT-PLAYTEST.md#disc-2-boss-timing) 5,052 polls. [Vertex checks](PURSUIT-PLAYTEST.md#repeated-unprotected-vertex-pages) down 18.5–19.4%.
+[Vertex group cache](PURSUIT-PLAYTEST.md#caching-vertex-index-groups) 10,917 audited merges. Mixer shortages remain.
 
 [Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) 120/144/165 Hz. 1440p G-SYNC 24/24 active. Audio boundary faults remain.
 
