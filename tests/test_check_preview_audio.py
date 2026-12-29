@@ -18,19 +18,20 @@ class PreviewAudioTests(unittest.TestCase):
 
     def test_mixer_reports_only_selected_queue_corrections(self):
         rows = [["count", "8", "capacity", "8"], ["us", "queue", "limit", "depth"]]
-        for t, dma, stream in [(10, 1, 1), (20, 1, 30), (30, 21, 10), (40, 1, 31)]:
+        for t, dma, stream in [(10, 1, 1), (20, 1, 0), (30, 21, 30), (40, 1, 31)]:
             rows.extend([[t, "dma", 20, dma], [t, "stream", 30, stream]])
         details = mixer_window(rows, 20, 40, source_us=[5, 20, 28, 40])
         self.assertEqual(details["dma"]["corrections"], [
             dict(source=1, after_source_us=0, depth=1, limit=20, kind="empty"),
             dict(source=2, after_source_us=2, depth=21, limit=20, kind="over_limit")])
-        self.assertEqual(details["stream"]["corrections"], [])
+        self.assertEqual(details["stream"]["corrections"], [
+            dict(source=1, after_source_us=0, depth=0, limit=30, kind="no_history")])
         for clock in ([], [21], [10, 10], [20, 15]):
             with self.assertRaises(ValueError):
                 mixer_window(rows, 20, 40, source_us=clock)
         result = mixer_window(iter(rows), 20, 40)
-        self.assertEqual(result["dma"], dict(samples=2, empty=1, over_limit=1, limits=[20]))
-        self.assertEqual(result["stream"], dict(samples=2, empty=0, over_limit=0, limits=[30]))
+        self.assertEqual(result["dma"], dict(samples=2, empty=1, no_history=0, over_limit=1, limits=[20]))
+        self.assertEqual(result["stream"], dict(samples=2, empty=0, no_history=1, over_limit=0, limits=[30]))
         for invalid in (rows[:-1], rows + [rows[-1]], rows[1:],
                         [["count", "8", "capacity", "7"], *rows[1:]]):
             with self.assertRaises(ValueError):

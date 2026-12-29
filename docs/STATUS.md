@@ -8,9 +8,9 @@
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 
-[Candidate](PURSUIT-PLAYTEST.md#source-built-windows-preview-candidate) setup, swap pass. Timing open.
+[Candidate](PURSUIT-PLAYTEST.md#source-built-windows-preview-candidate) setup, swap pass. Cold hold 1.75 s.
 
-[120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and a 144 Hz audio gap remain open.
+[120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and audio open.
 
 [Ocelot](PURSUIT-PLAYTEST.md#ocelot-scanout-wake) two 104–107 ms source gaps fell to 15–16 ms.
 

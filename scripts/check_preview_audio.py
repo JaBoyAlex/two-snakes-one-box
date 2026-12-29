@@ -320,20 +320,27 @@ def mixer_window(rows, first_us, last_us, *, source_us=None):
         selected = [(limit, depth) for t, limit, depth in samples if first_us <= t < last_us]
         if not selected or samples[0][0] > first_us or samples[-1][0] < last_us:
             raise ValueError(f"incomplete {name} mixer coverage")
-        # MixerFifo::Dequeue tests next_tail == head, i.e. depth one.
+        # Preserve the historical "empty" count for a queue with one retained
+        # granule. Depth zero cannot reuse audio, even when gap filling is enabled.
         result[name] = dict(samples=len(selected), empty=sum(d == 1 for _, d in selected),
+                            no_history=sum(d == 0 for _, d in selected),
                             over_limit=sum(d > limit for limit, d in selected),
                             limits=sorted({limit for limit, _ in selected}))
         if source_us is not None:
             # A later source may arrive before the final submission finishes.
             events = []
             for stamp, limit, depth in samples:
-                if not first_us <= stamp < last_us or (depth != 1 and depth <= limit):
+                if not first_us <= stamp < last_us or 1 < depth <= limit:
                     continue
+                if depth == 0:
+                    kind = "no_history"
+                elif depth == 1:
+                    kind = "empty"
+                else:
+                    kind = "over_limit"
                 index = bisect_right(source_us, stamp) - 1
                 events.append(dict(source=index, after_source_us=stamp - source_us[index],
-                                   depth=depth, limit=limit,
-                                   kind="empty" if depth == 1 else "over_limit"))
+                                   depth=depth, limit=limit, kind=kind))
             result[name]["corrections"] = events
     return result
 

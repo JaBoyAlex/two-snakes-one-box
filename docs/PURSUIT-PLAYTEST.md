@@ -1579,6 +1579,40 @@ outside the runner. Both Ocelot normal-priority trials failed the
 97-103% speed check. Tower A passed with lower host load. Vulkan
 Tower A audio and normal-priority Direct3D 11 Ocelot remain open.
 
+#### Vulkan shader caches at Tower A
+
+The rebuilt stage's 1x Vulkan preview replayed the same Tower A alarm
+checkpoint offscreen on a 165.003 Hz schedule. All four runs matched
+1,621 original intervals after the restore. Every run used a fresh
+profile with a separate Direct3D worker cache. Each seeded run copied
+only the named files from the cold producer's local Vulkan cache.
+
+| Producer cache | Guest speed | Submissions/s | First source gap | Maximum source gap |
+| --- | ---: | ---: | ---: | ---: |
+| Empty | 93.604% | 147.767 | 1,746.705 ms | 1,746.705 ms |
+| Generic shader bytecode | 93.780% | 147.388 | 1,696.504 ms | 1,696.504 ms |
+| Generic shaders and driver pipeline cache | 99.380% | 141.016 | 131.650 ms | 131.650 ms |
+| All Vulkan shader files and driver pipeline cache | 99.448% | 149.075 | 150.969 ms | 186.342 ms |
+
+The empty-cache gap held one 16.68 ms guest field for 1.75 wall
+seconds. The processor waited 1.65 seconds for the graphics FIFO
+while the video thread decoded work. DMA and streaming audio
+publication paused for about 1.68 and 1.66 seconds. Cubeb callbacks
+and the complete Windows loopback packets continued through the gap.
+The mixer reached depth one in 49 DMA and 46 streaming observations
+during the hold. The diagnostic report now distinguishes that
+retained-granule case from a depth-zero queue with no retained audio.
+
+Adding the driver pipeline cache shortened the first hold by 1.62 s
+compared with generic shader bytecode alone. This is one ordered
+comparison on the same GPU and driver. Generic shaders alone left
+the cold hold near 1.7 s. The seeded runs still had gaps in the complete
+loopback records inside the measured interval. The full cache recorded
+one 30 ms gap. The generic-plus-pipeline cache recorded three gaps,
+up to 20 ms. The shutdown captures ended with incomplete records and
+remain invalid for strict full-recording verification. These trials
+establish a cache-sensitive stall and remaining audio and pacing faults.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
