@@ -28,7 +28,10 @@ UNITS = (
     "Source/Core/VideoCommon/VideoBackendBase.cpp",
     "Source/Core/VideoCommon/VideoState.cpp",
 )
-HEADERS = ("Source/Core/Core/FifoPlayer/FifoRecorder.h",)
+HEADERS = (
+    "Source/Core/Core/FifoPlayer/FifoRecorder.h",
+    "Source/Core/VideoCommon/Fifo.h",
+)
 PATCHES = (
     "recompcore-fifo-unmapped-exram.patch",
     "recompcore-fifo-shadow-payload.patch",
@@ -37,6 +40,7 @@ PATCHES = (
     "recompcore-bp-masked-write.patch",
     "recompcore-preview-original.patch",
     "recompcore-indexed-xf-memory.patch",
+    "recompcore-indexed-xf-direct-snapshot.patch",
     "recompcore-display-list-range.patch",
     "recompcore-preview-capture.patch",
     "recompcore-efb-copy-allocation-recovery.patch",

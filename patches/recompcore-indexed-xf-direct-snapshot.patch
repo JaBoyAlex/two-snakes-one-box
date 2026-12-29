@@ -1,0 +1,57 @@
+diff --git a/Source/Core/VideoCommon/Fifo.h b/Source/Core/VideoCommon/Fifo.h
+--- a/Source/Core/VideoCommon/Fifo.h
++++ b/Source/Core/VideoCommon/Fifo.h
+@@ -5,6 +5,7 @@
+ 
+ #include <atomic>
+ #include <cstddef>
++#include <cstring>
+ #include <optional>
+ 
+ #include "Common/BlockingLoop.h"
+@@ -66,6 +67,22 @@
+   void SyncGPUForRegisterAccess();
+ 
+   void PushFifoAuxBuffer(const void* ptr, size_t size);
++  // An indexed XF record is a validity byte followed by the payload. If it
++  // cannot fit, the caller must snapshot the bytes before Push can sync the GPU.
++  bool TryPushIndexedXFSnapshot(const u8* source, size_t size)
++  {
++    if (size >= static_cast<size_t>(m_fifo_aux_data + FIFO_SIZE - m_fifo_aux_write_ptr))
++      return false;
++
++    auto* snapshot = m_fifo_aux_write_ptr;
++    *snapshot = source != nullptr;
++    if (source)
++      std::memcpy(snapshot + 1, source, size);
++    else
++      std::memset(snapshot + 1, 0, size);
++    m_fifo_aux_write_ptr = snapshot + 1 + size;
++    return true;
++  }
+   void* PopFifoAuxBuffer(size_t size);
+ 
+   void FlushGpu();
+diff --git a/Source/Core/VideoCommon/XFStructs.cpp b/Source/Core/VideoCommon/XFStructs.cpp
+--- a/Source/Core/VideoCommon/XFStructs.cpp
++++ b/Source/Core/VideoCommon/XFStructs.cpp
+@@ -301,6 +301,10 @@
+       g_preprocess_cp_state.array_bases[array] + g_preprocess_cp_state.array_strides[array] * index,
+       data_size);
+ 
++  auto& fifo = system.GetFifo();
++  if (fifo.TryPushIndexedXFSnapshot(new_data, data_size))
++    return;
++
+   // A command has at most 16 words. Keep the same record size when its source is unavailable
+   // so the reader consumes the record and leaves the previous transform unchanged.
+   std::array<u8, 1 + 16 * sizeof(u32)> snapshot;
+@@ -309,7 +313,7 @@
+     std::memcpy(snapshot.data() + 1, new_data, data_size);
+   else
+     std::memset(snapshot.data() + 1, 0, data_size);
+-  system.GetFifo().PushFifoAuxBuffer(snapshot.data(), 1 + data_size);
++  fifo.PushFifoAuxBuffer(snapshot.data(), 1 + data_size);
+ }
+ 
+ std::pair<std::string, std::string> GetXFRegInfo(u32 address, u32 value)

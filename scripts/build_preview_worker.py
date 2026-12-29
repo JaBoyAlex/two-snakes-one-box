@@ -24,6 +24,7 @@ HEADERS = (
     "Source/Core/Core/FifoPlayer/FifoPlayer.h",
     "Source/Core/VideoBackends/D3D/D3DBase.h",
     "Source/Core/VideoBackends/D3D/VideoBackend.h",
+    "Source/Core/VideoCommon/Fifo.h",
 )
 # Use the configured runtime's VideoConfig layout and shared backend.
 # Recording stays on the game producer. The worker only decodes replay commands.
@@ -35,7 +36,9 @@ PATCHES = (
     "recompcore-fifo-unmapped-exram.patch",
     "recompcore-bp-early-return.patch",
     "recompcore-bp-masked-write.patch",
+    "recompcore-savestate-fifo.patch",
     "recompcore-indexed-xf-memory.patch",
+    "recompcore-indexed-xf-direct-snapshot.patch",
     "recompcore-display-list-range.patch",
     "recompcore-preview-worker-replay.patch",
     "recompcore-preview-worker-boot.patch",

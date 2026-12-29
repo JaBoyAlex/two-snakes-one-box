@@ -1,5 +1,35 @@
 # Pursuit playtest
 
+## Direct indexed transform snapshots
+
+The game thread writes indexed transform snapshots into the auxiliary
+graphics FIFO directly when the full record fits. Each record retains
+its validity byte and its original payload size. A missing source still
+produces an invalid record with zeroed payload. When the FIFO is short
+on space, the existing stack snapshot captures guest bytes before the
+push can synchronize the video thread.
+
+A private diagnostic counted 6,096,701 requests. It alternated sampled
+requests between direct writes and the stack path. After excluding
+samples above 10,000 elapsed timestamp-counter ticks, the mean for
+nine-word commands went from 97.9 to 66.0 ticks and the mean for
+twelve-word commands went from 96.5 to 68.8. The replay exercised no
+missing sources or direct-write capacity failures.
+A separate boundary check passed 16,770 combinations of write position,
+payload length and source validity, including exact fits and unchanged
+FIFO contents on a failed fit.
+
+Two hidden Windows Vulkan 1× elevator replays without per-call
+instrumentation used the 165 Hz primary display and an 80 ms mixer.
+The control and direct
+runs averaged 105.498 and 105.566 image submissions/s at 100.03% game
+speed. Both matched 1,150 original intervals and 3,496 gameplay polls
+with zero ordinary interpreter fallback. The direct run had one DMA
+shortage where the control had zero. These runs establish a lower
+snapshot cost and leave a sustained pacing or audio gain unproven.
+A separate offscreen comparison matched all 97 sampled originals byte
+for byte at the same guest ticks.
+
 ## Vulkan guest framebuffer copy stages
 
 A private video-thread trace split framebuffer copy commands into

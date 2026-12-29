@@ -68,6 +68,7 @@ PATCH_PREREQUISITES = {
     'recompcore-d3d-shader-seed-feature-level.patch': ('recompcore-d3d-default-adapter.patch',),
     'recompcore-d3d-driver-threading-setting.patch': ('recompcore-d3d-shader-seed-feature-level.patch',),
     'recompcore-gamepad-bindings.patch': ('recompcore-auto-gamepad.patch',),
+    'recompcore-indexed-xf-direct-snapshot.patch': ('recompcore-indexed-xf-memory.patch',),
     'recompcore-headless-vulkan-frame-resources.patch': ('recompcore-headless-vulkan-submit.patch',),
     'recompcore-twin-snakes-codec-shortcut.patch': (
         'recompcore-gamepad-bindings.patch', 'recompcore-empty-gamepad-config.patch'),
@@ -331,6 +332,7 @@ def main():
             'recompcore-bp-masked-write.patch',
             'recompcore-xf-dirty-matrix-checks.patch',
             'recompcore-indexed-xf-memory.patch',
+            'recompcore-indexed-xf-direct-snapshot.patch',
             'recompcore-display-list-range.patch',
             'recompcore-fifo-write-pointer.patch',
             'recompcore-cpu-resume-address.patch',

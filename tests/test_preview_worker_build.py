@@ -31,6 +31,9 @@ class WorkerBuildTests(unittest.TestCase):
         patches = {name: (root / "patches" / name).read_bytes()
                    for entry in names for name in patch_dependencies(entry)}
         for target in (build_preview_producer, build_preview_worker):
+            self.assertIn("Source/Core/VideoCommon/Fifo.h", target.HEADERS)
+            self.assertLess(target.PATCHES.index("recompcore-indexed-xf-memory.patch"),
+                            target.PATCHES.index("recompcore-indexed-xf-direct-snapshot.patch"))
             for path in (*target.UNITS, *target.HEADERS):
                 marker = ("--- a/" + path).encode()
                 expected = {name for name, data in patches.items() if marker in data}
