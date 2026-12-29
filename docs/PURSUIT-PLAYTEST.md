@@ -1,5 +1,43 @@
 # Pursuit playtest
 
+## Replay worker restart cleanup
+
+A private Windows Vulkan 2× elevator replay timed cleanup in both
+Direct3D 11 workers across two confirmed stream replacements. The
+replacement was visible 65–286 µs after the old mapping was released.
+Flushing vertices took 0–1 µs, invalidating textures 137–246 µs and
+clearing the worker's emulated memory 5.11–9.82 ms. Most of the cleanup
+therefore remained after the new stream became available.
+
+A private trial moved cleanup before the wait. Its four memory clears
+took 5.22–7.60 ms and were still on the path to loading the replacement.
+The control and trial matched 1,150 original intervals and 3,496 polls
+with zero ordinary interpreter fallback. They measured 98.857 and
+89.737 submissions/s, with 4 / 6 and 7 / 8 DMA / stream shortages.
+The driver changed modes at different points. Keep the existing restart
+order and target the memory clear itself.
+
+## Expired replay transfers
+
+A private Direct3D 11 worker checked the compositor's lane release
+cursor before copying a supplemental texture. It skipped offers for
+slots the compositor had already released. It still decoded the
+packet and updated graphics state. The trial kept raw capture and
+the sampled GPU digest checks.
+
+| Trial | Expired offers skipped | Submissions/s | Game speed | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: |
+| Skip released offers | 73 | 75.095 | 99.326% | 19 / 17 |
+| Existing transfer | 0 | 95.311 | 100.025% | 6 / 7 |
+| Skip released offers repeat | 28 | 83.492 | 99.597% | 13 / 12 |
+
+All three Windows Vulkan 2× producer runs used hidden 165 Hz output.
+They matched 1,150 original intervals and 3,496 controller polls,
+with zero ordinary interpreter fallback. The control and trials had
+different numbers of busy presents. The smaller number of redundant
+GPU copies did not produce a repeatable pacing improvement. Keep the
+existing transfer path.
+
 ## Quiet replay workers
 
 The private launcher already requests quiet transform diagnostics.
