@@ -472,6 +472,17 @@ directory and reached 105 native presents on Disc 2. All four native
 boot checks exited normally with zero ordinary interpreter fallback.
 Managed installation and upgrade still require the release ZIP.
 
+The follow-up stage `0.1.4-dev.ec8b80c` replaced the preview producer
+with the full rebuild from `d04aea6`. All 10,717 indexed files matched,
+and the package index SHA-256 is
+`ddf062547c6dffa7d12e54a64be07496adb66ca98fb30a463bccd420c44cf1c5`.
+With fresh test profiles pointing to the previously prepared disc
+modules, packaged Play ran 205 native framebuffers on Disc 1 in
+original mode and 189 on Disc 2 with the 165.003 Hz offscreen preview.
+Both runs used Vulkan at 486 MHz and exited normally with zero
+ordinary interpreter fallback. The offscreen target did not exercise
+the physical display or variable refresh.
+
 ## JIT register flush preview
 
 The preview producer skips the flush call for registers whose values
