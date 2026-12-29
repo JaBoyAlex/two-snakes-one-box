@@ -1,5 +1,6 @@
 #pragma once
 #include <new>
+#include <system_error>
 
 namespace
 {
@@ -955,13 +956,7 @@ public:
     m_worker.request_stop();
     if (m_worker.joinable())
       m_worker.join();
-    if (RecycleCapturedCommands())
-      std::fprintf(stderr, "[gx command buffers] reused=%llu reserve_growth=%llu\n",
-                   static_cast<unsigned long long>(m_reused_commands),
-                   static_cast<unsigned long long>(m_command_reserves));
-    std::fprintf(stderr,
-                 "[capture drain] original=%u accepted=%u published=%u queued=%zu failed=%u\n",
-                 m_final_original, m_accepted, m_published, m_pending.size(), unsigned(m_failed));
+    ReportDrain();
   }
 
   static bool StopFailedCapture()
@@ -973,6 +968,15 @@ public:
   u64 SnapshotBytes() const { return m_snapshot_bytes; }
 
   bool Finished() const { return m_finished.load(std::memory_order_acquire); }
+
+  bool PrepareForCleanup()
+  {
+    // Only called by the video thread after Finished() acquires the final state.
+    if (m_failed || !m_pending.empty() || m_accepted != m_published)
+      return false;
+    ReportDrain();
+    return true;
+  }
 
   bool RequestRestart(unsigned segment)
   {
@@ -1318,6 +1322,20 @@ public:
   }
 
 private:
+  void ReportDrain()
+  {
+    if (m_drain_reported)
+      return;
+    m_drain_reported = true;
+    if (RecycleCapturedCommands())
+      std::fprintf(stderr, "[gx command buffers] reused=%llu reserve_growth=%llu\n",
+                   static_cast<unsigned long long>(m_reused_commands),
+                   static_cast<unsigned long long>(m_command_reserves));
+    std::fprintf(stderr,
+                 "[capture drain] original=%u accepted=%u published=%u queued=%zu failed=%u\n",
+                 m_final_original, m_accepted, m_published, m_pending.size(), unsigned(m_failed));
+  }
+
   std::optional<u32> CopyBoundaryMemory(BoundaryReads& deferred, const u8* ram)
   {
     if (!deferred.boundary)
@@ -2171,17 +2189,94 @@ private:
   u32 m_accepted = 0;
   u32 m_published = 0;
   u32 m_final_original = 0;
+  bool m_drain_reported{};
   std::jthread m_worker;
 };
 
+// Keep at most one completed writer waiting for cleanup. If the helper
+// cannot start or is busy, the video thread still destroys the writer.
+class CompletedCaptureCleanup
+{
+public:
+  CompletedCaptureCleanup()
+  {
+    // Deferred boundary reads retain memory charged to the next capture's budget.
+    if (UseBoundaryMemory() || !std::getenv("TSOB_TEST_RESUME_POSE_STREAM"))
+      return;
+    try
+    {
+      m_worker = std::jthread([this](std::stop_token stop) { Run(stop); });
+    }
+    catch (const std::system_error&)
+    {
+      // Background cleanup is optional.
+    }
+  }
+
+  void Retire(std::unique_ptr<LiveWriter>& writer)
+  {
+    if (!m_worker.joinable() || !writer->PrepareForCleanup())
+      return;
+    {
+      const std::lock_guard guard(m_mutex);
+      if (m_pending)
+        return;
+      m_pending = std::move(writer);
+    }
+    m_ready.notify_one();
+  }
+
+private:
+  void Run(std::stop_token stop)
+  {
+    Common::SetCurrentThreadName("GX capture cleanup");
+    for (;;)
+    {
+      std::unique_ptr<LiveWriter> writer;
+      {
+        std::unique_lock lock(m_mutex);
+        if (!m_ready.wait(lock, stop, [this] { return bool(m_pending); }))
+          return;
+        writer = std::move(m_pending);
+      }
+      // Joining the finished worker and releasing its buffers and views
+      // must happen outside the lock.
+    }
+  }
+
+  std::mutex m_mutex;
+  std::condition_variable_any m_ready;
+  std::unique_ptr<LiveWriter> m_pending;
+  std::jthread m_worker;
+};
+
+CompletedCaptureCleanup& CaptureCleanup()
+{
+  static CompletedCaptureCleanup cleanup;
+  return cleanup;
+}
+
 auto& CaptureWriters()
 {
+  // The helper starts with the first capture and outlives the writer registry.
+  CaptureCleanup();
   static std::unordered_map<unsigned, std::unique_ptr<LiveWriter>> writers;
   return writers;
 }
 
 void ReleaseFinishedCaptures()
 {
-  std::erase_if(CaptureWriters(), [](const auto& entry) { return entry.second->Finished(); });
+  auto& writers = CaptureWriters();
+  for (auto it = writers.begin(); it != writers.end();)
+  {
+    if (!it->second->Finished())
+    {
+      ++it;
+      continue;
+    }
+    // PrepareForCleanup reports the terminal counts before the next capture arms.
+    CaptureCleanup().Retire(it->second);
+    it = writers.erase(it);
+  }
 }
 } // namespace

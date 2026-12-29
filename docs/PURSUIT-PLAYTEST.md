@@ -28,6 +28,38 @@ The compositor retired all 3,176 shared draws and reported zero
 lost original textures. It recorded one CPU profile and exited
 normally. This offscreen run measured shutdown and draw retirement.
 
+## Recorder cleanup during rearm
+
+When preview capture rearms, the old writer can spend several
+milliseconds unmapping views and releasing buffers on the video
+thread. Completed, fully drained writers can now release this
+storage on a helper thread. The video thread reports each drain
+before arming the next capture. Work is bounded to one writer
+being destroyed and one waiting. Failed captures and the optional
+boundary snapshot mode use synchronous cleanup.
+
+A same-binary Windows Vulkan comparison selected synchronous or
+background cleanup with a private test switch. Both runs used
+2× internal resolution, an 80 ms mixer and offscreen 165 Hz
+output. Each matched 1,150 original intervals and 3,496 controller
+polls and exited normally with zero ordinary interpreter fallback.
+All eight synchronous drains and all seven background drains
+published every accepted packet in order.
+
+| Cleanup | Rearms | Video-thread cleanup median (max) | Submissions/s | Game speed | Slowest half second |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Synchronous | 7 | 5.315 ms (6.459 ms) | 65.26 | 99.20% | 66.55% |
+| Background | 6 | 22 µs (30 µs) | 66.73 | 99.65% | 76.57% |
+
+Loopback signal stayed continuous in both runs. The synchronous
+run recorded 19 shortages in each mixer queue, and the background
+run recorded 16 DMA and 14 stream shortages. Both recorded
+loopback faults around intentional stop. An earlier background run
+also recorded four 10–50 ms loopback gaps during gameplay, before
+its first rearm and near slow original publication. The paired
+test measures the cleanup cost. Overall pacing and audio still
+vary across runs.
+
 ## Comparing 2× audio across backends
 
 The private runtime ran the elevator checkpoint at original cadence
