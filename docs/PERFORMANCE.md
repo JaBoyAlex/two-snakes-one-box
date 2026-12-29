@@ -15,8 +15,12 @@ was running in 66 of 69 samples and gained 429 million cycles. The
 video thread was waiting in 68 of 69 samples. The second overlapped
 14.35 ms of Vulkan pipeline creation. The prior 71.92 ms hold at
 original 361 did not recur. The longest later interval was 33.41 ms.
-The first hold is associated with CPU work before video delivery.
-The wait snapshots do not identify the CPU function responsible.
+A private phase trace reproduced the two holds at 175.30 and 116.49 ms.
+Across them, 4,260 JIT compilations occupied 182.87 ms, including
+139.39 ms emitting host code. The gameplay REL accounted for 146.37 ms
+of compilation. The trace matched all 1,621 guest intervals at
+100.01% speed and 154.60 offscreen submissions/s. The regular package
+keeps the established boot-only module and gameplay JIT.
 
 ## Paired vertex scans in the private high-refresh preview
 
