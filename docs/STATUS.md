@@ -6,13 +6,13 @@
 
 [Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
-[Launcher and timing](BUILDING.md#staged-windows-launcher-validation). FPS title verified.
+[Staged launcher and timing](BUILDING.md). Final pursuit approach matched at 140.86 offscreen submits/s.
 
 [Disc 2 handoff, credits and saves](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) passed.
 
 [120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and audio open.
 
-[Restore, Vulkan warmup, Codec and startup movie](BUILDING.md#jit-register-flush-preview).
+[Restore, Codec and startup movie](BUILDING.md#jit-register-flush-preview).
 
 ## Windows v0.1.3 release decision
 

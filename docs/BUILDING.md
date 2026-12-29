@@ -765,3 +765,22 @@ supplemental counts. The controller port 4 indicator works with either
 setting. A hidden Windows compositor check confirmed both title modes
 and the port 4 indication and reset. Physical scanout requires a
 separate measurement.
+
+### Matching the final pursuit approach
+
+The staged Windows package `0.1.4-dev.a5f4e2e` ran the same 1,291
+controller fields from a surviving Disc 2 pursuit checkpoint in
+standard Vulkan and in the 165.003 Hz offscreen preview. Both kept the
+486 MHz clock, went from 47 to 43 life and stayed at story progress 345.
+Both preserved the memory card and shut down normally with native
+execution and zero ordinary interpreter fallback.
+
+From the first restored picture, the preview submitted 1,315 original
+and 1,842 supplemental renders in 22.406 wall seconds, at 140.86
+submissions/s and 97.84% of original guest speed. Two single-field
+intervals took 278.88 ms after the restore and 240.48 ms during the
+pursuit. For the latter, the compositor spent 240.13 ms waiting for
+the next original and completed the eventual submission in 0.09 ms.
+The test ran with host audio output disabled. A winning controller
+replay, source-side attribution of the long wait, and physical display
+pacing remain open.
