@@ -702,3 +702,22 @@ seconds matched byte for byte, including an uninterrupted 199 seconds.
 The differences covered six seconds during the call and five seconds
 near the end of the capture. Host audio output was disabled, so this
 test leaves audible output and device pacing unverified.
+
+### Startup movie on the packaged preview
+
+Three fresh Disc 1 profiles used the current package at 1× Direct3D 11
+and the original 486 MHz clock. The original renderer and the preview
+each played over 77 guest seconds of the startup movie, with 2,271
+and 2,270 new framebuffers in their sampled windows. In the preview's
+165.003 Hz offscreen run, the median interval between original
+framebuffers was 33.367 ms. The compositor submitted zero supplemental
+renders during the movie. All 101 aligned whole seconds of guest DSP
+audio matched the original-renderer capture byte for byte.
+
+With the saved startup movie skip enabled, the preview returned to
+the title stage about 3.75 guest seconds after the movie was first
+observed. All three sessions used native dispatch with zero ordinary
+interpreter fallback and exited normally. The two unskipped samples
+ended during the movie. Host audio output was disabled. These tests
+measure the guest framebuffer cadence and DSP signal in the sampled
+window.
