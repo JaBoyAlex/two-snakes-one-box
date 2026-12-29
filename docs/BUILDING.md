@@ -584,7 +584,7 @@ The draw still requires an exact fallback key match. A broader
 trial included two pipelines seen immediately after the checkpoint
 restore. That trial recovered game speed and reduced the restore
 delay, but the existing speed guard retired capture a second time
-during combat. The final trial keeps the victory variants.
+during combat. The package for this trial kept the victory variants.
 
 Against the classified preview, the victory-only warmup reduced the
 two cutscene overruns from 139.31 ms to 6.99 ms and from 264.13 ms
@@ -607,3 +607,40 @@ Normal Play selected the preview from the saved frame-rate setting
 and reached 181 Disc 2 framebuffers on the offscreen 165.003 Hz
 schedule. The boot ran at 486 MHz and shut down normally with zero
 ordinary interpreter fallback.
+
+### Restored gameplay after a slow capture startup
+
+In two cold Ocelot tests with the broader pipeline warmup, capture
+restarted 0.817 guest seconds after a measured slow startup. The
+originals-only recovery window qualified for an early retry. The
+next recording spent three consecutive startup windows below 93%
+of game speed. FIFO decoding and the overlapping wait each covered
+over 0.2 seconds. The trace recorded zero pipeline creation during
+that failure.
+
+A stream that retires after a short, measured slow startup now
+waits for the full 1.6-second initial delay and a fresh steady-clock
+window. The existing repeated-failure backoff and other recovery
+paths retain their thresholds. This allows the preview to prepare
+the two checkpoint pipelines as well as the victory pipelines.
+The normal renderer keeps its existing shader startup path.
+
+Two cold 1× Vulkan replays cut the restored-frame overrun from
+633.98 ms in the prior stage to 128.36 and 126.25 ms. Capture
+rearmed after 2.40 and 2.49 guest seconds and continued through
+the fight until the normal victory transition. Both runs matched
+the prior 1,530 original intervals and 3,444 guest-tick polls.
+Game speed held at 99.94% and 99.90%, with 99.36 and 99.04
+offscreen submissions/s across the full window. The prior stage
+reached 101.92 submissions/s in the same window and recovered
+capture sooner after the checkpoint. Both new runs passed the
+selected Windows loopback packet checks and shut down normally
+with zero ordinary interpreter fallback.
+
+The rebuilt producer also passed the Vulkan Tower A restore at
+100.07% game speed and 158.43 offscreen submissions/s. Its first
+two restored intervals took 260.66 ms, compared with 282.27 ms in
+the earlier run. All 1,621 original intervals and 3,248 guest-tick
+camera, player and input polls matched that run. All 2,707 selected
+Windows loopback packets passed, and the producer shut down normally
+with zero ordinary interpreter fallback.

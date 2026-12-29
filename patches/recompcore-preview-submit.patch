@@ -180,7 +180,7 @@
  
    std::unique_ptr<AbstractPipeline> pipeline;
    std::optional<AbstractPipelineConfig> pipeline_config = GetGXPipelineConfig(uid);
-@@ -1192,6 +1215,78 @@
+@@ -1192,6 +1215,85 @@
  
  void ShaderCache::QueueUberShaderPipelines()
  {
@@ -195,8 +195,10 @@
 +      CullMode cull = CullMode::None;
 +      bool depth_write = true;
 +      DstBlendFactor destination = DstBlendFactor::InvSrcAlpha;
++      CompareMode depth_func = CompareMode::LEqual;
 +      SrcBlendFactor source = SrcBlendFactor::SrcAlpha;
 +      bool color_write = true;
++      bool blend = true;
 +    };
 +    constexpr WarmVariant variants[]{
 +        {5, true, CullMode::None, true, DstBlendFactor::InvSrcAlpha},
@@ -204,6 +206,11 @@
 +        {5, false, CullMode::Back, true, DstBlendFactor::InvSrcAlpha},
 +        {3, false, CullMode::Back, true, DstBlendFactor::InvSrcAlpha},
 +        {1, true, CullMode::None, false, DstBlendFactor::One},
++        // Cold misses on restoring the Ocelot checkpoint.
++        {.texgens = 1, .destination = DstBlendFactor::One, .depth_func = CompareMode::Always,
++         .source = SrcBlendFactor::Zero, .color_write = false},
++        {.texgens = 0, .cull = CullMode::Front, .destination = DstBlendFactor::One,
++         .source = SrcBlendFactor::Zero, .color_write = false, .blend = false},
 +        // Cold misses during Ocelot's victory cutscene.
 +        {.texgens = 3, .cull = CullMode::Back, .destination = DstBlendFactor::One,
 +         .source = SrcBlendFactor::Zero, .color_write = false},
@@ -224,8 +231,8 @@
 +      key.rasterization_state.cull_mode = variant.cull;
 +      key.depth_state.test_enable = true;
 +      key.depth_state.update_enable = variant.depth_write;
-+      key.depth_state.func = CompareMode::LEqual;
-+      key.blending_state.blend_enable = true;
++      key.depth_state.func = variant.depth_func;
++      key.blending_state.blend_enable = variant.blend;
 +      key.blending_state.color_update = variant.color_write;
 +      key.blending_state.use_dual_src = true;
 +      key.blending_state.src_factor = variant.source;

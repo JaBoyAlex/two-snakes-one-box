@@ -351,14 +351,15 @@ public:
       const bool long_run = sustained && guest_tick - *m_capture_restart > 2 * ticks_per_second;
       m_stable_start_us = long_run && m_pressure_hold == 2 * cutscene_hold ? source_us : 0;
       m_stable_fields = 0;
-      // A second snapshot that fails within a second is costly. Wait out
-      // the full delay and require current evidence of normal game speed.
       const bool early = source_us && m_capture_restart && guest_tick >= *m_capture_restart &&
                          !sustained;
-      m_require_recovery = early && m_pressure_hold == 4 * cutscene_hold;
+      const bool repeated_failure = early && m_pressure_hold == 4 * cutscene_hold;
+      // A slow snapshot startup can make the first quiet period misleading.
+      // Wait out the full delay and require a fresh window of steady game speed.
+      m_require_recovery = repeated_failure || (early && slow_start);
       // Only back off further after two independently measured slow starts.
       // A normal pressure stop or a stage change ends the streak.
-      if (m_require_recovery && slow_start && m_slow_start)
+      if (repeated_failure && slow_start && m_slow_start)
         m_pressure_hold *= 2;
       m_slow_start = slow_start && early;
       m_capture_restart.reset();

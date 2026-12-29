@@ -965,6 +965,22 @@ bool TestSlowStartupRetry()
   capture.HoldGameplayAfterPressure(370 * ms, 500'000, true);
   if (!capture.CanResumeGameplayAt(1970 * ms))
     return false;
+  auto interrupted = capture;
+  for (unsigned i = 1; i <= 80; ++i)
+  {
+    const auto tick = (370 + i * 20) * ms;
+    const auto host = 500'000 + i * 20'000;
+    if (capture.ObserveGameplayRecovery(tick, host) != (i == 80) ||
+        interrupted.ObserveGameplayRecovery(tick, host + (i >= 78 ? 60'000 : 0)))
+      return false;
+  }
+  for (unsigned i = 81; i <= 118; ++i)
+  {
+    const auto tick = (370 + i * 20) * ms;
+    const auto host = 560'000 + i * 20'000;
+    if (interrupted.ObserveGameplayRecovery(tick, host) != (i == 118))
+      return false;
+  }
 
   capture.GameplayCaptureStarted(2000 * ms);
   capture.HoldGameplayAfterPressure(2270 * ms, 2'500'000, true);
