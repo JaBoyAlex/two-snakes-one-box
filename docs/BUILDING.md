@@ -598,3 +598,12 @@ intervals and 3,444 matched guest-tick camera, player and input polls.
 The final trial kept the original 486 MHz clock, exited normally
 with zero ordinary interpreter fallback, and passed the selected
 3,587 Windows loopback packet checks.
+
+The private Windows package `0.1.4-dev.621edb0` included the
+verified preview producer. All 10,717 indexed files and the staged
+manifest schema passed verification. The package index SHA-256 is
+`92509ab094b620eca832a9071cee69499d3125e796062a2715d52427ed430e92`.
+Normal Play selected the preview from the saved frame-rate setting
+and reached 181 Disc 2 framebuffers on the offscreen 165.003 Hz
+schedule. The boot ran at 486 MHz and shut down normally with zero
+ordinary interpreter fallback.
