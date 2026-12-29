@@ -1114,3 +1114,16 @@ the same health and story progress. The 144 Hz capture observed
 neighbors. These tests used disabled host audio and ended with
 zero ordinary interpreter fallback. The 120 Hz capture gaps and
 the final encounter clear remain open.
+
+A diagnostic repeat instrumented the monitor capture's window
+checks at 119.998 Hz. The game lost foreground and center-pixel
+ownership for all 126 capture frames in a 974.88 ms marker gap.
+DXGI matched 108 submitted images to distinct refresh counters
+during the gap, including 60 originals and 48 supplemental
+renders. The longest uninterrupted foreground sample lasted
+7.23 seconds. It verified 839 markers and averaged 116.96
+submissions/s at 100.21% guest speed. Independent capture
+timestamps measured 73.77 crop changes/s, with 17.03 ms p95
+and 57.58 ms maximum intervals. The diagnostic restored the
+primary monitor to 165.003 Hz. The one-second gap in this
+repeat coincided with loss of foreground ownership.
