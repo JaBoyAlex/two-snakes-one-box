@@ -908,3 +908,27 @@ and 130 Disc 2 framebuffers in OpenGL. Installed Play also selected
 the saved preview mode and reached 186 Disc 2 framebuffers at
 165.003 Hz offscreen. The boots ran at 486 MHz and shut down
 normally with zero ordinary interpreter fallback.
+
+### Ending and cleared-save restart on the updated stage
+
+The exact `0.1.4-dev.d923f7e` package ran from the surviving
+post-pursuit checkpoint at progress 347 through the ending and
+credits. The score image matched its reference within a distance
+of 1.02. Play wrote a new 24,640-byte cleared-game save after
+1,394.29 guest seconds in 1,409.28 wall seconds. A fresh Disc 2
+process loaded it and reached the difficulty screen with 0.928
+text overlap. Both memory-card files retained their exact bytes
+through restart. Both runs used the original 486 MHz guest clock
+and shut down normally with zero ordinary interpreter fallback.
+
+The ending compositor recorded 70,746 original and zero
+supplemental submissions at a synthetic offscreen 165.003 Hz.
+Two source intervals around 409 and 414 guest seconds after
+restore took 6.08 and 6.62 wall seconds for one guest field each.
+Corresponding submission intervals were 6.07 and 6.62 seconds.
+The earlier stage replay from the same checkpoint had no gaps
+above three seconds. Installer and module-build checks overlapped
+part of the updated replay. Repeat the affected segment in
+isolation before attributing the stalls to the runtime or the
+competing work. This run used no host audio output. The final
+encounter clear remains a separate check.
