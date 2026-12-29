@@ -842,3 +842,42 @@ timing instrumentation also matched all 1,315 guest timestamps and
 2,628 controller observations against both controls. It submitted
 1,823 supplemental renders over the full run and exited normally
 with zero ordinary interpreter fallback.
+
+### Staged preview launch and Vulkan fullscreen
+
+The local Windows build `0.1.4-dev.d923f7e` includes the current
+preview producer, compositor and launcher controls. Its 10,717
+indexed files and official RecompLauncher manifest schema passed
+verification. The package index SHA-256 is
+`65341d1a91c5399d659d64dec2201bdd137bbac7f13394f63e0cdf3e59a4ad1a`.
+
+At the original 486 MHz guest clock, the manifest's Play command
+reached 186 native framebuffers on Disc 1 with the preview off.
+With it on, the 59.978 Hz display took the original-renderer
+fallback and reached 181. The saved preview setting selected the
+preview for Disc 2 at a synthetic offscreen 165.003 Hz and reached
+185 framebuffers. The tests used an isolated profile with only
+Windows system tools on PATH, preserved the settings and exited
+normally with zero ordinary interpreter fallback.
+
+Three native Vulkan Disc 2 launches used 1× internal resolution
+on a separate Windows desktop. Both explicit borderless fullscreen
+from desktop mode and Automatic from Big Picture filled the selected
+1,600 × 900 monitor from origin (0, 0). Automatic in desktop mode
+opened a 1,536 × 789 client at (32, 53). The runs reached 131 to 141
+native framebuffers and shut down normally at 486 MHz without
+ordinary interpreter fallback. This checks window geometry on the
+local Windows configuration. Host audio was disabled and physical
+scanout pacing remains unverified for this stage.
+
+The same stage replayed the final pursuit approach offscreen with
+one worker at 119.880 Hz and two at 165.003 Hz. From the first
+restored picture, the profiles delivered 112.03 and 143.22
+submissions/s, respectively, at 99.10% and 99.09% of original
+game speed. They rendered 1,167 and 1,863 supplemental pictures and
+matched all 1,318 shared original guest timestamps and 2,634
+controller observations. The largest intervals between original
+submissions were 283.45 and 291.17 ms at checkpoint restore.
+Both runs preserved the memory card and ended at progress 345 with
+43 life and zero ordinary interpreter fallback. The encounter clear
+and physical refresh checks remain open.

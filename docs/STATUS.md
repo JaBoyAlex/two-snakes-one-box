@@ -6,7 +6,7 @@
 
 [Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
-[Staged launcher and timing](BUILDING.md). Pursuit restore JIT time fell 10 to 12 ms.
+[Staged launcher and Vulkan fullscreen](BUILDING.md#staged-preview-launch-and-vulkan-fullscreen).
 
 [Disc 2 handoff, credits and saves](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) passed.
 
