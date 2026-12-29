@@ -33,6 +33,17 @@ alone. Both runs matched the reference guest intervals and polls.
 The change affects too few commands on this route to explain the
 stall pattern. Keep the existing flush.
 
+A sampled Direct3D 11 replay split two windows of decoder work by
+recorder callback. In the later window it saw 1,009,683 primitive
+callbacks and 213,056 texture-memory callbacks. Sampled elapsed clock
+ticks averaged 538 per primitive and 1,239 per texture callback.
+The texture sampler included two events over 100,000 ticks. Of 63
+frame handoffs, 47 exceeded that threshold. The numbers include
+interruptions and nested calls, so they identify where to sample next
+without adding up to CPU time. The instrumented run still matched
+the guest timeline and polls at 102.732 submissions/s. It recorded
+3 / 4 DMA / stream shortages.
+
 A recording that starts on time but stops before the selected
 interval ends now returns the playback failure alongside game
 timing, input and mixer results. Re-running the truncated Direct3D
