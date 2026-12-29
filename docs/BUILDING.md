@@ -973,3 +973,21 @@ the save and shut down normally with zero ordinary interpreter
 fallback. The first restore interval still took 267.68 ms. The
 checks used 1× Vulkan at 165.003 Hz offscreen with audio output
 disabled.
+
+A 100-guest-second replay found two later cold Vulkan fallback
+misses at 71.17 and 84.85 seconds. The first used an additive
+three-texture-coordinate variant with depth testing enabled
+and depth writes disabled. The second used back-face culling with color
+writes disabled, in zero- and five-coordinate variants. The
+startup warmup now includes those three exact keys. The normal
+shader lookup still requires a matching key.
+
+The rebuilt producer with no diagnostic overrides reduced those
+source intervals from 140.54 and 257.22 ms to 17.79 and 18.21 ms.
+All four replays matched the same 5,538 original guest timestamps.
+After the first restore interval, the longest gap spanning one or
+two guest fields was 42.20 ms in the final run. The initial restore
+still took 264.00 ms. The run used 1× Vulkan with a synthetic
+165.003 Hz offscreen target and host audio disabled. It preserved
+the card and exited normally with zero ordinary interpreter
+fallback.

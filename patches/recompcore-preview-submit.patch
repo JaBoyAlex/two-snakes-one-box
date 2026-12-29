@@ -180,7 +180,7 @@
  
    std::unique_ptr<AbstractPipeline> pipeline;
    std::optional<AbstractPipelineConfig> pipeline_config = GetGXPipelineConfig(uid);
-@@ -1192,6 +1215,87 @@
+@@ -1192,6 +1215,92 @@
  
  void ShaderCache::QueueUberShaderPipelines()
  {
@@ -211,8 +211,13 @@
 +         .source = SrcBlendFactor::Zero, .color_write = false},
 +        {.texgens = 0, .cull = CullMode::Front, .destination = DstBlendFactor::One,
 +         .source = SrcBlendFactor::Zero, .color_write = false, .blend = false},
-+        // The ending uses additive source-alpha blending on back-face-culled triangles.
++        // Cold fallback variants during the ending.
 +        {.texgens = 3, .cull = CullMode::Back, .destination = DstBlendFactor::One},
++        {.texgens = 3, .depth_write = false, .destination = DstBlendFactor::One},
++        {.texgens = 0, .cull = CullMode::Back, .destination = DstBlendFactor::One,
++         .source = SrcBlendFactor::Zero, .color_write = false},
++        {.texgens = 5, .cull = CullMode::Back, .destination = DstBlendFactor::One,
++         .source = SrcBlendFactor::Zero, .color_write = false},
 +        // Cold misses during Ocelot's victory cutscene.
 +        {.texgens = 3, .cull = CullMode::Back, .destination = DstBlendFactor::One,
 +         .source = SrcBlendFactor::Zero, .color_write = false},

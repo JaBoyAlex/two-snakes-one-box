@@ -6,7 +6,7 @@
 
 [Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
-[Preview ending](BUILDING.md#ending-and-cleared-save-restart-on-the-updated-stage). Vulkan hitch fixed.
+[Preview ending](BUILDING.md#ending-and-cleared-save-restart-on-the-updated-stage). Vulkan warmup.
 
 [Disc 2 handoff, credits and saves](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) passed.
 
