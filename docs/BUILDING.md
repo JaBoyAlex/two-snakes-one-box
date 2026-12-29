@@ -1087,3 +1087,30 @@ from both neighbors. Both runs ended at progress 345 with 39 health
 and shut down normally with zero ordinary interpreter fallback.
 Visible 120 and 144 Hz checks and the final encounter clear
 remain open for this build.
+
+### Fullscreen pursuit at fixed 120 and 144 Hz
+
+The same Windows preview ran two 119.998 Hz trials and one
+144.006 Hz trial on the physical primary monitor at 2,560 ×
+1,440. The replay used 1× Vulkan, synchronized presents and the
+same controller sequence as the fixed 165 Hz trial. The 120 Hz
+runs used the midpoint worker. The 144 Hz capture observed both
+workers. Windows reported the requested mode throughout each
+capture. The primary monitor returned to 165.003 Hz after testing.
+
+| Mode | Submissions/s | Independently timed crop changes/s | Guest speed | Capture p95 | Capture max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 120 Hz | 116.08 | 78.41 | 99.82% | 16.85 ms | 1,049.24 ms |
+| 120 Hz repeat | 116.41 | 78.14 | 100.03% | 16.89 ms | 883.20 ms |
+| 144 Hz | 130.50 | 95.12 | 100.54% | 16.98 ms | 41.58 ms |
+
+During the longest 120 Hz capture gaps, the compositor logged
+114 and 96 successful submissions, with 109 and 88 distinct
+DXGI refresh counters, respectively. Windows Graphics Capture
+left those intervals unresolved. The runs shared at least 1,555
+original guest timestamps with the 165 Hz reference and ended at
+the same health and story progress. The 144 Hz capture observed
+253 comparable supplemental pictures that differed from both
+neighbors. These tests used disabled host audio and ended with
+zero ordinary interpreter fallback. The 120 Hz capture gaps and
+the final encounter clear remain open.
