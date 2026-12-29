@@ -28,6 +28,31 @@ for 110 ms in that window. Disabling pixel audits removes their
 readback work from the timing run and leaves other stall sources
 under investigation.
 
+## Submitting shared poses through Present
+
+A private compositor deferred the explicit Direct3D 11 flush before
+a shared supplemental draw's nonblocking Present. A busy or
+unsuccessful Present still flushed before the compositor retired the
+texture. Across two trials all 121 busy draws received this fallback
+and retired. The control and both trials matched 1,150 original
+intervals and 3,496 controller polls, with zero ordinary interpreter
+fallback.
+
+Outside the requested visible capture, median time from finishing a
+shared draw to entering Present fell from 138 µs to 42 and 38 µs.
+Median time from the start of submission through retirement measured
+351 µs in the control and 372 and 308 µs in the trials. The paired
+99th percentiles were 745, 865 and 588 µs. The total time varied
+across the runs. Keep the existing submission path.
+
+The control reached the primary 2560×1440 monitor at fixed refresh.
+All 65 desktop probes hit the game window. Window capture matched
+392 of 420 markers and observed 64.57 distinct picture changes per
+second over about six seconds. The capture guard ended both trial
+bursts within 20 ms, so the visible measurements cannot compare the
+flush paths. The Direct3D driver reported VRR inactive during the
+control sample.
+
 ## Mixer startup with an empty queue
 
 Six private mixer traces began at depth zero on both the DMA and
