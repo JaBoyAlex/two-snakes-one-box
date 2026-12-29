@@ -1,5 +1,38 @@
 # Pursuit playtest
 
+## Vulkan host work during elevator stalls
+
+A private Windows Vulkan 2x trace timed the graphics decoder, Vulkan
+pipeline and shader creation, and allocation of textures, staging
+textures and framebuffers. It recorded calls lasting at least 100 us
+and measured both elapsed ticks and Windows thread cycles. Two
+elevator replays used hidden 165 Hz output and an 80 ms mixer. One
+disabled supplemental recording. Both matched 1,150 original intervals
+and 3,496 controller polls with zero ordinary interpreter fallback.
+
+Within the matched interval, the originals-only run recorded 1.62 ms
+in shader and pipeline creation above the threshold. The supplemental
+run recorded 1.13 ms in shader and pipeline creation and 0.22 ms in
+texture creation. The originals-only trace did not reproduce the
+earlier 73 ms decode outlier. Its longest matched decode took 9.15 ms,
+with 6.08 ms in observed Vulkan waits. It had zero mixer shortages
+in this run. The supplemental replay had two shortages on each
+queue. Its longest matched decode took 39.45 ms, with 6.54 ms in
+observed Vulkan waits and no timed creation call on that thread.
+Windows charged thread cycles equal to 17% of the elapsed timestamp
+ticks in that interval. The counters use different clocks. The
+difference leaves time spent blocked elsewhere or off CPU unresolved.
+
+A private trial raised only the video thread to Windows Above Normal.
+The first launch had overlapping build activity and averaged 95.77%
+game speed with 91 mixer shortages over the matched interval. A second
+build isolated the priority override to the FIFO thread and verified
+the requested priority. It published zero supplemental images and
+reached only 828 of 1,151 reference timestamps before the time limit.
+Both exited normally. The first trial had contention and the second
+had incomplete coverage, so neither scored a pacing comparison.
+Keep the current priority.
+
 ## Contiguous framebuffer clears
 
 A private Vulkan 2x trial cleared tightly packed EFB placeholder rows

@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-Original renderer stalls. [2x elevator comparison](PURSUIT-PLAYTEST.md#vulkan-2x-with-and-without-supplemental-rendering)
+[Vulkan stall trace](PURSUIT-PLAYTEST.md#vulkan-host-work-during-elevator-stalls) Audio gaps remain.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 
