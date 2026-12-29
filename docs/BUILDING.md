@@ -653,3 +653,29 @@ Normal Play selected the saved preview mode on the synthetic
 165.003 Hz schedule and reached 181 Disc 2 framebuffers at 486 MHz.
 The test preserved the setting and exited normally with zero
 ordinary interpreter fallback.
+
+The same stage then passed the story door replay with the saved
+high-refresh setting enabled. It mounted Disc 2 automatically,
+retained the 29,340-byte file table, and reached Tower A at story
+progress 209 after 2,422 additional native framebuffers. Mei Ling
+wrote a separate save. A fresh Disc 2 process loaded that save and
+accepted steering. Both card files retained their exact bytes.
+The two offscreen runs submitted 1,474 and 920 supplemental
+renders respectively and exited normally at 486 MHz with zero
+ordinary interpreter fallback.
+
+The v0.1.2 and v0.1.3 test journals confirm that both releases
+cleared the final pursuit from the same archived checkpoint.
+Only the later score checkpoint still exists. On the current
+stage, a controller-only stock run advanced from the surviving
+bridge checkpoint by 39.54 guest seconds. It saved a replacement
+test checkpoint about 6.6 guest seconds before the old winning
+input began, at progress 345 with 19 life. The run retained the
+486 MHz clock and exited normally with zero ordinary interpreter
+fallback.
+
+A fresh process loaded that test checkpoint, advanced to the old
+input window and ran the archived terminal inputs. It remained at
+progress 345 with two life after 1,788 native framebuffers and
+exited normally. The current build's final encounter clear remains
+unverified.
