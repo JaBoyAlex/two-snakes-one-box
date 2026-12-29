@@ -807,3 +807,38 @@ command packet resolver throughout. The overlap alone does not
 identify the source of the delay. All three runs ended at progress
 345 with 43 life, zero ordinary interpreter fallback and normal
 shutdown. Host audio was disabled.
+
+### JIT work during the pursuit restore
+
+CPU instruction sampling on a rebuilt producer reproduced the
+restore gap at 285.29 ms. The symbol map was linked with that
+diagnostic executable. Its code section differed from the staged
+producer. The active samples included PowerPC block analysis,
+register-cache checks, code emission and block linking.
+
+Compilation profiling measured 3,778 calls at 3,759 distinct guest
+entry addresses during the first restored field. Those calls
+occupied 98.85 ms of a 304.20 ms source interval in the first
+control replay. Code emission accounted for 75.51 ms within the
+compilation time. The measurements leave part of the gap outside
+the instrumented compiler and renderer scopes.
+
+The preview now combines the register constraint checks in one
+reduction. It still detects any active constraint. With the same
+saved Vulkan driver cache, two before/after replays in opposite
+orders measured 118.17 and 108.07 ms of compilation across the
+first two restored intervals in the controls, and 105.93 and
+98.35 ms with the new check. The first source interval fell from
+304.20 to 288.28 ms and from 282.82 to 280.00 ms. All four matched
+the first 1,315 original-frame guest timestamps and 2,628 shared
+controller observations, including the recorded health and actor
+state. They shut down normally with zero ordinary interpreter
+fallback. The measurements used rebuilt diagnostic producers at
+165.003 Hz offscreen with host audio disabled. The remaining
+restore delay and the completed encounter still need validation.
+
+The producer built with the repository patch and without JIT
+timing instrumentation also matched all 1,315 guest timestamps and
+2,628 controller observations against both controls. It submitted
+1,823 supplemental renders over the full run and exited normally
+with zero ordinary interpreter fallback.

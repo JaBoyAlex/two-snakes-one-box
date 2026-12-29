@@ -9,3 +9,13 @@
 +    if (!m_regs[i].IsInDefaultLocation() || m_regs[i].IsInHostRegister())
 +      StoreFromRegister(i, FlushMode::Full, ignore_discarded_registers);
    }
+@@ -644,4 +646,8 @@ void RegCache::Realize(preg_t preg)
+ bool RegCache::IsAnyConstraintActive() const
+ {
+-  return std::ranges::any_of(m_constraints, &RCConstraint::IsActive);
++  // An instruction normally reaches this check with every constraint cleared.
++  bool active = false;
++  for (const auto& constraint : m_constraints)
++    active |= constraint.IsActive();
++  return active;
+ }
