@@ -1495,6 +1495,25 @@ Vulkan submission. Audio callbacks continued during that interval. The
 foreground gameplay capture had continuous packet timing and no mixer
 shortages. The cutscene stall and playback fault remain open.
 
+### 144 Hz replay and Vulkan readback waits
+
+Two Vulkan 1× runs used the same producer, an offscreen 144 Hz schedule
+and the unchanged 165 Hz desktop mode. The two runs selected Standard
+and Per submission under Vulkan framebuffer readback. Both matched
+2,019 original intervals and 1,440 post-cutscene polls against the
+originals-only control. The returned gameplay averaged 143.25 and
+143.00 submissions/s at 100.065% and 100.178% game speed, respectively.
+
+The interval that took 102.40 ms in the physical-display replay took
+13.32 ms with the standard wait and 19.37 ms with the per-submission
+wait. Vulkan submission waits totaled 7.36 and 11.84 ms, respectively,
+over the matched 41.26 guest seconds. The physical-display packet fault
+did not recur in either offscreen replay. Their DSP mixes matched the
+originals-only control byte for byte across 50.93 and 50.53 seconds.
+Each loopback stayed continuous between detected signal boundaries and
+still flagged timing faults around startup and stop. These measurements
+leave the cause of the physical-display hitch unresolved.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
