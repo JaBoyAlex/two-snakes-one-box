@@ -1455,6 +1455,46 @@ timing faults still caused the strict audio checks to fail. Physical
 fixed-rate 60/120/144 Hz tests, individual speech alignment and broader
 gameplay coverage remain open.
 
+### Physical 120 Hz and 144 Hz profiles
+
+The same Windows Vulkan 1× escape replay was run at actual 120 Hz and
+144 Hz desktop modes on the 2560 × 1440 primary display. The launcher
+read each configured rate directly. We restored the original 165 Hz
+mode after each trial. All runs matched 2,019 original intervals and
+1,440 recorded gameplay polls against the same-build originals-only
+control. Native dispatch reported zero ordinary interpreter fallback.
+
+| Display mode | Gameplay submissions/s | Extra renders in 720 gameplay fields | Desktop picture changes/s | Successful foreground G-SYNC readings |
+| --- | ---: | ---: | ---: | ---: |
+| 120 Hz | 117.33 | 690 | 70.31 | 27 active |
+| 120 Hz repeat | 118.42 | 702 | 70.35 | 28 active |
+| 144 Hz | 142.25 | 989 | 85.81 | 27 active |
+
+The 120 Hz profile used one midpoint worker. At 144 Hz the capture
+identified renders from both workers. Each desktop sample covered just
+under eight seconds of gameplay. At 120 Hz, DXGI distinguished 186
+picture changes in capture pairs with identical timestamps. At 144 Hz
+it distinguished 35 such changes. These measurements preserve the
+independently timed rate in the table.
+
+The driver reported active G-SYNC during synchronized presentation at
+both desktop rates. For the second 120 Hz run, a unique test executable
+resolved to an isolated NVIDIA profile with both per-application
+settings set to Fixed Refresh. The driver's surface reading still
+reported G-SYNC active. We verified removal of the isolated profile.
+These runs qualify the physical display modes with active VRR. The
+fixed-refresh gate remains open. [NVIDIA driver settings](https://docs.nvidia.com/nvapi/_nv_api_driver_settings_8h_source.html)
+
+The DSP mix matched the control byte for byte for 50.48 seconds in
+both 120 Hz runs and 50.56 seconds at 144 Hz. The 144 Hz Windows
+loopback recorded a 20 ms packet timing fault during the cutscene,
+before the foreground gameplay capture. The adjacent packets repeated
+the device position. The surrounding original source interval took
+102.40 ms for 16.68 ms of guest time and included 32.66 ms waiting for
+Vulkan submission. Audio callbacks continued during that interval. The
+foreground gameplay capture had continuous packet timing and no mixer
+shortages. The cutscene stall and playback fault remain open.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh

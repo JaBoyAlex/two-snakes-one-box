@@ -10,7 +10,7 @@
 
 [Preview startup recovery](PURSUIT-PLAYTEST.md#preview-startup-recovery) Vulkan reached 182 frames.
 
-[Escape fullscreen](PURSUIT-PLAYTEST.md#escape-fullscreen-with-the-scanout-wake) G-SYNC active on 19/19 foreground probes. Matched 51.10 s DSP.
+[120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and a 144 Hz audio gap remain open.
 
 [Ocelot](PURSUIT-PLAYTEST.md#ocelot-scanout-wake) two 104–107 ms source gaps fell to 15–16 ms.
 
