@@ -1746,15 +1746,16 @@ Physical high-refresh presentation is also pending.
 
 #### Recovery after a preview display startup failure
 
-The launcher also retries original rendering when the preview
-compositor exits with an error after its ready signal, the game
-stops normally, and the game has yet to render its first frame.
-It removes its pending stop request before retrying through the
-same automation directory. A display error after a frame is
-reported to the player so the launcher cannot reopen the game
-after interrupting play. Neutral-input automation still requires
-the preview and fails on startup errors. The launcher and
-supervisor tests cover these paths.
+The launcher retries original rendering when the compositor fails
+before the first frame and the producer exits cleanly. It clears
+the stop request before retrying. The tests cover post-start errors
+and neutral-input automation, which still requires the preview.
+
+On Windows, the fault test terminated the real compositor after
+its ready signal and held the producer at zero frames with a stub.
+The updated launcher reused the automation directory. The staged
+original runtime reached 106 Disc 2 presents with native dispatch,
+zero ordinary interpreter fallback and a clean exit.
 
 #### Original-speed retests on the current stage
 
