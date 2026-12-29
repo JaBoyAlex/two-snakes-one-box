@@ -881,3 +881,30 @@ submissions were 283.45 and 291.17 ms at checkpoint restore.
 Both runs preserved the memory card and ended at progress 345 with
 43 life and zero ordinary interpreter fallback. The encounter clear
 and physical refresh checks remain open.
+
+### Preview archive install and repair
+
+A private test ZIP of the exact `0.1.4-dev.d923f7e` stage matched
+all 10,717 indexed files. Its SHA-256 is
+`2bbcba8edab73e3c0b3a112b8f154564d05158bf5d79ef2528f908bb933148dd`.
+
+The RecompLauncher beta 68 installer component fetched the ZIP
+over loopback, verified its digest and discovered Easy Setup on a
+fresh install in 50.58 seconds. Updating from v0.1.2 took 92.39
+seconds. The installer verified all 10,717 files and preserved
+four player fixtures. Both tests used isolated profiles on the
+existing Windows account.
+
+Fresh Easy Setup ran with Windows system tools on PATH and built
+one shared native module from two USA revision 0 discs in 138.25
+seconds. Repeat setup took 2.75 seconds. Play detected a
+deliberately damaged test copy of the Disc 2 executable in 0.25
+seconds. Repair took 14.31 seconds and preserved the original
+module, player settings and memory-card fixture byte for byte.
+
+After repair, the installed original renderer reached 126 Disc 1
+framebuffers in Direct3D 11, 130 Disc 1 framebuffers in Vulkan,
+and 130 Disc 2 framebuffers in OpenGL. Installed Play also selected
+the saved preview mode and reached 186 Disc 2 framebuffers at
+165.003 Hz offscreen. The boots ran at 486 MHz and shut down
+normally with zero ordinary interpreter fallback.
