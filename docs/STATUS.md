@@ -8,7 +8,7 @@
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 
-[Candidate](PURSUIT-PLAYTEST.md#source-built-windows-preview-candidate) setup, swap pass. Tower A repeat 111 ms max.
+[Candidate](PURSUIT-PLAYTEST.md#updated-private-windows-candidate) setup, both discs and offscreen preview pass.
 
 [120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and audio open.
 

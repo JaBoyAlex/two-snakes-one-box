@@ -1686,6 +1686,41 @@ builds reported zero ordinary interpreter fallback. The capture
 tails ended with a partial packet record. Physical display
 validation remains open.
 
+#### Updated private Windows candidate
+
+The `0.1.4-dev.da871ca` stage rebuilt the preview producer using the
+full pinned build recipe. The standard runtime, launcher, worker
+and compositor matched their verified earlier package hashes.
+All 10,717 indexed files matched both before and after native setup
+and Play. The package index SHA-256 is
+`8b98c7e3821846188cac6f350e87229ad3b6a593911cdcfeef7b83d2aacdfcef`.
+The staged manifest passed the official schema with the game's
+Discord handling and direct Play declarations.
+
+Prepare accepted both USA revision 0 discs in a fresh profile with
+a non-ASCII path and a Windows-only PATH. Cold setup took 43.13
+seconds. Repeat setup took 3.17 seconds and reused the compiled
+module. Headless Play reached 190 original presents on Disc 1
+and 184 on Disc 2. A Play request with the preview flag on the
+59.978 Hz display selected original rendering and reached 180
+presents. Each session shut down with native dispatch and zero
+ordinary interpreter fallback.
+
+The staged preview used bundled Python and the newly prepared
+profile for a separate Tower A replay with a 165.003 Hz offscreen
+schedule. All 1,621 original intervals matched the prior run.
+It sustained 99.982% game speed and 152.347 submissions/s.
+The line-pipeline interval took 32.01 ms and the longest source hold
+was 123.78 ms. Complete loopback packets inside the sampled window
+showed zero flags and no timing gaps over 2 ms. The recorder left
+a partial final packet. The producer shut down with zero ordinary
+interpreter fallback.
+
+The portable launcher attempt resolved to an existing launcher
+instance. Fresh in-app import and settings validation remain open.
+Managed installation and upgrade need the exact release ZIP.
+Physical high-refresh presentation is also pending.
+
 ## Late checkpoint restore
 
 A late Disc 1 elevator restore reproduced the missing high-refresh
