@@ -1017,3 +1017,21 @@ initial gap, their largest source intervals were 47.25 and
 story progress, and shut down normally with zero ordinary
 interpreter fallback at 486 MHz. Host audio was disabled. The
 encounter clear and physical display validation remain open.
+
+### Disc 2 Game Over and Continue
+
+The exact `0.1.4-dev.3d53f14` package restored the same late
+pursuit checkpoint on original Vulkan and on the 165.003 Hz
+offscreen preview. The same controller sequence took health
+from 19 to six. Both runs reached Game Over through normal play,
+accepted Continue, and returned to the Escape Route at story
+progress 338 with 100 health. The preview submitted 311 originals
+and 509 supplemental renders beginning at the room return.
+
+A fresh preview Play process loaded the checkpoint written after
+Continue. It produced 283 original submissions and registered
+286 full-left controller polls. Both Continue runs and the reload
+kept the 486 MHz guest clock, preserved the memory-card fixture,
+and exited normally with zero ordinary interpreter fallback.
+Host audio was disabled. The test verifies recovery from Game
+Over and leaves a final encounter clear unverified.
