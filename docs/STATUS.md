@@ -6,7 +6,7 @@
 
 [Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
-[Staged launcher and timing](BUILDING.md). Final pursuit approach matched at 140.86 offscreen submits/s.
+[Staged launcher and timing](BUILDING.md). Pursuit matched. Warm-cache restore gap 277.75 ms.
 
 [Disc 2 handoff, credits and saves](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) passed.
 

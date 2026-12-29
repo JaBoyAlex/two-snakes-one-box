@@ -784,3 +784,26 @@ the next original and completed the eventual submission in 0.09 ms.
 The test ran with host audio output disabled. A winning controller
 replay, source-side attribution of the long wait, and physical display
 pacing remain open.
+
+### Source stalls after the pursuit checkpoint
+
+Two instrumented offscreen Vulkan replays used the same staged
+producer and pursuit inputs. The second copied only the first
+profile's Vulkan driver pipeline cache. The first restored
+single-field interval between source timestamps took 328.01 ms with
+the fresh cache and 277.75 ms with the reused cache. Recorded
+pipeline creation occupied 26.21 and 7.75 ms, respectively. Other
+timed scopes overlapped those intervals, leaving 280.19 and 251.31 ms
+outside all measured scopes. The separate 240 ms presentation gap
+during the pursuit did not recur in those two runs.
+
+Another pass with the reused cache sampled thread CPU counters
+without suspending the producer. It saw a 277.55 ms source interval
+after restore. Across 260.34 ms inside that gap, the two most active
+producer threads accrued 109.38 and 62.50 ms of CPU time. Thread
+names were unavailable in the samples. The largest later source
+interval in that run was 60.68 ms and overlapped the asynchronous
+command packet resolver throughout. The overlap alone does not
+identify the source of the delay. All three runs ended at progress
+345 with 43 life, zero ordinary interpreter fallback and normal
+shutdown. Host audio was disabled.
