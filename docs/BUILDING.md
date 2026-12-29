@@ -644,3 +644,12 @@ the earlier run. All 1,621 original intervals and 3,248 guest-tick
 camera, player and input polls matched that run. All 2,707 selected
 Windows loopback packets passed, and the producer shut down normally
 with zero ordinary interpreter fallback.
+
+The resulting Windows stage `0.1.4-dev.660824b` matched all 10,717
+indexed files and passed the official launcher schema. Its index
+SHA-256 is
+`3621a1b20b3c2bb16ea415ed262ccda9baf83e441d5c6f9a7802d31e13afa90b`.
+Normal Play selected the saved preview mode on the synthetic
+165.003 Hz schedule and reached 181 Disc 2 framebuffers at 486 MHz.
+The test preserved the setting and exited normally with zero
+ordinary interpreter fallback.
