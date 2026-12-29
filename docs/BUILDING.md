@@ -1035,3 +1035,21 @@ kept the 486 MHz guest clock, preserved the memory-card fixture,
 and exited normally with zero ordinary interpreter fallback.
 Host audio was disabled. The test verifies recovery from Game
 Over and leaves a final encounter clear unverified.
+
+### Fixed-refresh VSync in preview Play
+
+The preview compositor now reads the saved VSync choice in
+`user/Config/GFX.ini`. On uses synchronized presents on fixed refresh.
+Off uses interval zero without requesting tearing on fixed refresh.
+A missing or invalid value retains synchronized fixed-refresh
+presentation. Driver-approved variable refresh still uses the
+existing DXGI tearing-permitted path. A driver rejection falls back
+to synchronized presentation.
+
+Two hidden Windows Play sessions used the real 165.003 Hz primary
+output with fixed-refresh mode forced for this check. The saved
+On and Off choices selected sync intervals one and zero and reached
+185 and 186 Disc 2 native framebuffers, respectively. Both exited
+normally at 486 MHz with zero ordinary interpreter fallback. This
+checks the configuration and swap-chain path. Visible and
+variable-refresh pacing need separate measurements.

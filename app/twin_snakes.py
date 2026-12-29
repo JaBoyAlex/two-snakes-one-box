@@ -863,6 +863,7 @@ def play(args, runtime, data, log):
                             control=(args.automation_dir.resolve() if args.automation_dir else
                                      Path(status_dir) if status_dir else None), hidden=args.headless,
                             monitor_config=user / 'Config' / 'Dolphin.ini',
+                            graphics_config=user / 'Config' / 'GFX.ini',
                             show_fps=show_fps,
                             fullscreen=player_settings.get('fullscreen', 'auto')))
                     except (ImportError, OSError, ValueError, subprocess.SubprocessError) as exc:

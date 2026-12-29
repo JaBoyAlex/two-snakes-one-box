@@ -293,6 +293,14 @@ static_assert(RefreshPreviewPresentMode(stale_test, false, false, true).present_
 static_assert(IsSynchronized(RefreshPreviewPresentMode({}, false, false, true)));
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(true, false, false, false, true)));
 static_assert(IsSynchronized(twin_snakes::PreviewPresentMode(false, true, true, true)));
+constexpr auto fixed_no_vsync = twin_snakes::PreviewPresentMode(true, true, false, false, false, false);
+static_assert(fixed_no_vsync.sync_interval == 0 && fixed_no_vsync.present_flags == 0);
+constexpr auto vrr_no_vsync = RefreshPreviewPresentMode(fixed_no_vsync, true, true);
+static_assert(vrr_no_vsync.present_flags == DXGI_PRESENT_ALLOW_TEARING);
+constexpr auto fixed_again = RefreshPreviewPresentMode(vrr_no_vsync, false, false);
+static_assert(fixed_again.sync_interval == 0 && fixed_again.present_flags == 0);
+static_assert(PreviewPresentFlags(fixed_again, 1) == DXGI_PRESENT_DO_NOT_WAIT);
+
 #endif
 
 using twin_snakes::CanExtendThreeFieldGap;

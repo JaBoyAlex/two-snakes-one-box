@@ -9,7 +9,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from preview_session import (PreviewDisplayStartupError, PreviewSession, display_environment,
-                             monitor_probe_arguments, producer_environment, session_environment)
+                             fixed_refresh_vsync, monitor_probe_arguments, producer_environment,
+                             session_environment)
 
 
 class PreviewSessionTests(unittest.TestCase):
@@ -123,6 +124,22 @@ class PreviewSessionTests(unittest.TestCase):
         self.assertNotIn(flag, display_environment(env, False, "auto"))
         self.assertEqual(display_environment(env, False, "auto", show_fps=False)[flag], "1")
         self.assertNotIn(flag, producer_environment(env, False))
+
+    def test_saved_vsync_only_affects_the_compositor(self):
+        flag = "TSB_COMPOSE_FIXED_VSYNC_OFF"
+        env = session_environment({flag: "1"}, Path("test"), "bus", 165000, False)
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "GFX.ini"
+            self.assertTrue(fixed_refresh_vsync(config))
+            for value, enabled in (("False", False), ("True", True), ("invalid", True)):
+                with self.subTest(value=value):
+                    config.write_text(f"[Hardware]\nVSync = {value}\n", encoding="utf-8-sig")
+                    vsync = fixed_refresh_vsync(config)
+                    self.assertEqual(vsync, enabled)
+                    display = display_environment(env, False, "auto", vsync=vsync)
+                    self.assertEqual(flag in display, not enabled)
+                    self.assertEqual(display["TSOB_TEST_ENABLE_VARIABLE_REFRESH"], "1")
+                    self.assertNotIn(flag, producer_environment(env, False))
 
     def test_incomplete_install_never_launches_display(self):
         with tempfile.TemporaryDirectory() as tmp, patch("preview_session.subprocess.Popen") as spawn:

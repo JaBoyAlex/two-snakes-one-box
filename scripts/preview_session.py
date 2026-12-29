@@ -76,7 +76,7 @@ def session_environment(base, directory, bus, rate, hidden, scale=1):
     return env
 
 
-def display_environment(env, hidden, fullscreen, show_fps=True):
+def display_environment(env, hidden, fullscreen, show_fps=True, vsync=True):
     display = dict(env, TSOB_TEST_ENABLE_VARIABLE_REFRESH="1")
     # Match the native runtime's desktop and RecompLauncher Big Picture defaults.
     mode = fullscreen.lower()
@@ -85,6 +85,8 @@ def display_environment(env, hidden, fullscreen, show_fps=True):
         display["TSB_COMPOSE_MONITOR_SIZE"] = "1"
     if hidden:
         display["TSOB_CONTINUOUS_TRACE"] = "1"
+    if not vsync:
+        display["TSB_COMPOSE_FIXED_VSYNC_OFF"] = "1"
     if not show_fps:
         display["TSB_COMPOSE_HIDE_FPS"] = "1"
     return display
@@ -106,6 +108,18 @@ def monitor_probe_arguments(config_path):
     except (ConfigError, OSError, UnicodeError, ValueError):
         pass
     return ["primary"]
+
+
+def fixed_refresh_vsync(config_path):
+    """Read the launcher's graphics setting, retaining the preview default if absent."""
+    if config_path is None:
+        return True
+    config = ConfigParser(interpolation=None, strict=False)
+    try:
+        config.read(config_path, encoding="utf-8-sig")
+        return config.getboolean("Hardware", "VSync", fallback=True)
+    except (ConfigError, OSError, UnicodeError, ValueError):
+        return True
 
 
 def producer_environment(env, hidden, *, scripted_input=False, neutral_input=False):
@@ -141,7 +155,7 @@ class PreviewDisplayStartupError(OSError):
 class PreviewSession(ExitStack):
     def __init__(self, runtime, game_root, game_id, environment, log, control=None, hidden=False,
                  fullscreen="auto", shader_cache=None, scale=1, neutral_input=False,
-                 monitor_config=None, show_fps=True):
+                 monitor_config=None, show_fps=True, graphics_config=None):
         self.neutral_input = neutral_input
         self.scale = scale
         self.shader_cache = shader_cache
@@ -157,6 +171,7 @@ class PreviewSession(ExitStack):
         self.fullscreen = fullscreen
         self.monitor_config = monitor_config
         self.show_fps = show_fps
+        self.graphics_config = graphics_config
 
     def __enter__(self):
         try:
@@ -209,7 +224,8 @@ class PreviewSession(ExitStack):
         self.callback(streams.close)
         self.workers = ReplayWorkers(streams, directory, worker, seed, self.game_root, self.game_id, env, cache)
         self.callback(self.workers.close)
-        display_env = display_environment(env, self.hidden, self.fullscreen, self.show_fps)
+        display_env = display_environment(env, self.hidden, self.fullscreen, self.show_fps,
+                                          fixed_refresh_vsync(self.graphics_config))
         display_env.update(TSB_COMPOSE_DISPLAY=device, TSB_COMPOSE_REFRESH=str(int(display_rate)))
         display_log = self.enter_context((directory / "display.log").open("xb"))
         self.display = subprocess.Popen([compositor, bus, f"{rate / 1000:.3f}", "2"],

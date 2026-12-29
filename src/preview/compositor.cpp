@@ -361,7 +361,7 @@ public:
                 window && GetForegroundWindow() == window);
     if (mode && mode->swap_chain_flags)
     {
-      // A stale probe temporarily synchronizes even the DXGI-only test.
+      // A stale probe temporarily uses the fixed-refresh policy.
       // Restore its startup policy once a fresh sample matches the window.
       const bool dxgi_only = std::getenv("TSOB_TEST_VRR_DXGI_ONLY") != nullptr;
       const auto updated = twin_snakes::RefreshPreviewPresentMode(
@@ -394,9 +394,12 @@ twin_snakes::WindowsPresentMode ChoosePreviewPresentMode(IDXGIFactory2* factory,
   const auto status = requested ? VrrObservation::DisplayInfo(info, window) : NVAPI_NOT_SUPPORTED;
   const bool forced_fixed = std::getenv("TSOB_TEST_VRR_FORCE_FIXED") != nullptr;
   const bool dxgi_only = std::getenv("TSOB_TEST_VRR_DXGI_ONLY") != nullptr;
+  const bool fixed_vsync = (requested || std::getenv("TSB_COMPOSE_VSYNC")) &&
+                           !std::getenv("TSB_COMPOSE_FIXED_VSYNC_OFF");
   const auto mode = twin_snakes::PreviewPresentMode(
       requested, tearing && !forced_fixed, status == NVAPI_OK && info.bIsVRRPossible,
-      status == NVAPI_OK && (info.bIsVRRRequested || info.bIsVRREnabled), dxgi_only);
+      status == NVAPI_OK && (info.bIsVRRRequested || info.bIsVRREnabled), dxgi_only, fixed_vsync);
+  std::printf("fixed_refresh_sync_interval,%u\n", mode.fixed_sync_interval);
   std::printf("initial_driver_vrr,requested=%u,enabled=%u\n", info.bIsVRRRequested,
               info.bIsVRREnabled);
   std::printf("preview_present_mode,%s,requested=%d,dxgi_tearing=%d,driver_status=%d,monitor_vrr=%u"
@@ -595,8 +598,6 @@ public:
         std::getenv("TSOB_KEEP_ALL_ORIGINALS") && std::getenv("TSOB_SOURCE_TIMED_OUTPUT");
     const bool requested = std::getenv("TSOB_TEST_ENABLE_VARIABLE_REFRESH") != nullptr;
     m_present_mode = ChoosePreviewPresentMode(factory.Get(), requested, m_window);
-    if (!requested && !std::getenv("TSB_COMPOSE_VSYNC"))
-      m_present_mode.sync_interval = 0;
     const bool use_frame_wait = !m_present_mode.present_flags &&
                                 std::getenv("TSB_COMPOSE_SWAP_CHAIN_WAIT") &&
                                 !m_fullscreen_request && !preserve_source;
@@ -876,8 +877,6 @@ float4 ps(Vertex v) : SV_Target {
       m_shown = true;
       PublishFullscreenBurst(false);
     }
-    static const bool vsync = std::getenv("TSB_COMPOSE_VSYNC") != nullptr;
-
     static const bool inject_pose_busy = std::getenv("TSOB_QA_INJECT_POSE_BUSY") != nullptr;
     const UINT flags = twin_snakes::PreviewPresentFlags({}, lane);
     const bool injected_busy = flags && inject_pose_busy && sequence % 43 == 0;
