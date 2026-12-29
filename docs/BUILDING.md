@@ -679,3 +679,26 @@ input window and ran the archived terminal inputs. It remained at
 progress 345 with two life after 1,788 native framebuffers and
 exited normally. The current build's final encounter clear remains
 unverified.
+
+### Post-Raven Codec on the packaged preview
+
+The same package ran the Disc 2 post-Raven conversation on Direct3D 11
+at 1× with the saved preview mode enabled and a 165.003 Hz offscreen
+target. The opening, late dialogue and warehouse return matched the
+reference image checks, with distances of 5.99, 5.24 and 4.15 against
+a limit of 15. The game accepted steering after the call and preserved
+the card file. The process used native dispatch at 486 MHz, exited
+normally and reported zero ordinary interpreter fallback.
+
+The 120.92 guest seconds between the two Codec samples ran at 100.00%
+of original speed. The compositor submitted 7,245 original intervals
+and zero supplemental renders in that window. Supplemental rendering
+resumed about 1.18 guest seconds after the warehouse transition.
+The 24.01-second window through the return ran at 99.95% game speed.
+
+Guest DSP capture contained signal in 265 of 269 one-second chunks.
+Against the previous stock release's capture, 257 of 268 aligned full
+seconds matched byte for byte, including an uninterrupted 199 seconds.
+The differences covered six seconds during the call and five seconds
+near the end of the capture. Host audio output was disabled, so this
+test leaves audible output and device pacing unverified.
