@@ -180,7 +180,7 @@
  
    std::unique_ptr<AbstractPipeline> pipeline;
    std::optional<AbstractPipelineConfig> pipeline_config = GetGXPipelineConfig(uid);
-@@ -1192,6 +1215,69 @@
+@@ -1192,6 +1215,78 @@
  
  void ShaderCache::QueueUberShaderPipelines()
  {
@@ -191,10 +191,12 @@
 +    struct WarmVariant
 +    {
 +      u32 texgens;
-+      bool early_depth;
-+      CullMode cull;
-+      bool depth_write;
-+      DstBlendFactor destination;
++      bool early_depth = true;
++      CullMode cull = CullMode::None;
++      bool depth_write = true;
++      DstBlendFactor destination = DstBlendFactor::InvSrcAlpha;
++      SrcBlendFactor source = SrcBlendFactor::SrcAlpha;
++      bool color_write = true;
 +    };
 +    constexpr WarmVariant variants[]{
 +        {5, true, CullMode::None, true, DstBlendFactor::InvSrcAlpha},
@@ -202,6 +204,13 @@
 +        {5, false, CullMode::Back, true, DstBlendFactor::InvSrcAlpha},
 +        {3, false, CullMode::Back, true, DstBlendFactor::InvSrcAlpha},
 +        {1, true, CullMode::None, false, DstBlendFactor::One},
++        // Cold misses during Ocelot's victory cutscene.
++        {.texgens = 3, .cull = CullMode::Back, .destination = DstBlendFactor::One,
++         .source = SrcBlendFactor::Zero, .color_write = false},
++        {.texgens = 3, .cull = CullMode::Back, .destination = DstBlendFactor::Zero,
++         .source = SrcBlendFactor::One},
++        {.texgens = 3, .cull = CullMode::Back, .destination = DstBlendFactor::One,
++         .source = SrcBlendFactor::One},
 +    };
 +    for (const auto& variant : variants)
 +    {
@@ -217,9 +226,9 @@
 +      key.depth_state.update_enable = variant.depth_write;
 +      key.depth_state.func = CompareMode::LEqual;
 +      key.blending_state.blend_enable = true;
-+      key.blending_state.color_update = true;
++      key.blending_state.color_update = variant.color_write;
 +      key.blending_state.use_dual_src = true;
-+      key.blending_state.src_factor = SrcBlendFactor::SrcAlpha;
++      key.blending_state.src_factor = variant.source;
 +      key.blending_state.dst_factor = variant.destination;
 +      key.blending_state.dst_factor_alpha = DstBlendFactor::One;
 +      m_gx_uber_pipeline_cache.try_emplace(key);

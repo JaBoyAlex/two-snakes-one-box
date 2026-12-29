@@ -12,7 +12,7 @@
 
 [120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and audio open.
 
-[Restore](BUILDING.md#jit-register-flush-preview) Tower A trial saved 11–17 ms across two fields.
+[Restore and Vulkan warmup](BUILDING.md#jit-register-flush-preview).
 
 ## Windows v0.1.3 release decision
 

@@ -565,3 +565,36 @@ was about 2,774 guest fields earlier than the archived input start.
 The command dispatch intervals agreed to within 1 ms with the
 successful packaged replay. The original late checkpoint is
 missing from the archives checked.
+
+### Cold Vulkan pipelines in Ocelot's victory
+
+On the exact staged Vulkan producer, the field-aligned Ocelot
+replay ran with two workers and a 165.003 Hz offscreen schedule.
+In a fresh profile, one synchronous pipeline build took 879.35 ms.
+The surrounding frame interval exceeded its guest duration by
+800.62 ms. The originals-only and classified previews reproduced
+the same pipeline miss with less delay. Reusing just the local
+Vulkan driver pipeline cache reduced the excess to 6.57 ms. That
+cache stayed in the local test profiles.
+
+The classified run identified three generic back-face-culled
+triangle-strip pipelines in the victory scene. The preview prepares
+these depth and blend variants during its existing Vulkan warmup.
+The draw still requires an exact fallback key match. A broader
+trial included two pipelines seen immediately after the checkpoint
+restore. That trial recovered game speed and reduced the restore
+delay, but the existing speed guard retired capture a second time
+during combat. The final trial keeps the victory variants.
+
+Against the classified preview, the victory-only warmup reduced the
+two cutscene overruns from 139.31 ms to 6.99 ms and from 264.13 ms
+to 1.91 ms. Both runs retired combat capture once under speed
+pressure. The warmed run sustained 99.85% game speed and 101.92
+offscreen submissions/s. The 634 ms excess during the restored
+combat frame and physical display pacing remain open.
+
+All runs reached the victory scene with the same 1,530 original
+intervals and 3,444 matched guest-tick camera, player and input polls.
+The final trial kept the original 486 MHz clock, exited normally
+with zero ordinary interpreter fallback, and passed the selected
+3,587 Windows loopback packet checks.
