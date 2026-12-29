@@ -117,6 +117,13 @@ class PreviewSessionTests(unittest.TestCase):
                               "RenderWindowXPos = 4294967295\n", encoding="utf-8")
             self.assertEqual(monitor_probe_arguments(config), ["primary"])
 
+    def test_fps_preference_is_local_to_the_compositor(self):
+        flag = "TSB_COMPOSE_HIDE_FPS"
+        env = session_environment({flag: "1"}, Path("test"), "bus", 165000, False)
+        self.assertNotIn(flag, display_environment(env, False, "auto"))
+        self.assertEqual(display_environment(env, False, "auto", show_fps=False)[flag], "1")
+        self.assertNotIn(flag, producer_environment(env, False))
+
     def test_incomplete_install_never_launches_display(self):
         with tempfile.TemporaryDirectory() as tmp, patch("preview_session.subprocess.Popen") as spawn:
             with self.assertRaises(FileNotFoundError):

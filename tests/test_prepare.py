@@ -1031,6 +1031,10 @@ class PrepareTests(unittest.TestCase):
             self.assertEqual(command.count('--automation-dir'), 1)
             self.assertEqual(command[-2:], ['--graphics', 'Vulkan'])
             self.assertIs(run.call_args.kwargs['supervise'], session.return_value.wait)
+            self.assertTrue(preview.PreviewSession.call_args.kwargs["show_fps"])
+            config.write_text(saved + 'show_fps_in_title=false\n', encoding='ascii')
+            launch()
+            self.assertFalse(preview.PreviewSession.call_args.kwargs["show_fps"])
             args.high_refresh_preview = False
             config.write_text(saved + 'high_refresh_preview=on\n', encoding='ascii')
             with patch.object(twin_snakes.sys, 'platform', 'win32'):

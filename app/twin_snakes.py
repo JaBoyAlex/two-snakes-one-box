@@ -847,6 +847,9 @@ def play(args, runtime, data, log):
                                            for k in ('game_id', 'revision', 'dol_sha256'))
                                    and scale is not None)
             if launch_high_refresh:
+                show_fps = player_settings.get('show_fps_in_title', 'true').lower() not in {
+                    'false', '0', 'off', 'no'
+                }
                 with ExitStack() as resources:
                     try:
                         scripts = str(preview_script.parent)
@@ -860,6 +863,7 @@ def play(args, runtime, data, log):
                             control=(args.automation_dir.resolve() if args.automation_dir else
                                      Path(status_dir) if status_dir else None), hidden=args.headless,
                             monitor_config=user / 'Config' / 'Dolphin.ini',
+                            show_fps=show_fps,
                             fullscreen=player_settings.get('fullscreen', 'auto')))
                     except (ImportError, OSError, ValueError, subprocess.SubprocessError) as exc:
                         if getattr(args, 'neutral_preview_input', False):

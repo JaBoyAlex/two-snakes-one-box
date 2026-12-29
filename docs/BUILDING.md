@@ -756,3 +756,12 @@ all 101 aligned whole seconds available from the original-renderer
 control. The title stage remained active through the final 20 samples.
 The run used the 486 MHz clock and shut down normally with zero
 ordinary interpreter fallback.
+
+### Preview FPS title preference
+
+Preview Play reads the saved `show_fps_in_title` option. When enabled,
+the counter reports successful presents per second with original and
+supplemental counts. The controller port 4 indicator works with either
+setting. A hidden Windows compositor check confirmed both title modes
+and the port 4 indication and reset. Physical scanout requires a
+separate measurement.

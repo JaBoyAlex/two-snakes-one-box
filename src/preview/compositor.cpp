@@ -550,7 +550,7 @@ public:
     const DWORD extended_style = IsManualPlay() ? 0 : WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
     m_window =
         CreateWindowExW(extended_style, cls.lpszClassName,
-                        IsManualPlay() ? L"Twin Snakes - Pursuit Playtest | Measuring FPS..."
+                        IsManualPlay() ? L"Twin Snakes Recomp"
                                        : L"Twin Snakes timing check",
                         style, x, y, width, height, nullptr, nullptr, cls.hInstance, nullptr);
     if (!m_window)
@@ -935,14 +935,26 @@ float4 ps(Vertex v) : SV_Target {
 
   void UpdateFrameRate(bool presented = false, bool original = false)
   {
+    if (!m_show_fps)
+    {
+      const bool port_four = ControllerPort().Port() == 4;
+      if (port_four != m_title_port_four)
+      {
+        m_title_port_four = port_four;
+        SetWindowTextW(m_window, port_four ? L"Twin Snakes Recomp | Controller port 4"
+                                          : L"Twin Snakes Recomp");
+      }
+      return;
+    }
     const auto now = TrialLongDisplayBus::Microseconds();
     const auto sample = presented ? m_rate.Presented(now, original) : m_rate.Poll(now);
     if (!sample)
       return;
+    const bool port_four = ControllerPort().Port() == 4;
     wchar_t title[128];
     std::swprintf(title, std::size(title), L"Twin Snakes | %u FPS | %u original + %u extra%ls",
                   sample->Total(), sample->originals, sample->supplemental,
-                  ControllerPort().Port() == 4 ? L" | Controller port 4" : L"");
+                  port_four ? L" | Controller port 4" : L"");
     SetWindowTextW(m_window, title);
   }
 
@@ -1180,6 +1192,8 @@ private:
   HANDLE m_frame_ready{};
   uint32_t m_width{}, m_height{}, m_tex_width{}, m_tex_height{};
   twin_snakes::WindowsPresentMode m_present_mode{};
+  const bool m_show_fps = !std::getenv("TSB_COMPOSE_HIDE_FPS");
+  bool m_title_port_four = false;
   twin_snakes::PreviewDisplayProbe<VrrObservation::Result> m_probe{VrrObservation::Read};
   uint64_t m_last_probe{};
   uint64_t m_display_millihertz{};
@@ -1524,6 +1538,8 @@ int main(int argc, char** argv)
   };
   while (!startup_ready())
   {
+    if (IsManualPlay())
+      output.UpdateFrameRate();
     if (producer_stopped.IsSignaled())
     {
       // A short run may stop before filling the startup reserve.
