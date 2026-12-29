@@ -991,3 +991,29 @@ still took 264.00 ms. The run used 1× Vulkan with a synthetic
 165.003 Hz offscreen target and host audio disabled. It preserved
 the card and exited normally with zero ordinary interpreter
 fallback.
+
+### Packaged ending warmup and pursuit regression
+
+The private Windows stage `0.1.4-dev.3d53f14` passed the official
+RecompLauncher manifest check and all 10,717 indexed file checks.
+Its package index SHA-256 is
+`00f5697d56c5cac688562adefaadda9cc1a26cd06d61f785d398121ea82d6bab`.
+The original runner, worker, compositor and Play scripts matched
+the prior stage. Normal Play selected the saved preview option
+and reached 186 native Disc 2 framebuffers on the synthetic
+165.003 Hz offscreen schedule.
+
+The staged Vulkan preview replayed the final pursuit approach at
+143.856 Hz and 165.003 Hz offscreen, with two workers at each rate.
+Both ran at 99.09% of original game speed and matched the prior
+stage across 1,321 original guest timestamps and 2,640 controller
+observations. The runs delivered 126.40 and 141.97 offscreen
+submissions/s, with 1,489 and 1,835 supplemental renders,
+respectively. The earlier 165.003 Hz run measured 143.22
+submissions/s over the matched interval. The current runs had
+first-restore source gaps of 298.23 and 295.65 ms. After that
+initial gap, their largest source intervals were 47.25 and
+44.76 ms. Both preserved the card, reached the same health and
+story progress, and shut down normally with zero ordinary
+interpreter fallback at 486 MHz. Host audio was disabled. The
+encounter clear and physical display validation remain open.
