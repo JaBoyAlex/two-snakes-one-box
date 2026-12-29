@@ -13,6 +13,10 @@ import re
 MAX_PACKET_ERROR_100NS = 20_000
 
 
+class AudioTimingError(ValueError):
+    """A packet clock discontinuity within an otherwise readable recording."""
+
+
 def session_log(case):
     """Require a single unambiguous producer log across both harness layouts."""
     logs = [log for profile in ("fresh-profile", "data")
@@ -46,8 +50,8 @@ def audio_span(rows, rate, *, last_original_us=None, reference='last original'):
                 if last_original_us is not None:
                     offset = (end - last_original_us * 10) / 10_000
                     detail = f", expected packet at {offset:+.3f} ms relative to {reference}"
-                raise ValueError(f"audio packet timing error of {error / 10_000:.3f} ms "
-                                 f"or clock reversal{detail}")
+                raise AudioTimingError(f"audio packet timing error of {error / 10_000:.3f} ms "
+                                       f"or clock reversal{detail}")
             max_error = max(max_error, error)
         if not flags & 2:
             peak = max(peak, packet_int(row, "peak"))
@@ -192,10 +196,17 @@ def window_audio(rows, first_us, last_us, rate=48_000, *, final_original_us=None
     first_end = stamps[begin] + round(packet_int(rows[begin], "frames") * 10_000_000 / rate)
     if first_end <= first:
         raise ValueError("loopback gap at first publication")
-    _, end, count, error = audio_span(rows[begin:finish], rate)
-    if end <= last:
-        raise ValueError("loopback ended before final submission completed")
-    result = dict(packets=count, max_packet_error_us=error / 10)
+    try:
+        _, end, count, error = audio_span(rows[begin:finish], rate, last_original_us=first_us,
+                                          reference="first selected publication")
+    except AudioTimingError as exc:
+        # A dropout fails the selected window. Still locate independent faults
+        # at startup and shutdown and retain the pacing and mixer measurements.
+        result = {"selected_error": str(exc)}
+    else:
+        if end <= last:
+            raise ValueError("loopback ended before final submission completed")
+        result = dict(packets=count, max_packet_error_us=error / 10)
     try:
         _, full_end, _, _ = audio_span(rows, rate, last_original_us=last_us,
                                        reference="selected submission end")

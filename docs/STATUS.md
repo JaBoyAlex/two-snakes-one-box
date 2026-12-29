@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Audio validation](PURSUIT-PLAYTEST.md#audio-validation-at-shutdown) Preserves playback evidence.
+[Vulkan 2x](PURSUIT-PLAYTEST.md#elevator-display-policy-and-audio-dropouts) 69-95 submissions/s. Mixer shortages persist.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) matched 7,170 samples, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#heliport-cutscene-audio) shutdown gaps. Dialogue unverified.
 

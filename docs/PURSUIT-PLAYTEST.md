@@ -1,5 +1,54 @@
 # Pursuit playtest
 
+## Combining original-frame Vulkan submissions
+
+A private build included the original image copy in the existing
+offscreen submission that advances descriptor pools. The previous
+path submitted the shared copy first and advanced the pools in a
+second submission. The private trial kept the CPU readback fallback
+and ran the same binary with the change on, off and on.
+
+| Trial | Submissions/s | Game speed | Slowest half second | DMA / stream empty |
+| --- | ---: | ---: | ---: | ---: |
+| Combined | 90.329 | 99.897% | 85.467% | 7 / 6 |
+| Existing | 86.654 | 99.269% | 61.153% | 15 / 14 |
+| Combined repeat | 79.420 | 98.249% | 66.292% | 28 / 29 |
+
+All three hidden Vulkan 2× replays at 165 Hz matched 1,150 original
+intervals and 3,496 input polls with zero ordinary interpreter fallback.
+The driver reported an active variable-refresh surface on 80, 2 and
+0 of 80 probes respectively. Vulkan fence scopes totaled 743, 747 and
+686 ms in the selected interval. The lowest total coincided with the
+most mixer shortages. The repeat leaves a benefit unproven, and the
+trial stays out of the runtime.
+
+## Elevator display policy and audio dropouts
+
+Three Windows Vulkan 2× elevator replays used the same build, an
+80 ms mixer, two workers and hidden 2560×1440 output at 165 Hz.
+All returned normally, matched 1,150 original intervals and 3,496
+input polls, and reported zero ordinary interpreter fallback.
+
+| Display policy | Submissions/s | Game speed | Slowest half second | DMA / stream empty | Busy extra presents, whole run |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Automatic | 74.131 | 98.640% | 57.061% | 21 / 23 | 6 |
+| Forced fixed | 69.246 | 100.020% | 88.195% | 6 / 6 | 994 |
+| Automatic repeat | 94.675 | 100.004% | 80.603% | 6 / 6 | 0 |
+
+The automatic runs changed presentation mode twice and three times.
+The driver reported an active variable-refresh surface on 67 of 80
+and 73 of 80 probes respectively. The window stayed hidden. These
+probes do not measure physical scanout. The forced policy lost many
+extra presents and did not prevent shortages. Keep automatic selection.
+
+The first run had a 10 ms loopback gap about 11.35 seconds after
+the first selected publication. Earlier faults also affected the full
+recording. The pacing checker now returns the selected timing error
+alongside the independent gameplay, mixer and shutdown results.
+An invalid audio envelope comparison also preserves the report.
+Either error still fails the command. Tests cover dropouts in the
+preview and control, and invalid level data with intact packet timing.
+
 ## Audio validation at shutdown
 
 The pacing report retains the selected interval and playback results

@@ -357,14 +357,17 @@ class PreviewPacingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate or invalid"):
                 check_source_pairs(rows + [bad], 0, 2)
 
-    def test_audio_offsets_report_control_tail_failure(self):
+    def failed_audio_report(self, *, preview_skip=None, control_skip=None, invalid_rms=False):
         with TemporaryDirectory() as folder:
             preview = Path(folder)
             control = preview / "control"
-            logs = control / "fresh-profile/logs"
-            logs.mkdir(parents=True)
-            (logs / "session-test.log").touch()
-            for directory in (preview, control):
+            for directory, skip in ((preview, preview_skip), (control, control_skip)):
+                logs = directory / "fresh-profile/logs"
+                logs.mkdir(parents=True)
+                (logs / "session-test.log").write_text(
+                    "[sound clock] start us=100\n[sound clock] started us=200\n"
+                    "[sound clock] stop us=4050000\n[sound clock] stopped us=4051000\n"
+                    "[sound clock] destroyed us=4052000\n")
                 rows = trace()
                 for row in rows:
                     if row[:3] == ["submit", "0", "2"]:
@@ -378,17 +381,51 @@ class PreviewPacingTests(unittest.TestCase):
                     writer = csv.writer(f)
                     writer.writerow(["qpc_100ns", "frames", "flags", "peak", "rms"])
                     for packet in range(410):
-                        if directory == control and packet == 405:
+                        if packet == skip:
                             continue
-                        writer.writerow([1000 + 100000 * packet, 480, 0, 12, 5])
+                        rms = -1 if invalid_rms and directory == control and packet == 10 else 5
+                        writer.writerow([1000 + 100000 * packet, 480, 0, 12, rms])
+            (preview / "mixer.csv").write_text(
+                "count,6,capacity,10\nus,queue,limit,depth\n"
+                "500,dma,20,4\n500,stream,20,4\n2000,dma,20,4\n2000,stream,20,4\n"
+                "4100000,dma,20,4\n4100000,stream,20,4\n")
             script = Path(__file__).resolve().parents[1] / "scripts/check_preview_pacing.py"
             run = subprocess.run([sys.executable, script, preview, "0", "2", "--audio-offsets",
-                                  "--cadence-control", control], text=True, capture_output=True)
+                                  "--cadence-control", control, "--audio-shutdown", "--mixer"],
+                                 text=True, capture_output=True)
             self.assertEqual(run.returncode, 1, run.stderr)
-            report = json.loads(run.stdout)
-            self.assertNotIn("full_recording_error", report["audio"])
-            self.assertIn("full_recording_error", report["control_audio"])
-            self.assertTrue(report["control_audio"]["continuous_through_final_original"])
+            return json.loads(run.stdout)
+
+    def test_audio_offsets_report_control_tail_failure(self):
+        report = self.failed_audio_report(control_skip=405)
+        self.assertNotIn("full_recording_error", report["audio"])
+        self.assertIn("full_recording_error", report["control_audio"])
+        self.assertTrue(report["control_audio"]["continuous_through_final_original"])
+        self.assertIn("envelope_windows", report["audio"])
+
+    def test_selected_dropout_keeps_cadence_mixer_and_playback_checks(self):
+        for key, other, options in (("audio", "control_audio", {"preview_skip": 10}),
+                                    ("control_audio", "audio", {"control_skip": 10})):
+            with self.subTest(key=key):
+                report = self.failed_audio_report(**options)
+                self.assertEqual(report["matched_original_intervals"], 2)
+                self.assertEqual(report["mixer"]["dma"]["samples"], 1)
+                self.assertIn("10.000 ms", report[key]["selected_error"])
+                self.assertIn("+99.100 ms", report[key]["selected_error"])
+                self.assertNotIn("packets", report[key])
+                self.assertIn("playback_error", report[key])
+                self.assertEqual(report[key]["shutdown"]["fault_counts"]["playback"], 1)
+                self.assertIn("playback", report[other])
+                self.assertIn("envelope_error", report["audio"])
+                self.assertNotIn("envelope_windows", report["audio"])
+                self.assertNotIn("quiet_intervals", report["audio"])
+
+    def test_envelope_failure_alone_still_fails_run(self):
+        report = self.failed_audio_report(invalid_rms=True)
+        self.assertIn("invalid packet RMS", report["audio"]["envelope_error"])
+        for key in ("audio", "control_audio"):
+            self.assertNotIn("full_recording_error", report[key])
+            self.assertIn("playback", report[key])
 
     def test_mixed_cadence_requires_order_and_exact_coverage(self):
         with TemporaryDirectory() as folder:

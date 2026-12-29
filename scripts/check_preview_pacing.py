@@ -1169,9 +1169,15 @@ def main():
                     source_audio_marks=reference_source)
                 if args.audio_offsets:
                     preview_packets = list(csv.DictReader(open_trace("windows-audio.csv")))
-                    result["audio"]["envelope_windows"] = envelope_offsets(
-                        preview_packets, control_packets, list(zip(marks, reference, cadence, strict=True)),
-                        quiet=result["audio"].setdefault("quiet_intervals", {}))
+                    quiet = {}
+                    try:
+                        result["audio"]["envelope_windows"] = envelope_offsets(
+                            preview_packets, control_packets,
+                            list(zip(marks, reference, cadence, strict=True)), quiet=quiet)
+                    except ValueError as error:
+                        result["audio"]["envelope_error"] = str(error)
+                    else:
+                        result["audio"]["quiet_intervals"] = quiet
                     try:
                         result["audio"]["source_envelope_windows"] = envelope_offsets(
                             preview_packets, control_packets,
@@ -1208,8 +1214,9 @@ def main():
     print(json.dumps(result, indent=2))
     if any(q["empty"] or q["over_limit"] for q in result.get("mixer", {}).values()):
         raise SystemExit(1)
-    if any({"full_recording_error", "playback_error", "shutdown_error"}.intersection(result.get(key, {}))
-           for key in ("audio", "control_audio")):
+    failures = {"selected_error", "full_recording_error", "playback_error", "shutdown_error",
+                "envelope_error"}
+    if any(failures.intersection(result.get(key, {})) for key in ("audio", "control_audio")):
         raise SystemExit(1)
 
 
