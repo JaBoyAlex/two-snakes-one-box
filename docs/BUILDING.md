@@ -442,3 +442,26 @@ python scripts/build_preview_producer.py .local/sources/ModernGekko/vendor/dolph
 The script builds 16 pinned runtime translation units and a local texture snapshot helper. Only the helper uses the AVX2 compiler option. The pixel pipeline also uses Vulkan headers and allocator includes from the Dolphin checkout. Omitting `--link` compiles the objects alone. Linking uses the configured runtime libraries and produces a separate `moderngekko-run.exe`. No precompiled preview objects are needed.
 
 Use the configured Windows runtime from the v0.1.3 patch stack, including the EFB readback recovery and title controls changes. The producer uses the runtime profile for JIT routing. The opt-in preview selects deterministic FIFO processing for its dual-core producer only, without writing to Dolphin.ini. The camera and controller traces target USA revision 0. Keep these binaries separate from the installed launcher and the standard runtime. See [producer testing](PURSUIT-PLAYTEST.md#release-runtime).
+
+## Staged Windows launcher validation
+
+The private Windows stage `0.1.4-dev.7e90b8c` includes the preview
+startup recovery. All 10,717 indexed files matched. The package index
+SHA-256 is `6bcf6abf002e06019bc1d3eec71cab4c35614a4332176395259889d310abccc4`.
+The native binaries matched the earlier `da871ca` stage byte for byte.
+Six regenerated generic shader cache files had the same keys and
+shader bytecode in a different record order.
+
+The packaged manifest's Setup command prepared both USA revision 0
+discs from a fresh non-ASCII path with a Windows-only PATH. Setup took
+68.22 seconds. The 2.42-second repeat reused the module and preserved
+the requested configuration. Packaged Play reached 196 native presents
+on Disc 1 and 203 on Disc 2 at 486 MHz. Preview on the 59.978 Hz display
+selected original rendering and reached 202 native presents.
+
+A fault test ended the real compositor after its ready signal while a
+stub held the preview producer at zero frames. The packaged launcher
+then started the original renderer through the same automation
+directory and reached 105 native presents on Disc 2. All four native
+boot checks exited normally with zero ordinary interpreter fallback.
+Managed installation and upgrade still require the release ZIP.
