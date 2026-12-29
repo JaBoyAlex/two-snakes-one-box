@@ -1170,3 +1170,33 @@ All 1,999 loopback packets in that capture were continuous. The
 stock package did not expose preview mixer counters. These runs
 verify the fallback's native frame production and game speed
 during the approach. Distinct monitor pictures were not measured.
+
+### Ending, credits and save restart with Windows audio
+
+The staged 165.003 Hz preview ran offscreen at 1× Vulkan and
+486 MHz from the post-encounter checkpoint at story progress 347.
+It reached the score screen with an image distance of 1.02 against
+the reference, wrote a 24,640-byte cleared-game save, and
+recognized that save on a fresh Disc 2 launch. Both card files
+were preserved through restart. The ending and restart submitted
+70,735 and 3,424 original pictures, respectively. Both shut down
+normally with zero ordinary interpreter fallback. The ending and
+save took 1,394.12 guest seconds in 1,407.47 wall seconds.
+
+With Cubeb enabled, overlapping process-loopback segments covered
+from 75.01 seconds after playback started through shutdown. The
+only timestamp gap in the 1,336.24-second span was a 12.09 ms
+gap across shutdown, starting 4.09 ms before the stop request.
+Both packets bordering it were beneath the signal threshold and
+reported no discontinuity flags. An earlier, separate 11.99-second
+spot capture also completed.
+
+For a content comparison, the candidate DSP stereo dump and the
+archived DSP reference used the same 32,028 Hz sample rate.
+After local sample alignment, 78 of 89 sampled one-second
+windows matched byte for byte. The first and last exact matches
+were at 30 and 1,245 seconds of reference time. The observed
+alignment offsets varied by 84.93 ms. These measurements establish
+continuous Windows delivery during the covered portion and sampled
+matches of the game audio. Frame-by-frame dialogue sync, the
+unmatched waveform windows and the final encounter clear remain open.

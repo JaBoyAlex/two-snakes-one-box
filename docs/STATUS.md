@@ -10,7 +10,7 @@
 
 [Disc 2 handoff, credits and saves](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) passed.
 
-[120/144 Hz display](PURSUIT-PLAYTEST.md#physical-120-hz-and-144-hz-profiles) Guest timing matched. Fixed refresh and audio open.
+[Ending with audio](BUILDING.md#ending-credits-and-save-restart-with-windows-audio) passed save and restart.
 
 [Restore, Codec and startup movie](BUILDING.md#jit-register-flush-preview).
 
