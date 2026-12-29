@@ -1,5 +1,43 @@
 # Pursuit playtest
 
+## Vulkan guest framebuffer copy stages
+
+A private video-thread trace split framebuffer copy commands into
+encoding, guest RAM transfer, presentation, texture hashing and
+recorder shadow updates. The first trace reached capacity before the
+late elevator transition and was excluded. The focused trace confirmed
+coverage past the matched interval. Nested Vulkan waits were counted
+once within each guest RAM readback.
+
+With hidden Windows Vulkan 1×, the 165 Hz primary display and the 80 ms
+mixer, the 1,150 matched original intervals included 1,259 guest RAM
+readbacks. They took 922.96 ms, including 877.14 ms in Vulkan waits.
+For late reference originals 1145–1240, the video thread spent 218.44
+ms in framebuffer copy commands. Guest RAM readback occupied 117.73 ms
+of that time, including 110.50 ms in Vulkan waits. Recording the
+copies occupied 27.49 ms and filling placeholder RAM for VRAM-only
+copies occupied 23.30 ms. These are elapsed scopes and can nest.
+
+Three more runs compared the existing 100-draw interval, a 64-draw cap
+and a variant that only applies 64-draw spacing to gaps above 100.
+The last variant kept the midpoint split for shorter gaps. All kept
+the same guest RAM readback points. The table reports Vulkan wait time
+inside readbacks, with overlaps removed.
+
+| Schedule | Originals 350–1500 | Early transition 747–759 | Lead-in 985–1026 | Late transition 1145–1240 |
+| --- | ---: | ---: | ---: | ---: |
+| Existing 100 draws | 998.68 ms | 22.12 ms | 33.15 ms | 98.25 ms |
+| 64-draw cap | 856.39 ms | 11.23 ms | 59.44 ms | 105.48 ms |
+| 64 draws in long gaps | 951.10 ms | 19.81 ms | 16.51 ms | 109.54 ms |
+
+All three matched 1,150 original intervals and 3,496 input polls with
+zero ordinary interpreter fallback. They averaged 105.40 to 105.53 image
+submissions/s at 100.03% original game speed. The two candidates improved
+the slowest half second from 93.32% to 95.37% and 94.75% respectively.
+Each run still had at least one DMA shortage and a loopback timing fault
+near stop. Both candidates lowered the aggregate wait and increased the
+wait in the late transition. Keep the scheduler experiments private.
+
 ## Masked graphics register writes
 
 The runtime now calculates the changed bits in a BP write once. It uses
