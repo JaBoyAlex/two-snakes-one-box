@@ -8,7 +8,7 @@
 
 [Setup](PURSUIT-PLAYTEST.md#packaged-preview-on-both-discs) 46.86 s, repeat 2.77 s.
 
-[Vertex group cache](PURSUIT-PLAYTEST.md#caching-vertex-index-groups) 10,917 audited merges. D3D11 mixer shortages at both cadences.
+[D3D11 audio](PURSUIT-PLAYTEST.md#direct3d-11-source-audio-comparison) 43.720 s exact DSP. Mixer shortages remain.
 
 [Disc 2](PURSUIT-PLAYTEST.md#disc-2-schedule-comparison) 120/144/165 Hz. 1440p G-SYNC 24/24 active. Audio boundary faults remain.
 

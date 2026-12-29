@@ -50,6 +50,40 @@ requirements, with offsets from −2.21 to +15.75 ms. The remaining
 window reached a correlation of 0.669. This check assesses audio
 levels and timing. Audible changes and dialogue sync remain open.
 
+## Direct3D 11 source audio comparison
+
+The paced offscreen 2× elevator pair dumped native DSP and disc-stream
+samples before host mixing. It used the same Direct3D 11 executable,
+165 Hz schedule and 80 ms mixer for both runs. Supplemental capture
+was off in the first run. We aligned the DSP recordings using 359
+unique, matching 1,024-frame sample blocks. All 43.720 seconds of
+overlapping stereo DSP samples then matched byte for byte. Both
+disc-stream dumps contained silence, so the test covers DSP content
+only. No audio data was published.
+
+The comparison matched 1,150 original intervals and 3,496 controller
+polls. Both runs exited with zero ordinary interpreter fallback.
+The originals-only run measured 39.43 submissions/s at 100.03% game
+speed, with one empty and one over-limit read on each mixer queue.
+The preview measured 103.87 submissions/s at 99.96%. It recorded
+five empty and four over-limit DMA reads, and three empty and two
+over-limit stream reads. Seven of nine Windows loopback envelope
+windows met the correlation requirements, with offsets from −4.23
+to +36.08 ms. The source waveforms agree. Host playback remains
+sensitive to production gaps and mixer repairs. Dialogue sync
+remains open.
+
+The preceding originals-only replay took 114.20 ms from original
+792 through 796 while the guest advanced 66.73 ms. It lost queue
+reserve over those frames. The publication gaps at the three empty
+reads were 2.35–7.92 ms. In the supplemental run, six of seven
+empty reads fell in publication gaps of 12.79–21.56 ms. FIFO decode
+was the largest timed scope in five of those gaps. A repeat that
+sampled Windows thread state every 4.16 ms did not reproduce the
+early shortage. It slowed later, beyond that sampler's window,
+and ended before the final checked original. It cannot attribute
+the original slowdown to Windows scheduling or driver waits.
+
 ## Reusing producer command buffers in Direct3D 11
 
 Four paced offscreen Direct3D 11 2× elevator runs used the same
