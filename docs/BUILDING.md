@@ -958,3 +958,18 @@ timestamps. Their first restore intervals remained 270.35 and
 261.37 ms, respectively. The copied cache stayed in private QA
 storage. The cold pipeline still needs to be identified before
 changing startup compilation.
+
+The slow pipeline uses the three-texture-coordinate generic
+shader with early depth, back-face culling, and additive
+source-alpha blending. The Vulkan preview now adds that exact
+key to its existing startup warmup. A fresh-cache trace measured
+333.48 ms of pipeline creation inside the matched source interval
+in the control. With the new key, that pipeline compiled in
+343.42 ms during startup and the matched interval fell from
+349.41 to 19.87 ms. A build from the repository patch without
+diagnostic overrides repeated the test at 16.08 ms and matched
+502 original guest timestamps against the control. It preserved
+the save and shut down normally with zero ordinary interpreter
+fallback. The first restore interval still took 267.68 ms. The
+checks used 1× Vulkan at 165.003 Hz offscreen with audio output
+disabled.
