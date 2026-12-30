@@ -1331,3 +1331,29 @@ combined capture and audio. The earlier Vulkan G-SYNC audio-only
 test sustained 100.00% with no mixer corrections. More than one
 factor differed across these runs, so the measurements do not
 isolate a renderer or variable-refresh regression.
+
+### Repeating the 165 Hz G-SYNC slowdown check
+
+The staged 1× Vulkan package replayed the same route in two
+opposite-order pairs, with and without desktop capture. All
+four used Windows audio, producer tracing and the 486 MHz
+guest clock. Speed and mixer checks used the same 11-second
+window relative to the start of process loopback.
+
+| Run order | Game speed | Longest original interval | DMA shortages / over-limit | Stream shortages / over-limit |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop capture | 100.00% | 24.33 ms | 1 / 1 | 1 / 1 |
+| Audio only | 100.02% | 24.35 ms | 0 / 0 | 1 / 1 |
+| Audio only | 100.02% | 36.30 ms | 1 / 1 | 1 / 1 |
+| Desktop capture | 100.42% | 24.36 ms | 0 / 1 | 0 / 2 |
+
+All 1,101 overlapping Windows audio packets in each window
+were continuous. The two desktop captures showed 135.35 and
+141.53 picture changes/s, with active G-SYNC on all 24 probes
+in each video window. Neither reproduced the earlier sustained
+slowdown. The longest original interval across all four trials
+occurred during the audio-only repeat. It overlapped 30.94 ms
+inside the capture resolver and 11.16 ms in FIFO decode. The
+trace measures elapsed time and does not establish CPU usage
+within those scopes. All four runs finished the approach with
+39 health and shut down with zero ordinary interpreter fallback.
