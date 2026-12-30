@@ -1263,3 +1263,38 @@ queue needed correction. The recorder detected a 5.61 ms timing
 error 1.30 seconds after the selected interval. An overlapping
 window covered the game center in that repeat, so the visual and
 audio measurements come from separate runs.
+
+### Direct3D 11 pursuit at fixed 165 Hz
+
+The staged Direct3D 11 preview replayed the Disc 2 pursuit at
+1× on the 2,560 × 1,440 primary at 165.003 Hz with the 486 MHz
+guest clock. The first window lost the center of the display to
+another window. For the repeat, the capture helper raised the
+compositor temporarily without taking keyboard focus. This kept
+the game center available to Windows Graphics Capture.
+
+The 11.99-second capture verified 1,672 of 1,709 markers and
+measured 138.04 picture changes/s at 99.96% game speed. Of 928
+comparable supplemental crops, 912 differed from both neighboring
+originals. The p95 capture interval was 18.18 ms and the maximum
+was 133.33 ms. All 24 surface probes were in fixed-refresh mode.
+The 1,200 overlapping Windows audio packets were continuous. Each
+mixer queue recorded four shortages and three over-limit reads.
+
+A repeat with producer spans enabled and desktop capture disabled
+had a 24.33 ms maximum original interval and one shortage and one
+over-limit read per queue. During the clustered late originals, FIFO
+decode overlapped waits on the emulation thread. Two controls
+disabled supplemental recording and kept the same compositor.
+The first control had a 133.59 ms maximum original interval, 16 DMA
+and 21 stream corrections, and a 30 ms loopback timestamp error.
+The second had a 19.07 ms maximum original interval with no
+corrections or loopback timing errors in the measured window.
+The controls reproduced the corrections without supplemental
+recording, with substantial variation between runs.
+
+The runs matched at least 1,563 consecutive original guest
+timestamps through the approach, ended at the same story progress
+and 39 health, preserved the memory-card fixture, and shut down
+with zero ordinary interpreter fallback. Direct3D 11 variable
+refresh and the final encounter clear remain open.
