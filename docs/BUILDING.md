@@ -1514,3 +1514,28 @@ All runs reached the same story progress and 39 health and exited
 natively with zero ordinary interpreter fallback. The lower CPU
 use came with slower recovery of supplemental rendering, so the
 affinity masks remain confined to the diagnostic trials.
+
+### Replay worker priority during startup
+
+Two opposite-order pairs used the same 1x Vulkan replay at
+165.003 Hz and the original guest clock. The trial lowered the
+two Direct3D workers from below-normal to idle priority after
+two CPU samples above five combined logical cores. It restored
+both inherited priorities within five seconds. The measurement
+window covers the same 180 original intervals after restore.
+
+| Pair | Worker priority during burst | Combined worker CPU in logical cores | Game speed | Supplemental submissions |
+| --- | --- | ---: | ---: | ---: |
+| First | Idle | 8.35 | 100.12% | 106 |
+| First | Below normal | 8.20 | 102.81% | 0 |
+| Second | Below normal | 7.06 | 100.96% | 51 |
+| Second | Idle | 9.09 | 100.07% | 119 |
+
+The idle-priority runs restarted capture 140 originals after
+the first recording began. The paired defaults took 256 and
+152 originals. The earlier default pair took 136 originals
+and produced 108 to 110 supplemental submissions, comparable to
+the idle-priority trials. All four runs ended at the same story
+progress and 39 health with normal shutdown and zero ordinary
+interpreter fallback. The shipped priority stays below normal
+pending evidence of a repeatable gain under contention.
