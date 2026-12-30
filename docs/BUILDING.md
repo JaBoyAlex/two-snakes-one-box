@@ -1264,6 +1264,13 @@ error 1.30 seconds after the selected interval. An overlapping
 window covered the game center in that repeat, so the visual and
 audio measurements come from separate runs.
 
+A separate stock Vulkan replay from the archived second-gate
+checkpoint played the transition into the pursuit and reached
+progress 345 with all 65 health. It wrote a private checkpoint
+through the normal test harness. The run produced 1,306 original
+framebuffers and shut down with zero ordinary interpreter
+fallback.
+
 ### Direct3D 11 pursuit at fixed 165 Hz
 
 The staged Direct3D 11 preview replayed the Disc 2 pursuit at
