@@ -586,11 +586,16 @@ class PreviewPacingTests(unittest.TestCase):
                  "[gx capture start] requested=1 observed=2430000",
                  "[capture drain] original=8 accepted=3 published=3 queued=0 failed=0"]
         ticks = {i: i * 486000 for i in range(9)}
-        originals = list(enumerate([0, 1000, 2000, 4000, 6000, 7000, 9000, 10000, 11000]))
+        originals = list(enumerate([0, 1000, 2000, 4000, 6000, 8000, 9000, 10000, 11000]))
         result = capture_profile(lines, ticks, originals, 2, 7)
         self.assertEqual(result["host_us"], 3000)
         self.assertEqual(result["guest_speed_percent"], 66.667)
         self.assertEqual([span["guest_speed_percent"] for span in result["spans"]], [50, 100])
+        self.assertEqual(result["between_recordings"],
+                         dict(spans=[dict(first=4, last=5, host_us=2000, guest_speed_percent=50)],
+                              host_us=2000, guest_speed_percent=50))
+        self.assertEqual(capture_profile(lines, ticks, originals, 5, 7)
+                         ["between_recordings"]["spans"], [])
         self.assertIsNone(capture_profile(lines, ticks, originals, 3, 6)["guest_speed_percent"])
 
     def test_retried_ring_switch_still_requires_exact_tick_and_published_pose(self):

@@ -1445,3 +1445,19 @@ Each run had 1,101 continuous Windows audio packets in the
 there. All four ended with 39 health and zero ordinary interpreter
 fallback. The earlier sustained slowdown did not recur during
 thread sampling.
+
+### Game speed between recording segments
+
+The pacing verifier's capture report now measures original-frame
+timing between validated recording ranges. It uses producer
+timestamps and excludes the recorded endpoints, where retirement
+or rearming may affect timing. The report clips the result to the
+requested analysis window.
+
+In two of the slow staged Vulkan runs, the first interval between
+recordings held 61.89% and 72.25% game speed for 3.32 and 4.27 wall
+seconds. A later interval from the first run recovered to 102.63%
+over 1.51 seconds, clipped at the end of the analysis window.
+The guard retired recording before those slow intervals. The
+slowdown continued without new recording packets, while stream
+cleanup and other host activity could still overlap those intervals.

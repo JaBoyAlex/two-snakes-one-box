@@ -290,6 +290,10 @@ def capture_profile(lines, ticks, originals, first, last, *, streams=None, inact
     ranges = capture_ranges(lines, ticks, originals, inactive_drain=inactive_drain,
                             canceled=canceled, pose_frames=pose_frames)
     result = capture_spans(ranges, ticks, originals, first, last)
+    # Use only frames strictly between two verified recordings. Including
+    # either boundary would charge retirement or rearming to steady originals.
+    gaps = [(end + 1, start - 1) for (_, end), (start, _) in zip(ranges, ranges[1:])]
+    result["between_recordings"] = capture_spans(gaps, ticks, originals, first, last)
     if streams is not None:
         workers, restarts, poses = streams
         # The display switches rings on the first attempt. Worker offsets and
