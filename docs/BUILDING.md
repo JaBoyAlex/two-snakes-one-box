@@ -1387,3 +1387,33 @@ outside the traced scopes. No slot wait reached the trace's
 one recorded memory commit took 0.21 ms. The new scopes establish
 that none of these operations accounted for the longest gap in
 this diagnostic run. They do not identify the cause of the gap.
+
+### Comparing staged and rebuilt producers after a pursuit stall
+
+Two opposite-order pairs ran the same Vulkan 1× checkpoint and
+input sequence with Windows audio and no desktop recording.
+Both binaries used the same staged compositor. G-SYNC surface
+probes were inactive in all four 11-second samples. The
+original always advanced by one 16.68 ms guest field across each
+maximum interval in the table.
+
+| Producer in run order | Game speed | Longest original submission interval | Time between the corresponding producer frames |
+| --- | ---: | ---: | ---: |
+| Rebuilt with packet timing | 88.87% | 230.50 ms | 230.17 ms |
+| Staged | 87.21% | 163.84 ms | 161.28 ms |
+| Staged | 89.23% | 200.11 ms | 199.17 ms |
+| Rebuilt with packet timing | 100.82% | 23.96 ms | 22.17 ms |
+
+A further pair forced fixed refresh for the compositor process.
+The staged and rebuilt producers reached 99.85% and 100.57%
+game speed, with maximum original submission intervals of
+42.45 and 36.37 ms. Each sampled interval in both sets had
+1,101 continuous loopback packets. The slower runs recorded
+38–46 mixer shortages per queue. All runs ended at 39 health
+with zero ordinary interpreter fallback.
+
+The slowdown occurred on both binaries, and the long submission
+gaps were already present at producer frame publication. The
+fixed-refresh pair ran later, and one run in the earlier pair
+was already near real time. These results leave the contribution
+of presentation settings and host activity unresolved.
