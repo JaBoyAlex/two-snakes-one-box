@@ -1271,6 +1271,16 @@ through the normal test harness. The run produced 1,306 original
 framebuffers and shut down with zero ordinary interpreter
 fallback.
 
+Two stock Vulkan trials then started from that 65-health
+checkpoint and aimed using private framebuffer samples and normal
+controller input. Both remained at progress 345 and reached Game
+Over around 451–452 seconds on the guest clock. They produced
+8,687 and 8,631 original frames and shut down normally with zero
+ordinary interpreter fallback. The playbacks establish that the
+current stock renderer reaches and runs the encounter through
+Game Over. A winning route from a surviving checkpoint is still
+needed to verify the final encounter clear.
+
 ### Direct3D 11 pursuit at fixed 165 Hz
 
 The staged Direct3D 11 preview replayed the Disc 2 pursuit at
