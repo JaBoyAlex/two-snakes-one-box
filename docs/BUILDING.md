@@ -1281,6 +1281,15 @@ current stock renderer reaches and runs the encounter through
 Game Over. A winning route from a surviving checkpoint is still
 needed to verify the final encounter clear.
 
+A late stock Vulkan control loaded the checkpoint written before
+the archived finishing sequence. It started with 11 health and
+used a narrower aiming sweep from the saved camera position.
+The run reached Game Over at progress 345 after 1,537 original
+submissions and shut down normally with zero ordinary interpreter
+fallback. Both stock and preview have exhausted this checkpoint's
+remaining health. The earlier 65-health checkpoint provides more
+room to validate a new route.
+
 ### Direct3D 11 pursuit at fixed 165 Hz
 
 The staged Direct3D 11 preview replayed the Disc 2 pursuit at
