@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[D3D11 window](PURSUIT-PLAYTEST.md#direct3d-11-preview-window-capture) 139.28 picture changes/s. VRR unverified.
+[Worker CPU load](BUILDING.md#replay-worker-cpu-use-between-recordings) peaks between recordings.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) 7,170 matches, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return) DSP matched Escape 50.52 s, Ocelot 46.01 s.
 

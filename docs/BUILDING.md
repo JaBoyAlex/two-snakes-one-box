@@ -1461,3 +1461,29 @@ over 1.51 seconds, clipped at the end of the analysis window.
 The guard retired recording before those slow intervals. The
 slowdown continued without new recording packets, while stream
 cleanup and other host activity could still overlap those intervals.
+
+### Replay worker CPU use between recordings
+
+The staged 1× Vulkan pursuit replay sampled Windows process CPU
+time before and after the first recording restarted. On three
+default runs, the two Direct3D workers averaged a combined
+8.01–8.25 logical cores during the early interval. They averaged
+0.31–0.39 cores in steady pursuit. The early samples covered
+about two to three seconds and began at original 300.
+
+Limiting each worker's shader precompiler to two threads in its
+private profile yielded 7.28 and 8.62 combined cores during the
+early intervals. An additional per-thread sample attributed most
+CPU time to unnamed threads. Threads named for the shader compiler
+averaged 0.12 cores combined over originals 300–410. This sample
+did not identify the modules responsible for the unnamed threads.
+
+A private trial restricted each worker to two logical processors
+during startup and restored its original process affinity after
+18 seconds. The early interval used 3.88 combined worker cores
+and ran at 99.94% game speed, compared with 98.18–102.62% in the
+three default runs. Steady pursuit ran at 100.00% with continuous
+Windows audio. Both workers reused their process for the next
+stream. The affinity trial establishes a lower CPU budget during
+the sampled interval. It is a single run and leaves the effect on
+low-core CPUs and cold shader startup open.
