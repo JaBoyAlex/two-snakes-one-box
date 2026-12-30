@@ -1305,3 +1305,29 @@ timestamps through the approach, ended at the same story progress
 and 39 health, preserved the memory-card fixture, and shut down
 with zero ordinary interpreter fallback. Direct3D 11 variable
 refresh and the final encounter clear remain open.
+
+### Matched fullscreen pursuit with audio at 165 Hz
+
+The two Vulkan runs used the same checkpoint, inputs, temporary
+window raise, capture tools and 1× internal resolution as the
+Direct3D 11 capture. The fixed trial disabled variable refresh for
+the compositor process only. The other Vulkan trial had 18
+active and five inactive G-SYNC surface samples during capture.
+
+| Producer and presentation | Picture changes/s | Guest speed | Capture p95 | Capture max | Shortages / over-limit per mixer queue |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct3D 11, fixed | 138.04 | 99.96% | 18.18 ms | 133.33 ms | 4 / 3 |
+| Vulkan, fixed | 145.71 | 100.52% | 12.13 ms | 50.86 ms | 1 / 2 |
+| Vulkan, variable-refresh request | 123.58 | 94.43% | 18.18 ms | 137.87 ms | 20 / 2 |
+
+All three 12-second capture intervals had continuous Windows
+audio packets. The Vulkan variable-refresh trial recorded a
+20 ms packet timing error 3.15 seconds after its visual sample.
+Both Vulkan runs matched 1,565 post-restore original guest
+timestamps against the earlier Vulkan audio replay and shut
+down normally with zero ordinary interpreter fallback. The
+variable-refresh run fell below the 97% speed target under
+combined capture and audio. The earlier Vulkan G-SYNC audio-only
+test sustained 100.00% with no mixer corrections. More than one
+factor differed across these runs, so the measurements do not
+isolate a renderer or variable-refresh regression.
