@@ -1231,3 +1231,35 @@ checkpoint with 60 health. It held fire throughout the first
 gate segment and reached the second gate with the same 55 health.
 The recovered route verifies both gates and normal ration use on
 this build. Final pursuit remains a separate check.
+
+### Ocelot victory on the physical 165 Hz primary
+
+The staged preview ran the field-aligned Ocelot inputs at 1×
+Vulkan, the original 486 MHz guest clock, and the 2,560 × 1,440
+primary at 165.003 Hz. The scripted fight completed and entered
+the victory cutscene on both runs. Both ran natively with zero
+ordinary interpreter fallback. The first matched 1,555 post-restore
+guest timestamps against the earlier offscreen preview and all
+1,543 shared timestamps against the originals-only control.
+
+Windows Graphics Capture verified 2,049 markers across 15.98
+seconds in the first run. The sampled center belonged to the game
+throughout capture, although the game did not own the foreground.
+The compositor used fixed refresh. The first captured picture had
+already been held for 1,123.81 ms. The verifier accepts a held
+initial marker only when it matches the latest completed present.
+It excludes that partial guest interval from the speed measurement.
+
+The visible crop changed 127.50 times/s, with a 6.22 ms p95 capture
+interval and 99.99% game speed between the timed originals.
+Of 1,237 comparable supplemental pictures, 1,236 differed from
+both neighbors. The longest interval between captured pictures
+was 2,104.53 ms. The corresponding original guest interval was
+2,102.10 ms and also occurred in the originals-only control.
+
+The repeat recorded audio for the same guest interval. All 1,560
+overlapping Windows packets were continuous, and neither mixer
+queue needed correction. The recorder detected a 5.61 ms timing
+error 1.30 seconds after the selected interval. An overlapping
+window covered the game center in that repeat, so the visual and
+audio measurements come from separate runs.

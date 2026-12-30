@@ -23,6 +23,7 @@ class Capture:
     marker: int
     timestamp: int
     picture: str
+    initial_hold: bool = False
 
 
 def independent_samples(captures):
@@ -62,6 +63,14 @@ def verify_capture(stream, submissions, *, marker_covered_at_start=False):
         # The two color bytes wrap. Use the capture clock to recover the submission index.
         matches = [index for index in candidates
                    if -20_000 < captured_us - submissions[index - 1].host_us < 1_000_000]
+        initial_hold = False
+        if not matches and not captures:
+            # Capture can start during a long hold. Only accept an older
+            # initial marker if it belongs to the latest completed present.
+            latest = bisect_right(submissions, captured_us, key=lambda sub: sub.host_us)
+            if latest in candidates and captured_us - submissions[latest - 1].host_us >= 1_000_000:
+                matches = [latest]
+                initial_hold = True
         if not matches:
             raise ValueError("capture and submission timestamps do not align")
         if len(matches) != 1:
@@ -76,7 +85,7 @@ def verify_capture(stream, submissions, *, marker_covered_at_start=False):
             continue
         if not row["image_hash"]:
             raise ValueError("capture is missing a picture hash")
-        captures.append(Capture(marker, timestamp, row["image_hash"]))
+        captures.append(Capture(marker, timestamp, row["image_hash"], initial_hold))
     if len(captures) < 3:
         if marker_covered_at_start:
             raise ValueError("fewer than three compositor markers were visible. "
@@ -167,7 +176,11 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
     if len(visible_originals) < 3:
         raise ValueError("fewer than three original frames were independently observed")
 
-    first, last = visible_originals[0], visible_originals[-1]
+    # A capture that starts mid-hold observes only the tail of that guest interval.
+    timed_originals = [sample for sample in visible_originals if not sample.initial_hold]
+    if len(timed_originals) < 2:
+        raise ValueError("fewer than two original frames have matching capture and guest intervals")
+    first, last = timed_originals[0], timed_originals[-1]
     first_original = submissions[first.marker - 1].original
     last_original = submissions[last.marker - 1].original
     guest = (source_ticks[last_original] - source_ticks[first_original]) / 486_000_000
@@ -329,6 +342,9 @@ def analyze(submissions, captures, frequency, source_ticks, original_range=None,
         "verified_markers": len(captures),
         "marker_span": captures[-1].marker - captures[0].marker + 1,
         "timestamps": len(samples),
+        "first_capture_present_age_ms": (
+            captures[0].timestamp * 1_000_000 / frequency -
+            submissions[captures[0].marker - 1].host_us) / 1000,
         "vrr_surface_active": probes.count("active"),
         "vrr_surface_inactive": probes.count("inactive"),
         "vrr_surface_unknown": probes.count("unknown"),

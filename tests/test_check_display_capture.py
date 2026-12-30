@@ -249,6 +249,30 @@ class DisplayCaptureTests(unittest.TestCase):
         self.assertEqual(result["markers_without_capture"], 0)
         self.assertEqual(result["markers_with_unresolved_time"], 0)
 
+    def test_capture_can_start_during_a_long_held_picture(self):
+        submissions = [Submission(0, i, wall) for i, wall in enumerate(
+            (0, 1_400_000, 1_416_000))]
+        capture = io.StringIO(
+            "qpc,qpc_hz,visible,rgb_hash,image_hash\n"
+            "1124,1000,1,0100,held\n"
+            "1403,1000,1,0200,next\n"
+            "1419,1000,1,0300,last\n"
+        )
+        observations, frequency = verify_capture(capture, submissions)
+        result = analyze(submissions, observations, frequency, [0, 680_400_000, 688_176_000])
+        self.assertEqual(result["verified_markers"], 3)
+        self.assertEqual(result["first_capture_present_age_ms"], 1124)
+        self.assertEqual(result["interval_max_ms"], 279)
+        self.assertEqual(result["guest_speed_percent"], 100)
+
+    def test_rejects_a_stale_initial_marker_after_a_newer_present(self):
+        submissions = [Submission(0, 0, 0), Submission(0, 1, 1_010_000)]
+        capture = io.StringIO(
+            "qpc,qpc_hz,visible,rgb_hash,image_hash\n1124,1000,1,0100,old\n"
+        )
+        with self.assertRaisesRegex(ValueError, "timestamps do not align"):
+            verify_capture(capture, submissions)
+
     def test_counts_repeated_worker_images_only_once_per_gap(self):
         lanes = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]
         submissions = [Submission(lane, (i + 2) // 3, i * 1000) for i, lane in enumerate(lanes)]
