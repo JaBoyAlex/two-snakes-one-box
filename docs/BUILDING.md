@@ -1417,3 +1417,31 @@ gaps were already present at producer frame publication. The
 fixed-refresh pair ran later, and one run in the earlier pair
 was already near real time. These results leave the contribution
 of presentation settings and host activity unresolved.
+
+### Vulkan thread sampling during the final pursuit approach
+
+The staged producer replayed the same pursuit input at 165.003 Hz
+with audio, no desktop recording, and supplemental recording
+alternately disabled and enabled. The profiler sampled the
+Windows emulation and video threads without changing priorities.
+G-SYNC was inactive during these samples.
+
+| Scale and capture | Game speed | Longest original submission interval |
+| --- | ---: | ---: |
+| 1×, originals only | 100.06% | 30.31 ms |
+| 1×, supplemental recording | 100.06% | 36.28 ms |
+| 2×, supplemental recording | 100.00% | 30.52 ms |
+| 2×, originals only | 100.08% | 18.68 ms |
+
+The 2× preview's longest submission interval corresponded to a
+35.74 ms gap between producer frames. Inside that source gap the
+emulation thread was ready to run in all four snapshots. The
+video thread was waiting in three. Packet resolution and graphics
+decoding overlapped the gap. The snapshots do not quantify how
+long the emulation thread waited for CPU time.
+
+Each run had 1,101 continuous Windows audio packets in the
+11-second evaluation window. Neither 2× run had a mixer shortage
+there. All four ended with 39 health and zero ordinary interpreter
+fallback. The earlier sustained slowdown did not recur during
+thread sampling.
