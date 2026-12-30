@@ -1367,3 +1367,23 @@ inside the capture resolver and 11.16 ms in FIFO decode. The
 trace measures elapsed time and does not establish CPU usage
 within those scopes. All four runs finished the approach with
 39 health and shut down with zero ordinary interpreter fallback.
+
+### Timing replay packet publication
+
+Producer tracing now reports the time spent waiting for a shared
+packet slot, committing its memory and writing the packet. The
+write measurement includes deferred reads when the writer resolves
+them directly into the shared slot. These scopes overlap other
+producer scopes and should be interpreted as elapsed time.
+
+A rebuilt Windows Vulkan diagnostic producer loaded the pursuit
+checkpoint with the packaged runtime resources beside the binary.
+It matched 1,564 original guest timestamps against the staged
+reference and exited normally with zero ordinary interpreter
+fallback. In the 11-second analysis window it ran at 87.91% of
+original speed. The longest interval was 672.72 ms, with 662.64 ms
+outside the traced scopes. No slot wait reached the trace's
+100 μs threshold. The longest packet write was 3.06 ms and the
+one recorded memory commit took 0.21 ms. The new scopes establish
+that none of these operations accounted for the longest gap in
+this diagnostic run. They do not identify the cause of the gap.

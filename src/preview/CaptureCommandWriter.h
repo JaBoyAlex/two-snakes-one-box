@@ -13,6 +13,7 @@
 #include "TrialDisplayBus.h"
 #include "TrialFifoBootstrap.h"
 #include "PoseReaderExit.h"
+#include "ProducerSpans.h"
 
 namespace TrialFifoStream
 {
@@ -177,6 +178,7 @@ public:
       return false;
     if (!WaitForFreeSlot(number))
       return false;
+    const ProducerSpans::Scope trace(ProducerSpans::Kind::PacketWrite);
     InterlockedExchange(&Entry(number).tag, 0);
     u8* const start = Slot(number);
     u8* output = start;
@@ -224,6 +226,7 @@ public:
     }
     if (!WaitForFreeSlot(number) || !CommitSlot(number, header_size + commands.size()))
       return false;
+    const ProducerSpans::Scope trace(ProducerSpans::Kind::PacketWrite);
     InterlockedExchange(&Entry(number).tag, 0);
     u8* const start = Slot(number);
     u8* output = start;
@@ -289,6 +292,7 @@ public:
     const size_t packet_size = header_size + commands.size() + updates.size();
     if (!WaitForFreeSlot(number) || !CommitSlot(number, packet_size))
       return false;
+    const ProducerSpans::Scope trace(ProducerSpans::Kind::PacketWrite);
     InterlockedExchange(&Entry(number).tag, 0);
     u8* const start = Slot(number);
     u8* output = start;
@@ -388,6 +392,7 @@ private:
     constexpr size_t step = 64 * 1024;
     static_assert(PacketCapacity % step == 0);
     const size_t pages = (used + step - 1) / step * step;
+    const ProducerSpans::Scope trace(ProducerSpans::Kind::PacketSlotCommit);
     if (!VirtualAlloc(Slot(number) + committed, pages - committed, MEM_COMMIT, PAGE_READWRITE))
     {
       std::fprintf(stderr, "[gx command commit failure] sequence=%u bytes=%zu error=%lu\n", number,
@@ -405,6 +410,7 @@ private:
     if (recording_only || !m_retired || number < m_slot_count ||
         (number == m_slot_count && !TrialFifoBootstrap::Enabled()))
       return true;
+    const ProducerSpans::Scope trace(ProducerSpans::Kind::PacketSlotWait);
     const auto previous = static_cast<LONG>(number - m_slot_count);
     const auto deadline = Clock::now() + std::chrono::seconds(8);
     for (;;)
