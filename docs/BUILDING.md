@@ -1487,3 +1487,30 @@ Windows audio. Both workers reused their process for the next
 stream. The affinity trial establishes a lower CPU budget during
 the sampled interval. It is a single run and leaves the effect on
 low-core CPUs and cold shader startup open.
+
+### Startup affinity and supplemental frame recovery
+
+Two opposite-order pairs compared the default workers with a
+temporary two-logical-processor mask per worker. Two more runs
+applied the same masks only after detecting sustained worker CPU
+usage. The adaptive trial restored both inherited masks less than
+eight seconds after applying them. These were private Windows
+Vulkan replays at 1×, 165.003 Hz and the original guest clock.
+The comparison aligns 180 original intervals after the restore.
+
+| Worker run | Combined worker CPU in logical cores | Game speed | Supplemental submissions |
+| --- | ---: | ---: | ---: |
+| Mask from startup | 3.65 | 100.05% | 0 |
+| Default | 7.81 | 100.72% | 110 |
+| Default | 8.56 | 100.36% | 108 |
+| Mask from startup | 3.75 | 100.11% | 0 |
+| Mask after observed CPU burst | 3.87 | 100.06% | 68 |
+| Mask after observed CPU burst | 3.88 | 99.88% | 0 |
+
+The replacement recording began 136 originals after the first
+recording in both default runs. The startup mask trials took 288
+and 508 originals. The adaptive trials took 204 and 228 originals.
+All runs reached the same story progress and 39 health and exited
+natively with zero ordinary interpreter fallback. The lower CPU
+use came with slower recovery of supplemental rendering, so the
+affinity masks remain confined to the diagnostic trials.
