@@ -1383,6 +1383,28 @@ headlight trial. The run stopped on request with two health after
 4,779 originals, an intact card fixture and zero ordinary
 interpreter fallback. The new route has yet to clear the encounter.
 
+The rebuilt 165.003 Hz Vulkan preview replayed the same 12 input
+batches. It reached the tenth boundary with ten health and then
+the producer exited with a Windows access violation. The final
+compositor summary recorded 4,035 originals and 6,222 supplemental
+submissions. The failure interrupted gameplay. A repeat of the
+segmented replay with a debugger attached passed the same point
+and ended with two health, matching stock at the endpoint. It
+submitted 4,782 originals and 7,602 supplemental frames and shut
+down natively. The access violation remains unexplained.
+
+A separate comparison submitted all 4,608 controller fields in
+one command. Stock ended with 11 health and the preview with seven.
+The measured guest durations were 76.941 and 76.958 seconds. The
+preview submitted all 4,707 originals in order with no lost
+original textures, plus 7,665 supplemental draws. Over the
+roughly 76-second measured window it presented 159.89
+offscreen submissions/s at 100.01% original game speed. Both
+kept the memory-card fixture and shut down natively with zero
+ordinary interpreter fallback. The different health totals
+require field-aligned confirmation before timing equivalence
+can be claimed for this route.
+
 ### Direct3D 11 pursuit at fixed 165 Hz
 
 The staged Direct3D 11 preview replayed the Disc 2 pursuit at
