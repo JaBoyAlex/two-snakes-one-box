@@ -1418,6 +1418,29 @@ frames. The supplemental stream was inactive during queue recovery.
 The diagnostic stage index SHA-256 is
 `ae15c61a7986bd12fd9e2a5a32553937077ec34efe9f044dbccb54fe232a7319`.
 
+At 165 Hz, a private paired test kept sparse snapshot storage in both runs
+and varied the pending queue limit from eight to 32. Both matched all 2,312
+gameplay polls and finished with 37 life. The first stream filled each limit.
+The longest command-ring slot wait rose from 951 to 1,063 ms, and the wide
+queue added six supplemental submissions over the replay. The default
+remains eight. The next pacing investigation is the startup wait for a replay
+reader to release its command-ring slot.
+
+Three additional 165 Hz runs varied renderer priority, the saved
+specialized shader cache, or the worker shader mode. All three matched
+the same 2,312 gameplay polls and finished with 37 life. Each filled the
+eight-packet queue. Normal worker priority recovered in 88 originals
+versus 85 for the control. The saved cache recovered in 136 originals
+after the first stream published 18 of its 27 accepted packets.
+Synchronous ubershaders recovered in 93 originals. The measurements
+retain the default priority and shader mode.
+
+A fourth replay suppressed supplemental output for commands already
+120 ms old while still replaying those commands. It matched the same
+polls and reached the same health. The startup queue still filled, and
+the recovery lasted 81 originals. The trial added 13 supplemental
+submissions across the full replay.
+
 The same Windows preview ran two 119.998 Hz trials and one
 144.006 Hz trial on the physical primary monitor at 2,560 ×
 1,440. The replay used 1× Vulkan, synchronized presents and the
