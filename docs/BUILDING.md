@@ -541,9 +541,31 @@ original for a 5,438.77 ms guest interval in both runs. The
 compositor's corresponding gaps were 5,442.38 ms with the
 preview and 5,448.36 ms in the control. The trace measures a
 hold in the original frame supply through this transition.
-It does not verify the full route's audio continuity or physical
-scanout. The private stage index SHA-256 is
+It does not measure physical scanout. The private stage index SHA-256 is
 `0acf41cc26cb5913d2b4f05bd848d214d268f79ab7440175b147e0854e01ff3f`.
+
+#### Audio through both Heliport handoffs
+
+A repeat on the same stage restored the same checkpoint and
+replayed both paths at 486 MHz with Windows Cubeb audio enabled
+at the private probe volume. All 4,986 original-frame timestamps,
+11,370 controller and gameplay observations and four transition
+ticks matched again. The preview submitted 3,978 extra renders.
+It reached 164.02 submissions/s after the second return, against
+59.98 in the originals-only control.
+
+Two overlapping 48 kHz process-loopback captures covered both
+cutscenes, both Heliport returns and the first part of the final
+steering interval. Across 106.26 seconds in the control and
+106.30 seconds in the preview, the recorder found no gaps,
+reversed timestamps or flagged discontinuities among 10,625 and
+10,630 selected packets. The audit excluded the final 1.5 seconds
+before the last presented original to leave room for recorder
+teardown. It did not check stream shutdown. The game's 32,028 Hz
+DSP dumps matched byte for byte over 116.61 aligned seconds,
+using one offset of 2,136 sample frames for the different
+initial boot durations. Both runs preserved the save and shut
+down natively with zero ordinary interpreter fallback.
 
 ## Preview worker objects
 
