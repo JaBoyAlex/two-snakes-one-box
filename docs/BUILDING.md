@@ -1444,6 +1444,35 @@ differed at the start of a later input batch. Actor and camera
 checksums diverged afterward. The traces do not identify the
 cause of the access violation.
 
+The stock Vulkan control resumed the closing stretch near 483
+guest seconds with 11 health. Six field-timed routes covered the
+same 12.09 guest seconds of play. Centered fire, two horizontal
+offsets, a lower-right offset, third-person fire and a sweep all
+ended with five health at progress 345. The test checkpoint now
+extends to about 495 guest seconds. The session preserved the card
+fixture and exited normally with zero ordinary interpreter
+fallback. None of the six routes reached the ending transition.
+
+### Cross-backend late pursuit timing
+
+The Direct3D 11 preview ran the 2,304-field late chase tape at
+165.003 Hz offscreen. Over 34.97 guest seconds before the harness
+pause it delivered 161.92 submissions/s at 100.00% original speed,
+with a longest source publication gap of 22.71 ms. Neither mixer
+queue reported a shortage in the window. The corresponding Vulkan
+preview interval delivered 161.69 submissions/s at 100.00% speed
+with a 24.10 ms maximum source gap and no mixer shortages.
+
+The first Direct3D 11 run delivered the first steering input one
+guest field earlier than Vulkan. A retry included one neutral field
+before steering. Host dispatch shifted as well, and the retry's
+first steering poll landed one field later than Vulkan. The two
+Direct3D 11 runs ended with 33 and 29 health respectively. Vulkan
+ended with 31. Both Direct3D 11 runs preserved the card fixture and
+shut down normally with zero ordinary interpreter fallback. A
+cross-backend gameplay comparison still requires aligning the
+first input to the guest clock.
+
 ### Direct3D 11 pursuit at fixed 165 Hz
 
 The staged Direct3D 11 preview replayed the Disc 2 pursuit at
