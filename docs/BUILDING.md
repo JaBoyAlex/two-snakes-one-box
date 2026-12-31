@@ -575,6 +575,31 @@ using one offset of 2,136 sample frames for the different
 initial boot durations. Both runs preserved the save and shut
 down natively with zero ordinary interpreter fallback.
 
+#### Cutscene timing on the readback diagnostic build
+
+The Windows Direct3D 11 build with the larger timing trace replayed
+the same Dock and Heliport route at 486 MHz. The preview and
+originals-only runs matched all four cutscene entry and return ticks
+and all 11,840 recorded input and state polls. Each submitted 5,303
+originals. The preview added 4,703 renders, including 436 during the
+first elevator scene and 3,170 during the second.
+
+Through the last original before gameplay returned, the two scenes
+averaged 48.75 and 149.86 offscreen submissions/s in the preview, at
+99.743% and 100.006% of original game speed. The first scene began
+with a 2.24-guest-second interval between originals in both runs.
+The wait before each gameplay return also matched in guest time.
+The preview's second-scene maximum submission gap was 84.99 ms
+through the last cutscene original.
+
+The complete aligned 116.71-second DSP overlap matched byte for byte.
+Process loopback covered 106.26 seconds in the control and 106.33
+seconds in the preview with no packet discontinuities or gaps over
+2 ms. Both runs preserved the card fixture and exited natively with
+zero ordinary interpreter fallback. This check measured offscreen
+submissions. The stage index SHA-256 is
+`dafaf05acb202a4ec68ec3f5a8f3a012d5b44e1e50682ffd19fa1501b660d390`.
+
 #### Primary-display capture after the second Heliport return
 
 A separate Windows Graphics Capture run sampled the visible
