@@ -10,7 +10,7 @@
 
 [Disc 2 handoff](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) and
 [ending save/restart with audio](BUILDING.md#ending-credits-and-save-restart-with-windows-audio) passed.
-[Disc 2 preview crash and final clear pending](BUILDING.md#disc-2-final-encounter-tracking).
+[Disc 2](BUILDING.md#disc-2-final-encounter-tracking) matched 9,252 polls. Clear/crash open.
 
 [Restore, Codec and startup movie](BUILDING.md#jit-register-flush-preview).
 

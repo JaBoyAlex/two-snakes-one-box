@@ -1405,6 +1405,45 @@ ordinary interpreter fallback. The different health totals
 require field-aligned confirmation before timing equivalence
 can be claimed for this route.
 
+The next comparison held the rebuilt Vulkan producer and 165.003 Hz
+output fixed and toggled supplemental recording. The first 2,304
+controller fields ran as one tape. All 4,642 shared guest-tick
+controller polls matched buttons, stick position, health, actor
+checksum and camera checksum. The originals-only run logged two
+additional polls at the end. Each ended at progress 345 with 31
+health. They submitted 2,402 and 2,405 originals, respectively.
+Recording supplied 3,608 additional draws. Both shut down natively
+at 486 MHz with the card fixture intact and zero ordinary
+interpreter fallback.
+
+Over 35.24 matched guest seconds before the harness pause, the
+control and recording runs submitted 59.94 and 161.71 frames/s.
+Both ran at 100.00% original speed. The longest source publication
+gaps in the interval were 72.82 and 24.10 ms. The control recorded
+two DMA and one streaming shortage. The recording run recorded
+none. These measurements use offscreen submissions and mixer
+queue depth.
+
+The same-binary comparison then ran all 4,608 controller fields.
+All 9,252 recorded guest-tick polls matched, including health,
+input, actor and camera checksums. The strict poll check verified
+both polls in each of 4,400 consecutive fields. Both runs ended
+with seven health at progress 345 and submitted 4,708 originals.
+Recording added 7,653 supplemental submissions. A 73.44-second
+common window before the harness pause measured 59.94 and 163.60
+offscreen submissions/s. Both held 100.00% original speed with
+zero recorded mixer shortages. The earlier eleven-versus-seven
+health difference occurred between distinct runtime paths. In
+the matched producer comparison, supplemental rendering did
+not reproduce it. Both processes shut down normally with native
+dispatch and zero ordinary interpreter fallback.
+
+The first crash run and its debugger repeat also matched health
+and player identity at all 7,861 shared polls. Their input first
+differed at the start of a later input batch. Actor and camera
+checksums diverged afterward. The traces do not identify the
+cause of the access violation.
+
 ### Direct3D 11 pursuit at fixed 165 Hz
 
 The staged Direct3D 11 preview replayed the Disc 2 pursuit at
