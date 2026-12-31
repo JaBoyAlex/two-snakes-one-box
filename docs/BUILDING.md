@@ -1706,6 +1706,18 @@ in this late restore. A clear with active supplemental rendering
 through the chase still needs verification. The stage index SHA-256
 is `0acf41cc26cb5913d2b4f05bd848d214d268f79ab7440175b147e0854e01ff3f`.
 
+An earlier 19-life checkpoint produced a second Windows access
+violation in the preview producer. It happened about 6.7 guest
+seconds after restore with 482 originals and zero supplemental
+submissions. A debugger-attached adaptive repeat took a different
+aiming path and stopped normally after Game Over. Replaying the
+recorded inputs through the failure point in one field-timed
+command kept the producer alive. In a low-disk-space repeat the
+producer shut down natively, while one worker reported an
+allocation failure and the other exited before its first snapshot.
+These results leave the access violation unresolved and confirm
+that it can occur before the first supplemental submission.
+
 ### Cross-backend late pursuit timing
 
 The Direct3D 11 preview ran the 2,304-field late chase tape at
