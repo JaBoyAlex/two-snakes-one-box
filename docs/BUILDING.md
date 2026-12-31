@@ -1898,6 +1898,14 @@ failed the strict mixer check. The private harness also failed to
 write its result JSON because a stage label was missing. These
 measurements come from the preserved frame, input and mixer traces.
 
+After correcting the harness label, the same stage also completed the
+12-batch Vulkan route that had previously crashed in batch ten. It ran
+78.21 guest seconds through the last batch, finished at story progress
+345 with two life after input release, and shut down normally with zero
+ordinary interpreter fallback. The compositor submitted 4,779 originals
+and 7,543 supplemental renders. This is one clean run of the previously
+failing route. It does not establish that the intermittent fault is fixed.
+
 The Direct3D 11 preview ran the 2,304-field late chase tape at
 165.003 Hz offscreen. Over 34.97 guest seconds before the harness
 pause it delivered 161.92 submissions/s at 100.00% original speed,
