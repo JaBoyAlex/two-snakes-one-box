@@ -1714,8 +1714,10 @@ recorded inputs through the failure point in one field-timed
 command kept the producer alive. In a low-disk-space repeat the
 producer shut down natively, while one worker reported an
 allocation failure and the other exited before its first snapshot.
-These results leave the access violation unresolved and confirm
-that it can occur before the first supplemental submission.
+The diagnostic repeat recorded the access violation before the
+supplemental recorder started or registered snapshot page tracking.
+This keeps investigation of the native runtime and original-frame
+path separate from the verified replay ring failure below.
 
 The earlier 19-life checkpoint then cleared at progress 347 with
 six life in both an adaptive run and a fixed controller replay. All
