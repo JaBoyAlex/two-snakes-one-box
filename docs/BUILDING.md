@@ -1898,6 +1898,29 @@ failed the strict mixer check. The private harness also failed to
 write its result JSON because a stage label was missing. These
 measurements come from the preserved frame, input and mixer traces.
 
+All seven empty samples per mixer queue clustered around originals
+422–427. The peak 93.31 ms source gap included 55.53 ms covered by
+recorded producer scopes, counting overlapping scopes once. Vulkan
+counter and submission waits overlapped the gap by 22.15 and 20.13 ms
+respectively. This interval precedes later recorded events in both
+traces, but the full scope buffers overflowed. The observed overlap
+does not establish a single cause for the stall.
+
+The same tape with the experimental per-submission Vulkan readback
+wait matched all 9,252 input and state samples and shut down normally
+with zero ordinary interpreter fallback. Over the matched 72.21 guest
+seconds, Standard measured 162.89 submissions/s, 99.754% guest speed
+and a 90.96 ms maximum submission gap. Per submission measured
+162.28 submissions/s, 100.001%, and 72.68 ms. Empty mixer samples
+fell from seven per queue to two DMA and three stream samples. The
+experimental setting still failed the strict mixer check.
+A repeat with Standard then delivered 163.13 submissions/s at
+100.001% guest speed with an 18.48 ms maximum gap and no mixer queue
+corrections in the same interval. All 9,240 shared input and state
+polls matched the first Standard run, which had 12 additional polls.
+The repeat shut down normally. Standard remains the default because
+the original stall did not recur under that setting either.
+
 After correcting the harness label, the same stage also completed the
 12-batch Vulkan route that had previously crashed in batch ten. It ran
 78.21 guest seconds through the last batch, finished at story progress
