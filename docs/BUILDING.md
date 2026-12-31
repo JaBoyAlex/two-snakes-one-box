@@ -1884,6 +1884,28 @@ frames and exited normally with zero ordinary interpreter fallback.
 
 ### Cross-backend late pursuit timing
 
+The `handoff-recovery` stage also completed the 4,608-field tape on
+Direct3D 11 with and without supplemental recording. It matched all
+9,250 guest-tick input and state polls across the two runs. Both ended
+with 11 life, preserved the card fixture, and shut down normally with
+zero ordinary interpreter fallback. The compositor submitted 7,623
+extra renders over the recording run. Over the same 72.21 guest
+seconds used for the Vulkan comparison, Direct3D 11 delivered 162.77
+offscreen submissions/s at 100.001% game speed, with an 18.44 ms
+maximum gap and no mixer queue corrections. The originals-only
+control delivered 59.94 submissions/s at 100.001% game speed, with a
+19.20 ms maximum gap and no mixer queue corrections. The original
+cross-backend comparison started sending the tape on different guest
+fields, so the different health totals cannot establish a difference
+caused by the backend.
+
+A shorter cross-backend retry armed the same 768-field controller
+tape while paused and let the tape resume the game. All 1,544
+recorded input and state polls matched, both runs finished with 37
+life, and both shut down normally with zero ordinary interpreter
+fallback. Direct3D 11 submitted 881 extra renders and Vulkan submitted
+899. This verifies gameplay equivalence for the aligned short interval.
+
 The `handoff-recovery` stage completed the 4,608-field Vulkan pursuit
 tape at 486 MHz both with and without supplemental recording. All
 9,252 guest-tick input, player, health, actor and camera samples
