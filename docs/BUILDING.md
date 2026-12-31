@@ -1930,6 +1930,16 @@ The Vulkan run's corresponding source stall overlapped only 0.07 ms
 of compositor `Present` time. This distinguishes the observed wait
 patterns on the two runs and leaves their root causes open.
 
+Across the seven matched pursuit intervals, four contained no source
+gap of 50 ms or longer. The other three contained six such gaps. The
+Direct3D 11 stall above was followed by an 88.67 ms source gap with
+no recorded producer scope longer than 2 ms overlapping it. The first
+Vulkan Standard run had three consecutive long gaps. The Vulkan
+per-submission run had one 74.50 ms gap, entirely overlapped by a
+background command writer waiting for a packet slot. That overlap
+alone cannot explain why the game producer slowed. These runs leave
+the stalls intermittent across both APIs and both Vulkan wait settings.
+
 The preview producer now has a separate `d3d-readback-map` scope for
 blocking Direct3D 11 staging-texture maps. The scope is emitted only
 with `TSOB_PRODUCER_SPANS` enabled. It lets the next long trace separate
