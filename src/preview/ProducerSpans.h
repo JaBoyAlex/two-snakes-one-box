@@ -58,7 +58,8 @@ struct Event
   std::int64_t begin;
   std::int64_t end;
 };
-inline std::array<Event, 32768> events{};
+// The 4,608-field pursuit replay records about 33,000 scopes with readback timing.
+inline std::array<Event, 65536> events{};
 inline std::atomic_size_t count{0};
 inline thread_local std::uint32_t latest_frame{};
 

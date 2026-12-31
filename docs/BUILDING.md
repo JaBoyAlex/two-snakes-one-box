@@ -1974,6 +1974,12 @@ earlier long gameplay stall did not recur. The diagnostic stage
 index SHA-256 is
 `31bbfb24b8c8bd0cdd4f287c0c5d50b1f8fa11f3c58804fbc13553c445a8144a`.
 
+The enlarged trace buffer retained all 32,881 scopes in a second full
+replay. The pacing checker accepted the complete trace. All 9,224
+gameplay polls matched the previous run. The preview averaged 162.91
+offscreen submissions/s at original game speed, with an 18.43 ms
+maximum submission gap and zero mixer queue corrections.
+
 The `handoff-recovery` stage completed the 4,608-field Vulkan pursuit
 tape at 486 MHz both with and without supplemental recording. All
 9,252 guest-tick input, player, health, actor and camera samples
