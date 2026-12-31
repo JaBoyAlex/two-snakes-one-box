@@ -1786,6 +1786,41 @@ markers. The separate Windows access violation still needs diagnosis.
 Private stage index SHA-256 is
 `a2f9651299570f8c45f0192fb664d4109a33ad5f7f1169a4a42084c3c75eaf10`.
 
+The integrated Windows stage combines that producer with both
+launcher recovery changes. All 10,717 indexed files and the
+RecompLauncher manifest passed verification. The fixed chase replay
+matched all 2,953 input and state polls and cleared with six life.
+The first queue retired and drained all 26 accepted packets. The
+replacement published all 1,175 accepted packets before the ending
+cut. The compositor delivered 1,558 originals and 1,759 supplemental
+renders offscreen. After recovery, an 18.52-guest-second interval
+averaged 149.88 submissions/s at 100.065% guest speed with an 18.45 ms
+maximum submission gap and no mixer queue corrections. The credits
+replay ran concurrently, so these figures describe that test load.
+The integrated stage index SHA-256 is
+`06916c13902b4ba995e0197bbcc9e12a32698b4a0a3a83f53d628723e0be78b6`.
+
+#### Ending and cleared-save validation from the new chase checkpoint
+
+The earlier `dock-control-aligned` stage resumed from the cleared
+chase at story progress 347. It played the ending and credits to the
+score screen, which matched the reference within 1.06 image-distance
+units against the 5.5 limit. It wrote a new 24,640-byte cleared-game
+save after 1,394.78 guest seconds in 1,407.31 wall seconds. A fresh
+process loaded the cleared save, reached the difficulty selection, and
+preserved both card files. Both processes shut down normally with zero
+ordinary interpreter fallback at 486 MHz. The offscreen compositor
+reported 70,509 original submissions during the ending and 3,430 on
+restart. Both phases used original rendering. The main DSP dump showed
+signal in 1,333 of 1,399 full one-second intervals. The Windows loopback
+was empty, so audible output for this run remains unverified.
+
+The integrated stage restored that score checkpoint at the same 1.06
+image distance and wrote a new 24,640-byte save. Its next launch
+loaded the cleared save and reached the difficulty selection with both
+card files preserved. The two phases submitted 865 and 3,429 original
+frames and exited normally with zero ordinary interpreter fallback.
+
 ### Cross-backend late pursuit timing
 
 The Direct3D 11 preview ran the 2,304-field late chase tape at
