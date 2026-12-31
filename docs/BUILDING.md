@@ -1366,6 +1366,23 @@ preserved the card fixture, and shut down normally with zero
 ordinary interpreter fallback. The final encounter clear remains
 unverified.
 
+A stock Vulkan replay saved two points in the chase near 386 and
+398 guest seconds, with 47 and 45 health respectively. From the
+second point, five input sequences each advanced the same 8.075
+guest seconds. An initial lower-right aim retained 43 health.
+Centered fire, lower-left aim, third-person fire and a horizontal
+sweep each retained 41. All five stayed at story progress 345.
+The session kept the card fixture and shut down normally with
+zero ordinary interpreter fallback.
+
+A longer field-timed sweep continued from the 43-health outcome.
+After 78.21 more guest seconds it still showed three health at
+progress 345. It saved a checkpoint near 471 guest seconds with
+11 health, compared with four at a similar point in the earlier
+headlight trial. The run stopped on request with two health after
+4,779 originals, an intact card fixture and zero ordinary
+interpreter fallback. The new route has yet to clear the encounter.
+
 ### Direct3D 11 pursuit at fixed 165 Hz
 
 The staged Direct3D 11 preview replayed the Disc 2 pursuit at
