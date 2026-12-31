@@ -10,7 +10,7 @@
 
 [Disc 2 handoff](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) and
 [ending audio and save reload](BUILDING.md#ending-and-cleared-save-validation-from-the-new-chase-checkpoint) verified.
-[Disc 2 pacing](BUILDING.md#cross-backend-late-pursuit-timing). Crash open.
+[Disc 2 pacing](BUILDING.md#cross-backend-late-pursuit-timing) 9,224 polls.
 [Fixed 120/144 Hz](BUILDING.md#fullscreen-pursuit-at-fixed-120-and-144-hz) matched 2,312 gameplay polls.
 
 [Setup](BUILDING.md#refreshed-windows-preview-stage). [Heliport](BUILDING.md#dock-elevator-and-heliport).

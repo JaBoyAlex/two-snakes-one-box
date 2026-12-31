@@ -1367,6 +1367,20 @@ and shut down normally with zero ordinary interpreter fallback.
 Visible 120 and 144 Hz checks and the final encounter clear
 remain open for this build.
 
+### Original-rendering fallback at fixed 60 Hz
+
+At 59.951 Hz on the primary 2560 × 1440 display, the staged
+Windows launcher detected the saved high-refresh selection and
+started the standard Vulkan renderer. No preview compositor or
+worker launched. The first ten guest seconds after loading the
+pursuit checkpoint averaged 93.55% game speed. A fresh run with
+eight guest seconds of warmup averaged 100.27% in the following
+ten-second sample and produced 602 original framebuffers. Both
+runs preserved the card fixture, shut down normally and restored
+the desktop to 165 Hz. This checks fallback and gameplay timing
+with audio enabled. It did not capture the monitor pictures or
+measure audio continuity.
+
 ### Fullscreen pursuit at fixed 120 and 144 Hz
 
 The updated Windows preview repeated both fixed modes on the primary
@@ -2224,6 +2238,30 @@ After correcting the harness label, the same stage also completed the
 ordinary interpreter fallback. The compositor submitted 4,779 originals
 and 7,543 supplemental renders. This is one clean run of the previously
 failing route. It does not establish that the intermittent fault is fixed.
+
+Two Vulkan runs and one Direct3D 11 run used the current staged
+Windows preview and armed a 4,608-field tape at the checkpoint
+before resuming. Each covered 76.91 measured guest seconds. All 9,224
+controller and state polls and 4,613 original-frame guest timestamps
+matched. Both ended at 11 life, kept the memory card bytes intact,
+and exited normally with native dispatch and zero ordinary interpreter
+fallback. The test used 1× internal resolution and fixed 165.003 Hz
+fullscreen output at 2560 × 1440.
+
+| Run | Game speed | Submissions/s | Longest original submission gap |
+| --- | ---: | ---: | ---: |
+| Vulkan | 100.128% | 159.12 | 18.80 ms |
+| Vulkan repeat | 100.127% | 158.95 | 24.04 ms |
+| Direct3D 11 | 100.106% | 159.19 | 36.42 ms |
+
+Each recovered from one capture queue retirement. The Direct3D 11
+run recorded one low-depth sample per mixer queue. Both Vulkan
+runs recorded zero. Each run had two over-limit samples per queue.
+The measurements cover submissions and mixer queue depth. The runs
+had no monitor picture capture or Windows loopback
+capture. The historical intermittent access violation did not recur.
+The stage index SHA-256 is
+`413952604548b964f8f7c80fdeecb698de5d1bf7676ddf320a216f07264ba2af`.
 
 The Direct3D 11 preview ran the 2,304-field late chase tape at
 165.003 Hz offscreen. Over 34.97 guest seconds before the harness
