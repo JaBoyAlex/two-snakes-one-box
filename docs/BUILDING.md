@@ -567,6 +567,25 @@ using one offset of 2,136 sample frames for the different
 initial boot durations. Both runs preserved the save and shut
 down natively with zero ordinary interpreter fallback.
 
+#### Primary-display capture after the second Heliport return
+
+A separate Windows Graphics Capture run sampled the visible
+2,560 × 1,440 borderless window on the primary 165.003 Hz display.
+Over 5.10 seconds after the second return, it observed 798 of
+837 marked submissions and 156.18 distinct picture changes/s at
+100.04% guest speed. Capture intervals reached 12.12 ms at p95
+and 24.24 ms at maximum. All 469 supplemental crops with both
+surrounding originals available differed from both originals.
+The replay again matched the originals-only run's 11,370
+controller and gameplay observations and shut down natively.
+
+The capture tool had the preview window above the desktop,
+while another window retained foreground focus. The driver
+reported VRR inactive on all 11 probes in the measured interval.
+This verifies visible high-refresh output in that configuration.
+Foreground G-SYNC pacing at this handoff still needs a separate
+capture.
+
 ## Preview worker objects
 
 After building the pinned Release runtime with Ninja, use the same x64 MSVC developer shell and Ninja executable. From the project root run
