@@ -1304,6 +1304,20 @@ shutdown and zero ordinary interpreter fallback. The longer
 survival provides another checkpoint for gameplay testing.
 The final encounter remains uncleared on the current package.
 
+The late checkpoint restored with four health. Fixed stick pulses
+from that checkpoint and from the 65-health entry confirmed the
+expected camera directions in first person. At entry, opposite
+horizontal pulses of 0.65 for 14 fields placed the midpoint of
+the headlights about 249 pixels apart in the sampled frame.
+A continuous first-person trial lost the vehicle early and
+reached Game Over near 453 guest seconds. A trial using the
+measured steering response and bounded pitch reached Game Over
+near 477 seconds, after 10,131 original submissions. It tracked
+the vehicle longer than the continuous first-person trial.
+Both ran the same stock Vulkan binary at the original guest
+clock, kept the card fixture, and shut down normally with zero
+ordinary interpreter fallback.
+
 ### Direct3D 11 pursuit at fixed 165 Hz
 
 The staged Direct3D 11 preview replayed the Disc 2 pursuit at
