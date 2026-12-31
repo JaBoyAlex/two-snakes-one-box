@@ -453,6 +453,29 @@ For local launcher QA, choose **Game Settings → Video → High-refresh preview
 
 In a private build, the existing Direct3D 11 setting selects the Direct3D producer for `--high-refresh-preview`. Automatic selects Vulkan. Both use Direct3D replay workers. Use this path to compare the producers at matching checkpoints. The public package uses the standard runtime.
 
+### Refreshed Windows preview stage
+
+The private Windows stage `0.1.4-dev.ded4182` includes the rebuilt
+preview producer with the original-frame timeout signal and the
+paused replay command. It uses the previously verified stock
+runtime, worker and compositor binaries. The packager generated
+the shader seed and verified the worker seed against it. All
+10,717 indexed files matched their hashes, and the staged
+RecompLauncher manifest passed schema validation.
+
+The package index SHA-256 is
+`3bffeccd7428ed4ed8ae8a39b8161db32af7f7c8eec56284db7a9c20532232bb`.
+
+The packaged Vulkan preview completed the 2,304-field Disc 2
+tape at 165.003 Hz. It matched all 4,642 controller polls and
+gameplay state observations from the earlier rebuilt-producer
+run. It submitted 2,406 originals and 3,390 supplemental renders.
+It finished with 33 health at progress 345, preserved the card
+fixture and shut down natively with zero ordinary interpreter
+fallback. The test used the packaged Play scripts and a prepared
+disc cache. A fresh install and final encounter clear remain open
+for this stage.
+
 ## Preview worker objects
 
 After building the pinned Release runtime with Ninja, use the same x64 MSVC developer shell and Ninja executable. From the project root run
