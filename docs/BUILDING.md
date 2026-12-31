@@ -1906,6 +1906,20 @@ life, and both shut down normally with zero ordinary interpreter
 fallback. Direct3D 11 submitted 881 extra renders and Vulkan submitted
 899. This verifies gameplay equivalence for the aligned short interval.
 
+Extending the field-aligned tape to 4,608 fields produced 9,222
+shared input and state polls, all identical, with two additional
+Direct3D 11 polls. Both runs ended with 11 life and shut down normally
+with zero ordinary interpreter fallback. They submitted 7,523 and
+7,629 extra renders, respectively. Over 72.21 matched guest seconds,
+Direct3D 11 averaged 161.29 submissions/s at 99.780% game speed and
+Vulkan averaged 163.12 at 100.000%. This time Direct3D 11 hit a 123.93
+ms submission gap and recorded six empty samples in each mixer queue.
+Vulkan's longest gap was 18.43 ms, with no mixer queue corrections.
+The Direct3D 11 run also captured a separate 10-second Windows loopback
+sample starting 54 seconds after the gap. It contained 997 audible
+packets out of 1,000, with no reported discontinuities. The pacing
+results show a similar class of stall on both backends across runs.
+
 The `handoff-recovery` stage completed the 4,608-field Vulkan pursuit
 tape at 486 MHz both with and without supplemental recording. All
 9,252 guest-tick input, player, health, actor and camera samples
