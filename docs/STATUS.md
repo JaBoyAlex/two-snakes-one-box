@@ -1,18 +1,19 @@
 # Compatibility and validation
 
-[Queue recovery on Vulkan/D3D](BUILDING.md#original-frame-queue-timeout).
+[Queue recovery](BUILDING.md#original-frame-queue-timeout).
 
-[2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) 7,170 matches, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return) matched Escape 50.52 s, Ocelot 46.01 s.
+[2× pursuit measurements](PURSUIT-PLAYTEST.md#two-times-internal-resolution). [Escape and Ocelot audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return).
 
-[Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
+[Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals). [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset).
 
 [165 Hz G-SYNC audio](BUILDING.md#windows-audio-during-165-hz-g-sync-pursuit) passed.
 
 [Disc 2 handoff](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) and
 [ending audio and save reload](BUILDING.md#ending-and-cleared-save-validation-from-the-new-chase-checkpoint) verified.
 [Disc 2 pacing](BUILDING.md#cross-backend-late-pursuit-timing). Crash open.
+[Fixed 120/144 Hz](BUILDING.md#fullscreen-pursuit-at-fixed-120-and-144-hz) matched 2,312 gameplay polls.
 
-[Setup](BUILDING.md#refreshed-windows-preview-stage). [Heliport 164.01/s](BUILDING.md#dock-elevator-and-heliport).
+[Setup](BUILDING.md#refreshed-windows-preview-stage). [Heliport](BUILDING.md#dock-elevator-and-heliport).
 
 [Restore, Codec, intro](BUILDING.md#jit-register-flush-preview).
 

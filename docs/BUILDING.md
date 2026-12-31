@@ -1385,6 +1385,27 @@ guest-tick controller polls differed between the runs. This verifies
 the tested fixed-rate presentation windows. The stage index SHA-256
 is `413952604548b964f8f7c80fdeecb698de5d1bf7676ddf320a216f07264ba2af`.
 
+A separate 1× Vulkan pair armed the same 1,152-field controller
+sequence while paused and resumed at the saved guest tick. The
+120 and 144 Hz runs matched all 2,312 recorded input and gameplay
+polls and 1,158 original-frame guest timestamps. Both finished with
+37 life, preserved the card fixture and shut down with native
+dispatch and zero ordinary interpreter fallback. The monitor returned
+to 165 Hz after each run. Windows audio was disabled for this pair.
+
+| Fixed refresh | Submissions/s | Original game speed | Distinct captured pictures/s | Longest capture gap |
+| --- | ---: | ---: | ---: | ---: |
+| 119.998 Hz | 119.90 | 100.040% | 74.04 | 25.17 ms |
+| 144.006 Hz | 135.18 | 100.044% | 94.59 | 39.92 ms |
+
+At 144 Hz, the longest capture gap also spanned 39.92 ms in the
+corresponding DXGI media records. One intervening original was absent
+from the capture but had its own DXGI refresh. The supplemental lanes
+were held around the gap by the combat-state guard. This separates
+capture loss from the remaining original-cadence stretches during
+combat. The measured picture rates cover the roughly ten-second
+capture windows, including those holds.
+
 The same Windows preview ran two 119.998 Hz trials and one
 144.006 Hz trial on the physical primary monitor at 2,560 ×
 1,440. The replay used 1× Vulkan, synchronized presents and the
