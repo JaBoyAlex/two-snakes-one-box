@@ -250,6 +250,32 @@ class PreviewSessionTests(unittest.TestCase):
                 self.assertIn("lane 2 exited with 0xC0000374", log.getvalue())
                 game.terminate.assert_not_called()
 
+    def test_replay_supervision_failure_keeps_game_running_until_exit(self):
+        for hidden, game_code in ((False, 0), (True, 0), (True, 0xC0000005)):
+            with self.subTest(hidden=hidden, game_code=game_code), tempfile.TemporaryDirectory() as tmp, \
+                    patch("preview_session.time.sleep"):
+                log = io.StringIO()
+                session = PreviewSession(Path(), Path(), "GGSEA4", {}, log, Path(tmp), hidden=hidden)
+                session.kernel = Mock()
+                session.stopped = 1
+                session.display = Mock(returncode=0)
+                session.display.poll.return_value = None
+                session.workers = Mock(processes=[Mock(returncode=0)])
+                session.workers.poll.side_effect = OSError("Cannot reserve replacement ring")
+                game = Mock(returncode=game_code)
+                game.poll.side_effect = [None, None, game_code]
+                if hidden and game_code == 0:
+                    with self.assertRaisesRegex(OSError, "Cannot reserve replacement ring"):
+                        session.wait(game)
+                else:
+                    self.assertEqual(session.wait(game), game_code)
+                session.workers.poll.assert_called_once()
+                session.workers.close.assert_called_once()
+                session.display.wait.assert_called_once()
+                self.assertIn("Replay stream supervision failed", log.getvalue())
+                self.assertEqual(game.poll.call_count, 3)
+                game.terminate.assert_not_called()
+
     def test_reused_status_does_not_control_startup_failure(self):
         for fresh_frame in (False, True):
             with self.subTest(fresh_frame=fresh_frame), tempfile.TemporaryDirectory() as tmp, \

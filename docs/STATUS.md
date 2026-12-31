@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Queue recovery](BUILDING.md#original-frame-queue-timeout) passed on Vulkan/D3D.
+[Queue recovery on Vulkan/D3D](BUILDING.md#original-frame-queue-timeout).
 
 [2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) 7,170 matches, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return) matched Escape 50.52 s, Ocelot 46.01 s.
 
@@ -10,7 +10,7 @@
 
 [Disc 2 handoff](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) and
 [ending save/restart with audio](BUILDING.md#ending-credits-and-save-restart-with-windows-audio) passed.
-[Disc 2 clear](BUILDING.md#final-chase-clear-on-the-current-preview-producer). Crash open.
+[Disc 2 chase clears](BUILDING.md#final-chase-clear-on-the-current-preview-producer). Crash open.
 
 [Setup passed](BUILDING.md#refreshed-windows-preview-stage). [Heliport 164.01/s](BUILDING.md#dock-elevator-and-heliport).
 

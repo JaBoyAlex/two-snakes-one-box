@@ -1718,6 +1718,22 @@ allocation failure and the other exited before its first snapshot.
 These results leave the access violation unresolved and confirm
 that it can occur before the first supplemental submission.
 
+The earlier 19-life checkpoint then cleared at progress 347 with
+six life in both an adaptive run and a fixed controller replay. All
+2,953 recorded polls matched, the card fixture was preserved, and
+both runs shut down with zero ordinary interpreter fallback. The
+fixed replay submitted 1,559 originals and zero supplemental frames.
+Its capture queue retired after accepting 25 packets and publishing
+16. This provides a repeatable clear from the earlier checkpoint and
+a separate render recovery failure to investigate.
+
+If the launcher cannot supervise a replacement replay stream, the
+preview now keeps the game and original presentation running. It
+retains existing mappings until shutdown, records the failure in the
+session log, and reports a failed run to hidden validation. The
+regression test checks visible play, validation, and preservation of
+the native exit code when the producer also fails.
+
 ### Cross-backend late pursuit timing
 
 The Direct3D 11 preview ran the 2,304-field late chase tape at

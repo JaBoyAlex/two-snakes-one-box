@@ -271,8 +271,10 @@ class PreviewSession(ExitStack):
         closing = None
         stop_request = None
         frames_seen = 0
+        replay_error = None
         while game.poll() is None:
-            frames_seen = max(frames_seen, self.status("frame_count"))
+            if frames_seen < 5:
+                frames_seen = max(frames_seen, self.status("frame_count"))
             if self.display.poll() is not None and closing is None:
                 pending = self.control / "preview-stop.tmp"
                 stop_request = self.control / "commands/preview-stop.txt"
@@ -281,17 +283,25 @@ class PreviewSession(ExitStack):
                 closing = time.monotonic()
             if closing is not None and time.monotonic() - closing > 30:
                 raise OSError("Game did not respond to window close")
-            if self.workers.processes:
-                self.workers.poll(lambda: self.status("guest_ticks"))
-            elif closing is None and frames_seen >= 5:
-                self.workers.start()
-                if self.workers.start_errors:
-                    self.log.write(f"[preview] unavailable workers {list(self.workers.start_errors)}\n")
+            if replay_error is None:
+                try:
+                    if self.workers.processes:
+                        self.workers.poll(lambda: self.status("guest_ticks"))
+                    elif closing is None and frames_seen >= 5:
+                        self.workers.start()
+                        if self.workers.start_errors:
+                            self.log.write(f"[preview] unavailable workers {list(self.workers.start_errors)}\n")
+                            self.log.flush()
+                    if self.workers.processes:
+                        self.workers.streams.wait_for_restart()
+                        continue
+                except OSError as error:
+                    # The producer can keep publishing originals without a new
+                    # replay ring. Keep existing mappings until the usual drain.
+                    replay_error = f"Replay stream supervision failed: {error}"
+                    self.log.write(f"[preview] {replay_error}\n")
                     self.log.flush()
-            if self.workers.processes:
-                self.workers.streams.wait_for_restart()
-            else:
-                time.sleep(.03)
+            time.sleep(.03)
         display_failed = bool(self.display.poll())
         if not self.kernel.SetEvent(self.stopped):
             raise ctypes.WinError(ctypes.get_last_error())
@@ -323,4 +333,6 @@ class PreviewSession(ExitStack):
                     stop_request.unlink(missing_ok=True)
                 raise PreviewDisplayStartupError(message)
             raise OSError(message)
+        if replay_error is not None and self.hidden and game.returncode == 0:
+            raise OSError(replay_error)
         return game.returncode
