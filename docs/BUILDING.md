@@ -412,11 +412,12 @@ event when enabled. The compositor exits its wait for the missing
 sequence.
 Only an original-frame timeout marks the whole queue as failed.
 
-A native Windows fixture filled the ring, timed out the next original,
-then retired the queued frames. Before the change, the consumer
-continued waiting for the missing sequence. The updated fixture saw
-the failure and the wake event. It also passed normal slot wrap
-and retirement checks.
+The native Windows fixture covers both outcomes of a full ring.
+Retiring one frame before the deadline let the blocked original
+publish without a failure signal. With the ring full again, the next
+original timed out and signaled the wake event. The old failure path
+left the consumer waiting for the missing sequence. The fixture also
+passed normal slot wrap and retirement checks.
 
 A rebuilt Vulkan preview ran at 1x and 165.003 Hz on Windows.
 At the title screen, the test suspended its compositor for 4.6
@@ -426,6 +427,23 @@ resumed. The producer shut down normally with zero ordinary
 interpreter fallback. A separate run without the suspension
 passed 650 original frames and closed normally. Both runs kept
 the memory-card fixture byte for byte.
+
+A second test restored the same Disc 2 pursuit checkpoint on each
+producer at 1× and 165.003 Hz offscreen. A 1.2-second compositor
+suspension let the game publish 22 more originals before it waited
+for a slot. Vulkan submitted all 833 originals and Direct3D 11
+submitted all 837 in order, with zero lost original textures. The
+display submission gap was 1,219.60 ms on Vulkan and 1,215.80 ms
+on Direct3D 11. Across resumed originals 250–790, both ran at
+100.00% of original game speed when measured at publication.
+The median original submission interval was 18.13 ms on either
+backend. Both preserved the memory-card fixture and shut down
+normally with zero ordinary interpreter fallback.
+
+In each run the mixer recorded 23 DMA and 22 streaming shortages
+during the display gap. It recorded no shortages or over-limit
+reads from original 250 through 790. These are mixer queue
+measurements. Windows loopback was not recorded.
 
 ## Private Windows high-refresh package
 

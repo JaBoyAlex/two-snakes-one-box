@@ -5,6 +5,7 @@
 #include "../src/preview/PoseReaderExit.h"
 #include "../src/preview/TrialPoseStream.h"
 
+#include <future>
 #include <string>
 
 static_assert(twin_snakes::IsLiveFifoBoot("twin-snakes-live-fifo:GGSEA4"));
@@ -82,7 +83,7 @@ int main()
         return 7;
     }
   }
-  // Stop retiring originals until the next publication reaches the ring deadline.
+  // Fill the original queue and resume retirement before the publisher times out.
   _putenv_s("TSB_TEST_DISPLAY_BUS", name.c_str());
   _putenv_s("TSB_TEST_DISPLAY_LANE", "0");
   constexpr auto first_blocked = 3 * ReusableSlots;
@@ -97,12 +98,26 @@ int main()
     return 51;
 
   constexpr uint8_t pixels[] = {16, 128, 16, 128};
-  Remember(pixels, 2, 1, 4, 2000);
-  Publish(first_blocked);
-  consumer.ReleaseThrough(0, first_blocked - 1);
+  auto pending = std::async(std::launch::async, [&] {
+    Remember(pixels, 2, 1, 4, 2000);
+    Publish(first_blocked);
+  });
+  const bool blocked = pending.wait_for(std::chrono::milliseconds(30)) ==
+                       std::future_status::timeout;
+  consumer.ReleaseThrough(0, first_blocked - ReusableSlots);
+  pending.get();
+  const auto* resumed = consumer.Ready(0, first_blocked);
+  if (!blocked || !resumed || resumed->guest_ticks != 2000 || !consumer.WaitForFrame(0, 0))
+    return 55;
+
+  // The next original still needs another retired slot. Let it time out.
+  constexpr auto lost = first_blocked + 1;
+  Remember(pixels, 2, 1, 4, 2100);
+  Publish(lost);
+  consumer.ReleaseThrough(0, lost - 1);
   // The next original can no longer arrive. The compositor must see the
   // failure as soon as it resumes instead of waiting for that sequence.
-  if (consumer.Ready(0, first_blocked) || consumer.WaitForFrame(0, 0))
+  if (consumer.Ready(0, lost) || consumer.WaitForFrame(0, 0))
     return 52;
   const auto ready_event = OpenEventA(SYNCHRONIZE, FALSE, (name + "-frame-ready").c_str());
   if (!ready_event)
