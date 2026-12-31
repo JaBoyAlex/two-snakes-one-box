@@ -1961,6 +1961,19 @@ blocking Direct3D 11 staging-texture maps. The scope is emitted only
 with `TSOB_PRODUCER_SPANS` enabled. It lets the next long trace separate
 the API wait from other operations in the guest-memory copy.
 
+The rebuilt Windows diagnostic passed a short smoke test and the full
+4,608-field tape. The long run matched all 9,224 input and state polls
+from the earlier Direct3D 11 trace and exited normally with zero
+ordinary interpreter fallback. In the matched interval it averaged
+162.21 offscreen submissions/s at 100.000% game speed, with an 18.48 ms
+maximum submission gap and no mixer queue corrections. The longest
+recorded readback map took 78.12 ms before the first submission. The
+largest observed map in the measured gameplay interval lasted 7.13 ms.
+The trace buffer overflowed near the end of the full run, and the
+earlier long gameplay stall did not recur. The diagnostic stage
+index SHA-256 is
+`31bbfb24b8c8bd0cdd4f287c0c5d50b1f8fa11f3c58804fbc13553c445a8144a`.
+
 The `handoff-recovery` stage completed the 4,608-field Vulkan pursuit
 tape at 486 MHz both with and without supplemental recording. All
 9,252 guest-tick input, player, health, actor and camera samples
