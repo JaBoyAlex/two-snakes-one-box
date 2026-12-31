@@ -88,6 +88,38 @@ class PreviewStreamTests(unittest.TestCase):
             self.streams.wait_for_restart()
         sleep.assert_called_once_with(.03)
 
+    def test_stuck_reader_cannot_hold_up_live_peer_after_retirement(self):
+        self.request()
+        ring = self.streams.reservation
+        ring.snapshot.return_value = (16, 1, -1, 15) + (0,) * 32
+        clock_ns = 1_000_000
+        guest_tick = 1
+        with patch("preview_streams.time.monotonic_ns", side_effect=lambda: clock_ns):
+            for _ in range(70):
+                self.streams.poll(self.workers, lambda: guest_tick)
+                guest_tick += 48_600_000
+                clock_ns += 100_000_000
+            self.workers[0].terminate.assert_not_called()
+            (self.future / "consumer-ready-2").touch()
+            for _ in range(70):
+                self.streams.poll(self.workers, lambda: guest_tick)
+                clock_ns += 100_000_000
+            self.workers[0].terminate.assert_not_called()
+            for _ in range(61):
+                guest_tick += 48_600_000
+                self.streams.poll(self.workers, lambda: guest_tick)
+                clock_ns += 100_000_000
+        self.workers[0].terminate.assert_called_once()
+        self.workers[1].terminate.assert_not_called()
+        self.kernel.SetEvent.assert_not_called()
+        self.assertFalse((self.future / "capture-ready").exists())
+        self.workers[0].poll.return_value = 1
+        self.streams.poll(self.workers)
+        self.kernel.SetEvent.assert_any_call("bus-late-detached-pose-1")
+        self.kernel.SetEvent.assert_any_call("bus-restore-2-detached-pose-1")
+        self.assertTrue((self.future / "capture-ready").is_file())
+        self.assertEqual(self.streams.lanes, (2,))
+
     def test_close_pending_stream_is_idempotent(self):
         self.request()
         rings = self.streams.reservation, self.streams.next_reservation

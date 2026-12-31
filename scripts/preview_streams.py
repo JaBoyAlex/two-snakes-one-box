@@ -115,7 +115,7 @@ class ReplayStreams:
         if self.reservation is None:
             raise RuntimeError("Replay streams are closed")
         self.guard.update(processes)
-        if read_tick is not None and self.generation >= 2:
+        if read_tick is not None and (self.generation >= 2 or self.next_stream is not None):
             self.guard.check_progress(processes, time.monotonic_ns() // 1_000_000,
                                       read_tick, self.reservation.snapshot)
 

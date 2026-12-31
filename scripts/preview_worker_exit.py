@@ -22,6 +22,22 @@ class PreviewWorkerExit:
         if self.lanes != (1, 2) or len(processes) != 2 or self.exits:
             return
         header = snapshot()
+        replacement = self.restart.next_stream
+        if replacement is not None and len(header) == 36 and header[0] > 0:
+            paths = tuple(replacement / f"consumer-ready-{lane}" for lane in self.lanes)
+            ready = tuple(path.is_file() for path in paths)
+            if ready[0] == ready[1]:
+                self.blocked.pending = None
+                return
+            lane = ready.index(False) + 1
+            identity = self.restart.generation, lane, header[0], header[lane + 1]
+            if (self.blocked.confirm_stall(now_ms, read_tick(), identity) and
+                    all(p.poll() is None for p in processes) and snapshot() == header and
+                    not paths[lane - 1].is_file()):
+                processes[lane - 1].terminate()
+                print(f"Stopping stalled replay worker {lane} during stream {self.restart.generation} "
+                      "handoff.", flush=True)
+            return
         # Reading the guest clock can require opening the status file. Most
         # frames can reject a full-ring stall from the mapped counters alone.
         if len(header) != 36 or abs(header[2] - header[3]) != 16:
@@ -85,8 +101,8 @@ class BlockedReader:
 
     def observe(self, now_ms, generation, guest_tick, header):
         """Read a snapshot of SharedStreams and its sixteen tag/length pairs."""
-        previous, self.pending = self.pending, None
         if generation < 2 or len(header) != 36 or header[0] != 0 or guest_tick <= 0:
+            self.pending = None
             return None
         # Tags are one-based. Require a complete ring of consecutive packets,
         # one established reader stuck exactly a ring behind, and its peer
@@ -95,12 +111,19 @@ class BlockedReader:
         latest = max(tags) - 1
         if latest < 17 or any(tag <= latest - 15 or (tag - 1) % 16 != slot
                               for slot, tag in enumerate(tags)):
+            self.pending = None
             return None
         retired = tuple(header[2:4])
         if sorted(retired) != [latest - 16, latest]:
+            self.pending = None
             return None
         lane = retired.index(latest - 16) + 1
-        identity = generation, lane, latest
+        return lane if self.confirm_stall(now_ms, guest_tick, (generation, lane, latest)) else None
+
+    def confirm_stall(self, now_ms, guest_tick, identity):
+        previous, self.pending = self.pending, None
+        if guest_tick <= 0:
+            return False
         start, first_tick, last_tick = now_ms, guest_tick, guest_tick
         if previous:
             key, since, first, last_ms, last_tick = previous
@@ -111,5 +134,5 @@ class BlockedReader:
         if (now_ms - start >= 6000 and guest_tick - first_tick >= 5 * 486_000_000
                 and guest_tick > last_tick):
             self.pending = None
-            return lane
-        return None
+            return True
+        return False

@@ -1831,6 +1831,27 @@ All 34 foreground VRR probes in the interval reported inactive VRR.
 This run measured submissions and fullscreen geometry. Distinct panel
 refreshes were not measured.
 
+If one reader has joined the replacement and the other stays stuck,
+the launcher now observes the retired ring and guest clock before
+stopping the stalled worker. It waits for the worker's confirmed exit
+before publishing the replacement for the survivor. A paused game,
+or a replacement with neither reader ready, does not qualify.
+
+Holding the first worker for 14 seconds delayed the prior build's
+replacement until original 1,096. The updated launcher detected and
+stopped the worker after 8.65 seconds from injection. The second
+worker resumed on its own at original 772 and supplied all 663
+supplemental renders. The game cleared with six life, matched all
+2,953 input and state polls, and shut down natively. Hidden validation
+reported the worker failure after shutdown. Across 11.18 guest seconds
+after recovery, the survivor averaged 110.15 offscreen submissions/s
+at 99.999% guest speed, with an 18.93 ms maximum gap and no mixer
+queue corrections. The private stage index SHA-256 is
+`6c159b450a3ee3fa1bbcb5447474c40f22d6ecc9e5a1e8c60b852106ed1a9122`.
+A repeat without the injected stall matched all 2,953 polls, cleared
+with six life, and submitted 1,848 extra renders across both lanes.
+The launcher did not stop either worker.
+
 #### Ending and cleared-save validation from the new chase checkpoint
 
 The earlier `dock-control-aligned` stage resumed from the cleared
