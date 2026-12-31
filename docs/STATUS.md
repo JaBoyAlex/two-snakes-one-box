@@ -9,7 +9,7 @@
 [165 Hz G-SYNC audio](BUILDING.md#windows-audio-during-165-hz-g-sync-pursuit) passed.
 
 [Disc 2 handoff](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) and
-[ending save/restart](BUILDING.md#ending-and-cleared-save-validation-from-the-new-chase-checkpoint) passed.
+[ending audio and save reload](BUILDING.md#ending-and-cleared-save-validation-from-the-new-chase-checkpoint) verified.
 [Disc 2 pacing](BUILDING.md#cross-backend-late-pursuit-timing). Crash open.
 
 [Setup](BUILDING.md#refreshed-windows-preview-stage). [Heliport 164.01/s](BUILDING.md#dock-elevator-and-heliport).
