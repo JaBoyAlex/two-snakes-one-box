@@ -1461,6 +1461,24 @@ writer wait ended. All 2,312 gameplay polls matched the fixed 144 Hz
 replay and the run exited normally. The stage index SHA-256 is
 `7aab1357842be62aa1d5c4af424622d9a568600b91e3cb52192fae77b21fbc50`.
 
+A per-command trace located the stall in the GX framebuffer copy
+trigger. One replay took 1,208 and 1,400 ms in that register handler
+across the two workers. A second trace attributed 1,322 and 1,267 ms
+to work between the initial draw flush and the end-of-frame callback.
+The measured copy-to-texture operations and the worker's own present
+remained under 5 ms. The longest wait therefore occurred during the
+framebuffer output path before the callback.
+
+A subsequent trace identified the first successful worker-side keyed
+mutex acquisition as the wait. It took 1,087 ms on the first lane and
+1,348 ms on the second even though both calls requested a zero
+timeout. Shared resource imports took 0.37 and 0.61 ms. The original
+producer recovered its capture stream after 84 originals. The replay
+matched all 2,312 controller polls, preserved the card, and shut down
+normally with zero ordinary interpreter fallback. The diagnostic
+package index SHA-256 is
+`140ddb5e44c064611bfe6f49c69510986fa32b6b62e8d647b1bb80b100796be2`.
+
 The same Windows preview ran two 119.998 Hz trials and one
 144.006 Hz trial on the physical primary monitor at 2,560 ×
 1,440. The replay used 1× Vulkan, synchronized presents and the

@@ -28,6 +28,7 @@ public:
         InterlockedCompareExchange(&m_bus.data->ready, 0, 0) != 1 || !SameAdapter())
       return;
 
+    const auto import_start = TraceSharedCopyStages() ? Timestamp() : 0;
     HANDLE consumer = OpenProcess(PROCESS_DUP_HANDLE, FALSE, m_bus.data->consumer);
     if (!consumer)
       return;
@@ -48,6 +49,9 @@ public:
     }
     CloseHandle(consumer);
     m_valid = imported;
+    if (import_start)
+      std::fprintf(stderr, "[pose shared import] lane=%u us=%llu\n", m_lane,
+                   static_cast<unsigned long long>(Timestamp() - import_start));
     if (m_valid)
       std::fprintf(stderr, "[pose gpu] imported lane=%u slots=%u api=D3D11\n", lane, SlotsPerLane);
   }
@@ -118,6 +122,12 @@ private:
     Microsoft::WRL::ComPtr<IDXGIKeyedMutex> key;
   };
 
+  static bool TraceSharedCopyStages()
+  {
+    static const bool enabled = std::getenv("TSOB_QA_XFB_STAGE_METRICS") != nullptr;
+    return enabled;
+  }
+
   bool SameAdapter() const
   {
     using namespace DX11;
@@ -166,7 +176,14 @@ private:
       return false;
     }
 
+    const bool trace = TraceSharedCopyStages();
+    const auto acquire_start = trace ? Timestamp() : 0;
     const auto status = surface.key->AcquireSync(0, 0);
+    const auto copy_start = trace ? Timestamp() : 0;
+    if (trace && copy_start - acquire_start >= 10'000)
+      std::fprintf(stderr, "[pose shared acquire] lane=%u original=%u us=%llu status=%ld\n",
+                   m_lane, sequence, static_cast<unsigned long long>(copy_start - acquire_start),
+                   status);
     if (status != S_OK && TraceXfbOffer(sequence))
       std::fprintf(stderr, "[pose offer mutex] sequence=%u status=%ld\n", sequence, status);
     if (status == WAIT_TIMEOUT)
@@ -178,8 +195,23 @@ private:
     }
 
     DX11::D3D::context->CopyResource(surface.texture.Get(), source);
+    const auto flush_start = trace ? Timestamp() : 0;
     DX11::D3D::context->Flush();
-    if (surface.key->ReleaseSync(1) != S_OK)
+    const auto release_start = trace ? Timestamp() : 0;
+    const auto released = surface.key->ReleaseSync(1);
+    if (trace)
+    {
+      const auto end = Timestamp();
+      if (end - copy_start >= 10'000)
+      {
+        std::fprintf(stderr, "[pose shared copy] lane=%u original=%u copy_us=%llu flush_us=%llu "
+                             "release_us=%llu\n",
+                     m_lane, sequence, static_cast<unsigned long long>(flush_start - copy_start),
+                     static_cast<unsigned long long>(release_start - flush_start),
+                     static_cast<unsigned long long>(end - release_start));
+      }
+    }
+    if (released != S_OK)
     {
       m_valid = false;
       return false;
