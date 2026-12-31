@@ -25,6 +25,7 @@ static_assert(TrialCaptureLimits::FrameCount == 6400);
 
 #include <array>
 #include <bit>
+#include <charconv>
 #include <intrin.h>
 #include <condition_variable>
 #include <cstdlib>
@@ -32,6 +33,7 @@ static_assert(TrialCaptureLimits::FrameCount == 6400);
 #include <mutex>
 #include <optional>
 #include <limits>
+#include <string_view>
 #include <thread>
 
 #include "TrialBoundaryCompare.h"
@@ -619,8 +621,22 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
                                                  start_in_cutscene || cut_window.Direct());
       if (slow_cut)
         std::fprintf(stderr, "[cut capture pressure] original=%u\n", sequence);
-      static const bool control = std::getenv("TSOB_CONTROL_NO_CAPTURE") != nullptr;
-      const bool baseline = control && pressure_tick >= 143000000000ull;
+      static const auto control_start = []() -> std::optional<u64> {
+        if (const char* value = std::getenv("TSOB_QA_NO_CAPTURE_FROM_TICK"))
+        {
+          const std::string_view digits(value);
+          const auto end = digits.data() + digits.size();
+          u64 tick = 0;
+          const auto result = std::from_chars(digits.data(), end, tick);
+          if (result.ec == std::errc{} && result.ptr == end)
+            return tick;
+          std::fprintf(stderr, "[control window] invalid guest tick; ignoring override\n");
+        }
+        if (std::getenv("TSOB_CONTROL_NO_CAPTURE"))
+          return 143000000000ull;
+        return std::nullopt;
+      }();
+      const bool baseline = control_start && pressure_tick >= *control_start;
       static thread_local bool reported_control = false;
       if (baseline && !reported_control)
       {

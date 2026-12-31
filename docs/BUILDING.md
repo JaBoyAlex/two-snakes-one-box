@@ -502,6 +502,28 @@ replay module's executable and data sections byte for byte. The
 compiler crash did not recur in these runs. Source tests cover the
 automatic serial retry and a second failure.
 
+#### Dock elevator and Heliport
+
+The updated stage replayed 6,456 controller fields through the Dock
+elevator, Heliport introduction and return to steering at 1× on
+Direct3D 11. The compositor used the 165.003 Hz display mode.
+It submitted 5,302 original frames and 4,218 supplemental renders.
+The replay advanced from story progress 6 to 18 at 486 MHz, kept
+the card fixture byte for byte and exited with zero ordinary
+interpreter fallback.
+
+After the second cinematic returned to Heliport, supplemental
+rendering resumed within four originals. Over the remaining 304
+originals it delivered 526 extra renders and 164.01 submissions/s
+at 100.01% guest speed. The submission gaps reached 6.28 ms at p95
+and 18.19 ms at maximum. The first return took 587 originals to
+resume extra renders. This matches the observed delay before the
+playable actor and geometry passed the readiness checks. The
+largest submission gap crossed the first cutscene return. The
+compositor waited 5.400 wall seconds between originals separated
+by 5.405 guest seconds. These are compositor submission counts.
+This run did not measure physical scanout.
+
 ## Preview worker objects
 
 After building the pinned Release runtime with Ninja, use the same x64 MSVC developer shell and Ninja executable. From the project root run
@@ -539,6 +561,13 @@ runtime libraries and produces a separate `moderngekko-run.exe`.
 No precompiled preview objects are needed.
 
 Use the configured Windows runtime from the v0.1.3 patch stack, including the EFB readback recovery and title controls changes. The producer uses the runtime profile for JIT routing. The opt-in preview selects deterministic FIFO processing for its dual-core producer only, without writing to Dolphin.ini. The camera and controller traces target USA revision 0. Keep these binaries separate from the installed launcher and the standard runtime. See [producer testing](PURSUIT-PLAYTEST.md#release-runtime).
+
+To collect an originals-only control with the same preview producer, set
+`TSOB_QA_NO_CAPTURE_FROM_TICK` in the producer process to the first guest
+tick to exclude from capture. Use `0` for the entire run. The producer
+logs the boundary and keeps decoding, simulating and publishing original
+frames. Check that the compositor submits no supplemental frames in the
+selected interval before using the trace as a control.
 
 ## Staged Windows launcher validation
 
