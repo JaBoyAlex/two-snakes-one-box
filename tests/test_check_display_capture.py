@@ -45,6 +45,23 @@ class DisplayCaptureTests(unittest.TestCase):
         self.assertEqual(result["unconfirmed_refresh_pairs"], 1)
         self.assertEqual(result["tied_distinct_refresh_changes"], 0)
 
+    def test_dxgi_intervals_use_direct_consecutive_refresh_times_even_when_capture_times_tie(self):
+        subs = [Submission(0, i, i) for i in range(5)]
+        obs = [Capture(i + 1, 100, str(i)) for i in range(5)]
+        rows = [["queue", 20 + i, 0, i] for i in range(5)]
+        rows.extend([["display_media", 20 + i, r, sync, t, 0]
+                     for i, (r, sync, t) in enumerate(
+                         ((10, 10, 1000), (11, 11, 1060), (12, 12, 1140),
+                          (14, 14, 1260), (15, 16, 1400)))])
+        result = correlate_refreshes([*rows, ["display_summary", 0, 0, 10000]], subs, obs)
+        self.assertEqual(result["dxgi_consecutive_interval_samples"], 2)
+        self.assertEqual(result["dxgi_consecutive_interval_median_ms"], 7)
+        self.assertAlmostEqual(result["dxgi_consecutive_interval_p95_ms"], 7.9)
+        self.assertEqual(result["dxgi_consecutive_interval_max_ms"], 8)
+        self.assertEqual(result["tied_distinct_refresh_changes"], 3)
+        with self.assertRaisesRegex(ValueError, "invalid DXGI QPC frequency"):
+            correlate_refreshes([*rows, ["display_summary", 0, 0, 0]], subs, obs)
+
     def test_surface_activity_uses_successful_presents_in_the_selected_phase(self):
         rows = []
         for ms, result, state in [(1, "00000000", "status=0,active=1"),

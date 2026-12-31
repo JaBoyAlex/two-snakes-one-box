@@ -416,6 +416,7 @@ def verify_gpu_crops(submissions, captures, crops, original_range=None):
 def correlate_refreshes(rows, submissions, captures, original_range=None):
     """Check adjacent captured pictures against directly sampled DXGI media records."""
     ids, media = [], {}
+    qpc_frequency = None
     for row in rows:
         if row[:1] == ["queue"]:
             present, lane, original = map(int, row[1:])
@@ -430,6 +431,11 @@ def correlate_refreshes(rows, submissions, captures, original_range=None):
             if present in media:
                 raise ValueError("ambiguous DXGI present ID")
             media[present] = (refresh, sync, timestamp)
+        elif row[:1] == ["display_summary"]:
+            _, _, _, frequency = row
+            if qpc_frequency is not None or int(frequency) <= 0:
+                raise ValueError("invalid DXGI QPC frequency")
+            qpc_frequency = int(frequency)
     if len(ids) != len(submissions) or len(set(ids)) != len(ids):
         raise ValueError("missing or ambiguous queue IDs")
 
@@ -437,6 +443,7 @@ def correlate_refreshes(rows, submissions, captures, original_range=None):
                   tied_repeated_picture=0, tied_unknown_refresh=0,
                   consecutive_refresh_changes=0, consecutive_refresh_repeats=0,
                   unconfirmed_refresh_pairs=0)
+    refresh_intervals = []
     previous = None
     for sample in captures:
         index = sample.marker - 1
@@ -449,6 +456,7 @@ def correlate_refreshes(rows, submissions, captures, original_range=None):
             # SyncQPCTime describes SyncRefreshCount. Don't project it onto a different refresh.
             direct = all(r and r[0] == r[1] and r[2] > 0 for r in (before, record))
             if direct and record[0] == before[0] + 1 and record[2] > before[2]:
+                refresh_intervals.append(record[2] - before[2])
                 if previous.picture == sample.picture:
                     result["consecutive_refresh_repeats"] += 1
                 else:
@@ -467,6 +475,16 @@ def correlate_refreshes(rows, submissions, captures, original_range=None):
                 else:
                     result["tied_unknown_refresh"] += 1
         previous = sample
+    if qpc_frequency and refresh_intervals:
+        intervals_ms = [ticks * 1000 / qpc_frequency for ticks in refresh_intervals]
+        result.update(
+            dxgi_consecutive_interval_samples=len(intervals_ms),
+            dxgi_consecutive_interval_median_ms=median(intervals_ms),
+            dxgi_consecutive_interval_p95_ms=(
+                quantiles(intervals_ms, n=20, method="inclusive")[18]
+                if len(intervals_ms) > 1 else intervals_ms[0]),
+            dxgi_consecutive_interval_max_ms=max(intervals_ms),
+        )
     return result
 
 

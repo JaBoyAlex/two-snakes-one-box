@@ -583,8 +583,32 @@ The capture tool had the preview window above the desktop,
 while another window retained foreground focus. The driver
 reported VRR inactive on all 11 probes in the measured interval.
 This verifies visible high-refresh output in that configuration.
-Foreground G-SYNC pacing at this handoff still needs a separate
-capture.
+
+The foreground repeat used the same package, monitor, controller
+sequence and original 486 MHz clock. The preview switched from
+fixed presentation to tearing-permitted presentation after the
+driver enabled G-SYNC. The game owned the foreground during all
+793 verified capture observations. All 11 surface probes in the
+second return interval reported active G-SYNC.
+
+Over 5.10 seconds after the second return, the compositor averaged
+163.63 submissions/s at 100.06% game speed. Windows Graphics
+Capture observed 792 of 836 marked submissions. It assigned the
+same timestamp to some different pictures. DXGI media statistics
+confirmed 716 consecutive refresh intervals with a picture change,
+including 210 pairs with tied capture timestamps. The verified
+intervals measured 6.06 ms median, 6.18 ms p95 and 10.52 ms maximum.
+Another 75 captured pairs had no confirmed consecutive refresh
+interval. Keep the interval distribution scoped to the verified
+sample. All 4,986 original timestamps and 11,370 input and
+gameplay observations matched the originals-only replay.
+
+The display checker reports DXGI intervals with
+`--correlate-refreshes` when the compositor trace includes its
+QPC frequency. It requires both pictures to match adjacent
+refresh counts with their own direct QPC readings. The
+Windows Graphics Capture cadence continues to use independent
+capture timestamps.
 
 ## Preview worker objects
 
