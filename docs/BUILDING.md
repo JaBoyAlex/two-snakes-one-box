@@ -1444,6 +1444,36 @@ differed at the start of a later input batch. Actor and camera
 checksums diverged afterward. The traces do not identify the
 cause of the access violation.
 
+To isolate the crash location, the rebuilt Vulkan and Direct3D 11
+previews restored the checkpoint saved 0.695 guest seconds before
+the last poll in the faulting run. Both replayed the queued
+controller tape, ran through the reported failure point, and
+matched all 796 shared controller polls and state observations.
+Each finished with five health at progress 345 and shut down
+normally with zero ordinary interpreter fallback.
+
+The first short retry began steering two fields early compared
+with the historical run. Adding those two neutral fields to the
+Vulkan tape matched all 84 shared input, health, actor and camera
+observations from restore through the historical failure point.
+That retry also finished natively at five health and produced
+476 original submissions. It produced zero supplemental
+submissions. The restore reproduces the guest state at the
+failure point. It leaves the effect of the earlier live renderer
+history unresolved.
+
+A continuous Vulkan run then replayed the complete lead-up from
+the earlier 43-health checkpoint. The tape reproduced the 3,950
+guest fields recorded before the crash and continued for another
+180 fields. All 7,900 overlapping polls matched the historical
+buttons, stick positions, health, actor checksum and camera
+checksum. During the last 429 shared originals the original run
+submitted 664 supplemental renders and the repeat submitted 717.
+The repeat produced 4,230 originals and 6,246 supplemental
+submissions in all. It finished with eight health, preserved the
+card fixture and shut down normally with zero ordinary
+interpreter fallback. The access violation remains unexplained.
+
 The stock Vulkan control resumed the closing stretch near 483
 guest seconds with 11 health. Six field-timed routes covered the
 same 12.09 guest seconds of play. Centered fire, two horizontal
