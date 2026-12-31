@@ -1479,6 +1479,29 @@ normally with zero ordinary interpreter fallback. The diagnostic
 package index SHA-256 is
 `140ddb5e44c064611bfe6f49c69510986fa32b6b62e8d647b1bb80b100796be2`.
 
+Acquiring all six output textures per worker before replay took 1.15
+and 1.34 ms. The first shared copy then spent 1,110 and 1,114 ms
+inside the Direct3D context flush, and the capture stream still
+retired. The first submission of the rendered work accounted for
+the delay in this trial.
+
+A private 128-slot initial command ring kept the first stream active
+in two replays at 165 Hz and 144 Hz. The 165 Hz replay had no recorded
+slot wait of 100 μs or longer, compared with a 1,702 ms slot wait and
+one retirement in the same executable at 16 slots. It published all
+1,001 accepted packets. The slot payloads accounted for at least
+61.6 MiB of committed memory, excluding the initial packet. All
+2,312 common gameplay polls matched the reference in both tests.
+
+At 144 Hz, the wider ring published all 981 accepted packets and
+reached 131.47 submissions/s and 92.80 distinct captured pictures/s.
+The longest capture gap was 47.43 ms, compared with 39.92 ms for the
+earlier 16-slot replay. Game speed held at 100.025%. Audio output was
+disabled in this comparison. The wider ring prevented queue retirement
+in this fixture. Its memory cost and the capture results favor the
+current 16-slot configuration. The private stage index SHA-256 is
+`72e39e3ce0b16709b11f8ea58f14d41b3967b039f17538ed375765e0289a9d58`.
+
 The same Windows preview ran two 119.998 Hz trials and one
 144.006 Hz trial on the physical primary monitor at 2,560 ×
 1,440. The replay used 1× Vulkan, synchronized presents and the
