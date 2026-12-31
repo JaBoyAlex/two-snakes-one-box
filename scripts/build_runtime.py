@@ -62,6 +62,8 @@ PATCH_PREREQUISITES = {
     'moderngekko-automation-pad-sequence.patch': ('moderngekko-automation-pad-fields.patch',),
     'moderngekko-automation-live-input-status.patch': (
         'moderngekko-automation-pad-sequence.patch', 'moderngekko-automation-throttle-clock.patch'),
+    'moderngekko-automation-paused-pad-sequence.patch': (
+        'moderngekko-automation-live-input-status.patch',),
     'moderngekko-status-runner-cpu-time.patch': ('moderngekko-automation-graphics-status.patch',),
     'moderngekko-d3d-shader-seed-feature-level.patch': ('moderngekko-generate-d3d-shader-cache.patch',),
     'recompcore-bp-masked-write.patch': ('recompcore-bp-early-return.patch',),
@@ -234,6 +236,7 @@ def main():
             'moderngekko-player-settings.patch',
             'moderngekko-automation-new-xfb-count.patch',
             'moderngekko-graphics-startup-result.patch',
+            'moderngekko-automation-paused-pad-sequence.patch',
         )),
         (source / 'vendor/dolphin', (
             'recompcore-mixer-empty-queue.patch',

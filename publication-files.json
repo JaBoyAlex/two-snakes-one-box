@@ -136,6 +136,7 @@
   "patches/moderngekko-automation-new-xfb-count.patch",
   "patches/moderngekko-automation-pad-fields.patch",
   "patches/moderngekko-automation-pad-sequence.patch",
+  "patches/moderngekko-automation-paused-pad-sequence.patch",
   "patches/moderngekko-automation-present-count.patch",
   "patches/moderngekko-automation-restore-clock.patch",
   "patches/moderngekko-automation-state-generation.patch",

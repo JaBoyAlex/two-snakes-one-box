@@ -1,0 +1,110 @@
+diff --git a/tools/automation_protocol.hpp b/tools/automation_protocol.hpp
+--- a/tools/automation_protocol.hpp
++++ b/tools/automation_protocol.hpp
+@@ -51,6 +51,7 @@
+   std::uint32_t address = 0;
+   std::uint32_t size = 0;
+   std::uint32_t duration = 0;
++  bool resume_pad_sequence = false;
+   std::vector<PadFieldHold> pad_sequence;
+   std::vector<std::uint8_t> data;
+ };
+diff --git a/tools/automation_protocol.cpp b/tools/automation_protocol.cpp
+--- a/tools/automation_protocol.cpp
++++ b/tools/automation_protocol.cpp
+@@ -306,10 +306,21 @@
+     return false;
+   }
+ 
++  if (const auto resume = values.find("resume"); resume != values.end())
++  {
++    if (resume->second != "1")
++    {
++      if (error)
++        *error = "pad_sequence resume must be 1";
++      return false;
++    }
++    command->resume_pad_sequence = true;
++  }
++
+   std::map<std::uint32_t, std::map<std::string, std::string>> steps;
+   for (const auto& [key, value] : values)
+   {
+-    if (key == "command" || key == "port")
++    if (key == "command" || key == "port" || key == "resume")
+       continue;
+ 
+     const auto dot = key.find('.', prefix.size());
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -390,10 +390,14 @@
+   case automation::CommandType::PadFields:
+   case automation::CommandType::PadSequence:
+   {
+-    if (Core::GetState(system) != Core::State::Running)
++    const auto required_state = command.resume_pad_sequence ? Core::State::Paused :
++                                                               Core::State::Running;
++    if (Core::GetState(system) != required_state)
+     {
+       return RuntimeError{RuntimeErrorCode::InvalidState,
+-                          "field-timed input requires a running emulated core"};
++                          command.resume_pad_sequence ?
++                              "pad_sequence resume requires a paused emulated core" :
++                              "field-timed input requires a running emulated core"};
+     }
+     const automation::PadFieldHold single{command.pad, command.duration};
+     const bool is_sequence = command.type == automation::CommandType::PadSequence;
+@@ -419,6 +423,13 @@
+       }
+       --fields_remaining;
+     });
++    // Register before resuming so the first field after a paused restore
++    // always starts the tape, independent of automation thread scheduling.
++    if (command.resume_pad_sequence)
++    {
++      if (auto error = runtime.Resume())
++        return error;
++    }
+     while (!completed.load(std::memory_order_relaxed) && !stop_token.stop_requested() &&
+            Core::GetState(system) == Core::State::Running)
+     {
+diff --git a/tests/automation_protocol_test.cpp b/tests/automation_protocol_test.cpp
+--- a/tests/automation_protocol_test.cpp
++++ b/tests/automation_protocol_test.cpp
+@@ -218,7 +218,8 @@
+            << "step.2.fields=3\n";
+   }
+   if (!automation::ParseCommandFile(commands / "011_pad_sequence.txt", &command, &error) ||
+-      command.type != automation::CommandType::PadSequence || command.pad_sequence.size() != 3 ||
++      command.type != automation::CommandType::PadSequence || command.resume_pad_sequence ||
++      command.pad_sequence.size() != 3 ||
+       command.pad_sequence[0].fields != 6 || command.pad_sequence[0].pad.port != 2 ||
+       command.pad_sequence[0].pad.controls[15] != 1.0 || command.pad_sequence[1].fields != 3 ||
+       command.pad_sequence[1].pad.controls[15] != 0.0 || command.pad_sequence[2].fields != 4 ||
+@@ -227,11 +228,23 @@
+     return 17;
+   }
+ 
+-  for (const auto* invalid : {"step.2.fields=1\n", "step.1.port=3\nstep.1.fields=1\n",
++  const auto resume_path = commands / "012_resume_pad_sequence.txt";
++  {
++    std::ofstream output(resume_path);
++    output << "command=pad_sequence\nport=0\nresume=1\nstep.1.fields=1\n";
++  }
++  if (!automation::ParseCommandFile(resume_path, &command, &error) ||
++      !command.resume_pad_sequence || command.pad_sequence.size() != 1)
++  {
++    return 19;
++  }
++
++  for (const auto* invalid : {"resume=0\nstep.1.fields=1\n",
++                              "resume=true\nstep.1.fields=1\n", "step.2.fields=1\n", "step.1.port=3\nstep.1.fields=1\n",
+                               "step.1.a=1\n", "step.1.fields=1\nstep.1.main_x=2\n",
+                               "step.1.fields=36000\nstep.2.fields=1\n"})
+   {
+-    const auto path = commands / "012_bad_pad_sequence.txt";
++    const auto path = commands / "013_bad_pad_sequence.txt";
+     {
+       std::ofstream output(path);
+       output << "command=pad_sequence\nport=0\n" << invalid;

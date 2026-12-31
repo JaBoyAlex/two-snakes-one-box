@@ -1470,8 +1470,30 @@ first steering poll landed one field later than Vulkan. The two
 Direct3D 11 runs ended with 33 and 29 health respectively. Vulkan
 ended with 31. Both Direct3D 11 runs preserved the card fixture and
 shut down normally with zero ordinary interpreter fallback. A
-cross-backend gameplay comparison still requires aligning the
-first input to the guest clock.
+cross-backend comparison therefore needed the first input aligned
+to the guest clock.
+
+The automation runner accepts `resume=1` on a `pad_sequence`
+while paused. It attaches the field callback before resuming the
+core, so the first completed guest field starts the sequence.
+The parser fixture covered the opt-in, the existing replay
+syntax, and invalid resume values. The 39-patch ModernGekko
+stack applied to the pinned source in an isolated index.
+
+With this command, both rebuilt previews began steering at the
+same guest tick and matched all 4,642 controller polls, including
+button and stick values, health, actor and camera checksums. The
+strict checker verified two polls per field across 2,100 fields.
+Both completed the 2,304-field tape with 33 health and progress
+345 and preserved the card fixture. Both shut down natively
+without ordinary interpreter fallback.
+
+Across 34.97 guest seconds at 165.003 Hz offscreen, Vulkan
+submitted 162.83 frames/s and Direct3D 11 submitted 162.54.
+Both ran at 100.00% original speed. The largest source publication
+gaps were 18.70 and 37.67 ms. Vulkan recorded no mixer shortages.
+Direct3D 11 recorded two DMA shortages. The test measured mixer
+queues and offscreen output. The encounter clear remains open.
 
 ### Direct3D 11 pursuit at fixed 165 Hz
 
