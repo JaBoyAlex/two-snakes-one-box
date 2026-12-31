@@ -1234,6 +1234,8 @@ public:
         m_queue_retired_us = TrialFifoStream::Timestamp();
         m_draining_end = sequence;
         s_queue_restart_pending = true;
+        if (m_shared)
+          m_shared->BoundRetiredDrain();
         if (gap)
           std::fprintf(stderr, "[gx packet gap] previous=%u original=%u packet=%u\n",
                        m_final_original, TrialSplitCapture::last_original, sequence);

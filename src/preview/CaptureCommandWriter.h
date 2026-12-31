@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <limits>
 #include <span>
@@ -342,6 +343,15 @@ public:
 
   LONG Terminal() const { return InterlockedCompareExchange(&State()->terminal, 0, 0); }
   bool SlotWaitTimedOut() const { return m_slot_wait_timed_out; }
+
+  void BoundRetiredDrain()
+  {
+    // Give readers time to finish ordinary warmup while bounding a stall on a
+    // ring whose replacement has already been requested.
+    m_retired_drain_deadline.store(Clock::now() + std::chrono::seconds(2),
+                                   std::memory_order_relaxed);
+  }
+
   std::span<const u8> Ready(u32 sequence) const
   {
     if (!Valid() || !SupportsSequence(sequence))
@@ -427,7 +437,8 @@ private:
         return true;
       if (Terminal() < 0)
         return false;
-      if (Clock::now() >= deadline)
+      const auto now = Clock::now();
+      if (now >= deadline || now >= m_retired_drain_deadline.load(std::memory_order_relaxed))
       {
         m_slot_wait_timed_out = true;
         return false;
@@ -473,5 +484,6 @@ private:
   u8* m_data{};
   bool m_valid{};
   bool m_slot_wait_timed_out{};
+  std::atomic<Clock::time_point> m_retired_drain_deadline{Clock::time_point::max()};
 };
 } // namespace TrialFifoStream

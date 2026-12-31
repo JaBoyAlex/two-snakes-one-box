@@ -1800,6 +1800,37 @@ replay ran concurrently, so these figures describe that test load.
 The integrated stage index SHA-256 is
 `06916c13902b4ba995e0197bbcc9e12a32698b4a0a3a83f53d628723e0be78b6`.
 
+The producer now caps a blocked packet wait at two seconds after
+the ring is retired and a replacement has been requested. The active
+ring retains its eight-second limit. With the same suspended-reader
+probe, the published prefix became available after 2.39 seconds from
+injection, compared with 8.24 previously. The replacement was armed
+166 originals after retirement, compared with 518. Both workers
+resumed and the replacement published all 1,139 accepted packets.
+The game cleared with six life and matched all 2,953 input and state
+polls. The offscreen compositor delivered 1,685 supplemental renders.
+
+Without the injection, the retired ring drained all 26 packets in
+1.05 seconds. The replacement published all 1,226 accepted packets
+and the game again matched all 2,953 polls and cleared with six life.
+That replay delivered 1,836 supplemental renders offscreen. Across
+the matched 17.35-guest-second interval, forced-stall and normal runs
+averaged 149.21 and 149.44 submissions/s at 99.995% and 99.997% game
+speed, respectively. The normal run recorded one mixer stream
+over-limit correction. Neither run reported an empty queue sample.
+The private stage index SHA-256 is
+`bf8f4bb3cc9cd777864880619ade7b92331ada4c3590932f3f5c5575135874b7`.
+
+The same stage also cleared the chase in fullscreen on the physical
+2560 × 1440, 165.003 Hz primary display. All 2,953 polls matched.
+The fullscreen window, client and swapchain matched the monitor bounds.
+The compositor delivered 1,849 supplemental renders in total. The
+matched interval averaged 149.44 submissions/s at 99.996% guest speed
+with an 18.98 ms maximum submission gap and no mixer queue corrections.
+All 34 foreground VRR probes in the interval reported inactive VRR.
+This run measured submissions and fullscreen geometry. Distinct panel
+refreshes were not measured.
+
 #### Ending and cleared-save validation from the new chase checkpoint
 
 The earlier `dock-control-aligned` stage resumed from the cleared
