@@ -21,6 +21,14 @@ cmake --build .local/build/native-tests --target native_tests
 ctest --test-dir .local/build/native-tests --output-on-failure
 ```
 
+Linux CI runs the Python suite and the portable subset of the
+C++ tests. The same three native-test commands above work on
+Linux with CMake, Ninja and a C++20 compiler. Ubuntu 24.04 with
+GCC 13.3 passed all seven portable C++ tests and the Python
+suite with 14 platform skips. These checks exercise shared
+timing, room transition and replay logic. Play on Linux, Proton,
+Steam Deck and Android remains to be qualified. [Platform roadmap](ROADMAP.md#7-other-platforms-and-extras)
+
 The builder writes private disc-derived files under the chosen data directory. For a development checkout, use `--data .local/player`. Use `--runtime PATH` to select a staged open-source runtime; the default development location is `.local/runtime`.
 
 On Windows, Easy Setup uses a short temporary workspace when the native build path is too deep for the bundled tools. If RecompLauncher's temporary folder is also too deep, setup compiles in the user's Windows temp folder and copies the verified module into the selected game's data directory.
@@ -1656,6 +1664,24 @@ ended with five health at progress 345. The test checkpoint now
 extends to about 495 guest seconds. The session preserved the card
 fixture and exited normally with zero ordinary interpreter
 fallback. None of the six routes reached the ending transition.
+
+A cross-release comparison restored the same earlier checkpoint
+at about 471 guest seconds on v0.1.3 and the current packaged
+stock Vulkan runtime. The four 720-field steering and firing
+tapes reached the same guest endpoint and stayed at progress
+345. The pair finished at 3, 3, 3 and 4 player health in the same
+order. Both preserved the save and shut down with zero ordinary
+interpreter fallback. This checks those input tapes on both
+runtimes. The archived winning checkpoint is still missing.
+
+The published decomp describes a separate opponent damage
+counter used to advance this encounter. A read-only check of
+the current game observed the same opponent health and counter
+after all six 720-field trials, including no fire, third-person
+fire and aimed first-person fire. These routes did not establish
+progress against the opponent. Use the counter to distinguish a
+route that lands hits from one that only survives longer.
+[Decomp project scope and license](https://github.com/gminustwo/mgs-snakes/tree/main/decomp)
 
 ### Cross-backend late pursuit timing
 

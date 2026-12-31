@@ -87,7 +87,10 @@ The [graphics integration audit](GRAPHICS-INTEGRATION.md) records the capture po
 
 - Add RecompLauncher achievement support after the core release work, once gameplay events are reliable. Verify that unlocks appear in RecompLauncher and that reloading a save or replaying an event does not award them twice. [Recomp Achievements integration guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md#achievements)
 
-Linux/Steam Deck and macOS need native builds and hardware validation.
+- Prioritize Steam Deck for Linux x86-64. Check the existing Windows package under Proton for a practical first path, including disc setup, controller-only launch in Gaming Mode, fullscreen at 1280×800, audio, saves and disc handoff. Keep Proton and native SteamOS results separate. [Valve's Steam Deck compatibility criteria](https://partner.steamgames.com/doc/steamhardware/compat)
+- Bring up the pinned native Linux runtime and locally compiled game module. Validate Vulkan, Wayland and X11, Deck controls and suspend/resume on physical hardware. Package for a SteamOS library without changing the immutable OS image. Verify original timing before extending unlocked rendering to this platform.
+- Add an Android ARM64 build. Verify native recompilation, Vulkan presentation, scoped disc import and save storage, physical gamepad input, and pause/resume on a device. Measure baseline audio, pacing, heat and sustained performance before offering unlocked rendering. Keep generated game data on the player's device. [Android NDK native APIs](https://developer.android.com/ndk/guides/stable_apis)
+- macOS remains a separate native build and hardware validation target.
 
 ## 8. Older hardware compatibility
 

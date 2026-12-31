@@ -20,3 +20,17 @@ jobs:
         run: cmake --build .local/build/native-tests --config Debug --target native_tests
       - name: Run native tests
         run: ctest --test-dir .local/build/native-tests -C Debug --output-on-failure --no-tests=error
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m unittest discover -s tests -v
+      - name: Configure portable native tests
+        run: cmake -S . -B .local/build/native-tests -DCMAKE_BUILD_TYPE=Debug
+      - name: Build portable native tests
+        run: cmake --build .local/build/native-tests --target native_tests --parallel 2
+      - name: Run portable native tests
+        run: ctest --test-dir .local/build/native-tests --output-on-failure --no-tests=error
