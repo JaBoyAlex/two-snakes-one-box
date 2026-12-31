@@ -1369,6 +1369,22 @@ remain open for this build.
 
 ### Fullscreen pursuit at fixed 120 and 144 Hz
 
+The updated Windows preview repeated both fixed modes on the primary
+2560 × 1440 monitor and restored 165 Hz afterward. At 119.998 Hz it
+measured 117.83 submissions/s at 100.028% game speed. At 144.006 Hz
+it measured 140.00 submissions/s at 100.450%. The maximum capture
+intervals were 33.70 and 41.60 ms, respectively. Windows Graphics
+Capture assigned tied timestamps to some images. DXGI correlation
+confirmed distinct refreshes with changed pictures for 530 of those
+pairs at 120 Hz and 442 at 144 Hz.
+
+The two runs shared 1,566 original-frame guest timestamps, ended at
+the same health and progress, and shut down with zero ordinary
+interpreter fallback. The replay started input after resuming, and
+guest-tick controller polls differed between the runs. This verifies
+the tested fixed-rate presentation windows. The stage index SHA-256
+is `413952604548b964f8f7c80fdeecb698de5d1bf7676ddf320a216f07264ba2af`.
+
 The same Windows preview ran two 119.998 Hz trials and one
 144.006 Hz trial on the physical primary monitor at 2,560 ×
 1,440. The replay used 1× Vulkan, synchronized presents and the
