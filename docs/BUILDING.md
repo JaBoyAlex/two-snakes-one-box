@@ -1882,6 +1882,22 @@ loaded the cleared save and reached the difficulty selection with both
 card files preserved. The two phases submitted 865 and 3,429 original
 frames and exited normally with zero ordinary interpreter fallback.
 
+The `handoff-recovery` stage repeated the full ending from the cleared
+chase checkpoint. It reached the same score screen at distance 1.06,
+wrote the 24,640-byte cleared save after 1,394.29 guest seconds in
+1,395.00 wall seconds, and loaded it in a fresh process with both card
+files preserved. Both phases used original rendering and shut down
+natively with zero ordinary interpreter fallback at 486 MHz.
+
+Overlapping 90-second Windows process loopback captures started 2.66 ms
+after the game audio started. The combined trace spanned 1,399.74
+seconds with no reported packet discontinuities. Its only gap over
+2 ms was 7.22 ms across audio shutdown, starting 5.32 ms before the
+stop call. All 89 sampled one-second guest DSP windows matched the
+earlier full ending after sample alignment. This validates audio for
+the tested credits route while leaving high-refresh real-time cutscene
+delivery to its own checks.
+
 ### Cross-backend late pursuit timing
 
 The `handoff-recovery` stage also completed the 4,608-field tape on
