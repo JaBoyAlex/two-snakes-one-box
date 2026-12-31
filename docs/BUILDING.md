@@ -1924,7 +1924,13 @@ The Direct3D 11 trace covered 121.52 ms of its longest 130.59 ms
 source publication gap. A framebuffer copy to guest memory overlapped
 119.71 ms of that gap. FIFO decoding and the CPU's video-thread wait
 overlapped the same work, so their times should not be added. The
-preview producer now has a separate `d3d-readback-map` scope for
+compositor's DXGI `Present` for original 498 also blocked for 117.79
+ms and returned within 0.03 ms of the producer's framebuffer copy.
+The Vulkan run's corresponding source stall overlapped only 0.07 ms
+of compositor `Present` time. This distinguishes the observed wait
+patterns on the two runs and leaves their root causes open.
+
+The preview producer now has a separate `d3d-readback-map` scope for
 blocking Direct3D 11 staging-texture maps. The scope is emitted only
 with `TSOB_PRODUCER_SPANS` enabled. It lets the next long trace separate
 the API wait from other operations in the guest-memory copy.
