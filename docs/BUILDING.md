@@ -1702,8 +1702,7 @@ field-timed command on the same package with supplemental capture
 enabled. All 2,275 recorded input and gameplay polls matched the
 first pass, and the game again reached progress 347 with two life.
 The compositor submitted 1,214 originals and produced no extras
-in this late restore. A clear with active supplemental rendering
-through the chase still needs verification. The stage index SHA-256
+in this late restore. The stage index SHA-256
 is `0acf41cc26cb5913d2b4f05bd848d214d268f79ab7440175b147e0854e01ff3f`.
 
 An earlier 19-life checkpoint produced a second Windows access
@@ -1724,15 +1723,31 @@ six life in both an adaptive run and a fixed controller replay. All
 both runs shut down with zero ordinary interpreter fallback. The
 fixed replay submitted 1,559 originals and zero supplemental frames.
 Its capture queue retired after accepting 25 packets and publishing
-16. This provides a repeatable clear from the earlier checkpoint and
-a separate render recovery failure to investigate.
+16.
+
+An instrumented repeat on the same stage again matched all 2,953
+polls and cleared with six life. This time both replay workers
+attached to the replacement ring after the initial capture queue
+retired. The replacement captured and published all 1,170 accepted
+packets before the ending cut. The offscreen compositor submitted
+1,553 originals and 1,746 supplemental renders. Across 18.52 guest
+seconds after recovery, it submitted 149.61 frames/s at 100.035%
+guest speed. The longest submission gap was 18.83 ms and neither
+mixer queue reported an empty sample. This confirms a clear with
+supplemental rendering active through the final chase. Recovery
+still varies between repeats, and the access violation remains open.
 
 If the launcher cannot supervise a replacement replay stream, the
 preview now keeps the game and original presentation running. It
 retains existing mappings until shutdown, records the failure in the
 session log, and reports a failed run to hidden validation. The
 regression test checks visible play, validation, and preservation of
-the native exit code when the producer also fails.
+the native exit code when the producer also fails. A Windows fault
+injection raised an error in the replay supervisor about three guest
+seconds into the same chase. All 2,953 input and state polls matched
+the fixed replay. The game wrote the chase clear checkpoint and
+shut down natively with zero ordinary interpreter fallback. The
+hidden launcher reported the injected fault after shutdown as intended.
 
 ### Cross-backend late pursuit timing
 
