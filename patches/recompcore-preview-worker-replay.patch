@@ -1121,7 +1121,7 @@
  }
  
  void FifoPlayer::WriteFramePart(const FramePart& part, u32* next_mem_update,
-@@ -308,8 +1244,41 @@
+@@ -308,8 +1244,52 @@
    std::ranges::copy(memUpdate.data, ram + offset);
  }
  
@@ -1130,6 +1130,8 @@
 +  // DataReader's interface predates const spans, but RunFifo only reads from it.
 +  auto* first = const_cast<u8*>(data + start);
 +  auto* last = const_cast<u8*>(data + end);
++  static const bool trace_slow_span = std::getenv("TSOB_QA_TRACE_REPLAY_SPANS") != nullptr;
++  const auto decode_start = trace_slow_span ? ReplayClock::now() : ReplayClock::time_point{};
 +  if (OpcodeDecoder::RunFifo(DataReader(first, last), nullptr) != last)
 +  {
 +    std::fprintf(stderr, "[gx direct] incomplete command span at %u..%u\n", start, end);
@@ -1146,8 +1148,17 @@
 +  // no guest CPU. Service due timing events and synchronize at packet end.
 +  static const bool batch_timing =
 +      std::getenv("TSB_TEST_REPLAY_DUE_TIMING") && std::getenv("TSB_TEST_FIFO_LIVE_MAPPING");
++  const auto timing_start = trace_slow_span ? ReplayClock::now() : ReplayClock::time_point{};
 +  if (!batch_timing || downcount <= 0 || end == m_FrameFifoSize)
 +    m_system.GetCoreTiming().Advance();
++  if (trace_slow_span)
++  {
++    const double decode_ms = Milliseconds(timing_start - decode_start);
++    const double timing_ms = Milliseconds(ReplayClock::now() - timing_start);
++    if (decode_ms >= 10 || timing_ms >= 10)
++      std::fprintf(stderr, "[gx slow span] packet=%u bytes=%u..%u decode_ms=%.3f timing_ms=%.3f\n",
++                   m_CurrentFrame, start, end, decode_ms, timing_ms);
++  }
 +  return true;
 +}
 +

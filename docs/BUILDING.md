@@ -1441,6 +1441,26 @@ polls and reached the same health. The startup queue still filled, and
 the recovery lasted 81 originals. The trial added 13 supplemental
 submissions across the full replay.
 
+Two further packet traces matched all 2,312 controller polls. The
+first command-ring wait lasted 1,771 ms and ended when the slower
+worker retired its first post-bootstrap packet. In the repeat, the
+wait lasted 1,271 ms and ended at retirement of the second packet.
+The two workers spent 1,252 and 1,295 ms inside command dispatch for
+that packet. Their measured EFB copy, XFB copy, flush and immediate
+present stages together accounted for under 5 ms per worker. This
+narrows the stall to work inside command dispatch outside those
+measured framebuffer stages.
+
+Batching the worker's timing service still produced a 1,467 ms slot
+wait with matching gameplay polls. A rebuilt worker separately timed
+graphics decode and timing service per command span. Both lanes
+stalled in the same span of their first post-bootstrap packet.
+Graphics decode took 1,043 and 1,253 ms, and timing service took
+0.017 and 0.019 ms. The slower lane released the slot as the 1,243 ms
+writer wait ended. All 2,312 gameplay polls matched the fixed 144 Hz
+replay and the run exited normally. The stage index SHA-256 is
+`7aab1357842be62aa1d5c4af424622d9a568600b91e3cb52192fae77b21fbc50`.
+
 The same Windows preview ran two 119.998 Hz trials and one
 144.006 Hz trial on the physical primary monitor at 2,560 ×
 1,440. The replay used 1× Vulkan, synchronized presents and the
