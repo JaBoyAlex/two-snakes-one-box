@@ -592,6 +592,13 @@ The wait before each gameplay return also matched in guest time.
 The preview's second-scene maximum submission gap was 84.99 ms
 through the last cutscene original.
 
+The 84.99 ms gap occurred on entry to the second scene, between the
+same two original frames as the control's 78.96 ms gap. The game
+scheduled those originals 83.42 ms apart in both runs, and the source
+published them 83.47 ms apart in the preview and 83.40 ms apart in the
+control. The preview held supplemental rendering for that interval.
+Its staging-texture map overlapped the source gap by 0.51 ms.
+
 The complete aligned 116.71-second DSP overlap matched byte for byte.
 Process loopback covered 106.26 seconds in the control and 106.33
 seconds in the preview with no packet discontinuities or gaps over
@@ -599,6 +606,19 @@ seconds in the preview with no packet discontinuities or gaps over
 zero ordinary interpreter fallback. This check measured offscreen
 submissions. The stage index SHA-256 is
 `dafaf05acb202a4ec68ec3f5a8f3a012d5b44e1e50682ffd19fa1501b660d390`.
+
+Two fullscreen replays then captured the second elevator scene on the
+primary 2560 × 1440, 165.003 Hz display. Windows Graphics Capture
+observed 115.86 distinct picture changes/s with supplemental rendering
+and 50.99 with original rendering across the same 8.49 guest seconds.
+Game speed was 99.956% and 100.003%, respectively. All 294 comparable
+supplemental crops differed from both neighboring originals. The
+preview's longest measured capture gap was 27.61 ms. G-SYNC was active
+on all 17 surface probes in each interval, with 11 preview probes and
+15 control probes also confirmed foreground. The preview capture had
+355 markers sharing unresolved timestamps, so the timed picture rate
+is lower than its 161.24 submissions/s. The two runs matched all
+11,840 input and game-state polls and shut down natively.
 
 #### Primary-display capture after the second Heliport return
 
