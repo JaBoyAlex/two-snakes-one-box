@@ -8,9 +8,9 @@
 
 [165 Hz G-SYNC audio](BUILDING.md#windows-audio-during-165-hz-g-sync-pursuit) passed.
 
-[Disc 2 handoff, credits and saves](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) passed.
-
-[Ending with audio](BUILDING.md#ending-credits-and-save-restart-with-windows-audio) passed save and restart.
+[Disc 2 handoff](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) and
+[ending save/restart with audio](BUILDING.md#ending-credits-and-save-restart-with-windows-audio) passed.
+[Final clear pending](BUILDING.md#disc-2-final-encounter-tracking).
 
 [Restore, Codec and startup movie](BUILDING.md#jit-register-flush-preview).
 

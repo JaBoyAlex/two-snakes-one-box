@@ -1290,6 +1290,20 @@ fallback. Both stock and preview have exhausted this checkpoint's
 remaining health. The earlier 65-health checkpoint provides more
 room to validate a new route.
 
+### Disc 2 final encounter tracking
+
+A new stock control tracked the pursuing vehicle's headlights
+in the framebuffer and sampled with fire released. Review of the
+earlier footage found that the warm-color tracker had sometimes
+followed the player's muzzle flash. The headlight trial from
+65 health survived to about 488 guest seconds, compared with
+451 to 452 seconds in the earlier stock trials. It preserved a
+later test checkpoint near 471.5 seconds. It reached Game Over
+at progress 345 after 10,830 original submissions with normal
+shutdown and zero ordinary interpreter fallback. The longer
+survival provides another checkpoint for gameplay testing.
+The final encounter remains uncleared on the current package.
+
 ### Direct3D 11 pursuit at fixed 165 Hz
 
 The staged Direct3D 11 preview replayed the Disc 2 pursuit at
