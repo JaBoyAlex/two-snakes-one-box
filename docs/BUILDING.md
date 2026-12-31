@@ -1916,7 +1916,7 @@ Vulkan averaged 163.12 at 100.000%. This time Direct3D 11 hit a 123.93
 ms submission gap and recorded six empty samples in each mixer queue.
 Vulkan's longest gap was 18.43 ms, with no mixer queue corrections.
 The Direct3D 11 run also captured a separate 10-second Windows loopback
-sample starting 54 seconds after the gap. It contained 997 audible
+sample starting 54 seconds after the gap. It contained 997 non-silent
 packets out of 1,000, with no reported discontinuities. The pacing
 results show a similar class of stall on both backends across runs.
 
