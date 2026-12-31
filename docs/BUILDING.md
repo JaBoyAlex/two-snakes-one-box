@@ -1719,6 +1719,18 @@ supplemental recorder started or registered snapshot page tracking.
 This keeps investigation of the native runtime and original-frame
 path separate from the verified replay ring failure below.
 
+Two Direct3D 11 repeats used the same checkpoint and converted the
+failed run's 520 controller polls into one field-timed command.
+The default Fastmem configuration and a private `Fastmem = False`
+profile both matched all 520 input and state polls and continued
+through 68 more polls. Both exited normally with zero ordinary
+interpreter fallback. Replaying the 99 recorded automation commands
+individually also completed under both configurations, but that
+sequence diverged from the failed trace after 128 polls. These
+checks reproduced the gameplay path through the failure point.
+The access violation remains intermittent and the Fastmem default
+is unchanged.
+
 The earlier 19-life checkpoint then cleared at progress 347 with
 six life in both an adaptive run and a fixed controller replay. All
 2,953 recorded polls matched, the card fixture was preserved, and
