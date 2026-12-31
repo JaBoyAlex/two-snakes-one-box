@@ -1749,6 +1749,29 @@ the fixed replay. The game wrote the chase clear checkpoint and
 shut down natively with zero ordinary interpreter fallback. The
 hidden launcher reported the injected fault after shutdown as intended.
 
+#### Recovery after a replay worker fills the command queue
+
+A Windows Direct3D 11 comparison held one worker until the retired
+ring could no longer publish packets. The prior producer reported a
+failed ring after 16 publications and presented zero supplemental
+frames across the chase. The rebuilt producer closed the retired
+ring at the 16 published packets, so both workers could finish that
+prefix and attach to the replacement. The replacement published all
+749 accepted packets before the ending cut. The rebuilt run cleared
+with six life, matched all 2,953 input and state polls, and submitted
+1,067 supplemental renders offscreen with normal native shutdown.
+
+After recovery, a 10.84-guest-second window measured 148.86 submissions/s
+at 100.005% guest speed, an 18.40 ms maximum submission gap, and no
+mixer queue corrections. The wider window that includes renderer
+warmup had one over-limit correction per mixer queue and no empty
+samples. This validates the specific ring recovery with a worker that
+later responds. The launcher also leaves originals active when no
+workers remain, including when a pending ring has stale readiness
+markers. The separate Windows access violation still needs diagnosis.
+Private stage index SHA-256 is
+`a2f9651299570f8c45f0192fb664d4109a33ad5f7f1169a4a42084c3c75eaf10`.
+
 ### Cross-backend late pursuit timing
 
 The Direct3D 11 preview ran the 2,304-field late chase tape at

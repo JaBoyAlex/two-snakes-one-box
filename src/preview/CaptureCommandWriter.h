@@ -341,6 +341,7 @@ public:
   }
 
   LONG Terminal() const { return InterlockedCompareExchange(&State()->terminal, 0, 0); }
+  bool SlotWaitTimedOut() const { return m_slot_wait_timed_out; }
   std::span<const u8> Ready(u32 sequence) const
   {
     if (!Valid() || !SupportsSequence(sequence))
@@ -403,8 +404,9 @@ private:
     return true;
   }
 
-  bool WaitForFreeSlot(u32 number) const
+  bool WaitForFreeSlot(u32 number)
   {
+    m_slot_wait_timed_out = false;
     static const bool recording_only =
         std::getenv("TSB_TEST_FIFO_CAPTURE_WITHOUT_READERS") != nullptr;
     if (recording_only || !m_retired || number < m_slot_count ||
@@ -423,8 +425,14 @@ private:
                      m_detached.Detached(reader + 1);
       if (available)
         return true;
-      if (Terminal() < 0 || Clock::now() >= deadline ||
-          WaitForSingleObject(m_retired, 16) == WAIT_FAILED)
+      if (Terminal() < 0)
+        return false;
+      if (Clock::now() >= deadline)
+      {
+        m_slot_wait_timed_out = true;
+        return false;
+      }
+      if (WaitForSingleObject(m_retired, 16) == WAIT_FAILED)
         return false;
     }
   }
@@ -464,5 +472,6 @@ private:
   std::array<HANDLE, ConsumerCount> m_events{};
   u8* m_data{};
   bool m_valid{};
+  bool m_slot_wait_timed_out{};
 };
 } // namespace TrialFifoStream

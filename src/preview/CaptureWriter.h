@@ -1841,13 +1841,19 @@ private:
       m_shared->SetTerminal(std::strcmp(name, "complete") == 0 ? static_cast<LONG>(count) : -1);
   }
 
-  void FailStream(u32 sequence)
+  void FailStream(u32 sequence, bool slot_wait_timed_out = false)
   {
     std::deque<StreamFrame> discarded;
     std::vector<BoundaryReads> recycled;
     twin_snakes::PublishedCommands commands;
+    bool complete_prefix = false;
     {
       std::lock_guard guard(m_mutex);
+      // A retired ring can become full before the readers finish their current
+      // work. The timed-out packet never reached the ring, so readers can still
+      // drain the published prefix and move to the already requested replacement.
+      complete_prefix = slot_wait_timed_out && !m_failed && m_queue_retired_us &&
+                        m_published != 0 && sequence == m_published;
       m_failed = true;
       if (StopFailedCapture())
       {
@@ -1856,7 +1862,15 @@ private:
         std::swap(commands, m_recycled_commands);
       }
     }
-    Marker("failed", sequence);
+    if (complete_prefix)
+    {
+      std::fprintf(stderr, "[gx retire stalled queue] published=%u\n", sequence);
+      Marker("complete", sequence);
+    }
+    else
+    {
+      Marker("failed", sequence);
+    }
   }
 
   bool CheckPublishedUpdates(const StreamFrame& update) const
@@ -2104,7 +2118,7 @@ private:
       }
       if (!ok)
       {
-        FailStream(update.sequence);
+        FailStream(update.sequence, m_shared && m_shared->SlotWaitTimedOut());
         return;
       }
       m_published = update.sequence + 1;

@@ -122,7 +122,9 @@ class ReplayStreams:
     def wait_for_restart(self):
         # Wake as soon as the producer retires a stream. Its manual-reset
         # event stays signaled while replacement readers are attaching.
-        if self.next_stream is None:
+        if not self.lanes:
+            time.sleep(.03)
+        elif self.next_stream is None:
             self.reservation.restart_requested(30)
         else:
             # Give both workers a chance to attach within one game field.
@@ -137,6 +139,10 @@ class ReplayStreams:
         # PreviewWorkerExit calls this after carrying any detached lanes
         # forward to the pending generation. Never publish in the same poll
         # that created the replacement.
+        if not self.lanes:
+            # Keep any mappings alive until shutdown, but leave the producer on
+            # originals when no readers can consume a replacement stream.
+            return
         if self.next_stream is not None:
             if all((self.next_stream / f"consumer-ready-{lane}").is_file() for lane in self.lanes):
                 self.publish(self.next_stream / "capture-ready")

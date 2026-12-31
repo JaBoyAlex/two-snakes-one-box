@@ -10,9 +10,9 @@
 
 [Disc 2 handoff](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) and
 [ending save/restart with audio](BUILDING.md#ending-credits-and-save-restart-with-windows-audio) passed.
-[Disc 2 chase clears](BUILDING.md#final-chase-clear-on-the-current-preview-producer). Crash open.
+[Disc 2 ring recovery](BUILDING.md#recovery-after-a-replay-worker-fills-the-command-queue). Crash open.
 
-[Setup passed](BUILDING.md#refreshed-windows-preview-stage). [Heliport 164.01/s](BUILDING.md#dock-elevator-and-heliport).
+[Setup](BUILDING.md#refreshed-windows-preview-stage). [Heliport 164.01/s](BUILDING.md#dock-elevator-and-heliport).
 
 [Restore, Codec, intro](BUILDING.md#jit-register-flush-preview).
 

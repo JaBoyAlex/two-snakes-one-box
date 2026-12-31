@@ -75,6 +75,19 @@ class PreviewStreamTests(unittest.TestCase):
         self.assertEqual(self.streams.generation, 2)
         self.assertTrue((self.future / "capture-ready").exists())
 
+    def test_no_live_reader_can_enable_a_replacement(self):
+        self.request()
+        for lane in (1, 2):
+            (self.future / f"consumer-ready-{lane}").touch()
+        for worker in self.workers:
+            worker.poll.return_value = 0
+        self.streams.poll(self.workers)
+        self.assertFalse((self.future / "capture-ready").exists())
+        self.assertEqual(self.streams.generation, 1)
+        with patch("preview_streams.time.sleep") as sleep:
+            self.streams.wait_for_restart()
+        sleep.assert_called_once_with(.03)
+
     def test_close_pending_stream_is_idempotent(self):
         self.request()
         rings = self.streams.reservation, self.streams.next_reservation
@@ -264,6 +277,9 @@ class PreviewStreamTests(unittest.TestCase):
         self.assertTrue(pool.warmup_finished())
         self.assertEqual(self.streams.lanes, ())
         self.assertEqual(self.kernel.SetEvent.call_count, 2)
+        self.streams.reservation.restart_requested.return_value = True
+        pool.poll()
+        self.assertFalse(self.future.exists())
         pool.close()
         self.assertEqual(self.kernel.CloseHandle.call_count, 2)
 
