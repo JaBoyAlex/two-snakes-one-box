@@ -957,14 +957,23 @@ void PublishTrialOriginal(u32 sequence, const u8* ram)
             transition.GameplayCaptureStarted(pressure_tick);
         }
       }
-      if (require_world_pose && after_room_return)
+      const bool world_required = require_world_pose && after_room_return;
+      if (world_required)
         allow_pose = allow_pose && world_ready;
       if (eligible_cutscene)
         allow_pose = true;
-      if (TrialSplitCapture::Enabled() && !TrialSplitCapture::capture_started)
+      const bool capture_active =
+          !TrialSplitCapture::Enabled() || TrialSplitCapture::capture_started;
+      if (!capture_active)
         allow_pose = false;
       if (guard_combat && TrialCaptureLimits::TraceFrames())
-        std::fprintf(stderr, "[combat pose gate] frame=%u eligible=%d\n", sequence, allow_pose);
+      {
+        std::fprintf(stderr,
+                     "[combat pose gate] frame=%u eligible=%d player_ready=%d world_required=%d "
+                     "indexed=%d world_ready=%d cutscene=%d capture_active=%d\n",
+                     sequence, allow_pose, ready_player != 0, world_required, indexed_pose,
+                     world_ready, eligible_cutscene, capture_active);
+      }
       if (!rooms.Publish(sequence, room, allow_pose, s_mark_restored_video,
                          TrialSplitCapture::capture_segment))
         std::fprintf(stderr, "[room guard] cannot publish original room for frame %u\n", sequence);
