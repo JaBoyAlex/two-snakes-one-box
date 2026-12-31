@@ -540,15 +540,30 @@ def compile_module(dol, module, generated_parent, disc, runtime, env, cmake, com
          f'-DGENERATED_DIR={generated}', f'-DGXRUNTIME_DIR={sdk / "GXRuntime"}',
          f'-DCHASSIS_ABI_DIR={sdk / "Source/Core/Core/PowerPC/StaticRecomp"}'], log, env=env)
 
+    compiler_crashed = False
+    reported_progress = 0.22 + disc.number * 0.36
+
     def report_compilation(line):
+        nonlocal compiler_crashed, reported_progress
+        if re.match(r'^clang(?:-\d+)?(?:\.exe)?: error: clang frontend command failed due to signal\b', line):
+            compiler_crashed = True
         match = re.match(r'^\[(\d+)/([1-9]\d*)\] (?:Building C object|Linking C shared)', line)
         if match:
             finished, total = (int(value) for value in match.groups())
-            progress(0.22 + disc.number * 0.36 + 0.28 * finished / total,
+            reported_progress = max(reported_progress, 0.22 + disc.number * 0.36 + 0.28 * finished / total)
+            progress(reported_progress,
                      f'Compiling native module ({finished}/{total} steps)')
 
-    run([cmake, '--build', module_build, '-j', str(min(8, os.cpu_count() or 2))], log, env=env,
-        on_line=report_compilation)
+    build_command = [cmake, '--build', module_build, '-j']
+    try:
+        run([*build_command, str(min(8, os.cpu_count() or 2))], log, env=env, on_line=report_compilation)
+    except SetupError:
+        if not compiler_crashed:
+            raise
+        # Ninja can reuse the completed objects after a transient Clang crash.
+        log.write('Clang crashed during compilation. Retrying the remaining build with one job.\n')
+        progress(reported_progress, 'Retrying native compilation after a compiler crash')
+        run([*build_command, '1'], log, env=env, on_line=report_compilation)
     if not module.is_file() or module.stat().st_size == 0:
         raise SetupError('The compiler did not produce the expected native module.', 22)
 

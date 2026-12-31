@@ -473,8 +473,34 @@ run. It submitted 2,406 originals and 3,390 supplemental renders.
 It finished with 33 health at progress 345, preserved the card
 fixture and shut down natively with zero ordinary interpreter
 fallback. The test used the packaged Play scripts and a prepared
-disc cache. A fresh install and final encounter clear remain open
-for this stage.
+disc cache. The final encounter clear remains open for this stage.
+
+The first clean Easy Setup attempt hit a Windows access violation
+inside the bundled Clang optimizer. The failing object compiled
+when run on its own with the same optimization flags. A second
+empty-profile install completed in 64.84 seconds. Repeat setup took
+4.84 seconds, and reversed disc slots returned exit 20 without
+changing the prepared record. Both discs booted through the staged
+Play command on Vulkan at 486 MHz with zero ordinary interpreter
+fallback. These checks used the manifest commands directly on the
+existing Windows account with isolated profile directories.
+
+Easy Setup now retries Ninja once with one job when Clang reports
+that its frontend crashed. Ninja reuses completed objects and the
+retry uses the same compiler flags. Other compile failures and a
+failed retry surface through the existing setup error.
+
+The private `0.1.4-dev.clang-retry` stage verified all 10,717 indexed
+files and the launcher manifest. Its index SHA-256 is
+`68ef8b5bb08161c110282d825469f5e8c3f23f69b120796742f02e212b93f0ad`.
+With only Windows system tools on PATH and isolated user directories,
+fresh setup took 99.84 seconds. Setup finished the previously failed
+profile in 9.11 seconds. Both profiles rejected swapped discs, then
+booted Disc 1 and Disc 2 natively on Vulkan at 486 MHz with zero
+ordinary interpreter fallback. The new modules matched the earlier
+replay module's executable and data sections byte for byte. The
+compiler crash did not recur in these runs. Source tests cover the
+automatic serial retry and a second failure.
 
 ## Preview worker objects
 

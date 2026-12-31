@@ -243,6 +243,39 @@ class PrepareTests(unittest.TestCase):
         module.write_bytes(b'damaged module')
         self.assertFalse(ready(self.root.resolve(), record, identity, discs, rel_layout))
 
+    def test_clang_frontend_crash_retries_remaining_build_once(self):
+        extracted = self.build / 'disc1'
+        self.write_extraction(extracted)
+        log = io.StringIO()
+
+        for retry_succeeds in (False, True):
+            with self.subTest(retry_succeeds=retry_succeeds):
+                build_commands = []
+
+                def simulate(command, *_args, on_line=None, **_kwargs):
+                    if command[1] == '--gamecube':
+                        (command[-1] / 'generated').mkdir(parents=True, exist_ok=True)
+                    elif command[1] == '--build':
+                        build_commands.append(command)
+                        if len(build_commands) == 1 or not retry_succeeds:
+                            on_line('clang-23: error: clang frontend command failed due to signal (use -v to see invocation)')
+                            raise twin_snakes.SetupError('Compiler failed', 22)
+                        module.write_bytes(b'linked output')
+
+                module = self.build / 'test-module.dll'
+                args = (extracted / 'sys/main.dol', module, self.build, self.disc,
+                        self.root, {}, 'cmake', 'clang', log)
+                with patch.object(twin_snakes, 'run', side_effect=simulate):
+                    if retry_succeeds:
+                        twin_snakes.compile_module(*args, rel_layout=None)
+                        self.assertEqual(module.read_bytes(), b'linked output')
+                    else:
+                        with self.assertRaisesRegex(twin_snakes.SetupError, 'Compiler failed'):
+                            twin_snakes.compile_module(*args, rel_layout=None)
+                        self.assertFalse(module.exists())
+                self.assertEqual(len(build_commands), 2)
+                self.assertEqual(build_commands[1], ['cmake', '--build', module.parent, '-j', '1'])
+
     def test_link_retry_does_not_reuse_partial_native_output(self):
         extracted = self.build / 'disc1'
         self.write_extraction(extracted)

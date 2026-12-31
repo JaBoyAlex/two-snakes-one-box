@@ -1,8 +1,8 @@
 # Compatibility and validation
 
-[Frame queue recovery](BUILDING.md#original-frame-queue-timeout) passed on Vulkan and D3D.
+[Queue recovery](BUILDING.md#original-frame-queue-timeout) passed on Vulkan/D3D.
 
-[Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) 7,170 matches, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return) DSP matched Escape 50.52 s, Ocelot 46.01 s.
+[2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) 7,170 matches, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return) matched Escape 50.52 s, Ocelot 46.01 s.
 
 [Vulkan sharing](PURSUIT-PLAYTEST.md#vulkan-waits-for-shared-originals) Rotation reduced reuse waits. [Worker reset](PURSUIT-PLAYTEST.md#replay-worker-memory-reset) 4.18 ms median.
 
@@ -12,11 +12,13 @@
 [ending save/restart with audio](BUILDING.md#ending-credits-and-save-restart-with-windows-audio) passed.
 [Disc 2](BUILDING.md#cross-backend-late-pursuit-timing) matched Vulkan/D3D. Clear/crash open.
 
+[Easy Setup passed](BUILDING.md#refreshed-windows-preview-stage).
+
 [Restore, Codec and startup movie](BUILDING.md#jit-register-flush-preview).
 
 ## Windows v0.1.3 release decision
 
-Qualified at original timing with Vulkan and Direct3D 11 on the tested Windows 11 Pro system (build 26300, Core i5-11400, RTX 3060 Ti). The high-refresh and temporal previews are excluded. Runtime 6728722 passed the audit of 40 pinned checkouts and 174 patched files. The earlier incomplete source cache failed the audit and was excluded. The launcher and pack controls use 3864fa9. Runtime sources and dependency pins matched across these revisions. All 308 Python tests, 10 native tests, the ImGui control test and launcher manifest passed.
+Qualified at original timing on Vulkan and Direct3D 11 (Windows 11 Pro build 26300, Core i5-11400, RTX 3060 Ti). High-refresh and temporal previews are excluded. Runtime 6728722 passed the audit of 40 pinned checkouts and 174 patched files. The incomplete source cache failed and was excluded. Launcher and pack controls use 3864fa9 with matching runtime sources and pins. All 308 Python tests, 10 native tests, the ImGui control test and launcher manifest passed.
 
 Windows x64 ZIP SHA-256 is `46f5cebc95d3db8eeffabea54137d92af31a5d6ffbd439ca1b9bafb7993ee5b2`. All 10,399 indexed files matched. The isolated RecompLauncher installer component fetched the ZIP from loopback. Fresh installation took 43.8 seconds. Update from v0.1.2 took 74.2 seconds and retained all four player fixtures. The packaged Windows Mods menu disabled and restored a graphics mod, a texture pack and a Dynamic Input Texture pack.
 
