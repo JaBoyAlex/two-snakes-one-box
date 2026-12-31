@@ -10,7 +10,7 @@
 
 [Disc 2 handoff](PURSUIT-PLAYTEST.md#disc-handoff-and-memory-card-restart-in-the-staged-preview) and
 [ending save/restart with audio](BUILDING.md#ending-credits-and-save-restart-with-windows-audio) passed.
-[Disc 2](BUILDING.md#cross-backend-late-pursuit-timing) matched Vulkan/D3D. Clear/crash open.
+[Disc 2 clear](BUILDING.md#final-chase-clear-on-the-current-preview-producer). Crash open.
 
 [Setup passed](BUILDING.md#refreshed-windows-preview-stage). [Heliport 164.01/s](BUILDING.md#dock-elevator-and-heliport).
 

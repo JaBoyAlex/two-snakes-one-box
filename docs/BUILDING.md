@@ -1683,6 +1683,29 @@ progress against the opponent. Use the counter to distinguish a
 route that lands hits from one that only survives longer.
 [Decomp project scope and license](https://github.com/gminustwo/mgs-snakes/tree/main/decomp)
 
+#### Final chase clear on the current preview producer
+
+The packaged Direct3D 11 producer cleared the final chase at
+the original 486 MHz guest clock. The replay started from the
+surviving checkpoint at story progress 345 and 11 life. A read-only
+probe used the turret orientation and opponent position to choose
+normal first-person controller inputs. The first confirmed damage
+reduced opponent life from eight to three. The game reached progress
+347 at guest tick 238398109092 with two player life remaining.
+The test saved a private checkpoint, preserved the card fixture
+and shut down with zero ordinary interpreter fallback. This pass
+used the preview producer with supplemental capture disabled.
+[Reference for the chase and turret state](https://github.com/gminustwo/mgs-snakes/tree/main/decomp)
+
+A second pass replayed the winning controller inputs in one
+field-timed command on the same package with supplemental capture
+enabled. All 2,275 recorded input and gameplay polls matched the
+first pass, and the game again reached progress 347 with two life.
+The compositor submitted 1,214 originals and produced no extras
+in this late restore. A clear with active supplemental rendering
+through the chase still needs verification. The stage index SHA-256
+is `0acf41cc26cb5913d2b4f05bd848d214d268f79ab7440175b147e0854e01ff3f`.
+
 ### Cross-backend late pursuit timing
 
 The Direct3D 11 preview ran the 2,304-field late chase tape at
