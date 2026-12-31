@@ -185,6 +185,13 @@ public:
            !InterlockedCompareExchange(&State()->original_failed, 0, 0);
   }
 
+  void SignalOriginalFailure()
+  {
+    InterlockedExchange(&State()->original_failed, 1);
+    if (m_frame_ready)
+      SetEvent(m_frame_ready);
+  }
+
   bool PreparePayload(unsigned lane, uint32_t sequence, size_t bytes)
   {
     if (!Valid() || lane >= LaneCount || bytes > Storage)
@@ -198,11 +205,7 @@ public:
     if (!VirtualAlloc(Slot(lane, sequence)->Pixels(), bytes, MEM_COMMIT, PAGE_READWRITE))
     {
       if (lane == 0)
-      {
-        InterlockedExchange(&State()->original_failed, 1);
-        if (m_frame_ready)
-          SetEvent(m_frame_ready);
-      }
+        SignalOriginalFailure();
       return false;
     }
     committed = bytes;
@@ -427,6 +430,8 @@ inline void Publish(uint32_t sequence, float display_aspect = 0.0f)
   {
     std::fprintf(stderr, "[gx display bus] image consumer stalled at lane %u sequence %u\n",
                  lane_number, sequence);
+    if (lane_number == 0)
+      mapping.SignalOriginalFailure();
     return;
   }
   const size_t payload_bytes = size_t(xfb.stride) * xfb.height;

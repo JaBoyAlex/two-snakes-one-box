@@ -403,6 +403,30 @@ ctest --test-dir .local/build/compositor -C Release -R preview_display_bus --out
 
 Configuration checks the SDK headers, import library, xxHash header and notices. Keep both files in the licenses directory alongside the executable. The monitor query prints the configured refresh numerator, denominator and millihertz. Add a selector such as `DISPLAY2` to include the resolved Windows display name. The query reports the configured mode. See the [isolated build and timing tests](PURSUIT-PLAYTEST.md#standalone-compositor) for scanout coverage.
 
+### Original frame queue timeout
+
+If the compositor stops retiring the 24 original-frame slots,
+the producer has three seconds to acquire the next slot. On timeout
+it now marks original output as failed and signals the frame-ready
+event when enabled. The compositor exits its wait for the missing
+sequence.
+Only an original-frame timeout marks the whole queue as failed.
+
+A native Windows fixture filled the ring, timed out the next original,
+then retired the queued frames. Before the change, the consumer
+continued waiting for the missing sequence. The updated fixture saw
+the failure and the wake event. It also passed normal slot wrap
+and retirement checks.
+
+A rebuilt Vulkan preview ran at 1x and 165.003 Hz on Windows.
+At the title screen, the test suspended its compositor for 4.6
+seconds. The producer reached the original queue deadline and the
+compositor exited with its display error 0.171 seconds after it
+resumed. The producer shut down normally with zero ordinary
+interpreter fallback. A separate run without the suspension
+passed 650 original frames and closed normally. Both runs kept
+the memory-card fixture byte for byte.
+
 ## Private Windows high-refresh package
 
 Add `--stage-only --seed-d3d-shaders --local-high-refresh-runtime <directory>` to the Windows packaging command. Supply the preview producer as `moderngekko-run.exe`, the linked `worker.exe`, `tsob-compositor.exe`, `licenses/NVAPI.txt`, `licenses/xxHash.txt` and the generic feature-level 10 shader caches under `worker-shaders/`. The packager checks the caches against the newly generated seed and copies Sys and the VC runtime from the standard stage.
@@ -1317,6 +1341,12 @@ the vehicle longer than the continuous first-person trial.
 Both ran the same stock Vulkan binary at the original guest
 clock, kept the card fixture, and shut down normally with zero
 ordinary interpreter fallback.
+
+A third-person follow-up reached about 484 guest seconds before
+Game Over at progress 345. It produced 10,513 original submissions,
+preserved the card fixture, and shut down normally with zero
+ordinary interpreter fallback. The final encounter clear remains
+unverified.
 
 ### Direct3D 11 pursuit at fixed 165 Hz
 

@@ -33,6 +33,7 @@ int main()
       !current.Detached(2) || current.Detached(1) || previous.Detached(2))
     return 20;
 
+  _putenv_s("TSB_TEST_DISPLAY_FRAME_EVENT", "1");
   Mapping consumer(name.c_str(), true);
   if (!consumer.Valid() || !consumer.Reusing())
     return 1;
@@ -81,5 +82,34 @@ int main()
         return 7;
     }
   }
+  // Stop retiring originals until the next publication reaches the ring deadline.
+  _putenv_s("TSB_TEST_DISPLAY_BUS", name.c_str());
+  _putenv_s("TSB_TEST_DISPLAY_LANE", "0");
+  constexpr auto first_blocked = 3 * ReusableSlots;
+  for (auto sequence = 2 * ReusableSlots; sequence < first_blocked; ++sequence)
+  {
+    auto* frame = producer.Acquire(0, sequence);
+    if (!frame)
+      return 50;
+    producer.Commit(*frame, sequence);
+  }
+  if (!consumer.WaitForFrame(0, 0))
+    return 51;
+
+  constexpr uint8_t pixels[] = {16, 128, 16, 128};
+  Remember(pixels, 2, 1, 4, 2000);
+  Publish(first_blocked);
+  consumer.ReleaseThrough(0, first_blocked - 1);
+  // The next original can no longer arrive. The compositor must see the
+  // failure as soon as it resumes instead of waiting for that sequence.
+  if (consumer.Ready(0, first_blocked) || consumer.WaitForFrame(0, 0))
+    return 52;
+  const auto ready_event = OpenEventA(SYNCHRONIZE, FALSE, (name + "-frame-ready").c_str());
+  if (!ready_event)
+    return 53;
+  const auto wake = WaitForSingleObject(ready_event, 0);
+  CloseHandle(ready_event);
+  if (wake != WAIT_OBJECT_0)
+    return 54;
   return 0;
 }

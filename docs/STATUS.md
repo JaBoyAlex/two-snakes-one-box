@@ -1,6 +1,6 @@
 # Compatibility and validation
 
-[Worker CPU load](BUILDING.md#replay-worker-cpu-use-between-recordings) peaks between recordings.
+[Frame queue timeout](BUILDING.md#original-frame-queue-timeout) now reports a preview failure.
 
 [Private 2×](PURSUIT-PLAYTEST.md#two-times-internal-resolution) 7,170 matches, 71.61% low. [Audio](PURSUIT-PLAYTEST.md#escape-cutscene-dsp-and-gameplay-return) DSP matched Escape 50.52 s, Ocelot 46.01 s.
 
