@@ -1920,6 +1920,15 @@ sample starting 54 seconds after the gap. It contained 997 non-silent
 packets out of 1,000, with no reported discontinuities. The pacing
 results show a similar class of stall on both backends across runs.
 
+The Direct3D 11 trace covered 121.52 ms of its longest 130.59 ms
+source publication gap. A framebuffer copy to guest memory overlapped
+119.71 ms of that gap. FIFO decoding and the CPU's video-thread wait
+overlapped the same work, so their times should not be added. The
+preview producer now has a separate `d3d-readback-map` scope for
+blocking Direct3D 11 staging-texture maps. The scope is emitted only
+with `TSOB_PRODUCER_SPANS` enabled. It lets the next long trace separate
+the API wait from other operations in the guest-memory copy.
+
 The `handoff-recovery` stage completed the 4,608-field Vulkan pursuit
 tape at 486 MHz both with and without supplemental recording. All
 9,252 guest-tick input, player, health, actor and camera samples

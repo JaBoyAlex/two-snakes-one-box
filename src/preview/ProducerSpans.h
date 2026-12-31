@@ -49,7 +49,8 @@ enum class Kind : unsigned
   FifoAsyncRequests,
   PacketSlotWait,
   PacketSlotCommit,
-  PacketWrite
+  PacketWrite,
+  D3DReadbackMap
 };
 struct Event
 {
@@ -118,8 +119,9 @@ inline void Dump()
                                "fifo-async-requests",
                                "packet-slot-wait",
                                "packet-slot-commit",
-                               "packet-write"};
-  static_assert(sizeof(tags) / sizeof(*tags) == static_cast<unsigned>(Kind::PacketWrite) + 1);
+                               "packet-write",
+                               "d3d-readback-map"};
+  static_assert(sizeof(tags) / sizeof(*tags) == static_cast<unsigned>(Kind::D3DReadbackMap) + 1);
   for (std::size_t i = 0; i < total && i < events.size(); ++i)
   {
     const auto& [kind, begin, end] = events[i];

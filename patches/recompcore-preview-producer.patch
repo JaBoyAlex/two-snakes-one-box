@@ -720,3 +720,28 @@
  
    if (was_file_read)
    {
+--- a/Source/Core/VideoBackends/D3D/DXTexture.cpp
++++ b/Source/Core/VideoBackends/D3D/DXTexture.cpp
+@@ -2,6 +2,8 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "VideoBackends/D3D/DXTexture.h"
++
++#include "ProducerSpans.h"
+ 
+ #include <algorithm>
+ #include <cstddef>
+@@ -308,7 +310,12 @@
+     map_type = D3D11_MAP_READ_WRITE;
+ 
+   D3D11_MAPPED_SUBRESOURCE sr;
+-  HRESULT hr = D3D::context->Map(m_tex.Get(), 0, map_type, 0, &sr);
++  HRESULT hr;
++  {
++    const ProducerSpans::Scope trace(ProducerSpans::Kind::D3DReadbackMap,
++                                     m_type == StagingTextureType::Readback);
++    hr = D3D::context->Map(m_tex.Get(), 0, map_type, 0, &sr);
++  }
+   ASSERT_MSG(VIDEO, SUCCEEDED(hr), "Failed to map readback texture: {}", DX11HRWrap(hr));
+   if (FAILED(hr))
+     return false;
