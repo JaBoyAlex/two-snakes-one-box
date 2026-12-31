@@ -524,6 +524,27 @@ compositor waited 5.400 wall seconds between originals separated
 by 5.405 guest seconds. These are compositor submission counts.
 This run did not measure physical scanout.
 
+The rebuilt producer repeated the route twice with a single input
+sequence starting at the first field after restore. One pass
+disabled supplemental capture from boot. Both passes kept 4,986
+original-frame guest timestamps in exactly the same order and
+matched all 11,370 sampled controller, actor, health and camera
+observations through the shared interval. All four cutscene and
+gameplay transition ticks matched. Both preserved the card
+fixture, ended at story progress 18 and shut down natively.
+
+The originals-only pass drew zero extras. The preview submitted
+4,465 and resumed within four originals after the second return.
+That steering interval reached 163.82 submissions/s against
+59.99 in the control. The first cutscene return held the same
+original for a 5,438.77 ms guest interval in both runs. The
+compositor's corresponding gaps were 5,442.38 ms with the
+preview and 5,448.36 ms in the control. The trace measures a
+hold in the original frame supply through this transition.
+It does not verify the full route's audio continuity or physical
+scanout. The private stage index SHA-256 is
+`0acf41cc26cb5913d2b4f05bd848d214d268f79ab7440175b147e0854e01ff3f`.
+
 ## Preview worker objects
 
 After building the pinned Release runtime with Ninja, use the same x64 MSVC developer shell and Ninja executable. From the project root run
@@ -560,7 +581,17 @@ headers and allocator includes from the Dolphin checkout. Omitting
 runtime libraries and produces a separate `moderngekko-run.exe`.
 No precompiled preview objects are needed.
 
-Use the configured Windows runtime from the v0.1.3 patch stack, including the EFB readback recovery and title controls changes. The producer uses the runtime profile for JIT routing. The opt-in preview selects deterministic FIFO processing for its dual-core producer only, without writing to Dolphin.ini. The camera and controller traces target USA revision 0. Keep these binaries separate from the installed launcher and the standard runtime. See [producer testing](PURSUIT-PLAYTEST.md#release-runtime).
+Configure and build the pinned Windows runtime from the current
+patch stack before linking the preview producer. The producer
+links ModernGekko launcher and automation objects from that build.
+For example, an older build can boot and accept ordinary commands
+while rejecting the paused `pad_sequence` resume command. The
+producer uses the runtime profile for JIT routing. The opt-in
+preview selects deterministic FIFO processing for its dual-core
+producer without writing to Dolphin.ini. The camera and controller
+traces target USA revision 0. Keep these binaries separate from
+the installed launcher and standard runtime.
+[Producer testing](PURSUIT-PLAYTEST.md#release-runtime)
 
 To collect an originals-only control with the same preview producer, set
 `TSOB_QA_NO_CAPTURE_FROM_TICK` in the producer process to the first guest
