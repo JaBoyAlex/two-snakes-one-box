@@ -1731,6 +1731,15 @@ checks reproduced the gameplay path through the failure point.
 The access violation remains intermittent and the Fastmem default
 is unchanged.
 
+The same field-timed trace also ran with native and portable vertex
+decoding on Direct3D 11. Both matched all 520 polls from the crash
+trace and continued through 68 more. Both shut down normally with
+zero ordinary interpreter fallback. Private executable maps contained
+nine native vertex decoder entries in the first run and zero in the
+portable run. This verifies the diagnostic control. The historical
+fault had no matching executable map, so the decoder responsible for
+the crash remains unknown.
+
 The earlier 19-life checkpoint then cleared at progress 347 with
 six life in both an adaptive run and a fixed controller replay. All
 2,953 recorded polls matched, the card fixture was preserved, and
@@ -1874,6 +1883,20 @@ card files preserved. The two phases submitted 865 and 3,429 original
 frames and exited normally with zero ordinary interpreter fallback.
 
 ### Cross-backend late pursuit timing
+
+The `handoff-recovery` stage completed the 4,608-field Vulkan pursuit
+tape at 486 MHz both with and without supplemental recording. All
+9,252 guest-tick input, player, health, actor and camera samples
+matched. Both ended with seven life and shut down normally with zero
+ordinary interpreter fallback. The compositor submitted 7,655 extra
+renders with recording active. Over the measured offscreen interval,
+the two runs averaged 162.71 and 59.94 submissions/s, respectively.
+The recording run held 99.755% average game speed but had a 90.96 ms
+presentation gap and seven empty samples in each mixer queue. The
+control had a 72.17 ms gap and one empty sample in each queue. Both
+failed the strict mixer check. The private harness also failed to
+write its result JSON because a stage label was missing. These
+measurements come from the preserved frame, input and mixer traces.
 
 The Direct3D 11 preview ran the 2,304-field late chase tape at
 165.003 Hz offscreen. Over 34.97 guest seconds before the harness
