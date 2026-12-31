@@ -302,6 +302,10 @@ class PreviewSession(ExitStack):
                     self.log.write(f"[preview] {replay_error}\n")
                     self.log.flush()
             time.sleep(.03)
+        # A failed producer can exit before consuming its stop request. A
+        # startup fallback may reuse this directory for the original renderer.
+        if stop_request is not None:
+            stop_request.unlink(missing_ok=True)
         display_failed = bool(self.display.poll())
         if not self.kernel.SetEvent(self.stopped):
             raise ctypes.WinError(ctypes.get_last_error())
@@ -328,9 +332,6 @@ class PreviewSession(ExitStack):
             message = f"Preview display exited with code {self.display.returncode}"
             if (display_failed and not self.workers.processes and
                     not (frames_seen or self.status("frame_count"))):
-                # Regular Play can reuse the same automation directory on fallback.
-                if stop_request is not None:
-                    stop_request.unlink(missing_ok=True)
                 raise PreviewDisplayStartupError(message)
             raise OSError(message)
         if replay_error is not None and self.hidden and game.returncode == 0:

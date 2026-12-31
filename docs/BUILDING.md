@@ -1114,6 +1114,16 @@ with zero ordinary interpreter fallback.
 
 ### Staged preview launch and Vulkan fullscreen
 
+The preview now removes an unconsumed shutdown request after its
+producer exits. In a Windows fault-injection test, the compositor
+closed during startup and the producer returned a graphics startup
+error before consuming the request. The previous launcher left it
+for the original renderer, which exited before producing a frame.
+With the cleanup, the original Direct3D 11 runtime reused the same
+automation folder, produced 86 framebuffers on Disc 2, and shut down
+normally with zero ordinary interpreter fallback. The supervisor
+regression test also verifies that player automation commands survive.
+
 The local Windows build `0.1.4-dev.d923f7e` includes the current
 preview producer, compositor and launcher controls. Its 10,717
 indexed files and official RecompLauncher manifest schema passed
