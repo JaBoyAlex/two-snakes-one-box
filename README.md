@@ -55,7 +55,7 @@ On Windows, open **File → Controls** while playing or press **F3**, including 
 
 Psycho Mantis reads your inputs from controller port 1 to dodge your attacks. When he starts dodging, press **F2** to move your controller to virtual port 4. You can also press both stick buttons together (**L3 + R3**) on a compatible gamepad. Use the same shortcut again after the fight to switch back. On Windows, **File → Controller Port 1 / 4** also works. The shortcut needs a standard emulated GameCube controller on port 1 and an available port 4. Each new session starts with the configured port assignments.
 
-Windows x64 is the first supported target. Steam Deck and native Linux are the next platform targets. Android ARM64 and macOS also require platform builds and device validation. See the [platform roadmap](docs/ROADMAP.md#7-other-platforms-and-extras).
+Windows x64 is the supported target. The unlocked-framerate Windows release takes priority over Steam Deck, Linux, Android and macOS ports. See the [platform roadmap](docs/ROADMAP.md#7-other-platforms-and-extras).
 
 ## Resolution and frame rate
 
