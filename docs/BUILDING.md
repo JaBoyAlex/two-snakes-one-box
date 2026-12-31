@@ -1785,6 +1785,18 @@ portable run. This verifies the diagnostic control. The historical
 fault had no matching executable map, so the decoder responsible for
 the crash remains unknown.
 
+The crash-observer build then restored and replayed the same inputs ten
+times per vertex decoder within one process for each mode. All 20
+restores matched the historical run's 520 input and state polls and
+continued past the failure point. Both processes exited normally with
+zero ordinary interpreter fallback and no captured access violation.
+The native profile registered nine graphics decoder routines. The
+portable profile registered none. A live snapshot contained a native
+vertex decoder with a memory-read instruction at the same relative
+offset as the historical fault. That offset is shared by multiple
+executable allocations and does not identify the faulting routine.
+The diagnostic retains both configurations for comparison.
+
 The earlier 19-life checkpoint then cleared at progress 347 with
 six life in both an adaptive run and a fixed controller replay. All
 2,953 recorded polls matched, the card fixture was preserved, and
